@@ -584,7 +584,7 @@ frontend:
 # cluster; the wwt proxy is its sole client.
 guacd:
   # -- guacd image reference.
-  image: guacamole/guacd:1.6.0
+  image: guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f
   # -- guacd Deployment replica count.
   replicas: 1
   resources:
