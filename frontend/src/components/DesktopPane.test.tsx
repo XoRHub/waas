@@ -180,6 +180,77 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     return { pane, onStateChange, container, frame, fromClient, loadClient };
   };
 
+  it('keeps the native sidebar query absent by default', async () => {
+    const { frame } = await renderKasm();
+    expect(new URL(frame.src).searchParams.has('show_control_bar')).toBe(false);
+    expect(frame.hasAttribute('allowfullscreen')).toBe(false);
+  });
+
+  it('shows the native sidebar and permits fullscreen only on template opt-in', async () => {
+    const { frame } = await renderKasm({
+      kasmvncShowSidebar: true,
+      clipboardCopy: false,
+      clipboardPaste: false,
+      fileUpload: false,
+      fileDownload: false,
+      audioPlayback: false,
+      microphone: false,
+    });
+    expect(new URL(frame.src).searchParams.get('show_control_bar')).toBe('1');
+    expect(frame.hasAttribute('allowfullscreen')).toBe(true);
+  });
+
+  it('honors native fullscreen only from the opted-in iframe and a user gesture', async () => {
+    const { frame, fromClient } = await renderKasm({
+      kasmvncShowSidebar: true,
+      clipboardCopy: false,
+      clipboardPaste: false,
+      fileUpload: false,
+      fileDownload: false,
+      audioPlayback: false,
+      microphone: false,
+    });
+    const restore = (target: object, key: string, value: unknown) => {
+      const current = Object.getOwnPropertyDescriptor(target, key);
+      Object.defineProperty(target, key, { value, configurable: true });
+      return () =>
+        current ? Object.defineProperty(target, key, current) : Reflect.deleteProperty(target, key);
+    };
+    const activation = { isActive: false };
+    const enter = vi.fn(async () => {});
+    const exit = vi.fn(async () => {});
+    const clean = [
+      restore(navigator, 'userActivation', activation),
+      restore(document, 'fullscreenEnabled', true),
+      restore(document, 'exitFullscreen', exit),
+      restore(frame, 'requestFullscreen', enter),
+    ];
+    try {
+      const message = { action: 'fullscreen', value: 'Fullscreen clicked' };
+      fromClient(message);
+      expect(enter).not.toHaveBeenCalled();
+      activation.isActive = true;
+      fromClient(message, { origin: 'https://other.invalid' });
+      fromClient(message, { source: window });
+      expect(enter).not.toHaveBeenCalled();
+      const unrelatedFullscreen = restore(document, 'fullscreenElement', document.body);
+      try {
+        fromClient(message);
+        expect(enter).not.toHaveBeenCalled();
+        expect(exit).not.toHaveBeenCalled();
+      } finally {
+        unrelatedFullscreen();
+      }
+      fromClient(message);
+      expect(enter).toHaveBeenCalledOnce();
+      clean.push(restore(document, 'fullscreenElement', frame));
+      fromClient(message);
+      expect(exit).toHaveBeenCalledOnce();
+    } finally {
+      clean.reverse().forEach((fn) => fn());
+    }
+  });
+
   it('drives the pane state from the client connection_state, not from onLoad', async () => {
     const { onStateChange, container, fromClient, loadClient } = await renderKasm();
 

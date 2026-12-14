@@ -101,7 +101,7 @@ export const DesktopPane = forwardRef<
   const [idle, setIdle] = useState(false);
   // kasmvnc sessions embed KasmVNC's own web client instead of the guac
   // canvas: wwt reverse-proxies the whole app under /kasm/{session}.
-  const [kasmUrl, setKasmUrl] = useState<string | null>(null);
+  const [kasmViewer, setKasmViewer] = useState<{ url: string; sidebar: boolean } | null>(null);
   const kasmActiveRef = useRef(false);
   const kasmSessionRef = useRef<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -137,7 +137,7 @@ export const DesktopPane = forwardRef<
     (s: ConnectionState) => {
       kasmActiveRef.current = false;
       kasmSessionRef.current = null;
-      setKasmUrl(null);
+      setKasmViewer(null);
       setBoth(s);
     },
     [setBoth],
@@ -215,6 +215,29 @@ export const DesktopPane = forwardRef<
       } else if (next) {
         setBoth(next);
         if (next === 'connected' && autoFocus) iframeRef.current?.focus();
+      } else if (action === 'fullscreen' && value === 'Fullscreen clicked') {
+        // Embedded KasmVNC asks its parent to perform fullscreen instead
+        // of invoking requestFullscreen itself. Never change another
+        // pane's fullscreen state, and require a live user gesture.
+        const frame = iframeRef.current;
+        if (
+          !frame ||
+          !kasmActiveRef.current ||
+          kasmCapsRef.current?.kasmvncShowSidebar !== true ||
+          !navigator.userActivation?.isActive
+        )
+          return;
+        if (document.fullscreenElement === frame) {
+          void document.exitFullscreen().catch(() => undefined);
+        } else if (!document.fullscreenElement && document.fullscreenEnabled) {
+          void frame
+            .requestFullscreen()
+            .then(() => {
+              if (iframeRef.current === frame && document.fullscreenElement === frame)
+                frame.focus();
+            })
+            .catch(() => undefined);
+        }
       } else if (
         action === 'clipboardrx' &&
         typeof value === 'string' &&
@@ -281,11 +304,16 @@ export const DesktopPane = forwardRef<
           video_quality: String(kasmQualityRef.current),
           token: result.connectionToken,
         });
+        // The stock embedded client hides its control bar when the
+        // parameter is absent. Only the server-resolved template opt-in
+        // makes the controls visible; DLP remains enforced server-side.
+        const sidebar = result.capabilities?.kasmvncShowSidebar === true;
+        if (sidebar) q.set('show_control_bar', '1');
         kasmCapsRef.current = result.capabilities;
         window.addEventListener('message', onKasmMessage);
         kasmActiveRef.current = true;
         kasmSessionRef.current = result.sessionId;
-        setKasmUrl(`/kasm/${result.sessionId}/vnc.html?${q.toString()}`);
+        setKasmViewer({ url: `/kasm/${result.sessionId}/vnc.html?${q.toString()}`, sidebar });
 
         // That cookie IS the token, and the desktop outlives its TTL:
         // re-set it at half-life for as long as the session is up, so
@@ -413,7 +441,7 @@ export const DesktopPane = forwardRef<
       // kasm session's disconnect.
       kasmActiveRef.current = false;
       kasmSessionRef.current = null;
-      setKasmUrl(null);
+      setKasmViewer(null);
       displayHost.replaceChildren();
     };
   }, [
@@ -443,14 +471,15 @@ export const DesktopPane = forwardRef<
       className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
     >
       <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
-      {kasmUrl && (
+      {kasmViewer && (
         // Never hidden: the client sizes the remote desktop (resize=remote)
         // from the pane's real dimensions and focuses itself on connect,
         // which fails on a visibility:hidden document. The status text
         // below covers it until 'connected'.
         <iframe
           ref={iframeRef}
-          src={kasmUrl}
+          src={kasmViewer.url}
+          allowFullScreen={kasmViewer.sidebar}
           title={t('connect.desktopFrame', 'Remote desktop')}
           className="absolute inset-0 h-full w-full border-0"
           onLoad={(e) => {

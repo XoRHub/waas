@@ -398,6 +398,7 @@ export interface WorkspaceTemplate {
    * /home/waas_user; kasmweb images expect /home/kasm-user).
    */
   homeMountPath?: string;
+  kasmvncShowSidebar?: boolean;
   /**
    * KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
    * key-by-key over the image's own defaults by KasmVNC (unspecified
@@ -909,6 +910,8 @@ export interface UserUsage {
  * them: the policy alone decides.
  */
 export interface SessionCapabilities {
+  /** KasmVNCShowSidebar is only a viewer preference from the template. */
+  kasmvncShowSidebar?: boolean;
   clipboardCopy: boolean;
   clipboardPaste: boolean;
   /**

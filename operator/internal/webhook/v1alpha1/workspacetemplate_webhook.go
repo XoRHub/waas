@@ -104,6 +104,9 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplat
 	}
 	// kasmvncConfig only means something to a KasmVNC endpoint: an
 	// honest refusal beats a silently ignored field.
+	if tpl.Spec.KasmVNCShowSidebar && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
+		return nil, v.deny(tpl, "kasmvncShowSidebar requires a kasmvnc protocol entry")
+	}
 	if tpl.Spec.KasmVNCConfig != "" && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
 		return nil, v.deny(tpl, "kasmvncConfig requires a kasmvnc protocol entry")
 	}
