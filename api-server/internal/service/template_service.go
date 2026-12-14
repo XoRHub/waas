@@ -48,12 +48,13 @@ type TemplateInput struct {
 	Description string `json:"description"`
 	// Logo is the CR field verbatim (https URL, `file:<path>`, or
 	// dashboard-icons slug) — unvalidated here, like on the CR.
-	Logo          string `json:"logo,omitempty"`
-	OS            string `json:"os"`
-	Image         string `json:"image"`
-	Port          int32  `json:"port"`
-	HomeSize      string `json:"homeSize"`
-	HomeMountPath string `json:"homeMountPath,omitempty"`
+	Logo               string `json:"logo,omitempty"`
+	OS                 string `json:"os"`
+	Image              string `json:"image"`
+	Port               int32  `json:"port"`
+	HomeSize           string `json:"homeSize"`
+	HomeMountPath      string `json:"homeMountPath,omitempty"`
+	KasmVNCShowSidebar bool   `json:"kasmvncShowSidebar,omitempty"`
 	// KasmVNCConfig is the raw ~/.vnc/kasmvnc.yaml content (opaque,
 	// admin-only; requires a kasmvnc protocol entry).
 	KasmVNCConfig    string            `json:"kasmvncConfig,omitempty"`
@@ -227,6 +228,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 		spec.HomeMountPath = in.HomeMountPath
 	}
 	spec.KasmVNCConfig = in.KasmVNCConfig
+	spec.KasmVNCShowSidebar = in.KasmVNCShowSidebar
 	if in.HomeSize != "" {
 		qty, err := resource.ParseQuantity(in.HomeSize)
 		if err != nil {
@@ -317,6 +319,9 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 	// policy-owned; the managed-key list is shared with the webhook
 	// (operator/pkg/kasmcfg).
 	hasKasm := seen[string(waasv1alpha1.ProtocolKasmVNC)]
+	if in.KasmVNCShowSidebar && !hasKasm {
+		return nil, apierror.BadRequest("kasmvncShowSidebar requires a kasmvnc protocol entry")
+	}
 	if in.KasmVNCConfig != "" {
 		if !hasKasm {
 			return nil, apierror.BadRequest("kasmvncConfig requires a kasmvnc protocol entry")
@@ -428,6 +433,7 @@ func templateToModel(tpl *waasv1alpha1.WorkspaceTemplate) model.WorkspaceTemplat
 	}
 	m.HomeMountPath = tpl.Spec.HomeMountPath
 	m.KasmVNCConfig = tpl.Spec.KasmVNCConfig
+	m.KasmVNCShowSidebar = tpl.Spec.KasmVNCShowSidebar
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}
 		for name, qty := range tpl.Spec.Resources.Requests {

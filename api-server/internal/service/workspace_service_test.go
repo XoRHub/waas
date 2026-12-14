@@ -375,6 +375,25 @@ func TestRefreshConnectionToken(t *testing.T) {
 		t.Fatalf("expected the policy's upload-only grant, got %+v / %+v", claims.FileTransfer, got.Capabilities)
 	}
 
+	if got.Capabilities.KasmVNCShowSidebar {
+		t.Fatal("expected the native sidebar to remain hidden by default")
+	}
+	tpl.Spec.KasmVNCShowSidebar = true
+	if err := f.kube.Update(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	withSidebar, err := f.workspace.RefreshConnectionToken(ctx, alice, "uid-alices", "sess-1")
+	if err != nil {
+		t.Fatalf("refresh with sidebar: %v", err)
+	}
+	if !withSidebar.Capabilities.KasmVNCShowSidebar ||
+		withSidebar.Capabilities.ClipboardCopy != got.Capabilities.ClipboardCopy ||
+		withSidebar.Capabilities.ClipboardPaste != got.Capabilities.ClipboardPaste ||
+		withSidebar.Capabilities.FileUpload != got.Capabilities.FileUpload ||
+		withSidebar.Capabilities.FileDownload != got.Capabilities.FileDownload {
+		t.Fatalf("sidebar must not alter policy grants: before %+v, after %+v", got.Capabilities, withSidebar.Capabilities)
+	}
+
 	// The policy changes mid-session: the next refresh carries it.
 	pol := &waasv1alpha1.WorkspacePolicy{}
 	if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "default"}, pol); err != nil {

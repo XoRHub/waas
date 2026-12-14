@@ -59,6 +59,9 @@ describe('TemplateDialog kasmvncConfig field', () => {
 
   it('round-trips the value and submits it', async () => {
     await renderDialog(base('kasmvnc', 'desktop:\n  resolution:\n    width: 800'));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
+    );
     const area = (await screen.findByPlaceholderText(/resolution/)) as HTMLTextAreaElement;
     // Reloads the saved value.
     expect(area.value).toContain('width: 800');
@@ -73,8 +76,25 @@ describe('TemplateDialog kasmvncConfig field', () => {
     expect(payload.kasmvncConfig).toContain('level: info');
   });
 
+  it('round-trips the template sidebar opt-in', async () => {
+    await renderDialog({ ...base('kasmvnc'), kasmvncShowSidebar: true });
+    const checkbox = screen.getByRole('checkbox', {
+      name: en.admin.templatesPage.kasmvncShowSidebar,
+    });
+    expect(checkbox).toBeChecked();
+    await userEvent.click(checkbox);
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].kasmvncShowSidebar).toBe(false);
+  });
+
   it('flags a non-mapping config live in the YAML editor', async () => {
     await renderDialog(base('kasmvnc'));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
+    );
     const area = await screen.findByPlaceholderText(/resolution/);
     // A sequence parses fine as YAML but is not a mapping.
     await userEvent.type(area, '- item');

@@ -479,7 +479,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	if err := s.sessions.Create(ctx, session); err != nil {
 		return nil, fmt.Errorf("recording session: %w", err)
 	}
-	result, err := s.connectResult(ctx, actor, ws, session, entry, tplErr)
+	result, err := s.connectResult(ctx, actor, ws, session, tpl, entry, tplErr)
 	if err != nil {
 		return nil, err
 	}
@@ -513,8 +513,8 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	if session.EndedAt != nil {
 		return nil, apierror.Conflict("session already ended")
 	}
-	_, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
-	return s.connectResult(ctx, actor, ws, session, entry, tplErr)
+	tpl, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
+	return s.connectResult(ctx, actor, ws, session, tpl, entry, tplErr)
 }
 
 // templateEntry resolves the workspace's template and the protocol entry
@@ -552,7 +552,7 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
 // routes that will enforce it.
-func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
+func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	policyGrant, clipboard := grants.clipboard, grants.clipboard
 	if tplErr != nil {
@@ -568,11 +568,14 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
+	capabilities := sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio)
+	capabilities.KasmVNCShowSidebar = tplErr == nil && tpl != nil && entry != nil &&
+		session.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && tpl.Spec.KasmVNCShowSidebar
 	return &ConnectResult{
 		SessionID:       session.ID,
 		ConnectionToken: token,
 		Protocol:        session.Protocol,
-		Capabilities:    sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio),
+		Capabilities:    capabilities,
 	}, nil
 }
 

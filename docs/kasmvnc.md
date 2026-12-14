@@ -16,6 +16,17 @@ describe 1.0.0): the configuration reference is upstream's
 — or, authoritatively for a given image, its own
 `/usr/share/kasmvnc/kasmvnc_defaults.yaml`.
 
+## Native viewer sidebar
+
+The embedded KasmVNC control bar is hidden by default. To show it on new
+connections, set `spec.kasmvncShowSidebar: true` on a KasmVNC
+WorkspaceTemplate, or use **Show the KasmVNC sidebar** in the template
+editor's Protocols tab. The portal emits `show_control_bar=1` for that
+viewer and allows it to request fullscreen from a user click. Reconnect
+to apply a template change. Other protocols do not accept this option.
+
+This is a presentation preference. It does not grant clipboard, files,
+audio, or microphone access, and does not change policy-owned KasmVNC DLP.
 ## Data plane
 
 The browser renders KasmVNC's own web client in a same-origin iframe;

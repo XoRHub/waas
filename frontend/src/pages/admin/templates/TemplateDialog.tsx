@@ -325,7 +325,10 @@ export function TemplateDialog({
     // kasmvncConfig only means something to a kasmvnc endpoint (the
     // server rejects the leftover) and its editor is hidden without
     // one: a stale value would block the save invisibly.
-    set({ protocols: next, ...(name === 'kasmvnc' ? { kasmvncConfig: '' } : {}) });
+    set({
+      protocols: next,
+      ...(name === 'kasmvnc' ? { kasmvncConfig: '', kasmvncShowSidebar: false } : {}),
+    });
     setActiveProto(next[0]?.name ?? '');
   };
 
@@ -421,11 +424,21 @@ export function TemplateDialog({
                     — same guard the webhook enforces ("kasmvncConfig
                     requires a kasmvnc protocol entry"). */}
                 {protocols.some((p) => p.name === 'kasmvnc') && (
-                  <KasmVNCConfigFieldset
-                    value={input.kasmvncConfig ?? ''}
-                    onChange={(text) => set({ kasmvncConfig: text })}
-                    image={input.image}
-                  />
+                  <>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={input.kasmvncShowSidebar === true}
+                        onChange={(event) => set({ kasmvncShowSidebar: event.target.checked })}
+                      />
+                      {t('admin.templatesPage.kasmvncShowSidebar')}
+                    </label>
+                    <KasmVNCConfigFieldset
+                      value={input.kasmvncConfig ?? ''}
+                      onChange={(text) => set({ kasmvncConfig: text })}
+                      image={input.image}
+                    />
+                  </>
                 )}
               </>
             ),

@@ -352,7 +352,8 @@ type WorkspaceTemplate struct {
 	HomeSize string `json:"homeSize,omitempty"`
 	// HomeMountPath is where the home volume is mounted (default
 	// /home/waas_user; kasmweb images expect /home/kasm-user).
-	HomeMountPath string `json:"homeMountPath,omitempty"`
+	HomeMountPath      string `json:"homeMountPath,omitempty"`
+	KasmVNCShowSidebar bool   `json:"kasmvncShowSidebar,omitempty"`
 	// KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
 	// key-by-key over the image's own defaults by KasmVNC (unspecified
 	// keys inherit the image default) and mounted read-only in the
@@ -739,8 +740,10 @@ type UserUsage struct {
 // (undo + reconnect). File transfer and audio have no params to clamp
 // them: the policy alone decides.
 type SessionCapabilities struct {
-	ClipboardCopy  bool `json:"clipboardCopy"`
-	ClipboardPaste bool `json:"clipboardPaste"`
+	// KasmVNCShowSidebar is only a viewer preference from the template.
+	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
+	ClipboardCopy      bool `json:"clipboardCopy"`
+	ClipboardPaste     bool `json:"clipboardPaste"`
 	// ClipboardCopyLock/ClipboardPasteLock name the gate that denied the
 	// direction: ClipboardLockPolicy or ClipboardLockParams. Empty when
 	// the direction is allowed.
