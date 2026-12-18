@@ -181,6 +181,13 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.apiServer.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.apiServer.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -194,6 +201,9 @@ spec:
             - name: keys
               mountPath: /etc/waas/keys
               readOnly: true
+            {{- with .Values.apiServer.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
@@ -207,3 +217,6 @@ spec:
             items:
               - key: jwt-private-key
                 path: jwt-private-key
+        {{- with .Values.apiServer.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

@@ -86,6 +86,13 @@ spec:
               value: {{ if .Values.operator.kasmvncSidecar.enabled }}"{{ .Values.image.registry }}/kasmvnc-sidecar:{{ include "waas.tag" . }}"{{ else }}""{{ end }}
             - name: WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE
               value: {{ .Values.operator.kasmvncSidecar.maxUploadSize | quote }}
+            {{- with .Values.operator.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.operator.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: webhook
               containerPort: 9443
@@ -99,11 +106,16 @@ spec:
           readinessProbe:
             httpGet: { path: /readyz, port: 8081 }
             initialDelaySeconds: 5
-          {{- if .Values.operator.webhook.enabled }}
+          {{- if or .Values.operator.webhook.enabled .Values.operator.extraVolumeMounts }}
           volumeMounts:
+            {{- if .Values.operator.webhook.enabled }}
             - name: webhook-certs
               mountPath: /tmp/k8s-webhook-server/serving-certs
               readOnly: true
+            {{- end }}
+            {{- with .Values.operator.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -111,9 +123,14 @@ spec:
             readOnlyRootFilesystem: true
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}
-      {{- if .Values.operator.webhook.enabled }}
+      {{- if or .Values.operator.webhook.enabled .Values.operator.extraVolumes }}
       volumes:
+        {{- if .Values.operator.webhook.enabled }}
         - name: webhook-certs
           secret:
             secretName: {{ .Release.Name }}-operator-webhook-cert
+        {{- end }}
+        {{- with .Values.operator.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}

@@ -384,6 +384,14 @@ operator:
   podLabels: {}
   # -- Extra annotations on the Pod template.
   podAnnotations: {}
+  # -- Extra env vars appended to the operator container, after the chart's own entries. An entry may override a chart-set var (same name: the extra entry comes last and wins).
+  extraEnv: []
+  # -- Extra `envFrom` sources (ConfigMap/Secret refs) for the operator container.
+  extraEnvFrom: []
+  # -- Extra pod volumes for the operator.
+  extraVolumes: []
+  # -- Extra volumeMounts for the operator container.
+  extraVolumeMounts: []
 
 apiServer:
   # -- API server Deployment replica count.
@@ -543,6 +551,27 @@ apiServer:
   podLabels: {}
   # -- Extra annotations on the Pod template.
   podAnnotations: {}
+  # Custom CA bundle for the api-server's outbound TLS (OIDC, catalog
+  # sync, WoL relay): the image is distroless with a read-only root, so a
+  # mounted volume is the only way. Go honors SSL_CERT_FILE/SSL_CERT_DIR.
+  # Example (values override file; secret or configMap volume):
+  # apiServer:
+  #   extraVolumes:
+  #     - name: ca
+  #       secret: { secretName: my-ca }
+  #   extraVolumeMounts:
+  #     - { name: ca, mountPath: /etc/waas/ca, readOnly: true }
+  #   extraEnv:
+  #     - name: SSL_CERT_FILE
+  #       value: /etc/waas/ca/ca.crt
+  # -- Extra env vars appended to the api-server container.
+  extraEnv: []
+  # -- Extra `envFrom` sources (ConfigMap/Secret refs) for the api-server container.
+  extraEnvFrom: []
+  # -- Extra pod volumes for the api-server.
+  extraVolumes: []
+  # -- Extra volumeMounts for the api-server container.
+  extraVolumeMounts: []
 
 wwt:
   # A kasmvnc session's reconnect grace (kasm.go, reconnectGrace) lives
@@ -564,6 +593,14 @@ wwt:
   podLabels: {}
   # -- Extra annotations on the Pod template.
   podAnnotations: {}
+  # -- Extra env vars appended to the wwt container.
+  extraEnv: []
+  # -- Extra `envFrom` sources (ConfigMap/Secret refs) for the wwt container.
+  extraEnvFrom: []
+  # -- Extra pod volumes for wwt.
+  extraVolumes: []
+  # -- Extra volumeMounts for the wwt container.
+  extraVolumeMounts: []
 
 frontend:
   # -- Frontend Deployment replica count.
@@ -579,6 +616,14 @@ frontend:
   podLabels: {}
   # -- Extra annotations on the Pod template.
   podAnnotations: {}
+  # -- Extra env vars appended to the frontend container.
+  extraEnv: []
+  # -- Extra `envFrom` sources (ConfigMap/Secret refs) for the frontend container.
+  extraEnvFrom: []
+  # -- Extra pod volumes for the frontend.
+  extraVolumes: []
+  # -- Extra volumeMounts for the frontend container.
+  extraVolumeMounts: []
 
 # guacd is the HTML5 gateway. ClusterIP only — never exposed outside the
 # cluster; the wwt proxy is its sole client.
@@ -598,6 +643,14 @@ guacd:
   podLabels: {}
   # -- Extra annotations on the Pod template.
   podAnnotations: {}
+  # -- Extra env vars appended to the guacd container.
+  extraEnv: []
+  # -- Extra `envFrom` sources (ConfigMap/Secret refs) for the guacd container.
+  extraEnvFrom: []
+  # -- Extra pod volumes for guacd.
+  extraVolumes: []
+  # -- Extra volumeMounts for the guacd container.
+  extraVolumeMounts: []
   networkPolicy:
     # -- Pin guacd's traffic: ingress from wwt only; egress to DNS,
     # operator-managed desktop pods, and remote machines outside

@@ -1,0 +1,215 @@
+suite: extraEnv/extraEnvFrom/extraVolumes/extraVolumeMounts on every component
+templates:
+  - operator/deployment.yaml
+  - api-server/deployment.yaml
+  - wwt/deployment.yaml
+  - frontend/deployment.yaml
+  - guacd/deployment.yaml
+release:
+  name: waas
+tests:
+  - it: operator renders the extra* values in the container and pod spec
+    template: operator/deployment.yaml
+    set:
+      operator.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      operator.extraEnvFrom: [{ configMapRef: { name: extra-cm } }]
+      operator.extraVolumes: [{ name: extra-vol, secret: { secretName: extra-secret } }]
+      operator.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: EXTRA_VAR, value: x }
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value: [{ configMapRef: { name: extra-cm } }]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: extra-vol, mountPath: /etc/extra }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: extra-vol, secret: { secretName: extra-secret } }
+
+  - it: apiServer renders the extra* values in the container and pod spec
+    template: api-server/deployment.yaml
+    set:
+      apiServer.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      apiServer.extraEnvFrom: [{ configMapRef: { name: extra-cm } }]
+      apiServer.extraVolumes: [{ name: extra-vol, secret: { secretName: extra-secret } }]
+      apiServer.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: EXTRA_VAR, value: x }
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value: [{ configMapRef: { name: extra-cm } }]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: extra-vol, mountPath: /etc/extra }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: extra-vol, secret: { secretName: extra-secret } }
+
+  - it: wwt renders the extra* values in the container and pod spec
+    template: wwt/deployment.yaml
+    set:
+      wwt.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      wwt.extraEnvFrom: [{ configMapRef: { name: extra-cm } }]
+      wwt.extraVolumes: [{ name: extra-vol, secret: { secretName: extra-secret } }]
+      wwt.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: EXTRA_VAR, value: x }
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value: [{ configMapRef: { name: extra-cm } }]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: extra-vol, mountPath: /etc/extra }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: extra-vol, secret: { secretName: extra-secret } }
+
+  - it: frontend renders the extra* values in the container and pod spec
+    template: frontend/deployment.yaml
+    set:
+      frontend.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      frontend.extraEnvFrom: [{ configMapRef: { name: extra-cm } }]
+      frontend.extraVolumes: [{ name: extra-vol, secret: { secretName: extra-secret } }]
+      frontend.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: EXTRA_VAR, value: x }
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value: [{ configMapRef: { name: extra-cm } }]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: extra-vol, mountPath: /etc/extra }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: extra-vol, secret: { secretName: extra-secret } }
+
+  - it: guacd renders the extra* values in the container and pod spec
+    template: guacd/deployment.yaml
+    set:
+      guacd.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      guacd.extraEnvFrom: [{ configMapRef: { name: extra-cm } }]
+      guacd.extraVolumes: [{ name: extra-vol, secret: { secretName: extra-secret } }]
+      guacd.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: EXTRA_VAR, value: x }
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value: [{ configMapRef: { name: extra-cm } }]
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: extra-vol, mountPath: /etc/extra }
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: extra-vol, secret: { secretName: extra-secret } }
+
+  - it: api-server keeps its own env, mount and volume ahead of the extras
+    template: api-server/deployment.yaml
+    set:
+      apiServer.extraEnv: [{ name: EXTRA_VAR, value: x }]
+      apiServer.extraVolumes: [{ name: extra-vol, emptyDir: {} }]
+      apiServer.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].name
+          value: WAAS_LISTEN_ADDR
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].name
+          value: keys
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].name
+          value: extra-vol
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: keys
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: extra-vol
+
+  - it: operator keeps the webhook volume and mount alongside the extras
+    template: operator/deployment.yaml
+    set:
+      operator.extraVolumes: [{ name: extra-vol, emptyDir: {} }]
+      operator.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: webhook-certs
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: extra-vol
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].name
+          value: webhook-certs
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].name
+          value: extra-vol
+
+  - it: operator with the webhook off renders only the extra volume and mount
+    template: operator/deployment.yaml
+    set:
+      operator.webhook.enabled: false
+      operator.extraVolumes: [{ name: extra-vol, emptyDir: {} }]
+      operator.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 1
+
+  - it: operator with the webhook off and no extras renders no volumes/volumeMounts keys
+    template: operator/deployment.yaml
+    set:
+      operator.webhook.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: operator and api-server render no envFrom and only their own volumes by default
+    templates:
+      - operator/deployment.yaml
+      - api-server/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].envFrom
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 1
+
+  - it: wwt, frontend and guacd render no envFrom/volumes/volumeMounts by default
+    templates:
+      - wwt/deployment.yaml
+      - frontend/deployment.yaml
+      - guacd/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].envFrom
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.volumes
+
+  - it: frontend and guacd render no env block by default (nothing to extend)
+    templates:
+      - frontend/deployment.yaml
+      - guacd/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
