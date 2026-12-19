@@ -38,7 +38,8 @@ function validValue(option: SelkiesSettingOption, value: unknown): boolean {
     case 'enum':
     case 'list': {
       const items = raw.split(',').map((item) => item.trim().toLowerCase());
-      if (option.name === 'display_mode' && items.length !== 1) return false;
+      if (['display_mode', 'ui_unfocused_image'].includes(option.name) && items.length !== 1)
+        return false;
       if (items.every((item) => option.allowed?.some((choice) => choice.toLowerCase() === item)))
         return true;
       return (

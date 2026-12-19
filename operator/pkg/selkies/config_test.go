@@ -69,3 +69,27 @@ func TestTemplateConfigProfile(t *testing.T) {
 		t.Fatal("unverified combined launcher accepted")
 	}
 }
+
+func TestSelkies231Settings(t *testing.T) {
+	options := SettingOptions()
+	if len(options) != 206 {
+		t.Fatalf("got %d settings, want 205 upstream and one display mode", len(options))
+	}
+	cfg, err := ParseTemplateConfig(`keyboard_keys_only: true|locked
+mac_option_as_alt: true
+resize_min_short_side: 720
+ui_unfocused_image: none
+video_lossless_still: true`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--keyboard-keys-only=true|locked", "--mac-option-as-alt=true", "--resize-min-short-side=720", "--ui-unfocused-image=none", "--video-lossless-still=true"}
+	if !slices.Equal(cfg.Args, want) {
+		t.Fatalf("got %q", cfg.Args)
+	}
+	for _, raw := range []string{"clipboard_receive: true", "clipboard_send: true", "file_dialogs: true", "print_queue_name: test", "ui_unfocused_image: /tmp/image.png", "ui_unfocused_image: 'logo,none'", "resize_min_short_side: 4081"} {
+		if _, err := ParseTemplateConfig(raw); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+}

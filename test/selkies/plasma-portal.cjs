@@ -57,6 +57,9 @@ async function openViewer(page, id, sockets) {
       crf: settings.video_crf?.default,
       framerate: settings.framerate?.default,
       bitrate: settings.video_bitrate?.default,
+      macOption: settings.mac_option_as_alt?.value,
+      keysOnly: settings.keyboard_keys_only?.value,
+      minSide: settings.resize_min_short_side?.value,
     };
   });
   assert.ok([false, 'false'].includes(policy.clipboard), 'Plasma clipboard must stay disabled');
@@ -66,6 +69,12 @@ async function openViewer(page, id, sockets) {
   assert.equal(policy.crf, Number(process.env.WAAS_STACK_VIDEO_CRF || 18));
   if (process.env.WAAS_STACK_FRAMERATE) assert.equal(policy.framerate, Number(process.env.WAAS_STACK_FRAMERATE));
   if (process.env.WAAS_STACK_VIDEO_BITRATE) assert.equal(policy.bitrate, Number(process.env.WAAS_STACK_VIDEO_BITRATE));
+  if (process.env.WAAS_STACK_SELKIES_231 === "1") {
+    assert.equal(policy.macOption, true);
+    assert.equal(policy.keysOnly, false);
+    assert.equal(policy.minSide, 720);
+    report("Selkies 2.3.1 client settings received", {macOption:policy.macOption,keysOnly:policy.keysOnly,minSide:policy.minSide});
+  }
   return { viewer, socket };
 }
 

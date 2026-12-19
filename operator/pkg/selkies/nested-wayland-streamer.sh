@@ -75,7 +75,7 @@ rm -f -- "$published"
     --framerate=30,15-60 --video-bitrate="$bitrate" --congestion-control=true "${args[@]}" \
     --enable-resize="$resize|locked" --second-screen="$second|locked" \
     --audio-enabled="false|locked" --enable-sharing=false --enable-collab=false --enable-shared=false \
-    --enable-clipboard="false|locked" --clipboard-seamless="false|locked" --enable-binary-clipboard="false|locked" --file-transfers=none \
+    --enable-clipboard="false|locked" --clipboard-seamless="false|locked" --enable-binary-clipboard="false|locked" --file-transfers=none --file-dialogs=false \
     --printing-enabled=false --command-enabled=false --pelorus=false --enable-metrics-http=false --apps-catalog= \
     --ui-show-sidebar="$sidebar" --ui-sidebar-show-audio-settings="false|locked" \
     --ui-sidebar-show-clipboard=false --ui-sidebar-show-files=false --ui-sidebar-show-apps=false \

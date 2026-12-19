@@ -131,7 +131,7 @@ to the Selkies-only profile.
 ## Template configuration
 
 `WorkspaceTemplate.spec.selkiesConfig` stores a flat YAML mapping of Selkies
-2.3.0 settings, using upstream snake_case names (kebab-case and camelCase
+2.3.1 settings, using upstream snake_case names (kebab-case and camelCase
 aliases are accepted). In Admin → Templates → Protocols, the Selkies editor
 offers Essentials, Advanced and YAML views. The API supplies the complete
 pinned option catalog, including types, bounds, defaults and editability.
@@ -154,8 +154,8 @@ upstream range semantics. Boolean settings also support `true|locked` and
 approved Plasma profile. `display_mode: fixed` permits `manual_width` and
 `manual_height`; dual mode requires the cluster's dual display policy.
 
-The catalog in `operator/pkg/selkies/settings-2.3.0.json` is derived from
-`crates/selkies/src/settings/table.rs` in Selkies 2.3.0. It records all 196
+The catalog in `operator/pkg/selkies/settings-2.3.1.json` is derived from
+`crates/selkies/src/settings/table.rs` in Selkies 2.3.1. It records all 205
 upstream options plus the WaaS display mode. Only settings supported by the
 managed Selkies-only launchers can be overridden. Network listeners,
 authentication, TLS, clipboard, transfers, sharing, device forwarding and
@@ -166,12 +166,13 @@ Saving a template records the desired configuration. Reload an existing
 workspace to run a new pod with the changed arguments. Both the API and the
 admission webhook reject invalid, unknown and platform-owned settings.
 
-The upstream 2.3.1 tag has nine additional options compared with 2.3.0:
+The runtime and catalog now use Selkies 2.3.1, which adds nine options compared with 2.3.0:
 `clipboard_receive`, `clipboard_send`, `file_dialogs`, `keyboard_keys_only`,
 `mac_option_as_alt`, `print_queue_name`, `resize_min_short_side`,
 `ui_unfocused_image`, and `video_lossless_still`. Existing setting metadata
-is unchanged. This branch retains the tested 2.3.0 bundle; upgrading the
-bundle requires regenerating the catalog and validating the new controls.
+is unchanged. The five applicable settings are configurable; clipboard
+preferences and file dialogs remain managed, and printing is unavailable.
+The managed `ui_unfocused_image` accepts `logo` or `none` only.
 
 The configuration regression saved the example through the admin frontend,
 reloaded it from the API, refused managed and out-of-range settings, verified
@@ -179,3 +180,7 @@ the resulting pod arguments and decoded both Full HD streams with the
 configured CRF 17, 45 FPS and 9,000 kbps initial bitrate. Independent
 resizing, closing/reopening the secondary and viewer-session
 revocation/recovery passed in the same run.
+
+See the [reproducible workspace example](../examples/selkies-plasma/README.md)
+for the base and extension Dockerfiles, a digest-pinned template renderer,
+and the disposable browser test.

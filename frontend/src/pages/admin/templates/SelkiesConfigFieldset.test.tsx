@@ -65,4 +65,34 @@ describe('Selkies settings', () => {
       validateSelkiesConfig({ display_mode: 'dual', manual_width: 1920 }, options),
     ).toHaveLength(1);
   });
+
+  it('validates the new 2.3.1 display settings', () => {
+    const added: SelkiesSettingOption[] = [
+      {
+        name: 'ui_unfocused_image',
+        kind: 'enum',
+        editable: true,
+        essential: false,
+        allowed: ['logo', 'none'],
+      },
+      {
+        name: 'resize_min_short_side',
+        kind: 'int',
+        editable: true,
+        essential: false,
+        min: 0,
+        max: 4080,
+      },
+    ];
+    expect(
+      validateSelkiesConfig({ ui_unfocused_image: 'none', resize_min_short_side: 720 }, added),
+    ).toEqual([]);
+    expect(
+      validateSelkiesConfig(
+        { ui_unfocused_image: 'logo,none', resize_min_short_side: 4081 },
+        added,
+      ),
+    ).toHaveLength(2);
+    expect(validateSelkiesConfig({ ui_unfocused_image: '/tmp/image.png' }, added)).toHaveLength(1);
+  });
 });

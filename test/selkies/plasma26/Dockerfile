@@ -7,13 +7,13 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends ca-certificates curl; \
     case "$TARGETARCH" in \
-      arm64) arch=aarch64; sha=5c27fa6a4d2ebda71fa1ef6dbe1a9bcccd983ca177258ab423eb58463b635751 ;; \
-      amd64) arch=x86_64; sha=ff9a276e0396d4630eb2d54311bfda35bba62ca0bdb717cba520e755d1a42530 ;; \
+      arm64) arch=aarch64; sha=e5be93502429a7b59723fe266add079c8e66522c97fe702a3e39298075c5f914 ;; \
+      amd64) arch=x86_64; sha=2b8d365558fbbe7fcabc5b40dc5b1be4a2a633c2111ae1e5e354d6daa7bc8cda ;; \
       *) exit 64 ;; \
     esac; \
-    asset="selkies-2.3.0-$arch-linux-gnu.tar.gz"; \
+    asset="selkies-2.3.1-$arch-linux-gnu.tar.gz"; \
     curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
-        "https://github.com/selkies-project/selkies/releases/download/2.3.0/$asset" -o "/tmp/$asset"; \
+        "https://github.com/selkies-project/selkies/releases/download/2.3.1/$asset" -o "/tmp/$asset"; \
     printf '%s  %s\n' "$sha" "/tmp/$asset" | sha256sum --check --strict; \
     mkdir -p /opt/waas-selkies/bundle; \
     tar -xf "/tmp/$asset" --strip-components=1 --no-same-owner --no-same-permissions -C /opt/waas-selkies/bundle; \

@@ -178,6 +178,14 @@
     ]
   },
   {
+    "name": "file_dialogs",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
     "name": "printing_enabled",
     "kind": "bool",
     "editable": false,
@@ -192,6 +200,14 @@
     "essential": false,
     "default": "",
     "reason": "Managed by WaaS"
+  },
+  {
+    "name": "print_queue_name",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "Selkies",
+    "reason": "Unavailable in the managed streaming profile"
   },
   {
     "name": "file_transfer_limit_mbps",
@@ -386,6 +402,15 @@
     "profile": "plasma-fixed"
   },
   {
+    "name": "resize_min_short_side",
+    "kind": "int",
+    "editable": true,
+    "essential": false,
+    "default": "0",
+    "min": 0.0,
+    "max": 4080.0
+  },
+  {
     "name": "scaling_dpi",
     "kind": "enum",
     "editable": true,
@@ -440,6 +465,22 @@
     "reason": "Managed by WaaS"
   },
   {
+    "name": "clipboard_send",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "clipboard_receive",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
     "name": "keyboard_shortcuts",
     "kind": "bool",
     "editable": true,
@@ -475,6 +516,20 @@
     "default": "False"
   },
   {
+    "name": "keyboard_keys_only",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "mac_option_as_alt",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
     "name": "atspi_caret",
     "kind": "bool",
     "editable": false,
@@ -503,6 +558,18 @@
     "essential": false,
     "default": "",
     "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_unfocused_image",
+    "kind": "enum",
+    "editable": true,
+    "essential": false,
+    "default": "logo",
+    "allowed": [
+      "logo",
+      "none"
+    ],
+    "reason": "Image files are not accessible through the managed profile"
   },
   {
     "name": "ui_show_logo",
@@ -958,6 +1025,13 @@
     "initial": 5.0,
     "min": 1.0,
     "max": 30.0
+  },
+  {
+    "name": "video_lossless_still",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
   },
   {
     "name": "second_screen",

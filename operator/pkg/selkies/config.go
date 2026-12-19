@@ -16,10 +16,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// settingsCatalog records the Selkies 2.3.0 setting table and the managed
+// settingsCatalog records the Selkies 2.3.1 setting table and the managed
 // profile's allowlist. It is also the frontend's metadata source.
 //
-//go:embed settings-2.3.0.json
+//go:embed settings-2.3.1.json
 var settingsCatalog []byte
 
 type SettingOption struct {
@@ -182,8 +182,8 @@ func validateSetting(option SettingOption, raw string) (string, error) {
 			}
 			items[i] = option.Allowed[match]
 		}
-		if option.Name == "display_mode" && len(items) != 1 {
-			return "", fmt.Errorf("expected one display mode")
+		if (option.Name == "display_mode" || option.Name == "ui_unfocused_image") && len(items) != 1 {
+			return "", fmt.Errorf("expected a single value")
 		}
 		text = strings.Join(items, ",")
 	case "range":

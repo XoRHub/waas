@@ -305,7 +305,7 @@
       "logo": "Logo",
       "logoHint": "URL https, file:<chemin> (ressource servie par le frontend) ou slug dashboard-icons — vide utilise l'icône du catalogue, puis celle de l'OS",
       "selkiesConfig": "Configuration Selkies",
-      "selkiesConfigHint": "Surcharges du streamer Selkies 2.3.0. Les paramètres omis conservent les valeurs du lanceur géré. Les paramètres avancés incluent les options gérées ou indisponibles.",
+      "selkiesConfigHint": "Surcharges du streamer Selkies 2.3.1. Les paramètres omis conservent les valeurs du lanceur géré. Les paramètres avancés incluent les options gérées ou indisponibles.",
       "selkiesConfigUnsupported": "Les surcharges sont disponibles pour le profil géré Selkies seul.",
       "selkiesConfigUnavailable": "Les métadonnées Selkies sont indisponibles.",
       "selkiesInherit": "Hériter de la valeur gérée",

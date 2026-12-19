@@ -31,7 +31,7 @@ exec /opt/waas-selkies/bundle/bin/selkies \
     --framerate=60,15-60 --video-bitrate=6000,500-12000 --congestion-control=true \
     --enable-resize="false|locked" --second-screen="false|locked" --manual-resolution="false|locked" \
     --audio-enabled=false --enable-sharing=false --enable-collab=false --enable-shared=false \
-    --enable-clipboard=false --clipboard-seamless="false|locked" --enable-binary-clipboard="false|locked" --file-transfers=none \
+    --enable-clipboard=false --clipboard-seamless="false|locked" --enable-binary-clipboard="false|locked" --file-transfers=none --file-dialogs=false \
     --printing-enabled=false --command-enabled=false --pelorus=false --enable-metrics-http=false \
     --apps-catalog= --ui-sidebar-show-apps=false \
     --microphone-enabled=false --webcam-enabled=false --gamepad-enabled=false \

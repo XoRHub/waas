@@ -305,7 +305,7 @@
       "logo": "Logo",
       "logoHint": "https URL, file:<path> (asset served by the frontend), or dashboard-icons slug — empty uses the catalog icon, then the OS icon",
       "selkiesConfig": "Selkies configuration",
-      "selkiesConfigHint": "Overrides for the pinned Selkies 2.3.0 streamer. Values omitted here retain the managed launcher defaults. Advanced lists all upstream settings, including platform-managed or unavailable options.",
+      "selkiesConfigHint": "Overrides for the pinned Selkies 2.3.1 streamer. Values omitted here retain the managed launcher defaults. Advanced lists all upstream settings, including platform-managed or unavailable options.",
       "selkiesConfigUnsupported": "Overrides are supported on the Selkies-only managed streaming profile.",
       "selkiesConfigUnavailable": "Selkies settings metadata is unavailable.",
       "selkiesInherit": "Inherit managed default",
