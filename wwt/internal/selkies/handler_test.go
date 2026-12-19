@@ -33,8 +33,9 @@ func TestRecheckOutcomesDistinguishDeadlineAuthorityAndInactive(t *testing.T) {
 }
 
 type fakeAuthority struct {
-	result Grant
-	active atomic.Bool
+	result  Grant
+	active  atomic.Bool
+	current func(context.Context) (bool, error)
 }
 
 func (f *fakeAuthority) Authorize(r *http.Request, sid string) (Grant, error) {
@@ -44,8 +45,34 @@ func (f *fakeAuthority) Authorize(r *http.Request, sid string) (Grant, error) {
 	return f.result, nil
 }
 
-func (f *fakeAuthority) Current(_ context.Context, sid, pod string, _ *http.Request) (bool, error) {
+func (f *fakeAuthority) Current(ctx context.Context, sid, pod string, _ *http.Request) (bool, error) {
+	if f.current != nil {
+		return f.current(ctx)
+	}
 	return sid == testSID && pod == f.result.PodUID && f.active.Load(), nil
+}
+
+func TestWatchClosesOnAnAuthorityResponseAfterDeadline(t *testing.T) {
+	auth := &fakeAuthority{current: func(ctx context.Context) (bool, error) {
+		<-ctx.Done()
+		return true, nil
+	}}
+	h := &Handler{authority: auth, recheck: 10 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		h.watch(ctx, cancel, testSID, "pod-a", httptest.NewRequest(http.MethodGet, "/", nil))
+	}()
+	select {
+	case <-stopped:
+		if ctx.Err() == nil {
+			t.Fatal("late authorization must cancel the stream")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("watcher did not cancel the stream after its authority deadline")
+	}
 }
 
 func newTestHandler(t *testing.T, upstream *httptest.Server) (*Handler, *fakeAuthority) {

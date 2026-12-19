@@ -20,9 +20,12 @@ describe('TabbedPanels', () => {
     const beta = screen.getByLabelText('beta-input');
     expect(beta).not.toBeVisible();
 
-    await userEvent.type(beta, 'draft');
     await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
+    await userEvent.type(beta, 'draft');
     expect(screen.getByText('alpha content')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+    expect(beta).not.toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
     expect(screen.getByLabelText('beta-input')).toHaveValue('draft');
   });
 

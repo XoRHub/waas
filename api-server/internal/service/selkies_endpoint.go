@@ -20,8 +20,8 @@ import (
 // resolveSelkiesEndpoint only reads a live managed Pod and its UID-bound
 // resolver Secret in the Workspace CR namespace. It never dials a Service
 // address or a destination supplied by the caller.
-func (s *WorkspaceService) resolveSelkiesEndpoint(ctx context.Context, ws *waas.Workspace, expectedImage string) (endpoint *url.URL, transport *http.Transport, master string, err error) {
-	data, master, err := s.selkiesEndpointData(ctx, ws, expectedImage)
+func (s *WorkspaceService) resolveSelkiesEndpoint(ctx context.Context, ws *waas.Workspace, tpl *waas.WorkspaceTemplate) (endpoint *url.URL, transport *http.Transport, master string, err error) {
+	data, master, _, err := s.selkiesEndpointSnapshot(ctx, ws, tpl)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -32,13 +32,8 @@ func (s *WorkspaceService) resolveSelkiesEndpoint(ctx context.Context, ws *waas.
 	return endpoint, transport, master, nil
 }
 
-func (s *WorkspaceService) selkiesEndpointData(ctx context.Context, ws *waas.Workspace, expectedImage string) (stream.Endpoint, string, error) {
-	endpoint, master, _, err := s.selkiesEndpointSnapshot(ctx, ws, expectedImage)
-	return endpoint, master, err
-}
-
-func (s *WorkspaceService) selkiesEndpointSnapshot(ctx context.Context, ws *waas.Workspace, expectedImage string) (stream.Endpoint, string, selkies.RuntimeSettings, error) {
-	unavailable := fmt.Errorf("Selkies endpoint is unavailable")
+func (s *WorkspaceService) selkiesEndpointSnapshot(ctx context.Context, ws *waas.Workspace, tpl *waas.WorkspaceTemplate) (stream.Endpoint, string, selkies.RuntimeSettings, error) {
+	unavailable := fmt.Errorf("the Selkies endpoint is unavailable")
 	if ws == nil || ws.Namespace != s.namespace || !ws.DeletionTimestamp.IsZero() || ws.Spec.Paused || ws.Status.Phase != waas.PhaseRunning || ws.Status.Selkies == nil {
 		return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
 	}
@@ -67,9 +62,9 @@ func (s *WorkspaceService) selkiesEndpointSnapshot(ctx context.Context, ws *waas
 		pod.Labels[selkies.ManagedLabel] != "true" || pod.Labels["waas.xorhub.io/selkies-namespace-owner"] != string(ws.UID) {
 		return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
 	}
-	if expectedImage != "" {
+	if tpl != nil {
 		for _, c := range pod.Spec.Containers {
-			if c.Image != expectedImage {
+			if c.Image != tpl.Spec.Image {
 				return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
 			}
 		}
@@ -89,12 +84,11 @@ func (s *WorkspaceService) selkiesEndpointSnapshot(ctx context.Context, ws *waas
 	if err != nil {
 		return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
 	}
-	if settings.NestedWayland && expectedImage != "" {
-		tpl := &waas.WorkspaceTemplate{}
-		if s.kube.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl) != nil ||
-			!selkies.NestedWayland(tpl) || selkies.PlasmaDesktop(tpl) != settings.PlasmaDesktop || tpl.Spec.Image != expectedImage {
-			return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
-		}
+	// Authorization already read the approved template live for this request.
+	// Revocation can resolve the running generation even after approval changes.
+	if tpl != nil && (selkies.NestedWayland(tpl) != settings.NestedWayland ||
+		selkies.PlasmaDesktop(tpl) != settings.PlasmaDesktop) {
+		return stream.Endpoint{}, "", selkies.RuntimeSettings{}, unavailable
 	}
 	return stream.Endpoint{DNSName: name + "." + ns + ".svc.cluster.local", IP: ip.String(), LeafPEM: string(secret.Data["tls.crt"])}, string(secret.Data["master-token"]), settings, nil
 }

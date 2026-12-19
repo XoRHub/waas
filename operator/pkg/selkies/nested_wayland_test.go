@@ -60,7 +60,7 @@ func TestNestedWaylandApprovalMustMatch(t *testing.T) {
 
 func TestNestedPlasmaFixedAndPrivate(t *testing.T) {
 	pod := onlyTestPod()
-	if err := AttachNestedPlasma(pod, pod.Containers[0].Image, "owned", corev1.ResourceRequirements{}); err != nil {
+	if err := AttachNestedPlasma(pod, pod.Containers[0].Image, "owned", corev1.ResourceRequirements{}, DisplayFixed); err != nil {
 		t.Fatal(err)
 	}
 	d, s := pod.Containers[0], pod.Containers[1]
@@ -83,5 +83,20 @@ func TestNestedPlasmaFixedAndPrivate(t *testing.T) {
 	}
 	if _, err := SettingsFromPod(p); err == nil {
 		t.Fatal("unvalidated Plasma auto-resize was advertised")
+	}
+}
+
+func TestNestedPlasmaDualDisplay(t *testing.T) {
+	pod := onlyTestPod()
+	if err := AttachNestedPlasma(pod, pod.Containers[0].Image, "owned", corev1.ResourceRequirements{}, DisplayDual); err != nil {
+		t.Fatal(err)
+	}
+	p := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{OnlyLabel: "true", NestedWaylandAnnotation: "true", PlasmaDesktopAnnotation: "true"}}, Spec: *pod}
+	got, err := SettingsFromPod(p)
+	if err != nil || got.Display != DisplayDual || got.Clipboard != ClipboardOff {
+		t.Fatalf("runtime %+v %v", got, err)
+	}
+	if got.Display.Within(DisplayFixed) || got.Display.Within(DisplayAuto) {
+		t.Fatal("dual display must require dual authority")
 	}
 }

@@ -68,7 +68,7 @@ func SelkiesAlphaFromEnv() (SelkiesAlpha, error) {
 	}
 	config.CASecret = os.Getenv("WAAS_SELKIES_CA_SECRET")
 	if config.Release == "" || config.CASecret == "" {
-		return SelkiesAlpha{}, fmt.Errorf("Selkies requires a release name and a CA Secret")
+		return SelkiesAlpha{}, fmt.Errorf("a release name and a CA Secret are required for Selkies")
 	}
 	config.Resources.Requests = corev1.ResourceList{}
 	config.Resources.Limits = corev1.ResourceList{}
@@ -99,11 +99,11 @@ func (r *WorkspaceReconciler) selkiesReader() client.Reader {
 
 func (r *WorkspaceReconciler) validateSelkies(ctx context.Context, ws *waas.Workspace, tpl *waas.WorkspaceTemplate) error {
 	if !r.Selkies.Enabled || r.PlatformNamespace == "" || !r.DesktopEgress.Enabled {
-		return fmt.Errorf("Selkies alpha is disabled or lacks managed egress")
+		return fmt.Errorf("the Selkies alpha is disabled or lacks managed egress")
 	}
 	if ws.UID == "" || computeNamespace(ws) == ws.Namespace || computeNamespace(ws) == r.PlatformNamespace ||
 		tpl.Spec.WorkloadKindOrDefault() != waas.WorkloadPod || len(computeName(ws))+len(selkiesIdentitySuffix) > 63 {
-		return fmt.Errorf("Selkies needs a single Pod in a dedicated workload namespace")
+		return fmt.Errorf("the Selkies profile needs a single Pod in a dedicated workload namespace")
 	}
 	catalog := &waas.WorkspaceImageList{}
 	if err := r.selkiesReader().List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
@@ -138,7 +138,7 @@ func (r *WorkspaceReconciler) ensureIsolatedDesktopBoundary(ctx context.Context,
 	}
 	if ns.Labels[labelManagedBy] != managerName || ns.Labels[selkiesOwner] != string(ws.UID) ||
 		ns.Labels["pod-security.kubernetes.io/enforce"] != "restricted" {
-		return fmt.Errorf("Selkies will not take over a shared or unmanaged namespace")
+		return fmt.Errorf("the Selkies operator requires a dedicated, managed namespace")
 	}
 	if quota := r.namespaceQuota(ctx, ws); quota != nil {
 		q := &corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Name: "waas-quota", Namespace: name, Labels: workspaceOwnerLabels(ws)},
@@ -201,7 +201,7 @@ func (r *WorkspaceReconciler) selkiesIdentity(ctx context.Context, ws *waas.Work
 	}
 	if err == nil {
 		if s.Labels[selkiesOwner] != string(ws.UID) || !ptr.Deref(s.Immutable, false) {
-			return "", fmt.Errorf("Selkies credential name is occupied by an unowned or mutable Secret")
+			return "", fmt.Errorf("the Selkies credential name is occupied by an unowned or mutable Secret")
 		}
 		if existing != nil || s.Annotations[selkiesBoundPod] == "" {
 			return name, nil
@@ -229,15 +229,15 @@ func (r *WorkspaceReconciler) selkiesIdentity(ctx context.Context, ws *waas.Work
 	}
 	raw, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
 	if err != nil {
-		return "", fmt.Errorf("Selkies CA key must be PKCS#8")
+		return "", fmt.Errorf("the Selkies CA key must be PKCS#8")
 	}
 	signer, ok := raw.(crypto.Signer)
 	if !ok {
-		return "", fmt.Errorf("Selkies CA key cannot sign")
+		return "", fmt.Errorf("the Selkies CA key cannot sign")
 	}
 	der, err := x509.MarshalPKIXPublicKey(signer.Public())
 	if err != nil || !bytes.Equal(der, ca.RawSubjectPublicKeyInfo) {
-		return "", fmt.Errorf("Selkies CA certificate does not match signer")
+		return "", fmt.Errorf("the Selkies CA certificate does not match signer")
 	}
 	s, err = selkies.NewCredentials(key.Namespace, name, computeName(ws)+"."+key.Namespace+".svc.cluster.local", ca, signer, r.now())
 	if err != nil {
@@ -249,7 +249,7 @@ func (r *WorkspaceReconciler) selkiesIdentity(ctx context.Context, ws *waas.Work
 
 func (r *WorkspaceReconciler) bindSelkiesPod(ctx context.Context, ws *waas.Workspace, p *corev1.Pod, secret string) error {
 	if p.UID == "" {
-		return fmt.Errorf("Selkies Pod UID not assigned yet")
+		return fmt.Errorf("the Selkies Pod UID has not been assigned")
 	}
 	s := &corev1.Secret{}
 	if err := r.selkiesReader().Get(ctx, types.NamespacedName{Namespace: p.Namespace, Name: secret}, s); err != nil {
@@ -260,7 +260,7 @@ func (r *WorkspaceReconciler) bindSelkiesPod(ctx context.Context, ws *waas.Works
 	}
 	if b := s.Annotations[selkiesBoundPod]; b != "" {
 		if b != string(p.UID) {
-			return fmt.Errorf("Selkies identity has already been used by a different pod")
+			return fmt.Errorf("the Selkies identity has already been used by a different pod")
 		}
 		return r.selkiesResolverSecret(ctx, ws, s, p.UID)
 	}
@@ -316,7 +316,7 @@ func (r *WorkspaceReconciler) selkiesResolverSecret(ctx context.Context, ws *waa
 	obj := &corev1.Secret{}
 	if err := r.selkiesReader().Get(ctx, key, obj); err == nil {
 		if obj.Labels[selkiesOwner] != string(ws.UID) {
-			return fmt.Errorf("Selkies resolver Secret is unowned")
+			return fmt.Errorf("the Selkies resolver Secret is unowned")
 		}
 		if obj.Annotations[selkiesBoundPod] == string(podUID) && apiequality.Semantic.DeepEqual(obj.Data, data) {
 			return nil
@@ -387,7 +387,13 @@ func (r *WorkspaceReconciler) attachManagedSelkies(ctx context.Context, template
 		attach = selkies.AttachNestedWayland
 	}
 	if plasma {
-		attach = selkies.AttachNestedPlasma
+		mode := selkies.DisplayFixed
+		if r.Selkies.DisplayMode.MultiScreen() {
+			mode = selkies.DisplayDual
+		}
+		attach = func(pod *corev1.PodSpec, image, credentials string, resources corev1.ResourceRequirements) error {
+			return selkies.AttachNestedPlasma(pod, image, credentials, resources, mode)
+		}
 	}
 	if err := attach(&template.Spec, template.Spec.Containers[0].Image, identity, streamer); err != nil {
 		return err
@@ -512,7 +518,7 @@ func (r *WorkspaceReconciler) observeSelkiesProcess(ctx context.Context, ws *waa
 			return false, err
 		}
 		if resolver.Labels[selkiesOwner] != string(ws.UID) || resolver.Annotations[selkiesBoundPod] != string(p.UID) {
-			return false, fmt.Errorf("Selkies process marker has no matching resolver identity")
+			return false, fmt.Errorf("the Selkies process marker has no matching resolver identity")
 		}
 		previous, known := resolver.Annotations[selkiesPublishedProcess]
 		if known && previous != "" {

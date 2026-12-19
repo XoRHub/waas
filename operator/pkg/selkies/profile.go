@@ -38,7 +38,7 @@ func ValidateProfile(tpl *waas.WorkspaceTemplate, image *waas.WorkspaceImage) er
 		return err
 	}
 	if len(tpl.Spec.Protocols) != len(image.Spec.Protocols) {
-		return fmt.Errorf("Selkies image approval must match the template's fallback profile")
+		return fmt.Errorf("the Selkies image approval must match the template's fallback profile")
 	}
 	if NestedWayland(tpl) != (image.Annotations[NestedWaylandAnnotation] == "true") ||
 		PlasmaDesktop(tpl) != (image.Annotations[PlasmaDesktopAnnotation] == "true") {
@@ -59,10 +59,10 @@ func ValidateProtocols(tpl *waas.WorkspaceTemplate) error {
 	}
 	protocols := tpl.Spec.Protocols
 	if (len(protocols) != 1 && len(protocols) != 2) || tpl.Spec.KasmVNCConfig != "" {
-		return fmt.Errorf("Selkies must be the only protocol or paired only with VNC")
+		return fmt.Errorf("the template must offer Selkies alone or paired only with VNC")
 	}
 	if Only(tpl) && tpl.Spec.EffectiveHomeMountPath() != waas.DefaultHomeMountPath {
-		return fmt.Errorf("Selkies-only requires the standard desktop home mount")
+		return fmt.Errorf("the Selkies-only profile requires the standard desktop home mount")
 	}
 	var stream, fallback bool
 	var defaults int
@@ -79,7 +79,7 @@ func ValidateProtocols(tpl *waas.WorkspaceTemplate) error {
 		}
 	}
 	if !stream || (!Only(tpl) && !fallback) || defaults > 1 {
-		return fmt.Errorf("Selkies requires port 8080 without overrides or credentials; optional VNC uses port 5901")
+		return fmt.Errorf("the Selkies profile requires port 8080 without overrides or credentials; optional VNC uses port 5901")
 	}
 	return nil
 }

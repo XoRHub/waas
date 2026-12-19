@@ -46,7 +46,13 @@ pod "$platform" guacd waas-guacd fixture sleep 300
 pod "$platform" other-release waas-wwt foreign sleep 300
 pod "$workspace" co-tenant untrusted fixture sleep 300
 pod "$other" forged-name waas-wwt fixture sleep 300
-for ns in "$workspace" "$platform" "$other"; do kctl -n "$ns" wait --for=condition=Ready pod --all --timeout=90s; done
+for ns in "$workspace" "$platform" "$other"; do
+  if ! kctl -n "$ns" wait --for=condition=Ready pod --all --timeout=90s; then
+    kctl -n "$ns" get pods -o wide
+    kctl -n "$ns" get events --field-selector type=Warning
+    exit 1
+  fi
+done
 ip=$(kctl -n "$workspace" get pod streamer -o jsonpath='{.status.podIP}')
 [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
 get() {

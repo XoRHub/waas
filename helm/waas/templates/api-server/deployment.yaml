@@ -37,7 +37,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api-server
-          image: "{{ .Values.image.registry }}/api-server:{{ include "waas.tag" . }}"
+          image: "{{ .Values.image.registry }}/{{ .Values.image.repositoryPrefix }}api-server:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- if .Values.selkiesViewer.enabled }}

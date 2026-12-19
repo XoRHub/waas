@@ -4,14 +4,30 @@ export PATH=/usr/bin:/bin
 [[ "$(id -u):$(id -g)" == 1001:1000 ]] || exit 1
 sidebar=${WAAS_SELKIES_SHOW_SIDEBAR:-false}
 case "$sidebar" in true|false) ;; *) exit 64 ;; esac
+second=false
 case "${WAAS_SELKIES_DISPLAY_POLICY:-}" in
     auto) resize=true ;;
     fixed) resize=false ;;
+    dual) resize=true; second=true ;;
     *) exit 64 ;;
 esac
 dpi=${WAAS_SELKIES_SCALING_DPI:-}
 crf=${WAAS_SELKIES_VIDEO_CRF:-}
-args=()
+bitrate=6000,500-12000
+paint=false
+args=(--manual-resolution='false|locked')
+if [[ ${WAAS_SELKIES_PLASMA_VIEWER:-false} == true ]]; then
+    sidebar=true
+    crf=${crf:-18}
+    bitrate=12000,500-20000
+    paint=true
+    # Manual size makes the native viewer fit the fixed framebuffer on window resize.
+    args+=(--ui-layout=default --video-paintover-crf=15,5-50)
+    if [[ "$resize" == false ]]; then
+        args[0]="--manual-resolution=true|locked"
+        args+=(--manual-width=1920 --manual-height=1080)
+    fi
+fi
 case "$dpi" in
     '') ;;
     96|120|144|168|192|216|240|264|288) args+=("--scaling-dpi=$dpi") ;;
@@ -55,13 +71,15 @@ rm -f -- "$published"
     --https-cert="$secrets/tls.crt" --https-key="$secrets/tls.key" --frame-ancestors="'none'" \
     --enable-basic-auth=false --mode=websockets --enable-dual-mode=false \
     --wayland=true --wayland-socket-index=0 --wm=false --desktop="false|locked" --session-switch=false \
-    --use-cpu=true --auto-gpu=false --encoder=h264enc --use-paint-over-quality=false \
-    --framerate=30,15-60 --video-bitrate=6000,500-12000 --congestion-control=true "${args[@]}" \
-    --enable-resize="$resize|locked" --second-screen="false|locked" --manual-resolution="false|locked" \
+    --use-cpu=true --auto-gpu=false --encoder=h264enc --use-paint-over-quality="$paint" \
+    --framerate=30,15-60 --video-bitrate="$bitrate" --congestion-control=true "${args[@]}" \
+    --enable-resize="$resize|locked" --second-screen="$second|locked" \
     --audio-enabled="false|locked" --enable-sharing=false --enable-collab=false --enable-shared=false \
     --enable-clipboard="false|locked" --clipboard-seamless="false|locked" --enable-binary-clipboard="false|locked" --file-transfers=none \
     --printing-enabled=false --command-enabled=false --pelorus=false --enable-metrics-http=false --apps-catalog= \
     --ui-show-sidebar="$sidebar" --ui-sidebar-show-audio-settings="false|locked" \
+    --ui-sidebar-show-clipboard=false --ui-sidebar-show-files=false --ui-sidebar-show-apps=false \
+    --ui-sidebar-show-sharing=false --ui-sidebar-show-gamepads=false --ui-sidebar-show-webcam=false \
     --computer-use-token= --computer-use-bind= --recording-socket= \
     --microphone-enabled="false|locked" --webcam-enabled="false|locked" --gamepad-enabled="false|locked" \
     --uinput-gamepad=false --publish-input-devices=false &

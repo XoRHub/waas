@@ -37,7 +37,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: operator
-          image: "{{ .Values.image.registry }}/operator:{{ include "waas.tag" . }}"
+          image: "{{ .Values.image.registry }}/{{ .Values.image.repositoryPrefix }}operator:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --leader-elect
@@ -103,7 +103,7 @@ spec:
             # kasmvnc-sidecar of kasmvnc workloads (policy-gated file
             # transfer). An empty image is the off switch.
             - name: WAAS_KASMVNC_SIDECAR_IMAGE
-              value: {{ if .Values.operator.kasmvncSidecar.enabled }}"{{ .Values.image.registry }}/kasmvnc-sidecar:{{ include "waas.tag" . }}"{{ else }}""{{ end }}
+              value: {{ if .Values.operator.kasmvncSidecar.enabled }}"{{ .Values.image.registry }}/{{ .Values.image.repositoryPrefix }}kasmvnc-sidecar:{{ include "waas.tag" . }}"{{ else }}""{{ end }}
             - name: WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE
               value: {{ .Values.operator.kasmvncSidecar.maxUploadSize | quote }}
           ports:

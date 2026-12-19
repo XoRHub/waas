@@ -22,7 +22,7 @@ type API struct {
 	client *http.Client
 }
 
-var errViewerAPI = errors.New("Selkies internal authority denied or unavailable")
+var errViewerAPI = errors.New("the Selkies internal authority denied access or was unavailable")
 
 // These errors carry only a bounded internal classification, never remote
 // messages, credentials, or identifiers. The viewer response stays generic.

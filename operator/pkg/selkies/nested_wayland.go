@@ -45,7 +45,7 @@ func validateNestedWaylandTemplate(tpl *waas.WorkspaceTemplate) error {
 		return fmt.Errorf("%s must be true or false", PlasmaDesktopAnnotation)
 	}
 	if PlasmaDesktop(tpl) && !NestedWayland(tpl) {
-		return fmt.Errorf("Plasma requires the nested Wayland profile")
+		return fmt.Errorf("the Plasma profile requires the nested Wayland profile")
 	}
 	if raw, set := tpl.Annotations[NestedWaylandAnnotation]; set && raw != "true" && raw != "false" {
 		return fmt.Errorf("%s must be true or false", NestedWaylandAnnotation)
@@ -109,13 +109,17 @@ func AttachNestedWayland(pod *corev1.PodSpec, image, credentials string, resourc
 
 // AttachNestedPlasma preserves the same separate user and socket mounts,
 // changing only the approved desktop executable and the display bound.
-func AttachNestedPlasma(pod *corev1.PodSpec, image, credentials string, resources corev1.ResourceRequirements) error {
+func AttachNestedPlasma(pod *corev1.PodSpec, image, credentials string, resources corev1.ResourceRequirements, mode DisplayMode) error {
+	if mode != DisplayFixed && mode != DisplayDual {
+		return fmt.Errorf("invalid Plasma display mode")
+	}
 	if err := AttachNestedWayland(pod, image, credentials, resources); err != nil {
 		return err
 	}
 	d, c := &pod.Containers[0], &pod.Containers[1]
 	d.Command = []string{"/usr/local/bin/waas-plasma-session"}
 	d.Args = nil
+	c.Env = append(c.Env, corev1.EnvVar{Name: "WAAS_SELKIES_PLASMA_VIEWER", Value: "true"})
 	for _, p := range []*corev1.Probe{d.StartupProbe, d.ReadinessProbe, d.LivenessProbe} {
 		if p != nil {
 			p.ProbeHandler = corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"/bin/bash", "-c", `test -S /run/waas-wayland/session/display.sock && pgrep -u 1000 -x plasmashell >/dev/null`}}}
@@ -123,7 +127,7 @@ func AttachNestedPlasma(pod *corev1.PodSpec, image, credentials string, resource
 	}
 	for i := range c.Env {
 		if c.Env[i].Name == DisplayEnv {
-			c.Env[i].Value = string(DisplayFixed)
+			c.Env[i].Value = string(mode)
 		}
 	}
 	return nil

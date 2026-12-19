@@ -81,7 +81,7 @@ func SettingsFromPod(pod *corev1.Pod) (RuntimeSettings, error) {
 	nested := pod.Labels[NestedWaylandAnnotation] == "true"
 	plasma := pod.Labels[PlasmaDesktopAnnotation] == "true"
 	if (plasma && !nested) ||
-		(nested && (!only || (!plasma && display != DisplayAuto) || (plasma && display != DisplayFixed))) ||
+		(nested && (!only || (!plasma && display != DisplayAuto) || (plasma && display != DisplayFixed && display != DisplayDual))) ||
 		(only && (clipboard != ClipboardOff || (!nested && display.AutoResize()))) {
 		return RuntimeSettings{}, fmt.Errorf("invalid Selkies-only display or clipboard policy")
 	}

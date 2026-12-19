@@ -68,6 +68,28 @@ write its output to `/tmp/stack-probe.log`, then provide
 `WAAS_TEST_PROBE_NS`, `WAAS_TEST_PROBE_POD`, `WAAS_TEST_PROBE_CONTAINER`
 and a lab-only kubectl wrapper in `WAAS_TEST_KUBECTL`.
 
+## Plasma Wayland release regression
+
+Use separate disposable workspaces with the same approved Plasma image
+and template. The browser check opens real Full HD streams in parallel,
+resizes the browser, verifies the stream settings, watches for drops,
+and revokes and reconnects one viewer while the others stay open.
+It closes the test sessions on success.
+
+```bash
+WAAS_PRIVATE_LAB=1 \
+WAAS_STACK_USERNAME=qa-browser \
+WAAS_STACK_WORKSPACE_IDS=<comma-separated-disposable-workspace-UIDs> \
+WAAS_STACK_BROWSER_CERT=/path/to/private-browser-leaf.pem \
+WAAS_STACK_ADMIN_PASSWORD_FILE=/path/to/disposable-user-password \
+WAAS_STACK_SOAK_SECONDS=90 \
+node test/selkies/plasma-portal.cjs
+```
+
+For longer coverage, repeat the check. A single run stays below the
+30-minute viewer session expiry. Record browser outcomes, the gateway's
+recheck deadline counter, and the API's Selkies access latency together.
+
 ## Exercise pause/resume and the isolated identities
 
 Create the test workspace as `admin`, named `stack-validation`, in the private
@@ -84,6 +106,12 @@ WAAS_STACK_BROWSER_CERT=/path/to/private-browser-leaf.pem \
 WAAS_STACK_ADMIN_PASSWORD_FILE=/path/to/disposable-password \
 bash test/selkies/full-stack-lifecycle.sh
 ```
+
+In the Plasma lab, set `WAAS_LAB_PLATFORM_NAMESPACE` and
+`WAAS_STACK_USERNAME` to the disposable platform namespace and test user.
+`WAAS_STACK_WORKSPACE_NAME` accepts `stack-validation` or a name such as
+`stack-validation-a`; the script checks that workspace's dedicated namespace
+before testing its PVC and pod.
 
 The test confirms separate hardened container identities, pause deleting the
 Pod, and resume creating a different Pod from the same PVC with the saved

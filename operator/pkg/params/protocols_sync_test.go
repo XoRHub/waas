@@ -18,11 +18,11 @@ import (
 // guard (and the api-server switch replaced by a lookup) a divergence
 // is a red build, not a runtime surprise.
 //
-// The one deliberate difference: ssh serves remote workspaces only
-// (off-cluster machines), so the CRDs — in-cluster desktops — carry the
-// registry minus ssh. Anything else diverging is still a red build.
+// SSH is remote-only. Managed Selkies is a gated in-cluster protocol
+// with its own catalog and metadata admission, outside the generic registry.
 func TestCRDProtocolEnumsMatchTheRegistry(t *testing.T) {
 	want := slices.DeleteFunc(append([]string(nil), Protocols()...), func(p string) bool { return p == "ssh" })
+	want = append(want, "selkies")
 	slices.Sort(want)
 
 	for _, file := range []string{

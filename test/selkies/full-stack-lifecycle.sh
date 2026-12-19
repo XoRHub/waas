@@ -9,7 +9,9 @@ umask 077
 : "${WAAS_STACK_BROWSER_CERT:?Set the private relay's public certificate path}"
 : "${WAAS_STACK_ADMIN_PASSWORD_FILE:?Set the temporary lab admin password file}"
 kube=${WAAS_TEST_KUBECTL:-kubectl}
-ns=waas-stack-lab
+ns=${WAAS_LAB_PLATFORM_NAMESPACE:-waas-stack-lab}
+username=${WAAS_STACK_USERNAME:-admin}
+expected_name=${WAAS_STACK_WORKSPACE_NAME:-stack-validation}
 workspace=$WAAS_STACK_WORKSPACE_ID
 port=${WAAS_STACK_RELAY_PORT:-18443}
 [[ $workspace =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && $port =~ ^[0-9]{4,5}$ ]]
@@ -25,7 +27,8 @@ x=next(x for x in json.load(sys.stdin)["items"] if x["metadata"]["uid"]==sys.arg
 print(x["metadata"]["name"],x["spec"].get("workloadName") or x["metadata"]["name"],x["spec"]["targetNamespace"])
 ' "$workspace"
 )
-[[ $name == stack-validation && $target == waas-admin-stack-validation ]]
+[[ $expected_name =~ ^stack-validation(-[a-z0-9]+)?$ && $username =~ ^[a-z0-9-]+$ ]]
+[[ $name == "$expected_name" && $target == "waas-$username-$expected_name" ]]
 k -n "$target" get pod "$workload" -o json > "$tmp/pod.json"
 oldPod=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["metadata"]["uid"])' "$tmp/pod.json")
 main=$(python3 -c 'import json,sys;print(next(x["name"] for x in json.load(open(sys.argv[1]))["spec"]["containers"] if x["name"]!="selkies"))' "$tmp/pod.json")
@@ -47,9 +50,9 @@ k -n "$target" exec "$workload" -c selkies -- sh -ec '
  test -r /run/waas-selkies/master-token
  test ! -w /run/waas-selkies/master-token
 '
-python3 - "$WAAS_STACK_ADMIN_PASSWORD_FILE" <<'PY' > "$tmp/login.json"
+python3 - "$WAAS_STACK_ADMIN_PASSWORD_FILE" "$username" <<'PY' > "$tmp/login.json"
 import json,sys
-print(json.dumps(dict(username="admin",password=open(sys.argv[1]).read().strip())))
+print(json.dumps(dict(username=sys.argv[2],password=open(sys.argv[1]).read().strip())))
 PY
 api -c "$tmp/cookie" -H 'Content-Type: application/json' --data "@$tmp/login.json" https://portal.localhost/api/v1/auth/login >/dev/null
 api -b "$tmp/cookie" -X POST "https://portal.localhost/api/v1/workspaces/$workspace/pause" >/dev/null

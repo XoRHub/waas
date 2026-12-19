@@ -6,6 +6,7 @@ export XDG_RUNTIME_DIR=/tmp/waas-desktop-runtime XDG_SESSION_TYPE=wayland XDG_CU
 export XDG_MENU_PREFIX=plasma- LANG=C.UTF-8
 export KWIN_COMPOSE=Q QT_QUICK_BACKEND=software SOLID_DISABLE_UDISKS2=1
 export LIBGL_ALWAYS_SOFTWARE=1
+export KWIN_WAAS_FOLLOW_OUTPUTS=1
 export WAYLAND_DISPLAY=/run/waas-wayland/session/display.sock
 unset DISPLAY XAUTHORITY KWIN_WAYLAND_NO_PERMISSION_CHECKS
 [[ "$(id -u):$(id -g)" == 1000:1000 ]] || exit 1

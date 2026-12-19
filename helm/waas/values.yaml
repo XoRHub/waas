@@ -15,6 +15,8 @@ global:
 image:
   # -- Image registry/repository prefix; each component appends its own name (`/operator`, `/api-server`, ...).
   registry: ghcr.io/xorhub/waas
+  # -- Optional component repository name prefix (e.g. waas- for Docker Hub).
+  repositoryPrefix: ""
   # -- Image tag for every component; empty defaults to Chart.yaml's appVersion (bumped on every app release).
   tag: ""
   # -- imagePullPolicy for every component's pods.

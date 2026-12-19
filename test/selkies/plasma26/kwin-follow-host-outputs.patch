@@ -1,0 +1,389 @@
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -444,7 +444,23 @@
+         }
+     }
+ 
+-    createOutputs();
++    m_followHostOutputs = qEnvironmentVariableIntValue("KWIN_WAAS_FOLLOW_OUTPUTS") == 1;
++    if (m_followHostOutputs) {
++        // Defer hotplug handling until the host registry dispatch has finished.
++        connect(m_display.get(), &WaylandDisplay::hostOutputsChanged, this, &WaylandBackend::syncHostOutputs, Qt::QueuedConnection);
++        syncHostOutputs();
++        while (m_outputs.isEmpty() && !m_hostWindows.empty()) {
++            if (wl_display_roundtrip(m_display->nativeDisplay()) < 0) {
++                return false;
++            }
++        }
++        if (m_outputs.isEmpty()) {
++            qCWarning(KWIN_WAYLAND_BACKEND) << "No host output available";
++            return false;
++        }
++    } else {
++        createOutputs();
++    }
+ 
+     m_seat = std::make_unique<WaylandSeat>(m_display->seat(), this);
+ 
+@@ -490,8 +506,95 @@
+     return waylandOutput;
+ }
+ 
++void WaylandBackend::syncHostOutputs()
++{
++    const auto &hosts = m_display->hostOutputs();
++    QList<WaylandOutput *> retired;
++    for (auto it = m_hostWindows.begin(); it != m_hostWindows.end();) {
++        if (hosts.contains(it->first)) {
++            ++it;
++            continue;
++        }
++        auto output = it->second;
++        it = m_hostWindows.erase(it);
++        if (m_outputs.removeAll(output)) {
++            Q_EMIT outputRemoved(output);
++        }
++        retired.append(output);
++    }
++    for (const auto &[id, host] : hosts) {
++        if (m_hostWindows.contains(id) || host->pixelSize.isEmpty()) {
++            continue;
++        }
++        const QString name = host->name.isEmpty() ? QStringLiteral("HOST-%1").arg(id) : host->name;
++        auto output = new WaylandOutput(name, this);
++        m_hostWindows.emplace(id, output);
++        connect(output, &WaylandOutput::configured, this, [this, id, output]() {
++            if (!m_display->hostOutputs().contains(id)) {
++                return;
++            }
++            m_outputs.append(output);
++            Q_EMIT outputAdded(output);
++            Q_EMIT outputsQueried();
++        });
++        // A dedicated fullscreen surface is required for each host monitor.
++        output->init(host->pixelSize, host->scale, true, host->handle);
++    }
++    // Reconcile placement, including when the host repositions an existing monitor.
++    if (!m_outputs.isEmpty() || !retired.isEmpty()) {
++        Q_EMIT outputsQueried();
++    }
++    for (auto output : retired) {
++        output->unref();
++    }
++}
++
++std::optional<QPoint> WaylandBackend::hostOutputPosition(const WaylandOutput *output) const
++{
++    if (!m_followHostOutputs || m_outputs.isEmpty()) {
++        return std::nullopt;
++    }
++    auto primary = m_outputs.front();
++    const auto &hosts = m_display->hostOutputs();
++    const HostOutput *primaryHost = nullptr;
++    const HostOutput *currentHost = nullptr;
++    for (const auto &[id, window] : m_hostWindows) {
++        const auto host = hosts.find(id);
++        if (host == hosts.end()) {
++            continue;
++        }
++        if (window == primary) {
++            primaryHost = host->second.get();
++        }
++        if (window == output) {
++            currentHost = host->second.get();
++        }
++    }
++    if (!primaryHost || !currentHost) {
++        return std::nullopt;
++    }
++    // Selkies may report physical coordinates with logical monitor sizes.
++    // Anchor to the primary output and place the second next to it without a gap.
++    const QPoint delta = currentHost->position - primaryHost->position;
++    const QSize primarySize = primary->pixelSize() / primary->scale();
++    const QSize currentSize = output->pixelSize() / output->scale();
++    if (delta.x() != 0) {
++        return QPoint(delta.x() < 0 ? -currentSize.width() : primarySize.width(), 0);
++    }
++    if (delta.y() != 0) {
++        return QPoint(0, delta.y() < 0 ? -currentSize.height() : primarySize.height());
++    }
++    return QPoint(0, 0);
++}
++
+ void WaylandBackend::destroyOutputs()
+ {
++    for (const auto &[id, output] : m_hostWindows) {
++        if (!m_outputs.contains(output)) {
++            output->unref();
++        }
++    }
++    m_hostWindows.clear();
+     while (!m_outputs.isEmpty()) {
+         WaylandOutput *output = m_outputs.takeLast();
+         Q_EMIT outputRemoved(output);
+--- a/src/backends/wayland/wayland_backend.h
++++ b/src/backends/wayland/wayland_backend.h
+@@ -23,6 +23,8 @@
+ #include <QObject>
+ #include <QPoint>
+ #include <QSize>
++#include <map>
++#include <optional>
+ 
+ struct wl_buffer;
+ struct wl_display;
+@@ -237,6 +239,7 @@
+ 
+     BackendOutput *createVirtualOutput(const QString &name, const QString &description, const QSize &size, double scale) override;
+     void removeVirtualOutput(BackendOutput *output) override;
++    std::optional<QPoint> hostOutputPosition(const WaylandOutput *output) const;
+ 
+     wl_buffer *importBuffer(GraphicsBuffer *graphicsBuffer);
+ 
+@@ -254,6 +257,7 @@
+ 
+ private:
+     void createOutputs();
++    void syncHostOutputs();
+     void destroyOutputs();
+     WaylandOutput *createOutput(const QString &name, const QSize &size, qreal scale, bool fullscreen);
+ 
+@@ -262,6 +266,8 @@
+     std::unique_ptr<WaylandSeat> m_seat;
+     WaylandEglBackend *m_eglBackend = nullptr;
+     QList<WaylandOutput *> m_outputs;
++    std::map<uint32_t, WaylandOutput *> m_hostWindows;
++    bool m_followHostOutputs = false;
+     bool m_pointerLockRequested = false;
+     std::unique_ptr<DrmDevice> m_drmDevice;
+     std::unique_ptr<EglDisplay> m_eglDisplay;
+--- a/src/backends/wayland/wayland_display.cpp
++++ b/src/backends/wayland/wayland_display.cpp
+@@ -54,6 +54,17 @@
+ namespace Wayland
+ {
+ 
++HostOutput::~HostOutput()
++{
++    if (handle) {
++        if (wl_output_get_version(handle) >= WL_OUTPUT_RELEASE_SINCE_VERSION) {
++            wl_output_release(handle);
++        } else {
++            wl_output_destroy(handle);
++        }
++    }
++}
++
+ class WaylandEventThread : public QThread
+ {
+     Q_OBJECT
+@@ -171,6 +182,7 @@
+     m_eventThread->stop();
+     m_eventThread.reset();
+ 
++    m_hostOutputs.clear();
+     m_compositor.reset();
+     m_subCompositor.reset();
+     m_pointerConstraints.reset();
+@@ -385,6 +397,40 @@
+         }
+         display->m_compositor = std::make_unique<KWayland::Client::Compositor>();
+         display->m_compositor->setup(static_cast<wl_compositor *>(wl_registry_bind(registry, name, &wl_compositor_interface, std::min(version, 4u))));
++    } else if (strcmp(interface, wl_output_interface.name) == 0 && qEnvironmentVariableIntValue("KWIN_WAAS_FOLLOW_OUTPUTS") == 1) {
++        // Only the active mode matters. KWaylandClient's mode list can invalidate
++        // its iterator when the compositor reports a previously advertised mode.
++        static const wl_output_listener listener = {
++            .geometry = [](void *data, wl_output *, int32_t x, int32_t y, int32_t, int32_t, int32_t, const char *, const char *, int32_t) {
++                static_cast<HostOutput *>(data)->position = QPoint(x, y);
++            },
++            .mode = [](void *data, wl_output *, uint32_t flags, int32_t width, int32_t height, int32_t) {
++                if (flags & WL_OUTPUT_MODE_CURRENT) {
++                    static_cast<HostOutput *>(data)->pixelSize = QSize(width, height);
++                }
++            },
++            .done = [](void *data, wl_output *output) {
++                auto host = static_cast<HostOutput *>(data);
++                if (host->handle == output) {
++                    Q_EMIT host->display->hostOutputsChanged();
++                }
++            },
++            .scale = [](void *data, wl_output *, int32_t factor) {
++                static_cast<HostOutput *>(data)->scale = std::max(1, factor);
++            },
++            .name = [](void *data, wl_output *, const char *name) {
++                static_cast<HostOutput *>(data)->name = QString::fromUtf8(name);
++            },
++            .description = [](void *, wl_output *, const char *) {},
++        };
++        if (version < 2) {
++            return;
++        }
++        auto output = std::make_unique<HostOutput>();
++        output->display = display;
++        output->handle = static_cast<wl_output *>(wl_registry_bind(registry, name, &wl_output_interface, std::min(version, 4u)));
++        wl_output_add_listener(output->handle, &listener, output.get());
++        display->m_hostOutputs.emplace(name, std::move(output));
+     } else if (strcmp(interface, wl_shm_interface.name) == 0) {
+         display->m_shm = static_cast<wl_shm *>(wl_registry_bind(registry, name, &wl_shm_interface, std::min(version, 1u)));
+     } else if (strcmp(interface, wl_seat_interface.name) == 0) {
+@@ -436,6 +482,10 @@
+ 
+ void WaylandDisplay::registry_global_remove(void *data, wl_registry *registry, uint32_t name)
+ {
++    auto display = static_cast<WaylandDisplay *>(data);
++    if (display->m_hostOutputs.erase(name)) {
++        Q_EMIT display->hostOutputsChanged();
++    }
+ }
+ 
+ }
+--- a/src/backends/wayland/wayland_display.h
++++ b/src/backends/wayland/wayland_display.h
+@@ -8,11 +8,16 @@
+ 
+ #include <QHash>
+ #include <QObject>
++#include <QPoint>
++#include <QSize>
++#include <QString>
+ 
++#include <map>
+ #include <memory>
+ 
+ struct wl_display;
+ struct wl_registry;
++struct wl_output;
+ struct wl_shm;
+ struct zwp_linux_dmabuf_v1;
+ struct wp_presentation;
+@@ -52,6 +57,20 @@
+ class WaylandLinuxDmabufFeedbackV1;
+ class ColorManager;
+ 
++class WaylandDisplay;
++
++class HostOutput
++{
++public:
++    ~HostOutput();
++    WaylandDisplay *display = nullptr;
++    wl_output *handle = nullptr;
++    QPoint position;
++    QSize pixelSize;
++    QString name;
++    int scale = 1;
++};
++
+ class WaylandDisplay : public QObject
+ {
+     Q_OBJECT
+@@ -82,6 +101,11 @@
+     xdg_toplevel_icon_manager_v1 *toplevelIconManager() const;
+     zwp_keyboard_shortcuts_inhibit_manager_v1 *keyboardShortcutsInhibitManager() const;
+ 
++    const std::map<uint32_t, std::unique_ptr<HostOutput>> &hostOutputs() const { return m_hostOutputs; }
++
++Q_SIGNALS:
++    void hostOutputsChanged();
++
+ public Q_SLOTS:
+     void flush();
+ 
+@@ -89,6 +113,7 @@
+     static void registry_global(void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version);
+     static void registry_global_remove(void *data, wl_registry *registry, uint32_t name);
+ 
++    std::map<uint32_t, std::unique_ptr<HostOutput>> m_hostOutputs;
+     wl_display *m_display = nullptr;
+     wl_registry *m_registry = nullptr;
+     wl_shm *m_shm = nullptr;
+--- a/src/backends/wayland/wayland_output.cpp
++++ b/src/backends/wayland/wayland_output.cpp
+@@ -31,6 +31,7 @@
+ #include "wayland-single-pixel-buffer-v1-client-protocol.h"
+ #include "wayland-tearing-control-v1-client-protocol.h"
+ #include "wayland-xdg-toplevel-icon-v1-client-protocol.h"
++#include "wayland-xdg-shell-client-protocol.h"
+ #include "workspace.h"
+ 
+ #include <KLocalizedString>
+@@ -374,7 +375,7 @@
+     State next = m_state;
+     next.enabled = props->enabled.value_or(m_state.enabled);
+     next.transform = props->transform.value_or(m_state.transform);
+-    next.position = props->pos.value_or(m_state.position);
++    next.position = m_backend->hostOutputPosition(this).value_or(props->pos.value_or(m_state.position));
+     // intentionally ignored, as it would get overwritten
+     // with the fractional scale protocol anyways
+     // next.scale = props->scale.value_or(m_state.scale);
+@@ -426,7 +427,7 @@
+     return layer->type() == OutputLayerType::CursorOnly;
+ }
+ 
+-void WaylandOutput::init(const QSize &pixelSize, qreal scale, bool fullscreen)
++void WaylandOutput::init(const QSize &pixelSize, qreal scale, bool fullscreen, wl_output *hostOutput)
+ {
+     m_renderLoop->setRefreshRate(m_refreshRate);
+ 
+@@ -438,7 +439,11 @@
+     initialState.scale = scale;
+     setState(initialState);
+ 
+-    m_xdgShellSurface->setFullscreen(fullscreen);
++    if (hostOutput) {
++        xdg_toplevel_set_fullscreen(*m_xdgShellSurface, hostOutput);
++    } else {
++        m_xdgShellSurface->setFullscreen(fullscreen);
++    }
+     m_surface->commit(KWayland::Client::Surface::CommitFlag::None);
+ }
+ 
+@@ -448,6 +453,7 @@
+         m_ready = true;
+ 
+         applyConfigure(size, serial);
++        Q_EMIT configured();
+     } else {
+         // LogicalOutput resizing is a resource intensive task, so the configure events are throttled.
+         m_pendingConfigureSerial = serial;
+@@ -471,7 +477,9 @@
+         next.scale = m_pendingScale;
+         setState(next);
+ 
+-        Q_EMIT m_backend->outputsQueried();
++        if (m_backend->waylandOutputs().contains(this)) {
++            Q_EMIT m_backend->outputsQueried();
++        }
+     }
+ }
+ 
+--- a/src/backends/wayland/wayland_output.h
++++ b/src/backends/wayland/wayland_output.h
+@@ -12,6 +12,8 @@
+ 
+ #include <KWayland/Client/xdgshell.h>
+ #include <QObject>
++
++struct wl_output;
+ #include <QSize>
+ #include <QTimer>
+ #include <deque>
+@@ -84,7 +86,7 @@
+     RenderLoop *renderLoop() const override;
+     bool presentAsync(OutputLayer *layer, std::optional<std::chrono::nanoseconds> allowedVrrDelay) override;
+ 
+-    void init(const QSize &pixelSize, qreal scale, bool fullscreen);
++    void init(const QSize &pixelSize, qreal scale, bool fullscreen, wl_output *hostOutput = nullptr);
+ 
+     bool isReady() const;
+     KWayland::Client::Surface *surface() const;
+@@ -103,6 +105,9 @@
+ 
+     void setOutputLayers(std::vector<std::unique_ptr<OutputLayer>> &&layers);
+     QList<OutputLayer *> outputLayers() const;
++
++Q_SIGNALS:
++    void configured();
+ 
+ private:
+     void handleConfigure(const QSize &size, KWayland::Client::XdgShellSurface::States states, quint32 serial);

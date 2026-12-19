@@ -47,6 +47,7 @@ table is a quick *what*.
 | global.labels | object | `{}` | Labels merged into every rendered object's metadata. |
 | global.annotations | object | `{}` | Annotations merged into every Deployment/StatefulSet and its Pod template. |
 | image.registry | string | `"ghcr.io/xorhub/waas"` | Image registry/repository prefix; each component appends its own name (`/operator`, `/api-server`, ...). |
+| image.repositoryPrefix | string | `""` | Optional component repository name prefix (e.g. waas- for Docker Hub). |
 | image.tag | string | `""` | Image tag for every component; empty defaults to Chart.yaml's appVersion (bumped on every app release). |
 | image.pullPolicy | string | `"IfNotPresent"` | imagePullPolicy for every component's pods. |
 | secretsJob.enabled | bool | `true` | Generate/manage the release Secrets in-cluster; disable once every `*SecretRef` below is set. |
@@ -125,6 +126,8 @@ table is a quick *what*.
 | operator.replicas | int | `1` | Operator Deployment replica count. |
 | operator.webhook.enabled | bool | `true` | Enable the operator's admission webhook (cert-manager Issuer/Certificate + ValidatingWebhookConfiguration). |
 | operator.selkiesAlpha.enabled | bool | `false` | Provision isolated Selkies Pods for controlled cluster tests only. Browser authority remains disabled. |
+| operator.selkiesAlpha.policyClipboard | bool | `false` | Opt in to server-enforced text clipboard, only for directions explicitly granted by WorkspacePolicy. |
+| operator.selkiesAlpha.displayMode | string | `"fixed"` | Display mode: fixed (one locked display), auto (one resizable display), or dual (two resizable displays). |
 | operator.selkiesAlpha.caSecret | string | `""` | Namespace-local operator CA Secret with tls.crt and a PKCS#8 tls.key. Never exposed to viewer pods. |
 | operator.selkiesAlpha.cpuRequest | string | `""` | Explicit streamer resource allocation, drawn from the existing per-workspace Pod budget. |
 | operator.selkiesAlpha.cpuLimit | string | `""` |  |

@@ -9,8 +9,8 @@ import (
 )
 
 var (
-	errSelkiesControllerBusy = errors.New("Selkies controller already reserved")
-	errSelkiesUncertain      = errors.New("Selkies token table could not be confirmed; generation remains fenced")
+	errSelkiesControllerBusy = errors.New("the Selkies controller is already reserved")
+	errSelkiesUncertain      = errors.New("the Selkies token table could not be confirmed; generation remains fenced")
 )
 
 // SelkiesCoordinator orders database reservations and non-transactional upstream

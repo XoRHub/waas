@@ -46,7 +46,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: frontend
-          image: "{{ .Values.image.registry }}/frontend:{{ include "waas.tag" . }}"
+          image: "{{ .Values.image.registry }}/{{ .Values.image.repositoryPrefix }}frontend:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- if .Values.selkiesViewer.enabled }}
           volumeMounts:

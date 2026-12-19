@@ -474,7 +474,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 
 	selkiesFallback := inSelkiesProfile(tpl, tplErr, protocol)
 	if selkiesFallback {
-		if _, _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
+		if _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
 			return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
 		}
 	}
@@ -531,7 +531,7 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	tpl, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
 	selkiesFallback := inSelkiesProfile(tpl, tplErr, session.Protocol)
 	if selkiesFallback {
-		if _, _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
+		if _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
 			return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
 		}
 	}
@@ -833,7 +833,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	tpl := &waasv1alpha1.WorkspaceTemplate{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl); err == nil {
 		if inSelkiesProfile(tpl, nil, info.Protocol) {
-			if _, _, err := s.selkiesPolicy(ctx, ws, session.UserID); err != nil {
+			if _, err := s.selkiesPolicy(ctx, ws, session.UserID); err != nil {
 				return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
 			}
 		}

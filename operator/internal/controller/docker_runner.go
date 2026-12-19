@@ -159,7 +159,7 @@ func (r *WorkspaceReconciler) validateDockerTerminal(ctx context.Context, ws *wa
 		!r.DesktopEgress.Enabled || r.PlatformNamespace == "" || r.Selkies.Release == "" ||
 		ws.UID == "" || computeNamespace(ws) == ws.Namespace || computeNamespace(ws) == r.PlatformNamespace ||
 		!dockerTerminalDigest.MatchString(tpl.Spec.Image) {
-		return fmt.Errorf("Docker terminal requires an exact Linux VNC image, one Pod, and a dedicated namespace with managed egress")
+		return fmt.Errorf("the Docker terminal requires an exact Linux VNC image, one Pod, and a dedicated namespace with managed egress")
 	}
 	catalog := &waas.WorkspaceImageList{}
 	if err := r.selkiesReader().List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
@@ -168,7 +168,7 @@ func (r *WorkspaceReconciler) validateDockerTerminal(ctx context.Context, ws *wa
 	img := policy.FindImage(catalog.Items, tpl.Spec.Image)
 	if img == nil || img.Spec.Registry != "" || !img.Spec.Enabled || img.Spec.Image != tpl.Spec.Image ||
 		!slices.Contains(img.Spec.Protocols, waas.ProtocolVNC) {
-		return fmt.Errorf("Docker terminal requires exact catalog approval for VNC")
+		return fmt.Errorf("the Docker terminal requires exact catalog approval for VNC")
 	}
 	return nil
 }
@@ -177,23 +177,23 @@ func (r *WorkspaceReconciler) attachDockerTerminal(ctx context.Context, t *corev
 	if len(t.Spec.Containers) != 1 || t.Spec.HostNetwork || t.Spec.HostPID || t.Spec.HostIPC ||
 		ptr.Deref(t.Spec.ShareProcessNamespace, false) || ptr.Deref(t.Spec.AutomountServiceAccountToken, true) ||
 		t.Spec.SecurityContext == nil || ptr.Deref(t.Spec.SecurityContext.FSGroup, int64(-1)) != 1000 {
-		return fmt.Errorf("Docker terminal requires a single isolated desktop without an API token")
+		return fmt.Errorf("the Docker terminal requires a single isolated desktop without an API token")
 	}
 	d := &t.Spec.Containers[0]
 	sc := d.SecurityContext
 	if sc == nil || ptr.Deref(sc.RunAsUser, int64(-1)) != 1000 || !ptr.Deref(sc.ReadOnlyRootFilesystem, false) ||
 		ptr.Deref(sc.AllowPrivilegeEscalation, true) || ptr.Deref(sc.Privileged, false) || sc.Capabilities == nil ||
 		len(sc.Capabilities.Add) != 0 || !slices.Contains(sc.Capabilities.Drop, corev1.Capability("ALL")) {
-		return fmt.Errorf("Docker terminal requires a restricted UID-1000 desktop")
+		return fmt.Errorf("the Docker terminal requires a restricted UID-1000 desktop")
 	}
 	for _, v := range t.Spec.Volumes {
 		if v.HostPath != nil || v.CSI != nil {
-			return fmt.Errorf("Docker terminal cannot use hostPath or inline CSI")
+			return fmt.Errorf("the Docker terminal cannot use hostPath or inline CSI")
 		}
 		if v.Projected != nil {
 			for _, s := range v.Projected.Sources {
 				if s.ServiceAccountToken != nil {
-					return fmt.Errorf("Docker terminal cannot mount API tokens")
+					return fmt.Errorf("the Docker terminal cannot mount API tokens")
 				}
 			}
 		}

@@ -11,6 +11,21 @@ tests:
           path: spec.template.spec.containers[0].image
           value: test.registry.example/waas/operator:v9.9.9-unittest
 
+  - it: supports prefixed component repositories in a flat registry namespace
+    set:
+      image.registry: docker.io/test-account
+      image.repositoryPrefix: waas-
+      image.tag: checkpoint
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/test-account/waas-operator:checkpoint
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_KASMVNC_SIDECAR_IMAGE
+            value: docker.io/test-account/waas-kasmvnc-sidecar:checkpoint
+
   - it: falls back to a non-empty tag when image.tag is unset
     set:
       image.registry: test.registry.example/waas

@@ -31,11 +31,11 @@ DISPLAY=:1 XAUTHORITY=/run/waas-xauth/Xauthority /usr/bin/xprop -root _NET_SUPPO
 // TLS and the control token remain mounted only in the streamer container.
 func AttachOnlyStreamer(pod *corev1.PodSpec, image, credentials string, resources corev1.ResourceRequirements) error {
 	if pod == nil || len(pod.Containers) != 1 {
-		return fmt.Errorf("Selkies-only needs one desktop before adding its streamer")
+		return fmt.Errorf("the Selkies-only profile needs one desktop before adding its streamer")
 	}
 	d := &pod.Containers[0]
 	if len(d.Ports) != 1 || d.Ports[0].Name != Protocol || d.Ports[0].ContainerPort != Port {
-		return fmt.Errorf("Selkies-only does not expose a VNC or audio port")
+		return fmt.Errorf("the Selkies-only profile does not expose a VNC or audio port")
 	}
 	var tmp, home bool
 	for _, m := range d.VolumeMounts {
@@ -51,7 +51,7 @@ func AttachOnlyStreamer(pod *corev1.PodSpec, image, credentials string, resource
 		}
 	}
 	if !tmp || !home {
-		return fmt.Errorf("Selkies-only requires a writable /tmp emptyDir and the standard home PVC mount")
+		return fmt.Errorf("the Selkies-only profile requires a writable /tmp emptyDir and the standard home PVC mount")
 	}
 	if err := AttachStreamer(pod, image, credentials, resources); err != nil {
 		return err

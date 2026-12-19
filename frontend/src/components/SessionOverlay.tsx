@@ -284,6 +284,15 @@ export function SessionOverlay({
                 {t('overlay.fullscreen')}
               </button>
             )}
+            {protocol === 'selkies' && (
+              <button
+                type="button"
+                onClick={() => pane.current?.reconnect()}
+                className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600"
+              >
+                {t('connect.selkiesReconnect', 'Reconnect')}
+              </button>
+            )}
           </section>
 
           {/* -------- kasmvnc: image quality (client preset, live) -------- */}
@@ -368,7 +377,14 @@ export function SessionOverlay({
                   allowedText={t('overlay.clipboardAllowed')}
                   deniedText={pasteDeniedReason}
                 />
-                <p className="text-[11px] text-slate-500">{protocol === 'selkies' ? t('overlay.clipboardSelkies', 'Use the viewer’s Clipboard panel for the directions this workspace allows.') : t('overlay.clipboardKasmvnc')}</p>
+                <p className="text-[11px] text-slate-500">
+                  {protocol === 'selkies'
+                    ? t(
+                        'overlay.clipboardSelkies',
+                        'Use the viewer’s Clipboard panel for the directions this workspace allows.',
+                      )
+                    : t('overlay.clipboardKasmvnc')}
+                </p>
               </div>
             ) : (
               <>

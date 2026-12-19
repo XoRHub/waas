@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import SelkiesViewer, { selkiesBootstrapURL } from './SelkiesViewer';
 
@@ -8,10 +8,12 @@ const labels = {
   viewer: 'Workspace viewer',
   opening: 'Opening viewer',
   failed: 'Viewer unavailable',
-  reconnect: 'Reconnect',
 };
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('SelkiesViewer bootstrap', () => {
   it('only accepts a canonical session and DNS zone', () => {
@@ -36,7 +38,6 @@ describe('SelkiesViewer bootstrap', () => {
       sessionID: id,
       streamingZone: 'stream.example.test',
       bootstrapGrant: 'a'.repeat(43),
-      onReconnect: vi.fn(),
       labels,
     };
     const { rerender } = render(<SelkiesViewer {...props} />);
@@ -48,39 +49,36 @@ describe('SelkiesViewer bootstrap', () => {
     expect(frame.getAttribute('allow')).toBe('fullscreen');
     expect(document.querySelector('input[name="grant"]')).toBeNull();
   });
-  it('changes only the browser viewport and reflects the enforced clipboard directions', () => {
-    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined);
-    const props = {
-      sessionID: id, streamingZone: 'stream.example.test', bootstrapGrant: 'a'.repeat(43),
-      onReconnect: vi.fn(), labels,
-    };
-    const { rerender } = render(<SelkiesViewer {...props} />);
-    expect(screen.getByText('Copy from desktop: Blocked')).toBeTruthy();
-    expect(screen.getByText('Paste into desktop: Blocked')).toBeTruthy();
-
-    rerender(<SelkiesViewer {...props} clipboard={{copy: false, paste: true}} />);
-    expect(screen.getByText('Copy from desktop: Blocked')).toBeTruthy();
-    expect(screen.getByText('Paste into desktop: Allowed')).toBeTruthy();
-
-    const size = screen.getByLabelText('Viewport size');
-    fireEvent.change(size, {target: {value:'native'}});
+  it('fills its pane and delegates controls to the embedded viewer and session menu', () => {
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined);
+    render(
+      <SelkiesViewer
+        sessionID={id}
+        streamingZone="stream.example.test"
+        bootstrapGrant={'a'.repeat(43)}
+        labels={labels}
+      />,
+    );
     const frame = screen.getByTitle(labels.viewer);
-    expect(frame.classList.contains('w-[1920px]')).toBe(true);
-    fireEvent.change(size, {target: {value:'fit'}});
+    expect(frame.classList.contains('h-full')).toBe(true);
     expect(frame.classList.contains('w-full')).toBe(true);
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(frame.getAttribute('allow')).toBe('fullscreen');
+    expect(screen.queryByText('Settings')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
   });
   it('only allows sandboxed pop-ups for a verified dual-display session', () => {
     vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined);
     const props = {
-      sessionID: id, streamingZone: 'stream.example.test', bootstrapGrant: 'a'.repeat(43),
-      onReconnect: vi.fn(), labels,
+      sessionID: id,
+      streamingZone: 'stream.example.test',
+      bootstrapGrant: 'a'.repeat(43),
+      labels,
     };
-    const { rerender } = render(<SelkiesViewer {...props} display={{autoResize:true,multiScreen:false}} />);
+    const { rerender } = render(
+      <SelkiesViewer {...props} display={{ autoResize: true, multiScreen: false }} />,
+    );
     const frame = screen.getByTitle(labels.viewer);
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
-    rerender(<SelkiesViewer {...props} display={{autoResize:true,multiScreen:true}} />);
+    rerender(<SelkiesViewer {...props} display={{ autoResize: true, multiScreen: true }} />);
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-popups-to-escape-sandbox');
   });

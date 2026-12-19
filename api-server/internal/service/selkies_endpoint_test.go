@@ -66,7 +66,8 @@ func TestSelkiesEndpointRequiresLivePodAndProcessGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &WorkspaceService{namespace: "cr", kube: fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, pod, leaf).Build()}
-	u, dial, master, err := svc.resolveSelkiesEndpoint(context.Background(), ws, "pinned-xfce")
+	tpl := &waas.WorkspaceTemplate{Spec: waas.WorkspaceTemplateSpec{Image: "pinned-xfce"}}
+	u, dial, master, err := svc.resolveSelkiesEndpoint(context.Background(), ws, tpl)
 	if err != nil || len(master) != 43 || u.String() != "https://desktop.workload.svc.cluster.local:8080" {
 		t.Fatalf("unexpected endpoint: %v", err)
 	}
@@ -82,6 +83,16 @@ func TestSelkiesEndpointRequiresLivePodAndProcessGeneration(t *testing.T) {
 		DNSName: dial.TLSClientConfig.ServerName}); err != nil {
 		t.Fatalf("exact pinned leaf verifies: %v", err)
 	}
+	t.Run("template profile changes while the pod is running", func(t *testing.T) {
+		nested := tpl.DeepCopy()
+		nested.Annotations = map[string]string{selkies.NestedWaylandAnnotation: "true"}
+		if _, _, _, err := svc.resolveSelkiesEndpoint(context.Background(), ws, nested); err == nil {
+			t.Fatal("a live Pod must not be used by a different approved display profile")
+		}
+		if _, _, _, err := svc.resolveSelkiesEndpoint(context.Background(), ws, nil); err != nil {
+			t.Fatalf("the old generation must still be reachable for revocation: %v", err)
+		}
+	})
 	for name, edit := range map[string]func(*waas.Workspace){
 		"wrong pod":       func(w *waas.Workspace) { w.Status.Selkies.PodUID = "pod-b" },
 		"wrong process":   func(w *waas.Workspace) { w.Status.Selkies.ContainerID = "containerd://two" },
@@ -92,7 +103,7 @@ func TestSelkiesEndpointRequiresLivePodAndProcessGeneration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			bad := ws.DeepCopy()
 			edit(bad)
-			if u, tr, token, err := svc.resolveSelkiesEndpoint(context.Background(), bad, "pinned-xfce"); err == nil || u != nil || tr != nil || token != "" {
+			if u, tr, token, err := svc.resolveSelkiesEndpoint(context.Background(), bad, tpl); err == nil || u != nil || tr != nil || token != "" {
 				t.Fatal("invalid generation must not obtain a transport or credential")
 			}
 		})

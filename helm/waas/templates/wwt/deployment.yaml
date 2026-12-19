@@ -36,7 +36,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: wwt
-          image: "{{ .Values.image.registry }}/wwt:{{ include "waas.tag" . }}"
+          image: "{{ .Values.image.registry }}/{{ .Values.image.repositoryPrefix }}wwt:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- if .Values.selkiesViewer.enabled }}

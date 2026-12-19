@@ -50,7 +50,7 @@ func New(authority Authority, streamingOrigin, portalOrigin string) (*Handler, e
 		return nil, err
 	}
 	if authority == nil {
-		return nil, fmt.Errorf("Selkies authority is required")
+		return nil, fmt.Errorf("the Selkies authority is required")
 	}
 	return &Handler{authority: authority, streamingZone: zone, portalOrigin: portalOrigin, recheck: time.Second}, nil
 }
@@ -177,7 +177,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolSelkies).Inc()
 			}
 			if r.StatusCode >= 300 && r.StatusCode < 400 {
-				return fmt.Errorf("Selkies redirects are disabled")
+				return fmt.Errorf("the Selkies redirects are disabled")
 			}
 			r.Header.Del("Set-Cookie")
 			r.Header.Set("Cache-Control", "private, no-store")
@@ -207,7 +207,7 @@ func (h *Handler) watch(ctx context.Context, cancel context.CancelFunc, sid, pod
 			active, err := h.authority.Current(query, sid, pod, r)
 			queryErr := query.Err()
 			done()
-			if err != nil || !active {
+			if queryErr != nil || err != nil || !active {
 				metrics.SelkiesGateway.WithLabelValues("revoked_or_unavailable").Inc()
 				if outcome := recheckOutcome(ctx.Err(), queryErr, err); outcome != "" {
 					metrics.SelkiesGateway.WithLabelValues(outcome).Inc()

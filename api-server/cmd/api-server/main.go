@@ -113,11 +113,11 @@ func run() error {
 		}
 		if enabled {
 			if cfg.DevMode {
-				return fmt.Errorf("Selkies viewer requires a cluster")
+				return fmt.Errorf("the Selkies viewer requires a cluster")
 			}
 			key, err := os.ReadFile(os.Getenv("WAAS_SELKIES_VIEWER_KEY_FILE"))
 			if err != nil {
-				return fmt.Errorf("Selkies viewer key file is required")
+				return fmt.Errorf("the Selkies viewer key file is required")
 			}
 			if err := workspaceSvc.EnableSelkiesViewer(repository.NewSelkiesClaims(db), os.Getenv("WAAS_SELKIES_STREAMING_ORIGIN"), os.Getenv("WAAS_SELKIES_PORTAL_ORIGIN"), strings.TrimSpace(string(key))); err != nil {
 				return err

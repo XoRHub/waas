@@ -124,7 +124,6 @@ export const DesktopPane = forwardRef<
     id: string;
     zone: string;
     grant: string;
-    clipboard: { copy: boolean; paste: boolean };
     display: { autoResize: boolean; multiScreen: boolean };
   } | null>(null);
   const selkiesSession = useRef<string | null>(null);
@@ -392,10 +391,6 @@ export const DesktopPane = forwardRef<
             id: result.sessionId,
             zone,
             grant: result.selkies.grant,
-            clipboard: {
-              copy: result.capabilities?.clipboardCopy === true,
-              paste: result.capabilities?.clipboardPaste === true,
-            },
             display: {
               autoResize: result.capabilities?.selkiesAutoResize === true,
               multiScreen: result.capabilities?.selkiesMultiScreen === true,
@@ -615,46 +610,23 @@ export const DesktopPane = forwardRef<
               sessionID={selkies.id}
               streamingZone={selkies.zone}
               bootstrapGrant={selkies.grant}
-              clipboard={selkies.clipboard}
               display={selkies.display}
-              onReconnect={() => void reconnectSelkies()}
-              onUseVNC={canUseVNC ? useVNC : undefined}
               labels={{
                 viewer: t('connect.selkiesViewer', 'Selkies desktop'),
                 opening: t('connect.selkiesOpening', 'Opening Selkies…'),
                 failed: t('connect.selkiesFailed', 'Selkies viewer unavailable'),
-                reconnect: t('connect.selkiesReconnect', 'Reconnect'),
-                useVNC: t('connect.selkiesVncFallback', 'Use VNC'),
-                settings: t('connect.selkiesSettings', 'Settings'),
-                viewport: t('connect.selkiesViewport', 'Viewport size'),
-                autoResize: t(
-                  'connect.selkiesAutoResize',
-                  'The remote desktop can resize automatically.',
-                ),
-                fixedResolution: t('connect.selkiesFixedResolution', 'Remote resolution is fixed.'),
-                secondDisplay: t(
-                  'connect.selkiesSecondDisplay',
-                  'Use the Selkies display menu to open a second monitor.',
-                ),
-                fit: t('connect.selkiesFit', 'Fit to window'),
-                nativeSize: t('connect.selkiesNativeSize', '1920 × 1080 viewport'),
-                fullscreen: t('connect.selkiesEnterFullscreen', 'Enter fullscreen'),
-                leaveFullscreen: t('connect.selkiesExitFullscreen', 'Exit fullscreen'),
-                fullscreenFailed: t(
-                  'connect.selkiesFullscreenFailed',
-                  'Fullscreen is unavailable.',
-                ),
-                clipboardCopy: t('overlay.clipboardCopy'),
-                clipboardPaste: t('overlay.clipboardPaste'),
-                allowed: t('overlay.clipboardAllowed'),
-                blocked: t('connect.selkiesClipboardBlocked', 'Blocked'),
-                clipboardPolicy: t(
-                  'overlay.clipboardSelkies',
-                  'Use the viewer’s Clipboard panel for the directions this workspace allows.',
-                ),
               }}
             />
           </Suspense>
+          {canUseVNC && (
+            <button
+              type="button"
+              onClick={useVNC}
+              className="absolute bottom-16 right-2 rounded bg-black/80 p-2 text-sm text-white"
+            >
+              {t('connect.selkiesVncFallback', 'Use VNC')}
+            </button>
+          )}
         </div>
       )}
       {kasmUrl && (

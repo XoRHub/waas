@@ -46,7 +46,7 @@ func (s *WorkspaceService) EnableSelkiesViewer(claims *repository.SelkiesClaims,
 	}
 	key, err := base64.RawURLEncoding.Strict().DecodeString(rawKey)
 	if err != nil || len(key) != 32 || claims == nil {
-		return fmt.Errorf("Selkies viewer requires its own 32-byte URL-safe key and claim store")
+		return fmt.Errorf("the Selkies viewer requires its own 32-byte URL-safe key and claim store")
 	}
 	s.selkies = &selkiesAuthority{coordinator: NewSelkiesCoordinator(claims), claims: claims, zone: zone, key: key, displayMode: profile.DisplayFixed, writeController: selkies.WriteController}
 	return nil
@@ -101,14 +101,14 @@ func selkiesUserEpoch(u *model.User) int64 {
 
 // Resolve current owner, identity, policy, template and approved image; none
 // of these rely on a cookie assertion or a cached admission decision.
-func (s *WorkspaceService) selkiesPolicy(ctx context.Context, ws *waas.Workspace, owner string) (*model.User, string, error) {
-	u, image, _, _, err := s.selkiesPolicyWithClipboard(ctx, ws, owner)
-	return u, image, err
+func (s *WorkspaceService) selkiesPolicy(ctx context.Context, ws *waas.Workspace, owner string) (*model.User, error) {
+	u, _, _, _, err := s.selkiesPolicyWithClipboard(ctx, ws, owner)
+	return u, err
 }
 
-func (s *WorkspaceService) selkiesPolicyWithClipboard(ctx context.Context, ws *waas.Workspace, owner string) (*model.User, string, profile.ClipboardMode, bool, error) {
+func (s *WorkspaceService) selkiesPolicyWithClipboard(ctx context.Context, ws *waas.Workspace, owner string) (*model.User, *waas.WorkspaceTemplate, profile.ClipboardMode, bool, error) {
 	if ws == nil || owner == "" || ws.Spec.Owner != owner || ws.Spec.Paused || !ws.DeletionTimestamp.IsZero() || ws.Status.Phase != waas.PhaseRunning {
-		return nil, "", profile.ClipboardOff, false, selkiesDenied()
+		return nil, nil, profile.ClipboardOff, false, selkiesDenied()
 	}
 	// These are independent live reads. Overlap them within the same request
 	// budget rather than caching grants or extending the gateway watchdog.
@@ -138,19 +138,19 @@ func (s *WorkspaceService) selkiesPolicyWithClipboard(ctx context.Context, ws *w
 		return nil
 	})
 	if g.Wait() != nil || ctx.Err() != nil {
-		return nil, "", profile.ClipboardOff, false, denied
+		return nil, nil, profile.ClipboardOff, false, denied
 	}
 	identity := policy.Identity{Owner: u.ID, Username: u.Username, Groups: u.Groups}
 	pol, _, denial := policy.Resolve(list.Items, identity)
 	if denial != nil || pol == nil || policy.WatermarkOf(pol) != "" {
-		return nil, "", profile.ClipboardOff, false, selkiesDenied()
+		return nil, nil, profile.ClipboardOff, false, selkiesDenied()
 	}
 	img := policy.FindImage(images.Items, tpl.Spec.Image)
 	if img == nil || profile.ValidateProfile(tpl, img) != nil || policy.ImageAllowed(img, pol, identity) != nil {
-		return nil, "", profile.ClipboardOff, false, selkiesDenied()
+		return nil, nil, profile.ClipboardOff, false, selkiesDenied()
 	}
 	only := profile.Only(tpl)
-	return u, tpl.Spec.Image, profile.ClipboardForPolicy(!only && s.selkies != nil && s.selkies.policyClipboard, pol), only, nil
+	return u, tpl, profile.ClipboardForPolicy(!only && s.selkies != nil && s.selkies.policyClipboard, pol), only, nil
 }
 
 func (s *WorkspaceService) connectSelkies(ctx context.Context, actor Actor, ws *waas.Workspace, in ConnectInput) (*ConnectResult, error) {
@@ -164,14 +164,14 @@ func (s *WorkspaceService) connectSelkies(ctx context.Context, actor Actor, ws *
 	if ws.Status.Selkies == nil {
 		return nil, selkiesUnavailable()
 	}
-	user, image, allowedClipboard, only, err := s.selkiesPolicyWithClipboard(ctx, ws, actor.ID)
+	user, tpl, allowedClipboard, only, err := s.selkiesPolicyWithClipboard(ctx, ws, actor.ID)
 	if err != nil {
 		return nil, err
 	}
 	if actor.AuthIssuedAt.IsZero() || (user.TokensValidAfter != nil && actor.AuthIssuedAt.Before(*user.TokensValidAfter)) {
 		return nil, selkiesDenied()
 	}
-	endpoint, master, runtime, err := s.selkiesEndpointSnapshot(ctx, ws, image)
+	endpoint, master, runtime, err := s.selkiesEndpointSnapshot(ctx, ws, tpl)
 	if err != nil || runtime.Only != only || !runtime.Clipboard.Within(allowedClipboard) || !runtime.Display.Within(a.displayMode) {
 		return nil, selkiesUnavailable()
 	}
@@ -289,11 +289,11 @@ func (s *WorkspaceService) currentSelkies(ctx context.Context, sid, host string)
 	if g.Wait() != nil || ctx.Err() != nil {
 		return c, nil, empty, denied
 	}
-	user, image, allowedClipboard, only, err := s.selkiesPolicyWithClipboard(ctx, ws, sess.UserID)
+	user, tpl, allowedClipboard, only, err := s.selkiesPolicyWithClipboard(ctx, ws, sess.UserID)
 	if err != nil || ws.Status.Selkies == nil || selkiesUserEpoch(user) != c.AuthEpoch || ws.Status.Selkies.PodUID != c.PodUID || ws.Status.Selkies.ContainerID != c.ProcessID {
 		return c, nil, empty, denied
 	}
-	endpoint, _, runtime, err := s.selkiesEndpointSnapshot(ctx, ws, image)
+	endpoint, _, runtime, err := s.selkiesEndpointSnapshot(ctx, ws, tpl)
 	if err != nil || runtime.Only != only || !runtime.Clipboard.Within(allowedClipboard) || !runtime.Display.Within(a.displayMode) {
 		return c, nil, empty, denied
 	}
@@ -369,7 +369,7 @@ func (s *WorkspaceService) revokeSelkies(ctx context.Context, sess *model.Sessio
 		return
 	}
 	// Clearing an old controller must remain possible after image approval or policy is withdrawn.
-	origin, transport, master, err := s.resolveSelkiesEndpoint(ctx, ws, "")
+	origin, transport, master, err := s.resolveSelkiesEndpoint(ctx, ws, nil)
 	if err != nil {
 		return
 	}
@@ -427,7 +427,7 @@ func (s *WorkspaceService) sweepSelkiesClaim(ctx context.Context, c repository.S
 		return
 	}
 	expired := !time.Now().Before(c.ExpiresAt)
-	user, _, err := s.selkiesPolicy(ctx, ws, sess.UserID)
+	user, err := s.selkiesPolicy(ctx, ws, sess.UserID)
 	invalid := err != nil || selkiesUserEpoch(user) != c.AuthEpoch
 	if !expired && !invalid && sess.EndedAt == nil {
 		return
