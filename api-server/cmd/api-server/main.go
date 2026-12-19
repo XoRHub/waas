@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -103,6 +105,30 @@ func run() error {
 		cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithRemoteWorkspaces(remotes).
 		WithDefaultNamespacePattern(cfg.DefaultNamespacePattern)
+	selkiesViewerEnabled := false
+	if raw := os.Getenv("WAAS_SELKIES_VIEWER_ENABLED"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return fmt.Errorf("invalid Selkies viewer flag")
+		}
+		if enabled {
+			if cfg.DevMode {
+				return fmt.Errorf("Selkies viewer requires a cluster")
+			}
+			key, err := os.ReadFile(os.Getenv("WAAS_SELKIES_VIEWER_KEY_FILE"))
+			if err != nil {
+				return fmt.Errorf("Selkies viewer key file is required")
+			}
+			if err := workspaceSvc.EnableSelkiesViewer(repository.NewSelkiesClaims(db), os.Getenv("WAAS_SELKIES_STREAMING_ORIGIN"), os.Getenv("WAAS_SELKIES_PORTAL_ORIGIN"), strings.TrimSpace(string(key))); err != nil {
+				return err
+			}
+			workspaceSvc.EnableSelkiesPolicyClipboard(os.Getenv("WAAS_SELKIES_POLICY_CLIPBOARD_ENABLED") == "true")
+			if err := workspaceSvc.SetSelkiesDisplayMode(os.Getenv("WAAS_SELKIES_DISPLAY_MODE")); err != nil {
+				return err
+			}
+			selkiesViewerEnabled = true
+		}
+	}
 	if !cfg.DevMode {
 		// pods/exec needs a plain client-go clientset (SPDY streaming);
 		// dev mode has no cluster and the resize endpoint answers 503.
@@ -139,7 +165,7 @@ func run() error {
 	// service so the admin force-sync serializes with the ticker.
 	catalogWorker := service.NewCatalogSyncWorker(kube, cfg.WorkspaceNamespace, catalogRepo, cfg.CatalogSyncInterval)
 	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo).
-		WithCatalogSyncer(catalogWorker)
+		WithCatalogSyncer(catalogWorker).WithSelkiesCatalog(selkiesViewerEnabled)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -154,6 +180,7 @@ func run() error {
 	// Same data-ownership rule for the session sweeper: it closes session
 	// rows whose workspace/remote was deleted outside this API (kubectl,
 	// ArgoCD prune) or whose end-of-session callback was lost.
+	go workspaceSvc.RunSelkiesCleanup(ctx)
 	go service.NewSessionSweeper(kube, cfg.WorkspaceNamespace, sessions, remotes, audit, cfg.SessionSweepInterval).Run(ctx)
 	go catalogWorker.Run(ctx)
 	// Watch-driven catalog sync consumer, started OUTSIDE Run on
@@ -185,7 +212,7 @@ func run() error {
 		Admin:            handler.NewAdminHandler(audit, sessionSvc),
 		Internal:         handler.NewInternalHandler(workspaceSvc),
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
-		Meta:             handler.NewMetaHandler(),
+		Meta:             handler.NewMetaHandler().WithSelkies(selkiesViewerEnabled),
 		Events:           handler.NewEventsHandler(events),
 	})
 

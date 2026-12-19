@@ -311,3 +311,23 @@ func TestRBACAndInternalRoutes(t *testing.T) {
 		t.Fatal("expected audit entries to have been recorded")
 	}
 }
+
+func TestSelkiesInternalRoutesRequireServiceTokenAndDefaultOff(t *testing.T) {
+	h, _ := newTestServer(t)
+	for _, action := range []string{"bootstrap", "access"} {
+		path := "/internal/v1/selkies/ad0b638e-2b9f-45dd-9395-5e9dd61562ea/" + action
+		for _, tc := range []struct {
+			token string
+			want  int
+		}{{"", http.StatusUnauthorized}, {"internal-secret", http.StatusForbidden}} {
+			req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{"host":"ad0b638e-2b9f-45dd-9395-5e9dd61562ea.stream.example.test","credential":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`))
+			req.Header.Set("X-Internal-Token", tc.token)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("%s: status=%d want=%d", action, rec.Code, tc.want)
+			}
+		}
+	}
+}

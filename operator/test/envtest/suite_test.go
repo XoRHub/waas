@@ -46,10 +46,11 @@ import (
 const trustedWriter = "platform-api"
 
 var (
-	envStarted bool
-	adminCli   client.Client // full-privilege client from envtest
-	aliceCli   client.Client // regular authenticated user "alice"
-	trustedCli client.Client // authenticated as trustedWriter
+	envSelkiesEnabled = os.Getenv("WAAS_TEST_SELKIES_ADMISSION") == "1"
+	envStarted        bool
+	adminCli          client.Client // full-privilege client from envtest
+	aliceCli          client.Client // regular authenticated user "alice"
+	trustedCli        client.Client // authenticated as trustedWriter
 )
 
 // requireEnv skips the test when the envtest control plane is not
@@ -75,6 +76,11 @@ func TestMain(m *testing.M) {
 			Paths: []string{"../../config/webhook"},
 		},
 	}
+	// The integration stack is loopback-only. Do not let the apiserver
+	// pick an advertised address from the host's default routes: isolated
+	// runners may have none, or only IPv6, while the envtest Service CIDR
+	// is IPv4.
+	testEnv.ControlPlane.GetAPIServer().Configure().Set("advertise-address", "127.0.0.1")
 	cfg, err := testEnv.Start()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "starting envtest: %v\n", err)
@@ -125,7 +131,7 @@ func TestMain(m *testing.M) {
 			fmt.Fprintf(os.Stderr, "workspace webhook: %v\n", err)
 			return 1
 		}
-		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
+		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr, envSelkiesEnabled); err != nil {
 			fmt.Fprintf(os.Stderr, "template webhook: %v\n", err)
 			return 1
 		}
@@ -139,9 +145,19 @@ func TestMain(m *testing.M) {
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
 		mgrDone := make(chan error, 1)
 		go func() { mgrDone <- mgr.Start(ctx) }()
+		defer func() {
+			cancel()
+			select {
+			case err := <-mgrDone:
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "stopping envtest manager: %v\n", err)
+				}
+			case <-time.After(5 * time.Second):
+				fmt.Fprintln(os.Stderr, "envtest manager did not stop in time")
+			}
+		}()
 
 		if err := waitForWebhookServer(whOpts); err != nil {
 			fmt.Fprintf(os.Stderr, "webhook server never came up: %v\n", err)

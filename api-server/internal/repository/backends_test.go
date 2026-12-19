@@ -44,7 +44,7 @@ func forEachBackend(t *testing.T, run func(t *testing.T, db *database.DB)) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer admin.Close()
+		t.Cleanup(func() { _ = admin.Close() })
 		name := fmt.Sprintf("waas_test_%d", time.Now().UnixNano())
 		if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
 			t.Fatalf("creating test database: %v", err)
@@ -60,7 +60,7 @@ func forEachBackend(t *testing.T, run func(t *testing.T, db *database.DB)) {
 		}
 		t.Cleanup(func() {
 			db.Close()
-			if _, err := admin.Exec("DROP DATABASE " + name); err != nil {
+			if _, err := admin.Exec("DROP DATABASE " + name + " WITH (FORCE)"); err != nil {
 				t.Logf("dropping test database %s: %v", name, err)
 			}
 		})

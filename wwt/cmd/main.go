@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -12,6 +13,7 @@ import (
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/kasm"
 	"github.com/xorhub/waas/wwt/internal/proxy"
+	"github.com/xorhub/waas/wwt/internal/selkies"
 )
 
 func main() {
@@ -38,6 +40,27 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", handler)
+	if raw := os.Getenv("WWT_SELKIES_VIEWER_ENABLED"); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			slog.Error("invalid Selkies viewer flag")
+			os.Exit(1)
+		}
+		if enabled {
+			authority, err := selkies.NewAPI(apiURL, internalToken)
+			if err != nil {
+				slog.Error("invalid Selkies internal authority configuration")
+				os.Exit(1)
+			}
+			viewer, err := selkies.New(authority, os.Getenv("WWT_SELKIES_STREAMING_ORIGIN"), os.Getenv("WWT_SELKIES_PORTAL_ORIGIN"))
+			if err != nil {
+				slog.Error("invalid Selkies viewer configuration", "error", err)
+				os.Exit(1)
+			}
+			mux.Handle("POST /selkies/", viewer.Bootstrap(authority))
+			mux.Handle("/selkies/", viewer)
+		}
+	}
 	// KasmVNC sessions: the whole client web app (assets + /websockify)
 	// is reverse-proxied under /kasm/{sessionID}/ — see internal/kasm.
 	mux.Handle("/kasm/", kasm.NewHandler(issuer, keys, apiClient))

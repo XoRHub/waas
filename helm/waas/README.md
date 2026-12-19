@@ -116,8 +116,20 @@ table is a quick *what*.
 | httpRoute.hostnames | list | `[]` | Hostnames to match; empty reuses ingress.host. |
 | httpRoute.parentRefs | list | `[{"name":"","namespace":"","sectionName":""}]` | Gateway(s) this route attaches to. |
 | httpRoute.annotations | object | `{}` | Extra annotations on the HTTPRoute. |
+| selkiesViewer.enabled | bool | `false` | Experimental viewer; enable only in a lab with the isolated operator and wildcard TLS. |
+| selkiesViewer.portalHost | string | `""` | Canonical portal DNS name, without scheme or port. |
+| selkiesViewer.streamingZone | string | `""` | Dedicated DNS zone for ephemeral per-session hosts, within the portal's registrable site. |
+| selkiesViewer.keySecret | string | `""` | Existing namespace-local Secret; the key viewer-key contains a separate URL-safe, unpadded 32-byte key. |
+| selkiesViewer.wildcardTLSSecret | string | `""` | Existing TLS Secret covering *.streamingZone, when using Ingress. |
+| selkiesViewer.gatewayParent | object | `{"name":"","namespace":"","sectionName":""}` | Names of the dedicated HTTPS Gateway and listener, when using HTTPRoute. |
 | operator.replicas | int | `1` | Operator Deployment replica count. |
 | operator.webhook.enabled | bool | `true` | Enable the operator's admission webhook (cert-manager Issuer/Certificate + ValidatingWebhookConfiguration). |
+| operator.selkiesAlpha.enabled | bool | `false` | Provision isolated Selkies Pods for controlled cluster tests only. Browser authority remains disabled. |
+| operator.selkiesAlpha.caSecret | string | `""` | Namespace-local operator CA Secret with tls.crt and a PKCS#8 tls.key. Never exposed to viewer pods. |
+| operator.selkiesAlpha.cpuRequest | string | `""` | Explicit streamer resource allocation, drawn from the existing per-workspace Pod budget. |
+| operator.selkiesAlpha.cpuLimit | string | `""` |  |
+| operator.selkiesAlpha.memoryRequest | string | `""` |  |
+| operator.selkiesAlpha.memoryLimit | string | `""` |  |
 | operator.desktopEgress.enabled | bool | `true` | Stamp a default-deny egress policy on placed namespaces (DNS always allowed, the rest shaped by the keys below). false keeps the pre-existing ingress-only policy — the escape hatch for CNIs that do not enforce NetworkPolicy egress. |
 | operator.desktopEgress.allowInternet | bool | `true` | Allow desktops to reach the public internet (minus blockedCIDRs). false restricts egress to DNS plus extraAllowedCIDRs. |
 | operator.desktopEgress.blockedCIDRs | list | `["169.254.169.254/32","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]` | CIDRs carved out of the internet allowance: the cloud IMDS /32 and the RFC1918 ranges (cluster and node networks; guacd/wwt reach INTO the desktops, which is ingress). Vanilla-Kubernetes scope — append your Service CIDR if your provider puts it outside RFC1918 (GKE does). An empty list carves out nothing and re-opens IMDS/kube-API. |
@@ -232,6 +244,30 @@ table is a quick *what*.
 | postgres.deploymentAnnotations | object | `{}` | Extra annotations on the StatefulSet object itself. |
 | postgres.podLabels | object | `{}` | Extra labels on the Pod template. |
 | postgres.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+
+## Experimental Selkies lab
+
+Both `operator.selkiesAlpha.enabled` and `selkiesViewer.enabled` default off.
+For a disposable lab, use a dedicated workload namespace per workspace, an
+approved exact-digest Linux image with the managed streamer hook, and a
+template declaring VNC/5901 plus Selkies/8080. Existing workspaces and
+catalogs are not migrated. Configure an independent API-only Secret key
+`viewer-key` (32 random bytes, base64url without padding), an operator CA
+Secret, and explicit sidecar CPU and memory within the existing Pod budget.
+
+Set `selkiesViewer.portalHost` to the canonical HTTPS portal and
+`streamingZone` to a separate DNS zone within the same registrable site.
+Preconfigure wildcard DNS/certificate coverage for the streaming zone. Set
+`wildcardTLSSecret` for Ingress, or use `gatewayParent` with a dedicated HTTPS
+listener for Gateway API. Do not add `/internal` or management routes to public
+routing. Do not enable until your CNI enforces the declared NetworkPolicies.
+Never use a wildcard or broad registry rule as image approval.
+
+Only one controller is allowed. To recover a fenced generation, pause and
+resume the workspace (this recreates the Pod, not its retained home PVC).
+To roll back, first end active Selkies sessions, then disable viewer and
+operator flags; use the existing VNC route. For test scope and open release
+gates see `docs/selkies-only-local.md`.
 
 ## Production note
 

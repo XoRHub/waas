@@ -56,6 +56,26 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: WAAS_SELKIES_RELEASE
+              value: {{ .Release.Name | quote }}
+            {{- if .Values.operator.selkiesAlpha.enabled }}
+            - name: WAAS_SELKIES_ALPHA_ENABLED
+              value: "true"
+            - name: WAAS_SELKIES_DISPLAY_MODE
+              value: {{ .Values.operator.selkiesAlpha.displayMode | default "fixed" | quote }}
+            - name: WAAS_SELKIES_POLICY_CLIPBOARD_ENABLED
+              value: {{ .Values.operator.selkiesAlpha.policyClipboard | default false | quote }}
+            - name: WAAS_SELKIES_CA_SECRET
+              value: {{ required "operator.selkiesAlpha.caSecret is required" .Values.operator.selkiesAlpha.caSecret | quote }}
+            - name: WAAS_SELKIES_CPU_REQUEST
+              value: {{ required "operator.selkiesAlpha.cpuRequest is required" .Values.operator.selkiesAlpha.cpuRequest | quote }}
+            - name: WAAS_SELKIES_CPU_LIMIT
+              value: {{ required "operator.selkiesAlpha.cpuLimit is required" .Values.operator.selkiesAlpha.cpuLimit | quote }}
+            - name: WAAS_SELKIES_MEMORY_REQUEST
+              value: {{ required "operator.selkiesAlpha.memoryRequest is required" .Values.operator.selkiesAlpha.memoryRequest | quote }}
+            - name: WAAS_SELKIES_MEMORY_LIMIT
+              value: {{ required "operator.selkiesAlpha.memoryLimit is required" .Values.operator.selkiesAlpha.memoryLimit | quote }}
+            {{- end }}
             # Default-deny egress stamped on placed workload namespaces
             # (DNS always allowed; internet, blocked and extra-allowed
             # CIDRs per the desktopEgress values). Only effective if the

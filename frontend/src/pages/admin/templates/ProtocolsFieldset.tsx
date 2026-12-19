@@ -46,6 +46,7 @@ export function ProtocolsFieldset({
 }) {
   const { t } = useTranslation();
   const currentProto = protocols.find((p) => p.name === active);
+  const managed = currentProto?.name === 'selkies';
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -102,6 +103,7 @@ export function ProtocolsFieldset({
                 max={65535}
                 onChange={(e) => onPatchActive({ port: Number(e.target.value) })}
                 required
+                readOnly={managed}
               />
             </label>
             <label className="flex items-center gap-1.5 pb-2 text-sm text-slate-600 dark:text-slate-300">
@@ -115,19 +117,28 @@ export function ProtocolsFieldset({
             </label>
           </div>
 
-          <label className="block">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('admin.templatesPage.credentialsSecret')}
-            </span>
-            <input
-              className={fieldSm}
-              value={currentProto.credentialsSecretRef ?? ''}
-              onChange={(e) => onPatchActive({ credentialsSecretRef: e.target.value })}
-              placeholder={t('admin.templatesPage.credentialsSecretHint')}
-            />
-          </label>
+          {managed ? (
+            <p className="text-sm text-slate-500">
+              {t(
+                'admin.templatesPage.selkiesManaged',
+                'Selkies uses operator-managed port 8080 and credentials. Keep VNC configured as the fallback.',
+              )}
+            </p>
+          ) : (
+            <>
+              <label className="block">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {t('admin.templatesPage.credentialsSecret')}
+                </span>
+                <input
+                  className={fieldSm}
+                  value={currentProto.credentialsSecretRef ?? ''}
+                  onChange={(e) => onPatchActive({ credentialsSecretRef: e.target.value })}
+                  placeholder={t('admin.templatesPage.credentialsSecretHint')}
+                />
+              </label>
 
-          {/* Same registry-driven form as the user connection settings,
+              {/* Same registry-driven form as the user connection settings,
                 with the admin extras: a per-param delegation toggle
                 (locked / user) plus a per-section "allow the whole
                 category" toggle that writes a cat:X selector into
@@ -135,103 +146,107 @@ export function ProtocolsFieldset({
                 absorbed). Editor placement stays tier-driven; the raw
                 list (cat: intact) is what gets edited — the api-server
                 resolves it for the connect-time forms. */}
-          <ProtocolParamsForm
-            key={currentProto.name}
-            meta={meta}
-            protocol={currentProto.name}
-            values={currentProto.params ?? {}}
-            onChange={(name, value) => {
-              const params = { ...currentProto.params };
-              if (value === '') delete params[name];
-              else params[name] = value;
-              onPatchActive({ params });
-            }}
-            audioPortExposed={currentProto.exposeAudioPort ?? false}
-            onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
-            renderSectionExtra={(category) => {
-              const full = categoryDelegated(currentProto.userParams, category);
-              return (
-                <label
-                  className={`flex items-center gap-1 text-[11px] ${
-                    full
-                      ? 'font-medium text-blue-600 dark:text-blue-400'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                  title={t('admin.templatesPage.allowCategoryHint')}
-                >
-                  <input
-                    type="checkbox"
-                    checked={full}
-                    onChange={(e) => {
-                      const categoryNames = (meta ?? [])
-                        .find((m) => m.name === currentProto.name)
-                        ?.params?.filter((p) => p.category === category)
-                        .map((p) => p.name);
-                      onPatchActive({
-                        userParams: toggleCategory(
-                          currentProto.userParams,
-                          category,
-                          categoryNames ?? [],
-                          e.target.checked,
-                        ),
-                      });
-                    }}
-                  />
-                  {full
-                    ? t('admin.templatesPage.categoryAllowed')
-                    : t('admin.templatesPage.allowCategory')}
-                </label>
-              );
-            }}
-            renderParamExtra={(pm) => {
-              // A cat:X selector delegates the whole section: the
-              // per-param toggle goes inert (visibly delegated, not
-              // hidden) until the category toggle is released.
-              const viaCategory = categoryDelegated(currentProto.userParams, pm.category);
-              const level: 'locked' | 'user' =
-                viaCategory || currentProto.userParams?.includes(pm.name) ? 'user' : 'locked';
-              return (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span
-                    className={`inline-flex divide-x divide-slate-300 overflow-hidden rounded border border-slate-300 dark:divide-slate-600 dark:border-slate-600 ${
-                      viaCategory ? 'opacity-50' : ''
-                    }`}
-                    title={viaCategory ? t('admin.templatesPage.categoryAllowed') : undefined}
-                  >
-                    {(['locked', 'user'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        aria-pressed={level === lvl}
-                        disabled={viaCategory}
-                        onClick={() =>
+              <ProtocolParamsForm
+                key={currentProto.name}
+                meta={meta}
+                protocol={currentProto.name}
+                values={currentProto.params ?? {}}
+                onChange={(name, value) => {
+                  const params = { ...currentProto.params };
+                  if (value === '') delete params[name];
+                  else params[name] = value;
+                  onPatchActive({ params });
+                }}
+                audioPortExposed={currentProto.exposeAudioPort ?? false}
+                onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
+                renderSectionExtra={(category) => {
+                  const full = categoryDelegated(currentProto.userParams, category);
+                  return (
+                    <label
+                      className={`flex items-center gap-1 text-[11px] ${
+                        full
+                          ? 'font-medium text-blue-600 dark:text-blue-400'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                      title={t('admin.templatesPage.allowCategoryHint')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={full}
+                        onChange={(e) => {
+                          const categoryNames = (meta ?? [])
+                            .find((m) => m.name === currentProto.name)
+                            ?.params?.filter((p) => p.category === category)
+                            .map((p) => p.name);
                           onPatchActive({
-                            userParams: toggleName(
+                            userParams: toggleCategory(
                               currentProto.userParams,
-                              pm.name,
-                              lvl === 'user',
+                              category,
+                              categoryNames ?? [],
+                              e.target.checked,
                             ),
-                          })
-                        }
-                        className={`px-1.5 py-0.5 text-[10px] ${
-                          level === lvl
-                            ? 'bg-blue-600 font-medium text-white'
-                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
-                        } ${viaCategory ? 'cursor-not-allowed' : ''}`}
+                          });
+                        }}
+                      />
+                      {full
+                        ? t('admin.templatesPage.categoryAllowed')
+                        : t('admin.templatesPage.allowCategory')}
+                    </label>
+                  );
+                }}
+                renderParamExtra={(pm) => {
+                  // A cat:X selector delegates the whole section: the
+                  // per-param toggle goes inert (visibly delegated, not
+                  // hidden) until the category toggle is released.
+                  const viaCategory = categoryDelegated(currentProto.userParams, pm.category);
+                  const level: 'locked' | 'user' =
+                    viaCategory || currentProto.userParams?.includes(pm.name) ? 'user' : 'locked';
+                  return (
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span
+                        className={`inline-flex divide-x divide-slate-300 overflow-hidden rounded border border-slate-300 dark:divide-slate-600 dark:border-slate-600 ${
+                          viaCategory ? 'opacity-50' : ''
+                        }`}
+                        title={viaCategory ? t('admin.templatesPage.categoryAllowed') : undefined}
                       >
-                        {t(`admin.templatesPage.override${lvl[0].toUpperCase()}${lvl.slice(1)}`)}
-                      </button>
-                    ))}
-                  </span>
-                  {pm.tier === 'advanced' && (
-                    <span className="rounded bg-amber-100 px-1 text-[10px] uppercase text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-                      {t('admin.templatesPage.advanced')}
-                    </span>
-                  )}
-                </div>
-              );
-            }}
-          />
+                        {(['locked', 'user'] as const).map((lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            aria-pressed={level === lvl}
+                            disabled={viaCategory}
+                            onClick={() =>
+                              onPatchActive({
+                                userParams: toggleName(
+                                  currentProto.userParams,
+                                  pm.name,
+                                  lvl === 'user',
+                                ),
+                              })
+                            }
+                            className={`px-1.5 py-0.5 text-[10px] ${
+                              level === lvl
+                                ? 'bg-blue-600 font-medium text-white'
+                                : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
+                            } ${viaCategory ? 'cursor-not-allowed' : ''}`}
+                          >
+                            {t(
+                              `admin.templatesPage.override${lvl[0].toUpperCase()}${lvl.slice(1)}`,
+                            )}
+                          </button>
+                        ))}
+                      </span>
+                      {pm.tier === 'advanced' && (
+                        <span className="rounded bg-amber-100 px-1 text-[10px] uppercase text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+                          {t('admin.templatesPage.advanced')}
+                        </span>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+            </>
+          )}
         </div>
       ) : null}
     </fieldset>

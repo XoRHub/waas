@@ -10,6 +10,7 @@ FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c68
 # (the trivy image gate blocks on fixed HIGH/CRITICAL OS packages).
 USER root
 RUN apk --no-cache upgrade
+RUN mkdir -p /etc/nginx/waas-config
 USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html

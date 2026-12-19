@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
+	"github.com/xorhub/waas/operator/pkg/selkies"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
@@ -39,12 +40,13 @@ import (
 // decision): the CRDs are the source of truth, ArgoCD only bootstraps
 // the initial catalog/policies and must not self-heal them.
 type GovernanceService struct {
-	kube      client.Client
-	namespace string
-	users     repository.UserRepository
-	audit     *AuditService
-	catalog   repository.CatalogRepository
-	syncer    *CatalogSyncWorker
+	kube           client.Client
+	namespace      string
+	users          repository.UserRepository
+	audit          *AuditService
+	catalog        repository.CatalogRepository
+	syncer         *CatalogSyncWorker
+	selkiesCatalog bool
 }
 
 // NewGovernanceService wires the governance projections.
@@ -57,6 +59,13 @@ func NewGovernanceService(kube client.Client, namespace string, users repository
 // worker's mutex actually serialize manual syncs with the ticker.
 func (s *GovernanceService) WithCatalogSyncer(w *CatalogSyncWorker) *GovernanceService {
 	s.syncer = w
+	return s
+}
+
+// WithSelkiesCatalog permits staging only exact approved Selkies images.
+// It is false unless viewer configuration passed the API's startup gate.
+func (s *GovernanceService) WithSelkiesCatalog(enabled bool) *GovernanceService {
+	s.selkiesCatalog = enabled
 	return s
 }
 
@@ -448,6 +457,9 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	// off-cluster machines, and the WorkspaceImage CRD enum would reject
 	// it with a wrapped admission error instead of this 400.
 	allowed := slices.DeleteFunc(slices.Clone(params.Protocols()), func(p string) bool { return p == "ssh" })
+	if s.selkiesCatalog {
+		allowed = append(allowed, selkies.Protocol)
+	}
 	for _, p := range in.Protocols {
 		if p == "ssh" {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q only serves remote workspaces; in-cluster images support one of %v", p, allowed))
@@ -456,6 +468,11 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 			return nil, apierror.BadRequest(fmt.Sprintf("unknown protocol %q (must be one of %v)", p, allowed))
 		}
 		spec.Protocols = append(spec.Protocols, waasv1alpha1.Protocol(p))
+	}
+	if slices.Contains(spec.Protocols, waasv1alpha1.ProtocolSelkies) {
+		if err := selkies.ValidateImageCapability(spec); err != nil {
+			return nil, apierror.BadRequest(err.Error())
+		}
 	}
 	res, err := computeSizes(in.Defaults, in.Min, in.Max)
 	if err != nil {
@@ -526,6 +543,14 @@ func (s *GovernanceService) AdminSetImageEnabled(ctx context.Context, actor Acto
 			return nil, apierror.NotFound("catalog image not found")
 		}
 		return nil, fmt.Errorf("fetching workspace image %s: %w", name, err)
+	}
+	if enabled && slices.Contains(img.Spec.Protocols, waasv1alpha1.ProtocolSelkies) {
+		if !s.selkiesCatalog {
+			return nil, apierror.Conflict("Selkies catalog approval is disabled")
+		}
+		if err := selkies.ValidateImageCapability(img.Spec); err != nil {
+			return nil, apierror.BadRequest(err.Error())
+		}
 	}
 	img.Spec.Enabled = enabled
 	if err := s.kube.Update(ctx, img); err != nil {

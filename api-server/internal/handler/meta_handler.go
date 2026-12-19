@@ -8,18 +8,28 @@ import (
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/operator/pkg/selkies"
 )
 
 // MetaHandler serves platform metadata the frontend derives its forms
 // from. The payload is the operator's parameter registry verbatim: the
 // forms, the admission webhook and the docs all read the same table.
-type MetaHandler struct{}
+type MetaHandler struct{ selkies bool }
 
 func NewMetaHandler() *MetaHandler { return &MetaHandler{} }
 
+// WithSelkies advertises the managed viewer separately from the guacd
+// registry, so a remote target cannot opt into the Selkies protocol.
+func (h *MetaHandler) WithSelkies(enabled bool) *MetaHandler {
+	h.selkies = enabled
+	return h
+}
+
 type protocolMeta struct {
-	Name   string         `json:"name"`
-	Params []params.Param `json:"params"`
+	Name        string         `json:"name"`
+	Params      []params.Param `json:"params"`
+	ManagedOnly bool           `json:"managedOnly,omitempty"`
+	DefaultPort int            `json:"defaultPort,omitempty"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols.
@@ -36,7 +46,10 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		}
 		out = append(out, protocolMeta{Name: proto, Params: list})
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if h.selkies {
+		out = append(out, protocolMeta{Name: selkies.Protocol, Params: []params.Param{}, ManagedOnly: true, DefaultPort: selkies.Port})
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	ok(w, out)
 }
 

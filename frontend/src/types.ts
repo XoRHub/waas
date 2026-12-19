@@ -114,6 +114,8 @@ export interface ParamMeta {
 
 export interface ProtocolMeta {
   name: string;
+  managedOnly?: boolean;
+  defaultPort?: number;
   params: ParamMeta[];
 }
 
@@ -134,6 +136,7 @@ export interface WorkspaceEventsPayload {
 }
 
 export interface ConnectResult {
+  selkies?: { bootstrapUrl: string; grant: string; vncFallback?: boolean };
   sessionId: string;
   connectionToken: string;
   protocol: string;

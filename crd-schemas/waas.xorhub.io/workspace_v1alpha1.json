@@ -2374,6 +2374,30 @@
         "pvcName": {
           "description": "PVCName is the persistent home volume backing this workspace.",
           "type": "string"
+        },
+        "selkies": {
+          "description": "Selkies identifies the ready isolated streamer for the internal session authority.",
+          "properties": {
+            "containerID": {
+              "type": "string"
+            },
+            "identitySecret": {
+              "type": "string"
+            },
+            "podIP": {
+              "type": "string"
+            },
+            "podUID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "containerID",
+            "identitySecret",
+            "podIP",
+            "podUID"
+          ],
+          "type": "object"
         }
       },
       "type": "object"

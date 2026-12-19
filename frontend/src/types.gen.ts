@@ -909,6 +909,8 @@ export interface UserUsage {
  * them: the policy alone decides.
  */
 export interface SessionCapabilities {
+  selkiesAutoResize?: boolean;
+  selkiesMultiScreen?: boolean;
   clipboardCopy: boolean;
   clipboardPaste: boolean;
   /**

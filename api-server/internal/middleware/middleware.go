@@ -258,6 +258,12 @@ func Actor(r *http.Request) service.Actor {
 	if claims, ok := r.Context().Value(claimsKey).(*auth.AccessClaims); ok {
 		actor.ID = claims.Subject
 		actor.Role = string(claims.Role)
+		if claims.IssuedAt != nil {
+			actor.AuthIssuedAt = claims.IssuedAt.Time
+		}
+		if claims.ExpiresAt != nil {
+			actor.AuthExpiresAt = claims.ExpiresAt.Time
+		}
 	}
 	return actor
 }

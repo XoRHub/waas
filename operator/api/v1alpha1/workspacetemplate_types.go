@@ -229,10 +229,11 @@ type WorkspaceProtocol struct {
 	// no kasmvnc entries). Which protocols a template may declare follows
 	// its OS (admission-enforced): a linux template serves vnc or
 	// kasmvnc — kasmvnc is exclusive, a template declaring it may
-	// declare no other protocol — while rdp exists only for windows
+	// declare no other protocol. Selkies alpha is paired with VNC on
+	// managed Linux Pods. RDP exists only for windows
 	// templates (KubeVirt VMs). ssh is not an in-cluster protocol: it
 	// belongs to remote workspaces (off-cluster machines).
-	// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc
+	// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc;selkies
 	Name string `json:"name"`
 
 	// Port the workspace serves this protocol on.

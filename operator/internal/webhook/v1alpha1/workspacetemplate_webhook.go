@@ -15,6 +15,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/schedule"
+	"github.com/xorhub/waas/operator/pkg/selkies"
 )
 
 // +kubebuilder:webhook:path=/validate-waas-xorhub-io-v1alpha1-workspacetemplate,mutating=false,failurePolicy=Fail,sideEffects=None,groups=waas.xorhub.io,resources=workspacetemplates,verbs=create;update,versions=v1alpha1,name=vworkspacetemplate.waas.xorhub.io,admissionReviewVersions=v1
@@ -24,14 +25,15 @@ import (
 // values and platform-owned parameters (credentials, gateways, repeaters)
 // are rejected at admission — kubectl/GitOps goes through the exact same
 // gate as the portal's template editor.
-type WorkspaceTemplateValidator struct{}
+type WorkspaceTemplateValidator struct{ SelkiesEnabled bool }
 
 var _ admission.Validator[*waasv1alpha1.WorkspaceTemplate] = &WorkspaceTemplateValidator{}
 
 // SetupWorkspaceTemplateWebhookWithManager registers the validating webhook.
-func SetupWorkspaceTemplateWebhookWithManager(mgr ctrl.Manager) error {
+func SetupWorkspaceTemplateWebhookWithManager(mgr ctrl.Manager, enabled ...bool) error {
+	allow := len(enabled) == 1 && enabled[0]
 	return ctrl.NewWebhookManagedBy(mgr, &waasv1alpha1.WorkspaceTemplate{}).
-		WithValidator(&WorkspaceTemplateValidator{}).
+		WithValidator(&WorkspaceTemplateValidator{SelkiesEnabled: allow}).
 		Complete()
 }
 
@@ -62,6 +64,15 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplat
 		if entry.Default {
 			defaults++
 		}
+		if entry.Name == selkies.Protocol {
+			if !v.SelkiesEnabled || tpl.Spec.OS != waasv1alpha1.OSLinux ||
+				tpl.Spec.WorkloadKindOrDefault() != waasv1alpha1.WorkloadPod || entry.Port != selkies.Port ||
+				len(entry.Params) != 0 || len(entry.UserParams) != 0 ||
+				entry.CredentialsSecretRef != "" || entry.ExposeAudioPort {
+				return nil, v.deny(tpl, "Selkies requires the enabled Linux Pod alpha profile on port 8080")
+			}
+			continue
+		}
 		if violation := params.ValidateTemplateParams(entry.Name, entry.Params); violation != nil {
 			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].params: %v", entry.Name, violation))
 		}
@@ -83,6 +94,14 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplat
 		// a port nothing uses.
 		if entry.ExposeAudioPort && entry.Name != string(waasv1alpha1.ProtocolVNC) {
 			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name))
+		}
+	}
+	if seen[selkies.Protocol] {
+		if err := selkies.ValidateProtocols(tpl); err != nil {
+			return nil, v.deny(tpl, err.Error())
+		}
+		if err := selkies.ValidateEnvironment(tpl.Spec.Env); err != nil {
+			return nil, v.deny(tpl, err.Error())
 		}
 	}
 	if tpl.Spec.AudioPortExposed() {

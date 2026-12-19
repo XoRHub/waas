@@ -1,0 +1,83 @@
+{{- $v := .Values.selkiesViewer -}}
+{{- if $v.enabled -}}
+{{- $dns := "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$" -}}
+{{- if or (not .Values.operator.selkiesAlpha.enabled) (not $v.keySecret) }}
+{{- fail "selkiesViewer requires operator.selkiesAlpha.enabled and an existing viewer key Secret" }}
+{{- end }}
+{{- if or (not (regexMatch $dns $v.portalHost)) (not (regexMatch $dns $v.streamingZone)) (gt (len $v.streamingZone) 190) (eq $v.portalHost $v.streamingZone) (hasSuffix (printf ".%s" $v.streamingZone) $v.portalHost) }}
+{{- fail "selkiesViewer requires separate canonical portal and streaming DNS names" }}
+{{- end }}
+{{- if eq .Values.httpRoute.enabled .Values.ingress.enabled }}
+{{- fail "selkiesViewer requires exactly one public routing mode" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-selkies-zone
+  labels:
+    {{- include "waas.labels" . | nindent 4 }}
+data:
+  selkies.conf: |
+    selkies {{ $v.streamingZone }};
+---
+{{- $wildcard := printf "*.%s" $v.streamingZone }}
+{{- if .Values.httpRoute.enabled }}
+{{- $hosts := .Values.httpRoute.hostnames | default (list .Values.ingress.host) }}
+{{- if not (has $v.portalHost $hosts) }}
+{{- fail "selkiesViewer.portalHost must match a portal HTTPRoute hostname" }}
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}-selkies
+  labels:
+    {{- include "waas.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ required "selkiesViewer.gatewayParent.name is required" $v.gatewayParent.name | quote }}
+      {{- if $v.gatewayParent.namespace }}
+      namespace: {{ $v.gatewayParent.namespace | quote }}
+      {{- end }}
+      sectionName: {{ required "use a dedicated HTTPS Selkies listener" $v.gatewayParent.sectionName | quote }}
+  hostnames: [{{ $wildcard | quote }}]
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /selkies
+      backendRefs:
+        - name: {{ .Release.Name }}-wwt
+          port: 8081
+{{- else }}
+{{- if or (not .Values.ingress.tls.enabled) (ne $v.portalHost .Values.ingress.host) }}
+{{- fail "selkiesViewer requires TLS and portalHost must match ingress.host" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-selkies
+  labels:
+    {{- include "waas.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts: [{{ $wildcard | quote }}]
+      secretName: {{ required "selkiesViewer.wildcardTLSSecret is required" $v.wildcardTLSSecret | quote }}
+  rules:
+    - host: {{ $wildcard | quote }}
+      http:
+        paths:
+          - path: /selkies
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-wwt
+                port: { name: http }
+{{- end }}
+{{- end }}

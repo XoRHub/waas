@@ -9,10 +9,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// Tunnel protocol label values: the two data planes of the proxy.
+// Tunnel protocol label values: the data planes of the proxy.
 const (
-	ProtocolGuacd = "guacd"
-	ProtocolKasm  = "kasmvnc"
+	ProtocolGuacd   = "guacd"
+	ProtocolKasm    = "kasmvnc"
+	ProtocolSelkies = "selkies"
 )
 
 // Byte direction label values, seen from the tunnel.
@@ -26,8 +27,14 @@ var (
 	// (guacd WebSocket tunnels, kasmvnc websockify streams).
 	ActiveTunnels = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "waas_wwt_active_tunnels",
-		Help: "Live desktop streams, by protocol data plane (guacd | kasmvnc).",
+		Help: "Live desktop streams, by protocol data plane (guacd | kasmvnc | selkies).",
 	}, []string{"protocol"})
+
+	// SelkiesGateway events use a bounded, static result label.
+	SelkiesGateway = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waas_wwt_selkies_gateway_total",
+		Help: "Selkies gateway authorization, revocation and upstream outcomes.",
+	}, []string{"result"})
 
 	// ProxiedBytes counts payload bytes relayed through the guacd tunnel
 	// (the kasmvnc plane flows through httputil.ReverseProxy and is not

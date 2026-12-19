@@ -389,3 +389,100 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     window.removeEventListener('keydown', shortcut);
   });
 });
+
+describe('DesktopPane Selkies', () => {
+  const id = 'ad0b638e-2b9f-45dd-9395-5e9dd61562ea';
+  const launch = (zone: string) => ({
+    data: {
+      sessionId: id,
+      connectionToken: '',
+      protocol: 'selkies',
+      selkies: {
+        bootstrapUrl: `https://${id}.${zone}/selkies/${id}/bootstrap`,
+        grant: 'a'.repeat(43),
+      },
+    },
+  });
+  const trustPortal = () => {
+    const original = globalThis.location;
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('stream.example.test', { status: 200 }));
+    Object.defineProperty(globalThis, 'location', {
+      value: new URL('https://portal.example.test/'),
+      configurable: true,
+    });
+    return () => {
+      Object.defineProperty(globalThis, 'location', { value: original, configurable: true });
+      fetch.mockRestore();
+    };
+  };
+
+  it('uses the trusted viewer, never starts a guacd tunnel, and ends its own session on disconnect', async () => {
+    const restorePortal = trustPortal();
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    apiMock.api.post.mockResolvedValue(launch('stream.example.test'));
+    try {
+      const pane = createRef<DesktopPaneHandle>();
+      const { container } = render(<DesktopPane ref={pane} workspaceId="w1" />);
+      await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+      await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+      expect(guac.instances).toHaveLength(0);
+      act(() => pane.current?.disconnect());
+      expect(container.querySelector('iframe')).toBeNull();
+      expect(apiMock.api.post).toHaveBeenCalledWith(
+        `/api/v1/workspaces/w1/sessions/${id}/selkies/end`,
+      );
+    } finally {
+      restorePortal();
+    }
+  });
+
+  it('ends only the current pane grant on hard navigation, even before React unmounts', async () => {
+    const restorePortal = trustPortal();
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    apiMock.api.post.mockResolvedValue(launch('stream.example.test'));
+    try {
+      const pane = createRef<DesktopPaneHandle>();
+      render(<DesktopPane ref={pane} workspaceId="w1" />);
+      await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+      const endPath = `/api/v1/workspaces/w1/sessions/${id}/selkies/end`;
+      const cache = Object.assign(new Event('pagehide'), { persisted: true });
+      window.dispatchEvent(cache);
+      expect(globalThis.fetch).not.toHaveBeenCalledWith(endPath, expect.anything());
+
+      window.dispatchEvent(new Event('pagehide'));
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        endPath,
+        expect.objectContaining({ keepalive: true, credentials: 'same-origin', method: 'POST' }),
+      );
+      act(() => pane.current?.disconnect());
+      vi.mocked(globalThis.fetch).mockClear();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally {
+      window.sessionStorage.clear();
+      restorePortal();
+    }
+  });
+
+  it('never sends a grant to an unexpected viewer host', async () => {
+    const restorePortal = trustPortal();
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+    apiMock.api.post.mockResolvedValue(launch('untrusted.example.test'));
+    try {
+      const { container } = render(<DesktopPane workspaceId="w1" />);
+      await waitFor(() =>
+        expect(apiMock.api.post).toHaveBeenCalledWith(
+          `/api/v1/workspaces/w1/sessions/${id}/selkies/end`,
+        ),
+      );
+      expect(submit).not.toHaveBeenCalled();
+      expect(container.querySelector('iframe')).toBeNull();
+      expect(guac.instances).toHaveLength(0);
+    } finally {
+      restorePortal();
+    }
+  });
+});

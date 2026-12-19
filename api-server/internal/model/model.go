@@ -739,8 +739,10 @@ type UserUsage struct {
 // (undo + reconnect). File transfer and audio have no params to clamp
 // them: the policy alone decides.
 type SessionCapabilities struct {
-	ClipboardCopy  bool `json:"clipboardCopy"`
-	ClipboardPaste bool `json:"clipboardPaste"`
+	SelkiesAutoResize  bool `json:"selkiesAutoResize,omitempty"`
+	SelkiesMultiScreen bool `json:"selkiesMultiScreen,omitempty"`
+	ClipboardCopy      bool `json:"clipboardCopy"`
+	ClipboardPaste     bool `json:"clipboardPaste"`
 	// ClipboardCopyLock/ClipboardPasteLock name the gate that denied the
 	// direction: ClipboardLockPolicy or ClipboardLockParams. Empty when
 	// the direction is allowed.

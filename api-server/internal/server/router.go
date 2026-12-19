@@ -119,6 +119,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 				// Fresh connection token for an open session (kasmvnc
 				// cookie refresh); owner-only like connect.
 				r.Post("/{id}/sessions/{sid}/token", h.Workspaces.SessionToken)
+				r.Post("/{id}/sessions/{sid}/selkies/end", h.Workspaces.EndSelkies)
 				// Effective KasmVNC config, read-only (owner or admin).
 				r.Get("/{id}/kasmvnc-config", h.Workspaces.KasmVNCConfig)
 				// In-session desktop resize (exec waas-resize in the pod).
@@ -217,6 +218,8 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 		r.Use(middleware.Internal(cfg.InternalToken))
 		r.Get("/sessions/{id}/connection", h.Internal.ConnectionInfo)
 		r.Post("/sessions/{id}/end", h.Internal.EndSession)
+		r.Post("/selkies/{id}/bootstrap", h.Internal.SelkiesBootstrap)
+		r.Post("/selkies/{id}/access", h.Internal.SelkiesAccess)
 	})
 
 	return r

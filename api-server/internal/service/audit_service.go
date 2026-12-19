@@ -14,10 +14,12 @@ import (
 
 // Actor identifies who performed an audited action.
 type Actor struct {
-	ID       string
-	Username string
-	Role     string
-	ClientIP string
+	ID            string
+	Username      string
+	Role          string
+	ClientIP      string
+	AuthIssuedAt  time.Time
+	AuthExpiresAt time.Time
 }
 
 // AuditService records append-only audit trail entries. Recording failures

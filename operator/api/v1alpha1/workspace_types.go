@@ -182,6 +182,10 @@ type WorkspaceStatus struct {
 	// +optional
 	Protocols []WorkspaceProtocolStatus `json:"protocols,omitempty"`
 
+	// Selkies identifies the ready isolated streamer for the internal session authority.
+	// +optional
+	Selkies *SelkiesEndpointStatus `json:"selkies,omitempty"`
+
 	// PVCName is the persistent home volume backing this workspace.
 	// +optional
 	PVCName string `json:"pvcName,omitempty"`
@@ -196,6 +200,15 @@ type WorkspaceStatus struct {
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// SelkiesEndpointStatus is an observation, not an authorization grant. The
+// API server must revalidate the Pod UID and TLS identity before using it.
+type SelkiesEndpointStatus struct {
+	PodUID         string `json:"podUID"`
+	PodIP          string `json:"podIP"`
+	ContainerID    string `json:"containerID"`
+	IdentitySecret string `json:"identitySecret"`
 }
 
 // ScheduledTransition is the next planned lifecycle change.

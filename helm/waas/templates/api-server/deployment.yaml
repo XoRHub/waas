@@ -40,6 +40,20 @@ spec:
           image: "{{ .Values.image.registry }}/api-server:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            {{- if .Values.selkiesViewer.enabled }}
+            - name: WAAS_SELKIES_VIEWER_ENABLED
+              value: "true"
+            - name: WAAS_SELKIES_DISPLAY_MODE
+              value: {{ .Values.operator.selkiesAlpha.displayMode | default "fixed" | quote }}
+            - name: WAAS_SELKIES_POLICY_CLIPBOARD_ENABLED
+              value: {{ .Values.operator.selkiesAlpha.policyClipboard | default false | quote }}
+            - name: WAAS_SELKIES_VIEWER_KEY_FILE
+              value: "/etc/waas/selkies/viewer-key"
+            - name: WAAS_SELKIES_STREAMING_ORIGIN
+              value: {{ printf "https://%s" .Values.selkiesViewer.streamingZone | quote }}
+            - name: WAAS_SELKIES_PORTAL_ORIGIN
+              value: {{ printf "https://%s" .Values.selkiesViewer.portalHost | quote }}
+            {{- end }}
             - name: WAAS_LISTEN_ADDR
               value: ":8080"
             - name: WAAS_WORKSPACE_NAMESPACE
@@ -191,6 +205,11 @@ spec:
             httpGet: { path: /readyz, port: http }
             initialDelaySeconds: 5
           volumeMounts:
+            {{- if .Values.selkiesViewer.enabled }}
+            - name: selkies-viewer
+              mountPath: /etc/waas/selkies
+              readOnly: true
+            {{- end }}
             - name: keys
               mountPath: /etc/waas/keys
               readOnly: true
@@ -201,6 +220,14 @@ spec:
           resources:
             {{- toYaml .Values.apiServer.resources | nindent 12 }}
       volumes:
+        {{- if .Values.selkiesViewer.enabled }}
+        - name: selkies-viewer
+          secret:
+            secretName: {{ .Values.selkiesViewer.keySecret | quote }}
+            items:
+              - key: viewer-key
+                path: viewer-key
+        {{- end }}
         - name: keys
           secret:
             secretName: {{ .Release.Name }}-jwt-signing-key

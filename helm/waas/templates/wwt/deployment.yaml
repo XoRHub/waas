@@ -39,6 +39,14 @@ spec:
           image: "{{ .Values.image.registry }}/wwt:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            {{- if .Values.selkiesViewer.enabled }}
+            - name: WWT_SELKIES_VIEWER_ENABLED
+              value: "true"
+            - name: WWT_SELKIES_STREAMING_ORIGIN
+              value: {{ printf "https://%s" .Values.selkiesViewer.streamingZone | quote }}
+            - name: WWT_SELKIES_PORTAL_ORIGIN
+              value: {{ printf "https://%s" .Values.selkiesViewer.portalHost | quote }}
+            {{- end }}
             - name: WWT_LISTEN_ADDR
               value: ":8081"
             - name: WWT_GUACD_ADDR

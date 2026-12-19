@@ -312,12 +312,43 @@ httpRoute:
   # -- Extra annotations on the HTTPRoute.
   annotations: {}
 
+selkiesViewer:
+  # -- Experimental viewer; enable only in a lab with the isolated operator and wildcard TLS.
+  enabled: false
+  # -- Canonical portal DNS name, without scheme or port.
+  portalHost: ""
+  # -- Dedicated DNS zone for ephemeral per-session hosts, within the portal's registrable site.
+  streamingZone: ""
+  # -- Existing namespace-local Secret; the key viewer-key contains a separate URL-safe, unpadded 32-byte key.
+  keySecret: ""
+  # -- Existing TLS Secret covering *.streamingZone, when using Ingress.
+  wildcardTLSSecret: ""
+  # -- Names of the dedicated HTTPS Gateway and listener, when using HTTPRoute.
+  gatewayParent:
+    name: ""
+    namespace: ""
+    sectionName: ""
+
 operator:
   # -- Operator Deployment replica count.
   replicas: 1
   webhook:
     # -- Enable the operator's admission webhook (cert-manager Issuer/Certificate + ValidatingWebhookConfiguration).
     enabled: true
+  selkiesAlpha:
+    # -- Provision isolated Selkies Pods for controlled cluster tests only. Browser authority remains disabled.
+    enabled: false
+    # -- Opt in to server-enforced text clipboard, only for directions explicitly granted by WorkspacePolicy.
+    policyClipboard: false
+    # -- Display mode: fixed (one locked display), auto (one resizable display), or dual (two resizable displays).
+    displayMode: fixed
+    # -- Namespace-local operator CA Secret with tls.crt and a PKCS#8 tls.key. Never exposed to viewer pods.
+    caSecret: ""
+    # -- Explicit streamer resource allocation, drawn from the existing per-workspace Pod budget.
+    cpuRequest: ""
+    cpuLimit: ""
+    memoryRequest: ""
+    memoryLimit: ""
   desktopEgress:
     # -- Stamp a default-deny egress policy on placed namespaces
     # (DNS always allowed, the rest shaped by the keys below). false keeps

@@ -30,6 +30,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	"github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/pkg/schedule"
+	"github.com/xorhub/waas/operator/pkg/selkies"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
@@ -55,6 +56,8 @@ const (
 // home PVC (linux) or a KubeVirt VirtualMachine (windows). It only ever talks
 // to the Kubernetes API — never to the platform database.
 type WorkspaceReconciler struct {
+	APIReader client.Reader
+	Selkies   SelkiesAlpha
 	client.Client
 	// KubeVirtAvailable is detected once at startup. Windows workspaces are
 	// normally rejected by the validating webhook when false; the reconciler
@@ -225,7 +228,24 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Placement first: the target namespace (and its bootstrap: Pod
 	// Security labels, ResourceQuota, default NetworkPolicy) must exist
 	// before anything lands in it.
-	if err := r.ensureNamespace(ctx, ws, tpl); err != nil {
+	if wantsSelkies(tpl) {
+		if !r.Selkies.Enabled {
+			return ctrl.Result{RequeueAfter: requeueMissing}, r.disableSelkies(ctx, ws, tpl)
+		}
+		if err := r.validateSelkies(ctx, ws, tpl); err != nil {
+			return ctrl.Result{RequeueAfter: requeueMissing}, r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, "SelkiesProfileUnavailable", err.Error())
+		}
+		if err := r.ensureSelkiesBoundary(ctx, ws, tpl); err != nil {
+			return ctrl.Result{RequeueAfter: requeueMissing}, r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, "SelkiesNetworkUnavailable", err.Error())
+		}
+	} else if wantsDockerTerminal(tpl) {
+		if err := r.validateDockerTerminal(ctx, ws, tpl); err != nil {
+			return ctrl.Result{RequeueAfter: requeueMissing}, r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, "DockerTerminalProfileUnavailable", err.Error())
+		}
+		if err := r.ensureIsolatedDesktopBoundary(ctx, ws, tpl, false); err != nil {
+			return ctrl.Result{RequeueAfter: requeueMissing}, r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, "DockerTerminalNetworkUnavailable", err.Error())
+		}
+	} else if err := r.ensureNamespace(ctx, ws, tpl); err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 
@@ -330,6 +350,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			st.PVCName = pvcName
 			st.Address, st.Port, st.Protocol = "", 0, ""
 			st.Protocols = nil
+			st.Selkies = nil
 			st.NextTransition = nextTransition
 			setCondition(st, metav1.ConditionFalse, condReason, condMsg)
 			setDriftCondition(st, drifted)
@@ -380,30 +401,18 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			r.recordEvent(ws, corev1.EventTypeWarning, failure.Reason, failure.Message)
 		}
 	}
-	// ConnectionReady: pod readiness proves the container runs, not that
-	// the desktop server LISTENS. Probe the service endpoint once the
-	// workload reports ready; while it lags, requeue on a short loop.
-	connReady := false
-	var connReason, connMsg string
+	// Managed Selkies ingress deliberately excludes the operator from both
+	// ports. The Pod's kubelet probes check VNC and the streamer's own
+	// health; pair that with the live, Pod-bound identity observation.
+	// Ordinary workspaces keep their existing service-level probe.
 	def := effectiveProtocol(ws, tpl)
-	switch {
-	case !ready:
-		connReason, connMsg = "DesktopDown", "workload is not ready"
-	default:
-		addr := fmt.Sprintf("%s.%s.svc.cluster.local:%d", computeName(ws), computeNamespace(ws), def.Port)
-		if err := r.probe(addr); err != nil {
-			connReason, connMsg = "DesktopNotListening", fmt.Sprintf("%s did not accept a TCP connection: %v", addr, err)
-		} else {
-			connReady, connReason, connMsg = true, "DesktopListening", fmt.Sprintf("desktop accepts connections on port %d (%s)", def.Port, def.Name)
-		}
-	}
-
+	connReady, connReason, connMsg, streamer := r.desktopConnection(ctx, ws, tpl, def, ready)
 	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha1.WorkspaceStatus) {
+		st.Selkies = streamer
 		st.Phase = phase
 		st.OS = tpl.Spec.OS
 		st.PVCName = pvcName
 		st.Address = fmt.Sprintf("%s.%s.svc.cluster.local", computeName(ws), computeNamespace(ws))
-		def := effectiveProtocol(ws, tpl)
 		st.Port = def.Port
 		st.Protocol = def.Name
 		protocols := tpl.Spec.EffectiveProtocols()
@@ -441,13 +450,39 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Wake up at whichever comes first: the next schedule edge or the TTL.
 	// Ready but the desktop server not accepting yet: bounded retry loop
 	// until ConnectionReady turns true (rare beyond a few seconds).
-	if ready && !connReady {
+	if ready && (!connReady || (wantsSelkies(tpl) && streamer == nil)) {
 		return ctrl.Result{RequeueAfter: earliestRequeue(10*time.Second, earliestRequeue(scheduleRequeue, lifetimeRequeue))}, nil
+	}
+	// Runner bindings and their certificates can be added, removed, or
+	// expire independently of Workspace events. Read Secrets uncached;
+	// do not create a cluster-wide Secret informer for this feature.
+	if wantsSelkies(tpl) || wantsDockerTerminal(tpl) {
+		scheduleRequeue = earliestRequeue(scheduleRequeue, 30*time.Second)
 	}
 	if rq := earliestRequeue(scheduleRequeue, lifetimeRequeue); rq > 0 {
 		return ctrl.Result{RequeueAfter: rq}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+func (r *WorkspaceReconciler) desktopConnection(ctx context.Context, ws *waasv1alpha1.Workspace,
+	tpl *waasv1alpha1.WorkspaceTemplate, def waasv1alpha1.WorkspaceProtocol, ready bool,
+) (bool, string, string, *waasv1alpha1.SelkiesEndpointStatus) {
+	if !ready {
+		return false, "DesktopDown", "workload is not ready", nil
+	}
+	if wantsSelkies(tpl) {
+		streamer := r.selkiesObservation(ctx, ws)
+		if streamer == nil {
+			return false, "SelkiesIdentityPending", "waiting for the healthy managed Pod and its bound streamer identity", nil
+		}
+		return true, "DesktopListening", "managed VNC and Selkies listener probes are healthy", streamer
+	}
+	addr := fmt.Sprintf("%s.%s.svc.cluster.local:%d", computeName(ws), computeNamespace(ws), def.Port)
+	if err := r.probe(addr); err != nil {
+		return false, "DesktopNotListening", fmt.Sprintf("%s did not accept a TCP connection: %v", addr, err), nil
+	}
+	return true, "DesktopListening", fmt.Sprintf("desktop accepts connections on port %d (%s)", def.Port, def.Name), nil
 }
 
 // effectiveSchedule resolves the workspace's schedule: its override when
@@ -713,7 +748,11 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool) (bool, bool, bool, error) {
 	name := computeName(ws)
 	existing := &corev1.Pod{}
-	err := r.Get(ctx, computeKey(ws), existing)
+	reader := client.Reader(r.Client)
+	if wantsSelkies(tpl) || wantsDockerTerminal(tpl) {
+		reader = r.selkiesReader()
+	}
+	err := reader.Get(ctx, computeKey(ws), existing)
 	if err == nil {
 		// A bare Pod has no replica count: "scale to 0" means delete it
 		// (state lives on the home PVC, so resume recreates it cleanly).
@@ -727,6 +766,47 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 		// template edit while it runs is REPORTED as drift and applies
 		// at the next pause/resume, which rebuilds the pod from scratch.
 		desired := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+		if wantsSelkies(tpl) {
+			if existing.Labels[selkiesOwner] != string(ws.UID) {
+				return false, false, false, fmt.Errorf("existing Pod does not own the Selkies identity")
+			}
+			if !existing.DeletionTimestamp.IsZero() {
+				return false, false, false, nil
+			}
+			name, err := r.selkiesIdentity(ctx, ws, existing)
+			if err != nil {
+				return false, false, false, err
+			}
+			if err := r.bindSelkiesPod(ctx, ws, existing, name); err != nil {
+				return false, false, false, err
+			}
+			if selkies.Only(tpl) {
+				replace, err := r.observeSelkiesProcess(ctx, ws, existing)
+				if err != nil {
+					return false, false, false, err
+				}
+				if replace {
+					// A container restart does not rotate the TLS identity.
+					// Replace only this Pod to retire its uncertain control
+					// writes; the home PVC remains intact.
+					if err := r.Delete(ctx, existing, client.Preconditions{UID: &existing.UID}); client.IgnoreNotFound(err) != nil {
+						return false, false, false, fmt.Errorf("replacing restarted Selkies Pod %s: %w", existing.Name, err)
+					}
+					return false, false, false, nil
+				}
+			}
+			if err := r.attachManagedSelkies(ctx, &desired, ws, name, tpl); err != nil {
+				return false, false, false, err
+			}
+		}
+		if wantsDockerTerminal(tpl) && !wantsSelkies(tpl) {
+			if existing.Labels[selkiesOwner] != string(ws.UID) {
+				return false, false, false, fmt.Errorf("existing Pod does not own the Docker terminal workspace")
+			}
+			if err := r.attachDockerTerminal(ctx, &desired, ws); err != nil {
+				return false, false, false, err
+			}
+		}
 		drifted := existing.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
 		// Manual reload: recreation IS a bare Pod's only boundary — delete
 		// now, the workload watch requeues and the next reconcile rebuilds
@@ -748,6 +828,20 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 	}
 
 	template := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+	if wantsSelkies(tpl) {
+		identity, err := r.selkiesIdentity(ctx, ws, nil)
+		if err != nil {
+			return false, false, false, err
+		}
+		if err := r.attachManagedSelkies(ctx, &template, ws, identity, tpl); err != nil {
+			return false, false, false, err
+		}
+	}
+	if wantsDockerTerminal(tpl) && !wantsSelkies(tpl) {
+		if err := r.attachDockerTerminal(ctx, &template, ws); err != nil {
+			return false, false, false, err
+		}
+	}
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -760,8 +854,16 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 	if err := r.setOwnerIfLocal(ws, pod); err != nil {
 		return false, false, false, fmt.Errorf("setting owner on pod %s: %w", name, err)
 	}
-	if err := r.Create(ctx, pod); err != nil && !apierrors.IsAlreadyExists(err) {
+	if err := r.Create(ctx, pod); err != nil {
+		if apierrors.IsAlreadyExists(err) {
+			return false, false, false, nil
+		}
 		return false, false, false, fmt.Errorf("creating pod %s: %w", name, err)
+	}
+	if wantsSelkies(tpl) {
+		if err := r.bindSelkiesPod(ctx, ws, pod, computeName(ws)+selkiesIdentitySuffix); err != nil {
+			return false, false, false, err
+		}
 	}
 	return false, false, false, nil
 }

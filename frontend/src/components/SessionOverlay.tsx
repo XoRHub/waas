@@ -351,13 +351,10 @@ export function SessionOverlay({
             <h4 className="text-xs uppercase tracking-wide text-slate-400">
               {t('overlay.clipboard')}
             </h4>
-            {protocol === 'kasmvnc' ? (
-              /* KasmVNC sessions bypass the guac tunnel: the clipboard
-                 lives inside the KasmVNC container, enforced there from the
-                 policy (data_loss_prevention in kasmvnc.yaml). wwt cannot
-                 flip it live, so we show the enforced state read-only
-                 instead of dead toggles — read straight from capabilities
-                 so it can never drift from what the container enforces. */
+            {protocol === 'kasmvnc' || protocol === 'selkies' ? (
+              /* KasmVNC and Selkies enforce their clipboard in the native
+                 streamer rather than the Guacamole tunnel. Reflect the
+                 server-validated directions instead of Guacamole toggles. */
               <div className="space-y-1.5">
                 <ClipboardStatus
                   label={t('overlay.clipboardCopy')}
@@ -371,7 +368,7 @@ export function SessionOverlay({
                   allowedText={t('overlay.clipboardAllowed')}
                   deniedText={pasteDeniedReason}
                 />
-                <p className="text-[11px] text-slate-500">{t('overlay.clipboardKasmvnc')}</p>
+                <p className="text-[11px] text-slate-500">{protocol === 'selkies' ? t('overlay.clipboardSelkies', 'Use the viewer’s Clipboard panel for the directions this workspace allows.') : t('overlay.clipboardKasmvnc')}</p>
               </div>
             ) : (
               <>
@@ -394,62 +391,64 @@ export function SessionOverlay({
               </>
             )}
 
-            {/* Manual exchange: the universal fallback, kasmvnc included
+            {/* Manual exchange for Guacamole and KasmVNC
                 (through the client's clipboardsnd/clipboardrx messages).
                 Remote→local has no other path without the Clipboard API
                 (plain HTTP, or Firefox denying readText); it also makes
                 clipboard flows verifiable regardless of browser
                 permissions. */}
-            <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
-              <summary className="cursor-pointer text-slate-300">
-                {t('overlay.clipboardManual')}
-              </summary>
-              <div className="mt-2 space-y-2">
-                {!hasClipboardApi() && (
-                  <p className="text-[11px] text-amber-300/90">
-                    {t('overlay.clipboardInsecureHint')}
-                  </p>
-                )}
-                <div className="space-y-1">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                    {t('overlay.clipboardReceived')}
-                  </p>
-                  {effCopy && receivedClip ? (
-                    <textarea
-                      readOnly
-                      value={receivedClip}
-                      rows={3}
-                      onFocus={(e) => e.target.select()}
-                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
-                    />
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      {effCopy ? t('overlay.clipboardReceivedEmpty') : copyDeniedReason}
+            {protocol !== 'selkies' && (
+              <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
+                <summary className="cursor-pointer text-slate-300">
+                  {t('overlay.clipboardManual')}
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {!hasClipboardApi() && (
+                    <p className="text-[11px] text-amber-300/90">
+                      {t('overlay.clipboardInsecureHint')}
                     </p>
                   )}
+                  <div className="space-y-1">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-400">
+                      {t('overlay.clipboardReceived')}
+                    </p>
+                    {effCopy && receivedClip ? (
+                      <textarea
+                        readOnly
+                        value={receivedClip}
+                        rows={3}
+                        onFocus={(e) => e.target.select()}
+                        className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
+                      />
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        {effCopy ? t('overlay.clipboardReceivedEmpty') : copyDeniedReason}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <textarea
+                      value={clipDraft}
+                      onChange={(e) => setClipDraft(e.target.value)}
+                      placeholder={t('overlay.clipboardSendPlaceholder')}
+                      rows={2}
+                      disabled={!effPaste}
+                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
+                    />
+                    <button
+                      onClick={() => {
+                        pane.current?.sendClipboard(clipDraft);
+                        setClipDraft('');
+                      }}
+                      disabled={!effPaste || clipDraft === ''}
+                      className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {t('overlay.clipboardSend')}
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <textarea
-                    value={clipDraft}
-                    onChange={(e) => setClipDraft(e.target.value)}
-                    placeholder={t('overlay.clipboardSendPlaceholder')}
-                    rows={2}
-                    disabled={!effPaste}
-                    className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
-                  />
-                  <button
-                    onClick={() => {
-                      pane.current?.sendClipboard(clipDraft);
-                      setClipDraft('');
-                    }}
-                    disabled={!effPaste || clipDraft === ''}
-                    className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {t('overlay.clipboardSend')}
-                  </button>
-                </div>
-              </div>
-            </details>
+              </details>
+            )}
           </section>
 
           {/* -------- kasmvnc: files (policy-gated, kasmvnc-sidecar) -------- */}

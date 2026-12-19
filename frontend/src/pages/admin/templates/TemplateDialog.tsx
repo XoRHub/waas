@@ -5,6 +5,7 @@ import {
   useOverrideFields,
   usePlaceholders,
   useProtocolMeta,
+  useAdminImages,
   useSaveTemplate,
   type TemplateInput,
   type TemplateProtocolInput,
@@ -66,6 +67,7 @@ export function TemplateDialog({
   const { t } = useTranslation();
   const save = useSaveTemplate();
   const meta = useProtocolMeta();
+  const catalog = useAdminImages();
   const placeholders = usePlaceholders();
   // The overridable fields come from the server registry (single source
   // shared with the policy editor and the enforcement) — this page holds
@@ -165,7 +167,7 @@ export function TemplateDialog({
     markTouched('workload');
 
     let nextProtocols = protocols;
-    const usable = imageProtocols.filter((p) => osProtocols.includes(p));
+    const usable = imageProtocols.filter((p) => p !== 'selkies' && osProtocols.includes(p));
     if (protocols.length === 0 && usable.length > 0) {
       // kasmvnc exclusivity (webhook-enforced): a mixed supported list
       // keeps only the guacd protocols; kasmvnc-only adds kasmvnc.
@@ -284,7 +286,23 @@ export function TemplateDialog({
   };
   // OS-bound protocol rule (OS_PROTOCOLS): an unknown OS offers nothing,
   // fail-closed like the webhook.
-  const osProtocols = OS_PROTOCOLS[input.os] ?? [];
+  const selkiesMeta = meta.data?.data.find((p) => p.name === 'selkies' && p.managedOnly);
+  const allowSelkies = input.os === 'linux' && !!selkiesMeta;
+  const osProtocols = [...(OS_PROTOCOLS[input.os] ?? []), ...(allowSelkies ? ['selkies'] : [])];
+  const { value: editedWorkload } = parseYaml(workloadText);
+  const usesBarePod =
+    !!editedWorkload &&
+    typeof editedWorkload === 'object' &&
+    'kind' in editedWorkload &&
+    editedWorkload.kind === 'Pod';
+  const imageWithSelkies = catalog.data?.data.some(
+    (image) =>
+      image.enabled &&
+      !image.registry &&
+      image.image === input.image &&
+      image.protocols?.includes('selkies') &&
+      image.protocols?.includes('vnc'),
+  );
   // Configured protocols the OS rule rejects — reached by flipping the
   // OS of a template with protocols in place, or by editing a template
   // saved before the rule existed. Kept in place and NAMED in the
@@ -306,13 +324,25 @@ export function TemplateDialog({
     if (protocols.some((x) => x.name === p)) return false;
     if (protocols.some((x) => x.name === 'kasmvnc')) return false;
     if (p === 'kasmvnc' && protocols.length > 0) return false;
+    if (
+      p === 'selkies' &&
+      (!imageWithSelkies || !usesBarePod || protocols.length !== 1 || protocols[0].name !== 'vnc')
+    )
+      return false;
     return true;
   });
   const addProtocol = (name: string) => {
     set({
       protocols: [
         ...protocols,
-        { name, port: DEFAULT_PORTS[name] ?? 0, default: protocols.length === 0 },
+        {
+          name,
+          port:
+            meta.data?.data.find((item) => item.name === name)?.defaultPort ??
+            DEFAULT_PORTS[name] ??
+            0,
+          default: protocols.length === 0,
+        },
       ],
       ...kasmHomeDefault([name]),
     });

@@ -39,6 +39,7 @@ func (r *WorkspaceReconciler) patchStatus(ctx context.Context, ws *waasv1alpha1.
 func (r *WorkspaceReconciler) setUnready(ctx context.Context, ws *waasv1alpha1.Workspace, phase waasv1alpha1.WorkspacePhase, reason, message string) error {
 	return r.patchStatus(ctx, ws, func(st *waasv1alpha1.WorkspaceStatus) {
 		st.Phase = phase
+		st.Selkies = nil
 		setCondition(st, metav1.ConditionFalse, reason, message)
 	})
 }

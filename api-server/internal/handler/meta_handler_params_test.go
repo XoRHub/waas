@@ -40,3 +40,30 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 		}
 	}
 }
+
+func TestSelkiesMetadataOnlyWhenManagedViewerEnabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		h := NewMetaHandler().WithSelkies(enabled)
+		rec := httptest.NewRecorder()
+		h.Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
+		var envelope struct {
+			Data []protocolMeta `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, p := range envelope.Data {
+			if p.Name != "selkies" {
+				continue
+			}
+			found = true
+			if p.DefaultPort != 8080 || !p.ManagedOnly || p.Params == nil || len(p.Params) != 0 {
+				t.Fatal("wrong managed metadata")
+			}
+		}
+		if found != enabled {
+			t.Fatalf("enabled=%t found=%t", enabled, found)
+		}
+	}
+}

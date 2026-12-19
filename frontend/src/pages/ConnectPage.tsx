@@ -220,7 +220,7 @@ function DesktopView({
     // ErrorScreen — exactly one of the three renders at a time): the
     // landing surface the tagged portal card morphs into.
     <div className="relative h-screen bg-black [view-transition-name:workspace-open]">
-      {state === 'connected' && (
+      {(state === 'connected' || state === 'viewer') && (
         // pointer-events-none on the wrapper: it spans the full viewport
         // width and its hit-box is NOT shrunk by the label's
         // translateY(-100%), so without it the whole top band would swallow
@@ -240,6 +240,7 @@ function DesktopView({
         ref={pane}
         workspaceId={id}
         kind={kind}
+        hasVNC={workspace?.protocols?.some((protocol) => protocol.name === 'vnc')}
         onStateChange={onStateChange}
         onCapabilities={onCapabilities}
         // Grabbing focus IS the feature: a remote desktop that does not
@@ -247,7 +248,7 @@ function DesktopView({
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
       />
-      {state === 'connected' && (
+      {(state === 'connected' || state === 'viewer') && (
         <SessionOverlay
           workspace={workspace}
           remote={remote}

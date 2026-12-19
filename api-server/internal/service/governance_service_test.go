@@ -701,3 +701,40 @@ func TestDeriveProtocols(t *testing.T) {
 		})
 	}
 }
+
+func TestSelkiesCatalogRequiresGateAndExactDigest(t *testing.T) {
+	svc := newGovernanceFixture(t, nil, nil)
+	ctx := context.Background()
+	actor := Actor{ID: "admin"}
+	approved := UpsertImageInput{DisplayName: "Private Selkies lab", Image: "reg/noble@sha256:" + strings.Repeat("a", 64), Protocols: []string{"vnc", "selkies"}}
+	if _, err := svc.AdminUpsertImage(ctx, actor, "managed", approved); err == nil {
+		t.Fatal("default gate accepted approval")
+	}
+	svc.WithSelkiesCatalog(true)
+	for label, bad := range map[string]UpsertImageInput{
+		"registry":       {DisplayName: "bad", Registry: "reg", Protocols: approved.Protocols},
+		"tag":            {DisplayName: "bad", Image: "reg/noble:edge", Protocols: approved.Protocols},
+		"wrong fallback": {DisplayName: "bad", Image: approved.Image, Protocols: []string{"selkies", "rdp"}},
+		"mixed":          {DisplayName: "bad", Image: approved.Image, Protocols: []string{"vnc", "kasmvnc", "selkies"}},
+	} {
+		if _, err := svc.AdminUpsertImage(ctx, actor, "bad", bad); err == nil {
+			t.Fatalf("bad approval accepted: %s", label)
+		}
+	}
+	if _, err := svc.AdminUpsertImage(ctx, actor, "managed", approved); err != nil {
+		t.Fatal(err)
+	}
+	only := approved
+	only.Image = "reg/stock@sha256:" + strings.Repeat("b", 64)
+	only.Protocols = []string{"selkies"}
+	if _, err := svc.AdminUpsertImage(ctx, actor, "only", only); err != nil {
+		t.Fatalf("approve an explicit Selkies-only image: %v", err)
+	}
+	svc.WithSelkiesCatalog(false)
+	if _, err := svc.AdminSetImageEnabled(ctx, actor, "managed", false); err != nil {
+		t.Fatal("kill switch unavailable", err)
+	}
+	if _, err := svc.AdminSetImageEnabled(ctx, actor, "managed", true); err == nil {
+		t.Fatal("disabled gate enabled image")
+	}
+}

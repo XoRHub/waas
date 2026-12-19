@@ -41,6 +41,9 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 	existing := &corev1.Namespace{}
 	err := r.Get(ctx, types.NamespacedName{Name: name}, existing)
 	if err == nil {
+		if existing.Labels[selkiesOwner] != "" {
+			return fmt.Errorf("legacy workspace cannot enter a dedicated Selkies namespace")
+		}
 		// The namespace itself is admin territory once it exists, but the
 		// operator's OWN ingress policy is desired-state: the set of
 		// admitted namespaces depends on deployment config (platform
@@ -310,6 +313,15 @@ func (r *WorkspaceReconciler) teardownPlacement(ctx context.Context, ws *waasv1a
 			!meta.IsNoMatchError(err) && !runtime.IsNotRegisteredError(err) {
 			return fmt.Errorf("deleting %s %s: %w", gvk.Kind, key.Name, err)
 		}
+	}
+	s := &corev1.Secret{}
+	identity := types.NamespacedName{Namespace: key.Namespace, Name: key.Name + selkiesIdentitySuffix}
+	if err := r.selkiesReader().Get(ctx, identity, s); err == nil && s.Labels[selkiesOwner] == string(ws.UID) {
+		if err := r.Delete(ctx, s, client.Preconditions{UID: &s.UID}); client.IgnoreNotFound(err) != nil {
+			return err
+		}
+	} else if client.IgnoreNotFound(err) != nil {
+		return err
 	}
 	return nil
 }

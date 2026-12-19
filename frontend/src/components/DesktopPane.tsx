@@ -1,4 +1,19 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
+import {
+  consumeSelkiesReloadMarker,
+  endSelkiesOnPageHide,
+  selkiesBootstrapURL,
+  selkiesEndPath,
+} from '@/lib/selkies';
 import { useTranslation } from 'react-i18next';
 import Guacamole from 'guacamole-common-js';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
@@ -9,7 +24,9 @@ import { detectServerLayout } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
-export type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed';
+const SelkiesViewer = lazy(() => import('./SelkiesViewer'));
+
+export type ConnectionState = 'connecting' | 'connected' | 'viewer' | 'disconnected' | 'failed';
 
 // Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
 const STATE_CONNECTED = 3;
@@ -78,9 +95,10 @@ export const DesktopPane = forwardRef<
     /** Reports what the session token actually allows (overlay toggles). */
     onCapabilities?: (caps: SessionCapabilities) => void;
     autoFocus?: boolean;
+    hasVNC?: boolean;
   }
 >(function DesktopPane(
-  { workspaceId, kind = 'workspace', connection, onStateChange, onCapabilities, autoFocus },
+  { workspaceId, kind = 'workspace', connection, onStateChange, onCapabilities, autoFocus, hasVNC },
   ref,
 ) {
   const { t } = useTranslation();
@@ -97,10 +115,25 @@ export const DesktopPane = forwardRef<
   // WHY (quota, policy, phase); swallowing it left users with a bare
   // "connection failed".
   const [failDetail, setFailDetail] = useState<string | null>(null);
+  const [canUseVNC, setCanUseVNC] = useState(false);
   // kasm: the session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
   // kasmvnc sessions embed KasmVNC's own web client instead of the guac
   // canvas: wwt reverse-proxies the whole app under /kasm/{session}.
+  const [selkies, setSelkies] = useState<{
+    id: string;
+    zone: string;
+    grant: string;
+    clipboard: { copy: boolean; paste: boolean };
+    display: { autoResize: boolean; multiScreen: boolean };
+  } | null>(null);
+  const selkiesSession = useRef<string | null>(null);
+  const endSelkies = useCallback(
+    async (id: string) => {
+      await api.post<void>(selkiesEndPath(workspaceId, id));
+    },
+    [workspaceId],
+  );
   const [kasmUrl, setKasmUrl] = useState<string | null>(null);
   const kasmActiveRef = useRef(false);
   const kasmSessionRef = useRef<string | null>(null);
@@ -112,6 +145,7 @@ export const DesktopPane = forwardRef<
   // Bumping the generation re-runs the connection effect: that IS the
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
+  const [fallbackWorkspace, setFallbackWorkspace] = useState<string | null>(null);
   const prefs = useAuthStore((s) => s.user?.preferences?.workspaceSettings?.[workspaceId]);
   // The protocol CHOICE is a preference for both kinds (that's what the
   // quick-switch writes). Params only travel for in-cluster workspaces —
@@ -120,7 +154,9 @@ export const DesktopPane = forwardRef<
     connection ??
     (kind === 'workspace' ? prefs : prefs?.protocol ? { protocol: prefs.protocol } : undefined);
   // The connection must not restart when unrelated preferences change.
-  const effectiveJSON = JSON.stringify(effective ?? {});
+  const fallbackVNC = fallbackWorkspace === workspaceId;
+  const effectiveJSON = JSON.stringify(fallbackVNC ? { protocol: 'vnc' } : (effective ?? {}));
+  const useVNC = () => setFallbackWorkspace(workspaceId);
 
   const setBoth = useCallback(
     (s: ConnectionState) => {
@@ -150,13 +186,24 @@ export const DesktopPane = forwardRef<
 
   useImperativeHandle(ref, () => ({
     disconnect: () => {
+      if (selkiesSession.current) {
+        const id = selkiesSession.current;
+        selkiesSession.current = null;
+        setSelkies(null);
+        void endSelkies(id).catch(() => undefined);
+        setBoth('disconnected');
+        return;
+      }
       if (kasmActiveRef.current) {
         endKasm('disconnected');
         return;
       }
       clientRef.current?.disconnect();
     },
-    reconnect: () => setGeneration((g) => g + 1),
+    reconnect: () => {
+      if (selkiesSession.current) void reconnectSelkies();
+      else setGeneration((g) => g + 1);
+    },
     setClipboard: (direction, enabled) => {
       tunnelRef.current?.sendMessage('', 'waas-clipboard', direction, enabled ? '1' : '0');
     },
@@ -176,6 +223,22 @@ export const DesktopPane = forwardRef<
     readSessionId: () => kasmSessionRef.current,
   }));
 
+  const reconnectSelkies = async () => {
+    const id = selkiesSession.current;
+    if (id) {
+      try {
+        await endSelkies(id);
+      } catch {
+        setBoth('failed');
+        return;
+      }
+      if (selkiesSession.current !== id) return;
+      selkiesSession.current = null;
+      setSelkies(null);
+    }
+    setGeneration((g) => g + 1);
+  };
+
   useEffect(() => {
     const container = containerRef.current;
     const displayHost = displayRef.current;
@@ -187,6 +250,8 @@ export const DesktopPane = forwardRef<
     let keyboard: InstanceType<typeof Guacamole.Keyboard> | null = null;
     let kasmRefresh: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
+    let viewerSession: string | null = null;
+    setCanUseVNC(hasVNC === true && kind === 'workspace' && conn.protocol === 'selkies');
     // Each (re)connect attempt starts clean: a later guac-level failure
     // must not resurface a stale API detail, and a Retry from the
     // failed/closed screen must read as connecting (this runs after the
@@ -234,6 +299,20 @@ export const DesktopPane = forwardRef<
       }
     };
 
+    const onPageHide = (event: PageTransitionEvent) => {
+      // A hard reload can skip React cleanup. End only the viewer actually
+      // issued to this pane; a frozen BFCache page retains its normal state.
+      if (
+        !event.persisted &&
+        !cancelled &&
+        viewerSession &&
+        selkiesSession.current === viewerSession
+      ) {
+        endSelkiesOnPageHide(workspaceId, viewerSession);
+      }
+    };
+    if (kind === 'workspace') window.addEventListener('pagehide', onPageHide);
+
     const connect = async () => {
       let result: ConnectResult;
       try {
@@ -244,15 +323,90 @@ export const DesktopPane = forwardRef<
           kind === 'remote'
             ? `/api/v1/remote-workspaces/${workspaceId}/connect`
             : `/api/v1/workspaces/${workspaceId}/connect`;
-        const response = await api.post<ConnectResult>(
-          connectPath,
-          Object.keys(body).length > 0 ? body : undefined,
-        );
-        result = response.data;
+        const recover =
+          kind === 'workspace' &&
+          (!conn.protocol || conn.protocol === 'selkies') &&
+          consumeSelkiesReloadMarker(workspaceId);
+        const start = () =>
+          api.post<ConnectResult>(connectPath, Object.keys(body).length > 0 ? body : undefined);
+        // Only wait briefly for this tab's pagehide request to finish.
+        // Neither retries nor the marker can revoke another viewer's grant.
+        const pauses = [200, 400, 800, 1200, 1500];
+        let index = 0;
+        for (;;) {
+          try {
+            result = (await start()).data;
+            break;
+          } catch (error) {
+            if (
+              !recover ||
+              !(error instanceof ApiError) ||
+              error.problem.status !== 409 ||
+              !error.message.startsWith('Selkies') ||
+              index >= pauses.length ||
+              cancelled
+            )
+              throw error;
+            await new Promise<void>((resolve) => setTimeout(resolve, pauses[index++]));
+            if (cancelled) return;
+          }
+        }
       } catch (e) {
         if (!cancelled) {
-          setFailDetail(e instanceof ApiError ? e.message : null);
+          const detail = e instanceof ApiError ? e.message : null;
+          if (hasVNC === true && kind === 'workspace' && detail?.startsWith('Selkies'))
+            setCanUseVNC(true);
+          setFailDetail(detail);
           setBoth('failed');
+        }
+        return;
+      }
+      if (result.protocol === 'selkies') {
+        if (!cancelled) setCanUseVNC(result.selkies?.vncFallback === true);
+        viewerSession = result.sessionId;
+        if (cancelled) {
+          void endSelkies(result.sessionId).catch(() => undefined);
+          return;
+        }
+        try {
+          // A separately configured, same-origin trust anchor: do not
+          // send the bootstrap grant to a URL chosen by the response.
+          const settings = await fetch('/waas-viewer-zone', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          const zone = settings.ok ? await settings.text() : '';
+          if (
+            !result.selkies ||
+            selkiesBootstrapURL(result.sessionId, zone)?.href !== result.selkies.bootstrapUrl ||
+            !/^[A-Za-z0-9_-]{43}$/.test(result.selkies.grant) ||
+            location.protocol !== 'https:' ||
+            location.hostname === zone ||
+            location.hostname.endsWith('.' + zone)
+          )
+            throw new Error('Untrusted viewer origin');
+          if (cancelled) return;
+          if (result.capabilities) onCapabilities?.(result.capabilities);
+          selkiesSession.current = result.sessionId;
+          setSelkies({
+            id: result.sessionId,
+            zone,
+            grant: result.selkies.grant,
+            clipboard: {
+              copy: result.capabilities?.clipboardCopy === true,
+              paste: result.capabilities?.clipboardPaste === true,
+            },
+            display: {
+              autoResize: result.capabilities?.selkiesAutoResize === true,
+              multiScreen: result.capabilities?.selkiesMultiScreen === true,
+            },
+          });
+          setBoth('viewer');
+          // The embedded client renders its own stream lifecycle. At
+          // this point only the portal launch has been authorized.
+        } catch {
+          void endSelkies(result.sessionId).catch(() => undefined);
+          if (!cancelled) setBoth('failed');
         }
         return;
       }
@@ -399,6 +553,12 @@ export const DesktopPane = forwardRef<
     return () => {
       cancelled = true;
       clearTimeout(kasmRefresh);
+      if (viewerSession) {
+        if (selkiesSession.current === viewerSession) selkiesSession.current = null;
+        setSelkies(null);
+        void endSelkies(viewerSession).catch(() => undefined);
+      }
+      window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('message', onKasmMessage);
       sessionResize.detach();
       clipboard.detach();
@@ -426,8 +586,10 @@ export const DesktopPane = forwardRef<
     generation,
     setBoth,
     endKasm,
+    endSelkies,
     clipboard,
     sessionResize,
+    hasVNC,
   ]);
 
   return (
@@ -443,6 +605,58 @@ export const DesktopPane = forwardRef<
       className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
     >
       <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
+      {selkies && (
+        <div className="absolute inset-0">
+          <Suspense
+            fallback={<p role="status">{t('connect.selkiesOpening', 'Opening Selkies…')}</p>}
+          >
+            <SelkiesViewer
+              key={selkies.id}
+              sessionID={selkies.id}
+              streamingZone={selkies.zone}
+              bootstrapGrant={selkies.grant}
+              clipboard={selkies.clipboard}
+              display={selkies.display}
+              onReconnect={() => void reconnectSelkies()}
+              onUseVNC={canUseVNC ? useVNC : undefined}
+              labels={{
+                viewer: t('connect.selkiesViewer', 'Selkies desktop'),
+                opening: t('connect.selkiesOpening', 'Opening Selkies…'),
+                failed: t('connect.selkiesFailed', 'Selkies viewer unavailable'),
+                reconnect: t('connect.selkiesReconnect', 'Reconnect'),
+                useVNC: t('connect.selkiesVncFallback', 'Use VNC'),
+                settings: t('connect.selkiesSettings', 'Settings'),
+                viewport: t('connect.selkiesViewport', 'Viewport size'),
+                autoResize: t(
+                  'connect.selkiesAutoResize',
+                  'The remote desktop can resize automatically.',
+                ),
+                fixedResolution: t('connect.selkiesFixedResolution', 'Remote resolution is fixed.'),
+                secondDisplay: t(
+                  'connect.selkiesSecondDisplay',
+                  'Use the Selkies display menu to open a second monitor.',
+                ),
+                fit: t('connect.selkiesFit', 'Fit to window'),
+                nativeSize: t('connect.selkiesNativeSize', '1920 × 1080 viewport'),
+                fullscreen: t('connect.selkiesEnterFullscreen', 'Enter fullscreen'),
+                leaveFullscreen: t('connect.selkiesExitFullscreen', 'Exit fullscreen'),
+                fullscreenFailed: t(
+                  'connect.selkiesFullscreenFailed',
+                  'Fullscreen is unavailable.',
+                ),
+                clipboardCopy: t('overlay.clipboardCopy'),
+                clipboardPaste: t('overlay.clipboardPaste'),
+                allowed: t('overlay.clipboardAllowed'),
+                blocked: t('connect.selkiesClipboardBlocked', 'Blocked'),
+                clipboardPolicy: t(
+                  'overlay.clipboardSelkies',
+                  'Use the viewer’s Clipboard panel for the directions this workspace allows.',
+                ),
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
       {kasmUrl && (
         // Never hidden: the client sizes the remote desktop (resize=remote)
         // from the pane's real dimensions and focuses itself on connect,
@@ -469,13 +683,18 @@ export const DesktopPane = forwardRef<
           }}
         />
       )}
-      {state !== 'connected' && (
+      {!selkies && state !== 'connected' && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
           <p>
             {state === 'connecting' && t('connect.connecting')}
             {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
             {state === 'failed' && t('connect.failed')}
           </p>
+          {state === 'failed' && canUseVNC && (
+            <button type="button" onClick={useVNC}>
+              {t('connect.selkiesVncFallback', 'Use VNC')}
+            </button>
+          )}
           {state === 'failed' && failDetail && (
             <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
           )}

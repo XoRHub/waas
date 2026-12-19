@@ -399,3 +399,55 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
     expect(workloadYaml()).not.toContain('kubernetes.io/arch');
   });
 });
+
+describe('TemplateDialog — managed Selkies selection', () => {
+  const image = 'ghcr.io/acme/noble@sha256:' + 'a'.repeat(64);
+
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', [
+      { name: 'vnc', params: [] },
+      { name: 'selkies', params: [], managedOnly: true, defaultPort: 8080 },
+    ]);
+    apiMock.route('/api/v1/admin/images', [
+      { name: 'alpha', enabled: true, image, protocols: ['vnc', 'selkies'] },
+    ]);
+  });
+
+  it('only adds Selkies explicitly to a capable Pod and preserves the existing default', async () => {
+    renderWithProviders(
+      <TemplateDialog
+        isNew
+        initial={{
+          ...initial,
+          image,
+          workload: { kind: 'Pod' },
+          protocols: [{ name: 'vnc', port: 5901, default: true }],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    await openProtocolsTab();
+    await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'selkies' }));
+    expect(screen.getByDisplayValue('8080')).toHaveAttribute('readonly');
+    expect(
+      screen.getByText(
+        'Selkies uses operator-managed port 8080 and credentials. Keep VNC configured as the fallback.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: en.portal.protocolDefault })).not.toBeChecked();
+  });
+
+  it('does not offer Selkies for a generic Deployment even with an approved image', async () => {
+    renderWithProviders(
+      <TemplateDialog
+        isNew
+        initial={{ ...initial, image, protocols: [{ name: 'vnc', port: 5901, default: true }] }}
+        onClose={() => {}}
+      />,
+    );
+    await openProtocolsTab();
+    expect(await screen.findByRole('button', { name: /VNC/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `+ ${en.protocolTabs.add}` })).toBeNull();
+  });
+});

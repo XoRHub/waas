@@ -146,8 +146,15 @@ func main() {
 	}
 	setupLog.Info("kasmvnc-sidecar configured", "image", kasmvncSidecar.Image, "maxUploadBytes", kasmvncSidecar.MaxUploadBytes)
 
+	selkiesAlpha, err := controller.SelkiesAlphaFromEnv()
+	if err != nil || (selkiesAlpha.Enabled && (!enableLeaderElection || os.Getenv("ENABLE_WEBHOOKS") == "false")) {
+		setupLog.Error(err, "Selkies alpha requires a valid configuration, leader election and admission")
+		os.Exit(1)
+	}
 	if err := (&controller.WorkspaceReconciler{
 		Client:            mgr.GetClient(),
+		APIReader:         mgr.GetAPIReader(),
+		Selkies:           selkiesAlpha,
 		KubeVirtAvailable: kubeVirtAvailable,
 		// Reconcilers expect record.EventRecorder; migrating to the new
 		// events API is a controller-runtime-wide change, not done here.
@@ -193,7 +200,7 @@ func main() {
 			setupLog.Error(err, "unable to create webhook", "webhook", "Workspace")
 			os.Exit(1)
 		}
-		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
+		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr, selkiesAlpha.Enabled); err != nil {
 			setupLog.Error(err, "unable to create webhook", "webhook", "WorkspaceTemplate")
 			os.Exit(1)
 		}

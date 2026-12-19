@@ -40,6 +40,30 @@ table is a quick *what*.
 
 {{ template "chart.valuesSection" . }}
 
+## Experimental Selkies lab
+
+Both `operator.selkiesAlpha.enabled` and `selkiesViewer.enabled` default off.
+For a disposable lab, use a dedicated workload namespace per workspace, an
+approved exact-digest Linux image with the managed streamer hook, and a
+template declaring VNC/5901 plus Selkies/8080. Existing workspaces and
+catalogs are not migrated. Configure an independent API-only Secret key
+`viewer-key` (32 random bytes, base64url without padding), an operator CA
+Secret, and explicit sidecar CPU and memory within the existing Pod budget.
+
+Set `selkiesViewer.portalHost` to the canonical HTTPS portal and
+`streamingZone` to a separate DNS zone within the same registrable site.
+Preconfigure wildcard DNS/certificate coverage for the streaming zone. Set
+`wildcardTLSSecret` for Ingress, or use `gatewayParent` with a dedicated HTTPS
+listener for Gateway API. Do not add `/internal` or management routes to public
+routing. Do not enable until your CNI enforces the declared NetworkPolicies.
+Never use a wildcard or broad registry rule as image approval.
+
+Only one controller is allowed. To recover a fenced generation, pause and
+resume the workspace (this recreates the Pod, not its retained home PVC).
+To roll back, first end active Selkies sessions, then disable viewer and
+operator flags; use the existing VNC route. For test scope and open release
+gates see `docs/selkies-only-local.md`.
+
 ## Production note
 
 ArgoCD deployments track a `vX.Y.Z` git tag directly (not this OCI

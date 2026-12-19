@@ -208,3 +208,59 @@ func TestWorkspaceWebhookFailsClosedWithoutPolicy(t *testing.T) {
 		t.Fatalf("policy-less create must fail closed, got %v", err)
 	}
 }
+
+func TestSelkiesSchemaAndDefaultOffThroughAPIServer(t *testing.T) {
+	requireEnv(t)
+	if envSelkiesEnabled {
+		t.Skip("the separate opted-in run exercises enabled admission")
+	}
+	ctx := context.Background()
+	ns := newNS(t, "selkies-gate")
+	ref := "ghcr.io/xorhub/waas/selkies@sha256:" + strings.Repeat("a", 64)
+	img := &waasv1alpha1.WorkspaceImage{ObjectMeta: metav1.ObjectMeta{Name: "candidate", Namespace: ns},
+		Spec: waasv1alpha1.WorkspaceImageSpec{DisplayName: "Candidate", Image: ref, Enabled: false,
+			Protocols: []waasv1alpha1.Protocol{waasv1alpha1.ProtocolSelkies, waasv1alpha1.ProtocolVNC}}}
+	if err := adminCli.Create(ctx, img); err != nil {
+		t.Fatalf("the schema must accept the unapplied capability: %v", err)
+	}
+	tpl := &waasv1alpha1.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "candidate", Namespace: ns},
+		Spec: waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "Candidate", OS: waasv1alpha1.OSLinux, Image: ref,
+			Workload:  &waasv1alpha1.WorkspaceWorkload{Kind: waasv1alpha1.WorkloadPod},
+			Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901}, {Name: "selkies", Port: 8080}}}}
+	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Selkies requires the enabled Linux Pod alpha") {
+		t.Fatalf("Selkies must be off at the real webhook by default, got %v", err)
+	}
+}
+
+func TestSelkiesEnabledProfileThroughAPIServer(t *testing.T) {
+	requireEnv(t)
+	if !envSelkiesEnabled {
+		t.Skip("set WAAS_TEST_SELKIES_ADMISSION=1 for the opted-in run")
+	}
+	ctx := context.Background()
+	ns := newNS(t, "selkies-enabled")
+	tpl := &waasv1alpha1.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "paired", Namespace: ns},
+		Spec: waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "Paired", OS: waasv1alpha1.OSLinux,
+			Image:     "ghcr.io/xorhub/waas/selkies@sha256:" + strings.Repeat("a", 64),
+			Workload:  &waasv1alpha1.WorkspaceWorkload{Kind: waasv1alpha1.WorkloadPod},
+			Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901}, {Name: "selkies", Port: 8080, Default: true}},
+		}}
+	if err := adminCli.Create(ctx, tpl); err != nil {
+		t.Fatalf("enabled paired profile rejected: %v", err)
+	}
+	if got := tpl.Spec.DefaultProtocol().Name; got != "selkies" {
+		t.Fatalf("explicit new template default changed: %q", got)
+	}
+	for name, edit := range map[string]func(*waasv1alpha1.WorkspaceTemplate){
+		"no-fallback":    func(x *waasv1alpha1.WorkspaceTemplate) { x.Spec.Protocols = x.Spec.Protocols[1:] },
+		"wrong-workload": func(x *waasv1alpha1.WorkspaceTemplate) { x.Spec.Workload.Kind = waasv1alpha1.WorkloadDeployment },
+		"user-params":    func(x *waasv1alpha1.WorkspaceTemplate) { x.Spec.Protocols[1].UserParams = []string{"enable-clipboard"} },
+		"borrow-secret":  func(x *waasv1alpha1.WorkspaceTemplate) { x.Spec.Protocols[1].CredentialsSecretRef = "random-key" },
+	} {
+		invalid := &waasv1alpha1.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}, Spec: *tpl.Spec.DeepCopy()}
+		edit(invalid)
+		if err := adminCli.Create(ctx, invalid); err == nil || !strings.Contains(err.Error(), "Selkies") {
+			t.Errorf("expected managed profile denial for %s, got %v", name, err)
+		}
+	}
+}

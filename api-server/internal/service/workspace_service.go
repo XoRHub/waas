@@ -31,6 +31,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/selkies"
 )
 
 const ownerLabel = "waas.xorhub.io/owner"
@@ -61,6 +62,7 @@ type WorkspaceService struct {
 
 	issuer        string
 	connectionTTL time.Duration
+	selkies       *selkiesAuthority
 }
 
 // WithDefaultNamespacePattern wires the global placement pattern (same
@@ -124,9 +126,10 @@ type ConnectInput struct {
 
 // ConnectResult carries what the frontend needs to open the desktop stream.
 type ConnectResult struct {
-	SessionID       string `json:"sessionId"`
-	ConnectionToken string `json:"connectionToken"`
-	Protocol        string `json:"protocol"`
+	SessionID       string          `json:"sessionId"`
+	ConnectionToken string          `json:"connectionToken"`
+	Protocol        string          `json:"protocol"`
+	Selkies         *selkies.Launch `json:"selkies,omitempty"`
 	// Capabilities mirror what the token/policy actually enforce, so the
 	// in-session overlay can show or grey out its toggles truthfully.
 	Capabilities *model.SessionCapabilities `json:"capabilities,omitempty"`
@@ -421,6 +424,9 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	// The template is resolved on EVERY connect, not only when overrides
 	// need vetting: its locked params (disable-copy/disable-paste) feed
 	// the clipboard clamp below even on a plain no-override connect.
+	if protocol == string(waasv1alpha1.ProtocolSelkies) {
+		return s.connectSelkies(ctx, actor, ws, in)
+	}
 	tpl, entry, tplErr := s.templateEntry(ctx, ws, protocol)
 	if len(in.Params) > 0 || in.Protocol != "" {
 		if tplErr != nil {
@@ -466,6 +472,12 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 		}
 	}
 
+	selkiesFallback := inSelkiesProfile(tpl, tplErr, protocol)
+	if selkiesFallback {
+		if _, _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
+			return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
+		}
+	}
 	session := &model.Session{
 		ID:            uuid.NewString(),
 		UserID:        actor.ID,
@@ -479,7 +491,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	if err := s.sessions.Create(ctx, session); err != nil {
 		return nil, fmt.Errorf("recording session: %w", err)
 	}
-	result, err := s.connectResult(ctx, actor, ws, session, entry, tplErr)
+	result, err := s.connectResult(ctx, actor, ws, session, entry, tplErr, selkiesFallback)
 	if err != nil {
 		return nil, err
 	}
@@ -513,8 +525,17 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	if session.EndedAt != nil {
 		return nil, apierror.Conflict("session already ended")
 	}
-	_, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
-	return s.connectResult(ctx, actor, ws, session, entry, tplErr)
+	if session.Protocol == string(waasv1alpha1.ProtocolSelkies) {
+		return nil, apierror.Conflict("Selkies sessions use one-time viewer grants")
+	}
+	tpl, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
+	selkiesFallback := inSelkiesProfile(tpl, tplErr, session.Protocol)
+	if selkiesFallback {
+		if _, _, err := s.selkiesPolicy(ctx, ws, actor.ID); err != nil {
+			return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
+		}
+	}
+	return s.connectResult(ctx, actor, ws, session, entry, tplErr, selkiesFallback)
 }
 
 // templateEntry resolves the workspace's template and the protocol entry
@@ -552,7 +573,7 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
 // routes that will enforce it.
-func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
+func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, entry *waasv1alpha1.WorkspaceProtocol, tplErr error, selkiesFallback bool) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	policyGrant, clipboard := grants.clipboard, grants.clipboard
 	if tplErr != nil {
@@ -574,6 +595,13 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		Protocol:        session.Protocol,
 		Capabilities:    sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio),
 	}, nil
+}
+
+// A managed Selkies profile never falls back to a less restrictive
+// clipboard, files or media grant. Other Linux/VNC templates are unchanged.
+func inSelkiesProfile(tpl *waasv1alpha1.WorkspaceTemplate, tplErr error, protocol string) bool {
+	return tplErr == nil && tpl != nil && protocol == string(waasv1alpha1.ProtocolVNC) &&
+		tpl.Spec.ProtocolNamed(string(waasv1alpha1.ProtocolSelkies)) != nil
 }
 
 // EffectiveKasmVNCConfig returns the kasmvnc.yaml the operator actually
@@ -762,6 +790,9 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 		}
 		return nil, fmt.Errorf("finding session %s: %w", sessionID, err)
 	}
+	if session.Protocol == string(waasv1alpha1.ProtocolSelkies) {
+		return nil, apierror.Conflict("Selkies must not be resolved through the legacy proxy")
+	}
 	if session.EndedAt != nil {
 		return nil, apierror.Conflict("session already ended")
 	}
@@ -801,6 +832,11 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	// passwords in the template/overrides are deliberately NOT read.
 	tpl := &waasv1alpha1.WorkspaceTemplate{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl); err == nil {
+		if inSelkiesProfile(tpl, nil, info.Protocol) {
+			if _, _, err := s.selkiesPolicy(ctx, ws, session.UserID); err != nil {
+				return nil, apierror.Forbidden("VNC cannot satisfy the current managed desktop policy")
+			}
+		}
 		// Template params first (locked), then the session's vetted user
 		// overrides.
 		entry := tpl.Spec.ProtocolNamed(info.Protocol)

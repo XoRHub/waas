@@ -270,6 +270,7 @@ func (h *WorkspaceHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	result, err := h.svc.Connect(r.Context(), middleware.Actor(r), chi.URLParam(r, "id"), in)
 	if err != nil {
 		fail(w, r, err)
@@ -288,4 +289,13 @@ func (h *WorkspaceHandler) SessionToken(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ok(w, result)
+}
+
+// EndSelkies closes only the caller's own Selkies desktop session.
+func (h *WorkspaceHandler) EndSelkies(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.EndOwnedSelkies(r.Context(), middleware.Actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "sid")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	noContent(w)
 }
