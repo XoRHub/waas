@@ -370,6 +370,16 @@ func splitSelkiesResources(total, streamer corev1.ResourceRequirements) (corev1.
 
 func (r *WorkspaceReconciler) attachManagedSelkies(ctx context.Context, template *corev1.PodTemplateSpec, ws *waas.Workspace, identity string, tpl *waas.WorkspaceTemplate) error {
 	only, nested, plasma := selkies.Only(tpl), selkies.NestedWayland(tpl), selkies.PlasmaDesktop(tpl)
+	if err := selkies.ValidateTemplateConfig(tpl); err != nil {
+		return err
+	}
+	cfg, err := selkies.ParseTemplateConfig(tpl.Spec.SelkiesConfig)
+	if err != nil {
+		return err
+	}
+	if cfg.DisplayMode != "" && !cfg.DisplayMode.Within(r.Selkies.DisplayMode) {
+		return fmt.Errorf("selkiesConfig display_mode exceeds the operator display policy")
+	}
 	if nested && !plasma && !r.Selkies.DisplayMode.AutoResize() {
 		return fmt.Errorf("nested Wayland requires the operator display policy set to auto")
 	}
@@ -391,12 +401,20 @@ func (r *WorkspaceReconciler) attachManagedSelkies(ctx context.Context, template
 		if r.Selkies.DisplayMode.MultiScreen() {
 			mode = selkies.DisplayDual
 		}
+		if cfg.DisplayMode != "" {
+			mode = cfg.DisplayMode
+		}
 		attach = func(pod *corev1.PodSpec, image, credentials string, resources corev1.ResourceRequirements) error {
 			return selkies.AttachNestedPlasma(pod, image, credentials, resources, mode)
 		}
 	}
 	if err := attach(&template.Spec, template.Spec.Containers[0].Image, identity, streamer); err != nil {
 		return err
+	}
+	for i := range template.Spec.Containers {
+		if template.Spec.Containers[i].Name == selkies.Protocol {
+			template.Spec.Containers[i].Args = append(template.Spec.Containers[i].Args, cfg.Args...)
+		}
 	}
 	if r.Selkies.ClipboardEnabled && !only {
 		list := &waas.WorkspacePolicyList{}

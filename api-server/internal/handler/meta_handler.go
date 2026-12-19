@@ -94,3 +94,9 @@ func (h *MetaHandler) KasmVNCManagedKeys(w http.ResponseWriter, _ *http.Request)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	ok(w, out)
 }
+
+// SelkiesSettings exposes the pinned setting registry and editability rules.
+func (h *MetaHandler) SelkiesSettings(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	ok(w, selkies.SettingOptions())
+}

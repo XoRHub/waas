@@ -392,6 +392,13 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	KasmVNCConfig string `json:"kasmvncConfig,omitempty"`
 
+	// SelkiesConfig contains the admin's YAML mapping of supported settings
+	// for the managed Selkies-only streamer. Platform-owned transport,
+	// authentication and data-transfer settings cannot be overridden.
+	// +optional
+	// +kubebuilder:validation:MaxLength=32768
+	SelkiesConfig string `json:"selkiesConfig,omitempty"`
+
 	// StorageClassName selects the storage class for home volumes.
 	// +optional
 	StorageClassName *string `json:"storageClassName,omitempty"`

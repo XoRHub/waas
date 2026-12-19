@@ -96,6 +96,9 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplat
 			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name))
 		}
 	}
+	if err := selkies.ValidateTemplateConfig(tpl); err != nil {
+		return nil, v.deny(tpl, err.Error())
+	}
 	if seen[selkies.Protocol] {
 		if err := selkies.ValidateProtocols(tpl); err != nil {
 			return nil, v.deny(tpl, err.Error())

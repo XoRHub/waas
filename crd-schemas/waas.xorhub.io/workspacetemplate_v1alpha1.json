@@ -447,6 +447,11 @@
           },
           "type": "object"
         },
+        "selkiesConfig": {
+          "description": "SelkiesConfig contains the admin's YAML mapping of supported settings\nfor the managed Selkies-only streamer. Platform-owned transport,\nauthentication and data-transfer settings cannot be overridden.",
+          "maxLength": 32768,
+          "type": "string"
+        },
         "storageClassName": {
           "description": "StorageClassName selects the storage class for home volumes.",
           "type": "string"

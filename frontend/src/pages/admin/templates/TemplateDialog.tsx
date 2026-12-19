@@ -7,6 +7,7 @@ import {
   useProtocolMeta,
   useAdminImages,
   useSaveTemplate,
+  useSelkiesSettings,
   type TemplateInput,
   type TemplateProtocolInput,
 } from '@/hooks/useApi';
@@ -18,6 +19,7 @@ import { EnvFieldset } from './EnvFieldset';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
+import { SelkiesConfigFieldset, validateSelkiesConfig } from './SelkiesConfigFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
 import { ProtocolsFieldset } from './ProtocolsFieldset';
@@ -280,6 +282,8 @@ export function TemplateDialog({
     markTouched('workload');
   };
   const protocols = input.protocols ?? [];
+  const selkies = useSelkiesSettings(protocols.some((p) => p.name === 'selkies'));
+  const [selkiesError, setSelkiesError] = useState('');
   const [activeProto, setActiveProto] = useState(protocols[0]?.name ?? '');
   const patchActive = (patch: Partial<TemplateProtocolInput>) => {
     set({ protocols: protocols.map((p) => (p.name === activeProto ? { ...p, ...patch } : p)) });
@@ -355,12 +359,29 @@ export function TemplateDialog({
     // kasmvncConfig only means something to a kasmvnc endpoint (the
     // server rejects the leftover) and its editor is hidden without
     // one: a stale value would block the save invisibly.
-    set({ protocols: next, ...(name === 'kasmvnc' ? { kasmvncConfig: '' } : {}) });
+    set({
+      protocols: next,
+      ...(name === 'kasmvnc' ? { kasmvncConfig: '' } : {}),
+      ...(name === 'selkies' ? { selkiesConfig: '' } : {}),
+    });
     setActiveProto(next[0]?.name ?? '');
   };
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (input.selkiesConfig?.trim()) {
+      const parsed = parseYaml(input.selkiesConfig, (value) =>
+        validateSelkiesConfig(value, selkies.data?.data ?? []),
+      );
+      if (parsed.issues.length || !selkies.data?.data) {
+        setSelkiesError(
+          parsed.issues[0]?.message ?? t('admin.templatesPage.selkiesConfigUnavailable'),
+        );
+        setSection('protocols');
+        return;
+      }
+    }
+    setSelkiesError('');
     let workload: Record<string, unknown> | undefined;
     if (workloadText.trim() !== '') {
       const { value, issues } = parseYaml(workloadText, validateWorkload);
@@ -450,6 +471,18 @@ export function TemplateDialog({
                 {/* Gated on the whole protocol list, not the active tab
                     — same guard the webhook enforces ("kasmvncConfig
                     requires a kasmvnc protocol entry"). */}
+                {protocols.some((p) => p.name === 'selkies') && (
+                  <SelkiesConfigFieldset
+                    value={input.selkiesConfig ?? ''}
+                    onChange={(text) => {
+                      set({ selkiesConfig: text });
+                      setSelkiesError('');
+                    }}
+                    options={selkies.data?.data ?? []}
+                    supported={protocols.length === 1}
+                    error={selkiesError}
+                  />
+                )}
                 {protocols.some((p) => p.name === 'kasmvnc') && (
                   <KasmVNCConfigFieldset
                     value={input.kasmvncConfig ?? ''}

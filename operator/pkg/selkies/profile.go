@@ -54,6 +54,9 @@ func Only(tpl *waas.WorkspaceTemplate) bool {
 }
 
 func ValidateProtocols(tpl *waas.WorkspaceTemplate) error {
+	if err := ValidateTemplateConfig(tpl); err != nil {
+		return err
+	}
 	if err := validateNestedWaylandTemplate(tpl); err != nil {
 		return err
 	}

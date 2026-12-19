@@ -127,3 +127,55 @@ former controller claim only after live Kubernetes evidence of a new
 Pod UID. A healthy viewer should be available again once the new Pod
 becomes ready; no VNC fallback is required. This recovery applies only
 to the Selkies-only profile.
+
+## Template configuration
+
+`WorkspaceTemplate.spec.selkiesConfig` stores a flat YAML mapping of Selkies
+2.3.0 settings, using upstream snake_case names (kebab-case and camelCase
+aliases are accepted). In Admin → Templates → Protocols, the Selkies editor
+offers Essentials, Advanced and YAML views. The API supplies the complete
+pinned option catalog, including types, bounds, defaults and editability.
+Omitted keys retain the managed launcher's defaults.
+
+```yaml
+selkiesConfig: |
+  display_mode: dual
+  video_crf: "17,5-50"
+  framerate: "45,15-60"
+  video_bitrate: "9000,500-18000"
+  encoder: h264enc
+  ui_show_sidebar: true
+```
+
+The `default,min-max` syntax sets the initial value and client range for
+Selkies range options, and a single value sets only the initial value using
+upstream range semantics. Boolean settings also support `true|locked` and
+`false|locked`. Display mode and manual resolution overrides require the
+approved Plasma profile. `display_mode: fixed` permits `manual_width` and
+`manual_height`; dual mode requires the cluster's dual display policy.
+
+The catalog in `operator/pkg/selkies/settings-2.3.0.json` is derived from
+`crates/selkies/src/settings/table.rs` in Selkies 2.3.0. It records all 196
+upstream options plus the WaaS display mode. Only settings supported by the
+managed Selkies-only launchers can be overridden. Network listeners,
+authentication, TLS, clipboard, transfers, sharing, device forwarding and
+unavailable features remain managed or unavailable. The separately built
+combined Selkies/VNC launcher has not been validated with this option contract.
+
+Saving a template records the desired configuration. Reload an existing
+workspace to run a new pod with the changed arguments. Both the API and the
+admission webhook reject invalid, unknown and platform-owned settings.
+
+The upstream 2.3.1 tag has nine additional options compared with 2.3.0:
+`clipboard_receive`, `clipboard_send`, `file_dialogs`, `keyboard_keys_only`,
+`mac_option_as_alt`, `print_queue_name`, `resize_min_short_side`,
+`ui_unfocused_image`, and `video_lossless_still`. Existing setting metadata
+is unchanged. This branch retains the tested 2.3.0 bundle; upgrading the
+bundle requires regenerating the catalog and validating the new controls.
+
+The configuration regression saved the example through the admin frontend,
+reloaded it from the API, refused managed and out-of-range settings, verified
+the resulting pod arguments and decoded both Full HD streams with the
+configured CRF 17, 45 FPS and 9,000 kbps initial bitrate. Independent
+resizing, closing/reopening the secondary and viewer-session
+revocation/recovery passed in the same run.

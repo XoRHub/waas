@@ -406,6 +406,7 @@ export interface WorkspaceTemplate {
    * here — see https://kasmweb.com/kasmvnc/docs/latest/configuration.html
    */
   kasmvncConfig?: string;
+  selkiesConfig?: string;
   requests?: { [key: string]: string };
   limits?: { [key: string]: string };
   createdAt: string /* RFC3339 */;

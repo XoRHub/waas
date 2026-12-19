@@ -55,13 +55,17 @@ async function openViewer(page, id, sockets) {
       second: settings.second_screen?.value,
       sidebar: settings.ui_show_sidebar?.value,
       crf: settings.video_crf?.default,
+      framerate: settings.framerate?.default,
+      bitrate: settings.video_bitrate?.default,
     };
   });
   assert.ok([false, 'false'].includes(policy.clipboard), 'Plasma clipboard must stay disabled');
   assert.equal(policy.resize, dual);
   assert.equal(policy.second, dual);
   assert.equal(policy.sidebar, true);
-  assert.equal(policy.crf, 18);
+  assert.equal(policy.crf, Number(process.env.WAAS_STACK_VIDEO_CRF || 18));
+  if (process.env.WAAS_STACK_FRAMERATE) assert.equal(policy.framerate, Number(process.env.WAAS_STACK_FRAMERATE));
+  if (process.env.WAAS_STACK_VIDEO_BITRATE) assert.equal(policy.bitrate, Number(process.env.WAAS_STACK_VIDEO_BITRATE));
   return { viewer, socket };
 }
 

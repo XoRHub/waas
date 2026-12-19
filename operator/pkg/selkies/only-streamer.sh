@@ -35,4 +35,4 @@ exec /opt/waas-selkies/bundle/bin/selkies \
     --printing-enabled=false --command-enabled=false --pelorus=false --enable-metrics-http=false \
     --apps-catalog= --ui-sidebar-show-apps=false \
     --microphone-enabled=false --webcam-enabled=false --gamepad-enabled=false \
-    --uinput-gamepad=false --publish-input-devices=false
+    --uinput-gamepad=false --publish-input-devices=false "$@"

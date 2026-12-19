@@ -1,0 +1,1677 @@
+[
+  {
+    "name": "display_mode",
+    "kind": "enum",
+    "allowed": [
+      "fixed",
+      "dual"
+    ],
+    "editable": true,
+    "essential": true,
+    "profile": "plasma",
+    "default": "",
+    "reason": "Inherits the cluster display policy when omitted"
+  },
+  {
+    "name": "addr",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "localhost",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "public",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "8080",
+    "reason": "Managed by WaaS",
+    "min": 1.0,
+    "max": 65535.0
+  },
+  {
+    "name": "unix_socket",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "web_root",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "audio_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "microphone_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "gamepad_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "video_on_start",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "audio_on_start",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "microphone_on_start",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "false",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_on_start",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "false",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "gamepad_on_start",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "enable_clipboard",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "true",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "command_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "apps_repo_folder",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "apps_catalog",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "https://raw.githubusercontent.com/linuxserver/proot-apps/master/metadata/metadata.yml",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "webrtc_pacer",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "file_transfers",
+    "kind": "list",
+    "editable": false,
+    "essential": false,
+    "default": "upload,download",
+    "reason": "Managed by WaaS",
+    "allowed": [
+      "upload",
+      "download"
+    ]
+  },
+  {
+    "name": "printing_enabled",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "print_spool_path",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "file_transfer_limit_mbps",
+    "kind": "float",
+    "editable": false,
+    "essential": false,
+    "default": "0.0",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 0.0
+  },
+  {
+    "name": "audit_webhook_url",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "audit_webhook_token",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "audit_webhook_timeout",
+    "kind": "float",
+    "editable": false,
+    "essential": false,
+    "default": "2.0",
+    "reason": "Managed by WaaS",
+    "min": 0.1
+  },
+  {
+    "name": "framerate",
+    "kind": "range",
+    "editable": true,
+    "essential": true,
+    "default": "8-240",
+    "initial": 60.0,
+    "min": 8.0,
+    "max": 240.0
+  },
+  {
+    "name": "video_crf",
+    "kind": "range",
+    "editable": true,
+    "essential": true,
+    "default": "5-50",
+    "initial": 25.0,
+    "min": 5.0,
+    "max": 50.0
+  },
+  {
+    "name": "video_bitrate",
+    "kind": "range",
+    "editable": true,
+    "essential": true,
+    "default": "100-1000000",
+    "initial": 8000.0,
+    "min": 100.0,
+    "max": 1000000.0
+  },
+  {
+    "name": "rate_control_mode",
+    "kind": "enum",
+    "editable": true,
+    "essential": false,
+    "default": "cbr",
+    "allowed": [
+      "cbr",
+      "crf"
+    ]
+  },
+  {
+    "name": "enable_rate_control",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "keyframe_interval",
+    "kind": "float",
+    "editable": true,
+    "essential": false,
+    "default": "0.0",
+    "min": 0.0,
+    "max": 300.0
+  },
+  {
+    "name": "video_min_qp",
+    "kind": "int",
+    "editable": true,
+    "essential": false,
+    "default": "0",
+    "min": 0.0,
+    "max": 51.0
+  },
+  {
+    "name": "video_max_qp",
+    "kind": "int",
+    "editable": true,
+    "essential": false,
+    "default": "0",
+    "min": 0.0,
+    "max": 51.0
+  },
+  {
+    "name": "audio_frame_duration_ms",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "10",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "2.5",
+      "5",
+      "10",
+      "20",
+      "40",
+      "60"
+    ]
+  },
+  {
+    "name": "audio_bitrate",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "128000",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "32000",
+      "48000",
+      "64000",
+      "96000",
+      "128000",
+      "192000",
+      "256000",
+      "320000",
+      "384000",
+      "510000"
+    ],
+    "min": 6000.0,
+    "max": 510000.0
+  },
+  {
+    "name": "audio_redundancy",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "audio_redundancy_distance",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "2",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 0.0,
+    "max": 4.0
+  },
+  {
+    "name": "manual_resolution",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "manual_width",
+    "kind": "int",
+    "editable": true,
+    "essential": true,
+    "default": "0",
+    "min": 320,
+    "max": 7680,
+    "profile": "plasma-fixed"
+  },
+  {
+    "name": "manual_height",
+    "kind": "int",
+    "editable": true,
+    "essential": true,
+    "default": "0",
+    "min": 320,
+    "max": 7680,
+    "profile": "plasma-fixed"
+  },
+  {
+    "name": "scaling_dpi",
+    "kind": "enum",
+    "editable": true,
+    "essential": true,
+    "default": "96",
+    "allowed": [
+      "96",
+      "120",
+      "144",
+      "168",
+      "192",
+      "216",
+      "240",
+      "264",
+      "288"
+    ]
+  },
+  {
+    "name": "color_scheme",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "off",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "light",
+      "dark",
+      "off"
+    ]
+  },
+  {
+    "name": "force_aligned_resolution",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "enable_binary_clipboard",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "clipboard_seamless",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "keyboard_shortcuts",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "use_browser_cursors",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "raw_pointer_motion",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "mac_cmd_as_ctrl",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "mac_ctrl_click_as_right_click",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "atspi_caret",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "use_css_scaling",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "ui_title",
+    "kind": "str",
+    "editable": true,
+    "essential": false,
+    "default": "Selkies"
+  },
+  {
+    "name": "ui_icon",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_show_logo",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_show_core_buttons",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_show_sidebar",
+    "kind": "bool",
+    "editable": true,
+    "essential": true,
+    "default": "True"
+  },
+  {
+    "name": "ui_layout",
+    "kind": "enum",
+    "editable": true,
+    "essential": false,
+    "default": "default",
+    "allowed": [
+      "default",
+      "wish",
+      "edge"
+    ]
+  },
+  {
+    "name": "ui_show_connection_indicator",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_video_settings",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_screen_settings",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_audio_settings",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_stats",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_shortcuts",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_clipboard",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_files",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_apps",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_sharing",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_gamepads",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_webcam",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "ui_sidebar_show_fullscreen",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_gaming_mode",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_trackpad",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_keyboard_button",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "ui_sidebar_show_soft_buttons",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "enable_sharing",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_collab",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_shared",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_player2",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_player3",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_player4",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "debug",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "mode",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "websockets",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_dual_mode",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "audio_device_name",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "output.monitor",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "master_token",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "tokens_file",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_https",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "https_port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "0",
+    "reason": "Managed by WaaS",
+    "min": 0.0,
+    "max": 65535.0
+  },
+  {
+    "name": "https_cert",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "https_key",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "cert_reload_interval",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "30",
+    "reason": "Managed by WaaS",
+    "min": 0.0
+  },
+  {
+    "name": "enable_basic_auth",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "basic_auth_user",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "basic_auth_password",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "basic_auth_password_file",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "basic_auth_viewonly_password",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "subfolder",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "run_after_connect",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "run_after_disconnect",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "encoder",
+    "kind": "enum",
+    "editable": true,
+    "essential": true,
+    "default": "h264enc",
+    "allowed": [
+      "h264enc",
+      "h265enc",
+      "vp8enc",
+      "vp9enc",
+      "av1enc",
+      "jpeg"
+    ]
+  },
+  {
+    "name": "jpeg_quality",
+    "kind": "range",
+    "editable": true,
+    "essential": false,
+    "default": "1-100",
+    "initial": 40.0,
+    "min": 1.0,
+    "max": 100.0
+  },
+  {
+    "name": "video_fullcolor",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "video_10bit",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "video_streaming_mode",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "use_cpu",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "cpu_encode_threading",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "use_paint_over_quality",
+    "kind": "bool",
+    "editable": true,
+    "essential": true,
+    "default": "True"
+  },
+  {
+    "name": "paint_over_jpeg_quality",
+    "kind": "range",
+    "editable": true,
+    "essential": false,
+    "default": "1-100",
+    "initial": 90.0,
+    "min": 1.0,
+    "max": 100.0
+  },
+  {
+    "name": "video_paintover_crf",
+    "kind": "range",
+    "editable": true,
+    "essential": false,
+    "default": "5-50",
+    "initial": 18.0,
+    "min": 5.0,
+    "max": 50.0
+  },
+  {
+    "name": "video_paintover_burst_frames",
+    "kind": "range",
+    "editable": true,
+    "essential": false,
+    "default": "1-30",
+    "initial": 5.0,
+    "min": 1.0,
+    "max": 30.0
+  },
+  {
+    "name": "second_screen",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "encode_dri",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "render_dri",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "auto_gpu",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "true",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "wayland",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "wm",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "desktop",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "session_switch",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "app_restart",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "quarantine_xdg",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "off",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "off",
+      "targeted",
+      "full"
+    ]
+  },
+  {
+    "name": "app_logs",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "wm_maximize",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "wm_decorations",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "wm_buttons",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "minimize,maximize,close",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "wm_menus",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "wm_keybinds",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "app_wayland_display",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "computer_use_bind",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "computer_use_token",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "wayland_host_display",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "recording_socket",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "file_manager_path",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "~/Desktop",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "watermark_path",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "watermark_location",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "-1",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "wayland_socket_index",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "-1",
+    "reason": "Managed by WaaS",
+    "min": -1.0
+  },
+  {
+    "name": "rtc_config_json",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "/tmp/rtc.json",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_rest_uri",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_rest_api_key",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "turn_rest_username",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_rest_username_auth_header",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "x-auth-user",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_rest_protocol_header",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "x-turn-protocol",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_rest_tls_header",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "x-turn-tls",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_host",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "staticauth.openrelay.metered.ca",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "443",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 1.0,
+    "max": 65535.0
+  },
+  {
+    "name": "turn_protocol",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "udp",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_tls",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_shared_secret",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "turn_username",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "turn_password",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "stun_host",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "stun.l.google.com",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "stun_port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "19302",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 1.0,
+    "max": 65535.0
+  },
+  {
+    "name": "webrtc_public_ip",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webrtc_ignore_interfaces",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "docker0, br-*",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webrtc_port_range",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webrtc_udp_mux_port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "0",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 0.0,
+    "max": 65535.0
+  },
+  {
+    "name": "webrtc_tcp_mux_port",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "0",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 0.0,
+    "max": 65535.0
+  },
+  {
+    "name": "webrtc_ice_lite",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "enable_cloudflare_turn",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "cloudflare_turn_token_id",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "cloudflare_turn_api_token",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "app_wait_ready",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "app_ready_file",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "/tmp/selkies-appready",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "uinput_mouse_socket",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "js_socket_path",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_socket_path",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_width",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "1280",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_height",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "720",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_pixel_format",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "auto",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webcam_encoder",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "auto",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "auto",
+      "h264",
+      "h265",
+      "vp8",
+      "vp9",
+      "av1",
+      "mjpeg"
+    ]
+  },
+  {
+    "name": "webcam_max_bitrate",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "2500",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 50.0,
+    "max": 300000.0
+  },
+  {
+    "name": "webcam_device",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "auto",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "uinput_gamepad",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "auto",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "publish_input_devices",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "gpu_id",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "congestion_control",
+    "kind": "bool",
+    "editable": true,
+    "essential": true,
+    "default": "True"
+  },
+  {
+    "name": "audio_channels",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "2",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 1.0
+  },
+  {
+    "name": "enable_resize",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "True",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "enable_cursors",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "True"
+  },
+  {
+    "name": "debug_cursors",
+    "kind": "bool",
+    "editable": true,
+    "essential": false,
+    "default": "False"
+  },
+  {
+    "name": "cursor_size",
+    "kind": "int",
+    "editable": true,
+    "essential": false,
+    "default": "-1"
+  },
+  {
+    "name": "enable_webrtc_statistics",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "webrtc_statistics_dir",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "/tmp",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "pelorus",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "pelorus_provider",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "anthropic",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "anthropic",
+      "openai",
+      "gemini",
+      "openrouter",
+      "groq",
+      "mistral",
+      "deepseek",
+      "xai",
+      "together",
+      "fireworks",
+      "cerebras",
+      "ollama",
+      "lmstudio",
+      "llamacpp",
+      "custom"
+    ]
+  },
+  {
+    "name": "pelorus_endpoint",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "pelorus_model",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "pelorus_api_key",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "pelorus_vision",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Unavailable in the managed streaming profile"
+  },
+  {
+    "name": "pelorus_effort",
+    "kind": "enum",
+    "editable": false,
+    "essential": false,
+    "default": "default",
+    "reason": "Unavailable in the managed streaming profile",
+    "allowed": [
+      "default",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  {
+    "name": "pelorus_max_steps",
+    "kind": "int",
+    "editable": false,
+    "essential": false,
+    "default": "50",
+    "reason": "Unavailable in the managed streaming profile",
+    "min": 1.0,
+    "max": 500.0
+  },
+  {
+    "name": "enable_metrics_http",
+    "kind": "bool",
+    "editable": false,
+    "essential": false,
+    "default": "False",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "backpressure_queue_size",
+    "kind": "int",
+    "editable": true,
+    "essential": false,
+    "default": "120",
+    "min": 1.0,
+    "max": 100000.0
+  },
+  {
+    "name": "allowed_origins",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "",
+    "reason": "Managed by WaaS"
+  },
+  {
+    "name": "frame_ancestors",
+    "kind": "str",
+    "editable": false,
+    "essential": false,
+    "default": "'self'",
+    "reason": "Managed by WaaS"
+  }
+]

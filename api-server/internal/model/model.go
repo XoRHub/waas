@@ -359,6 +359,7 @@ type WorkspaceTemplate struct {
 	// workspace. The clipboard DLP keys are policy-owned and rejected
 	// here — see https://kasmweb.com/kasmvnc/docs/latest/configuration.html
 	KasmVNCConfig string            `json:"kasmvncConfig,omitempty"`
+	SelkiesConfig string            `json:"selkiesConfig,omitempty"`
 	Requests      map[string]string `json:"requests,omitempty"`
 	Limits        map[string]string `json:"limits,omitempty"`
 	CreatedAt     time.Time         `json:"createdAt"`

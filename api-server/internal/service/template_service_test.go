@@ -211,3 +211,22 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 		t.Fatalf("reserved annotation must be a 400 naming the field, got %v", err)
 	}
 }
+
+func TestTemplateInputValidatesSelkiesConfig(t *testing.T) {
+	in := TemplateInput{DisplayName: "Plasma", OS: "linux", Image: "example/plasma:local", Protocols: []TemplateProtocolInput{{Name: "selkies", Port: 8080, Default: true}}, SelkiesConfig: "video_crf: 18\nui_show_sidebar: true"}
+	spec, err := specFromInput(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.SelkiesConfig != in.SelkiesConfig {
+		t.Fatal("configuration was lost")
+	}
+	m := templateToModel(&waasv1alpha1.WorkspaceTemplate{Spec: *spec})
+	if m.SelkiesConfig != in.SelkiesConfig {
+		t.Fatal("configuration was lost in API projection")
+	}
+	in.SelkiesConfig = "master_token: forbidden"
+	if _, err := specFromInput(in); err == nil {
+		t.Fatal("accepted platform credential override")
+	}
+}

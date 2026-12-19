@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/schedule"
+	"github.com/xorhub/waas/operator/pkg/selkies"
 )
 
 // TemplateService manages WorkspaceTemplate CRs. Templates live in the
@@ -57,6 +58,7 @@ type TemplateInput struct {
 	// KasmVNCConfig is the raw ~/.vnc/kasmvnc.yaml content (opaque,
 	// admin-only; requires a kasmvnc protocol entry).
 	KasmVNCConfig    string            `json:"kasmvncConfig,omitempty"`
+	SelkiesConfig    string            `json:"selkiesConfig,omitempty"`
 	StorageClassName string            `json:"storageClassName"`
 	Requests         map[string]string `json:"requests"`
 	Limits           map[string]string `json:"limits"`
@@ -136,6 +138,9 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: s.namespace},
 		Spec:       *spec,
 	}
+	if err := selkies.ValidateTemplateConfig(tpl); err != nil {
+		return nil, apierror.BadRequest(err.Error())
+	}
 	if err := s.kube.Create(ctx, tpl); err != nil {
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q already exists", in.Name))
@@ -158,6 +163,9 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 		return nil, err
 	}
 	tpl.Spec = *spec
+	if err := selkies.ValidateTemplateConfig(tpl); err != nil {
+		return nil, apierror.BadRequest(err.Error())
+	}
 	if err := s.kube.Update(ctx, tpl); err != nil {
 		return nil, fmt.Errorf("updating template %s: %w", name, err)
 	}
@@ -227,6 +235,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 		spec.HomeMountPath = in.HomeMountPath
 	}
 	spec.KasmVNCConfig = in.KasmVNCConfig
+	spec.SelkiesConfig = in.SelkiesConfig
 	if in.HomeSize != "" {
 		qty, err := resource.ParseQuantity(in.HomeSize)
 		if err != nil {
@@ -316,6 +325,9 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 	// admin as a wrapped 500. The clipboard DLP and watermark keys are
 	// policy-owned; the managed-key list is shared with the webhook
 	// (operator/pkg/kasmcfg).
+	if err := selkies.ValidateConfigSpec(spec); err != nil {
+		return nil, apierror.BadRequest(err.Error())
+	}
 	hasKasm := seen[string(waasv1alpha1.ProtocolKasmVNC)]
 	if in.KasmVNCConfig != "" {
 		if !hasKasm {
@@ -428,6 +440,7 @@ func templateToModel(tpl *waasv1alpha1.WorkspaceTemplate) model.WorkspaceTemplat
 	}
 	m.HomeMountPath = tpl.Spec.HomeMountPath
 	m.KasmVNCConfig = tpl.Spec.KasmVNCConfig
+	m.SelkiesConfig = tpl.Spec.SelkiesConfig
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}
 		for name, qty := range tpl.Spec.Resources.Requests {

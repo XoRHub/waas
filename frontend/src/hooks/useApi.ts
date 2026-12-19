@@ -400,6 +400,29 @@ export interface TemplateProtocolInput {
   exposeAudioPort?: boolean;
 }
 
+export interface SelkiesSettingOption {
+  name: string;
+  kind: string;
+  default?: string;
+  initial?: number;
+  min?: number;
+  max?: number;
+  allowed?: string[];
+  editable: boolean;
+  essential: boolean;
+  profile?: string;
+  reason?: string;
+}
+
+export function useSelkiesSettings(enabled = true) {
+  return useQuery({
+    queryKey: ['selkies-settings'],
+    queryFn: () => api.get<SelkiesSettingOption[]>('/api/v1/meta/selkies-settings'),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
 export interface TemplateInput {
   name: string;
   displayName: string;
@@ -417,6 +440,7 @@ export interface TemplateInput {
   // protocol (the webhook enforces that). Clipboard DLP keys are
   // policy-owned and rejected server-side.
   kasmvncConfig?: string;
+  selkiesConfig?: string;
   storageClassName?: string;
   requests?: Record<string, string>;
   limits?: Record<string, string>;

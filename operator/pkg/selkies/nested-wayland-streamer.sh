@@ -82,7 +82,7 @@ rm -f -- "$published"
     --ui-sidebar-show-sharing=false --ui-sidebar-show-gamepads=false --ui-sidebar-show-webcam=false \
     --computer-use-token= --computer-use-bind= --recording-socket= \
     --microphone-enabled="false|locked" --webcam-enabled="false|locked" --gamepad-enabled="false|locked" \
-    --uinput-gamepad=false --publish-input-devices=false &
+    --uinput-gamepad=false --publish-input-devices=false "$@" &
 pid=$!
 cleanup() {
     rm -f -- "$published"
