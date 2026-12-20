@@ -240,6 +240,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// whole lifetime is the desktop stream, heartbeated until then.
 		// Asset requests don't count.
 		metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolKasm).Inc()
+		slog.InfoContext(ctx, "kasm stream opened", "session", sid, "workspace", claims.WorkspaceID)
 		hbCtx, stopHeartbeat := context.WithCancel(ctx)
 		hbDone := make(chan struct{})
 		go func() {
@@ -254,6 +255,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			stopHeartbeat()
 			<-hbDone
+			slog.InfoContext(ctx, "kasm stream closed", "session", sid, "workspace", claims.WorkspaceID)
 			metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolKasm).Dec()
 		}()
 	}

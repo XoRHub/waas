@@ -72,7 +72,10 @@ session — the whole client app flows through this handler.
   (`kasmvncsidecar.ReconnectGrace`). Several streams (multi-monitor
   `screen.html` windows) or a reconnect landing on another replica just
   refresh the same timestamp, so any number of `wwt` replicas, and wwt
-  restarts, are safe — no sticky routing needed. The grace is what
+  restarts, are safe — no sticky routing needed. Stream open/close are
+  logged at info (`kasm stream opened` / `kasm stream closed`, with
+  session and workspace) per wwt pod: the `kubectl logs` of a pod shows
+  which replica serves a stream. The grace is what
   lets KasmVNC's own auto-reconnect survive a network blip — an ended
   session answers 409 on `ConnectionInfo`. The reconnect needs a valid
   cookie, which the refresh above keeps current for the session's whole
