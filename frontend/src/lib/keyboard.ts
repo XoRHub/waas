@@ -45,3 +45,27 @@ export function detectServerLayout(): string {
   }
   return 'en-us-qwerty';
 }
+
+// Keyboard Lock API (Chromium only): not in lib.dom typings.
+type KeyboardLock = { lock(keys?: string[]): Promise<void>; unlock(): void };
+
+const keyboardLock = () => (navigator as { keyboard?: KeyboardLock }).keyboard;
+
+/** Locks OS/browser-reserved keys (Meta, Alt+Tab…) while fullscreen, else unlocks. */
+export function syncKeyboardLock(): void {
+  const kb = keyboardLock();
+  if (!kb) return;
+  if (document.fullscreenElement) kb.lock().catch(() => {});
+  else kb.unlock();
+}
+
+/** Keeps the lock in step with the Fullscreen API (session menu button, Esc); returns the cleanup. */
+export function bindKeyboardLock(): () => void {
+  // The overlay remounts on reconnect while still fullscreen: no fullscreenchange fires.
+  syncKeyboardLock();
+  document.addEventListener('fullscreenchange', syncKeyboardLock);
+  return () => {
+    document.removeEventListener('fullscreenchange', syncKeyboardLock);
+    keyboardLock()?.unlock();
+  };
+}

@@ -385,6 +385,9 @@ client served by `kasmweb/*:1.19.0`
 - **Fullscreen**: the session menu and the opted-in KasmVNC control bar
   both toggle the Fullscreen API on the whole page, not the pane, so the
   menu stays reachable.
+- **Keyboard Lock**: cross-protocol, held in both fullscreen entry
+  points above; see the Full screen row of
+  `docs/templates-and-protocols.md` § Protocol × feature.
 - **Load fallback**: the client reports its own state, so `onLoad` no
   longer means "connected". An iframe page without the client's
   `noVNC_container` element is an error page — wwt refusing the request

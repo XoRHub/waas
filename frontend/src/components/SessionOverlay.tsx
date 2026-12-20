@@ -11,6 +11,7 @@ import { KasmVNCConfigView } from '@/components/ProtocolTabs';
 import { SessionFiles } from '@/components/SessionFiles';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { toggleFullscreen } from '@/lib/fullscreen';
+import { bindKeyboardLock } from '@/lib/keyboard';
 import {
   CaptureRefused,
   startMicrophone,
@@ -116,6 +117,8 @@ export function SessionOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEscape(open, () => setOpen(false));
+  // The lock lets OS-reserved shortcuts (Alt+Tab, Cmd+Tab…) reach the remote desktop.
+  useEffect(bindKeyboardLock, []);
 
   // ---- unified session descriptor: ONE shape for both kinds -----------
   // (built before the early return: hooks below must run unconditionally)

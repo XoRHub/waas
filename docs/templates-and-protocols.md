@@ -376,8 +376,19 @@ is exercised by CI.
 | Multi-monitor | ❌ | ❌ | not integrated (upstream client capability, unverified through the iframe) |
 | Live (no-reconnect) params | `disable-copy`/`disable-paste` only | same | image quality preset (session menu → client `setvideoquality`) |
 | Connection state / reconnect | guac client state; Retry = fresh `/connect` | same | client-reported (`connection_state`), client auto-reconnect (session cookie refreshed on a timer, `docs/kasmvnc.md` § Auth) then Retry = fresh `/connect` + token |
-| Full screen, Ctrl+Alt+M | ✅ session menu | ✅ | ✅ (keystrokes replayed from the iframe) |
+| Full screen, Ctrl+Alt+M | ✅ session menu, + Keyboard Lock in fullscreen (Chromium only) | ✅ | ✅ (keystrokes replayed from the iframe), + Keyboard Lock |
 | Post-creation overrides | ✅ protocol-independent (`PATCH /overrides` + reload) | ✅ | ✅ |
+
+Keyboard Lock (`navigator.keyboard.lock()`, held by `SessionOverlay`)
+applies only to fullscreen entered through the Fullscreen API
+(`lib/fullscreen.ts`): the session menu's Fullscreen button, or the
+embedded KasmVNC control bar's when the template opts in
+(`spec.kasmvncShowSidebar`). Not F11 browser fullscreen, which the page
+cannot observe. It captures Meta/Win/Super and OS-reserved shortcuts
+such as Alt+Tab and Cmd+Tab (Win+L and Ctrl+Alt+Del stay out of reach,
+lock or not); exit is the same button or a long press on
+Esc. Split view (`/view`) has no session menu, hence no lock (even
+when an opted-in KasmVNC control bar enters fullscreen there).
 
 Detail lives in the dedicated docs: `docs/clipboard.md` (precedence and
 browser matrix), `docs/session-resize.md` (why resize is pod-exec, not
