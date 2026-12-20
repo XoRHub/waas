@@ -102,6 +102,13 @@
       "platformAutomerge": true
     },
     {
+      "description": "Never bump the postgres image across a major. It feeds the chart's StatefulSet (helm/waas/values.yaml, postgres.image) whose PVC holds the data, the Postgres service of the Go CI (.github/workflows/ci-go.yml) and PG_TEST_IMAGE in the root Makefile (the image of `make test-go-pg`), which must all stay on the same major. The chart does not migrate data between majors: a pod started on a PVC initialised by another major crashes (\"database files are incompatible with server\"). Moving to the next major must be a deliberate choice with a migration procedure, landing as one PR that changes values.yaml, ci-go.yml AND the Makefile — Renovate's PR #363 (postgres 19) would have broken every existing install. Minor and patch bumps of the current major keep arriving (every 18.x release is a Renovate minor, so it stays a reviewed PR); digest bumps automerge through the docker rule above.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "Our own workspace images (ghcr.io/xorhub/waas-workspace-images/*) release in lockstep with one shared X.Y.n version: every bump lands as one grouped PR instead of one per image. Patch bumps automerge through the docker rule above; a minor is a new waas minor (image X.Y = waas X.Y) and stays a reviewed PR, landing with the release that bumps the chart's appVersion.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/xorhub/waas-workspace-images/**"],
@@ -118,6 +125,17 @@
       ],
       "matchStrings": [
         "(?<depName>[a-z0-9.\\/-]+\\/(?:gitleaks|kubeconform|hadolint)):(?<currentValue>v?[a-zA-Z0-9.-]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "PG_TEST_IMAGE in the root Makefile (the postgres container of `make test-go-pg`): tag and @digest bumped together, kept on the same image as ci-go.yml's service and the chart.",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "PG_TEST_IMAGE := (?<depName>postgres):(?<currentValue>[a-zA-Z0-9.-]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"
       ],
       "datasourceTemplate": "docker"
     },

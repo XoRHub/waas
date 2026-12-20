@@ -78,7 +78,7 @@ throwaway postgres container (same pinned image as CI) and tears it
 down. By hand:
 
 ```sh
-docker run -d --rm -e POSTGRES_PASSWORD=pg -p 5432:5432 postgres:17-alpine
+docker run -d --rm -e POSTGRES_PASSWORD=pg -p 5432:5432 postgres:18-alpine
 WAAS_TEST_PG_URL="postgres://postgres:pg@localhost:5432/postgres" \
   go test ./internal/repository/ -count=1 -race
 ```

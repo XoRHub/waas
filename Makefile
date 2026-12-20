@@ -72,7 +72,7 @@ test-envtest:
 # Opt-in postgres leg of the api-server suites (dual-backend repository
 # tests, see docs/testing.md): throwaway container, same pinned image as
 # ci-go.yml's service. Needs docker — deliberately not chained in check.
-PG_TEST_IMAGE := postgres:17-alpine@sha256:af194ccf3e2d7fe367012c7b88ce8b816c5c889b18a5b316799a1f0d7eac746a
+PG_TEST_IMAGE := postgres:18-alpine@sha256:e36f9d7e8a6e720033ec2c0e2592d0bcbdd805a9dc76f03345ff107388c4af79
 test-go-pg:
 	@docker rm -f waas-test-pg >/dev/null 2>&1 || true
 	docker run -d --rm --name waas-test-pg -e POSTGRES_PASSWORD=pg -p 5432:5432 $(PG_TEST_IMAGE)
