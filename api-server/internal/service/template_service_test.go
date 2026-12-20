@@ -123,6 +123,11 @@ func TestTemplateInputValidatesProtocolCombinations(t *testing.T) {
 // 400s (the api-server validates before submitting to k8s so the admin
 // sees the reason, not a wrapped admission 500).
 func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
+	sidebar := func(in TemplateInput) TemplateInput {
+		in.KasmVNCShowSidebar = true
+		return in
+	}
+
 	base := func(config string, protocols ...TemplateProtocolInput) TemplateInput {
 		return TemplateInput{
 			Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
@@ -144,6 +149,8 @@ func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
 	}{
 		{"benign config with kasmvnc", base("desktop:\n  resolution:\n    width: 800\n", kasm), ""},
 		{"empty config", base("", kasm), ""},
+		{"sidebar with kasmvnc", sidebar(base("", kasm)), ""},
+		{"sidebar without kasmvnc", sidebar(base("", vnc)), "kasmvncShowSidebar requires a kasmvnc protocol"},
 		{"config without kasmvnc protocol", base("desktop: {}", vnc), "requires a kasmvnc protocol"},
 		{
 			"config setting a policy-managed clipboard key",

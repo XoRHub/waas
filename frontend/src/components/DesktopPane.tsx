@@ -4,6 +4,7 @@ import Guacamole from 'guacamole-common-js';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { useSessionResize } from '@/hooks/useSessionResize';
 import { api, ApiError } from '@/lib/api';
+import { toggleFullscreen } from '@/lib/fullscreen';
 import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
 import { detectServerLayout } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
@@ -215,6 +216,19 @@ export const DesktopPane = forwardRef<
       } else if (next) {
         setBoth(next);
         if (next === 'connected' && autoFocus) iframeRef.current?.focus();
+      } else if (action === 'fullscreen' && value === 'Fullscreen clicked') {
+        // Embedded KasmVNC asks its parent to perform fullscreen instead
+        // of invoking requestFullscreen itself. Toggle the whole page like
+        // the session menu does, so the menu stays reachable; require the
+        // template opt-in and a live user gesture.
+        if (
+          !kasmActiveRef.current ||
+          kasmCapsRef.current?.kasmvncShowSidebar !== true ||
+          !navigator.userActivation?.isActive ||
+          !document.fullscreenEnabled
+        )
+          return;
+        void toggleFullscreen();
       } else if (
         action === 'clipboardrx' &&
         typeof value === 'string' &&
@@ -281,6 +295,10 @@ export const DesktopPane = forwardRef<
           video_quality: String(kasmQualityRef.current),
           token: result.connectionToken,
         });
+        // The stock embedded client hides its control bar when the
+        // parameter is absent. Only the server-resolved template opt-in
+        // makes the controls visible; DLP remains enforced server-side.
+        if (result.capabilities?.kasmvncShowSidebar === true) q.set('show_control_bar', '1');
         kasmCapsRef.current = result.capabilities;
         window.addEventListener('message', onKasmMessage);
         kasmActiveRef.current = true;

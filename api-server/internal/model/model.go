@@ -353,6 +353,9 @@ type WorkspaceTemplate struct {
 	// HomeMountPath is where the home volume is mounted (default
 	// /home/waas_user; kasmweb images expect /home/kasm-user).
 	HomeMountPath string `json:"homeMountPath,omitempty"`
+	// KasmVNCShowSidebar shows the embedded KasmVNC control bar (a
+	// presentation preference; requires a kasmvnc protocol entry).
+	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
 	// KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
 	// key-by-key over the image's own defaults by KasmVNC (unspecified
 	// keys inherit the image default) and mounted read-only in the
@@ -750,6 +753,8 @@ type SessionCapabilities struct {
 	FileDownload       bool          `json:"fileDownload"`
 	AudioPlayback      bool          `json:"audioPlayback"`
 	Microphone         bool          `json:"microphone"`
+	// KasmVNCShowSidebar is only a viewer preference from the template.
+	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
 }
 
 // ClipboardLock names the gate that denied a clipboard direction.

@@ -134,6 +134,7 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     homeSize: tpl.homeSize ?? '',
     homeMountPath: tpl.homeMountPath,
     kasmvncConfig: tpl.kasmvncConfig ?? '',
+    kasmvncShowSidebar: tpl.kasmvncShowSidebar ?? false,
     storageClassName: tpl.storageClassName ?? '',
     requests: tpl.requests,
     limits: tpl.limits,

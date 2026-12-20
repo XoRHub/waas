@@ -207,6 +207,18 @@ writes only the keys set explicitly (an explicit choice equal to the
 default is still written) — the field stays the same opaque string.
 Full detail: [kasmvnc.md](kasmvnc.md).
 
+### KasmVNC native sidebar (`spec.kasmvncShowSidebar`)
+
+kasmvnc templates may opt in to the embedded KasmVNC control bar
+(`spec.kasmvncShowSidebar: true`, or **Show the KasmVNC sidebar** in the
+template editor's Protocols tab). The portal then passes
+`show_control_bar=1` to the viewer and honors its fullscreen button
+(toggling the Fullscreen API on the whole page, like the session menu).
+It is a presentation preference only: it grants no clipboard, file,
+audio or microphone access and does not change policy-owned KasmVNC DLP.
+The webhook rejects the field on templates without a kasmvnc protocol.
+Full detail: [kasmvnc.md](kasmvnc.md).
+
 ### Private registries (`WorkspaceImage.spec.imagePullSecretRef`)
 
 Pull credentials belong to the CATALOG entry (the admin approving a

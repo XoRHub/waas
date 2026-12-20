@@ -7,7 +7,7 @@ import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
-import { TemplateDialog } from './TemplatesPage';
+import { TemplateDialog, TemplatesPage } from './TemplatesPage';
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
@@ -75,6 +75,20 @@ describe('TemplateDialog kasmvncConfig field', () => {
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     const payload = calls[calls.length - 1][1];
     expect(payload.kasmvncConfig).toContain('level: info');
+  });
+
+  it('round-trips the template sidebar opt-in', async () => {
+    await renderDialog({ ...base('kasmvnc'), kasmvncShowSidebar: true });
+    const checkbox = screen.getByRole('checkbox', {
+      name: en.admin.templatesPage.kasmvncShowSidebar,
+    });
+    expect(checkbox).toBeChecked();
+    await userEvent.click(checkbox);
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].kasmvncShowSidebar).toBe(false);
   });
 
   it('flags a non-mapping config live in the YAML editor', async () => {
@@ -189,6 +203,23 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     ).rejects.toThrow();
   });
 
+  it('keeps the sidebar opt-in when a non-kasmvnc protocol is removed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await renderDialog({
+      ...withProtocols('vnc', 'kasmvnc'),
+      kasmvncShowSidebar: true,
+    });
+
+    await userEvent.click(
+      await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'VNC')),
+    );
+    expect(confirm).toHaveBeenCalled();
+    expect(
+      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+    ).toBeChecked();
+    confirm.mockRestore();
+  });
+
   it('removes the last protocol back to the empty (legacy fallback) state', async () => {
     // kasmvnc-only is the worst case: exclusivity blocks any addition,
     // so removing the last protocol is the ONLY way to change course.
@@ -222,6 +253,52 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(payload.protocols).toEqual([]);
     expect(payload.kasmvncConfig).toBe('');
     confirm.mockRestore();
+  });
+});
+
+describe('TemplatesPage edit round-trip', () => {
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+  });
+
+  it('carries the sidebar opt-in from the API projection into the editor', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        id: 't1',
+        name: 'tpl1',
+        displayName: 'Tpl 1',
+        os: 'linux',
+        image: 'img:1',
+        homeSize: '10Gi',
+        kasmvncShowSidebar: true,
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+        createdAt: '2026-07-10T00:00:00Z',
+      },
+      {
+        id: 't2',
+        name: 'tpl2',
+        displayName: 'Tpl 2',
+        os: 'linux',
+        image: 'img:1',
+        homeSize: '10Gi',
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+        createdAt: '2026-07-10T00:00:00Z',
+      },
+    ]);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    const edits = await screen.findAllByRole('button', { name: en.app.edit });
+    await userEvent.click(edits[0]);
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    expect(
+      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+    ).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: en.app.cancel }));
+    await userEvent.click(edits[1]);
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    expect(
+      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+    ).not.toBeChecked();
   });
 });
 

@@ -16,6 +16,18 @@ describe 1.0.0): the configuration reference is upstream's
 — or, authoritatively for a given image, its own
 `/usr/share/kasmvnc/kasmvnc_defaults.yaml`.
 
+## Native viewer sidebar
+
+The embedded KasmVNC control bar is hidden by default. To show it on new
+connections, set `spec.kasmvncShowSidebar: true` on a KasmVNC
+WorkspaceTemplate, or use **Show the KasmVNC sidebar** in the template
+editor's Protocols tab. The portal emits `show_control_bar=1` for that
+viewer and allows it to request fullscreen from a user click. Reconnect
+to apply a template change. Other protocols do not accept this option.
+
+This is a presentation preference. It does not grant clipboard, files,
+audio, or microphone access, and does not change policy-owned KasmVNC DLP.
+
 ## Data plane
 
 The browser renders KasmVNC's own web client in a same-origin iframe;
@@ -326,12 +338,14 @@ desktop apps have nowhere to play. The sidecar fills both roles (ADR
 Embedded in an iframe (`window.self !== window.top`, upstream
 `isInsideKasmVDI`), the KasmVNC client behaves as a component of the
 Kasm platform: it hides its whole control bar (settings, clipboard
-panel, fullscreen button — unless `show_control_bar` is passed), drops
-its own status notifications, turns its auto-reconnect on (5 retries,
-5 s apart) and talks to its parent with `postMessage({action, value})`.
-The portal (`frontend/src/components/DesktopPane.tsx`, kasm branch)
-therefore provides what is hidden, using these messages — checked
-against the client served by `kasmweb/*:1.19.0`
+panel, fullscreen button) unless the template opts in with
+`spec.kasmvncShowSidebar` (the portal then passes `show_control_bar=1`),
+drops its own status notifications, turns its auto-reconnect on (5
+retries, 5 s apart) and talks to its parent with
+`postMessage({action, value})`. The portal
+(`frontend/src/components/DesktopPane.tsx`, kasm branch) therefore
+provides what is hidden, using these messages — checked against the
+client served by `kasmweb/*:1.19.0`
 (`/usr/share/kasmvnc/www/assets/ui-*.js`; upstream `app/ui.js`):
 
 | Direction | Message | What the portal does |
@@ -340,6 +354,7 @@ against the client served by `kasmweb/*:1.19.0`
 | client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and** when auto-reconnect retries are exhausted (then right after `connection_state: disconnected`, which already ended the session); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout: the pane says so ("Disconnected after 20 minutes without activity") instead of the plain "connection closed" |
 | client → portal | `clipboardrx` (`value`: text) | desktop → portal clipboard: fills the session menu's manual exchange (and a best-effort `writeText`); dropped unless the session capabilities allow copy |
 | client → portal | `enable_audio` (`value`: null) | posted by the client's `_focusCanvas` on every click in the desktop — a user gesture: the playback link (`lib/kasmAudio.ts`) resumes an `AudioContext` the browser's autoplay policy kept suspended; otherwise ignored |
+| client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted in (`spec.kasmvncShowSidebar`): toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`), like the session menu, so the menu stays reachable; ignored without the opt-in or a live user gesture |
 | portal → client | `clipboardsnd` (`value`: text) | manual exchange "Send to workspace"; only posted when the capabilities allow paste (the client applies it only with `clipboard_up`) |
 | portal → client | `setvideoquality` (`value`: `1` low, `2` medium — the client default, `3` high, `5` lossless) | session-menu quality presets, applied live; the choice is also handed to the next iframe URL as `video_quality`, so a reconnect keeps it |
 
@@ -367,8 +382,9 @@ against the client served by `kasmweb/*:1.19.0`
   *input* (keyboard, mouse); the portal keeps that default and never
   sends `set_idle_timeout`. `idle_disconnect=0` does not disable it: the
   client falls back to 1200 s. **Retry** opens a fresh session.
-- **Fullscreen**: the session menu toggles the Fullscreen API on the
-  whole page, not the pane, so the menu stays reachable.
+- **Fullscreen**: the session menu and the opted-in KasmVNC control bar
+  both toggle the Fullscreen API on the whole page, not the pane, so the
+  menu stays reachable.
 - **Load fallback**: the client reports its own state, so `onLoad` no
   longer means "connected". An iframe page without the client's
   `noVNC_container` element is an error page — wwt refusing the request
@@ -377,8 +393,7 @@ against the client served by `kasmweb/*:1.19.0`
 - **Not used**: `terminate` (the client's `unload` handler already
   disconnects cleanly when the iframe is unmounted, and a message posted
   right before unmounting would never be processed), `disconnectrx`
-  (redundant with `connection_state: disconnected`), `fullscreen`
-  (only sent by the hidden control-bar button), the platform's own
+  (redundant with `connection_state: disconnected`), the platform's own
   audio messages other than `enable_audio`, statistics, multi-monitor
   and game-mode messages.
 

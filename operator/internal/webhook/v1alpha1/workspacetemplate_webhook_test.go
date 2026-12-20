@@ -163,6 +163,24 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"not a registered",
 		},
 		{
+			"kasmvncShowSidebar without kasmvnc protocol",
+			func() *waasv1alpha1.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})
+				tpl.Spec.KasmVNCShowSidebar = true
+				return tpl
+			}(),
+			"kasmvncShowSidebar requires a kasmvnc protocol",
+		},
+		{
+			"kasmvncShowSidebar with kasmvnc protocol",
+			func() *waasv1alpha1.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+				tpl.Spec.KasmVNCShowSidebar = true
+				return tpl
+			}(),
+			"",
+		},
+		{
 			"kasmvncConfig without kasmvnc protocol",
 			func() *waasv1alpha1.WorkspaceTemplate {
 				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})

@@ -107,6 +107,9 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplat
 	if tpl.Spec.KasmVNCConfig != "" && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
 		return nil, v.deny(tpl, "kasmvncConfig requires a kasmvnc protocol entry")
 	}
+	if tpl.Spec.KasmVNCShowSidebar && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
+		return nil, v.deny(tpl, "kasmvncShowSidebar requires a kasmvnc protocol entry")
+	}
 	// The operator derives the clipboard DLP directives and the watermark
 	// text from the WorkspacePolicy and stamps them over kasmvncConfig at
 	// reconcile (see controller.applyPolicy). Directives an admin writes
