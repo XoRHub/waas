@@ -390,6 +390,12 @@ lock or not); exit is the same button or a long press on
 Esc. Split view (`/view`) has no session menu, hence no lock (even
 when an opted-in KasmVNC control bar enters fullscreen there).
 
+User preferences changed in one tab reach the other tabs of the same
+browser immediately, and other browsers or devices when the tab becomes
+visible again. Connection settings of a workspace (protocol, guacd
+parameters) changed in another tab or device reconnect the open
+sessions of that workspace.
+
 Detail lives in the dedicated docs: `docs/clipboard.md` (precedence and
 browser matrix), `docs/session-resize.md` (why resize is pod-exec, not
 guacd), `docs/volumes.md`, `docs/kasmvnc.md`, and

@@ -113,4 +113,22 @@ describe('authStore', () => {
     await import('./authStore');
     expect(window.localStorage.getItem('waas-auth')).toBeNull();
   });
+
+  it('setPreferences swaps the preferences without touching the epoch', () => {
+    useAuthStore.getState().setUser(user);
+    const { epoch } = useAuthStore.getState();
+    useAuthStore.getState().setPreferences({ keyRemap: { '0xffeb': '0xffe9' } });
+    expect(useAuthStore.getState().user?.preferences).toEqual({ keyRemap: { '0xffeb': '0xffe9' } });
+    expect(useAuthStore.getState().epoch).toBe(epoch);
+  });
+
+  it('setPreferences is a no-op on identical content or without a user', () => {
+    useAuthStore.getState().setPreferences({ keyRemap: {} });
+    expect(useAuthStore.getState().user).toBeNull();
+
+    useAuthStore.getState().setUser({ ...user, preferences: { keyRemap: { '0xffeb': '0xffe9' } } });
+    const before = useAuthStore.getState();
+    useAuthStore.getState().setPreferences({ keyRemap: { '0xffeb': '0xffe9' } });
+    expect(useAuthStore.getState()).toBe(before);
+  });
 });

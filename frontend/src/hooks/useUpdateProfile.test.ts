@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiMock } from '@/test/apiMock';
 import { useAuthStore } from '@/stores/authStore';
 import { useUpdateProfile } from './useApi';
+import * as sync from './usePreferencesSync';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
@@ -67,4 +68,26 @@ it('keeps the session and refreshes the user on an ordinary profile edit', async
 
   await waitFor(() => expect(useAuthStore.getState().user?.displayName).toBe('Alice'));
   expect(useAuthStore.getState().signedOutReason).toBeNull();
+});
+
+it('broadcasts the updated preferences, but not when the session ended', async () => {
+  const spy = vi.spyOn(sync, 'broadcastPreferences').mockImplementation(() => {});
+  const { result } = renderHook(() => useUpdateProfile(), { wrapper });
+  await act(async () => {
+    result.current.mutate({ displayName: 'Alice' });
+  });
+  await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  expect(spy.mock.calls[0][0].displayName).toBe('Alice');
+
+  spy.mockClear();
+  apiMock.api.patch.mockImplementation(async () => ({
+    data: user,
+    sessionEnded: 'password-changed',
+  }));
+  await act(async () => {
+    result.current.mutate({ currentPassword: 'a', newPassword: 'b' });
+  });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
 });
