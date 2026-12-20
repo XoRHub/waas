@@ -40,3 +40,13 @@ func (h *InternalHandler) EndSession(w http.ResponseWriter, r *http.Request) {
 	}
 	noContent(w)
 }
+
+// Heartbeat handles POST /internal/v1/sessions/{id}/heartbeat, called by
+// the proxy on a ticker while a kasmvnc desktop stream is live.
+func (h *InternalHandler) Heartbeat(w http.ResponseWriter, r *http.Request) {
+	if err := h.workspaces.HeartbeatSession(r.Context(), chi.URLParam(r, "id")); err != nil {
+		fail(w, r, err)
+		return
+	}
+	noContent(w)
+}

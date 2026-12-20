@@ -217,6 +217,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 		r.Use(middleware.Internal(cfg.InternalToken))
 		r.Get("/sessions/{id}/connection", h.Internal.ConnectionInfo)
 		r.Post("/sessions/{id}/end", h.Internal.EndSession)
+		r.Post("/sessions/{id}/heartbeat", h.Internal.Heartbeat)
 	})
 
 	return r
