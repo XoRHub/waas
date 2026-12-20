@@ -310,6 +310,29 @@ describe('SessionOverlay reconnect params', () => {
   });
 });
 
+describe('SessionOverlay fullscreen', () => {
+  it('toggles fullscreen on the whole page from the session menu', async () => {
+    const restore = (target: object, key: string, value: unknown) => {
+      const current = Object.getOwnPropertyDescriptor(target, key);
+      Object.defineProperty(target, key, { value, configurable: true });
+      return () =>
+        current ? Object.defineProperty(target, key, current) : Reflect.deleteProperty(target, key);
+    };
+    const enter = vi.fn(async () => {});
+    const clean = [
+      restore(document, 'fullscreenEnabled', true),
+      restore(document.documentElement, 'requestFullscreen', enter),
+    ];
+    try {
+      await renderOverlay('vnc');
+      await userEvent.click(screen.getByRole('button', { name: 'Toggle full screen' }));
+      expect(enter).toHaveBeenCalledOnce();
+    } finally {
+      clean.reverse().forEach((fn) => fn());
+    }
+  });
+});
+
 describe('SessionOverlay kasmvnc effective config', () => {
   it('shows the operator-materialized config read-only on kasmvnc', async () => {
     // The effective kasmvnc.yaml (template + policy layer) fetched from

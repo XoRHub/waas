@@ -417,6 +417,7 @@ export interface TemplateInput {
   // protocol (the webhook enforces that). Clipboard DLP keys are
   // policy-owned and rejected server-side.
   kasmvncConfig?: string;
+  kasmvncShowSidebar?: boolean;
   storageClassName?: string;
   requests?: Record<string, string>;
   limits?: Record<string, string>;

@@ -302,6 +302,12 @@ spec:
                   Only meaningful with the kasmvnc protocol; the webhook rejects it
                   elsewhere.
                 type: string
+              kasmvncShowSidebar:
+                description: |-
+                  KasmVNCShowSidebar shows the embedded KasmVNC control bar, including
+                  its fullscreen button when the browser supports fullscreen. This
+                  presentation option does not change policy grants.
+                type: boolean
               logo:
                 description: |-
                   Logo is the icon shown for this template in the portal's picker.

@@ -391,6 +391,12 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	KasmVNCConfig string `json:"kasmvncConfig,omitempty"`
 
+	// KasmVNCShowSidebar shows the embedded KasmVNC control bar, including
+	// its fullscreen button when the browser supports fullscreen. This
+	// presentation option does not change policy grants.
+	// +optional
+	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
+
 	// StorageClassName selects the storage class for home volumes.
 	// +optional
 	StorageClassName *string `json:"storageClassName,omitempty"`

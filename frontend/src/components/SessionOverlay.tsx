@@ -10,6 +10,7 @@ import {
 import { KasmVNCConfigView } from '@/components/ProtocolTabs';
 import { SessionFiles } from '@/components/SessionFiles';
 import { hasClipboardApi } from '@/lib/clipboard';
+import { toggleFullscreen } from '@/lib/fullscreen';
 import {
   CaptureRefused,
   startMicrophone,
@@ -272,13 +273,7 @@ export function SessionOverlay({
                 reachable in full screen. */}
             {document.fullscreenEnabled && (
               <button
-                onClick={() =>
-                  void (
-                    document.fullscreenElement
-                      ? document.exitFullscreen()
-                      : document.documentElement.requestFullscreen()
-                  ).catch(() => {})
-                }
+                onClick={() => void toggleFullscreen()}
                 className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600"
               >
                 {t('overlay.fullscreen')}

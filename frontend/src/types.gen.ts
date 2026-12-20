@@ -399,6 +399,11 @@ export interface WorkspaceTemplate {
    */
   homeMountPath?: string;
   /**
+   * KasmVNCShowSidebar shows the embedded KasmVNC control bar (a
+   * presentation preference; requires a kasmvnc protocol entry).
+   */
+  kasmvncShowSidebar?: boolean;
+  /**
    * KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
    * key-by-key over the image's own defaults by KasmVNC (unspecified
    * keys inherit the image default) and mounted read-only in the
@@ -922,6 +927,10 @@ export interface SessionCapabilities {
   fileDownload: boolean;
   audioPlayback: boolean;
   microphone: boolean;
+  /**
+   * KasmVNCShowSidebar is only a viewer preference from the template.
+   */
+  kasmvncShowSidebar?: boolean;
 }
 /**
  * ClipboardLock names the gate that denied a clipboard direction.
