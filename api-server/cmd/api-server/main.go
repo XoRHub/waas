@@ -98,9 +98,16 @@ func run() error {
 		}
 	}
 	userSvc := service.NewUserService(users, audit).WithLocalLoginDisabled(cfg.OIDC.OIDCOnly)
-	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit)
+	// Catalog sync lives here, not in the operator: only the api-server
+	// has both database and k8s access needed to write catalog_entries
+	// (see CatalogSyncWorker doc comment). Shared with the governance
+	// service so the admin force-sync serializes with the ticker.
+	catalogWorker := service.NewCatalogSyncWorker(kube, cfg.WorkspaceNamespace, catalogRepo, cfg.CatalogSyncInterval)
+	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo).
+		WithCatalogSyncer(catalogWorker)
+	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit, governanceSvc)
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
-		cfg.JWTIssuer, cfg.ConnectionTokenTTL).
+		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithRemoteWorkspaces(remotes).
 		WithDefaultNamespacePattern(cfg.DefaultNamespacePattern)
 	if !cfg.DevMode {
@@ -133,13 +140,6 @@ func run() error {
 	events := service.NewEventHub()
 	remoteSvc = remoteSvc.WithEvents(events)
 	sessionSvc := service.NewSessionService(sessions)
-	// Catalog sync lives here, not in the operator: only the api-server
-	// has both database and k8s access needed to write catalog_entries
-	// (see CatalogSyncWorker doc comment). Shared with the governance
-	// service so the admin force-sync serializes with the ticker.
-	catalogWorker := service.NewCatalogSyncWorker(kube, cfg.WorkspaceNamespace, catalogRepo, cfg.CatalogSyncInterval)
-	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo).
-		WithCatalogSyncer(catalogWorker)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

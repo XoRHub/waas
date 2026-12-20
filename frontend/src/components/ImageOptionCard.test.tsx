@@ -78,35 +78,6 @@ describe('ImageOptionCard', () => {
     );
   });
 
-  it('includes the disabled reason in the tooltip', () => {
-    render(
-      <ImageOptionCard
-        title="Firefox"
-        subtitle="linux · vnc"
-        disabled
-        disabledReason="unavailable"
-      />,
-    );
-    expect(screen.getByRole('option').getAttribute('title')).toBe(
-      'Firefox\nlinux · vnc\nunavailable',
-    );
-  });
-
-  it('disabled shows the reason and never fires onSelect', async () => {
-    const onSelect = vi.fn();
-    render(
-      <ImageOptionCard
-        title="Firefox"
-        disabled
-        disabledReason="unavailable (image not allowed by your policy)"
-        onSelect={onSelect}
-      />,
-    );
-    expect(screen.getByText('unavailable (image not allowed by your policy)')).toBeTruthy();
-    await userEvent.click(screen.getByRole('option', { name: /Firefox/ }));
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
   it('shows a "?" affordance carrying the description in its own tooltip', () => {
     render(
       <ImageOptionCard

@@ -77,6 +77,7 @@ func newRemoteFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha
 		remote: NewRemoteWorkspaceService(kube, testNS, users, remotes, sessions,
 			audit, signer, "waas-test", time.Minute),
 		workspace: NewWorkspaceService(kube, testNS, users, sessions, audit, signer,
+			NewTemplateService(kube, testNS, audit, NewGovernanceService(kube, testNS, users, audit, nil)),
 			"waas-test", time.Minute).WithRemoteWorkspaces(remotes),
 		kube:       kube,
 		remotes:    remotes,

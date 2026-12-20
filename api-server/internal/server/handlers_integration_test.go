@@ -370,12 +370,14 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 	authSvc := service.NewAuthService(users, signer, audit, cfg.JWTIssuer, cfg.AccessTokenTTL, cfg.StreamTokenTTL)
 	oidcSvc := service.NewOIDCService(cfg.OIDC, users, audit, signer, cfg.JWTIssuer, cfg.AccessTokenTTL)
 	userSvc := service.NewUserService(users, audit)
+	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit,
+		service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, repository.NewSQLCatalogRepository(db)))
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
-		cfg.JWTIssuer, cfg.ConnectionTokenTTL)
+		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL)
 	h := New(cfg, signer, users, Handlers{
 		Auth:       handler.NewAuthHandler(authSvc, oidcSvc, cfg.OIDC, signer),
 		Users:      handler.NewUserHandler(userSvc),
-		Templates:  handler.NewTemplateHandler(service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit)),
+		Templates:  handler.NewTemplateHandler(templateSvc),
 		Workspaces: handler.NewWorkspaceHandler(workspaceSvc),
 		Admin:      handler.NewAdminHandler(audit, service.NewSessionService(sessions)),
 		Internal:   handler.NewInternalHandler(workspaceSvc),

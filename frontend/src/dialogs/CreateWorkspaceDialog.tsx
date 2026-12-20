@@ -21,7 +21,7 @@ import {
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { useAuthStore } from '@/stores/authStore';
 import { canOverrideField } from '@/lib/overrides';
-import { templateAvailability, templateIcon } from '@/lib/templates';
+import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
   displayMemory,
@@ -105,16 +105,11 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     (v) => v.namespace === nsPreview.data?.data.namespace,
   );
 
-  // Every template is listed whatever its protocol; the ones the policy
-  // excludes are visible but disabled with the reason (never silently
-  // dropped — that is how a whole family of templates used to "disappear").
-  const availability = templateAvailability(
+  const creatable = creatableTemplates(
     templates.isSuccess ? templates.data.data : [],
     catalog.isSuccess ? catalog.data.data : undefined,
   );
-  const template = availability.find(
-    (a) => a.template.name === templateRef && a.available,
-  )?.template;
+  const template = creatable.find((tpl) => tpl.name === templateRef);
   const image = catalog.isSuccess
     ? catalog.data.data.find((img) => img.templates?.includes(templateRef))
     : undefined;
@@ -579,7 +574,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
               placeholder={t('portal.templatePlaceholder')}
               value={templateRef}
               onChange={selectTemplate}
-              options={availability.map(({ template: tpl, available }) => ({
+              options={creatable.map((tpl) => ({
                 id: tpl.name,
                 icon: templateIcon(tpl, catalog.data?.data),
                 os: tpl.os,
@@ -588,11 +583,14 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                   tpl.protocols?.length ? ` · ${tpl.protocols.map((p) => p.name).join('/')}` : ''
                 }`,
                 description: tpl.description,
-                disabled: !available,
-                disabledReason: t('portal.templateUnavailable'),
               }))}
             />
           </div>
+          {templates.isSuccess && catalog.isSuccess && creatable.length === 0 && (
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              {t('portal.noTemplates')}
+            </p>
+          )}
         </div>
         <label className="block">
           <span className="text-sm text-slate-600 dark:text-slate-300">

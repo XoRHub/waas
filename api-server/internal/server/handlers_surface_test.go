@@ -135,8 +135,27 @@ func TestTemplateCRUD(t *testing.T) {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body)
 	}
 
+	// The handlers pass the caller through: a plain user no policy applies
+	// to sees no template, and reading one answers 404 (not 403).
+	if rec := doJSON(t, h, http.MethodPost, "/api/v1/users", token, map[string]any{
+		"username": "gina", "password": "gina-password",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("create user: %d %s", rec.Code, rec.Body)
+	}
+	gina := loginAs(t, h, "gina", "gina-password")
+	rec := doJSON(t, h, http.MethodGet, "/api/v1/workspace-templates", gina, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("user list: %d %s", rec.Code, rec.Body)
+	}
+	if got := decodeData[[]map[string]any](t, rec.Body.Bytes()); len(got) != 0 {
+		t.Fatalf("user without policy must see no template, got %v", got)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/v1/workspace-templates/xfce", gina, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("user get on a hidden template: want 404, got %d", rec.Code)
+	}
+
 	create["displayName"] = "XFCE Desktop"
-	rec := doJSON(t, h, http.MethodPut, "/api/v1/workspace-templates/xfce", token, create)
+	rec = doJSON(t, h, http.MethodPut, "/api/v1/workspace-templates/xfce", token, create)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", rec.Code, rec.Body)
 	}

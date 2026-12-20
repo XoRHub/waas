@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { templateAvailability, templateIcon } from './templates';
+import { creatableTemplates, templateIcon } from './templates';
 import type { CatalogImage, WorkspaceTemplate } from '@/types';
 
 const tpl = (name: string, protocol: string): WorkspaceTemplate => ({
@@ -21,30 +21,24 @@ const img = (name: string, templates: string[]): CatalogImage => ({
   templates,
 });
 
-describe('templateAvailability', () => {
+describe('creatableTemplates', () => {
   // Non-regression for "templates invisible at creation": templates of
-  // EVERY protocol must be listed, never silently dropped.
+  // EVERY protocol must be listed when their image is allowed.
   it('lists kasmvnc, vnc and rdp templates when their images are allowed', () => {
     const templates = [tpl('t-kasm', 'kasmvnc'), tpl('t-vnc', 'vnc'), tpl('t-rdp', 'rdp')];
     const catalog = [img('t-kasm', ['t-kasm']), img('t-vnc', ['t-vnc']), img('t-rdp', ['t-rdp'])];
-    const out = templateAvailability(templates, catalog);
-    expect(out).toHaveLength(3);
-    expect(out.every((a) => a.available)).toBe(true);
+    expect(creatableTemplates(templates, catalog)).toHaveLength(3);
   });
 
-  it('keeps policy-excluded templates visible but flags them unavailable', () => {
+  it('drops the templates no catalog image approves', () => {
     const templates = [tpl('t-kasm', 'kasmvnc'), tpl('t-vnc', 'vnc')];
     // Catalog without the kasmvnc image (policy restriction).
-    const catalog = [img('t-vnc', ['t-vnc'])];
-    const out = templateAvailability(templates, catalog);
-    expect(out).toHaveLength(2);
-    expect(out.find((a) => a.template.name === 't-kasm')?.available).toBe(false);
-    expect(out.find((a) => a.template.name === 't-vnc')?.available).toBe(true);
+    const out = creatableTemplates(templates, [img('t-vnc', ['t-vnc'])]);
+    expect(out.map((t) => t.name)).toEqual(['t-vnc']);
   });
 
-  it('treats a missing catalog (loading/error) as all-available', () => {
-    const out = templateAvailability([tpl('t-kasm', 'kasmvnc')], undefined);
-    expect(out[0].available).toBe(true);
+  it('treats a missing catalog (loading/error) as all-creatable', () => {
+    expect(creatableTemplates([tpl('t-kasm', 'kasmvnc')], undefined)).toHaveLength(1);
   });
 });
 
