@@ -2,6 +2,8 @@ package v1alpha1
 
 import (
 	"context"
+	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/golden"
 )
 
 func tplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
@@ -307,6 +310,11 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"collides with the exposed PulseAudio port",
 		},
 	}
+	// The full user-visible messages (reason prefix included) are pinned
+	// verbatim in a golden: the protocol-driver refactor (docs/adr/0005)
+	// must not reword them.
+	messages := map[string]string{}
+	rejections := 0
 	for _, tc := range cases {
 		_, err := v.ValidateCreate(ctx, tc.tpl)
 		if tc.wantErr == "" && err != nil {
@@ -315,7 +323,25 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 			t.Errorf("%s: expected error containing %q, got %v", tc.name, tc.wantErr, err)
 		}
+		if tc.wantErr != "" && err != nil {
+			msg := err.Error()
+			// Past the operator's own wording comes the YAML parser's text:
+			// a dependency bump must not turn this golden red.
+			if i := strings.Index(msg, "not valid YAML:"); i >= 0 {
+				msg = msg[:i+len("not valid YAML:")]
+			}
+			messages[tc.name] = msg
+			rejections++
+		}
 	}
+	if len(messages) != rejections {
+		t.Fatalf("%d rejecting cases but %d golden entries: case names must be unique", rejections, len(messages))
+	}
+	raw, err := json.MarshalIndent(messages, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Assert(t, filepath.Join("testdata", "golden", "template-rejections.json"), append(raw, '\n'))
 }
 
 func TestTemplateWebhookValidatesPlacement(t *testing.T) {

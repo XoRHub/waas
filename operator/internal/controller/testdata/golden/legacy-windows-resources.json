@@ -1,0 +1,133 @@
+{
+  "services": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "rdp",
+            "port": 3389,
+            "targetPort": 3389
+          }
+        ],
+        "selector": {
+          "waas.xorhub.io/workspace": "marc"
+        },
+        "type": "ClusterIP"
+      },
+      "status": {
+        "loadBalancer": {}
+      }
+    }
+  ],
+  "configMaps": [],
+  "secrets": [],
+  "virtualMachine": {
+    "apiVersion": "kubevirt.io/v1",
+    "kind": "VirtualMachine",
+    "metadata": {
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "name": "ws-marc",
+      "namespace": "default",
+      "ownerReferences": [
+        {
+          "apiVersion": "waas.xorhub.io/v1alpha1",
+          "blockOwnerDeletion": true,
+          "controller": true,
+          "kind": "Workspace",
+          "name": "marc",
+          "uid": ""
+        }
+      ]
+    },
+    "spec": {
+      "running": true,
+      "template": {
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "waas-operator",
+            "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+            "waas.xorhub.io/workspace": "marc",
+            "waas.xorhub.io/workspace-namespace": "default"
+          }
+        },
+        "spec": {
+          "domain": {
+            "devices": {
+              "disks": [
+                {
+                  "disk": {
+                    "bus": "virtio"
+                  },
+                  "name": "os"
+                },
+                {
+                  "disk": {
+                    "bus": "virtio"
+                  },
+                  "name": "home"
+                }
+              ],
+              "interfaces": [
+                {
+                  "masquerade": {},
+                  "name": "default"
+                }
+              ]
+            },
+            "resources": {
+              "requests": {
+                "cpu": "4",
+                "memory": "8Gi"
+              }
+            }
+          },
+          "networks": [
+            {
+              "name": "default",
+              "pod": {}
+            }
+          ],
+          "volumes": [
+            {
+              "containerDisk": {
+                "image": "quay.io/containerdisks/windows:11"
+              },
+              "name": "os"
+            },
+            {
+              "name": "home",
+              "persistentVolumeClaim": {
+                "claimName": "ws-marc-home"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
