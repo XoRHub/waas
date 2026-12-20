@@ -4,7 +4,7 @@
 # "passes here, fails in CI" incident (audit 2026-07, C6).
 [tools]
 go = "1.27.5" # keep >= the highest `go` directive across go.work and every go.mod
-node = "26.13.0"
+node = "26.15.1"
 # Must be BUILT WITH the same Go minor as the `go` pin above (>= its
 # major.minor; a Go patch adds no language feature or API) — not merely >= the
 # modules' `go` directive. golangci-lint typechecks the installed stdlib with
