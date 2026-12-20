@@ -8,6 +8,8 @@ import {
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
 import { KasmVNCConfigView } from '@/components/ProtocolTabs';
+import { InfoTip } from '@/components/InfoTip';
+import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { toggleFullscreen } from '@/lib/fullscreen';
@@ -75,6 +77,7 @@ export function SessionOverlay({
   const meta = useProtocolMeta();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
+  const updateRemap = useUpdateProfile(); // own instance: its error is the remap editor's alone
   const saveRemote = useSaveRemoteWorkspace();
   const [open, setOpen] = useState(false);
   // Live clipboard state starts at the grant (wwt starts there too).
@@ -240,7 +243,8 @@ export function SessionOverlay({
     );
   };
 
-  const pending = updateProfile.isPending || saveRemote.isPending || protoSwitch.pending;
+  const pending =
+    updateProfile.isPending || updateRemap.isPending || saveRemote.isPending || protoSwitch.pending;
 
   return (
     <>
@@ -315,6 +319,26 @@ export function SessionOverlay({
                   </button>
                 ))}
               </div>
+            </section>
+          )}
+
+          {/* -------- keyboard remap (guac only: DesktopPane applies it per key) -------- */}
+          {protocol !== 'kasmvnc' && (
+            <section className="relative space-y-2">
+              <h4 className="text-xs uppercase tracking-wide text-slate-400">
+                {t('keyRemap.title')}{' '}
+                <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
+              </h4>
+              <KeyRemapEditor
+                value={user?.preferences?.keyRemap ?? {}}
+                onChange={(keyRemap) =>
+                  updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
+                }
+              />
+              {updateRemap.isError && (
+                <p className="text-xs text-red-500">{updateRemap.error.message}</p>
+              )}
+              <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
             </section>
           )}
 

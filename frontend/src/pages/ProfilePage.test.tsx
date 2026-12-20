@@ -91,4 +91,17 @@ describe('ProfilePage SSO account lockdown', () => {
       }),
     );
   });
+
+  it('saves the key remap with the other preferences', async () => {
+    signIn({ username: 'bob', preferences: { theme: 'dark', keyRemap: { '0xffeb': '0xffe9' } } });
+    renderWithProviders(<ProfilePage />);
+
+    expect(screen.getByLabelText('Send instead of Super_L')).toHaveValue('0xffe9');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
+        preferences: { theme: 'dark', keyRemap: {} },
+      }),
+    );
+  });
 });

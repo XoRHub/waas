@@ -616,7 +616,9 @@ as `0700` stays a string; a list is typed as comma-separated text,
 committed item by item). A key whose default is null in the file
 (`data_loss_prevention.watermark:` and `keyboard.remap_keys:`, whose
 children or list are only in comments) has no shape to offer a control
-for: it is not listed in Advanced, YAML tab only.
+for: it is not listed in Advanced, YAML tab only. The user key remap
+preference is not applied to KasmVNC sessions yet: an admin can set
+`keyboard.remap_keys` in the template's kasmvnc YAML meanwhile.
 
 **Unknown keys are fatal.** KasmVNC 1.5.1's `vncserver` exits 1 on any
 config key it does not support (`CheckForUnsupportedConfigKeys`;

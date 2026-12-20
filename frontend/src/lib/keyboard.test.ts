@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bindKeyboardLock, detectServerLayout, syncKeyboardLock } from './keyboard';
+import {
+  bindKeyboardLock,
+  detectServerLayout,
+  keysymName,
+  remapKeysym,
+  syncKeyboardLock,
+} from './keyboard';
 
 function mockLanguages(langs: string[]) {
   vi.stubGlobal('navigator', { languages: langs, language: langs[0] });
@@ -79,5 +85,23 @@ describe('keyboard lock', () => {
     off();
     expect(document.removeEventListener).toHaveBeenCalledWith('fullscreenchange', syncKeyboardLock);
     expect(kb.unlock).toHaveBeenCalled();
+  });
+});
+
+describe('remapKeysym', () => {
+  it('sends the mapped keysym and passes unmapped ones through', () => {
+    const table = { '0xffeb': '0xffe9' };
+    expect(remapKeysym(0xffeb, table)).toBe(0xffe9);
+    expect(remapKeysym(0x61, table)).toBe(0x61);
+    expect(remapKeysym(0xffeb, undefined)).toBe(0xffeb);
+  });
+});
+
+describe('keysymName', () => {
+  it('names presets, printable keys, then falls back to hex', () => {
+    expect(keysymName('0xffeb')).toBe('Super_L');
+    expect(keysymName('0x61')).toBe('a');
+    expect(keysymName('0x10020ac')).toBe('€');
+    expect(keysymName('0xffbe')).toBe('0xffbe');
   });
 });

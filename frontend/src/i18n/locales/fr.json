@@ -484,6 +484,21 @@
     "deleteImageConfirm": "Supprimer cette entrée du catalogue ? Les modèles et espaces qui s'appuient dessus perdent leur approbation.",
     "deletePolicyConfirm": "Supprimer cette politique ? Les utilisateurs concernés retombent sur la politique suivante — ou sont refusés si aucune ne correspond."
   },
+  "keyRemap": {
+    "title": "Remappage du clavier",
+    "hint": "Appliqué dès la frappe suivante.",
+    "help": "RDP, VNC et SSH. Touche Windows/Commande : choisissez Meta_L ou Meta_R dans la liste.",
+    "helpLabel": "Plus d'informations",
+    "empty": "Aucune touche remappée.",
+    "capture": "Capturer une touche…",
+    "pressKey": "Appuyez…",
+    "pressKeyLabel": "Appuyez sur une touche…",
+    "pickKey": "Touche…",
+    "source": "Touche source",
+    "target": "Envoyer à la place",
+    "targetFor": "Envoyer à la place de {{key}}",
+    "add": "Ajouter la règle"
+  },
   "overlay": {
     "title": "Menu de session",
     "view": "Affichage",

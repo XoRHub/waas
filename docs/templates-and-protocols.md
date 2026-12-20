@@ -372,6 +372,7 @@ is exercised by CI.
 | Watermark | ❌ | ❌ | ✅ policy `watermark` text (`{user}`, strftime), stamped into `kasmvnc.yaml` — soft (Xvnc-rendered) |
 | Session recording | 🚫 `recording-*` platform-blocked | 🚫 | ❌ |
 | Keyboard layout | N/A (direct keysyms) | ✅ `server-layout` + browser auto-detect | N/A |
+| Key remapping | ✅ user preference, applied in the browser | ✅ same | ❌ not yet |
 | Dynamic resize | ✅ pod-exec mechanism | ❌ the frontend never calls the endpoint for rdp: no pod to exec `waas-resize` in; guacd-native `resize-method` is the only candidate, unverified | ✅ native client-side (`resize=remote`) |
 | Multi-monitor | ❌ | ❌ | not integrated (upstream client capability, unverified through the iframe) |
 | Live (no-reconnect) params | `disable-copy`/`disable-paste` only | same | image quality preset (session menu → client `setvideoquality`) |
@@ -390,11 +391,33 @@ lock or not); exit is the same button or a long press on
 Esc. Split view (`/view`) has no session menu, hence no lock (even
 when an opted-in KasmVNC control bar enters fullscreen there).
 
-User preferences changed in one tab reach the other tabs of the same
-browser immediately, and other browsers or devices when the tab becomes
-visible again. Connection settings of a workspace (protocol, guacd
+Key remapping (source key → sent key, e.g. Meta_L → Alt_L) is a user
+preference (`preferences.keyRemap`, keysyms as hex strings, at most 64
+rules, validated by `PATCH /me`), so it follows the user to every
+browser. It is edited in the profile page and in the session menu's
+Keyboard remapping section (guac sessions only, the same
+`KeyRemapEditor`). `DesktopPane` rewrites the keysym before
+`sendKeyEvent`, reading the table on every keystroke: an edit applies
+on the next key, no reconnect (a change made in another tab of the
+same browser arrives immediately, from another browser or device when
+the tab becomes visible again), and a held key is always released as
+what it was pressed as (two sources mapped to the same target release
+it as soon as either is released). Split view uses `DesktopPane` too, so
+it gets the remap; there it is edited from the profile page (split view
+has no session menu). It covers SSH too (any guac protocol), not
+KasmVNC yet. Connection settings of a workspace (protocol, guacd
 parameters) changed in another tab or device reconnect the open
-sessions of that workspace.
+sessions of that workspace; keyboard remap rules never do.
+Without the Keyboard Lock, OS-reserved shortcuts such as Alt+Tab and
+Cmd+Tab never reach the page and cannot be remapped; Win+L and
+Ctrl+Alt+Del never do, lock or not. The lone Windows/Command keydown
+normally does reach it, but the desktop environment may swallow it, so
+it may not be capturable: pick it (Meta_L/Meta_R) from the source list,
+which also offers "Capture a key…" for the others. The rule only fires
+when the key does reach the page. The Keyboard Lock above helps, but
+only in Chromium fullscreen entered from the session menu. The
+Windows/Command key is reported as Meta_L/Meta_R (guacamole-common-js);
+Super_L/Super_R only fire for browsers that report the key as "Super".
 
 Detail lives in the dedicated docs: `docs/clipboard.md` (precedence and
 browser matrix), `docs/session-resize.md` (why resize is pod-exec, not

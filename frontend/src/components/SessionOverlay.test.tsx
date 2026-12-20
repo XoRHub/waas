@@ -397,6 +397,31 @@ describe('SessionOverlay kasmvnc image quality', () => {
   });
 });
 
+describe('SessionOverlay keyboard remap', () => {
+  it.each(['vnc', 'rdp', 'ssh'])('shows the key remap editor on %s', async (protocol) => {
+    await renderOverlay(protocol);
+
+    expect(screen.getByText('Keyboard remapping')).toBeInTheDocument();
+    expect(screen.getByLabelText('Source key')).toBeInTheDocument();
+  });
+
+  it('shows the server message when the PATCH is rejected', async () => {
+    apiMock.api.patch.mockRejectedValue(new Error('at most 64 rules'));
+    await renderOverlay('vnc');
+
+    await userEvent.selectOptions(screen.getByLabelText('Source key'), '0xffeb');
+    await userEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    expect(await screen.findByText('at most 64 rules')).toBeInTheDocument();
+  });
+
+  it('hides it on kasmvnc (the remap is applied to guac sessions only)', async () => {
+    await renderOverlay('kasmvnc');
+
+    expect(screen.queryByText('Keyboard remapping')).toBeNull();
+  });
+});
+
 describe('SessionOverlay kasmvnc files', () => {
   const kasmPane = {
     current: {
