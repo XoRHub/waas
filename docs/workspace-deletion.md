@@ -77,10 +77,13 @@ sequenceDiagram
 
 Deleting a workspace (or remote workspace) through the API closes its
 open session rows immediately. Deletions the API never sees (kubectl,
-ArgoCD prune) and lost end-of-session callbacks (wwt crash) are covered
-by the **session sweeper** (`WAAS_SESSION_SWEEP_INTERVAL`, default 1m,
+ArgoCD prune) are covered by the **session sweeper** (`WAAS_SESSION_SWEEP_INTERVAL`, default 1m,
 0 disables): any open session whose workspace UID / remote ID no longer
-exists is closed and audited as `session.orphan_ended`.
+exists is closed and audited as `session.orphan_ended`. The sweeper also
+ends kasmvnc sessions: one whose last heartbeat from wwt is older than
+the reconnect grace is closed and audited as `session.stream_ended`. A
+guacd end callback lost to a wwt crash is still only reaped with its
+workspace.
 
 ## When teardown fails — visibility and unblocking
 
