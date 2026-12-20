@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.7.0](https://github.com/XoRHub/waas/compare/chart-0.6.0...chart-0.7.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename the kasm-agent sidecar to kasmvnc-sidecar
+
+### refactor
+
+* rename the kasm-agent sidecar to kasmvnc-sidecar ([470393e](https://github.com/XoRHub/waas/commit/470393e9ce455cc848465e6439ce3e7c220763b2))
+
+
+### Features
+
+* audio playback and microphone through the kasmvnc sidecar ([ccdb8a5](https://github.com/XoRHub/waas/commit/ccdb8a54ceb980de0072dbd83764f95b56f668ac))
+* **helm:** add extraEnv/extraVolumes to waas components ([73e7938](https://github.com/XoRHub/waas/commit/73e79385a7b9492014f7d41cd1b49d4fe5f697e4))
+* **helm:** add extraEnv/extraVolumes to waas components ([3253b2e](https://github.com/XoRHub/waas/commit/3253b2ee0acca89e0f30cc8f56c737125b1b8a18))
+* **helm:** fileTransfer and watermark on the bootstrap policies ([388e01c](https://github.com/XoRHub/waas/commit/388e01c7c8fa16819a37cc65d743bff5f45e9ba4))
+* **helm:** kasm-agent sidecar image and upload cap ([7dbf4dd](https://github.com/XoRHub/waas/commit/7dbf4dd770d5c0ab1e45e9edeb5304189a6f2ae8))
+* **helm:** size the ingress body limit from the kasm-agent upload cap ([801b61a](https://github.com/XoRHub/waas/commit/801b61aefbb586d45f3c098c10b5f23ee9d2cdd5))
+* **kasmvnc:** harden the kasm proxy and keep sessions alive through reconnects ([75d50d6](https://github.com/XoRHub/waas/commit/75d50d67980bf8cd1f950e989eadabbcc0c22272))
+* **kasmvnc:** make the native sidebar configurable per workspace template ([e782dd9](https://github.com/XoRHub/waas/commit/e782dd9d162f90cc83b0cde8a3b00256463da728))
+* **kasmvnc:** opt in to the native viewer sidebar ([22d280f](https://github.com/XoRHub/waas/commit/22d280f25249a15a37ea859a7cdddac51261ac84))
+* **operator:** fileTransfer and watermark fields on WorkspacePolicy ([0dc9b1b](https://github.com/XoRHub/waas/commit/0dc9b1bc85bdcbef9b2e879218ab8be6789c984a))
+* **policy:** file-transfer, watermark and printing gates for kasmvnc ([b9d7a92](https://github.com/XoRHub/waas/commit/b9d7a924c4949886127a5f1f517fd9ab71c6015a))
+* **policy:** WorkspacePolicy.audio {playback, microphone} in the token and capabilities ([5b464b5](https://github.com/XoRHub/waas/commit/5b464b5ce954ce65c5799a442cb8e86c894b0d13))
+* sidecar for policy-gated file transfer in kasmvnc sessions ([65572b9](https://github.com/XoRHub/waas/commit/65572b93aa03e0ae722563674a28cedf60657ad9))
+
+
+### Bug Fixes
+
+* refuse $, control characters and over-long policy watermarks ([a023dc1](https://github.com/XoRHub/waas/commit/a023dc1593252c97f43ff5eb08e7461034c155ee))
+* **wwt:** make kasmvnc session end safe with several replicas ([36cf0a7](https://github.com/XoRHub/waas/commit/36cf0a7799b0bbe9f2f935065527f7121aeb36c2))
+
+
+### Chores
+
+* **deps:** batch dependency updates and unblock security gates ([4189208](https://github.com/XoRHub/waas/commit/41892082a71ba6712be00e314e10734b389e4b59))
+* **deps:** pin guacd image digest ([30128a7](https://github.com/XoRHub/waas/commit/30128a7aaabfdd60bed13866a936d3c280114b06))
+* **deps:** update bitnami/kubectl:latest docker digest to 0f8dfc7 ([#346](https://github.com/XoRHub/waas/issues/346)) ([255f83f](https://github.com/XoRHub/waas/commit/255f83faa27662784dfd9f7ab99649f35574fa26))
+* **deps:** update bitnami/kubectl:latest docker digest to 6d9e8ad ([#281](https://github.com/XoRHub/waas/issues/281)) ([638b99c](https://github.com/XoRHub/waas/commit/638b99ce274980be54f4b2682c574ea6c2b4e1e8))
+* **deps:** update bitnami/kubectl:latest docker digest to 8919c14 ([#330](https://github.com/XoRHub/waas/issues/330)) ([5c91a0b](https://github.com/XoRHub/waas/commit/5c91a0b62a1e410749a96a5e4b21c8c2a340289f))
+* **deps:** update bitnami/kubectl:latest docker digest to 8f59408 ([#315](https://github.com/XoRHub/waas/issues/315)) ([ca002f7](https://github.com/XoRHub/waas/commit/ca002f70664234dc525ce8fbe58f9fe73c8930e1))
+* **deps:** update bitnami/kubectl:latest docker digest to bedd34c ([#305](https://github.com/XoRHub/waas/issues/305)) ([bcd9395](https://github.com/XoRHub/waas/commit/bcd93951e857cb6df5e9da3e4f2ec55d5cb1d899))
+* **deps:** update bitnami/kubectl:latest docker digest to eaf4424 ([#300](https://github.com/XoRHub/waas/issues/300)) ([45f54c7](https://github.com/XoRHub/waas/commit/45f54c7d95db6ec9abc2a794031a90e029ce6e89))
+* **deps:** update controller-tools to v0.23.0 ([4230421](https://github.com/XoRHub/waas/commit/4230421e0ed7fb4645c8d621e4099231536295c2))
+* **deps:** update postgres docker tag to v18.7 ([#359](https://github.com/XoRHub/waas/issues/359)) ([fd2e416](https://github.com/XoRHub/waas/commit/fd2e41693022d2ce8b87f003f2e1ac50819dab11))
+* **deps:** update postgres:18.6-alpine docker digest to 10a5c69 ([#298](https://github.com/XoRHub/waas/issues/298)) ([4f8727b](https://github.com/XoRHub/waas/commit/4f8727bacfe0f2e7ee0dbbdfe37414c123fec332))
+* **deps:** update postgres:18.6-alpine docker digest to 123b179 ([#319](https://github.com/XoRHub/waas/issues/319)) ([b5eae72](https://github.com/XoRHub/waas/commit/b5eae72b8e4dd8981a93071870dc280a18709282))
+* **deps:** update postgres:18.6-alpine docker digest to 83148c0 ([#277](https://github.com/XoRHub/waas/issues/277)) ([f9a7bdd](https://github.com/XoRHub/waas/commit/f9a7bddc0271760266892d77c2cd0ce916506448))
+* **deps:** update postgres:18.6-alpine docker digest to 898c60c ([#280](https://github.com/XoRHub/waas/issues/280)) ([5f4fdbf](https://github.com/XoRHub/waas/commit/5f4fdbf045e6a19911a3c5f00fca7689069b2e72))
+* **deps:** update postgres:18.6-alpine docker digest to 9ba53c7 ([#333](https://github.com/XoRHub/waas/issues/333)) ([4e54784](https://github.com/XoRHub/waas/commit/4e5478432351ff6c56c5674992da06a878990d29))
+* **main:** release 0.7.0 ([042c550](https://github.com/XoRHub/waas/commit/042c550cc3dca1ca83285badcc7d964011948e9b))
+* **main:** release 0.7.0 ([b7a34cc](https://github.com/XoRHub/waas/commit/b7a34ccc530c1392987b72fd4c046cdc27a18a5d))
+
 ## [0.6.0](https://github.com/XoRHub/waas/compare/chart-0.5.0...chart-0.6.0) (2026-10-20)
 
 
