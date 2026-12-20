@@ -204,7 +204,7 @@ table is a quick *what*.
 | frontend.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the frontend container. |
 | frontend.extraVolumes | list | `[]` | Extra pod volumes for the frontend. |
 | frontend.extraVolumeMounts | list | `[]` | Extra volumeMounts for the frontend container. |
-| guacd.image | string | `"guacamole/guacd:1.6.0"` | guacd image reference. |
+| guacd.image | string | `"guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f"` | guacd image reference. |
 | guacd.replicas | int | `1` | guacd Deployment replica count. |
 | guacd.resources.requests.cpu | string | `"250m"` |  |
 | guacd.resources.requests.memory | string | `"256Mi"` |  |
