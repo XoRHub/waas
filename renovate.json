@@ -102,6 +102,13 @@
       "platformAutomerge": true
     },
     {
+      "description": "Never bump the postgres image across a major. It feeds the chart's StatefulSet (helm/waas/values.yaml, postgres.image) whose PVC holds the data, and the Postgres service of the Go CI (.github/workflows/ci-go.yml), which must stay on the same major. The chart does not migrate data between majors: a pod started on a PVC initialised by another major crashes (\"database files are incompatible with server\"). Moving to the next major must be a deliberate choice with a migration procedure, landing as one PR that changes values.yaml AND ci-go.yml — Renovate's PR #363 (postgres 19) would have broken every existing install. Minor and patch bumps of the current major keep arriving (every 18.x release is a Renovate minor, so it stays a reviewed PR); digest bumps automerge through the docker rule above.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "Our own workspace images (ghcr.io/xorhub/waas-workspace-images/*) release in lockstep with one shared X.Y.n version: every bump lands as one grouped PR instead of one per image. Patch bumps automerge through the docker rule above; a minor is a new waas minor (image X.Y = waas X.Y) and stays a reviewed PR, landing with the release that bumps the chart's appVersion.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/xorhub/waas-workspace-images/**"],
