@@ -59,6 +59,10 @@ describe('TemplateDialog kasmvncConfig field', () => {
 
   it('round-trips the value and submits it', async () => {
     await renderDialog(base('kasmvnc', 'desktop:\n  resolution:\n    width: 800'));
+    // The raw YAML editor sits behind its own tab (hidden panels cannot be focused).
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
+    );
     const area = (await screen.findByPlaceholderText(/resolution/)) as HTMLTextAreaElement;
     // Reloads the saved value.
     expect(area.value).toContain('width: 800');
@@ -75,6 +79,9 @@ describe('TemplateDialog kasmvncConfig field', () => {
 
   it('flags a non-mapping config live in the YAML editor', async () => {
     await renderDialog(base('kasmvnc'));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
+    );
     const area = await screen.findByPlaceholderText(/resolution/);
     // A sequence parses fine as YAML but is not a mapping.
     await userEvent.type(area, '- item');

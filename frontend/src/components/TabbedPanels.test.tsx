@@ -20,10 +20,15 @@ describe('TabbedPanels', () => {
     const beta = screen.getByLabelText('beta-input');
     expect(beta).not.toBeVisible();
 
-    await userEvent.type(beta, 'draft');
+    // A hidden control cannot take focus (jsdom 30 enforces it, as browsers
+    // do): type while Beta is shown, then check the draft survives hiding.
     await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
     expect(screen.getByText('alpha content')).not.toBeVisible();
-    expect(screen.getByLabelText('beta-input')).toHaveValue('draft');
+    await userEvent.type(beta, 'draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+    expect(screen.getByText('alpha content')).toBeVisible();
+    expect(beta).not.toBeVisible();
+    expect(beta).toHaveValue('draft');
   });
 
   it('marks locked tabs and drops them under hideLocked', () => {
