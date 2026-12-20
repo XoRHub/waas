@@ -46,3 +46,16 @@ ArgoCD deployments track a `vX.Y.Z` git tag directly (not this OCI
 artifact) — see [docs/ci-github.md](../../docs/ci-github.md) for the
 release/promotion pipeline. This chart is meant for external
 `helm install`/`helm pull` consumers.
+
+## PostgreSQL major upgrades
+
+The bundled PostgreSQL instance is a convenience, not a database
+distribution. The chart does not migrate data between PostgreSQL major
+versions: changing the major of `postgres.image` on an existing PVC makes
+the pod fail with `database files are incompatible with server`. To change
+major, either back up the old instance with `pg_dumpall` and restore into a
+new instance (delete the old `data-<release>-postgres-0` PVC before starting the
+new major, or install under a new release name), or point the chart at an external database with
+`postgres.enabled: false` and `postgres.externalURL` (or
+`postgres.externalURLSecretRef`). Minor and patch updates within the same
+major remain safe.

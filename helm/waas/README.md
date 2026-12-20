@@ -232,8 +232,8 @@ table is a quick *what*.
 | grafana.dashboards.allowCrossNamespaceImport | bool | `true` | Allow the matched Grafana instance to live in a different namespace than the dashboard CR; only used in mode `"operator"`. |
 | grafana.dashboards.resyncPeriod | string | `"24h"` | How often grafana-operator re-applies the dashboard JSON; only used in mode `"operator"`. |
 | grafana.dashboards.folder | string | `"WaaS"` | Grafana folder the dashboards are filed under. |
-| postgres.enabled | bool | `true` | Deploy the chart's own PostgreSQL 17 StatefulSet; false brings your own instance. |
-| postgres.image | string | digest-pinned `postgres:18.6-alpine`, see values.yaml | postgres image reference; only used when postgres.enabled is true. |
+| postgres.enabled | bool | `true` | Deploy the chart's own PostgreSQL 18 StatefulSet; false brings your own instance. |
+| postgres.image | string | digest-pinned `postgres:18-alpine`, see values.yaml | postgres image reference; only used when postgres.enabled is true. |
 | postgres.database | string | `"waas"` | Database name. |
 | postgres.username | string | `"waas"` | Database user. |
 | postgres.password | string | `""` | Postgres password; empty generates one and keeps it across upgrades. Only used when postgres.enabled is true. |
@@ -259,3 +259,16 @@ ArgoCD deployments track a `vX.Y.Z` git tag directly (not this OCI
 artifact) — see [docs/ci-github.md](../../docs/ci-github.md) for the
 release/promotion pipeline. This chart is meant for external
 `helm install`/`helm pull` consumers.
+
+## PostgreSQL major upgrades
+
+The bundled PostgreSQL instance is a convenience, not a database
+distribution. The chart does not migrate data between PostgreSQL major
+versions: changing the major of `postgres.image` on an existing PVC makes
+the pod fail with `database files are incompatible with server`. To change
+major, either back up the old instance with `pg_dumpall` and restore into a
+new instance (delete the old `data-<release>-postgres-0` PVC before starting the
+new major, or install under a new release name), or point the chart at an external database with
+`postgres.enabled: false` and `postgres.externalURL` (or
+`postgres.externalURLSecretRef`). Minor and patch updates within the same
+major remain safe.

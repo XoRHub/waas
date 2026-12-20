@@ -723,11 +723,13 @@ grafana:
 
 postgres:
   # Set enabled=false and fill externalURL (or externalURLSecretRef) to
-  # bring your own PostgreSQL 17.
-  # -- Deploy the chart's own PostgreSQL 17 StatefulSet; false brings your own instance.
+  # bring your own PostgreSQL 18.
+  # The chart does not migrate data between PostgreSQL majors: see the
+  # "PostgreSQL major upgrades" section of the README before changing image.
+  # -- Deploy the chart's own PostgreSQL 18 StatefulSet; false brings your own instance.
   enabled: true
   # -- postgres image reference; only used when postgres.enabled is true.
-  # @default -- digest-pinned `postgres:18.6-alpine`, see values.yaml
+  # @default -- digest-pinned `postgres:18-alpine`, see values.yaml
   image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
   # -- Database name.
   database: waas
