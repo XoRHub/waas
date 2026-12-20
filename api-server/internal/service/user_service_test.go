@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -147,13 +148,6 @@ func TestAdminFloorIsOffWhenLocalLoginIsDisabled(t *testing.T) {
 // must be caught before it reaches the column that per-request revocation
 // compares against.
 func TestUpdateRejectsUnknownAccountAndRole(t *testing.T) {
-	status := func(t *testing.T, err error, want int) {
-		t.Helper()
-		var p *apierror.Problem
-		if !errors.As(err, &p) || p.Status != want {
-			t.Fatalf("want %d Problem, got %v", want, err)
-		}
-	}
 	svc, _ := newUserFixture(t, []model.User{{ID: "u-bob", Username: "bob"}})
 
 	_, _, err := svc.Update(context.Background(), Actor{ID: "u-admin"}, "ghost", UpdateUserInput{})
@@ -164,12 +158,17 @@ func TestUpdateRejectsUnknownAccountAndRole(t *testing.T) {
 	status(t, err, 400)
 }
 
-func forbidden(t *testing.T, err error) {
+func status(t *testing.T, err error, want int) {
 	t.Helper()
 	var p *apierror.Problem
-	if !errors.As(err, &p) || p.Status != 403 {
-		t.Fatalf("want 403 Problem, got %v", err)
+	if !errors.As(err, &p) || p.Status != want {
+		t.Fatalf("want %d Problem, got %v", want, err)
 	}
+}
+
+func forbidden(t *testing.T, err error) {
+	t.Helper()
+	status(t, err, 403)
 }
 
 func strptr(s string) *string { return &s }
@@ -275,6 +274,36 @@ func TestUpdateProfileSSOAccountKeepsPreferencesEditable(t *testing.T) {
 	}
 	if stored, _ := users.FindByID(context.Background(), "u-alice"); stored.Preferences.Theme != "dark" {
 		t.Fatalf("preferences not persisted, got %+v", stored.Preferences)
+	}
+}
+
+// The key remap is bounded and its entries must be keysym hex strings.
+func TestUpdateProfileValidatesKeyRemap(t *testing.T) {
+	tooMany := map[string]string{}
+	for i := 1; i <= maxKeyRemap+1; i++ {
+		tooMany[fmt.Sprintf("0x%x", i)] = "0xffeb"
+	}
+	for name, remap := range map[string]map[string]string{
+		"too many rules": tooMany,
+		"bad source":     {"Super_L": "0xffe9"},
+		"bad target":     {"0xffeb": "0xFFE9"},
+		"padded":         {"0x0000ffeb": "0xffe9"},
+		"zero":           {"0xffeb": "0x0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := newUserFixture(t, []model.User{{ID: "u-bob", Username: "bob"}})
+			in := UpdateProfileInput{Preferences: &model.UserPreferences{KeyRemap: remap}}
+			_, err := svc.UpdateProfile(context.Background(), Actor{ID: "u-bob"}, in)
+			status(t, err, 400)
+		})
+	}
+	svc, users := newUserFixture(t, []model.User{{ID: "u-bob", Username: "bob"}})
+	in := UpdateProfileInput{Preferences: &model.UserPreferences{KeyRemap: map[string]string{"0xffeb": "0xffe9"}}}
+	if _, err := svc.UpdateProfile(context.Background(), Actor{ID: "u-bob"}, in); err != nil {
+		t.Fatalf("valid key remap: %v", err)
+	}
+	if stored, _ := users.FindByID(context.Background(), "u-bob"); stored.Preferences.KeyRemap["0xffeb"] != "0xffe9" {
+		t.Fatalf("key remap not persisted, got %+v", stored.Preferences)
 	}
 }
 

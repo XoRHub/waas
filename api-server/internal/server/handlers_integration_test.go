@@ -121,16 +121,17 @@ func TestLoginRateLimitedPerIP(t *testing.T) {
 	}
 }
 
-// PATCH /me must round-trip the FULL preferences blob — including
-// workspaceSettings.paramsByProtocol, which the Go model used to lack:
-// the unmarshal silently dropped it, so per-protocol connection params
-// never survived a page reload.
+// PATCH /me must round-trip the FULL preferences blob: keyRemap and
+// workspaceSettings.paramsByProtocol (the latter used to be dropped: the
+// Go model lacked it and the unmarshal silently discarded it, so
+// per-protocol connection params never survived a page reload).
 func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	h, _ := newTestServer(t)
 	token := login(t, h)
 
 	prefs := map[string]any{
 		"openWorkspaceInNewTab": true,
+		"keyRemap":              map[string]string{"0xffeb": "0xffe9"},
 		"workspaceSettings": map[string]any{
 			"ws-1": map[string]any{
 				"protocol": "rdp",
@@ -155,6 +156,7 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	var out struct {
 		Data struct {
 			Preferences struct {
+				KeyRemap          map[string]string `json:"keyRemap"`
 				WorkspaceSettings map[string]struct {
 					Protocol         string                       `json:"protocol"`
 					ParamsByProtocol map[string]map[string]string `json:"paramsByProtocol"`
@@ -171,6 +173,9 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	}
 	if ws.ParamsByProtocol["vnc"]["color-depth"] != "16" || ws.ParamsByProtocol["rdp"]["enable-audio"] != "true" {
 		t.Fatalf("paramsByProtocol dropped on the round trip: %+v", ws.ParamsByProtocol)
+	}
+	if out.Data.Preferences.KeyRemap["0xffeb"] != "0xffe9" {
+		t.Fatalf("keyRemap dropped on the round trip: %s", rec.Body.String())
 	}
 }
 

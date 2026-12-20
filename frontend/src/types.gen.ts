@@ -44,6 +44,11 @@ export interface UserPreferences {
    * server still validates them against the template at connect time.
    */
   workspaceSettings?: { [key: string]: WorkspaceConnectionPrefs };
+  /**
+   * KeyRemap maps a source keysym to the keysym sent instead, both as
+   * lowercase hex ("0xffeb"); applied client-side to guac sessions.
+   */
+  keyRemap?: { [key: string]: string };
 }
 /**
  * WorkspaceConnectionPrefs is the user's saved connection tuning for one
