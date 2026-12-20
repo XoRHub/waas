@@ -254,7 +254,7 @@ export function SessionOverlay({
       </button>
 
       {open && (
-        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl bg-slate-900/95 p-4 text-sm text-slate-100 shadow-2xl backdrop-blur">
+        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-slate-900/95 p-4 text-sm text-slate-100 shadow-2xl backdrop-blur">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">{t('overlay.title')}</h3>
             <span className="text-xs text-slate-400">Ctrl+Alt+M · Esc</span>
