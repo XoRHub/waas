@@ -18,7 +18,7 @@ export function int16ToFloat32(bytes: ArrayBuffer): Float32Array {
 }
 
 /** Float32 → s16le, clamped. */
-export function float32ToInt16(samples: Float32Array): Int16Array {
+export function float32ToInt16(samples: Float32Array): Int16Array<ArrayBuffer> {
   const out = new Int16Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
     out[i] = Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768)));
