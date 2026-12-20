@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +36,27 @@ func (f *fakeAPI) ConnectionInfo(context.Context, string) (*ConnectionInfo, erro
 }
 
 func (f *fakeAPI) EndSession(context.Context, string) { f.ended.Add(1) }
+
+func (f *fakeAPI) Heartbeat(context.Context, string) {}
+
+// A non-2xx answer to a session callback (e.g. an unknown session) is not a
+// transport error but must still surface in the logs.
+func TestSessionCallbackRejectionIsLogged(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "nope", http.StatusNotFound)
+	}))
+	defer api.Close()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+
+	NewHTTPAPIClient(api.URL, "tok").Heartbeat(context.Background(), "sess-1")
+
+	if out := logs.String(); !strings.Contains(out, "session callback rejected") || !strings.Contains(out, "status=404") {
+		t.Fatalf("expected a rejection warning, got %q", out)
+	}
+}
 
 // newJWKSServer serves the signer's public keys like the API server does.
 func newJWKSServer(t *testing.T, signer *auth.Signer) *httptest.Server {

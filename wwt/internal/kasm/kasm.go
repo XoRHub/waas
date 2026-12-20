@@ -20,6 +20,12 @@
 // hop is pod-to-pod inside the cluster and netpol-guarded; replacing
 // the self-signed cert with a cert-manager one is the pending hardening
 // documented in docs/kasmvnc.md.
+//
+// Session end: wwt never ends a kasmvnc session itself. While a desktop
+// stream is open it heartbeats the session to the api-server, from
+// whichever replica holds the stream; the api-server's SessionSweeper ends
+// the session once no heartbeat arrived for kasmvncsidecar.ReconnectGrace.
+// No per-replica state, so any number of replicas, and restarts, are safe.
 package kasm
 
 import (
@@ -62,11 +68,6 @@ const (
 	// internal API, but a paused/deleted workspace must stop resolving
 	// quickly.
 	infoTTL = 20 * time.Second
-	// reconnectGrace is how long a session outlives its last desktop
-	// stream: the KasmVNC client reconnects on its own after a network
-	// blip, which only works while the api-server still resolves the
-	// session (an ended one answers 409).
-	reconnectGrace = 30 * time.Second
 )
 
 // Handler serves /kasm/{sessionID}/… by proxying to that session's
@@ -77,24 +78,14 @@ type Handler struct {
 	API    proxy.APIClient
 
 	transport http.RoundTripper
-	endGrace  time.Duration
+	// heartbeatEvery is kasmvncsidecar.HeartbeatInterval; a field so tests
+	// can shorten it.
+	heartbeatEvery time.Duration
 	// agentPort is kasmvncsidecar.Port; a field so tests can point at a fake.
 	agentPort int32
 
-	mu      sync.Mutex
-	infos   map[string]cachedInfo
-	streams map[string]*sessionStreams
-}
-
-// sessionStreams tracks one session's upgraded WebSockets: the client
-// may hold several at once (multi-monitor screen.html windows), and the
-// session only ends once the last one has been gone for endGrace.
-type sessionStreams struct {
-	live int
-	// gen invalidates a pending end: bumped on every open and every
-	// drop to zero, so a timer only fires the end it was armed for.
-	gen     uint64
-	pending *time.Timer
+	mu    sync.Mutex
+	infos map[string]cachedInfo
 }
 
 type cachedInfo struct {
@@ -115,10 +106,9 @@ func NewHandler(issuer string, keys *jwks.Client, api proxy.APIClient) *Handler 
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402
 			IdleConnTimeout: 90 * time.Second,
 		},
-		endGrace:  reconnectGrace,
-		agentPort: kasmvncsidecar.Port,
-		infos:     map[string]cachedInfo{},
-		streams:   map[string]*sessionStreams{},
+		heartbeatEvery: kasmvncsidecar.HeartbeatInterval,
+		agentPort:      kasmvncsidecar.Port,
+		infos:          map[string]cachedInfo{},
 	}
 }
 
@@ -205,8 +195,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the token's policy grants — the governed path. Same host (the
 	// workspace Service), the sidecar's port, the same injected Basic pair.
 	// The audio WebSockets ride ReverseProxy's upgrade handling like the
-	// desktop stream but are NOT desktop streams: they neither keep a
-	// session alive nor end it (the counting below is skipped).
+	// desktop stream but are NOT desktop streams: they never heartbeat the
+	// session (the heartbeat below is skipped).
 	if agentPath, ok := strings.CutPrefix(rest, agentPrefix); ok && (agentPath == "" || agentPath[0] == '/') {
 		agentPath = path.Clean("/" + agentPath)
 		if agentPath == sessionPath {
@@ -244,19 +234,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 3. Proxy. httputil.ReverseProxy relays WebSocket upgrades natively
-	// and only returns once the tunnel closes — which is exactly the
-	// session-end signal the platform needs (after the reconnect grace).
+	// and only returns once the tunnel closes.
 	if isUpgrade {
 		// The upgraded request only returns once the tunnel closes: its
-		// whole lifetime is the desktop stream. Asset requests don't count.
+		// whole lifetime is the desktop stream, heartbeated until then.
+		// Asset requests don't count.
 		metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolKasm).Inc()
-		h.streamOpened(sid)
+		hbCtx, stopHeartbeat := context.WithCancel(ctx)
+		hbDone := make(chan struct{})
+		go func() {
+			defer close(hbDone)
+			h.heartbeat(hbCtx, sid)
+		}()
 		// ServeHTTP can panic without unwinding past this point (e.g.
 		// http.ErrAbortHandler, which net/http recovers silently): defer
-		// the close accounting so the stream count never leaks.
+		// so neither the gauge nor the heartbeat leaks. Joining the
+		// goroutine (its in-flight call is ctx-bound) guarantees no beat
+		// lands after the stream closed.
 		defer func() {
+			stopHeartbeat()
+			<-hbDone
 			metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolKasm).Dec()
-			h.streamClosed(sid, claims.WorkspaceID)
 		}()
 	}
 	target := &url.URL{Scheme: "https", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(info.Port)))}
@@ -296,59 +294,20 @@ func agentRouteStatus(claims *auth.ConnectionClaims, method, p string) (int, str
 	return 0, ""
 }
 
-// streamOpened counts a new desktop stream and cancels a pending end
-// (the client reconnected within the grace).
-func (h *Handler) streamOpened(sid string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	s := h.streams[sid]
-	if s == nil {
-		s = &sessionStreams{}
-		h.streams[sid] = s
+// heartbeat stamps the session live now and every heartbeatEvery until
+// ctx ends (the stream closed). Several streams of one session (multi-
+// monitor screen.html windows, a reconnect on another replica) simply
+// refresh the same timestamp.
+func (h *Handler) heartbeat(ctx context.Context, sid string) {
+	t := time.NewTicker(h.heartbeatEvery)
+	defer t.Stop()
+	for ctx.Err() == nil {
+		h.API.Heartbeat(ctx, sid)
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+		}
 	}
-	if s.pending != nil {
-		s.pending.Stop()
-		s.pending = nil
-	}
-	s.gen++
-	s.live++
-}
-
-// streamClosed arms the session end once its last stream is gone.
-// Pending ends live in memory only: a wwt restart or crash within the
-// grace loses them, and the api-server's SessionSweeper is NOT a safety
-// net for that — it only reaps sessions whose workspace was deleted, so
-// a lost end leaves the row open (and idle-suspend blocked) until the
-// workspace itself goes away.
-func (h *Handler) streamClosed(sid, workspaceID string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	s := h.streams[sid]
-	s.live--
-	if s.live > 0 {
-		return
-	}
-	s.gen++
-	gen := s.gen
-	s.pending = time.AfterFunc(h.endGrace, func() { h.endSession(sid, workspaceID, s, gen) })
-}
-
-// endSession ends the session unless a stream reopened since the timer
-// was armed (Stop can lose the race against an already-firing timer).
-func (h *Handler) endSession(sid, workspaceID string, s *sessionStreams, gen uint64) {
-	h.mu.Lock()
-	if h.streams[sid] != s || s.gen != gen {
-		h.mu.Unlock()
-		return
-	}
-	delete(h.streams, sid)
-	delete(h.infos, sid)
-	h.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	h.API.EndSession(ctx, sid)
-	slog.Info("kasm session ended", "session", sid, "workspace", workspaceID)
 }
 
 // proxyTo relays one request to target (KasmVNC itself, or the kasmvnc-sidecar
@@ -400,8 +359,16 @@ func (h *Handler) connectionInfo(r *http.Request, sid string) (*proxy.Connection
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	h.mu.Lock()
-	h.infos[sid] = cachedInfo{info: info, expires: time.Now().Add(infoTTL)}
+	// Evict expired entries on write: they hold the desktop Basic password,
+	// and nothing else removes them.
+	for k, c := range h.infos {
+		if now.After(c.expires) {
+			delete(h.infos, k)
+		}
+	}
+	h.infos[sid] = cachedInfo{info: info, expires: now.Add(infoTTL)}
 	h.mu.Unlock()
 	return info, nil
 }

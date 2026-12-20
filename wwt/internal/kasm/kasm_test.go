@@ -16,16 +16,19 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 	"github.com/xorhub/waas/wwt/internal/jwks"
+	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
 )
 
 type fakeAPI struct {
 	info  *proxy.ConnectionInfo
 	ended atomic.Int32
+	beats atomic.Int32
 }
 
 func (f *fakeAPI) ConnectionInfo(context.Context, string) (*proxy.ConnectionInfo, error) {
@@ -36,6 +39,8 @@ func (f *fakeAPI) ConnectionInfo(context.Context, string) (*proxy.ConnectionInfo
 }
 
 func (f *fakeAPI) EndSession(context.Context, string) { f.ended.Add(1) }
+
+func (f *fakeAPI) Heartbeat(context.Context, string) { f.beats.Add(1) }
 
 // newFakeKasmVNC mimics the kasmweb images' endpoint: HTTPS with a
 // self-signed cert, HTTP Basic before anything else, an Origin-requiring
@@ -291,13 +296,15 @@ func TestBlocksDownloadsPaths(t *testing.T) {
 	}
 }
 
-func TestWebsocketPassthroughEndsSessionOnClose(t *testing.T) {
+func TestWebsocketPassthroughHeartbeatsWhileOpen(t *testing.T) {
 	upstream, _ := newFakeKasmVNC(t)
 	api := &fakeAPI{info: kasmInfo(t, upstream)}
 	handler, signer := newTestHandler(t, api)
-	handler.endGrace = 10 * time.Millisecond
+	handler.heartbeatEvery = 5 * time.Millisecond
 	server := httptest.NewServer(handler)
 	defer server.Close()
+	gauge := metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolKasm)
+	base := testutil.ToFloat64(gauge)
 
 	token := connectionToken(t, signer, "sess-1")
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/kasm/sess-1/websockify?token=" + token
@@ -326,122 +333,50 @@ func TestWebsocketPassthroughEndsSessionOnClose(t *testing.T) {
 		t.Fatalf("expected echo, got %q err=%v", msg, err)
 	}
 
+	// Live stream: an immediate heartbeat, then one per interval.
+	waitFor(t, "heartbeats while the stream is open", func() bool { return api.beats.Load() >= 3 })
+
+	// Closed stream: the heartbeats stop, and wwt never ends a kasmvnc
+	// session itself — the api-server's sweeper does, once they stop.
 	ws.Close()
+	// The gauge drops only after the heartbeat goroutine is joined: no beat
+	// can land past this point.
+	waitFor(t, "the stream to close", func() bool { return testutil.ToFloat64(gauge) == base })
+	n := api.beats.Load()
+	time.Sleep(50 * time.Millisecond)
+	if got := api.beats.Load(); got != n {
+		t.Fatalf("heartbeats must stop once the stream closes: %d then %d", n, got)
+	}
+	if got := api.ended.Load(); got != 0 {
+		t.Fatalf("wwt must not end a kasmvnc session, got %d EndSession", got)
+	}
+}
+
+// The cache holds the desktop Basic password: an expired entry is evicted
+// on the next cache write, not kept for the process lifetime.
+func TestConnectionInfoEvictsExpiredEntries(t *testing.T) {
+	handler, _ := newTestHandler(t, &fakeAPI{info: &proxy.ConnectionInfo{Protocol: "kasmvnc"}})
+	handler.infos["stale"] = cachedInfo{info: &proxy.ConnectionInfo{}, expires: time.Now().Add(-time.Second)}
+
+	if _, err := handler.connectionInfo(httptest.NewRequest(http.MethodGet, "/", nil), "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := handler.infos["stale"]; ok {
+		t.Fatal("expired cache entry must be evicted")
+	}
+	if _, ok := handler.infos["sess-1"]; !ok {
+		t.Fatal("fresh entry must be cached")
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
-	for api.ended.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if api.ended.Load() != 1 {
-		t.Fatalf("expected exactly one EndSession after the stream closed, got %d", api.ended.Load())
-	}
-}
-
-// The session only ends once its LAST stream has been gone for the
-// whole grace: a reconnect within it (KasmVNC's auto-reconnect) keeps
-// it alive. A long endGrace makes this a pure negative assertion on
-// in-memory state (no timer can fire during the test), instead of a
-// sleep racing the real timer — flaky under -race/load.
-func TestSessionEndCancelledByReconnect(t *testing.T) {
-	api := &fakeAPI{}
-	handler, _ := newTestHandler(t, api)
-	handler.endGrace = time.Hour
-
-	handler.streamOpened("sess-1")
-	handler.streamClosed("sess-1", "ws1")
-	handler.streamOpened("sess-1")
-
-	handler.mu.Lock()
-	s := handler.streams["sess-1"]
-	live, pending := s.live, s.pending
-	handler.mu.Unlock()
-	if live != 1 {
-		t.Fatalf("expected live == 1 after the reconnect, got %d", live)
-	}
-	if pending != nil {
-		t.Fatal("a reconnect within the grace must cancel the pending end")
-	}
-	if n := api.ended.Load(); n != 0 {
-		t.Fatalf("a reconnect within the grace must not end the session, got %d EndSession", n)
-	}
-}
-
-// A still-open second stream (multi-monitor screen.html) keeps the
-// session alive when one of the two closes — same determinism rationale
-// as above: assert the state, don't sleep past a timer that must not
-// have been armed at all.
-func TestSessionEndWaitsForLastStream(t *testing.T) {
-	api := &fakeAPI{}
-	handler, _ := newTestHandler(t, api)
-	handler.endGrace = time.Hour
-
-	handler.streamOpened("sess-1")
-	handler.streamOpened("sess-1")
-	handler.streamClosed("sess-1", "ws1")
-
-	handler.mu.Lock()
-	s := handler.streams["sess-1"]
-	live, pending := s.live, s.pending
-	handler.mu.Unlock()
-	if live != 1 {
-		t.Fatalf("expected live == 1 with one stream still open, got %d", live)
-	}
-	if pending != nil {
-		t.Fatal("a still-open stream must not arm a pending end")
-	}
-}
-
-// endSession's gen fence is what actually matters: Stop() can lose the
-// race against an already-firing timer, so a stale generation must
-// still be rejected even when called directly, bypassing timing
-// altogether.
-func TestEndSessionIgnoresStaleGeneration(t *testing.T) {
-	api := &fakeAPI{}
-	handler, _ := newTestHandler(t, api)
-
-	handler.streamOpened("sess-1")
-	handler.streamClosed("sess-1", "ws1") // live 0, arms a pending end
-	handler.streamOpened("sess-1")        // reconnect: cancels it, bumps gen again
-
-	handler.mu.Lock()
-	s := handler.streams["sess-1"]
-	staleGen := s.gen - 1 // the generation the (stopped) timer was armed for
-	handler.mu.Unlock()
-
-	handler.endSession("sess-1", "ws1", s, staleGen)
-
-	if n := api.ended.Load(); n != 0 {
-		t.Fatalf("a stale generation must not end the session, got %d EndSession", n)
-	}
-	handler.mu.Lock()
-	_, tracked := handler.streams["sess-1"]
-	handler.mu.Unlock()
-	if !tracked {
-		t.Fatal("the session must still be tracked after a stale-generation call")
-	}
-}
-
-// The one case that genuinely needs the timer to fire: a short grace,
-// polled rather than slept on.
-func TestSessionEndFiresOnceGraceElapses(t *testing.T) {
-	api := &fakeAPI{}
-	handler, _ := newTestHandler(t, api)
-	handler.endGrace = time.Millisecond
-
-	handler.streamOpened("sess-1")
-	handler.streamClosed("sess-1", "ws1")
-
-	deadline := time.Now().Add(3 * time.Second)
-	for api.ended.Load() == 0 && time.Now().Before(deadline) {
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
 		time.Sleep(5 * time.Millisecond)
-	}
-	if n := api.ended.Load(); n != 1 {
-		t.Fatalf("expected exactly one EndSession once the grace elapsed, got %d", n)
-	}
-	handler.mu.Lock()
-	_, tracked := handler.streams["sess-1"]
-	handler.mu.Unlock()
-	if tracked {
-		t.Fatal("an ended session must not stay tracked")
 	}
 }
 
@@ -762,13 +697,13 @@ func TestCrossOriginUpgradeRefused(t *testing.T) {
 }
 
 // The audio WebSocket is relayed to the sidecar end to end, and it is
-// not a desktop stream: opening and closing it never arms a session end.
+// not a desktop stream: it never heartbeats nor ends the session.
 func TestAudioWebsocketPassthroughIsNotADesktopStream(t *testing.T) {
 	upstream, _ := newFakeKasmVNC(t)
 	agent, _ := newFakeAgent(t)
 	api := &fakeAPI{info: kasmInfo(t, upstream)}
 	handler, signer := newTestHandler(t, api)
-	handler.endGrace = time.Millisecond
+	handler.heartbeatEvery = time.Millisecond
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
 	handler.agentPort = int32(port)
@@ -794,11 +729,8 @@ func TestAudioWebsocketPassthroughIsNotADesktopStream(t *testing.T) {
 		ws.Close()
 	}
 	time.Sleep(20 * time.Millisecond)
-	handler.mu.Lock()
-	_, tracked := handler.streams["sess-1"]
-	handler.mu.Unlock()
-	if tracked || api.ended.Load() != 0 {
-		t.Fatalf("audio sockets must not count as desktop streams: tracked=%v ended=%d", tracked, api.ended.Load())
+	if api.beats.Load() != 0 || api.ended.Load() != 0 {
+		t.Fatalf("audio sockets must not count as desktop streams: beats=%d ended=%d", api.beats.Load(), api.ended.Load())
 	}
 }
 
