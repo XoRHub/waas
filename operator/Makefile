@@ -2,14 +2,14 @@
 # Never edit zz_generated.deepcopy.go or config/ manifests by hand:
 # run `make generate manifests` after any change under api/v1alpha1/.
 
-CONTROLLER_GEN_VERSION ?= v0.22.0
+CONTROLLER_GEN_VERSION ?= v0.23.0
 CONTROLLER_GEN := go run sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_GEN_VERSION)
 
 # envtest: real apiserver + etcd for test/envtest (CRD schema/CEL,
 # webhooks end-to-end, finalizer lifecycle). SETUP_ENVTEST_VERSION is the
 # downloader tool; ENVTEST_K8S_VERSION picks the control-plane binaries
 # and should track the k8s.io/* minor in go.mod.
-SETUP_ENVTEST_VERSION ?= v0.25.2
+SETUP_ENVTEST_VERSION ?= v0.25.3
 ENVTEST_K8S_VERSION ?= 1.35.x
 SETUP_ENVTEST := go run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION)
 

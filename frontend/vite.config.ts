@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,11 @@ export default defineConfig({
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
+  },
+  test: {
+    // Node 25+ ships an experimental global localStorage that, without
+    // --localstorage-file, is undefined and masks jsdom's in the workers.
+    execArgv: ['--no-experimental-webstorage'],
   },
   server: {
     proxy: {
