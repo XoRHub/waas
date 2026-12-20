@@ -38,6 +38,14 @@ spec:
       containers:
         - name: guacd
           image: {{ .Values.guacd.image | quote }}
+          {{- with .Values.guacd.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.guacd.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: guacd
               containerPort: 4822
@@ -47,8 +55,16 @@ spec:
           readinessProbe:
             tcpSocket: { port: guacd }
             initialDelaySeconds: 5
+          {{- with .Values.guacd.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           resources:
             {{- toYaml .Values.guacd.resources | nindent 12 }}
+      {{- with .Values.guacd.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

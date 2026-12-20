@@ -58,6 +58,13 @@ spec:
             - name: WWT_METRICS_ENABLED
               value: "true"
             {{- end }}
+            {{- with .Values.wwt.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.wwt.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8081
@@ -67,9 +74,17 @@ spec:
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             initialDelaySeconds: 5
+          {{- with .Values.wwt.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
             readOnlyRootFilesystem: true
           resources:
             {{- toYaml .Values.wwt.resources | nindent 12 }}
+      {{- with .Values.wwt.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

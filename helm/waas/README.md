@@ -132,6 +132,10 @@ table is a quick *what*.
 | operator.deploymentAnnotations | object | `{}` | Extra annotations on the Deployment object itself. |
 | operator.podLabels | object | `{}` | Extra labels on the Pod template. |
 | operator.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| operator.extraEnv | list | `[]` | Extra env vars appended to the operator container, after the chart's own entries. An entry may override a chart-set var (same name: the extra entry comes last and wins). |
+| operator.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the operator container. |
+| operator.extraVolumes | list | `[]` | Extra pod volumes for the operator. |
+| operator.extraVolumeMounts | list | `[]` | Extra volumeMounts for the operator container. |
 | apiServer.replicas | int | `1` | API server Deployment replica count. |
 | apiServer.jwtIssuer | string | `"waas"` | JWT `iss` claim value. |
 | apiServer.accessTokenTTL | string | `"8h"` | Access token lifetime. |
@@ -172,6 +176,10 @@ table is a quick *what*.
 | apiServer.deploymentAnnotations | object | `{}` | Extra annotations on the Deployment object itself. |
 | apiServer.podLabels | object | `{}` | Extra labels on the Pod template. |
 | apiServer.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| apiServer.extraEnv | list | `[]` | Extra env vars appended to the api-server container. |
+| apiServer.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the api-server container. |
+| apiServer.extraVolumes | list | `[]` | Extra pod volumes for the api-server. |
+| apiServer.extraVolumeMounts | list | `[]` | Extra volumeMounts for the api-server container. |
 | wwt.replicas | int | `1` | wwt Deployment replica count. |
 | wwt.resources.requests.cpu | string | `"100m"` |  |
 | wwt.resources.requests.memory | string | `"64Mi"` |  |
@@ -180,6 +188,10 @@ table is a quick *what*.
 | wwt.deploymentAnnotations | object | `{}` | Extra annotations on the Deployment object itself. |
 | wwt.podLabels | object | `{}` | Extra labels on the Pod template. |
 | wwt.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| wwt.extraEnv | list | `[]` | Extra env vars appended to the wwt container. |
+| wwt.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the wwt container. |
+| wwt.extraVolumes | list | `[]` | Extra pod volumes for wwt. |
+| wwt.extraVolumeMounts | list | `[]` | Extra volumeMounts for the wwt container. |
 | frontend.replicas | int | `1` | Frontend Deployment replica count. |
 | frontend.resources.requests.cpu | string | `"10m"` |  |
 | frontend.resources.requests.memory | string | `"32Mi"` |  |
@@ -188,6 +200,10 @@ table is a quick *what*.
 | frontend.deploymentAnnotations | object | `{}` | Extra annotations on the Deployment object itself. |
 | frontend.podLabels | object | `{}` | Extra labels on the Pod template. |
 | frontend.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| frontend.extraEnv | list | `[]` | Extra env vars appended to the frontend container. |
+| frontend.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the frontend container. |
+| frontend.extraVolumes | list | `[]` | Extra pod volumes for the frontend. |
+| frontend.extraVolumeMounts | list | `[]` | Extra volumeMounts for the frontend container. |
 | guacd.image | string | `"guacamole/guacd:1.6.0"` | guacd image reference. |
 | guacd.replicas | int | `1` | guacd Deployment replica count. |
 | guacd.resources.requests.cpu | string | `"250m"` |  |
@@ -197,6 +213,10 @@ table is a quick *what*.
 | guacd.deploymentAnnotations | object | `{}` | Extra annotations on the Deployment object itself. |
 | guacd.podLabels | object | `{}` | Extra labels on the Pod template. |
 | guacd.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| guacd.extraEnv | list | `[]` | Extra env vars appended to the guacd container. |
+| guacd.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the guacd container. |
+| guacd.extraVolumes | list | `[]` | Extra pod volumes for guacd. |
+| guacd.extraVolumeMounts | list | `[]` | Extra volumeMounts for the guacd container. |
 | guacd.networkPolicy.enabled | bool | `true` | Pin guacd's traffic: ingress from wwt only; egress to DNS, operator-managed desktop pods, and remote machines outside link-local and `apiServer.remoteBlockedCIDRs`. Needs a CNI that enforces NetworkPolicy egress; false is the escape hatch. |
 | metrics.enabled | bool | `false` | Serve /metrics on every component (cluster-internal only, never routed by ingress/httpRoute). |
 | metrics.scrapeAnnotations | bool | `false` | Stamp `prometheus.io/scrape|port|path` annotations on pods (needs `metrics.enabled`). |
