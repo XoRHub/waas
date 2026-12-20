@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
+import { closePopups, trackPopups } from '@/lib/popups';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -105,6 +106,7 @@ export const DesktopPane = forwardRef<
   const [kasmUrl, setKasmUrl] = useState<string | null>(null);
   const kasmActiveRef = useRef(false);
   const kasmSessionRef = useRef<string | null>(null);
+  const kasmPopupsRef = useRef(new Set<Window>());
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const kasmCapsRef = useRef<SessionCapabilities | undefined>(undefined);
   // The client's own default preset (medium); handed over on every
@@ -138,6 +140,7 @@ export const DesktopPane = forwardRef<
     (s: ConnectionState) => {
       kasmActiveRef.current = false;
       kasmSessionRef.current = null;
+      closePopups(kasmPopupsRef.current);
       setKasmUrl(null);
       setBoth(s);
     },
@@ -188,6 +191,8 @@ export const DesktopPane = forwardRef<
     let keyboard: InstanceType<typeof Guacamole.Keyboard> | null = null;
     let kasmRefresh: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
+    const popups = kasmPopupsRef.current;
+    const closeKasmPopups = () => closePopups(popups);
     // Each (re)connect attempt starts clean: a later guac-level failure
     // must not resurface a stale API detail, and a Retry from the
     // failed/closed screen must read as connecting (this runs after the
@@ -301,6 +306,7 @@ export const DesktopPane = forwardRef<
         if (result.capabilities?.kasmvncShowSidebar === true) q.set('show_control_bar', '1');
         kasmCapsRef.current = result.capabilities;
         window.addEventListener('message', onKasmMessage);
+        window.addEventListener('pagehide', closeKasmPopups);
         kasmActiveRef.current = true;
         kasmSessionRef.current = result.sessionId;
         setKasmUrl(`/kasm/${result.sessionId}/vnc.html?${q.toString()}`);
@@ -446,6 +452,8 @@ export const DesktopPane = forwardRef<
       // Unmounting the iframe closes the KasmVNC WebSocket: that is the
       // kasm session's disconnect.
       kasmActiveRef.current = false;
+      window.removeEventListener('pagehide', closeKasmPopups);
+      closeKasmPopups();
       kasmSessionRef.current = null;
       setKasmUrl(null);
       displayHost.replaceChildren();
@@ -500,6 +508,9 @@ export const DesktopPane = forwardRef<
             // Bound to this document's window: it dies with it, and the
             // next load (reload, disconnected.html) binds the new one.
             frame.contentWindow?.addEventListener('keydown', forwardKey, true);
+            // Secondary displays are windows the portal would otherwise lose
+            // track of: they must not outlive the session.
+            if (frame.contentWindow) trackPopups(frame.contentWindow, kasmPopupsRef.current);
           }}
         />
       )}

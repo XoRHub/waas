@@ -527,4 +527,65 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     window.removeEventListener('keydown', shortcut);
   });
+
+  describe('secondary display windows', () => {
+    const setup = async () => {
+      const ctx = await renderKasm();
+      const popup = { close: vi.fn() };
+      const open = vi.fn<(...args: unknown[]) => unknown>(() => popup);
+      const win = ctx.frame.contentWindow! as unknown as { open: unknown };
+      win.open = open;
+      ctx.loadClient();
+      return { ...ctx, popup, open, win: win as Window };
+    };
+
+    it('passes open through unchanged and closes what it opened on unmount', async () => {
+      const { win, open, popup, container } = await setup();
+      expect(win.open('/d2', '_blank', 'toolbar=0')).toBe(popup);
+      expect(open).toHaveBeenCalledWith('/d2', '_blank', 'toolbar=0');
+      expect(open.mock.contexts[0]).toBe(win);
+      expect(popup.close).not.toHaveBeenCalled();
+      cleanup();
+      expect(popup.close).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('iframe')).toBeNull();
+    });
+
+    it('ignores a blocked popup (null)', async () => {
+      const { win, open } = await setup();
+      open.mockReturnValue(null);
+      expect(win.open('/d2')).toBeNull();
+      expect(() => cleanup()).not.toThrow();
+    });
+
+    it('closes them when the portal page is hidden', async () => {
+      const { win, popup } = await setup();
+      win.open('/d2');
+      window.dispatchEvent(new Event('pagehide'));
+      expect(popup.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps tracking after an in-frame reload (new document, native open again)', async () => {
+      const { win, frame } = await setup();
+      const popup2 = { close: vi.fn() };
+      (win as unknown as { open: unknown }).open = vi.fn(() => popup2);
+      fireEvent.load(frame);
+      win.open('/d3');
+      cleanup();
+      expect(popup2.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes them on a retry (reconnect)', async () => {
+      const { win, popup, pane } = await setup();
+      win.open('/d2');
+      act(() => pane.current!.reconnect());
+      expect(popup.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes them when the session ends under the portal', async () => {
+      const { win, popup, fromClient } = await setup();
+      win.open('/d2');
+      fromClient({ action: 'connection_state', value: 'disconnected' });
+      expect(popup.close).toHaveBeenCalledTimes(1);
+    });
+  });
 });
