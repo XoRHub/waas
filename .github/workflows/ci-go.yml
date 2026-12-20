@@ -68,7 +68,7 @@ jobs:
     # legs simply never connect.
     services:
       postgres:
-        image: postgres:18-alpine@sha256:e36f9d7e8a6e720033ec2c0e2592d0bcbdd805a9dc76f03345ff107388c4af79
+        image: postgres:19-alpine@sha256:89b4108c50afe016d8515d3476fe68f73c8b2a316d445b08498e14e74451448e
         env:
           POSTGRES_PASSWORD: pg
         ports:
