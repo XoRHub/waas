@@ -1,6 +1,15 @@
 # ADR 0002 — CRD evolution strategy
 
-**Status**: accepted (2026-07-08), "classic" strategy.
+**Status**: accepted (2026-07-08), "classic" strategy. § 2 amended
+(2026-12-20) by ADR 0005 (`docs/adr/0005-protocol-driver-contract.md`):
+the next version is `v1alpha2`, not `v1beta1` — an assumed breaking
+change whose migration is the user's. `v1alpha1` stays the shipped
+version until 0.8.0. Decided in ADR 0005 (Q12): `v1alpha2` replaces
+`v1alpha1` in 0.8.0 as the only version, with no conversion webhook
+and no double-serve — § 2's
+"double-serve for at least one release, then switch the storage
+version" is deliberately bypassed for this alpha, the user migrating
+by export, conversion and re-creation of the CRs. §§ 1, 3 and 4 stand.
 
 1. **While `v1alpha1`**: **additive-only** changes —
    optional fields, extend-only enums (guarded by the
