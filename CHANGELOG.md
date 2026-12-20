@@ -1,5 +1,114 @@
 # Changelog
 
+## [0.7.0](https://github.com/XoRHub/waas/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api-server:** the template list API is policy-scoped for non-admin users; a non-admin POSTing a hidden template now gets the same 400 as a missing one instead of the webhook denial.
+* rename the kasm-agent sidecar to kasmvnc-sidecar
+
+### Features
+
+* **api-server:** add keyRemap user preference ([025b7e7](https://github.com/XoRHub/waas/commit/025b7e77f7f24d11e1cbf2e84ca5334fe56613e3)), refs [#340](https://github.com/XoRHub/waas/issues/340)
+* **api-server:** add the internal session heartbeat endpoint ([c243352](https://github.com/XoRHub/waas/commit/c243352654f088cfa17a622735f370daf4851666))
+* **api-server:** carry the file-transfer grant in the connection token and capabilities ([9389bad](https://github.com/XoRHub/waas/commit/9389bad7f766cb20988c812cce039cc5e3227df1))
+* **api-server:** end kasmvnc sessions whose heartbeat went stale ([dce152a](https://github.com/XoRHub/waas/commit/dce152af9a7d4e221098e05eabe6ca580b00cd24))
+* **api-server:** expose the policy-managed kasmvnc.yaml keys ([dbb3608](https://github.com/XoRHub/waas/commit/dbb36084cf793ab5e037112b68fcbc8cd195fb1c))
+* **api-server:** fileTransfer and watermark in the admin policy editor ([5c2382c](https://github.com/XoRHub/waas/commit/5c2382ca0811f4b80e7a9bade5f90444c70cc87b))
+* **api-server:** mint a fresh connection token for an open session ([01de4f2](https://github.com/XoRHub/waas/commit/01de4f2eec82e3bb3de5e9feca08e79d05dc0bfe))
+* **api-server:** record a session's last_seen_at ([b92e4b9](https://github.com/XoRHub/waas/commit/b92e4b991eb475a460df2f8d4aa6b953420f94b4))
+* **api-server:** surface a catalog entry's KasmVNC defaults on discovered images ([e617e61](https://github.com/XoRHub/waas/commit/e617e61cfa8207abb311c6eecdfc1d7112382314))
+* audio playback and microphone through the kasmvnc sidecar ([ccdb8a5](https://github.com/XoRHub/waas/commit/ccdb8a54ceb980de0072dbd83764f95b56f668ac))
+* **frontend:** Files section in the kasmvnc session menu ([fa4a01f](https://github.com/XoRHub/waas/commit/fa4a01fef978ce12804c41286b2f09f7a39679c2))
+* **frontend:** flag a policy-managed key found in the KasmVNC YAML ([4d97660](https://github.com/XoRHub/waas/commit/4d97660d03d45a8a84df72a64cb1dec3647afab9))
+* **frontend:** hold Keyboard Lock while the session is fullscreen ([3e4a61e](https://github.com/XoRHub/waas/commit/3e4a61e4b0d14a4466245addf676214f363d1513)), refs [#340](https://github.com/XoRHub/waas/issues/340)
+* **frontend:** integrate the embedded KasmVNC client with the portal ([4fbd83c](https://github.com/XoRHub/waas/commit/4fbd83cee45b45e40d8893325233e031bcb6fa83))
+* **frontend:** integrate the embedded KasmVNC client with the portal ([1f0874d](https://github.com/XoRHub/waas/commit/1f0874d29e265e015bcb90bbdf3bc8d9521337db))
+* **frontend:** keep the kasm session cookie fresh past the token TTL ([6587a5c](https://github.com/XoRHub/waas/commit/6587a5c434c3d7ede11677e68c9722284c615c5c))
+* **frontend:** offer Retry on a closed or failed session ([32deee6](https://github.com/XoRHub/waas/commit/32deee647d892871d44897ae9d25071f598e9686))
+* **frontend:** pre-fill the kasmweb home when kasmvnc is added ([2915aac](https://github.com/XoRHub/waas/commit/2915aac13b1ed1ae14406fa2d82dc1281f4da9c2))
+* **frontend:** propagate preference changes across tabs ([eeb011a](https://github.com/XoRHub/waas/commit/eeb011a7ccb351c5ad8c99f170d7ea7fdad742ab)), refs [#340](https://github.com/XoRHub/waas/issues/340)
+* **frontend:** remap keys client-side for guac sessions ([6ad8c24](https://github.com/XoRHub/waas/commit/6ad8c24a88d5748758633cb02e4466b9e1d7de77)), refs [#340](https://github.com/XoRHub/waas/issues/340)
+* **frontend:** schema-driven KasmVNC configuration editor ([83f2550](https://github.com/XoRHub/waas/commit/83f255048d4de42e7c3fa1406ad526a76b422f56))
+* **frontend:** speaker and microphone toggles in the kasmvnc session menu ([e27edfb](https://github.com/XoRHub/waas/commit/e27edfb918f3904bad255ddd54114a64eaa42a74))
+* **frontend:** tell a KasmVNC idle timeout from a lost connection ([e4aff9c](https://github.com/XoRHub/waas/commit/e4aff9c9dc0bd71b1c367610aeace92fff1722fa))
+* **helm:** fileTransfer and watermark on the bootstrap policies ([388e01c](https://github.com/XoRHub/waas/commit/388e01c7c8fa16819a37cc65d743bff5f45e9ba4))
+* **helm:** size the ingress body limit from the kasm-agent upload cap ([801b61a](https://github.com/XoRHub/waas/commit/801b61aefbb586d45f3c098c10b5f23ee9d2cdd5))
+* kasm-agent, the file-transfer sidecar of KasmVNC sessions ([09c0cef](https://github.com/XoRHub/waas/commit/09c0cefbb2c5a655c209908604b8d82c0b3d7ae5))
+* **kasm-agent:** PulseAudio and the /audio and /mic WebSockets ([4428319](https://github.com/XoRHub/waas/commit/442831908c1bc6fb7b9f7ca6748664b74abd8b95))
+* **kasmvnc:** harden the kasm proxy and keep sessions alive through reconnects ([75d50d6](https://github.com/XoRHub/waas/commit/75d50d67980bf8cd1f950e989eadabbcc0c22272))
+* **kasmvnc:** make the native sidebar configurable per workspace template ([e782dd9](https://github.com/XoRHub/waas/commit/e782dd9d162f90cc83b0cde8a3b00256463da728))
+* **kasmvnc:** opt in to the native viewer sidebar ([22d280f](https://github.com/XoRHub/waas/commit/22d280f25249a15a37ea859a7cdddac51261ac84))
+* keep kasmvnc sessions alive through a reconnect grace ([a2c8543](https://github.com/XoRHub/waas/commit/a2c8543f23a8b591040cc98c8b360adb1f477eaf))
+* Keyboard Lock in fullscreen and client-side key remapping for guac sessions ([ad1107f](https://github.com/XoRHub/waas/commit/ad1107f7665f20648fa0e53ddf2f0d719a9d60cb))
+* **operator:** fileTransfer and watermark fields on WorkspacePolicy ([0dc9b1b](https://github.com/XoRHub/waas/commit/0dc9b1bc85bdcbef9b2e879218ab8be6789c984a))
+* **operator:** force off the kasmweb side services WaaS does not proxy ([9f73ff7](https://github.com/XoRHub/waas/commit/9f73ff71f6fc169d49ee97f280eb545d3f27c8a8))
+* **operator:** inject the kasm-agent sidecar on kasmvnc workloads ([50ebeb0](https://github.com/XoRHub/waas/commit/50ebeb0f8a06a975a5bd021ea94a0b7a945968d1))
+* **operator:** mount a Memory /dev/shm on kasmvnc pods ([9883a20](https://github.com/XoRHub/waas/commit/9883a20c478a053aaa9e4f26f20bada92cf8aaf7))
+* **operator:** share a Pulse emptyDir with the kasm-agent sidecar and stamp PULSE_SERVER ([387a691](https://github.com/XoRHub/waas/commit/387a691da40d887840f18571f23b1cf51cc8943f))
+* **operator:** stamp the policy watermark and gate printing on kasmvnc containers ([2389fb5](https://github.com/XoRHub/waas/commit/2389fb580c8e2192301104f31728f4d98e154207))
+* **policy:** file-transfer, watermark and printing gates for kasmvnc ([b9d7a92](https://github.com/XoRHub/waas/commit/b9d7a924c4949886127a5f1f517fd9ab71c6015a))
+* **policy:** WorkspacePolicy.audio {playback, microphone} in the token and capabilities ([5b464b5](https://github.com/XoRHub/waas/commit/5b464b5ce954ce65c5799a442cb8e86c894b0d13))
+* refresh the kasm session token and cookie past the TTL ([a93fef5](https://github.com/XoRHub/waas/commit/a93fef5014334dbed08247ecb40c640ff4689c3e))
+* schema-driven KasmVNC configuration from the image's own defaults ([2352c16](https://github.com/XoRHub/waas/commit/2352c16bd463612e2ce4932754a1428527a6ebb5))
+* **shared:** carry the image's KasmVNC version and defaults in a catalog entry ([3ee3010](https://github.com/XoRHub/waas/commit/3ee301035eebd033d3cfb17b097fbc1c1b2b21e5))
+* sidecar for policy-gated file transfer in kasmvnc sessions ([65572b9](https://github.com/XoRHub/waas/commit/65572b93aa03e0ae722563674a28cedf60657ad9))
+* **wwt:** cookie refresh route for kasm sessions ([d8e8e24](https://github.com/XoRHub/waas/commit/d8e8e24e3a07cac976dce2c9f171f7d57c7d1e88))
+* **wwt:** gate the kasm-agent audio routes on the token's audio grant ([93d09be](https://github.com/XoRHub/waas/commit/93d09bee81068d6f9564c234a2c99dfb83d3a220))
+* **wwt:** log kasm stream open and close per replica ([d254324](https://github.com/XoRHub/waas/commit/d254324c265e2efd8682d291e850f859b7db811d))
+* **wwt:** route policy-gated file transfer to the kasm-agent sidecar ([37a2631](https://github.com/XoRHub/waas/commit/37a2631b2ef4b874f2f4db39acdd54226ba78990))
+
+
+### Bug Fixes
+
+* **api-server:** bound the catalog's KasmVNC version like the description ([8b166b3](https://github.com/XoRHub/waas/commit/8b166b3d285da323615382dfe530225453bf8711))
+* **api-server:** keep the KasmVNC defaults off the end-user catalog ([71d5f8e](https://github.com/XoRHub/waas/commit/71d5f8ed2f2e7b18625f063ebba6f81695871c06))
+* **api-server:** scope workspace template visibility to the caller's permissions ([0dc9409](https://github.com/XoRHub/waas/commit/0dc9409589d569a9a3a8c3b2d122b5cc7c763031)), refs [#342](https://github.com/XoRHub/waas/issues/342)
+* block the kasmweb Downloads symlink at the kasm proxy ([776a6f4](https://github.com/XoRHub/waas/commit/776a6f43f597f1a62c94e89f2a7e433f34656bc0))
+* **deps:** bump Go to 1.27.4 and golang.org/x/net to v0.62.0 ([57e1285](https://github.com/XoRHub/waas/commit/57e128555128bd265f9570bdb878acec66fa70a5))
+* **deps:** bump Go to 1.27.5 and x/net to v0.64.0 ([5632f6a](https://github.com/XoRHub/waas/commit/5632f6a21558bea57c25351353928a5a094f8a32))
+* **deps:** update dependency i18next to v27 ([#323](https://github.com/XoRHub/waas/issues/323)) ([d58f546](https://github.com/XoRHub/waas/commit/d58f54640599c54ee3ed2b5fb1adc4f1bcb6e6e3))
+* **deps:** update dependency react-i18next to v18 ([#324](https://github.com/XoRHub/waas/issues/324)) ([4c907b3](https://github.com/XoRHub/waas/commit/4c907b3faba6b60326a6f4e05c2fe7c04cf9d73a))
+* **deps:** update go-non-major ([#297](https://github.com/XoRHub/waas/issues/297)) ([bbe2709](https://github.com/XoRHub/waas/commit/bbe27098da4b10f332fd91e0da96eae4b706e658))
+* **deps:** update go-non-major ([#310](https://github.com/XoRHub/waas/issues/310)) ([7f92d0e](https://github.com/XoRHub/waas/commit/7f92d0e6117195853a04938edc2e4326764ecb4e))
+* **deps:** update go-non-major ([#326](https://github.com/XoRHub/waas/issues/326)) ([be22586](https://github.com/XoRHub/waas/commit/be22586510ab260303280d9525755d843b969781))
+* **deps:** update go-non-major ([#360](https://github.com/XoRHub/waas/issues/360)) ([a587727](https://github.com/XoRHub/waas/commit/a5877270679a75e5bbbe77a1ca668af10849c949))
+* **deps:** update k8s.io/utils digest to 0fdc4ec ([#350](https://github.com/XoRHub/waas/issues/350)) ([dc944e3](https://github.com/XoRHub/waas/commit/dc944e350ae694f0dbd3c683d62b204ccc9e2204))
+* **deps:** update k8s.io/utils digest to ca04ba5 ([#312](https://github.com/XoRHub/waas/issues/312)) ([ec6ad74](https://github.com/XoRHub/waas/commit/ec6ad745e9874d0ad969011c59c5468a9ec291bb))
+* **frontend:** fail a KasmVNC pane on any non-client iframe page ([54175ec](https://github.com/XoRHub/waas/commit/54175eceb0e7305d7d695abf6bea1248d34d2a38))
+* **frontend:** KasmVNC editor polish — row groups, default separator, counts ([116b665](https://github.com/XoRHub/waas/commit/116b665b2a4ee00882b512cd78d14ec82b4b3677))
+* **frontend:** keep the KasmVNC iframe focusable while it connects ([9766bfe](https://github.com/XoRHub/waas/commit/9766bfe4245665503909601f5b1bfbb40cb7eb6c))
+* **frontend:** leave room for the kasm-agent sidecar on the create slider ([d7db94c](https://github.com/XoRHub/waas/commit/d7db94c5469c98255cd28a7b970227cd968cf988))
+* **frontend:** offer full screen only where the page may use it ([e426d0b](https://github.com/XoRHub/waas/commit/e426d0b953c9cb3bf81463f37f21d991f74d400b))
+* **frontend:** read the KasmVNC schema the way the image and vncserver mean it ([c15566d](https://github.com/XoRHub/waas/commit/c15566dbf16c7baf8911930d7ceaa1b1c957c15e))
+* **frontend:** release the microphone when an audio link fails to set up ([b3a375a](https://github.com/XoRHub/waas/commit/b3a375a58b536ce00886548d5d67e52afbf32d2c))
+* **frontend:** render the session menu with the dark color scheme ([a03ed1d](https://github.com/XoRHub/waas/commit/a03ed1d3c887515a921f4b85ef72e1423c9e7525)), refs [#340](https://github.com/XoRHub/waas/issues/340)
+* **frontend:** repair vitest suite on Node 26 and jsdom 30 ([e329fd3](https://github.com/XoRHub/waas/commit/e329fd37e9a7bb260f08b9e6b5396dde55e38cec))
+* **frontend:** show a retried session as connecting ([bca8755](https://github.com/XoRHub/waas/commit/bca87556af707009edea58fefcb7f33b268058c6))
+* **kasm-agent:** list symlinks as their target and map I/O errors truthfully ([8c0f372](https://github.com/XoRHub/waas/commit/8c0f372f2f9ba08c9151fd559cc8068d356abb85))
+* **kasm-agent:** lock the PulseAudio daemon and bound the audio routes ([e63565a](https://github.com/XoRHub/waas/commit/e63565a704a871c07932d880a8565db8e6cf6658))
+* **kasm-agent:** never block on a FIFO download, serve files as inert attachments ([a4def1f](https://github.com/XoRHub/waas/commit/a4def1f014296527c90c2e599341c2f72686a20d))
+* **kasmvnc-sidecar:** refresh debian base and apply security upgrades ([422dd6a](https://github.com/XoRHub/waas/commit/422dd6ab2180162364ac312ad3e5c453f4cf5467))
+* **kasmvnc-sidecar:** ship the Debian copyright files of the copied PulseAudio binaries ([a72bec5](https://github.com/XoRHub/waas/commit/a72bec5e42f43d8da2f7bdd12bdfe27f289223f2))
+* never leak a kasm stream count if ServeHTTP panics ([ad05c4a](https://github.com/XoRHub/waas/commit/ad05c4a21bb904ac9802eb032d92c5d997be5afd))
+* **operator:** drop every duplicate side-service env entry before stamping ([3c1211e](https://github.com/XoRHub/waas/commit/3c1211e3e55cb5c207a022571e1d0dd490eeba3a))
+* **operator:** give the kasm-agent sidecar a cpu limit ([bfdd586](https://github.com/XoRHub/waas/commit/bfdd586a26504540bad22de430da7debbdb107e4))
+* **operator:** re-enqueue workspaces on WorkspacePolicy edits ([0cadd03](https://github.com/XoRHub/waas/commit/0cadd03307bec7b55ecce7243bcf887409b5e171))
+* order kasm-catalog-dev before the WorkspaceImage that references it ([464a694](https://github.com/XoRHub/waas/commit/464a694886751c9c85254c238d1fcd69ea01490e))
+* **policy:** bound per-workspace sizing on the desktop container only ([13304b9](https://github.com/XoRHub/waas/commit/13304b9334ee9f1c102bb50130c7bb6744cbdd00))
+* refuse $, control characters and over-long policy watermarks ([a023dc1](https://github.com/XoRHub/waas/commit/a023dc1593252c97f43ff5eb08e7461034c155ee))
+* reject NUL-byte paths before proxying a kasm request ([9bf9da8](https://github.com/XoRHub/waas/commit/9bf9da8323bed9024e09d274b1cdf79fe6212b5e))
+* **shared:** name the sidecar Service port waas-files ([db99af1](https://github.com/XoRHub/waas/commit/db99af18401768319c99e6f598dc8fa2e0dd1b6a))
+* **wwt:** heartbeat kasm sessions instead of an in-memory reconnect grace ([aa4c97c](https://github.com/XoRHub/waas/commit/aa4c97c4e70e3d4044987660c2480f98903c7df1)), refs [#286](https://github.com/XoRHub/waas/issues/286)
+* **wwt:** make kasmvnc session end safe with several replicas ([36cf0a7](https://github.com/XoRHub/waas/commit/36cf0a7799b0bbe9f2f935065527f7121aeb36c2))
+* **wwt:** refuse cross-origin WebSocket upgrades on /kasm ([94a8410](https://github.com/XoRHub/waas/commit/94a8410d5e5a57d1df4a77a0f4a6ac45c4ca194d))
+
+
+### Code Refactoring
+
+* rename the kasm-agent sidecar to kasmvnc-sidecar ([470393e](https://github.com/XoRHub/waas/commit/470393e9ce455cc848465e6439ce3e7c220763b2))
+
 ## [0.6.0](https://github.com/XoRHub/waas/compare/v0.5.0...v0.6.0) (2026-10-20)
 
 
