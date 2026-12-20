@@ -63,6 +63,13 @@ type SessionRepository interface {
 	Create(ctx context.Context, session *model.Session) error
 	FindByID(ctx context.Context, id string) (*model.Session, error)
 	End(ctx context.Context, id string, at time.Time) error
+	// Touch stamps an open session's last heartbeat (no-op once ended):
+	// the session sweeper ends it when the stamp goes stale.
+	Touch(ctx context.Context, id string, at time.Time) error
+	// EndIfStale ends an open session at endedAt only if its last heartbeat
+	// is older than cutoff, reporting whether it did: a heartbeat landing
+	// after the caller read the row keeps the session open.
+	EndIfStale(ctx context.Context, id string, cutoff, endedAt time.Time) (bool, error)
 	// EndAllForWorkspace closes every still-open session of one workspace
 	// (or remote workspace) and returns how many it closed. Called when
 	// the target is deleted: an open session row without a target would

@@ -21,17 +21,17 @@ func NewSQLSessionRepository(db *database.DB) *SQLSessionRepository {
 	return &SQLSessionRepository{db: db}
 }
 
-const sessionColumns = "id, user_id, workspace_id, workspace_name, protocol, client_ip, started_at, ended_at, params, kind"
+const sessionColumns = "id, user_id, workspace_id, workspace_name, protocol, client_ip, started_at, ended_at, params, kind, last_seen_at"
 
 func (r *SQLSessionRepository) Create(ctx context.Context, s *model.Session) error {
 	kind := s.Kind
 	if kind == "" {
 		kind = model.SessionKindWorkspace
 	}
-	query := r.db.Rebind(`INSERT INTO sessions (` + sessionColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	query := r.db.Rebind(`INSERT INTO sessions (` + sessionColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	_, err := r.db.ExecContext(ctx, query,
 		s.ID, s.UserID, s.WorkspaceID, s.WorkspaceName, s.Protocol, nullable(s.ClientIP),
-		timeArg(s.StartedAt), timePtrArg(s.EndedAt), marshalParams(s.Params), kind)
+		timeArg(s.StartedAt), timePtrArg(s.EndedAt), marshalParams(s.Params), kind, timePtrArg(s.LastSeenAt))
 	if err != nil {
 		return fmt.Errorf("creating session %s: %w", s.ID, err)
 	}
@@ -56,6 +56,27 @@ func (r *SQLSessionRepository) End(ctx context.Context, id string, at time.Time)
 		return fmt.Errorf("ending session %s: %w", id, err)
 	}
 	return nil
+}
+
+func (r *SQLSessionRepository) Touch(ctx context.Context, id string, at time.Time) error {
+	query := r.db.Rebind(`UPDATE sessions SET last_seen_at = ? WHERE id = ? AND ended_at IS NULL`)
+	if _, err := r.db.ExecContext(ctx, query, timeArg(at), id); err != nil {
+		return fmt.Errorf("touching session %s: %w", id, err)
+	}
+	return nil
+}
+
+func (r *SQLSessionRepository) EndIfStale(ctx context.Context, id string, cutoff, endedAt time.Time) (bool, error) {
+	query := r.db.Rebind(`UPDATE sessions SET ended_at = ? WHERE id = ? AND ended_at IS NULL AND last_seen_at < ?`)
+	res, err := r.db.ExecContext(ctx, query, timeArg(endedAt), id, timeArg(cutoff))
+	if err != nil {
+		return false, fmt.Errorf("ending stale session %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("ending stale session %s: %w", id, err)
+	}
+	return n > 0, nil
 }
 
 func (r *SQLSessionRepository) EndAllForWorkspace(ctx context.Context, workspaceID string, at time.Time) (int, error) {
@@ -147,7 +168,7 @@ func scanSession(row rowScanner) (*model.Session, error) {
 		params   string
 	)
 	if err := row.Scan(&s.ID, &s.UserID, &s.WorkspaceID, &s.WorkspaceName, &s.Protocol,
-		&clientIP, scanTime{&s.StartedAt}, scanNullTime{&s.EndedAt}, &params, &s.Kind); err != nil {
+		&clientIP, scanTime{&s.StartedAt}, scanNullTime{&s.EndedAt}, &params, &s.Kind, scanNullTime{&s.LastSeenAt}); err != nil {
 		return nil, err
 	}
 	s.ClientIP = clientIP.String
