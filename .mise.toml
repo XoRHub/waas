@@ -3,12 +3,13 @@
 # can no longer drift — a floating local toolchain already produced one
 # "passes here, fails in CI" incident (audit 2026-07, C6).
 [tools]
-go = "1.27.4" # keep >= the highest `go` directive across go.work and every go.mod
+go = "1.27.5" # keep >= the highest `go` directive across go.work and every go.mod
 node = "26.13.0"
-# Must be BUILT WITH a Go >= the `go` pin above — not merely >= the modules'
-# `go` directive. golangci-lint typechecks the installed stdlib with its own
-# embedded go/types, so a build older than the toolchain chokes on new
-# language features: 2.12.2 (built with go1.26.2) rejected the generic
+# Must be BUILT WITH the same Go minor as the `go` pin above (>= its
+# major.minor; a Go patch adds no language feature or API) — not merely >= the
+# modules' `go` directive. golangci-lint typechecks the installed stdlib with
+# its own embedded go/types, so a build older than the toolchain's minor chokes
+# on new language features: 2.12.2 (built with go1.26.2) rejected the generic
 # methods Go 1.27 added in math/rand/v2 and broke every go-lint job on main.
 # `golangci-lint version` prints the build toolchain — check it, not the tag.
 # Renovate keeps this pin and `go` in one PR (see renovate.json).
