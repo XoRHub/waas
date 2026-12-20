@@ -484,6 +484,21 @@
     "deleteImageConfirm": "Delete this catalog entry? Templates and workspaces built on it lose their approval.",
     "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches."
   },
+  "keyRemap": {
+    "title": "Keyboard remapping",
+    "hint": "Applied from the next keystroke.",
+    "help": "RDP, VNC and SSH. Windows/Command key: pick Meta_L or Meta_R from the list.",
+    "helpLabel": "More information",
+    "empty": "No remapped key.",
+    "capture": "Capture a key…",
+    "pressKey": "Press…",
+    "pressKeyLabel": "Press a key…",
+    "pickKey": "Key…",
+    "source": "Source key",
+    "target": "Send instead",
+    "targetFor": "Send instead of {{key}}",
+    "add": "Add rule"
+  },
   "overlay": {
     "title": "Session menu",
     "view": "View",

@@ -3,7 +3,8 @@ import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
-import type { ConnectResult, SessionCapabilities } from '@/types';
+import { useAuthStore } from '@/stores/authStore';
+import type { ConnectResult, SessionCapabilities, User } from '@/types';
 import { DesktopPane, type DesktopPaneHandle } from './DesktopPane';
 
 const apiMock = createApiMock();
@@ -74,12 +75,16 @@ const guac = vi.hoisted(() => {
     onmouseup: unknown = null;
     onmousemove: unknown = null;
   }
+  const keyboards: FakeKeyboard[] = [];
   class FakeKeyboard {
-    onkeydown: unknown = null;
-    onkeyup: unknown = null;
+    onkeydown: ((keysym: number) => void) | null = null;
+    onkeyup: ((keysym: number) => void) | null = null;
+    constructor() {
+      keyboards.push(this);
+    }
     reset() {}
   }
-  return { instances, FakeClient, FakeTunnel, FakeMouse, FakeKeyboard };
+  return { instances, keyboards, FakeClient, FakeTunnel, FakeMouse, FakeKeyboard };
 });
 
 vi.mock('guacamole-common-js', () => ({
@@ -100,6 +105,7 @@ const connectResult: ConnectResult = {
 afterEach(() => {
   cleanup();
   guac.instances.length = 0;
+  guac.keyboards.length = 0;
   apiMock.api.post.mockClear();
   vi.restoreAllMocks();
 });
@@ -129,6 +135,55 @@ describe('DesktopPane', () => {
     display.onresize?.(1000, 500);
 
     expect(display.scale).toHaveBeenCalledWith(Math.min(800 / 1000, 600 / 500));
+  });
+});
+
+describe('DesktopPane key remap', () => {
+  afterEach(() => useAuthStore.setState({ user: null }));
+  const setRemap = (keyRemap: Record<string, string>) =>
+    useAuthStore.setState({ user: { id: 'u1', preferences: { keyRemap } } as User });
+
+  it('sends the remapped keysym and releases what it pressed, even if the table changed', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    setRemap({ '0xffeb': '0xffe9' });
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const send = vi.spyOn(guac.instances[0], 'sendKeyEvent');
+    const kb = guac.keyboards[0];
+
+    kb.onkeydown!(0xffeb);
+    // Edited mid-press: the held key must still release as Alt_L.
+    setRemap({});
+    kb.onkeyup!(0xffeb);
+    kb.onkeydown!(0xffeb);
+    kb.onkeyup!(0xffeb);
+
+    expect(send.mock.calls).toEqual([
+      [1, 0xffe9],
+      [0, 0xffe9],
+      [1, 0xffeb],
+      [0, 0xffeb],
+    ]);
+  });
+
+  it('releases held keys as what they were pressed as on unmount', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    setRemap({ '0xffeb': '0xffe9' });
+    const { unmount } = render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const send = vi.spyOn(guac.instances[0], 'sendKeyEvent');
+    const kb = guac.keyboards[0];
+    // Guacamole's reset() fires onkeyup for every held key.
+    const reset = vi.spyOn(kb, 'reset').mockImplementation(() => kb.onkeyup?.(0xffeb));
+
+    kb.onkeydown!(0xffeb);
+    unmount();
+
+    expect(reset).toHaveBeenCalled();
+    expect(send.mock.calls).toEqual([
+      [1, 0xffe9],
+      [0, 0xffe9],
+    ]);
   });
 });
 

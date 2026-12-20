@@ -385,6 +385,9 @@ client served by `kasmweb/*:1.19.0`
 - **Fullscreen**: the session menu and the opted-in KasmVNC control bar
   both toggle the Fullscreen API on the whole page, not the pane, so the
   menu stays reachable.
+- **Keyboard Lock**: cross-protocol, held in both fullscreen entry
+  points above; see the Full screen row of
+  `docs/templates-and-protocols.md` § Protocol × feature.
 - **Load fallback**: the client reports its own state, so `onLoad` no
   longer means "connected". An iframe page without the client's
   `noVNC_container` element is an error page — wwt refusing the request
@@ -613,7 +616,9 @@ as `0700` stays a string; a list is typed as comma-separated text,
 committed item by item). A key whose default is null in the file
 (`data_loss_prevention.watermark:` and `keyboard.remap_keys:`, whose
 children or list are only in comments) has no shape to offer a control
-for: it is not listed in Advanced, YAML tab only.
+for: it is not listed in Advanced, YAML tab only. The user key remap
+preference is not applied to KasmVNC sessions yet: an admin can set
+`keyboard.remap_keys` in the template's kasmvnc YAML meanwhile.
 
 **Unknown keys are fatal.** KasmVNC 1.5.1's `vncserver` exits 1 on any
 config key it does not support (`CheckForUnsupportedConfigKeys`;

@@ -26,6 +26,9 @@ type UserPreferences struct {
 	// WorkspaceSettings stores per-workspace connection choices; the
 	// server still validates them against the template at connect time.
 	WorkspaceSettings map[string]WorkspaceConnectionPrefs `json:"workspaceSettings,omitempty"`
+	// KeyRemap maps a source keysym to the keysym sent instead, both as
+	// lowercase hex ("0xffeb"); applied client-side to guac sessions.
+	KeyRemap map[string]string `json:"keyRemap,omitempty"`
 }
 
 // WorkspaceConnectionPrefs is the user's saved connection tuning for one

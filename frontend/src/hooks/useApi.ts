@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { isTransient } from '@/lib/lifecycle';
 import { useAuthStore } from '@/stores/authStore';
+import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
   WorkspaceEventsPayload,
   AuditLog,
@@ -481,6 +482,7 @@ export function useUpdateProfile() {
       // from a body that describes an account we can no longer act as.
       if (res.sessionEnded) return;
       setUser(res.data);
+      broadcastPreferences(res.data);
     },
   });
 }

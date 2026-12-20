@@ -2,6 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
+import { InfoTip } from '@/components/InfoTip';
+import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
@@ -219,6 +221,19 @@ function PreferencesCard() {
           <option value="fr">Français</option>
         </select>
       </Field>
+      <fieldset className="relative">
+        <legend className="text-sm text-slate-600 dark:text-slate-300">
+          {t('keyRemap.title')}{' '}
+          <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
+        </legend>
+        <p className="text-xs text-slate-400 dark:text-slate-500">{t('keyRemap.hint')}</p>
+        <div className="mt-2">
+          <KeyRemapEditor
+            value={user.preferences?.keyRemap ?? {}}
+            onChange={(keyRemap) => save({ keyRemap })}
+          />
+        </div>
+      </fieldset>
       <Feedback error={update.isError ? update.error.message : undefined} saved={saved} />
     </Card>
   );

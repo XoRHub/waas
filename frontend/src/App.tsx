@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { applyTheme, storedTheme, watchSystemTheme } from '@/lib/theme';
 import { useSessionBoot } from '@/hooks/useSessionBoot';
+import { usePreferencesSync } from '@/hooks/usePreferencesSync';
 import { useAuthStore } from '@/stores/authStore';
 import type { Theme } from '@/types';
 import { LoginPage } from '@/pages/LoginPage';
@@ -73,6 +74,7 @@ const router = createBrowserRouter(
 export function App() {
   useTheme();
   useSessionBoot();
+  usePreferencesSync();
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

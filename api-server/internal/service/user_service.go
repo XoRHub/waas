@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,6 +20,12 @@ import (
 )
 
 const defaultMaxWorkspaces = 3
+
+// Keep the remap list sane.
+const maxKeyRemap = 64
+
+// Exactly what the frontend's keysymHex produces: unpadded, non-zero.
+var keysymHex = regexp.MustCompile(`^0x[1-9a-f][0-9a-f]{0,7}$`)
 
 // UserService manages platform accounts.
 type UserService struct {
@@ -316,6 +323,14 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 		user.Email = *in.Email
 	}
 	if in.Preferences != nil {
+		if len(in.Preferences.KeyRemap) > maxKeyRemap {
+			return nil, apierror.BadRequest(fmt.Sprintf("keyRemap: at most %d rules", maxKeyRemap))
+		}
+		for from, to := range in.Preferences.KeyRemap {
+			if !keysymHex.MatchString(from) || !keysymHex.MatchString(to) {
+				return nil, apierror.BadRequest("keyRemap: keysyms must be lowercase hex like 0xffeb")
+			}
+		}
 		user.Preferences = *in.Preferences
 	}
 	if in.NewPassword != "" {

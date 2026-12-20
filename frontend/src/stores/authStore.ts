@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { User } from '@/types';
+import type { User, UserPreferences } from '@/types';
 
 /**
  * The session credential is NOT here, and must never come back: it lives
@@ -61,6 +61,12 @@ interface AuthState {
   epoch: number;
   signedOutReason: SignedOutReason | null;
   setUser: (user: User) => void;
+  /**
+   * Replaces only the preferences (a refresh from another tab/device).
+   * Not an identity change, so the epoch stays; a no-op without a user
+   * or when the content is unchanged (same state, no re-render).
+   */
+  setPreferences: (preferences: UserPreferences) => void;
   /** User-initiated sign out: revokes EVERY session of the account. */
   logout: () => void;
   /**
@@ -78,6 +84,12 @@ export const useAuthStore = create<AuthState>()((set) => ({
   epoch: 0,
   signedOutReason: null,
   setUser: (user) => set((s) => ({ user, ready: true, epoch: s.epoch + 1, signedOutReason: null })),
+  setPreferences: (preferences) =>
+    set((s) =>
+      !s.user || JSON.stringify(s.user.preferences ?? {}) === JSON.stringify(preferences)
+        ? s
+        : { user: { ...s.user, preferences } },
+    ),
   logout: () => {
     // Best-effort server-side revocation (global: every session of the
     // account) — it is also what expires the cookie. Raw fetch on
