@@ -13,8 +13,10 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/xorhub/waas/api-server/internal/model"
+	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 func openSession(t *testing.T, f *remoteFixture, id, workspaceID, kind string) {
@@ -76,6 +78,114 @@ func TestSessionSweeperEndsOrphanedSessions(t *testing.T) {
 	// Idempotence: a second pass must not fail nor re-touch anything.
 	if err := sweeper.sweep(ctx); err != nil {
 		t.Fatalf("second sweep must be a no-op: %v", err)
+	}
+}
+
+// A kasmvnc session ends once its heartbeats stop for the reconnect
+// grace; a fresh heartbeat, or none at all (guacd), keeps it open.
+func TestSessionSweeperEndsStaleHeartbeats(t *testing.T) {
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	ctx := context.Background()
+	ws := &waasv1alpha1.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Name: "alive", Namespace: testNS, UID: types.UID("uid-alive")},
+		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+	}
+	if err := f.kube.Create(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		id        string
+		lastSeen  time.Duration // ago; 0 = never heartbeated
+		wantEnded bool
+	}{
+		{"s-stale", kasmvncsidecar.ReconnectGrace + time.Minute, true},
+		{"s-fresh", time.Second, false},
+		{"s-never", 0, false},
+	}
+	now := time.Now().UTC()
+	for _, tc := range cases {
+		openSession(t, f, tc.id, "uid-alive", model.SessionKindWorkspace)
+		if tc.lastSeen > 0 {
+			if err := f.sessions().Touch(ctx, tc.id, now.Add(-tc.lastSeen)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	sweeper := NewSessionSweeper(f.kube, testNS, f.sessions(), f.remotes, f.audit(), time.Minute)
+	if err := sweeper.sweep(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	for _, tc := range cases {
+		assertEnded(t, f, tc.id, tc.wantEnded)
+	}
+	// Stamped at the last proof of life, not at the sweep tick.
+	stale, err := f.sessions().FindByID(ctx, "s-stale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stale.EndedAt.Equal(*stale.LastSeenAt) {
+		t.Fatalf("stale session must end at its last heartbeat %v, got %v", stale.LastSeenAt, stale.EndedAt)
+	}
+}
+
+// touchAfterList simulates a heartbeat landing between the sweeper's
+// ListOpen and its end of the session.
+type touchAfterList struct {
+	repository.SessionRepository
+	id string
+}
+
+func (r touchAfterList) ListOpen(ctx context.Context) ([]model.Session, error) {
+	open, err := r.SessionRepository.ListOpen(ctx)
+	if err == nil {
+		err = r.Touch(ctx, r.id, time.Now().UTC())
+	}
+	return open, err
+}
+
+func TestSessionSweeperSparesHeartbeatAfterList(t *testing.T) {
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	ctx := context.Background()
+	ws := &waasv1alpha1.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Name: "alive", Namespace: testNS, UID: types.UID("uid-alive")},
+		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+	}
+	if err := f.kube.Create(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	openSession(t, f, "s-race", "uid-alive", model.SessionKindWorkspace)
+	if err := f.sessions().Touch(ctx, "s-race", time.Now().UTC().Add(-kasmvncsidecar.ReconnectGrace-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := touchAfterList{SessionRepository: f.sessions(), id: "s-race"}
+	sweeper := NewSessionSweeper(f.kube, testNS, repo, f.remotes, f.audit(), time.Minute)
+	if err := sweeper.sweep(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	assertEnded(t, f, "s-race", false)
+}
+
+// A session both stale and orphaned is ended — and audited — once.
+func TestSessionSweeperStaleOrphanAuditedOnce(t *testing.T) {
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	ctx := context.Background()
+	openSession(t, f, "s-both", "uid-deleted", model.SessionKindWorkspace)
+	if err := f.sessions().Touch(ctx, "s-both", time.Now().UTC().Add(-kasmvncsidecar.ReconnectGrace-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	sweeper := NewSessionSweeper(f.kube, testNS, f.sessions(), f.remotes, f.audit(), time.Minute)
+	if err := sweeper.sweep(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	assertEnded(t, f, "s-both", true)
+	for action, want := range map[string]int{"session.stream_ended": 1, "session.orphan_ended": 0} {
+		if _, n, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: action}, 1, 10); err != nil || n != want {
+			t.Fatalf("%s audit entries: want %d, got %d (err=%v)", action, want, n, err)
+		}
 	}
 }
 

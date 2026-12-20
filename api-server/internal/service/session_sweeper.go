@@ -14,13 +14,19 @@ import (
 	"github.com/xorhub/waas/api-server/internal/metrics"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
+	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
-// SessionSweeper closes session rows whose target no longer exists: a
-// workspace CR deleted via kubectl or ArgoCD prune never goes through
-// WorkspaceService.Delete, and a wwt crash can lose the end-of-session
-// callback — either way the row stays "open" forever, counting as live
-// activity in the idle sweeper and the admin dashboards.
+// SessionSweeper closes session rows that would otherwise stay "open"
+// forever, counting as live activity in the idle sweeper and the admin
+// dashboards:
+//   - rows whose target no longer exists: a workspace CR deleted via
+//     kubectl or ArgoCD prune never goes through WorkspaceService.Delete;
+//   - kasmvnc rows whose desktop stream stopped heartbeating: wwt stamps
+//     last_seen_at while a stream is live (on any replica) and never ends
+//     a kasmvnc session itself, so this sweep IS the end of that session,
+//     kasmvncsidecar.ReconnectGrace after the last heartbeat — robust to
+//     multiple wwt replicas and wwt restarts.
 //
 // Like the IdleSweeper it is an internal mechanism of the api-server
 // binary (a goroutine on a ticker), placed here for the same
@@ -64,9 +70,9 @@ func (s *SessionSweeper) Run(ctx context.Context) {
 	}
 }
 
-// sweep ends every open session whose target is gone. Idempotent: a
-// session already ended by a concurrent path is simply not matched by
-// the conditional UPDATE.
+// sweep ends every open session whose target is gone or whose heartbeat
+// went stale. Idempotent: a session already ended by a concurrent path is
+// simply not matched by the conditional UPDATE.
 func (s *SessionSweeper) sweep(ctx context.Context) error {
 	open, err := s.sessions.ListOpen(ctx)
 	if err != nil {
@@ -75,13 +81,40 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 	// The sweeper is the one place that periodically knows the whole open
 	// set: refresh the gauge here rather than duplicating that knowledge.
 	metrics.ActiveSessions.Set(float64(len(open)))
-	if len(open) == 0 {
+	// Heartbeat pass (no k8s data needed): a heartbeated (kasmvnc) session
+	// whose stream stopped stamping it on every wwt replica for the whole
+	// reconnect grace — its client is gone. Never-heartbeated sessions
+	// (guacd, whose tunnel ends them itself) are not matched. The end is
+	// conditional so a heartbeat landing after ListOpen keeps the session,
+	// and stamped at the last heartbeat: duration and the idle clock reflect
+	// the last proof of life, not the sweep tick.
+	now := time.Now().UTC()
+	cutoff := now.Add(-kasmvncsidecar.ReconnectGrace)
+	remaining := open[:0]
+	for _, sess := range open {
+		if sess.LastSeenAt != nil && sess.LastSeenAt.Before(cutoff) {
+			ended, err := s.sessions.EndIfStale(ctx, sess.ID, cutoff, *sess.LastSeenAt)
+			if err != nil {
+				slog.Error("ending stale session", "session", sess.ID, "error", err)
+				continue
+			}
+			if ended {
+				slog.Info("ended session (no heartbeat within the reconnect grace)",
+					"session", sess.ID, "workspace", sess.WorkspaceName, "lastSeenAt", sess.LastSeenAt)
+				s.audit.Record(ctx, Actor{Username: "session-sweeper"}, "session.stream_ended", "session",
+					sess.ID, fmt.Sprintf("workspace=%s protocol=%s", sess.WorkspaceName, sess.Protocol))
+				continue
+			}
+		}
+		remaining = append(remaining, sess)
+	}
+	if len(remaining) == 0 {
 		return nil
 	}
 
-	// One CR list serves the whole pass. Sessions reference workspaces by
-	// UID, so a same-named recreation can never be mistaken for the
-	// original.
+	// One CR list serves the whole orphan pass. Sessions reference
+	// workspaces by UID, so a same-named recreation can never be mistaken
+	// for the original.
 	workspaces := &waasv1alpha1.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspaces: %w", err)
@@ -91,9 +124,8 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 		live[string(workspaces.Items[i].UID)] = true
 	}
 
-	now := time.Now().UTC()
-	for i := range open {
-		sess := &open[i]
+	for i := range remaining {
+		sess := &remaining[i]
 		orphaned := false
 		switch sess.Kind {
 		case model.SessionKindRemote:
