@@ -33,3 +33,8 @@ apiServer:
 # every field where the two diverge.
 defaultPolicy:
   enabled: false
+
+# Two replicas by default so the dev env exercises the multi-replica path
+# (kasmvnc session end is heartbeat-driven, docs/kasmvnc.md).
+wwt:
+  replicas: 2

@@ -294,6 +294,23 @@ func TestRBACAndInternalRoutes(t *testing.T) {
 		t.Fatalf("expected 404 for unknown session with valid internal token, got %d", recorder.Code)
 	}
 
+	// The heartbeat route sits behind the same guard; a heartbeat for an
+	// unknown (or ended) session is a harmless no-op.
+	for _, tc := range []struct {
+		token string
+		want  int
+	}{{"", http.StatusUnauthorized}, {"internal-secret", http.StatusNoContent}} {
+		req = httptest.NewRequest(http.MethodPost, "/internal/v1/sessions/some-id/heartbeat", nil)
+		if tc.token != "" {
+			req.Header.Set("X-Internal-Token", tc.token)
+		}
+		recorder = httptest.NewRecorder()
+		h.ServeHTTP(recorder, req)
+		if recorder.Code != tc.want {
+			t.Fatalf("heartbeat with token %q: expected %d, got %d", tc.token, tc.want, recorder.Code)
+		}
+	}
+
 	// Audit trail recorded the activity for the admin.
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/audit-logs", adminToken, nil)
 	if rec.Code != http.StatusOK {

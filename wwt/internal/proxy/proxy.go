@@ -30,6 +30,8 @@ import (
 type APIClient interface {
 	ConnectionInfo(ctx context.Context, sessionID string) (*ConnectionInfo, error)
 	EndSession(ctx context.Context, sessionID string)
+	// Heartbeat marks a kasmvnc session's desktop stream as still live.
+	Heartbeat(ctx context.Context, sessionID string)
 }
 
 // ConnectionInfo mirrors the API server's internal payload.
@@ -356,16 +358,29 @@ func (c *HTTPAPIClient) ConnectionInfo(ctx context.Context, sessionID string) (*
 }
 
 func (c *HTTPAPIClient) EndSession(ctx context.Context, sessionID string) {
+	c.postSession(ctx, sessionID, "end")
+}
+
+func (c *HTTPAPIClient) Heartbeat(ctx context.Context, sessionID string) {
+	c.postSession(ctx, sessionID, "heartbeat")
+}
+
+// postSession fires POST /internal/v1/sessions/{id}/{action}; best effort,
+// failures are only logged.
+func (c *HTTPAPIClient) postSession(ctx context.Context, sessionID, action string) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		fmt.Sprintf("%s/internal/v1/sessions/%s/end", c.BaseURL, sessionID), nil)
+		fmt.Sprintf("%s/internal/v1/sessions/%s/%s", c.BaseURL, sessionID, action), nil)
 	if err != nil {
 		return
 	}
 	req.Header.Set("X-Internal-Token", c.InternalToken)
 	resp, err := c.Client.Do(req)
 	if err != nil {
-		slog.Warn("ending session", "session", sessionID, "error", err)
+		slog.Warn("session callback failed", "session", sessionID, "action", action, "error", err)
 		return
+	}
+	if resp.StatusCode >= 300 {
+		slog.Warn("session callback rejected", "session", sessionID, "action", action, "status", resp.StatusCode)
 	}
 	// Drain so the connection can be reused; nothing to do on error.
 	_, _ = io.Copy(io.Discard, resp.Body)

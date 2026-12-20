@@ -758,6 +758,13 @@ func (s *WorkspaceService) EndSession(ctx context.Context, sessionID string) err
 	return nil
 }
 
+// HeartbeatSession records that a kasmvnc desktop stream of the session is
+// still live (called by wwt on a ticker); the SessionSweeper ends the
+// session once the heartbeats stop.
+func (s *WorkspaceService) HeartbeatSession(ctx context.Context, sessionID string) error {
+	return s.sessions.Touch(ctx, sessionID, time.Now().UTC())
+}
+
 // ConnectionInfo resolves a session into the guacd connection parameters.
 // Internal endpoint only: this is where desktop credentials would surface,
 // so it must never be reachable from outside the cluster.

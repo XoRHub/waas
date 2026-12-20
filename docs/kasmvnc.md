@@ -62,29 +62,33 @@ session — the whole client app flows through this handler.
   `kasm.go`) — cross-site WebSocket hijacking defence in depth beyond the
   `SameSite=Strict` cookie, covering the desktop stream and the sidecar
   sockets alike.
-- **Session end**: `httputil.ReverseProxy` only returns once the
-  upgraded WebSocket closes — that return is the session-end signal
-  (`EndSession`). The proxy counts live `/websockify` streams per
-  session (the client can hold several: multi-monitor `screen.html`
-  windows) and ends the session only once the last one has been gone
-  for a **30 s reconnect grace** (`reconnectGrace`, `kasm.go`); a new
-  stream within it cancels the pending end. This is what lets
-  KasmVNC's own auto-reconnect survive a network blip — an ended
+- **Session end**: wwt never ends a kasmvnc session itself. While a
+  `/websockify` stream is open, the replica holding it heartbeats the
+  session (`POST /internal/v1/sessions/{id}/heartbeat` every 10 s,
+  `kasmvncsidecar.HeartbeatInterval`), which stamps
+  `sessions.last_seen_at`; the api-server's SessionSweeper
+  (`session_sweeper.go`) ends an open session whose last heartbeat is
+  older than the **30 s reconnect grace**
+  (`kasmvncsidecar.ReconnectGrace`). Several streams (multi-monitor
+  `screen.html` windows) or a reconnect landing on another replica just
+  refresh the same timestamp, so any number of `wwt` replicas, and wwt
+  restarts, are safe — no sticky routing needed. Stream open/close are
+  logged at info (`kasm stream opened` / `kasm stream closed`, with
+  session and workspace) per wwt pod: the `kubectl logs` of a pod shows
+  which replica serves a stream. The grace is what
+  lets KasmVNC's own auto-reconnect survive a network blip — an ended
   session answers 409 on `ConnectionInfo`. The reconnect needs a valid
   cookie, which the refresh above keeps current for the session's whole
   life; a portal tab that stopped refreshing (closed, frozen) leaves
   the reconnect to fail with 401 past the expiry, and **Retry** opens a
-  fresh session. **The grace lives on one wwt replica, in memory**: with
-  `wwt.replicas > 1` and no per-session routing affinity, a reconnect
-  that lands on a different replica won't cancel the first replica's
-  timer — the row ends while the stream is still live. Running more
-  than one `wwt` replica requires sticky routing on `/kasm/{sid}`
-  (e.g. ingress-nginx's `upstream-hash-by: $request_uri`-style
-  hashing). A wwt restart or crash within the grace loses the pending
-  end the same way, and the api-server's SessionSweeper is **not** a
-  safety net for that: it only reaps sessions whose workspace CR was
-  deleted (`session_sweeper.go`), so a lost end leaves the row open —
-  blocking idle-suspend — until the workspace itself goes away.
+  fresh session. The row is stamped ended at its last heartbeat, and
+  closed within one sweep interval (`WAAS_SESSION_SWEEP_INTERVAL`, 1 min
+  by default) after the grace; a session that never opened a stream
+  carries no heartbeat and is only reaped with its workspace. Known
+  limitation (follow-up): if wwt cannot reach the api-server for longer
+  than the grace, the sweeper ends the session while its stream is
+  still live — later heartbeats are no-ops on the ended row, and the
+  idle sweeper may then pause the workspace under the user.
 - **Remote workspaces**: kasmvnc is refused there (400) — the kasm
   proxy targets an in-cluster pod, "external machine" semantics has no
   kasm equivalent (`docs/remote-workspaces.md`).
@@ -293,8 +297,9 @@ desktop apps have nowhere to play. The sidecar fills both roles (ADR
   file routes): `/waas/audio` needs the token's `audio.playback`,
   `/waas/mic` its `audio.microphone`, GET only, 403 otherwise; the
   upgrade is relayed through the same `proxyTo` as everything else. The
-  audio sockets are **not** desktop streams: they neither keep a
-  session alive past its reconnect grace nor end it. The grant is
+  audio sockets are **not** desktop streams: they never heartbeat the
+  session, so they neither keep it alive past its reconnect grace nor
+  end it. The grant is
   checked at the handshake only: an open socket outlives a policy change
   until it closes, like the desktop stream; the portal turns a toggle off
   when a reconnect's capabilities no longer grant it.
@@ -351,7 +356,7 @@ client served by `kasmweb/*:1.19.0`
 | Direction | Message | What the portal does |
 |---|---|---|
 | client → portal | `connection_state` (`connecting`, `connected`, `reconnecting`, `disconnecting`, `disconnected`) | drives the pane state; `reconnecting` reads as connecting; `disconnected` is final (embedded, the client auto-reconnects whether the close was clean or not, and only sends it once retries are exhausted, on a graceful server notice, or when reconnect is inhibited): the iframe is unmounted and **Retry** opens a fresh session with a fresh token |
-| client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and** when auto-reconnect retries are exhausted (then right after `connection_state: disconnected`, which already ended the session); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout: the pane says so ("Disconnected after 20 minutes without activity") instead of the plain "connection closed" |
+| client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and** when auto-reconnect retries are exhausted (then right after `connection_state: disconnected`, whose stream is already closed); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout: the pane says so ("Disconnected after 20 minutes without activity") instead of the plain "connection closed" |
 | client → portal | `clipboardrx` (`value`: text) | desktop → portal clipboard: fills the session menu's manual exchange (and a best-effort `writeText`); dropped unless the session capabilities allow copy |
 | client → portal | `enable_audio` (`value`: null) | posted by the client's `_focusCanvas` on every click in the desktop — a user gesture: the playback link (`lib/kasmAudio.ts`) resumes an `AudioContext` the browser's autoplay policy kept suspended; otherwise ignored |
 | client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted in (`spec.kasmvncShowSidebar`): toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`), like the session menu, so the menu stays reachable; ignored without the opt-in or a live user gesture |

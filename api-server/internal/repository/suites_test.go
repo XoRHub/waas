@@ -318,10 +318,39 @@ func TestSessionRepositorySuite(t *testing.T) {
 			t.Fatalf("started_at round-trip: want %v got %v", started, got.StartedAt)
 		}
 
-		// End one, then close the rest via the workspace-wide sweep.
-		endAt := started.Add(2 * time.Minute)
-		if err := repo.End(ctx, "s1", endAt); err != nil {
+		if got.LastSeenAt != nil {
+			t.Fatal("fresh session must have no heartbeat (last_seen_at NULL round-trip)")
+		}
+		seen := started.Add(time.Minute)
+		if err := repo.Touch(ctx, "s1", seen); err != nil {
 			t.Fatal(err)
+		}
+		if got, err = repo.FindByID(ctx, "s1"); err != nil || got.LastSeenAt == nil || !got.LastSeenAt.Equal(seen) {
+			t.Fatalf("Touch round-trip: want %v got %+v err=%v", seen, got, err)
+		}
+
+		// End one (only once its heartbeat is strictly older than the
+		// cutoff; never-heartbeated s2 never matches), then close the rest
+		// via the workspace-wide sweep.
+		endAt := started.Add(2 * time.Minute)
+		for _, tc := range []struct {
+			id     string
+			cutoff time.Time
+			want   bool
+		}{{"s1", seen, false}, {"s2", endAt, false}, {"s1", seen.Add(time.Second), true}} {
+			if ended, err := repo.EndIfStale(ctx, tc.id, tc.cutoff, endAt); err != nil || ended != tc.want {
+				t.Fatalf("EndIfStale(%s, %v): ended=%v err=%v, want %v", tc.id, tc.cutoff, ended, err, tc.want)
+			}
+		}
+		if got, err = repo.FindByID(ctx, "s1"); err != nil || got.EndedAt == nil || !got.EndedAt.Equal(endAt) {
+			t.Fatalf("EndIfStale must stamp ended_at: %+v err=%v", got, err)
+		}
+		// A late heartbeat (in flight at end) must not touch an ended row.
+		if err := repo.Touch(ctx, "s1", endAt.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err = repo.FindByID(ctx, "s1"); err != nil || !got.LastSeenAt.Equal(seen) {
+			t.Fatalf("Touch after End must be a no-op: %+v err=%v", got, err)
 		}
 		open, err := repo.ListOpen(ctx)
 		if err != nil {

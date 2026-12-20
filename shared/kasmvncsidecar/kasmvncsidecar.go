@@ -3,7 +3,11 @@
 // desktops) and wwt (which proxies the browser to it behind the policy
 // gate). The three live in separate Go modules, so the port, env and
 // route names are kept here once instead of three literals that drift.
+// It also holds the kasmvnc session-liveness timing that wwt and the
+// api-server must agree on.
 package kasmvncsidecar
+
+import "time"
 
 // Port is the sidecar's fixed listen port: plain HTTP inside the pod
 // network, the same posture as the kasmvnc hop (docs/kasmvnc.md,
@@ -41,6 +45,18 @@ const (
 	PathUpload   = "/files/upload"
 	PathAudio    = "/audio"
 	PathMic      = "/mic"
+)
+
+// Session liveness, shared by wwt (which heartbeats) and the api-server
+// (whose SessionSweeper ends the session): while a kasmvnc desktop stream
+// is open, wwt stamps the session every HeartbeatInterval, from whichever
+// replica holds the stream; once no stamp is younger than ReconnectGrace,
+// the session ends. The grace is what lets KasmVNC's own auto-reconnect
+// survive a network blip (an ended session answers 409), and it spans
+// several heartbeats so one lost request never ends a live session.
+const (
+	HeartbeatInterval = 10 * time.Second
+	ReconnectGrace    = 30 * time.Second
 )
 
 // DefaultUploadDir is where uploads land when the request names no

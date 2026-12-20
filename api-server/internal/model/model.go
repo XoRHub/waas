@@ -111,6 +111,9 @@ type Session struct {
 	// Kind distinguishes provisioned-workspace sessions from remote-
 	// workspace sessions (empty = workspace, for pre-migration rows).
 	Kind string `json:"kind,omitempty"`
+	// LastSeenAt is wwt's last heartbeat for a live kasmvnc stream (nil:
+	// never heartbeated). Internal: only the session sweeper reads it.
+	LastSeenAt *time.Time `json:"-"`
 }
 
 // RemoteWorkspace is a user-registered machine OUTSIDE the cluster,
