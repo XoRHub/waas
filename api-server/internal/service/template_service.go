@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/schedule"
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // TemplateService manages WorkspaceTemplate CRs. Templates live in the
@@ -32,10 +33,12 @@ type TemplateService struct {
 	kube      client.Client
 	namespace string
 	audit     *AuditService
+	// governance decides which templates a non-admin may see.
+	governance *GovernanceService
 }
 
-func NewTemplateService(kube client.Client, namespace string, audit *AuditService) *TemplateService {
-	return &TemplateService{kube: kube, namespace: namespace, audit: audit}
+func NewTemplateService(kube client.Client, namespace string, audit *AuditService, governance *GovernanceService) *TemplateService {
+	return &TemplateService{kube: kube, namespace: namespace, audit: audit, governance: governance}
 }
 
 // TemplateInput is the create/update payload. It deliberately reuses the
@@ -103,20 +106,79 @@ type TemplateOverridesInput struct {
 	Owner         string   `json:"owner,omitempty"`
 }
 
-func (s *TemplateService) List(ctx context.Context) ([]model.WorkspaceTemplate, error) {
-	list := &waasv1alpha1.WorkspaceTemplateList{}
-	if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
-		return nil, fmt.Errorf("listing workspace templates: %w", err)
+// visible returns the templates the actor may see. Admins see everything.
+// A user sees the templates whose image their policy allows (same
+// computation as the catalog, so the list is exactly what the admission
+// webhook would accept), plus the ones their existing workspaces
+// reference: a workspace outlives a policy change and its card and
+// settings still resolve its template.
+func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alpha1.WorkspaceTemplate, error) {
+	if actor.Role == string(auth.RoleAdmin) {
+		list := &waasv1alpha1.WorkspaceTemplateList{}
+		if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
+			return nil, fmt.Errorf("listing workspace templates: %w", err)
+		}
+		return list.Items, nil
 	}
-	out := make([]model.WorkspaceTemplate, 0, len(list.Items))
-	for i := range list.Items {
-		out = append(out, templateToModel(&list.Items[i]))
+	allowed, templatesByEntry, templates, err := s.governance.allowedCatalog(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	visible := map[string]bool{}
+	for i := range allowed {
+		for _, name := range templatesByEntry[allowed[i].Name] {
+			visible[name] = true
+		}
+	}
+	workspaces := &waasv1alpha1.WorkspaceList{}
+	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace),
+		client.MatchingLabels{ownerLabel: actor.ID}); err != nil {
+		return nil, fmt.Errorf("listing workspaces: %w", err)
+	}
+	for i := range workspaces.Items {
+		visible[workspaces.Items[i].Spec.TemplateRef] = true
+	}
+	return slices.DeleteFunc(templates, func(tpl waasv1alpha1.WorkspaceTemplate) bool {
+		return !visible[tpl.Name]
+	}), nil
+}
+
+// fetchVisible loads one template on behalf of the actor: a template the
+// actor may not see answers the same 404 as a missing one (no existence
+// leak). Every endpoint resolving a caller-supplied template name goes
+// through here.
+func (s *TemplateService) fetchVisible(ctx context.Context, actor Actor, name string) (*waasv1alpha1.WorkspaceTemplate, error) {
+	if actor.Role == string(auth.RoleAdmin) {
+		return s.fetch(ctx, name)
+	}
+	templates, err := s.visible(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	for i := range templates {
+		if templates[i].Name == name {
+			return &templates[i], nil
+		}
+	}
+	return nil, templateNotFound(name)
+}
+
+// List returns the templates the actor may see (see visible).
+func (s *TemplateService) List(ctx context.Context, actor Actor) ([]model.WorkspaceTemplate, error) {
+	templates, err := s.visible(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.WorkspaceTemplate, 0, len(templates))
+	for i := range templates {
+		out = append(out, templateToModel(&templates[i]))
 	}
 	return out, nil
 }
 
-func (s *TemplateService) Get(ctx context.Context, name string) (*model.WorkspaceTemplate, error) {
-	tpl, err := s.fetch(ctx, name)
+// Get returns one template the actor may see (see fetchVisible).
+func (s *TemplateService) Get(ctx context.Context, actor Actor, name string) (*model.WorkspaceTemplate, error) {
+	tpl, err := s.fetchVisible(ctx, actor, name)
 	if err != nil {
 		return nil, err
 	}
@@ -194,12 +256,16 @@ func (s *TemplateService) fetch(ctx context.Context, name string) (*waasv1alpha1
 	tpl := &waasv1alpha1.WorkspaceTemplate{}
 	err := s.kube.Get(ctx, types.NamespacedName{Namespace: s.namespace, Name: name}, tpl)
 	if apierrors.IsNotFound(err) {
-		return nil, apierror.NotFound(fmt.Sprintf("template %q not found", name))
+		return nil, templateNotFound(name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching template %s: %w", name, err)
 	}
 	return tpl, nil
+}
+
+func templateNotFound(name string) error {
+	return apierror.NotFound(fmt.Sprintf("template %q not found", name))
 }
 
 func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error) {

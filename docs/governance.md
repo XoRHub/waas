@@ -601,6 +601,24 @@ model is deliberately simple: the api-server **writes the CR directly**
 Request/response shapes are the Go models (`api-server/internal/model`),
 mirrored to the frontend via tygo (`frontend/src/types.gen.ts`).
 
+`GET /api/v1/workspace-templates[/{name}]` is **policy-scoped** (breaking
+change, #342 — it used to return every template to any authenticated
+user). An admin still gets every template. A user gets the templates
+whose image their policy allows — the same computation as
+`GET /api/v1/catalog`, so the list is what the admission webhook would
+accept — plus the templates their existing workspaces still reference
+(a workspace outlives a policy change; its card and settings keep
+resolving its template). No applicable policy ⇒ empty list. A template
+outside that set answers exactly like a missing one on every endpoint
+that takes a template name: `404` on
+`GET /api/v1/workspace-templates/{name}` and
+`GET /api/v1/workspaces/namespace-preview`, `400 template "x" does not
+exist` on `POST /api/v1/workspaces` (so a template whose image the
+policy excludes is refused there, before the admission webhook — which
+still judges every template the user can see). The create
+dialog only offers the templates the catalog approves and shows "no
+template available, contact your administrator" when there is none.
+
 ## Audit
 
 - API server: `workspace.created/denied/paused/resumed/auto_paused`,

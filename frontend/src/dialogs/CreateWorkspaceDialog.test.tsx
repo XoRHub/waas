@@ -16,7 +16,7 @@ const apiMock = createApiMock({
       allowedOverrides: ['resources'],
       protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
     },
-    // Catalog approves xfce only: "blocked" must be visible but disabled.
+    // Catalog approves xfce only: "blocked" must not be offered.
     { name: 'blocked', displayName: 'No image', os: 'linux' },
   ],
   '/api/v1/catalog': [{ name: 'xfce-img', templates: ['xfce'] }],
@@ -69,16 +69,25 @@ describe('CreateWorkspaceDialog', () => {
     apiMock.api.post.mockClear();
   });
 
-  it('a template without catalog image is listed but not selectable', async () => {
+  it('a template without catalog image is not offered', async () => {
     signIn({ username: 'marc' });
     renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    const blocked = await screen.findByRole('option', { name: /No image/ });
-    expect(blocked).toBeDisabled();
-    // The reason rides on the card itself — never silently dropped.
-    expect(blocked.textContent).toContain('unavailable');
     expect(await screen.findByRole('option', { name: /XFCE Desktop/ })).toBeEnabled();
+    expect(screen.queryByRole('option', { name: /No image/ })).toBeNull();
+    expect(screen.queryByText(/contact your administrator/)).toBeNull();
+  });
+
+  it('says so when no template is available', async () => {
+    apiMock.route('/api/v1/catalog', []);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      expect(await screen.findByText(/contact your administrator/)).toBeInTheDocument();
+    } finally {
+      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
+    }
   });
 
   it('a template with a description gets the "?" tooltip affordance on its card', async () => {
@@ -89,7 +98,7 @@ describe('CreateWorkspaceDialog', () => {
     await screen.findByRole('option', { name: /XFCE Desktop/ });
     const hint = screen.getByText('?');
     expect(hint).toHaveAttribute('title', 'Full XFCE desktop, VNC + RDP + SSH.');
-    // "blocked" has no description — exactly one "?" in the list.
+    // Exactly one "?" in the list.
     expect(screen.getAllByText('?')).toHaveLength(1);
   });
 

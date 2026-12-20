@@ -18,14 +18,6 @@ const options: ImagePickerOption[] = [
     title: 'Kasm Terminal',
     subtitle: 'linux · kasmvnc',
   },
-  {
-    id: 'blocked',
-    os: 'linux',
-    title: 'No image',
-    subtitle: 'linux',
-    disabled: true,
-    disabledReason: 'unavailable',
-  },
 ];
 
 function renderPicker(value = '', onChange = vi.fn()) {
@@ -52,9 +44,7 @@ describe('ImagePicker', () => {
     renderPicker();
     await userEvent.click(screen.getByRole('button', { name: 'Template' }));
     expect(screen.getByRole('listbox')).toBeTruthy();
-    expect(screen.getAllByRole('option')).toHaveLength(3);
-    // Disabled options stay listed with their reason — never dropped.
-    expect(screen.getByRole('option', { name: /No image/ })).toBeDisabled();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
   });
 
   it('selecting an option fires onChange and closes the list', async () => {

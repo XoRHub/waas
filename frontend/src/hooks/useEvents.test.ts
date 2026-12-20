@@ -21,6 +21,7 @@ class FakeEventSource {
   closed = false;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
   constructor(readonly url: string) {
     FakeEventSource.instances.push(this);
   }
@@ -99,6 +100,22 @@ describe('useEvents connect', () => {
     for (const url of openedUrls()) {
       expect(url).toMatch(/access_token=stream-token-/);
     }
+  });
+});
+
+describe('useEvents invalidation', () => {
+  // A policy or image change moves what a user may see: both the catalog
+  // and the policy-scoped template list must refetch.
+  it.each(['images', 'policies'])('%s refreshes the catalog and the templates', async (kind) => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: kind });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['catalog'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['workspace-templates'] });
+    invalidate.mockRestore();
   });
 });
 

@@ -57,14 +57,14 @@ func newTestServer(t *testing.T) (http.Handler, *auth.Signer) {
 	audit := service.NewAuditService(repository.NewSQLAuditRepository(db))
 	authSvc := service.NewAuthService(users, signer, audit, cfg.JWTIssuer, cfg.AccessTokenTTL, cfg.StreamTokenTTL)
 	userSvc := service.NewUserService(users, audit)
-	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit)
+	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo)
+	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit, governanceSvc)
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
-		cfg.JWTIssuer, cfg.ConnectionTokenTTL).
+		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithRemoteWorkspaces(remotes)
 	remoteSvc := service.NewRemoteWorkspaceService(kube, cfg.WorkspaceNamespace, users, remotes, sessions,
 		audit, signer, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithEvents(service.NewEventHub())
-	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo)
 
 	if err := userSvc.EnsureBootstrapAdmin(context.Background(), "admin", "admin-password"); err != nil {
 		t.Fatalf("bootstrapping admin: %v", err)

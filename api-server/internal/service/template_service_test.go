@@ -1,12 +1,19 @@
 package service
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
+	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // onWindows turns a linux input into a KubeVirt VM one — the only OS
@@ -209,5 +216,166 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}}
 	if _, err := specFromInput(badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
 		t.Fatalf("reserved annotation must be a 400 naming the field, got %v", err)
+	}
+}
+
+// templateVisibilityFixture: alice's policy allows img-a only (a registry
+// entry, so tpl-a is approved by prefix), bob matches no policy, and alice
+// still owns a workspace created from tpl-old back when its image (img-b)
+// was allowed. Someone else's workspace references tpl-b: it must not make
+// tpl-b visible to alice.
+func templateVisibilityFixture(t *testing.T) *GovernanceService {
+	t.Helper()
+	restricted := pol("alice-only", 10, 5, userSubject("alice"))
+	restricted.Spec.Images = []string{"img-a"}
+	gov := newGovernanceFixture(t,
+		[]model.User{{ID: "u-alice", Username: "alice"}, {ID: "u-bob", Username: "bob"}},
+		[]waasv1alpha1.WorkspacePolicy{restricted})
+	objs := []client.Object{
+		&waasv1alpha1.WorkspaceImage{
+			ObjectMeta: metav1.ObjectMeta{Name: "img-a"},
+			Spec:       waasv1alpha1.WorkspaceImageSpec{DisplayName: "A", Registry: "reg/a/", Enabled: true},
+		},
+		&waasv1alpha1.WorkspaceImage{
+			ObjectMeta: metav1.ObjectMeta{Name: "img-b"},
+			Spec:       waasv1alpha1.WorkspaceImageSpec{DisplayName: "B", Image: "reg/b:1", Enabled: true},
+		},
+		&waasv1alpha1.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "tpl-a"},
+			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "A", Image: "reg/a/xfce:1"},
+		},
+		&waasv1alpha1.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "tpl-b"},
+			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "B", Image: "reg/b:1"},
+		},
+		&waasv1alpha1.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "tpl-old"},
+			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1"},
+		},
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-alice", Labels: map[string]string{ownerLabel: "u-alice"}},
+			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl-old"},
+		},
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-carol", Labels: map[string]string{ownerLabel: "u-carol"}},
+			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl-b"},
+		},
+	}
+	for _, o := range objs {
+		o.SetNamespace(testNS)
+		if err := gov.kube.Create(context.Background(), o); err != nil {
+			t.Fatalf("seeding %s: %v", o.GetName(), err)
+		}
+	}
+	return gov
+}
+
+func templateNames(tpls []model.WorkspaceTemplate) []string {
+	names := make([]string, 0, len(tpls))
+	for _, tpl := range tpls {
+		names = append(names, tpl.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Before #342 List/Get returned every template to any caller (this test
+// started as that characterization: 3 templates, Get tpl-b OK). Now the
+// list is scoped to what the caller's policy allows.
+func TestTemplateVisibility(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	alice := Actor{ID: "u-alice", Role: string(auth.RoleUser)}
+	bob := Actor{ID: "u-bob", Role: string(auth.RoleUser)}
+
+	lists := []struct {
+		who   string
+		actor Actor
+		want  []string
+	}{
+		{"admin sees everything", admin, []string{"tpl-a", "tpl-b", "tpl-old"}},
+		// tpl-old's image is no longer allowed, but alice's workspace
+		// still references it.
+		{"user sees allowed + referenced", alice, []string{"tpl-a", "tpl-old"}},
+		{"user without policy sees nothing", bob, []string{}},
+	}
+	for _, tc := range lists {
+		got, err := svc.List(ctx, tc.actor)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.who, err)
+		}
+		if names := templateNames(got); !slices.Equal(names, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.who, names, tc.want)
+		}
+	}
+
+	gets := []struct {
+		actor   Actor
+		name    string
+		visible bool
+	}{
+		{admin, "tpl-b", true},
+		{alice, "tpl-a", true},
+		{alice, "tpl-old", true},
+		{alice, "tpl-b", false},
+		{bob, "tpl-a", false},
+	}
+	for _, tc := range gets {
+		_, err := svc.Get(ctx, tc.actor, tc.name)
+		if tc.visible {
+			if err != nil {
+				t.Errorf("%s get %s: %v", tc.actor.ID, tc.name, err)
+			}
+			continue
+		}
+		// 404 like a template that does not exist: no existence leak.
+		if !apierror.IsNotFound(err) {
+			t.Errorf("%s get %s: want 404, got %v", tc.actor.ID, tc.name, err)
+		}
+	}
+}
+
+// Every endpoint taking a template name answers a hidden template exactly
+// like a missing one: the namespace preview and workspace creation must
+// not turn into an existence oracle for the templates List/Get hide.
+func TestWorkspaceEndpointsHideTemplates(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewWorkspaceService(gov.kube, testNS, gov.users, nil, gov.audit, nil,
+		NewTemplateService(gov.kube, testNS, gov.audit, gov), "waas-test", 0)
+	ctx := context.Background()
+	alice := Actor{ID: "u-alice", Role: string(auth.RoleUser)}
+	// sameAsMissing: same status and, name aside, the same message.
+	sameAsMissing := func(hidden, missing error, is func(error) bool) bool {
+		return is(hidden) && is(missing) &&
+			strings.ReplaceAll(hidden.Error(), "tpl-b", "nope") == missing.Error()
+	}
+
+	_, missing := svc.NamespacePreview(ctx, alice, "nope", "")
+	_, hidden := svc.NamespacePreview(ctx, alice, "tpl-b", "")
+	if !sameAsMissing(hidden, missing, apierror.IsNotFound) {
+		t.Errorf("preview: hidden must answer like missing, got %v / %v", hidden, missing)
+	}
+	if ns, err := svc.NamespacePreview(ctx, alice, "tpl-a", ""); err != nil || ns == "" {
+		t.Errorf("preview of a visible template: %q, %v", ns, err)
+	}
+	// The preview resolves for the caller, so the admin must be a real user.
+	if _, err := svc.NamespacePreview(ctx, Actor{ID: "u-bob", Role: string(auth.RoleAdmin)}, "tpl-b", ""); err != nil {
+		t.Errorf("admin preview of any template: %v", err)
+	}
+
+	_, missing = svc.Create(ctx, alice, CreateWorkspaceInput{TemplateRef: "nope"})
+	_, hidden = svc.Create(ctx, alice, CreateWorkspaceInput{TemplateRef: "tpl-b"})
+	if !sameAsMissing(hidden, missing, apierror.IsBadRequest) {
+		t.Errorf("create: hidden must answer like missing, got %v / %v", hidden, missing)
+	}
+	if _, err := svc.Create(ctx, alice, CreateWorkspaceInput{TemplateRef: "tpl-a"}); err != nil {
+		t.Errorf("create from a visible template: %v", err)
+	}
+	// Visible only through her old workspace: creation still reaches the
+	// admission webhook (absent here), which keeps its own policy denial.
+	if _, err := svc.Create(ctx, alice, CreateWorkspaceInput{TemplateRef: "tpl-old"}); err != nil {
+		t.Errorf("create from a referenced template must reach the webhook: %v", err)
 	}
 }

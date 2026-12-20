@@ -1,32 +1,24 @@
 import type { CatalogImage, WorkspaceTemplate } from '@/types';
 
-export interface TemplateAvailability {
-  template: WorkspaceTemplate;
-  /** false = the user's policy does not allow the template's image. */
-  available: boolean;
-}
-
 /**
- * Joins the template list with the user's catalog for the create dialog.
+ * The templates the caller can create a workspace from: the ones an
+ * image of their catalog approves.
  *
- * EVERY template is returned, whatever its protocol — the ones whose
- * image is missing from the caller's catalog are flagged unavailable
- * instead of being dropped. Silently dropping them is how a whole
- * family of templates once "disappeared" from the portal when the
- * default policy seed forgot their image: the admission webhook stays
- * the real gate, the UI's job is to show WHY a template cannot be used.
+ * The API already scopes the template list to the caller, but that list
+ * is wider than "creatable": it keeps the templates the caller's
+ * existing workspaces reference after a policy change (so their cards
+ * still resolve), and an admin gets every template. The admission
+ * webhook stays the real gate.
  *
  * `catalog` undefined (still loading or failed) degrades to "everything
- * available" — the server re-validates at creation anyway.
+ * creatable" — the server re-validates at creation anyway.
  */
-export function templateAvailability(
+export function creatableTemplates(
   templates: WorkspaceTemplate[],
   catalog: CatalogImage[] | undefined,
-): TemplateAvailability[] {
-  return templates.map((template) => ({
-    template,
-    available: !catalog || catalog.some((img) => img.templates?.includes(template.name)),
-  }));
+): WorkspaceTemplate[] {
+  if (!catalog) return templates;
+  return templates.filter((tpl) => catalog.some((img) => img.templates?.includes(tpl.name)));
 }
 
 /**

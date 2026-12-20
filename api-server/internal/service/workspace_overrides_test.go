@@ -221,7 +221,7 @@ func TestUpdateOverridesWebhookDenial(t *testing.T) {
 
 	denial := `admission webhook "vworkspace.kb.io" denied the request: [OverrideNotAllowed] template does not allow overriding "metadata"`
 	svc := NewWorkspaceService(&denyingUpdate{Client: f.kube, denial: denial}, testNS,
-		f.users, f.sessionsDB, f.auditSvc, f.signer, "waas-test", time.Minute)
+		f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
 
 	labels := map[string]string{"team": "blue"}
 	_, err := svc.UpdateOverrides(ctx, actor, string(ws.UID), UpdateOverridesInput{Labels: &labels})
@@ -277,7 +277,7 @@ func TestLifecycleUpdatesRetryTransientConflicts(t *testing.T) {
 	}
 
 	kube := &conflictingUpdate{Client: f.kube, fail: 2}
-	svc := NewWorkspaceService(kube, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, "waas-test", time.Minute)
+	svc := NewWorkspaceService(kube, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
 
 	env := []corev1.EnvVar{{Name: "X", Value: "y"}}
 	if _, err := svc.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Env: &env}); err != nil {
@@ -319,7 +319,7 @@ func TestLifecycleUpdateConflictOutlivingRetriesIs409(t *testing.T) {
 
 	// Conflict on every attempt: the object never stops moving.
 	kube := &conflictingUpdate{Client: f.kube, fail: 1 << 30}
-	svc := NewWorkspaceService(kube, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, "waas-test", time.Minute)
+	svc := NewWorkspaceService(kube, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
 
 	env := []corev1.EnvVar{{Name: "X", Value: "y"}}
 	if _, err := svc.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Env: &env}); !apierror.IsConflict(err) {

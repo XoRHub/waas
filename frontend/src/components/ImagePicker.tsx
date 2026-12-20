@@ -11,8 +11,6 @@ export interface ImagePickerOption {
   subtitle?: string;
   /** Full description — the "?" tooltip affordance on the option card. */
   description?: string;
-  disabled?: boolean;
-  disabledReason?: string;
 }
 
 /**
@@ -105,8 +103,6 @@ export function ImagePicker({
                 title={o.title}
                 subtitle={o.subtitle}
                 description={o.description}
-                disabled={o.disabled}
-                disabledReason={o.disabledReason}
                 selected={o.id === value}
                 onSelect={() => {
                   onChange(o.id);

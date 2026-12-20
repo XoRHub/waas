@@ -45,6 +45,9 @@ type WorkspaceService struct {
 	sessions  repository.SessionRepository
 	audit     *AuditService
 	signer    *auth.Signer
+	// templates resolves a caller-supplied template name, scoped to what
+	// the caller may see.
+	templates *TemplateService
 
 	// remotes resolves remote-workspace sessions in ConnectionInfo; nil
 	// in deployments without the feature (older tests, minimal wiring).
@@ -72,10 +75,10 @@ func (s *WorkspaceService) WithDefaultNamespacePattern(pattern string) *Workspac
 
 func NewWorkspaceService(kube client.Client, namespace string, users repository.UserRepository,
 	sessions repository.SessionRepository, audit *AuditService, signer *auth.Signer,
-	issuer string, connectionTTL time.Duration) *WorkspaceService {
+	templates *TemplateService, issuer string, connectionTTL time.Duration) *WorkspaceService {
 	return &WorkspaceService{
 		kube: kube, namespace: namespace, users: users, sessions: sessions,
-		audit: audit, signer: signer, issuer: issuer, connectionTTL: connectionTTL,
+		audit: audit, signer: signer, templates: templates, issuer: issuer, connectionTTL: connectionTTL,
 	}
 }
 
@@ -203,12 +206,13 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 
 	// The API path requires the template to exist up front (kubectl/GitOps
 	// users get the more permissive eventually-consistent behavior instead).
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
-	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: in.TemplateRef}, tpl); err != nil {
-		if apierrors.IsNotFound(err) {
+	// A template the caller may not see answers like a missing one.
+	tpl, err := s.templates.fetchVisible(ctx, actor, in.TemplateRef)
+	if err != nil {
+		if apierror.IsNotFound(err) {
 			return nil, apierror.BadRequest(fmt.Sprintf("template %q does not exist", in.TemplateRef))
 		}
-		return nil, fmt.Errorf("fetching template %s: %w", in.TemplateRef, err)
+		return nil, err
 	}
 
 	name := in.Name
@@ -1111,12 +1115,10 @@ func (s *WorkspaceService) NamespacePreview(ctx context.Context, actor Actor, te
 	if err != nil {
 		return "", apierror.NotFound("user not found")
 	}
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
-	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: templateRef}, tpl); err != nil {
-		if apierrors.IsNotFound(err) {
-			return "", apierror.NotFound(fmt.Sprintf("template %q does not exist", templateRef))
-		}
-		return "", fmt.Errorf("fetching template %s: %w", templateRef, err)
+	// Hidden and missing templates answer the same 404.
+	tpl, err := s.templates.fetchVisible(ctx, actor, templateRef)
+	if err != nil {
+		return "", err
 	}
 	return s.resolveDefaultNamespace(tpl, owner.Username, owner.ID, displayName)
 }

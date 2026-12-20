@@ -20,7 +20,7 @@ func NewTemplateHandler(svc *service.TemplateService) *TemplateHandler {
 
 // List handles GET /api/v1/workspace-templates.
 func (h *TemplateHandler) List(w http.ResponseWriter, r *http.Request) {
-	templates, err := h.svc.List(r.Context())
+	templates, err := h.svc.List(r.Context(), middleware.Actor(r))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -30,7 +30,7 @@ func (h *TemplateHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Get handles GET /api/v1/workspace-templates/{name}.
 func (h *TemplateHandler) Get(w http.ResponseWriter, r *http.Request) {
-	tpl, err := h.svc.Get(r.Context(), chi.URLParam(r, "name"))
+	tpl, err := h.svc.Get(r.Context(), middleware.Actor(r), chi.URLParam(r, "name"))
 	if err != nil {
 		fail(w, r, err)
 		return

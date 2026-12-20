@@ -78,32 +78,34 @@ func (s *GovernanceService) fetchAll(ctx context.Context) (*waasv1alpha1.Workspa
 	return images, policies, nil
 }
 
-// Catalog returns the images the actor may deploy — the exact set the
-// admission webhook would accept, plus the templates that use each image.
-func (s *GovernanceService) Catalog(ctx context.Context, actor Actor) ([]model.CatalogImage, error) {
+// allowedCatalog resolves the actor's policy and returns the catalog
+// entries it may deploy — the exact set the admission webhook would
+// accept — plus, keyed by entry name, the templates each one approves,
+// and every template (the list it had to fetch anyway, so callers do not
+// list twice). No applicable policy: no entry, not an error (fail-closed).
+// Single source of "what this user may see" for both the catalog and the
+// template list.
+func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]waasv1alpha1.WorkspaceImage, map[string][]string, []waasv1alpha1.WorkspaceTemplate, error) {
 	user, err := s.users.FindByID(ctx, actor.ID)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			return nil, apierror.NotFound("user not found")
+			return nil, nil, nil, apierror.NotFound("user not found")
 		}
-		return nil, err
+		return nil, nil, nil, err
 	}
 	images, policies, err := s.fetchAll(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
+	}
+	templates := &waasv1alpha1.WorkspaceTemplateList{}
+	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
+		return nil, nil, nil, fmt.Errorf("listing templates: %w", err)
 	}
 
 	id := identityFor(user)
 	pol, _, denial := policy.Resolve(policies.Items, id)
 	if denial != nil {
-		// No policy: empty catalog, not an error — the portal shows
-		// "no images available, contact your administrator".
-		return []model.CatalogImage{}, nil
-	}
-
-	templates := &waasv1alpha1.WorkspaceTemplateList{}
-	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
-		return nil, fmt.Errorf("listing templates: %w", err)
+		return nil, nil, templates.Items, nil
 	}
 	// Registry entries approve by prefix, so the template→entry
 	// association must use the same matcher as enforcement (exact entry
@@ -115,8 +117,18 @@ func (s *GovernanceService) Catalog(ctx context.Context, actor Actor) ([]model.C
 			templatesByEntry[entry.Name] = append(templatesByEntry[entry.Name], t.Name)
 		}
 	}
+	return policy.AllowedImages(images.Items, pol, id), templatesByEntry, templates.Items, nil
+}
 
-	allowed := policy.AllowedImages(images.Items, pol, id)
+// Catalog returns the images the actor may deploy, plus the templates
+// that use each image.
+func (s *GovernanceService) Catalog(ctx context.Context, actor Actor) ([]model.CatalogImage, error) {
+	// No policy: empty catalog, not an error — the portal shows
+	// "no template available, contact your administrator".
+	allowed, templatesByEntry, _, err := s.allowedCatalog(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]model.CatalogImage, 0, len(allowed))
 	for i := range allowed {
 		m, err := s.imageToModel(ctx, &allowed[i])
