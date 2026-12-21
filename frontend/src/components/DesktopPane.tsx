@@ -8,6 +8,7 @@ import { toggleFullscreen } from '@/lib/fullscreen';
 import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
+import { viewerFor } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -77,8 +78,10 @@ export const DesktopPane = forwardRef<
     /** Saved protocol/params override; defaults to the profile preference. */
     connection?: WorkspaceConnectionPrefs;
     onStateChange?: (state: ConnectionState) => void;
-    /** Reports what the session token actually allows (overlay toggles). */
-    onCapabilities?: (caps: SessionCapabilities) => void;
+    /** Reports what the session token actually allows (overlay toggles)
+     *  and the protocol /connect answered, which the session menu follows
+     *  (the preference may name another). */
+    onCapabilities?: (caps: SessionCapabilities, protocol: string) => void;
     autoFocus?: boolean;
   }
 >(function DesktopPane(
@@ -272,9 +275,9 @@ export const DesktopPane = forwardRef<
         return;
       }
       if (cancelled) return;
-      if (result.capabilities) onCapabilities?.(result.capabilities);
+      if (result.capabilities) onCapabilities?.(result.capabilities, result.protocol);
 
-      if (result.protocol === 'kasmvnc') {
+      if (viewerFor(result.protocol).kind === 'kasmvnc') {
         // KasmVNC ships its own web client; wwt reverse-proxies the app
         // (assets + WebSocket) under /p/kasmvnc/{session}. The client builds
         // its WebSocket URL from the origin ROOT, so the proxied path is

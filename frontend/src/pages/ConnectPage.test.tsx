@@ -2,10 +2,11 @@
 import { useEffect, useImperativeHandle, type Ref } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { ConnectionState } from '@/components/DesktopPane';
-import type { Workspace } from '@/types';
+import type { SessionCapabilities, Workspace } from '@/types';
 import { ConnectPage } from './ConnectPage';
 
 const workspace: Workspace = {
@@ -43,18 +44,33 @@ vi.mock('react-router', async (importOriginal) => {
 const pane = vi.hoisted(() => ({
   initial: 'connected' as 'connected' | 'failed',
   reconnect: vi.fn(),
+  // The protocol /connect answers, independent of the preference.
+  protocol: 'vnc',
 }));
 vi.mock('@/components/DesktopPane', () => ({
   DesktopPane: ({
     onStateChange,
+    onCapabilities,
     ref,
   }: {
     onStateChange: (s: ConnectionState) => void;
+    onCapabilities: (caps: SessionCapabilities, protocol: string) => void;
     ref: Ref<unknown>;
   }) => {
     useEffect(() => {
+      onCapabilities(
+        {
+          clipboardCopy: true,
+          clipboardPaste: true,
+          fileUpload: false,
+          fileDownload: false,
+          audioPlayback: false,
+          microphone: false,
+        },
+        pane.protocol,
+      );
       onStateChange(pane.initial);
-    }, [onStateChange]);
+    }, [onStateChange, onCapabilities]);
     useImperativeHandle(ref, () => ({
       reconnect: () => {
         pane.reconnect();
@@ -62,6 +78,9 @@ vi.mock('@/components/DesktopPane', () => ({
       },
       // The overlay reads the session id on every (re)connect.
       readSessionId: () => null,
+      // Read when the menu opens.
+      readRemoteClipboard: () => '',
+      readQuality: () => 2,
     }));
     return <div data-testid="desktop-pane" />;
   },
@@ -103,5 +122,27 @@ describe('closed/failed session', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back to my workspaces' })).toBeNull();
     pane.initial = 'connected';
+  });
+});
+
+describe('session menu protocol', () => {
+  // ADR 0005 (g): the menu follows the protocol the pane connected with,
+  // not the preference (here none: the template default, vnc).
+  it('renders the menu of the protocol /connect answered', async () => {
+    apiMock.route('/api/v1/workspaces', [
+      { ...workspace, protocols: [{ name: 'vnc', default: true }, { name: 'kasmvnc' }] },
+    ]);
+    pane.protocol = 'kasmvnc';
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<ConnectPage />);
+
+      await userEvent.click(await screen.findByTitle(/session menu/i));
+
+      expect(screen.getByText('Image quality')).toBeInTheDocument();
+    } finally {
+      pane.protocol = 'vnc';
+      apiMock.route('/api/v1/workspaces', [workspace]);
+    }
   });
 });

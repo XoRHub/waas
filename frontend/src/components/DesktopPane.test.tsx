@@ -136,6 +136,26 @@ describe('DesktopPane', () => {
 
     expect(display.scale).toHaveBeenCalledWith(Math.min(800 / 1000, 600 / 500));
   });
+
+  it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
+    const capabilities: SessionCapabilities = {
+      clipboardCopy: true,
+      clipboardPaste: false,
+      fileUpload: false,
+      fileDownload: false,
+      audioPlayback: false,
+      microphone: false,
+    };
+    // Whatever the preference asked for, the server answered rdp.
+    apiMock.api.post.mockResolvedValue({
+      data: { ...connectResult, protocol: 'rdp', capabilities },
+    });
+    const onCapabilities = vi.fn();
+
+    render(<DesktopPane workspaceId="w1" onCapabilities={onCapabilities} />);
+
+    await waitFor(() => expect(onCapabilities).toHaveBeenCalledWith(capabilities, 'rdp'));
+  });
 });
 
 describe('DesktopPane key remap', () => {
