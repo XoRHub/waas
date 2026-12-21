@@ -66,6 +66,10 @@ type Info struct {
 	// entry of this protocol may set; every option is a "true"/"false"
 	// flag. Empty when the protocol has none.
 	OptionKeys []string
+	// ReadsProfileIdentity: the protocol's sidecar reads the image
+	// profile's uid/gid (its fallback identity), so a template may set
+	// them only when it declares such a protocol.
+	ReadsProfileIdentity bool
 	// Capabilities: one entry per CapabilityNames(), in that order.
 	Capabilities []Capability
 }
@@ -86,7 +90,7 @@ var registry = []Info{
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, Capabilities: kasmvncCapabilities},
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, Capabilities: kasmvncCapabilities},
 }
 
 func clone(i Info) Info {

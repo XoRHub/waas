@@ -220,29 +220,41 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 
 // Uploads must land owned by the session user: the sidecar runs as the
 // desktop's uid/gid (container securityContext over pod securityContext
-// over the kasmweb 1000/1000), and a root desktop does not trip
-// runAsNonRoot.
+// over the template's imageProfile over the kasmweb 1000/1000), and a
+// root desktop does not trip runAsNonRoot.
 func TestSidecarIdentity(t *testing.T) {
+	profile := &waasv1alpha2.ImageProfile{UID: ptr.To[int64](1500), GID: ptr.To[int64](1600)}
 	cases := []struct {
 		name     string
 		sc       *corev1.SecurityContext
 		podSC    *corev1.PodSecurityContext
+		profile  *waasv1alpha2.ImageProfile
 		uid, gid int64
 	}{
-		{"kasmweb default", nil, nil, 1000, 1000},
-		{"pod-level", nil, &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, 2000, 3000},
+		{"kasmweb default", nil, nil, nil, 1000, 1000},
+		{"pod-level", nil, &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, nil, 2000, 3000},
 		{"container wins", &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234)},
-			&corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, 1234, 3000},
-		{"root desktop", &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}, nil, 0, 1000},
+			&corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, nil, 1234, 3000},
+		{"root desktop", &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}, nil, nil, 0, 1000},
+		{"image profile replaces the 1000/1000 fallback", nil, nil, profile, 1500, 1600},
+		{"image profile uid only", nil, nil, &waasv1alpha2.ImageProfile{UID: ptr.To[int64](1500)}, 1500, 1000},
+		{"image profile gid only", nil, nil, &waasv1alpha2.ImageProfile{GID: ptr.To[int64](1600)}, 1000, 1600},
+		{"image profile with only a user", nil, nil, &waasv1alpha2.ImageProfile{User: "someone"}, 1000, 1000},
+		{"container context wins over the image profile", &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234), RunAsGroup: ptr.To[int64](4321)}, nil, profile, 1234, 4321},
+		{"pod context wins over the image profile", nil, &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, profile, 2000, 3000},
+		{"image profile fills what the contexts leave", &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234)}, nil, profile, 1234, 1600},
+		{"root desktop over the image profile", &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}, nil, profile, 0, 1600},
 	}
 	d := New(testSidecar)
 	for _, tc := range cases {
-		uid, gid := sidecarIdentity(tc.sc, tc.podSC)
+		uid, gid := sidecarIdentity(tc.sc, tc.podSC, tc.profile)
 		if uid != tc.uid || gid != tc.gid {
 			t.Errorf("%s: got %d/%d, want %d/%d", tc.name, uid, gid, tc.uid, tc.gid)
 		}
-		// The contribution reads the effective contexts the builder hands it.
-		in := input(t, d, workspace(), template(), protocol.PolicyDecision{})
+		// The contribution reads the effective contexts the builder hands
+		// it and the template's image profile.
+		tpl := template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.ImageProfile = tc.profile })
+		in := input(t, d, workspace(), tpl, protocol.PolicyDecision{})
 		in.SecurityContext, in.PodSecurityContext = tc.sc, tc.podSC
 		sc := d.Contribute(in).Sidecars[0].SecurityContext
 		if *sc.RunAsUser != tc.uid || *sc.RunAsGroup != tc.gid || *sc.RunAsNonRoot != (tc.uid != 0) {

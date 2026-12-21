@@ -53,6 +53,15 @@ export interface WorkspacePlacement {
   cleanup?: string;
 }
 
+/** The template's imageProfile: user replaces the protocol's default
+ * username (kasmvnc: the KasmVNC web-auth user); uid/gid replace only
+ * the kasmvnc sidecar's 1000/1000 fallback, never a pod runAsUser. */
+export interface ImageProfile {
+  user?: string;
+  uid?: number;
+  gid?: number;
+}
+
 export interface WorkspaceHomeVolume {
   labels?: Record<string, string>;
   annotations?: Record<string, string>;

@@ -443,6 +443,43 @@ type WorkspaceTemplateSpec struct {
 	// default-deny NetworkPolicy). Absent = platform namespace.
 	// +optional
 	Placement *WorkspacePlacement `json:"placement,omitempty"`
+
+	// ImageProfile overrides the protocol drivers' image defaults (ADR
+	// 0005 § 5; resolution order: driver default, then this block).
+	// The home path is homeMountPath, not a field here.
+	// +optional
+	ImageProfile *ImageProfile `json:"imageProfile,omitempty"`
+}
+
+// ImageProfile is what the template's image expects where the protocol
+// drivers assume their default image (kasmweb/*, waas-core-images).
+type ImageProfile struct {
+	// User replaces the default username of the protocol a connection
+	// resolves to (vnc: waas_user, kasmvnc: kasm_user), only for a
+	// protocol that has one (rdp/ssh have none, none is invented). For
+	// kasmvnc it is KasmVNC's HTTP Basic user, which the gateway injects,
+	// not a unix account. A credentials Secret's username still wins.
+	// Refused when no protocol of the template has a default user;
+	// printable, no whitespace, no colon (it lands in a Basic auth pair).
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	User string `json:"user,omitempty"`
+
+	// UID replaces the kasmvnc sidecar's 1000 fallback identity. Ranks
+	// below every securityContext/podSecurityContext runAsUser (workspace
+	// override, then template workload); never stamped on the desktop
+	// container or the pod. kasmvnc templates only.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	UID *int64 `json:"uid,omitempty"`
+
+	// GID is UID's sibling for the sidecar's runAsGroup (fallback 1000).
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	GID *int64 `json:"gid,omitempty"`
 }
 
 // DefaultHomeMountPath is where the home volume lands when the template

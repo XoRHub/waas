@@ -433,6 +433,9 @@ export interface TemplateInput {
     labels?: Record<string, string>;
     annotations?: Record<string, string>;
   };
+  /** User, uid, gid overriding the protocol drivers' image defaults
+   * (ADR 0005 § 5); the CR block verbatim. */
+  imageProfile?: WorkspaceTemplate['imageProfile'];
 }
 
 export function useSaveTemplate() {

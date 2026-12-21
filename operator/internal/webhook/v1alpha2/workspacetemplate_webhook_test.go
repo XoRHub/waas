@@ -10,6 +10,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/golden"
@@ -28,6 +29,11 @@ func tplWith(protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.Workspac
 
 // windowsTplWith is tplWith for a KubeVirt VM template — the only OS
 // where rdp is admitted.
+func withProfile(tpl *waasv1alpha2.WorkspaceTemplate, profile waasv1alpha2.ImageProfile) *waasv1alpha2.WorkspaceTemplate {
+	tpl.Spec.ImageProfile = &profile
+	return tpl
+}
+
 func windowsTplWith(protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.WorkspaceTemplate {
 	tpl := tplWith(protocols...)
 	tpl.Spec.OS = waasv1alpha2.OSWindows
@@ -281,6 +287,35 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 				waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 4713},
 			),
 			"collides with the exposed PulseAudio port",
+		},
+		{
+			// The image profile (ADR 0005 § 5): accepted where it is read.
+			"image profile on kasmvnc",
+			withProfile(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901}), waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1001), GID: ptr.To[int64](1001)}),
+			"",
+		},
+		{
+			// The user lands in an HTTP Basic pair: no colon.
+			"image profile user with a colon",
+			withProfile(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901}), waasv1alpha2.ImageProfile{User: "a:b"}),
+			"imageProfile.user: must be",
+		},
+		{
+			"image profile uid out of bounds",
+			withProfile(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901}), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0)}),
+			"must be within 1..2147483647",
+		},
+		{
+			// Only the kasmvnc sidecar reads uid/gid.
+			"image profile uid/gid without kasmvnc",
+			withProfile(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901}), waasv1alpha2.ImageProfile{GID: ptr.To[int64](1001)}),
+			"only the kasmvnc sidecar reads them",
+		},
+		{
+			// rdp has no default user to replace.
+			"image profile user on rdp only",
+			withProfile(windowsTplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389}), waasv1alpha2.ImageProfile{User: "alice"}),
+			"no protocol of this template has a default user",
 		},
 	}
 	// The full user-visible messages (reason prefix included) are pinned

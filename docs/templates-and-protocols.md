@@ -144,7 +144,57 @@ waas-core-images builds) and `kasm_user` for `kasmvnc` (the fixed HTTP
 Basic identity of kasmweb/* images). `rdp` never defaults: a Windows
 VM has no such account, so its username is whatever the `rdp` entry's
 Secret says — and a windows template whose `rdp` entry names no Secret
-is refused at connect time with an error saying so.
+is refused at connect time with an error saying so. A template whose
+image uses another account overrides these defaults with
+`spec.imageProfile.user` (next section).
+
+### Image profile (`spec.imageProfile`)
+
+An optional template-level block for an image that departs from what
+the protocol drivers assume (kasmweb/* for kasmvnc, waas-core-images
+for vnc). Resolution order: driver default, then this block. Three
+fields, each optional:
+
+```yaml
+spec:
+  imageProfile:
+    user: kasm-admin   # replaces the protocol's default username
+    uid: 1500          # kasmvnc only: the sidecar's fallback uid
+    gid: 1500          # kasmvnc only: the sidecar's fallback gid
+```
+
+- **`user`** replaces the default username of the protocol a
+  connection resolves to, when that protocol has one (`vnc`:
+  `waas_user`; `kasmvnc`: `kasm_user`). For kasmvnc it is KasmVNC's
+  HTTP Basic user, which the gateway (wwt) injects, not a unix account.
+  WaaS does not create that account: wwt sends this name with the
+  generated `VNC_PW`, so the image must already register the user with
+  that password (the kasmweb images run `vncpasswd -u kasm_user`
+  themselves). A name the image does not know gives a 401 on every
+  connection.
+  A credentials Secret's `username` still wins, `rdp`/`ssh` have no
+  default and get none, and a remote workspace is never touched. It
+  must be 1 to 64 printable characters without whitespace or `:` (it is
+  sent in a Basic `user:password` pair); a template where no protocol
+  has a default user (e.g. rdp only) is refused.
+- **`uid` / `gid`** (1..2147483647) replace only the `kasmvnc-sidecar`
+  container's `1000`/`1000` fallback identity. Precedence, highest
+  first: the workspace override `securityContext`/`podSecurityContext`,
+  the template `workload.securityContext`/`podSecurityContext`, then
+  `imageProfile`, then `1000`/`1000`. They **never** set a
+  `runAsUser`/`runAsGroup` on the desktop container or the pod: the
+  image's own `USER` still decides who the desktop runs as, so the
+  profile must state what the image actually does (otherwise uploads
+  land under the wrong owner and the sidecar's PulseAudio socket is
+  unreachable). They only change the sidecar's fallback identity, never
+  the desktop's user. Only the kasmvnc sidecar reads them, so a template
+  without a kasmvnc entry that sets them is refused, like any other
+  field nothing would read.
+- **Home**: not part of the profile; it is `homeMountPath`.
+
+Like every template edit, a changed `uid`/`gid` rolls kasmvnc
+workspaces at their next resume (the sidecar is part of the pod
+template); a changed `user` only affects the next connection.
 
 **Image env contract (for third-party image builders)**: every
 variable the platform injects or a waas-core-images entrypoint interprets

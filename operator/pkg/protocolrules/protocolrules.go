@@ -15,7 +15,10 @@
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
 //     its entry's config parsed and its policy-managed keys, then the
-//     managed env).
+//     managed env);
+//  5. the image profile: the user's form, the uid then gid bounds, then
+//     the protocols it applies to (uid/gid: kasmvnc; user: a protocol
+//     with a default user).
 //
 // The callers then run their own checks (schedule, placement, workload,
 // homeVolume).
@@ -26,6 +29,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
@@ -148,7 +153,67 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 				strings.Join(bad, ", "))
 		}
 	}
+	return validateImageProfile(spec)
+}
+
+// maxProfileID bounds a profile uid/gid: positive (0 would be a root
+// sidecar), within the kernel's 32-bit signed id range.
+const maxProfileID = 2147483647
+
+// validateImageProfile refuses a profile field nothing would read, as
+// for config and options: uid/gid only reach the kasmvnc sidecar, the
+// user only replaces a protocol's non-empty default user.
+func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
+	p := spec.ImageProfile
+	if p == nil {
+		return nil
+	}
+	if p.User != "" && !basicUsername(p.User) {
+		return violation("imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q", p.User)
+	}
+	for _, id := range []struct {
+		name  string
+		value *int64
+	}{{"uid", p.UID}, {"gid", p.GID}} {
+		if id.value != nil && (*id.value < 1 || *id.value > maxProfileID) {
+			return violation("imageProfile.%s: must be within 1..%d, got %d", id.name, maxProfileID, *id.value)
+		}
+	}
+	if p.UID != nil || p.GID != nil {
+		var readers []string
+		served := false
+		for _, info := range protocol.All() {
+			if info.ReadsProfileIdentity {
+				readers = append(readers, info.Name)
+				served = served || spec.ProtocolNamed(info.Name) != nil
+			}
+		}
+		if !served {
+			names := strings.Join(readers, "/")
+			return violation("imageProfile.uid/gid: only the %s sidecar reads them, and this template serves no %s", names, names)
+		}
+	}
+	if p.User != "" && !slices.ContainsFunc(spec.EffectiveProtocols(), func(e waasv1alpha2.WorkspaceProtocol) bool {
+		info, _ := protocol.Lookup(e.Name)
+		return info.DefaultUser != ""
+	}) {
+		return violation("imageProfile.user: no protocol of this template has a default user to replace")
+	}
 	return nil
+}
+
+// basicUsername: the user-id of an HTTP Basic pair may not hold a colon
+// (RFC 7617); whitespace and control characters are refused too.
+func basicUsername(s string) bool {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if r == ':' || unicode.IsSpace(r) || !unicode.IsGraphic(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // validateConfigAndOptions checks an entry's config and options against

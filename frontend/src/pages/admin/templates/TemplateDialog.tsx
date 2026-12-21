@@ -17,6 +17,7 @@ import type { DeploymentRecommendation, RecommendedEnvVar } from '@/types';
 import { EnvFieldset } from './EnvFieldset';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
+import { ImageProfileFieldset } from './ImageProfileFieldset';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
@@ -515,6 +516,17 @@ export function TemplateDialog({
                       <HomeVolumeFieldset
                         homeVolume={input.homeVolume}
                         onChange={(homeVolume) => set({ homeVolume })}
+                      />
+                    ),
+                  },
+                  {
+                    id: 'imageProfile',
+                    label: t('admin.templatesPage.imageProfile'),
+                    content: (
+                      <ImageProfileFieldset
+                        imageProfile={input.imageProfile}
+                        hasKasmvnc={protocols.some((p) => p.name === 'kasmvnc')}
+                        onChange={(imageProfile) => set({ imageProfile })}
                       />
                     ),
                   },

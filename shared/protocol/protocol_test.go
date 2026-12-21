@@ -96,6 +96,16 @@ func TestConfigAndOptionDeclarations(t *testing.T) {
 	}
 }
 
+// Only the kasmvnc sidecar reads an image profile's uid/gid (its fallback
+// identity); the template webhook refuses them elsewhere off this flag.
+func TestReadsProfileIdentityDeclaration(t *testing.T) {
+	for _, p := range All() {
+		if p.ReadsProfileIdentity != (p.Name == "kasmvnc") {
+			t.Errorf("%s: readsProfileIdentity=%t", p.Name, p.ReadsProfileIdentity)
+		}
+	}
+}
+
 func TestLookup(t *testing.T) {
 	if p, ok := Lookup("kasmvnc"); !ok || p.Name != "kasmvnc" || p.Class != ClassAnnex {
 		t.Fatalf("Lookup(kasmvnc) = %+v, %v", p, ok)

@@ -177,12 +177,16 @@ func TestConnectionInfoWindowsRDPRequiresCredentialsSecret(t *testing.T) {
 
 // waas_user is the waas-core-images system account: a windows VM has no such
 // user, so rdp never defaults the username — the credentials Secret is
-// the only source, and an absent username stays absent.
+// the only source, and an absent username stays absent. An imageProfile
+// user (admitted for the template's vnc entry) does not reach rdp
+// either: it replaces a default user, it never invents one.
 func TestConnectionInfoWindowsRDPNeverDefaultsUsername(t *testing.T) {
 	svc, kube, sessions := newConnectionFixture(t)
 	ctx := context.Background()
 	tpl := windowsServiceTemplate()
 	tpl.Spec.Protocols[0].CredentialsSecretRef = "vm-creds"
+	tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
+	tpl.Spec.ImageProfile = &waasv1alpha2.ImageProfile{User: "image-user"}
 	seedDesktopWorkspace(t, kube, sessions, tpl, "rdp")
 	if err := kube.Create(ctx, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "vm-creds", Namespace: testNS},
@@ -290,5 +294,60 @@ func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
 	}
 	if info.Username != "bob" || info.Password != "known-pw" {
 		t.Fatalf("an explicit username must win over the default, got %q/%q", info.Username, info.Password)
+	}
+}
+
+// The template's imageProfile.user replaces the protocol's default user
+// (kasmvnc: the HTTP Basic user wwt injects; vnc: waas_user); a
+// credentials Secret naming a user still wins.
+func TestConnectionInfoImageProfileUser(t *testing.T) {
+	ctx := context.Background()
+	profiled := func(name string, port int32) *waasv1alpha2.WorkspaceTemplate {
+		tpl := desktopServiceTemplate()
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: name, Port: port, Default: true}}
+		tpl.Spec.ImageProfile = &waasv1alpha2.ImageProfile{User: "image-user"}
+		return tpl
+	}
+
+	svc, kube, sessions := newConnectionFixture(t)
+	ws := seedDesktopWorkspace(t, kube, sessions, profiled("kasmvnc", 6901), "kasmvnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-kasm-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := svc.ConnectionInfo(ctx, "s-kasmvnc")
+	if err != nil {
+		t.Fatalf("resolving connection info: %v", err)
+	}
+	if info.Username != "image-user" || info.Password != "generated-pw" {
+		t.Fatalf("kasmvnc must use the profile user, got %q/%q", info.Username, info.Password)
+	}
+
+	svc, kube, sessions = newConnectionFixture(t)
+	ws = seedDesktopWorkspace(t, kube, sessions, profiled("vnc", 5901), "vnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-desktop-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err = svc.ConnectionInfo(ctx, "s-vnc"); err != nil || info.Username != "image-user" {
+		t.Fatalf("vnc must use the profile user, got %+v %v", info, err)
+	}
+
+	svc, kube, sessions = newConnectionFixture(t)
+	tpl := profiled("kasmvnc", 6901)
+	tpl.Spec.Protocols[0].CredentialsSecretRef = "kasm-creds"
+	seedDesktopWorkspace(t, kube, sessions, tpl, "kasmvnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "kasm-creds", Namespace: testNS},
+		Data:       map[string][]byte{"username": []byte("bob"), "password": []byte("known-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err = svc.ConnectionInfo(ctx, "s-kasmvnc"); err != nil || info.Username != "bob" {
+		t.Fatalf("a Secret's username must win over the profile user, got %+v %v", info, err)
 	}
 }
