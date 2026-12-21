@@ -35,7 +35,9 @@ helm uninstall waas
 ```
 
 The operator refuses to start, naming the missing API version or kinds,
-when the installed CRDs do not serve its API version or one of its kinds.
+when the installed CRDs do not serve its API version or one of its kinds;
+when the old `v1alpha1` CRDs are still installed it says so instead:
+those cannot be upgraded in place.
 
 {{ template "chart.requirementsSection" . }}
 

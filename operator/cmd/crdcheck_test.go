@@ -47,6 +47,24 @@ func TestCheckCRDsServed(t *testing.T) {
 		}
 	})
 
+	t.Run("old v1alpha1 CRDs installed", func(t *testing.T) {
+		old := &metav1.APIResourceList{GroupVersion: waasv1alpha2.GroupVersion.Group + "/" + legacyVersion}
+		for _, k := range requiredKinds {
+			old.APIResources = append(old.APIResources, metav1.APIResource{Kind: k})
+		}
+		err := checkCRDsServed(&fakediscovery.FakeDiscovery{Fake: &clienttesting.Fake{Resources: []*metav1.APIResourceList{old}}})
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if !strings.Contains(err.Error(), "old "+legacyVersion+" WaaS CRDs") {
+			t.Errorf("error %q does not name the old CRDs", err)
+		}
+		// Applying the new CRDs over them fails (storedVersions), so the generic hint would mislead.
+		if strings.Contains(err.Error(), crdApplyHint) {
+			t.Errorf("error %q points at the in-place apply", err)
+		}
+	})
+
 	for _, missing := range requiredKinds {
 		t.Run("kind "+missing+" missing", func(t *testing.T) {
 			var kinds []string
