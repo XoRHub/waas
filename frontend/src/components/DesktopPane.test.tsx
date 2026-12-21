@@ -70,10 +70,21 @@ const guac = vi.hoisted(() => {
   class FakeTunnel {
     sendMessage() {}
   }
+  const mice: FakeMouse[] = [];
   class FakeMouse {
-    onmousedown: unknown = null;
+    static State = class {
+      constructor(
+        public x: number,
+        public y: number,
+        public left = false,
+      ) {}
+    };
+    onmousedown: ((state: InstanceType<typeof FakeMouse.State>) => void) | null = null;
     onmouseup: unknown = null;
     onmousemove: unknown = null;
+    constructor() {
+      mice.push(this);
+    }
   }
   const keyboards: FakeKeyboard[] = [];
   class FakeKeyboard {
@@ -91,6 +102,7 @@ const guac = vi.hoisted(() => {
   return {
     instances,
     keyboards,
+    mice,
     FakeClient,
     FakeTunnel,
     FakeMouse,
@@ -119,6 +131,7 @@ afterEach(() => {
   cleanup();
   guac.instances.length = 0;
   guac.keyboards.length = 0;
+  guac.mice.length = 0;
   apiMock.api.post.mockClear();
   vi.restoreAllMocks();
 });
@@ -287,6 +300,64 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     act(() => guac.instances[0].onstatechange?.(5));
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+  });
+
+  it('reports a client error as failed', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+
+    act(() => guac.instances[0].onerror?.());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+  });
+
+  it('primes the desktop with the local clipboard once connected', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText: vi.fn().mockResolvedValue('local'), writeText: vi.fn() },
+      configurable: true,
+    });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const sendText = vi.spyOn(guac.FakeStringWriter.prototype, 'sendText');
+    try {
+      render(<DesktopPane workspaceId="w1" />);
+      await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+      expect(sendText).not.toHaveBeenCalled();
+
+      await act(async () => guac.instances[0].onstatechange?.(3));
+
+      expect(sendText).toHaveBeenCalledWith('local');
+    } finally {
+      // @ts-expect-error -- drop the own property, back to jsdom's (none)
+      delete navigator.clipboard;
+    }
+  });
+
+  it('sends the overlay clipboard text even when it repeats the last send', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const pane = createRef<DesktopPaneHandle>();
+    render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const createStream = vi.spyOn(guac.instances[0], 'createClipboardStream');
+
+    pane.current!.sendClipboard('again');
+    pane.current!.sendClipboard('again');
+
+    expect(createStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('focuses the pane on a click into the desktop', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.mice).toHaveLength(1));
+    const pane = screen.getByRole('application');
+    expect(document.activeElement).not.toBe(pane);
+
+    guac.mice[0].onmousedown!(new guac.FakeMouse.State(0, 0, true));
+
+    expect(document.activeElement).toBe(pane);
   });
 
   it('releases the keys, then disconnects, then empties the display host on unmount', async () => {
