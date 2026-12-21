@@ -20,7 +20,7 @@ type ConnectionParams struct {
 	// Extra are additional guacd connection parameters resolved by the
 	// API server (template params merged with vetted user overrides).
 	// They win over the built-in defaults but never over the
-	// platform-managed hostname/port.
+	// platform-managed hostname/port/audio-servername.
 	Extra map[string]string
 
 	Width  int
@@ -106,6 +106,15 @@ func paramValue(name string, params ConnectionParams) string {
 		return params.Hostname
 	case name == "port":
 		return strconv.Itoa(int(params.Port))
+	// Same for the PulseAudio server of a vnc session: it is the session's
+	// own host (the waas images run one on tcp:4713), never an extra
+	// param. guacd's own default is its LOCAL PulseAudio — never what a
+	// session wants here. Only read when enable-audio is on.
+	case name == "audio-servername":
+		if params.Protocol == "vnc" {
+			return params.Hostname
+		}
+		return ""
 	}
 	if v, ok := params.Extra[name]; ok {
 		return v
@@ -121,12 +130,6 @@ func paramValue(name string, params ConnectionParams) string {
 		// Client-detected keyboard layout as the auto default (only when
 		// the template/user did not set server-layout via Extra above).
 		return params.ClientLayout
-	case name == "audio-servername" && params.Protocol == "vnc":
-		// Default the PulseAudio server to the workspace itself (the waas
-		// images run one on tcp:4713). guacd's own default is its LOCAL
-		// PulseAudio — never what a session wants here. Only read when
-		// enable-audio is on; Extra still overrides above.
-		return params.Hostname
 	default:
 		return ""
 	}
