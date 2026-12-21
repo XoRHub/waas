@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/discovery"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,6 +50,15 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
 	restConfig := ctrl.GetConfigOrDie()
+
+	dc, err := discovery.NewDiscoveryClientForConfig(restConfig)
+	if err == nil {
+		err = checkCRDsServed(dc)
+	}
+	if err != nil {
+		setupLog.Error(err, "WaaS CRD check failed — refusing to start")
+		os.Exit(1)
+	}
 
 	kubeVirtAvailable, err := kubevirt.Detect(restConfig)
 	if err != nil {
