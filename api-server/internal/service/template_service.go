@@ -288,18 +288,19 @@ func legacyCarriesData(raw json.RawMessage, zero string) bool {
 }
 
 func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error) {
+	// Moved fields first: tell the caller about them before unrelated errors.
+	if legacyCarriesData(in.LegacyKasmVNCConfig, `""`) {
+		return nil, apierror.BadRequest("kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry")
+	}
+	if legacyCarriesData(in.LegacyKasmVNCShowSidebar, `false`) {
+		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
+	}
 	if in.DisplayName == "" || in.Image == "" {
 		return nil, apierror.BadRequest("displayName and image are required")
 	}
 	os := waasv1alpha2.OSType(in.OS)
 	if os != waasv1alpha2.OSLinux && os != waasv1alpha2.OSWindows {
 		return nil, apierror.BadRequest("os must be linux or windows")
-	}
-	if legacyCarriesData(in.LegacyKasmVNCConfig, `""`) {
-		return nil, apierror.BadRequest("kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry")
-	}
-	if legacyCarriesData(in.LegacyKasmVNCShowSidebar, `false`) {
-		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
 	}
 	spec := &waasv1alpha2.WorkspaceTemplateSpec{
 		DisplayName:  in.DisplayName,
