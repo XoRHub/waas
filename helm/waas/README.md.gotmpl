@@ -21,10 +21,21 @@ helm install waas ./helm/waas
 
 ## Upgrade / uninstall
 
+Helm installs the chart's `crds/` on first install only and never
+upgrades them: apply the new CRDs before every `helm upgrade`. Apply them
+server-side (the larger CRDs come close to the 256 KiB annotation limit
+of a client-side apply), forcing conflicts with the field manager of the
+first install. From a source checkout, `make crds-apply` does the same.
+
 ```sh
+helm pull oci://ghcr.io/xorhub/waas/charts/waas --version <chart-version> --untar
+kubectl apply --server-side --force-conflicts -f waas/crds/
 helm upgrade waas oci://ghcr.io/xorhub/waas/charts/waas --version <chart-version>
 helm uninstall waas
 ```
+
+The operator refuses to start, naming the missing API version or kinds,
+when the installed CRDs are older than it.
 
 {{ template "chart.requirementsSection" . }}
 
