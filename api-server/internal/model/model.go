@@ -763,6 +763,21 @@ type SessionCapabilities struct {
 	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
 }
 
+// ProtocolCapability is one cell of a protocol's static capability
+// matrix (GET /meta/protocols), copied from shared/protocol: State is
+// supported, enforced-by-policy or unavailable; Handler (native, waas)
+// is empty when unavailable, Reason set only then; Enforcement is how
+// the policy decision is applied (gateway, config, param), "none" for a
+// decision nothing applies, or "not-applicable". Every field is always
+// present.
+type ProtocolCapability struct {
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	Handler     string `json:"handler"`
+	Reason      string `json:"reason"`
+	Enforcement string `json:"enforcement"`
+}
+
 // ClipboardLock names the gate that denied a clipboard direction.
 type ClipboardLock string
 

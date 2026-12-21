@@ -938,6 +938,22 @@ export interface SessionCapabilities {
   kasmvncShowSidebar?: boolean;
 }
 /**
+ * ProtocolCapability is one cell of a protocol's static capability
+ * matrix (GET /meta/protocols), copied from shared/protocol: State is
+ * supported, enforced-by-policy or unavailable; Handler (native, waas)
+ * is empty when unavailable, Reason set only then; Enforcement is how
+ * the policy decision is applied (gateway, config, param), "none" for a
+ * decision nothing applies, or "not-applicable". Every field is always
+ * present.
+ */
+export interface ProtocolCapability {
+  name: string;
+  state: string;
+  handler: string;
+  reason: string;
+  enforcement: string;
+}
+/**
  * ClipboardLock names the gate that denied a clipboard direction.
  */
 export type ClipboardLock = string;

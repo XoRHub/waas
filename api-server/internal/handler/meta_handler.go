@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/naming"
@@ -19,23 +20,32 @@ type MetaHandler struct{}
 func NewMetaHandler() *MetaHandler { return &MetaHandler{} }
 
 type protocolMeta struct {
-	Name   string         `json:"name"`
-	Params []params.Param `json:"params"`
+	Name         string                     `json:"name"`
+	Class        string                     `json:"class"`
+	Params       []params.Param             `json:"params"`
+	Capabilities []model.ProtocolCapability `json:"capabilities"`
 }
 
-// Protocols handles GET /api/v1/meta/protocols.
+// Protocols handles GET /api/v1/meta/protocols: the shared registry's
+// protocols, in its order, with the guacd parameters and the static
+// capability matrix of each.
 func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
-	out := make([]protocolMeta, 0, 3)
-	for _, proto := range protocol.Names() {
+	all := protocol.All()
+	out := make([]protocolMeta, 0, len(all))
+	for _, proto := range all {
 		// Contract: params is ALWAYS an array. kasmvnc has no registry
 		// entries and ForProtocol returns a nil slice, which Go would
 		// serialize as null — that null crashed every param form
 		// (`entry.params.filter`).
-		list := params.ForProtocol(proto)
+		list := params.ForProtocol(proto.Name)
 		if list == nil {
 			list = []params.Param{}
 		}
-		out = append(out, protocolMeta{Name: proto, Params: list})
+		caps := make([]model.ProtocolCapability, 0, len(proto.Capabilities))
+		for _, c := range proto.Capabilities {
+			caps = append(caps, model.ProtocolCapability{Name: string(c.Name), State: string(c.State), Handler: string(c.Handler), Reason: c.Reason, Enforcement: string(c.Enforcement)})
+		}
+		out = append(out, protocolMeta{Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	ok(w, out)
