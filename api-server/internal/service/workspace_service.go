@@ -1020,6 +1020,10 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				// Connect-time forms get the RESOLVED allow-list (flat
 				// names, cat: expanded server-side); the raw list rides
 				// along for symmetry with the template projection.
+				// The locked params are the session's inherited values
+				// (ConnectionInfo merges them under the user's overrides):
+				// the forms label their "Default" option with them.
+				m.Protocols[i].Params = entry.Params
 				m.Protocols[i].UserParams = entry.UserParams
 				m.Protocols[i].ResolvedUserParams = params.ResolveUserParamNames(entry.Name, entry.UserParams)
 				m.Protocols[i].ExposeAudioPort = entry.ExposeAudioPort
