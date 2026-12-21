@@ -54,7 +54,15 @@
         "enforcement": "not-applicable"
       }
     ],
-    "managedConfigKeys": []
+    "managedConfigKeys": [],
+    "exclusive": false,
+    "remoteAllowed": true,
+    "inClusterOS": [
+      "linux",
+      "windows"
+    ],
+    "defaultPort": 5901,
+    "remoteDefaultPort": 5900
   },
   {
     "name": "rdp",
@@ -111,7 +119,14 @@
         "enforcement": "param"
       }
     ],
-    "managedConfigKeys": []
+    "managedConfigKeys": [],
+    "exclusive": false,
+    "remoteAllowed": true,
+    "inClusterOS": [
+      "windows"
+    ],
+    "defaultPort": 3389,
+    "remoteDefaultPort": 3389
   },
   {
     "name": "ssh",
@@ -168,7 +183,12 @@
         "enforcement": "not-applicable"
       }
     ],
-    "managedConfigKeys": []
+    "managedConfigKeys": [],
+    "exclusive": false,
+    "remoteAllowed": true,
+    "inClusterOS": [],
+    "defaultPort": 0,
+    "remoteDefaultPort": 22
   },
   {
     "name": "kasmvnc",
@@ -231,6 +251,13 @@
       "runtime_configuration.allow_client_to_override_kasm_server_settings",
       "data_loss_prevention.watermark.text.template",
       "data_loss_prevention.watermark.image"
-    ]
+    ],
+    "exclusive": true,
+    "remoteAllowed": false,
+    "inClusterOS": [
+      "linux"
+    ],
+    "defaultPort": 6901,
+    "remoteDefaultPort": 0
   }
 ]

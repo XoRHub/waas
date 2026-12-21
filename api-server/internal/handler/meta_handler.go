@@ -30,6 +30,14 @@ type protocolMeta struct {
 	// validation rejects). The template editor shows them locked, from
 	// this single source rather than its own copy.
 	ManagedConfigKeys []string `json:"managedConfigKeys"`
+	// The registry's placement rules and default ports (shared/protocol
+	// Info), so the editors stop hard-coding them. A 0 port means the
+	// protocol cannot be declared there.
+	Exclusive         bool     `json:"exclusive"`
+	RemoteAllowed     bool     `json:"remoteAllowed"`
+	InClusterOS       []string `json:"inClusterOS"`
+	DefaultPort       int      `json:"defaultPort"`
+	RemoteDefaultPort int      `json:"remoteDefaultPort"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
@@ -58,7 +66,13 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 				managed = append(managed, strings.Join(path, "."))
 			}
 		}
-		out = append(out, protocolMeta{Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps, ManagedConfigKeys: managed})
+		out = append(out, protocolMeta{
+			Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps, ManagedConfigKeys: managed,
+			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed,
+			// Same contract again: ssh (remote-only) has no in-cluster OS.
+			InClusterOS: append([]string{}, proto.InClusterOS...),
+			DefaultPort: proto.DefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
+		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	ok(w, out)

@@ -74,11 +74,14 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 
 // The response shape is an API contract (ADR 0005 § 9, lot 2): each
 // protocol carries exactly name, class, params, its static capabilities
-// and managedConfigKeys; every capability exactly name, state, handler,
-// reason and enforcement, the registry's values, in its order. class,
-// capabilities and managedConfigKeys are never null; an unavailable
-// capability says why. managedConfigKeys is kasmcfg.ManagedKeyPaths in
-// dotted form on kasmvnc, and an empty array on every other protocol.
+// and managedConfigKeys, then (lot 4) the registry's placement rules
+// exclusive, remoteAllowed, inClusterOS and its defaultPort and
+// remoteDefaultPort (0 where the protocol cannot be declared); every
+// capability exactly name, state, handler, reason and enforcement, the
+// registry's values, in its order. class, capabilities, managedConfigKeys
+// and inClusterOS are never null; an unavailable capability says why.
+// managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
+// and an empty array on every other protocol.
 func TestMetaProtocolsShape(t *testing.T) {
 	h := NewMetaHandler()
 	rec := httptest.NewRecorder()
@@ -96,13 +99,19 @@ func TestMetaProtocolsShape(t *testing.T) {
 	}
 	for i, entry := range payload.Data {
 		want := registry[i]
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "managedConfigKeys", "name", "params"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "defaultPort", "exclusive", "inClusterOS", "managedConfigKeys", "name", "params", "remoteAllowed", "remoteDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		var name, class string
 		var caps []map[string]string
-		var managed []string
-		for field, dst := range map[string]any{"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed} {
+		var managed, inClusterOS []string
+		var exclusive, remoteAllowed bool
+		var defaultPort, remoteDefaultPort int
+		for field, dst := range map[string]any{
+			"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed,
+			"exclusive": &exclusive, "remoteAllowed": &remoteAllowed, "inClusterOS": &inClusterOS,
+			"defaultPort": &defaultPort, "remoteDefaultPort": &remoteDefaultPort,
+		} {
 			if string(entry[field]) == "null" {
 				t.Fatalf("%s: %s is null", want.Name, field)
 			}
@@ -112,6 +121,10 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if name != want.Name || class != string(want.Class) {
 			t.Errorf("entry %d = %s/%s, want %s/%s", i, name, class, want.Name, want.Class)
+		}
+		if exclusive != want.Exclusive || remoteAllowed != want.RemoteAllowed || !slices.Equal(inClusterOS, append([]string{}, want.InClusterOS...)) ||
+			defaultPort != want.DefaultPort || remoteDefaultPort != want.RemoteDefaultPort {
+			t.Errorf("%s: rules exclusive=%t remoteAllowed=%t inClusterOS=%v ports=%d/%d, want %+v", name, exclusive, remoteAllowed, inClusterOS, defaultPort, remoteDefaultPort, want)
 		}
 		wantManaged := []string{}
 		if name == "kasmvnc" {
