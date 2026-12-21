@@ -24,8 +24,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
-	"github.com/xorhub/waas/operator/internal/golden"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
+	"github.com/xorhub/waas/operator/pkg/golden"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
