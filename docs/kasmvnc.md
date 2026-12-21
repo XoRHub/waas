@@ -794,9 +794,9 @@ the portal's "update pending" badge.
 - Home lives at `/home/kasm-user`, the kasmweb images' `HOME`: the
   operator's default `homeMountPath` for a template serving kasmvnc
   (`/home/waas_user` for every other template); an explicit
-  `homeMountPath` still wins. `KASMVNC_AUTO_RECOVER=true` comes from the image's own
-  env (not from WaaS): `vnc_startup.sh` then restarts a crashed Xvnc in
-  place instead of exiting the container.
+  `homeMountPath` still wins. `KASMVNC_AUTO_RECOVER=true` comes from the
+  image's own env (not from WaaS): `vnc_startup.sh` then restarts a
+  crashed Xvnc in place instead of exiting the container.
 - **`/dev/shm` is operator-managed**: browsers in kasmweb images outgrow
   the container runtime's default 64Mi, so every kasmvnc pod gets a
   `medium: Memory` emptyDir (`kasmvnc-shm`, `sizeLimit: 512Mi` — enough
