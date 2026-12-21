@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
-import type { SessionCapabilities, Workspace } from '@/types';
+import type { SessionCapabilities, Workspace, WorkspaceConnectionPrefs } from '@/types';
 import { CaptureRefused } from '@/lib/kasmAudio';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { SessionOverlay } from './SessionOverlay';
@@ -309,6 +309,101 @@ describe('SessionOverlay reconnect params', () => {
     const inherit = await screen.findByRole('button', { name: 'Default (true)' });
     expect(inherit).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: 'Default (false)' })).toBeNull();
+  });
+});
+
+describe('SessionOverlay apply & reconnect', () => {
+  afterEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+    apiMock.api.post.mockReset();
+    apiMock.api.patch.mockReset();
+  });
+
+  const connects = () =>
+    apiMock.api.post.mock.calls.filter(([path]) => path === '/api/v1/workspaces/w1/connect');
+
+  // With the REAL DesktopPane: the saved params re-run its connection
+  // effect on their own; the explicit reconnect on top minted a second
+  // session for the same click.
+  const openWithAudioParam = async (saved?: WorkspaceConnectionPrefs) => {
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        ...servedProtocol('vnc'),
+        params: [
+          {
+            name: 'enable-audio',
+            protocols: ['vnc'],
+            kind: 'bool',
+            default: 'false',
+            tier: 'ui',
+            category: 'audio',
+            live: false,
+            description: 'Stream audio from the workspace.',
+          },
+        ],
+      },
+    ]);
+    apiMock.api.post.mockImplementation(() => Promise.reject(new Error('halt at connect')));
+    apiMock.api.patch.mockImplementation((_path, input) =>
+      Promise.resolve({
+        data: {
+          id: 'u1',
+          username: 'marc',
+          role: 'user',
+          preferences: (input as { preferences?: unknown }).preferences,
+        },
+      }),
+    );
+    signIn({
+      username: 'marc',
+      preferences: saved ? { workspaceSettings: { w1: saved } } : undefined,
+    });
+    const ws: Workspace = {
+      ...workspace('vnc'),
+      protocols: [{ name: 'vnc', default: true, resolvedUserParams: ['enable-audio'] }],
+    };
+    const pane = createRef<DesktopPaneHandle>();
+    renderWithProviders(
+      <>
+        <DesktopPane ref={pane} workspaceId="w1" />
+        <SessionOverlay
+          workspace={ws}
+          capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+          protocol="vnc"
+          pane={pane}
+        />
+      </>,
+    );
+    await waitFor(() => expect(connects()).toHaveLength(1));
+    await userEvent.click(screen.getByTitle(/session menu/i));
+  };
+  const apply = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Apply & reconnect' }));
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledOnce());
+    // Let every reconnect the click caused reach its POST.
+    await act(async () => {});
+  };
+
+  it('reconnects exactly once when the saved params change', async () => {
+    await openWithAudioParam();
+    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+
+    await apply();
+
+    expect(connects()).toHaveLength(2);
+    expect(connects()[1][1]).toEqual({ params: { 'enable-audio': 'true' } });
+  });
+
+  it('still reconnects once when applying leaves the saved params as they were', async () => {
+    const params = { 'enable-audio': 'true' };
+    await openWithAudioParam({ params, paramsByProtocol: { vnc: params } });
+    // Away and back: a draft that equals what is saved.
+    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
+    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+
+    await apply();
+
+    expect(connects()).toHaveLength(2);
   });
 });
 
