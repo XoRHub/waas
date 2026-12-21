@@ -497,6 +497,10 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       />,
     );
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    // The iframe is in the DOM at commit, before the viewer's passive
+    // effect (its message listener, its cookie timer) has run: settle it,
+    // or the first client message can be dispatched to nobody.
+    await act(async () => {});
     const frame = container.querySelector('iframe')!;
     const fromClient = (data: unknown, opts: { source?: Window; origin?: string } = {}) =>
       act(() => {
@@ -901,6 +905,9 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
       // Unmounted mid-refresh: its answer must not restart the loop.
       cleanup();
+      // jsdom arms a (faked) frame timer on the DOM removal; left pending,
+      // it fires on real time during the await below and skews the count.
+      vi.runOnlyPendingTimers();
       const timers = vi.getTimerCount();
       await act(async () => answer({ data: { connectionToken: 'tok' } }));
 
