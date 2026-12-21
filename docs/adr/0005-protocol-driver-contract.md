@@ -1003,6 +1003,28 @@ field is replaced yet (lot 2c).
   lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
   the connection-resolution method above.
 
+## Lot 2c follow-ups (2026-12-21)
+
+Two review findings on the generic protocol-config route (§ Before/after
+matrix, "REST: kasmvnc routes"), accepted as-is for this api-server/
+frontend-only sub-lot and tracked here rather than fixed in it.
+
+- **Orphaned-template 404**: a workspace whose `WorkspaceTemplate` was
+  deleted out-of-band (`kubectl`/GitOps only — the API's
+  `TemplateService.Delete` refuses while any workspace still references
+  it, `template_service.go:238-246`) now gets the route's ordinary 404
+  instead of the old handler's last-reconciled config. A minor, accepted
+  behavior change for an already-degraded state, not a regression.
+- **`kasmvnc.yaml` key duplicated**: the api-server driver's
+  `ConfigMapKey()` (`api-server/internal/driver/driver.go`) repeats the
+  literal that also lives as `operator/internal/protocol/kasmvnc.ConfigKey`,
+  unreachable from api-server across the module boundary (Go's internal
+  package visibility). A future cleanup could have the operator's
+  constant reference the already-public `operator/pkg/kasmcfg` (which
+  `meta_handler.go` already imports) as the single source, removing the
+  silent-drift risk — out of scope here; tracked for whoever next touches
+  the operator's kasmvnc driver or `kasmcfg`.
+
 ## Assumptions
 
 - The Selkies column and the PR #343 failure list come from the
