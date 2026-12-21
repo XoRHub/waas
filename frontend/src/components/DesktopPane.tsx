@@ -54,8 +54,7 @@ export const DesktopPane = forwardRef<
     connection?: WorkspaceConnectionPrefs;
     onStateChange?: (state: ConnectionState) => void;
     /** The viewer's cause for a `failed`: the desktop host did not answer.
-     *  Never raised for a failed /connect call, which does not dial it.
-     *  Must be stable: a new identity restarts the viewer. */
+     *  Never raised for a failed /connect call, which does not dial it. */
     onUpstreamUnreachable?: () => void;
     /** Reports what the session token actually allows (overlay toggles)
      *  and the protocol /connect answered, which the session menu follows

@@ -391,6 +391,25 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     },
   );
 
+  // A restarted viewer would reopen the tunnel on the token it already
+  // spent, with no fresh /connect.
+  it('keeps the live session when the unreachable callback changes identity', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const disconnect = vi.spyOn(guac.FakeClient.prototype, 'disconnect');
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<DesktopPane workspaceId="w1" onUpstreamUnreachable={first} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+
+    rerender(<DesktopPane workspaceId="w1" onUpstreamUnreachable={second} />);
+
+    expect(guac.instances).toHaveLength(1);
+    expect(disconnect).not.toHaveBeenCalled();
+    act(() => guac.instances[0].onerror?.({ code: 0x0207 }));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a tunnel error as failed when the tunnel then closes', async () => {
     // A refusal before the WebSocket upgrade: onerror, then CLOSED.
     apiMock.api.post.mockResolvedValue({ data: connectResult });

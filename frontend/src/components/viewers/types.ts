@@ -33,7 +33,8 @@ export interface ViewerProps {
   quality: number;
   onStateChange: (state: ConnectionState) => void;
   /** The cause of a `failed`, when it is the desktop host not answering
-   *  (what a Wake-on-LAN can fix). Must be stable, like onStateChange. */
+   *  (what a Wake-on-LAN can fix). Unlike onStateChange, it may change
+   *  identity freely: viewers read the latest one when the cause occurs. */
   onUpstreamUnreachable?: () => void;
   /** The session is over for good: DesktopPane unmounts the viewer and
    *  reports `state` (idle: it ended on the client's own idle timeout). */

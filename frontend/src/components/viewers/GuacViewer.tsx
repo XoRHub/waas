@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import Guacamole from 'guacamole-common-js';
+import { useLatest } from '@/hooks/useLatest';
 import { useSessionResize } from '@/hooks/useSessionResize';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
@@ -39,6 +40,9 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
   const tunnelRef = useRef<InstanceType<typeof Guacamole.WebSocketTunnel> | null>(null);
   const clientRef = useRef<InstanceType<typeof Guacamole.Client> | null>(null);
   const sessionResize = useSessionResize();
+  // Read through a ref: a new callback identity must not restart the live
+  // session (the tunnel would reopen on the token it already spent).
+  const unreachableRef = useLatest(onUpstreamUnreachable);
 
   useImperativeHandle(ref, () => ({
     disconnect: () => clientRef.current?.disconnect(),
@@ -106,7 +110,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     };
     // Only a guacd `error` instruction speaks for the desktop host.
     client.onerror = (status) => {
-      if (UPSTREAM_UNREACHABLE_CODES.includes(status.code)) onUpstreamUnreachable?.();
+      if (UPSTREAM_UNREACHABLE_CODES.includes(status.code)) unreachableRef.current?.();
       fail();
     };
     // A refusal before the WebSocket upgrade (proxy 401/409/502) only
@@ -216,7 +220,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     displayRef,
     clipboard,
     onStateChange,
-    onUpstreamUnreachable,
+    unreachableRef,
     autoFocus,
     sessionResize,
   ]);
