@@ -525,6 +525,7 @@ export function TemplateDialog({
                     content: (
                       <ImageProfileFieldset
                         imageProfile={input.imageProfile}
+                        hasKasmvnc={protocols.some((p) => p.name === 'kasmvnc')}
                         onChange={(imageProfile) => set({ imageProfile })}
                       />
                     ),

@@ -62,6 +62,34 @@ describe('ImageProfileFieldset', () => {
     expect(screen.getByRole('spinbutton', { name: p.imageProfileGid })).toBeValid();
   });
 
+  it('suggests kasm_user only on a template that serves kasmvnc', () => {
+    const { rerender } = renderWithProviders(
+      <ImageProfileFieldset imageProfile={undefined} onChange={() => {}} />,
+    );
+    expect(screen.getByRole('textbox', { name: p.imageProfileUser })).not.toHaveAttribute(
+      'placeholder',
+      'kasm_user',
+    );
+
+    rerender(<ImageProfileFieldset imageProfile={undefined} hasKasmvnc onChange={() => {}} />);
+    expect(screen.getByRole('textbox', { name: p.imageProfileUser })).toHaveAttribute(
+      'placeholder',
+      'kasm_user',
+    );
+  });
+
+  it('links the hint to the three inputs', () => {
+    renderWithProviders(<ImageProfileFieldset imageProfile={undefined} onChange={() => {}} />);
+
+    const hint = screen.getByText(p.imageProfileHint);
+    expect(hint.id).toBeTruthy();
+    for (const name of [p.imageProfileUser, p.imageProfileUid, p.imageProfileGid]) {
+      expect(
+        screen.getByRole(name === p.imageProfileUser ? 'textbox' : 'spinbutton', { name }),
+      ).toHaveAccessibleDescription(p.imageProfileHint);
+    }
+  });
+
   it('has its keys in both locales', () => {
     for (const loc of [en, fr]) {
       const t = loc.admin.templatesPage;

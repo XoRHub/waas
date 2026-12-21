@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
 import { fieldSm } from './fields';
@@ -16,12 +17,16 @@ const MAX_ID = 2147483647;
  */
 export function ImageProfileFieldset({
   imageProfile,
+  hasKasmvnc = false,
   onChange,
 }: {
   imageProfile: TemplateInput['imageProfile'];
+  /** The template serves kasmvnc: its fixed kasm_user is worth suggesting. */
+  hasKasmvnc?: boolean;
   onChange: (imageProfile: TemplateInput['imageProfile']) => void;
 }) {
   const { t } = useTranslation();
+  const hintId = useId();
 
   const patch = (p: Partial<ImageProfile>) => {
     const next: ImageProfile = { ...imageProfile, ...p };
@@ -36,6 +41,7 @@ export function ImageProfileFieldset({
       <input
         type="number"
         className={`${fieldSm} font-mono`}
+        aria-describedby={hintId}
         min={1}
         max={MAX_ID}
         step={1}
@@ -62,7 +68,8 @@ export function ImageProfileFieldset({
             className={`${fieldSm} font-mono`}
             pattern="[^\s:]{1,64}"
             maxLength={64}
-            placeholder="kasm_user"
+            aria-describedby={hintId}
+            placeholder={hasKasmvnc ? 'kasm_user' : undefined}
             value={imageProfile?.user ?? ''}
             onChange={(e) => patch({ user: e.target.value || undefined })}
           />
@@ -70,7 +77,7 @@ export function ImageProfileFieldset({
         {idInput('uid', t('admin.templatesPage.imageProfileUid'))}
         {idInput('gid', t('admin.templatesPage.imageProfileGid'))}
       </div>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
+      <p id={hintId} className="text-xs text-slate-400 dark:text-slate-500">
         {t('admin.templatesPage.imageProfileHint')}
       </p>
     </fieldset>
