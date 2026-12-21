@@ -10,6 +10,7 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,9 +22,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/pkg/naming"
+	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 // placedWorkspace mirrors what the api-server produces: the target
@@ -158,6 +161,10 @@ func TestStaleIngressPolicyIsHealed(t *testing.T) {
 	}
 	if len(allowed) != 2 || allowed[0] != "default" || allowed[1] != "waas-platform" {
 		t.Fatalf("stale ingress policy must be healed to admit the platform namespace, got %v", allowed)
+	}
+	// A policy stamped before the ports were scoped converges too.
+	if got := ingressPorts(t, c, "waas-alice"); !slices.Equal(got, []int32{5901}) {
+		t.Fatalf("stale ingress policy must be healed to the workspace ports, got %v", got)
 	}
 }
 
@@ -404,6 +411,101 @@ func TestAdminOwnedIngressPolicyIsLeftAlone(t *testing.T) {
 	}
 	if len(netpol.Spec.Ingress[0].From) != 1 {
 		t.Fatalf("an admin-owned ingress policy must never be rewritten, got %v", netpol.Spec.Ingress[0].From)
+	}
+}
+
+// ingressPorts reads the TCP ports the namespace policy admits, failing
+// on anything that would widen them: a second rule, a port-less rule
+// (NetworkPolicy reads that as "every port") or a non-TCP port.
+func ingressPorts(t *testing.T, c client.Client, namespace string) []int32 {
+	t.Helper()
+	netpol := &networkingv1.NetworkPolicy{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: namespace, Name: netpolName}, netpol); err != nil {
+		t.Fatal(err)
+	}
+	if len(netpol.Spec.Ingress) != 1 || len(netpol.Spec.Ingress[0].Ports) == 0 {
+		t.Fatalf("ingress must be one port-scoped rule, got %v", netpol.Spec.Ingress)
+	}
+	var ports []int32
+	for _, p := range netpol.Spec.Ingress[0].Ports {
+		if p.Protocol == nil || *p.Protocol != corev1.ProtocolTCP || p.Port == nil || p.EndPort != nil {
+			t.Fatalf("ingress ports must be single explicit TCP ports, got %v", p)
+		}
+		ports = append(ports, p.Port.IntVal)
+	}
+	return ports
+}
+
+// TestNamespacePolicyScopesIngressPorts: the admitted namespaces only
+// reach the ports the workspace's Service exposes, in ascending order.
+func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
+	vnc := func(audio bool) *waasv1alpha1.WorkspaceTemplate {
+		tpl := linuxTemplate()
+		tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: audio}}
+		return tpl
+	}
+	for name, tc := range map[string]struct {
+		tpl     *waasv1alpha1.WorkspaceTemplate
+		sidecar bool
+		want    []int32
+	}{
+		"vnc":                     {tpl: vnc(false), want: []int32{5901}},
+		"vnc with the audio port": {tpl: vnc(true), want: []int32{waasv1alpha1.PulseAudioPort, 5901}},
+		"kasmvnc":                 {tpl: kasmTemplate(), want: []int32{6901}},
+		"kasmvnc with sidecar":    {tpl: kasmTemplate(), sidecar: true, want: []int32{kasmvncsidecar.Port, 6901}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ws := placedWorkspace()
+			ws.Spec.TemplateRef = tc.tpl.Name
+			r, c := newFixture(t, tc.tpl, ws)
+			r.PlatformNamespace = "waas-platform"
+			if tc.sidecar {
+				r.KasmVNCSidecar = testKasmVNCSidecar
+			}
+
+			reconcile(t, r, ws)
+
+			if got := ingressPorts(t, c, "waas-alice"); !slices.Equal(got, tc.want) {
+				t.Fatalf("ingress ports = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestNamespacePolicyPortsCoverEveryWorkspace: the policy is per
+// namespace, so it admits the ports of every workspace living there, and
+// whichever workspace reconciles writes the same policy (no ping-pong).
+func TestNamespacePolicyPortsCoverEveryWorkspace(t *testing.T) {
+	vncTpl := linuxTemplate()
+	vncTpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: true}}
+	vncWS := placedWorkspace()
+	kasmWS := placedWorkspace()
+	kasmWS.Name, kasmWS.Spec.WorkloadName, kasmWS.Spec.TemplateRef = "browser", "browser", kasmTemplate().Name
+	r, c := newFixture(t, vncTpl, kasmTemplate(), vncWS, kasmWS)
+	r.PlatformNamespace = "waas-platform"
+	want := []int32{waasv1alpha1.PulseAudioPort, 5901, 6901}
+
+	reconcile(t, r, vncWS)
+	reconcile(t, r, kasmWS)
+	if got := ingressPorts(t, c, "waas-alice"); !slices.Equal(got, want) {
+		t.Fatalf("ingress ports = %v, want %v", got, want)
+	}
+	settled := &networkingv1.NetworkPolicy{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "waas-alice", Name: netpolName}, settled); err != nil {
+		t.Fatal(err)
+	}
+
+	reconcile(t, r, vncWS)
+	reconcile(t, r, kasmWS)
+	again := &networkingv1.NetworkPolicy{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "waas-alice", Name: netpolName}, again); err != nil {
+		t.Fatal(err)
+	}
+	if again.ResourceVersion != settled.ResourceVersion {
+		t.Fatalf("a settled policy must not be rewritten, resourceVersion %s -> %s", settled.ResourceVersion, again.ResourceVersion)
+	}
+	if got := ingressPorts(t, c, "waas-alice"); !slices.Equal(got, want) {
+		t.Fatalf("ingress ports after re-reconcile = %v, want %v", got, want)
 	}
 }
 

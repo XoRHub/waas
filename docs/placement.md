@@ -192,7 +192,10 @@ afterward (admin settings are not overwritten):
 - **`waas-default-ingress` NetworkPolicy**: ingress denied except from
   the CR namespace **and** the release namespace (`WAAS_PLATFORM_NAMESPACE`,
   injected by the chart via the downward API) — that's where
-  guacd/wwt actually run and they need to reach the desktops. Egress is
+  guacd/wwt actually run and they need to reach the desktops — and only
+  on the TCP ports the workspace Services of the namespace expose
+  (protocol ports, the PulseAudio port when a template exposes it, the
+  kasmvnc sidecar port). Egress is
   **default-deny** too (the object keeps its historical name to avoid
   orphaning the policies already stamped on existing namespaces):
   port 53 (UDP+TCP, any destination — pinning the resolver would assume

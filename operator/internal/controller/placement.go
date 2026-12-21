@@ -10,6 +10,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -21,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
@@ -49,7 +51,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		if err := r.ensureCleanupLabel(ctx, tpl, existing); err != nil {
 			return err
 		}
-		return r.ensureNamespacePolicy(ctx, ws, name)
+		return r.ensureNamespacePolicy(ctx, ws, tpl, name)
 	}
 	if !apierrors.IsNotFound(err) {
 		return fmt.Errorf("fetching namespace %s: %w", name, err)
@@ -98,7 +100,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 	}
 	r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceCreated",
 		fmt.Sprintf("created workload namespace %q (owner %s)", name, ws.Spec.Owner))
-	return r.bootstrapNamespace(ctx, ws, name)
+	return r.bootstrapNamespace(ctx, ws, tpl, name)
 }
 
 // bootstrapNamespace installs the accompanying objects of a fresh
@@ -106,7 +108,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 // depth — the admission webhook stays the primary enforcement) and a
 // default-deny ingress NetworkPolicy that only lets the platform
 // namespace in (guacd must reach the desktops; nothing else should).
-func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1alpha1.Workspace, name string) error {
+func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, name string) error {
 	// The quota derives from the OWNER's aggregate caps: meaningful in a
 	// per-user namespace — the nominal case now that the built-in default
 	// isolates per user — wrong in an opt-in shared one (it would cap the
@@ -123,7 +125,7 @@ func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1
 		}
 	}
 
-	return r.ensureNamespacePolicy(ctx, ws, name)
+	return r.ensureNamespacePolicy(ctx, ws, tpl, name)
 }
 
 // ensureCleanupLabel back-fills the frozen cleanup-policy label on
@@ -151,7 +153,8 @@ const netpolName = "waas-default-ingress"
 
 // ensureNamespacePolicy creates or heals the default network policy of a
 // placed namespace: default-deny ingress where only the CR namespace and
-// the platform namespace (guacd/wwt) may reach the desktops, plus — when
+// the platform namespace (guacd/wwt) may reach the desktops, on the ports
+// their Services expose only (namespaceIngressPorts), plus — when
 // DesktopEgress.Enabled — a default-deny egress (see desktop_egress.go:
 // DNS + configurable internet/extra allowances, IMDS and internal ranges
 // blocked by default). Unlike the rest of the bootstrap
@@ -160,7 +163,7 @@ const netpolName = "waas-default-ingress"
 // platform namespace, leaving guacd rejected until someone deleted the
 // namespace by hand. A policy that lost the managed-by label is an admin
 // takeover and is left alone.
-func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waasv1alpha1.Workspace, name string) error {
+func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, name string) error {
 	// Peers: the CR namespace AND the platform namespace where guacd/wwt
 	// actually run (they may differ — chart release ns vs workspaces ns).
 	peers := []networkingv1.NetworkPolicyPeer{{
@@ -175,10 +178,17 @@ func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waa
 			}},
 		})
 	}
+	ports, err := r.namespaceIngressPorts(ctx, ws, tpl, name)
+	if err != nil {
+		return err
+	}
 	desired := networkingv1.NetworkPolicySpec{
 		PodSelector: metav1.LabelSelector{},
 		PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
-		Ingress:     []networkingv1.NetworkPolicyIngressRule{{From: peers}},
+	}
+	// A rule without ports admits every port: no ports, no rule.
+	if len(ports) > 0 {
+		desired.Ingress = []networkingv1.NetworkPolicyIngressRule{{From: peers, Ports: ports}}
 	}
 	// The egress side is toggleable (CNIs that do not enforce egress, or
 	// operators managing their own); the ingress default-deny never is.
@@ -190,7 +200,7 @@ func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waa
 	}
 
 	existing := &networkingv1.NetworkPolicy{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: name, Name: netpolName}, existing)
+	err = r.Get(ctx, types.NamespacedName{Namespace: name, Name: netpolName}, existing)
 	if apierrors.IsNotFound(err) {
 		netpol := &networkingv1.NetworkPolicy{
 			ObjectMeta: metav1.ObjectMeta{Name: netpolName, Namespace: name, Labels: workspaceOwnerLabels(ws)},
@@ -221,6 +231,44 @@ func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waa
 	r.recordEvent(ws, corev1.EventTypeNormal, "NamespacePolicyHealed",
 		fmt.Sprintf("synced default network policy of namespace %q (admitted: %s)", name, strings.Join(admitted, ", ")))
 	return nil
+}
+
+// namespaceIngressPorts are the TCP ports the admitted namespaces may
+// reach in a placed namespace: what this workspace's Service exposes
+// (desired, its Service is reconciled after the namespace) and, the policy
+// being per namespace, what the Services of the other workspaces living
+// there expose. Sorted and deduplicated: every workspace of the namespace
+// computes the same list, so they never rewrite each other's policy.
+func (r *WorkspaceReconciler) namespaceIngressPorts(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, namespace string) ([]networkingv1.NetworkPolicyPort, error) {
+	svcPorts := desiredServicePorts(ws, tpl, r.enabledDrivers(tpl))
+	services := &corev1.ServiceList{}
+	if err := r.List(ctx, services, client.InNamespace(namespace), client.MatchingLabels{labelManagedBy: managerName}); err != nil {
+		return nil, fmt.Errorf("listing services of %s: %w", namespace, err)
+	}
+	for _, svc := range services.Items {
+		if svc.Name != computeName(ws) {
+			svcPorts = append(svcPorts, svc.Spec.Ports...)
+		}
+	}
+	numbers := make([]int32, 0, len(svcPorts))
+	for _, p := range svcPorts {
+		// The policy applies to the pod port; a Service without a numeric
+		// target port forwards to its own port number.
+		if n := p.TargetPort.IntVal; n != 0 {
+			numbers = append(numbers, n)
+		} else {
+			numbers = append(numbers, p.Port)
+		}
+	}
+	slices.Sort(numbers)
+	numbers = slices.Compact(numbers)
+	tcp := corev1.ProtocolTCP
+	ports := make([]networkingv1.NetworkPolicyPort, len(numbers))
+	for i, n := range numbers {
+		port := intstr.FromInt32(n)
+		ports[i] = networkingv1.NetworkPolicyPort{Protocol: &tcp, Port: &port}
+	}
+	return ports, nil
 }
 
 // namespaceQuota derives the ResourceQuota from the owner's resolved
