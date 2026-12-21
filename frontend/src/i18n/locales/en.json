@@ -401,6 +401,11 @@
       "homeVolumeLabels": "PVC labels",
       "homeVolumeAnnotations": "PVC annotations",
       "homeVolumeHint": "Stamped on the home PVC and kept in sync on every reconcile — edits and removals reach existing volumes, e.g. Longhorn backup enrollment (recurring-job.longhorn.io/source: enabled). Reserved domains are rejected server-side.",
+      "imageProfile": "Image profile",
+      "imageProfileUser": "User",
+      "imageProfileUid": "UID",
+      "imageProfileGid": "GID",
+      "imageProfileHint": "Overrides the image defaults the protocols assume; empty = the driver default. User replaces the default username (vnc: waas_user; kasmvnc: kasm_user, the KasmVNC web-auth username the gateway sends); a credentials Secret's username still wins. UID/GID only matter for kasmvnc: they replace the kasmvnc-sidecar's 1000/1000 fallback identity, rank below any securityContext runAsUser/runAsGroup, and never set a pod runAsUser.",
       "placeholdersTitle": "Available placeholders (each value is sanitized to DNS-1123):",
       "noProtocolsYet": "No protocol configured yet: add the ones this template must serve (without a protocols block, the legacy OS-derived entry applies)."
     },

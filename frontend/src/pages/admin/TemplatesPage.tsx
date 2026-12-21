@@ -159,5 +159,6 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     schedule: tpl.schedule,
     placement: tpl.placement,
     homeVolume: tpl.homeVolume,
+    imageProfile: tpl.imageProfile,
   };
 }

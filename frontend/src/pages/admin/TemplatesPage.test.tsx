@@ -497,6 +497,44 @@ describe('TemplatesPage config round-trip', () => {
   });
 });
 
+describe('TemplatesPage imageProfile round-trip', () => {
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+  });
+
+  it('saves the stored imageProfile back untouched', async () => {
+    const imageProfile = { user: 'kasm-admin', uid: 1500, gid: 1600 };
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        id: 't1',
+        name: 'tpl1',
+        displayName: 'Tpl 1',
+        os: 'linux',
+        image: 'img:1',
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+        imageProfile,
+        createdAt: '2026-07-10T00:00:00Z',
+      },
+    ]);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabWorkspace }),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageProfile }),
+    );
+    expect(
+      screen.getByRole('textbox', { name: en.admin.templatesPage.imageProfileUser }),
+    ).toHaveValue('kasm-admin');
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const calls = apiMock.api.put.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].imageProfile).toEqual(imageProfile);
+  });
+});
+
 describe('kasmvnc config i18n', () => {
   it('has the keys in both locales', () => {
     for (const loc of [en, fr]) {
