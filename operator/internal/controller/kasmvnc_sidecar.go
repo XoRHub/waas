@@ -88,7 +88,7 @@ var kasmvncSidecarResources = corev1.ResourceRequirements{
 // image some other way gets no sidecar rather than one that cannot start
 // and keeps the pod from ever turning Ready.
 func (r *WorkspaceReconciler) kasmvncSidecarEnabled(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) bool {
-	return r.KasmVNCSidecar.Image != "" && policy.TemplateHasKasmVNC(tpl) && kasmPasswordEnv(desktopEnvOf(ws, tpl)) != nil
+	return r.KasmVNCSidecar.Image != "" && policy.TemplateHasKasmVNC(tpl) && protocol.FindEnv(desktopEnvOf(ws, tpl), kasmvncsidecar.EnvPassword) != nil
 }
 
 // desktopEnvOf is desktopEnv without the policy decision — only the
@@ -99,15 +99,6 @@ func desktopEnvOf(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplat
 		ov = &waasv1alpha1.WorkspaceOverrides{}
 	}
 	return desktopEnv(ws, tpl, ov, false, false)
-}
-
-func kasmPasswordEnv(env []corev1.EnvVar) *corev1.EnvVar {
-	for i := range env {
-		if env[i].Name == kasmvncsidecar.EnvPassword {
-			return &env[i]
-		}
-	}
-	return nil
 }
 
 // kasmvncSidecarContainer builds the sidecar next to the desktop container:
@@ -126,7 +117,7 @@ func kasmvncSidecarContainer(tpl *waasv1alpha1.WorkspaceTemplate, desktop corev1
 			// The sidecar serves $HOME; the desktop's home mount is the
 			// same volume, so the paths agree.
 			{Name: "HOME", Value: home},
-			*kasmPasswordEnv(desktop.Env),
+			*protocol.FindEnv(desktop.Env, kasmvncsidecar.EnvPassword),
 			{Name: kasmvncsidecar.EnvMaxUploadBytes, Value: strconv.FormatInt(cfg.MaxUploadBytes, 10)},
 		},
 		Ports: []corev1.ContainerPort{{Name: kasmvncsidecar.PortName, ContainerPort: kasmvncsidecar.Port}},

@@ -70,7 +70,7 @@ func credentialCases() []credentialCase {
 		{name: "kasmvnc, template VNC_PW", tpl: with(kasmTemplate, env("VNC_PW"))},
 		{name: "kasmvnc, credentialsSecretRef", tpl: with(kasmTemplate, secretRef(0))},
 		{name: "kasmvnc, override VNC_PW", tpl: kasmTemplate, override: literal("VNC_PW")},
-		// Known bug, pinned (flip when fixed, see overrideEnvOf): the
+		// Known bug, pinned (flip when fixed, see protocol.UnsanitizedEnv): the
 		// predicate reads the override env UNSANITIZED, so the entry counts
 		// as an explicit source although the pod never gets it.
 		{name: "kasmvnc, override valueFrom VNC_PW (known bug, pinned)", tpl: kasmTemplate, override: valueFrom("VNC_PW"), absent: "VNC_PW"},

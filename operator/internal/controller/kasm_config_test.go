@@ -317,7 +317,7 @@ func TestKasmSideServicesForcedOff(t *testing.T) {
 }
 
 // A legacy template stored before the webhook/api-server guard existed
-// could list a managed name twice; mergeEnv only replaces the first
+// could list a managed name twice; MergeEnv only replaces the first
 // entry of a name, so without dropping every existing entry first the
 // stamp would be shadowed by the duplicate's later "1".
 func TestKasmSideServicesForcedOffDropsDuplicateTemplateEntries(t *testing.T) {

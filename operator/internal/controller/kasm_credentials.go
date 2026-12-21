@@ -41,5 +41,5 @@ func kasmPasswordGenerated(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Workspa
 	if kasm == nil || kasm.CredentialsSecretRef != "" {
 		return false
 	}
-	return kasmPasswordEnv(overrideEnvOf(ws, tpl)) == nil
+	return protocol.FindEnv(protocol.UnsanitizedEnv(ws, tpl), kasmvncsidecar.EnvPassword) == nil
 }

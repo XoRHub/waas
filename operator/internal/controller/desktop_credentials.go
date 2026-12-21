@@ -53,10 +53,5 @@ func desktopPasswordGenerated(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Work
 	if !eligible {
 		return false
 	}
-	for _, env := range overrideEnvOf(ws, tpl) {
-		if env.Name == desktopPasswordEnv {
-			return false
-		}
-	}
-	return true
+	return protocol.FindEnv(protocol.UnsanitizedEnv(ws, tpl), desktopPasswordEnv) == nil
 }

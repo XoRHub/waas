@@ -477,7 +477,7 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 // PULSE_SERVER pointing at its PulseAudio; all laid last so no
 // template or override value survives (kasmcfg.ManagedEnv).
 func desktopEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, ov *waasv1alpha1.WorkspaceOverrides, printing, agent bool) []corev1.EnvVar {
-	env := mergeEnv(tpl.Spec.Env, sanitizeOverrideEnv(ov.Env))
+	env := protocol.MergeEnv(tpl.Spec.Env, protocol.SanitizeOverrideEnv(ov.Env))
 	if policy.TemplateHasKasmVNC(tpl) {
 		off := make([]corev1.EnvVar, 0, len(kasmcfg.ManagedEnv))
 		for _, name := range kasmcfg.SideServiceEnv {
@@ -490,7 +490,7 @@ func desktopEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate,
 		if agent {
 			off = append(off, corev1.EnvVar{Name: kasmvncsidecar.EnvPulseServer, Value: kasmvncsidecar.PulseServer})
 		}
-		// mergeEnv only replaces the FIRST entry of a given name, so a
+		// MergeEnv only replaces the FIRST entry of a given name, so a
 		// stored template that lists one of these names twice (legacy
 		// data predating the webhook/api-server guard) would keep its
 		// second entry instead of the stamp. Drop every existing entry
@@ -504,45 +504,6 @@ func desktopEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate,
 		env = append(env, cred.Env(computeName(ws)))
 	}
 	return env
-}
-
-// sanitizeOverrideEnv drops any valueFrom-sourced entry from a tenant
-// override: only literal values are allowed there (secret injection is a
-// template/admin channel — tpl.Spec.Env keeps its valueFrom entries).
-// Defense in depth behind the webhook guard: the whole entry is dropped,
-// never kept with an empty Value, so it cannot mask the template's var —
-// and a legacy CR stored before the guard existed is never rendered.
-func sanitizeOverrideEnv(over []corev1.EnvVar) []corev1.EnvVar {
-	out := over[:0:0]
-	for _, o := range over {
-		if o.ValueFrom == nil {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-// mergeEnv lays override entries over the base list; an override with the
-// same name replaces the base entry, new names are appended in order.
-func mergeEnv(base, over []corev1.EnvVar) []corev1.EnvVar {
-	if len(over) == 0 {
-		return base
-	}
-	out := append([]corev1.EnvVar{}, base...)
-	for _, o := range over {
-		replaced := false
-		for i := range out {
-			if out[i].Name == o.Name {
-				out[i] = o
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			out = append(out, o)
-		}
-	}
-	return out
 }
 
 func mergeVolumes(base, over []corev1.Volume) []corev1.Volume {

@@ -25,13 +25,9 @@
 //     Registry.All order (exclusive protocols first, so kasmvnc's VNC_PW
 //     beats it on a grandfathered kasmvnc+vnc template).
 //   - The kasmvnc sidecar predicate, hence ServicePorts, reads the
-//     SANITIZED desktop env (kasmvncSidecarEnabled -> desktopEnvOf ->
-//     sanitizeOverrideEnv), while kasmPasswordGenerated and
-//     desktopPasswordGenerated merge the override env UNSANITIZED. The
-//     helpers (mergeEnv, sanitizeOverrideEnv, kasmPasswordEnv) live in
-//     the controller package: 1c must move them to a package a driver
-//     can import without a cycle, or have the controller compute both
-//     envs once and pass them in, keeping each caller's variant.
+//     SANITIZED desktop env (MergedEnv), while every driver's Credentials
+//     reads it UNSANITIZED (UnsanitizedEnv: a known bug, pinned as is).
+//     Both helpers live in env.go, where a driver can import them.
 //   - The controller should resolve the owner's policy only when an
 //     Enabled driver renders a config (today: only when the template has
 //     kasmvnc), so a guacd reconcile does not pay one more

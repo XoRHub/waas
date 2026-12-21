@@ -82,24 +82,6 @@ func generatedCredential(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Workspace
 	return protocol.Credential{}
 }
 
-// overrideEnvOf is the template env under the workspace's overrides,
-// UNSANITIZED: it deliberately preserves the pre-refactor behaviour
-// (byte-identical), which is a KNOWN BUG. A legacy valueFrom override of
-// VNC_PW / WAAS_DESKTOP_PASSWORD counts as an explicit password source
-// here (so nothing is generated) although desktopEnv strips it from the
-// pod (sanitizeOverrideEnv): the workspace ends up with no password env.
-// Reachable only from CRs stored before the valueFrom guard (webhook and
-// api-server now refuse them). Fix, in its own commit: use
-// sanitizeOverrideEnv here, then flip the two "known bug, pinned" cases of
-// credentialCases.
-func overrideEnvOf(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.EnvVar {
-	var overrides []corev1.EnvVar
-	if ws.Spec.Overrides != nil {
-		overrides = ws.Spec.Overrides.Env
-	}
-	return mergeEnv(tpl.Spec.Env, overrides)
-}
-
 // ensureCredential creates (create-only) the resolver copy and keeps the
 // pod-namespace copy in sync with it. The password is generated once and
 // never rotated by the operator: rotating means deleting the resolver
