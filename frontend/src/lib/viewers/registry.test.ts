@@ -11,9 +11,13 @@ describe('viewerFor', () => {
     });
   });
 
-  it.each(['vnc', 'rdp', 'ssh', 'unknown'])('serves %s with the guacamole client', (p) => {
-    expect(viewerFor(p)).toEqual({ kind: 'guacamole', nativeCapabilities: [] });
-  });
+  it.each(['vnc', 'rdp', 'ssh', 'unknown', 'constructor', '__proto__'])(
+    'serves %s with the guacamole client',
+    (p) => {
+      expect(viewerFor(p)).toEqual({ kind: 'guacamole', nativeCapabilities: [] });
+      expect(hasNativeConfig(p)).toBe(false);
+    },
+  );
 });
 
 it('knows every capability the server serves, in its order', () => {

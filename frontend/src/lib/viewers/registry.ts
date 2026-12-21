@@ -20,13 +20,14 @@ export interface Viewer {
 
 const guacamole: Viewer = { kind: 'guacamole', nativeCapabilities: [] };
 
-const viewers: Record<string, Viewer> = {
-  kasmvnc: { kind: 'kasmvnc', nativeCapabilities: ['quality', 'config'] },
-};
+// A Map, not an object literal: 'constructor' must not resolve to a prototype member.
+const viewers = new Map<string, Viewer>([
+  ['kasmvnc', { kind: 'kasmvnc', nativeCapabilities: ['quality', 'config'] }],
+]);
 
 /** The viewer of a protocol; every other protocol goes through guacd. */
 export function viewerFor(protocol: string): Viewer {
-  return viewers[protocol] ?? guacamole;
+  return viewers.get(protocol) ?? guacamole;
 }
 
 /** The viewer shows the protocol's own (admin-managed) config read-only. */
