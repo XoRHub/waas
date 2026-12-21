@@ -1114,8 +1114,14 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   (`lib/viewers/components.ts`, a table checked exhaustive over
   `ViewerKind` at compile time) from `viewerFor`'s kind, kept apart from
   `registry.ts` so the dialogs and the session menu that read the
-  registry do not load the viewer clients; the native quality's start
-  preset is `defaultQuality` in `registry.ts`.
+  registry do not import the viewer clients (true of the module graph
+  only: the app builds as a single chunk, so the bundle still ships
+  them); the native quality's start preset is `defaultQuality` in
+  `registry.ts`. Known follow-ups seen in live checks, predating this
+  lot: Apply & reconnect sends two `/connect` POSTs (the profile save
+  re-runs the connection effect, then `reconnect()` runs it again), and
+  a guac tunnel closed client-side without a guacd error leaves the
+  pane `connected`.
 
 ## Assumptions
 
