@@ -460,7 +460,7 @@ describe('SessionOverlay kasmvnc files', () => {
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
 
-    expect(await screen.findByText('Files')).toBeInTheDocument();
+    expect(screen.getByText('Files')).toBeInTheDocument();
     expect(await screen.findByText('Empty folder')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith('/p/kasmvnc/s1/waas/files?path=', expect.anything());
   });
@@ -483,6 +483,31 @@ describe('SessionOverlay kasmvnc files', () => {
     await userEvent.click(screen.getByTitle(/session menu/i));
     expect(screen.queryByText('Files')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('hides Files and Audio while the kasmvnc session id is unknown, grants or not', async () => {
+    const noSid = {
+      current: { ...kasmPane.current, readSessionId: () => null },
+    } as unknown as React.RefObject<DesktopPaneHandle>;
+    vi.stubGlobal('fetch', vi.fn());
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionOverlay
+        workspace={workspace('kasmvnc')}
+        capabilities={{
+          clipboardCopy: true,
+          clipboardPaste: true,
+          ...noGrants,
+          fileDownload: true,
+          audioPlayback: true,
+        }}
+        pane={noSid}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    expect(screen.queryByText('Files')).toBeNull();
+    expect(screen.queryByText('Audio')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('never shows it on guacd protocols, grant or not', async () => {
@@ -529,7 +554,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     expect(screen.queryByText('Audio')).toBeNull();
     cleanup();
     await renderAudio({ audioPlayback: true });
-    expect(await screen.findByText('Audio')).toBeInTheDocument();
+    expect(screen.getByText('Audio')).toBeInTheDocument();
     expect(screen.getByText('Workspace sound')).toBeInTheDocument();
     expect(screen.queryByText('Microphone')).toBeNull();
   });
@@ -538,7 +563,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     const stop = vi.fn();
     audioMock.startPlayback.mockResolvedValue({ stop });
     await renderAudio({ audioPlayback: true });
-    const toggle = await screen.findByLabelText(/workspace sound/i);
+    const toggle = screen.getByLabelText(/workspace sound/i);
     await userEvent.click(toggle);
     await waitFor(() =>
       expect(audioMock.startPlayback).toHaveBeenCalledWith('w1', 's1', expect.any(Function)),
@@ -557,7 +582,7 @@ describe('SessionOverlay kasmvnc audio', () => {
       },
     );
     await renderAudio({ audioPlayback: true });
-    await userEvent.click(await screen.findByLabelText(/workspace sound/i));
+    await userEvent.click(screen.getByLabelText(/workspace sound/i));
     expect(await screen.findByText(/audio stream stopped/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/workspace sound/i)).not.toBeChecked();
   });
@@ -567,7 +592,7 @@ describe('SessionOverlay kasmvnc audio', () => {
       new CaptureRefused(new DOMException('denied', 'NotAllowedError')),
     );
     await renderAudio({ microphone: true });
-    await userEvent.click(await screen.findByLabelText(/microphone/i));
+    await userEvent.click(screen.getByLabelText(/microphone/i));
     expect(await screen.findByText(/refused microphone access/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/microphone/i)).not.toBeChecked();
   });
@@ -575,7 +600,7 @@ describe('SessionOverlay kasmvnc audio', () => {
   it('does not blame the browser for a microphone setup failure', async () => {
     audioMock.startMicrophone.mockRejectedValue(new DOMException('worklet', 'AbortError'));
     await renderAudio({ microphone: true });
-    await userEvent.click(await screen.findByLabelText(/microphone/i));
+    await userEvent.click(screen.getByLabelText(/microphone/i));
     expect(await screen.findByText(/audio is not available/i)).toBeInTheDocument();
     expect(screen.queryByText(/refused microphone access/i)).toBeNull();
   });
@@ -584,7 +609,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     const stop = vi.fn();
     audioMock.startPlayback.mockResolvedValue({ stop });
     const withCaps = await renderAudio({ audioPlayback: true });
-    await userEvent.click(await screen.findByLabelText(/workspace sound/i));
+    await userEvent.click(screen.getByLabelText(/workspace sound/i));
     await waitFor(() => expect(audioMock.startPlayback).toHaveBeenCalledOnce());
     withCaps({});
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
