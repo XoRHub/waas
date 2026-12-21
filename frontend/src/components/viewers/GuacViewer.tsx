@@ -1,0 +1,173 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import Guacamole from 'guacamole-common-js';
+import { useSessionResize } from '@/hooks/useSessionResize';
+import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
+import { useAuthStore } from '@/stores/authStore';
+import type { ViewerHandle, ViewerProps } from './types';
+
+// Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
+const STATE_CONNECTED = 3;
+const STATE_DISCONNECTED = 5;
+
+/**
+ * The guacd-rendered desktop (every protocol but kasmvnc): a WebSocket
+ * tunnel to wwt, the Guacamole display scaled to fit the pane, mouse and
+ * pane-scoped keyboard. Renders nothing itself: it fills DesktopPane's
+ * display host and tears everything down on unmount.
+ */
+export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacViewer(
+  { result, workspaceId, kind, containerRef, displayRef, clipboard, onStateChange, autoFocus },
+  ref,
+) {
+  const tunnelRef = useRef<InstanceType<typeof Guacamole.WebSocketTunnel> | null>(null);
+  const clientRef = useRef<InstanceType<typeof Guacamole.Client> | null>(null);
+  const sessionResize = useSessionResize();
+
+  useImperativeHandle(ref, () => ({
+    disconnect: () => clientRef.current?.disconnect(),
+    setClipboard: (direction, enabled) => {
+      tunnelRef.current?.sendMessage('', 'waas-clipboard', direction, enabled ? '1' : '0');
+    },
+    sendClipboard: (text) => clipboard.sendClipboard(text, true),
+    readRemoteClipboard: () => clipboard.readRemoteClipboard(),
+    readSessionId: () => null,
+  }));
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const displayHost = displayRef.current;
+    if (!container || !displayHost) return;
+
+    const params = new URLSearchParams({
+      token: result.connectionToken,
+      width: String(container.clientWidth || window.innerWidth),
+      height: String(container.clientHeight || window.innerHeight),
+      dpi: '96',
+      // Auto keyboard layout (client display characteristic): wwt uses
+      // it as the RDP server-layout default unless the template/user
+      // set one explicitly.
+      layout: detectServerLayout(),
+    });
+    const tunnel = new Guacamole.WebSocketTunnel(`/ws?${params.toString()}`);
+    const client = new Guacamole.Client(tunnel);
+    tunnelRef.current = tunnel;
+    clientRef.current = client;
+
+    const rescale = () => {
+      const display = client.getDisplay();
+      const w = display.getWidth();
+      const h = display.getHeight();
+      if (w > 0 && h > 0) {
+        display.scale(Math.min(container.clientWidth / w, container.clientHeight / h));
+      }
+    };
+
+    // The remote size can change without a pane resize — guacd's first
+    // `size` instruction (width/height are still 0 at STATE_CONNECTED,
+    // see rescale() above) or a server-side RandR resize — so the
+    // display's own resize hook must rescale too, not only the
+    // ResizeObserver wired further down.
+    client.getDisplay().onresize = rescale;
+
+    client.onstatechange = (clientState) => {
+      if (clientState === STATE_CONNECTED) {
+        onStateChange('connected');
+        rescale();
+        // Prime the desktop with the current local clipboard, so the
+        // first in-session Ctrl+V pastes what the user last copied.
+        clipboard.syncFromSystem();
+      }
+      if (clientState === STATE_DISCONNECTED) {
+        onStateChange('disconnected');
+      }
+    };
+    client.onerror = () => onStateChange('failed');
+
+    // Clipboard wiring (both directions + paste/focus listeners) lives
+    // in the hook; the echo-guard state survives reconnects there.
+    clipboard.attach(client, container);
+
+    displayHost.appendChild(client.getDisplay().getElement());
+    client.connect();
+
+    const mouse = new Guacamole.Mouse(displayHost);
+    // The display is scaled to fit the pane: pointer coordinates are in
+    // scaled pixels and must be mapped back to desktop pixels.
+    const sendMouse = (mouseState: InstanceType<typeof Guacamole.Mouse.State>) => {
+      const scale = client.getDisplay().getScale() || 1;
+      client.sendMouseState(
+        new Guacamole.Mouse.State(
+          mouseState.x / scale,
+          mouseState.y / scale,
+          mouseState.left,
+          mouseState.middle,
+          mouseState.right,
+          mouseState.up,
+          mouseState.down,
+        ),
+      );
+    };
+    mouse.onmousedown = (mouseState) => {
+      container.focus();
+      sendMouse(mouseState);
+    };
+    mouse.onmouseup = sendMouse;
+    mouse.onmousemove = sendMouse;
+
+    // Keyboard bound to the pane, not the document: only the focused
+    // pane types into its desktop.
+    const keyboard = new Guacamole.Keyboard(container);
+    // The remap is read per keystroke (an edit applies on the next key,
+    // no reconnect); a key is released as what it was pressed as, so a
+    // table change mid-press cannot leave a key stuck on the desktop.
+    const pressed = new Map<number, number>();
+    keyboard.onkeydown = (keysym) => {
+      const sent = remapKeysym(keysym, useAuthStore.getState().user?.preferences?.keyRemap);
+      pressed.set(keysym, sent);
+      client.sendKeyEvent(1, sent);
+    };
+    keyboard.onkeyup = (keysym) => {
+      const sent =
+        pressed.get(keysym) ??
+        remapKeysym(keysym, useAuthStore.getState().user?.preferences?.keyRemap);
+      pressed.delete(keysym);
+      client.sendKeyEvent(0, sent);
+    };
+
+    // CSS rescale on every event; the SERVER-side resize (exec of
+    // waas-resize in the pod) is debounced and self-gated to
+    // in-cluster vnc — rdp/kasmvnc/remote never call the endpoint.
+    sessionResize.attach(container, {
+      workspaceId,
+      kind,
+      protocol: result.protocol,
+      onResize: rescale,
+    });
+    if (autoFocus) container.focus();
+
+    return () => {
+      sessionResize.detach();
+      clipboard.detach();
+      // Release held keys on the desktop (and stop their auto-repeat) while the handlers are still bound.
+      keyboard.reset();
+      keyboard.onkeydown = null;
+      keyboard.onkeyup = null;
+      client.disconnect();
+      tunnelRef.current = null;
+      clientRef.current = null;
+      displayHost.replaceChildren();
+    };
+  }, [
+    result,
+    workspaceId,
+    kind,
+    containerRef,
+    displayRef,
+    clipboard,
+    onStateChange,
+    autoFocus,
+    sessionResize,
+  ]);
+
+  return null;
+});

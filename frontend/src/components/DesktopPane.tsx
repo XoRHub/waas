@@ -1,22 +1,25 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import Guacamole from 'guacamole-common-js';
+import { GuacViewer } from '@/components/viewers/GuacViewer';
+import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
-import { useSessionResize } from '@/hooks/useSessionResize';
 import { api, ApiError } from '@/lib/api';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
-import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
 import { viewerFor } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
-export type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed';
-
-// Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
-const STATE_CONNECTED = 3;
-const STATE_DISCONNECTED = 5;
+export type { ConnectionState };
 
 // Floor on the kasm cookie refresh cadence (half the token life
 // otherwise): a token whose exp cannot be read must not become a tight
@@ -91,12 +94,10 @@ export const DesktopPane = forwardRef<
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const displayRef = useRef<HTMLDivElement>(null);
-  const tunnelRef = useRef<InstanceType<typeof Guacamole.WebSocketTunnel> | null>(null);
-  const clientRef = useRef<InstanceType<typeof Guacamole.Client> | null>(null);
+  const viewerRef = useRef<ViewerHandle>(null);
   // Clipboard echo-guard state lives in the hook and survives reconnects;
-  // the effect binds it to the live client via attach().
+  // the viewer binds it to its live client via attach().
   const clipboard = useClipboardBridge();
-  const sessionResize = useSessionResize();
   const [state, setState] = useState<ConnectionState>('connecting');
   // RFC 7807 detail of a failed /connect call — the api-server explains
   // WHY (quota, policy, phase); swallowing it left users with a bare
@@ -126,6 +127,17 @@ export const DesktopPane = forwardRef<
     (kind === 'workspace' ? prefs : prefs?.protocol ? { protocol: prefs.protocol } : undefined);
   // The connection must not restart when unrelated preferences change.
   const effectiveJSON = JSON.stringify(effective ?? {});
+  // Identity of one connection attempt: it changes exactly when the
+  // connection effect re-runs (it is one of its deps). The guac viewer is
+  // rendered only for the attempt that mounted it, so it unmounts in the
+  // very commit that re-runs the effect: its teardown (keys released,
+  // tunnel closed) precedes the new /connect, and its DISCONNECTED report
+  // cannot land after the new attempt's 'connecting'.
+  const attempt = useMemo(
+    () => [workspaceId, kind, effectiveJSON, onStateChange, onCapabilities, autoFocus, generation],
+    [workspaceId, kind, effectiveJSON, onStateChange, onCapabilities, autoFocus, generation],
+  );
+  const [guac, setGuac] = useState<{ attempt: unknown[]; result: ConnectResult } | null>(null);
 
   const setBoth = useCallback(
     (s: ConnectionState) => {
@@ -159,19 +171,18 @@ export const DesktopPane = forwardRef<
         endKasm('disconnected');
         return;
       }
-      clientRef.current?.disconnect();
+      viewerRef.current?.disconnect();
     },
     reconnect: () => setGeneration((g) => g + 1),
-    setClipboard: (direction, enabled) => {
-      tunnelRef.current?.sendMessage('', 'waas-clipboard', direction, enabled ? '1' : '0');
-    },
+    setClipboard: (direction, enabled) => viewerRef.current?.setClipboard(direction, enabled),
     sendClipboard: (text) => {
       if (!kasmActiveRef.current) {
-        clipboard.sendClipboard(text, true);
+        viewerRef.current?.sendClipboard(text);
       } else if (kasmCapsRef.current?.clipboardPaste) {
         postToKasm('clipboardsnd', text);
       }
     },
+    // The bridge outlives the viewers (kasm feeds it too): read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
     setQuality: (level) => {
       kasmQualityRef.current = level;
@@ -188,8 +199,6 @@ export const DesktopPane = forwardRef<
       return;
     }
     const conn = JSON.parse(effectiveJSON) as WorkspaceConnectionPrefs;
-    let client: InstanceType<typeof Guacamole.Client> | null = null;
-    let keyboard: InstanceType<typeof Guacamole.Keyboard> | null = null;
     let kasmRefresh: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     // Each (re)connect attempt starts clean: a later guac-level failure
@@ -239,16 +248,6 @@ export const DesktopPane = forwardRef<
         kasmCapsRef.current?.clipboardCopy
       ) {
         clipboard.receive(value);
-      }
-    };
-
-    const rescale = () => {
-      if (!client) return;
-      const display = client.getDisplay();
-      const w = display.getWidth();
-      const h = display.getHeight();
-      if (w > 0 && h > 0) {
-        display.scale(Math.min(container.clientWidth / w, container.clientHeight / h));
       }
     };
 
@@ -330,104 +329,7 @@ export const DesktopPane = forwardRef<
         return;
       }
 
-      const params = new URLSearchParams({
-        token: result.connectionToken,
-        width: String(container.clientWidth || window.innerWidth),
-        height: String(container.clientHeight || window.innerHeight),
-        dpi: '96',
-        // Auto keyboard layout (client display characteristic): wwt uses
-        // it as the RDP server-layout default unless the template/user
-        // set one explicitly.
-        layout: detectServerLayout(),
-      });
-      const tunnel = new Guacamole.WebSocketTunnel(`/ws?${params.toString()}`);
-      client = new Guacamole.Client(tunnel);
-      tunnelRef.current = tunnel;
-      clientRef.current = client;
-
-      // The remote size can change without a pane resize — guacd's first
-      // `size` instruction (width/height are still 0 at STATE_CONNECTED,
-      // see rescale() above) or a server-side RandR resize — so the
-      // display's own resize hook must rescale too, not only the
-      // ResizeObserver wired further down.
-      client.getDisplay().onresize = rescale;
-
-      client.onstatechange = (clientState) => {
-        if (clientState === STATE_CONNECTED) {
-          setBoth('connected');
-          rescale();
-          // Prime the desktop with the current local clipboard, so the
-          // first in-session Ctrl+V pastes what the user last copied.
-          clipboard.syncFromSystem();
-        }
-        if (clientState === STATE_DISCONNECTED) {
-          setBoth('disconnected');
-        }
-      };
-      client.onerror = () => setBoth('failed');
-
-      // Clipboard wiring (both directions + paste/focus listeners) lives
-      // in the hook; the echo-guard state survives reconnects there.
-      clipboard.attach(client, container);
-
-      displayHost.appendChild(client.getDisplay().getElement());
-      client.connect();
-
-      const mouse = new Guacamole.Mouse(displayHost);
-      // The display is scaled to fit the pane: pointer coordinates are in
-      // scaled pixels and must be mapped back to desktop pixels.
-      const sendMouse = (mouseState: InstanceType<typeof Guacamole.Mouse.State>) => {
-        if (!client) return;
-        const scale = client.getDisplay().getScale() || 1;
-        client.sendMouseState(
-          new Guacamole.Mouse.State(
-            mouseState.x / scale,
-            mouseState.y / scale,
-            mouseState.left,
-            mouseState.middle,
-            mouseState.right,
-            mouseState.up,
-            mouseState.down,
-          ),
-        );
-      };
-      mouse.onmousedown = (mouseState) => {
-        container.focus();
-        sendMouse(mouseState);
-      };
-      mouse.onmouseup = sendMouse;
-      mouse.onmousemove = sendMouse;
-
-      // Keyboard bound to the pane, not the document: only the focused
-      // pane types into its desktop.
-      keyboard = new Guacamole.Keyboard(container);
-      // The remap is read per keystroke (an edit applies on the next key,
-      // no reconnect); a key is released as what it was pressed as, so a
-      // table change mid-press cannot leave a key stuck on the desktop.
-      const pressed = new Map<number, number>();
-      keyboard.onkeydown = (keysym) => {
-        const sent = remapKeysym(keysym, useAuthStore.getState().user?.preferences?.keyRemap);
-        pressed.set(keysym, sent);
-        client?.sendKeyEvent(1, sent);
-      };
-      keyboard.onkeyup = (keysym) => {
-        const sent =
-          pressed.get(keysym) ??
-          remapKeysym(keysym, useAuthStore.getState().user?.preferences?.keyRemap);
-        pressed.delete(keysym);
-        client?.sendKeyEvent(0, sent);
-      };
-
-      // CSS rescale on every event; the SERVER-side resize (exec of
-      // waas-resize in the pod) is debounced and self-gated to
-      // in-cluster vnc — rdp/kasmvnc/remote never call the endpoint.
-      sessionResize.attach(container, {
-        workspaceId,
-        kind,
-        protocol: result.protocol,
-        onResize: rescale,
-      });
-      if (autoFocus) container.focus();
+      setGuac({ attempt, result });
     };
 
     void connect();
@@ -436,25 +338,14 @@ export const DesktopPane = forwardRef<
       cancelled = true;
       clearTimeout(kasmRefresh);
       window.removeEventListener('message', onKasmMessage);
-      sessionResize.detach();
-      clipboard.detach();
-      if (keyboard) {
-        // Release held keys on the desktop (and stop their auto-repeat) while the handlers are still bound.
-        keyboard.reset();
-        keyboard.onkeydown = null;
-        keyboard.onkeyup = null;
-      }
-      client?.disconnect();
-      tunnelRef.current = null;
-      clientRef.current = null;
       // Unmounting the iframe closes the KasmVNC WebSocket: that is the
       // kasm session's disconnect.
       kasmActiveRef.current = false;
       kasmSessionRef.current = null;
       setKasmUrl(null);
-      displayHost.replaceChildren();
     };
   }, [
+    attempt,
     workspaceId,
     kind,
     effectiveJSON,
@@ -465,7 +356,6 @@ export const DesktopPane = forwardRef<
     setBoth,
     endKasm,
     clipboard,
-    sessionResize,
   ]);
 
   return (
@@ -481,6 +371,20 @@ export const DesktopPane = forwardRef<
       className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
     >
       <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
+      {guac?.attempt === attempt && (
+        <GuacViewer
+          ref={viewerRef}
+          result={guac.result}
+          workspaceId={workspaceId}
+          kind={kind}
+          containerRef={containerRef}
+          displayRef={displayRef}
+          clipboard={clipboard}
+          onStateChange={setBoth}
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
+          autoFocus={autoFocus}
+        />
+      )}
       {kasmUrl && (
         // Never hidden: the client sizes the remote desktop (resize=remote)
         // from the pane's real dimensions and focuses itself on connect,
