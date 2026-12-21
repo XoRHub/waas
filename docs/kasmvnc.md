@@ -34,7 +34,9 @@ The browser renders KasmVNC's own web client in a same-origin iframe;
 `wwt/internal/kasm/kasm.go` reverse-proxies everything under
 `/kasm/{sessionID}/…` (HTML, assets, the `/websockify` WebSocket) to
 the pod's 6901 endpoint. Unlike the guacd path — one WebSocket per
-session — the whole client app flows through this handler.
+session — the whole client app flows through this handler. It sits
+behind the mux every annex protocol shares (`wwt/internal/gateway`),
+which does the authentication below before the handler runs.
 
 - **Auth**: nothing is proxied before the platform connection JWT is
   validated. The first request carries `?token=…` (the iframe URL); the
