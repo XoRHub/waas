@@ -114,9 +114,11 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // guess from the close code, never a cause.
     tunnel.onerror = fail;
     // Guacamole.Client never watches its tunnel: a socket that closes
-    // without a guacd disconnect/error instruction (proxy gone, network
-    // drop) would leave it CONNECTED on a frozen display. Disconnecting
-    // the client reports DISCONNECTED above and stops its keep-alive.
+    // without a guacd disconnect/error instruction would leave it
+    // CONNECTED on a frozen display. A dropped socket (proxy gone, network
+    // drop) errors first, so it already reads `failed` above; this is the
+    // backstop for a close without any error. Disconnecting the client
+    // reports DISCONNECTED (unless failed) and stops its keep-alive.
     tunnel.onstatechange = (tunnelState) => {
       if (tunnelState === TUNNEL_CLOSED) client.disconnect();
     };

@@ -304,9 +304,9 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
   });
 
-  it('reports a tunnel that closed under a connected client as a disconnect', async () => {
-    // Guacamole.Client never watches its tunnel: a socket closing without
-    // a guacd disconnect/error instruction leaves the client CONNECTED.
+  // Guacamole.Client never watches its tunnel: without the viewer's
+  // handler a closed socket leaves the client CONNECTED.
+  const closeTunnelWhenConnected = async (error: boolean) => {
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     reportDisconnect([]);
     const onStateChange = vi.fn();
@@ -315,8 +315,27 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     act(() => guac.instances[0].onstatechange?.(3));
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
-    // Guacamole.Tunnel.State.CLOSED
-    act(() => guac.instances[0].tunnel.onstatechange?.(2));
+    act(() => {
+      const { tunnel } = guac.instances[0];
+      if (error) tunnel.onerror?.({ code: 0x0207 });
+      // Guacamole.Tunnel.State.CLOSED
+      tunnel.onstatechange?.(2);
+    });
+    return onStateChange;
+  };
+
+  it('reports a socket dropped under a connected client as failed', async () => {
+    // What the library does when the socket dies without an instruction
+    // (proxy gone, network drop; wwt sends no close frame): the browser
+    // reports 1006, the tunnel errors with UPSTREAM_NOT_FOUND, then closes.
+    const onStateChange = await closeTunnelWhenConnected(true);
+
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+    expect(screen.getByText('connect.failed')).toBeTruthy();
+  });
+
+  it('reports a tunnel that closed without any error as a disconnect', async () => {
+    const onStateChange = await closeTunnelWhenConnected(false);
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
     expect(screen.getByText('connect.disconnected')).toBeTruthy();
