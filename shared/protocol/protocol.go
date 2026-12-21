@@ -58,6 +58,14 @@ type Info struct {
 	// can differ from the images' (vnc: 5900 vs display :1's 5901). 0
 	// when no remote workspace can declare it.
 	RemoteDefaultPort int
+	// ConfigAllowed: a template's entry of this protocol may carry
+	// `config`, the content of the protocol's own config file (ADR 0005
+	// § 6). The guacd protocols take their settings as `params` instead.
+	ConfigAllowed bool
+	// OptionKeys are the viewer options (`options`, Q7) a template's
+	// entry of this protocol may set; every option is a "true"/"false"
+	// flag. Empty when the protocol has none.
+	OptionKeys []string
 	// Capabilities: one entry per CapabilityNames(), in that order.
 	Capabilities []Capability
 }
@@ -78,11 +86,12 @@ var registry = []Info{
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", TemplateDefaultPort: 6901, Capabilities: kasmvncCapabilities},
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, Capabilities: kasmvncCapabilities},
 }
 
 func clone(i Info) Info {
 	i.InClusterOS = slices.Clone(i.InClusterOS)
+	i.OptionKeys = slices.Clone(i.OptionKeys)
 	i.Capabilities = slices.Clone(i.Capabilities)
 	return i
 }
