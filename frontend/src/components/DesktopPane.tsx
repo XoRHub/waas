@@ -12,6 +12,7 @@ import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
 import { viewerComponentFor } from '@/lib/viewers/components';
+import { defaultQuality } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -75,9 +76,9 @@ export const DesktopPane = forwardRef<
   const [failDetail, setFailDetail] = useState<string | null>(null);
   // The session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
-  // The native quality preset (kasm's own default, medium); handed over on
-  // every (re)connect so a reconnect keeps the user's choice.
-  const qualityRef = useRef(2);
+  // The native quality preset; handed over on every (re)connect so a
+  // reconnect keeps the user's choice.
+  const qualityRef = useRef(defaultQuality);
   // Bumping the generation re-runs the connection effect: that IS the
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
