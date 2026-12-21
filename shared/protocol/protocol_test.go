@@ -74,10 +74,10 @@ func TestDefaultUsers(t *testing.T) {
 func TestDefaultPorts(t *testing.T) {
 	want := map[string][2]int{"vnc": {5901, 5900}, "rdp": {3389, 3389}, "ssh": {0, 22}, "kasmvnc": {6901, 0}}
 	for _, p := range All() {
-		if ports, listed := want[p.Name]; !listed || p.DefaultPort != ports[0] || p.RemoteDefaultPort != ports[1] {
-			t.Errorf("%s: default ports %d/%d, want %v (listed: %t)", p.Name, p.DefaultPort, p.RemoteDefaultPort, ports, listed)
+		if ports, listed := want[p.Name]; !listed || p.TemplateDefaultPort != ports[0] || p.RemoteDefaultPort != ports[1] {
+			t.Errorf("%s: default ports %d/%d, want %v (listed: %t)", p.Name, p.TemplateDefaultPort, p.RemoteDefaultPort, ports, listed)
 		}
-		if (p.DefaultPort != 0) != p.InCluster() || (p.RemoteDefaultPort != 0) != p.RemoteAllowed {
+		if (p.TemplateDefaultPort != 0) != p.InCluster() || (p.RemoteDefaultPort != 0) != p.RemoteAllowed {
 			t.Errorf("%s: a default port must exist exactly where the protocol can be declared", p.Name)
 		}
 	}

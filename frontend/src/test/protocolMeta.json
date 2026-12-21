@@ -57,11 +57,11 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
-    "inClusterOS": [
+    "inClusterOs": [
       "linux",
       "windows"
     ],
-    "defaultPort": 5901,
+    "templateDefaultPort": 5901,
     "remoteDefaultPort": 5900
   },
   {
@@ -122,10 +122,10 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
-    "inClusterOS": [
+    "inClusterOs": [
       "windows"
     ],
-    "defaultPort": 3389,
+    "templateDefaultPort": 3389,
     "remoteDefaultPort": 3389
   },
   {
@@ -186,8 +186,8 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
-    "inClusterOS": [],
-    "defaultPort": 0,
+    "inClusterOs": [],
+    "templateDefaultPort": 0,
     "remoteDefaultPort": 22
   },
   {
@@ -254,10 +254,10 @@
     ],
     "exclusive": true,
     "remoteAllowed": false,
-    "inClusterOS": [
+    "inClusterOs": [
       "linux"
     ],
-    "defaultPort": 6901,
+    "templateDefaultPort": 6901,
     "remoteDefaultPort": 0
   }
 ]

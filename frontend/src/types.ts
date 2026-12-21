@@ -129,9 +129,9 @@ export interface ProtocolMeta {
   /** A remote workspace may declare it. */
   remoteAllowed: boolean;
   /** Template OSes the admission webhook accepts it on; empty = remote-only. */
-  inClusterOS: string[];
+  inClusterOs: string[];
   /** Port a new template entry starts with; 0 when templates cannot declare it. */
-  defaultPort: number;
+  templateDefaultPort: number;
   /** Port a new remote entry starts with; 0 when remotes cannot declare it. */
   remoteDefaultPort: number;
 }
