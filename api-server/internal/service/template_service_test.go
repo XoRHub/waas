@@ -119,8 +119,47 @@ func TestTemplateInputValidatesProtocolCombinations(t *testing.T) {
 	}
 }
 
-// specFromInput mirrors the admission webhook's kasmvncConfig gates with
-// 400s (the api-server validates before submitting to k8s so the admin
+// A template breaking two rules gets the reason the admission webhook
+// would give first, because both call operator/pkg/protocolrules.
+func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
+	base := func(os string, protocols ...TemplateProtocolInput) TemplateInput {
+		return TemplateInput{Name: "t", DisplayName: "T", OS: os, Image: "img:1", Protocols: protocols}
+	}
+	vnc := TemplateProtocolInput{Name: "vnc", Port: 5901}
+	cases := []struct {
+		name    string
+		in      TemplateInput
+		wantErr string
+	}{
+		{
+			"audio collision and two defaults",
+			base("windows",
+				TemplateProtocolInput{Name: "vnc", Port: 5901, ExposeAudioPort: true, Default: true},
+				TemplateProtocolInput{Name: "rdp", Port: 4713, Default: true}),
+			"Bad Request: protocols[rdp].port: 4713 collides with the exposed PulseAudio port",
+		},
+		{
+			"audio collision and kasmvnc exclusivity",
+			base("linux",
+				TemplateProtocolInput{Name: "kasmvnc", Port: 4713},
+				TemplateProtocolInput{Name: "vnc", Port: 5901, ExposeAudioPort: true}),
+			"Bad Request: protocols[kasmvnc].port: 4713 collides with the exposed PulseAudio port",
+		},
+		{
+			"duplicate protocol and a later entry without name or port",
+			base("linux", vnc, vnc, TemplateProtocolInput{}),
+			"Bad Request: each protocol needs a name and a port",
+		},
+	}
+	for _, tc := range cases {
+		if _, err := specFromInput(tc.in); err == nil || err.Error() != tc.wantErr {
+			t.Errorf("%s: got %v, want %q", tc.name, err, tc.wantErr)
+		}
+	}
+}
+
+// The kasmvncConfig gates are shared with the admission webhook through
+// operator/pkg/protocolrules and surface as 400s (the api-server validates before submitting to k8s so the admin
 // sees the reason, not a wrapped admission 500).
 func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
 	sidebar := func(in TemplateInput) TemplateInput {

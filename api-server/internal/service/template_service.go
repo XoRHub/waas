@@ -18,10 +18,10 @@ import (
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 	"github.com/xorhub/waas/shared/auth"
 )
@@ -316,41 +316,9 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 	}
 	spec.Resources = corev1.ResourceRequirements{Requests: requests, Limits: limits}
 
-	// Protocols: same registry and structural gates as the admission
-	// webhook, but with 400s and field-level messages instead of a
-	// denied kubectl apply.
-	seen := map[string]bool{}
-	defaults := 0
 	for _, p := range in.Protocols {
 		if p.Name == "" || p.Port <= 0 {
 			return nil, apierror.BadRequest("each protocol needs a name and a port")
-		}
-		if seen[p.Name] {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q is declared twice", p.Name))
-		}
-		seen[p.Name] = true
-		if p.Default {
-			defaults++
-		}
-		if v := params.ValidateTemplateParams(p.Name, p.Params); v != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].params: %v", p.Name, v))
-		}
-		if v := params.ValidateUserParamNames(p.Name, p.UserParams); v != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].userParams: %v", p.Name, v))
-		}
-		// Same gates as the admission webhook, same wording: a KubeVirt
-		// VM runs no kasmweb image, and in-cluster RDP only exists for
-		// those VMs.
-		if p.Name == string(waasv1alpha1.ProtocolKasmVNC) && os == waasv1alpha1.OSWindows {
-			return nil, apierror.BadRequest("protocol kasmvnc is not available on windows templates")
-		}
-		if p.Name == string(waasv1alpha1.ProtocolRDP) && os != waasv1alpha1.OSWindows {
-			return nil, apierror.BadRequest("protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc")
-		}
-		// Same gate as the admission webhook: the PulseAudio port only
-		// serves guacd's VNC audio path.
-		if p.ExposeAudioPort && p.Name != string(waasv1alpha1.ProtocolVNC) {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", p.Name))
 		}
 		spec.Protocols = append(spec.Protocols, waasv1alpha1.WorkspaceProtocol{
 			Name:                 p.Name,
@@ -362,50 +330,11 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 			ExposeAudioPort:      p.ExposeAudioPort,
 		})
 	}
-	if defaults > 1 {
-		return nil, apierror.BadRequest("at most one protocol may be marked default")
-	}
-	// kasmvnc is exclusive: it bypasses guacd, and its generated-password
-	// mechanism clashes with the vnc/rdp one (same pod-copy Secret name).
-	// Same message as the webhook so the admin sees one vocabulary.
-	if seen[string(waasv1alpha1.ProtocolKasmVNC)] && len(seen) > 1 {
-		return nil, apierror.BadRequest("protocol kasmvnc cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol")
-	}
-	if spec.AudioPortExposed() {
-		for _, p := range spec.Protocols {
-			if p.Port == waasv1alpha1.PulseAudioPort {
-				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].port: %d collides with the exposed PulseAudio port", p.Name, waasv1alpha1.PulseAudioPort))
-			}
-		}
-	}
-
-	// kasmvncConfig gates, same as the admission webhook but with a clean
-	// 400 and the reason — an admission denial would otherwise reach the
-	// admin as a wrapped 500. The clipboard DLP and watermark keys are
-	// policy-owned; the managed-key list is shared with the webhook
-	// (operator/pkg/kasmcfg).
-	hasKasm := seen[string(waasv1alpha1.ProtocolKasmVNC)]
-	if in.KasmVNCConfig != "" {
-		if !hasKasm {
-			return nil, apierror.BadRequest("kasmvncConfig requires a kasmvnc protocol entry")
-		}
-		if bad, err := kasmcfg.PolicyManagedKeys(in.KasmVNCConfig); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("kasmvncConfig is %v", err))
-		} else if len(bad) > 0 {
-			return nil, apierror.BadRequest(fmt.Sprintf(
-				"kasmvncConfig must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template",
-				strings.Join(bad, ", ")))
-		}
-	}
-	if in.KasmVNCShowSidebar && !hasKasm {
-		return nil, apierror.BadRequest("kasmvncShowSidebar requires a kasmvnc protocol entry")
-	}
-	if hasKasm {
-		if bad := kasmcfg.ManagedEnvNames(in.Env); len(bad) > 0 {
-			return nil, apierror.BadRequest(fmt.Sprintf(
-				"env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)",
-				strings.Join(bad, ", ")))
-		}
+	// The admission webhook's own protocol rules, with a clean 400 and the
+	// reason: an admission denial would otherwise reach the admin as a
+	// wrapped 500.
+	if v := protocolrules.ValidateTemplate(spec); v != nil {
+		return nil, apierror.BadRequest(v.Message)
 	}
 
 	if in.Overrides != nil {

@@ -10,10 +10,11 @@
 // reorder what the other parts of the pod template contribute.
 //
 // Decisions that constrain this interface (their code is sub-lot 1c's):
-//   - Admission: the webhook and the api-server will call ONE shared
-//     validation under operator/pkg (e.g. operator/pkg/protocolrules),
-//     because the api-server cannot import operator/internal/...; the
-//     driver's validation methods delegate to it.
+//   - Admission: the webhook and the api-server call ONE shared
+//     validation under operator/pkg (protocolrules.ValidateTemplate),
+//     because the api-server cannot import operator/internal/.... The
+//     drivers' validation methods will delegate to it, with the
+//     ValidateEntry/Validate split arriving with the drivers.
 //   - policy.TemplateHasKasmVNC stays in operator/pkg/policy as the one
 //     kasmvnc predicate (policy.LoadOf uses it for the sidecar quota
 //     math); the kasmvnc driver's Enabled delegates to it.
