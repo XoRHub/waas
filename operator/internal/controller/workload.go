@@ -128,11 +128,15 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.
 		managed = append(managed, d.ManagedEnv()...)
 	}
 	if len(managed) > 0 {
-		// MergeEnv only replaces the FIRST entry of a given name, so a
-		// stored template that lists a managed name twice (legacy data
-		// predating the webhook/api-server guard) would keep its second
-		// entry instead of the driver's stamp: drop every entry of these
-		// names. On a copy: the merged env may be the template's own slice.
+		// The env merge (protocol.MergedEnv) only replaces the FIRST entry
+		// of a given name, so a stored template that lists a managed name
+		// twice (legacy data predating the webhook/api-server guard) would
+		// keep its second entry instead of the driver's stamp: drop every
+		// entry of these names. On a copy, so the template's own env slice
+		// (MergedEnv may alias it) is never edited in place: the old code
+		// deleted in place, which shifts and zeroes the template's tail and
+		// could leave an empty-named env var in a later pod of a legacy
+		// template listing a managed name (TestDesktopEnvOrder pins it).
 		env = slices.DeleteFunc(slices.Clone(env), func(e corev1.EnvVar) bool {
 			return slices.Contains(managed, e.Name)
 		})

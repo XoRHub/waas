@@ -196,5 +196,7 @@ type PodContribution struct {
 	Sidecars []corev1.Container
 	// Annotations go on the pod template, e.g. the hash of a config
 	// mounted from a ConfigMap, so a config change rolls the workload.
+	// When two drivers set the same key, the later one in Registry.All
+	// order wins (the builder copies each contribution over the last).
 	Annotations map[string]string
 }

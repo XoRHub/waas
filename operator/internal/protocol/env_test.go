@@ -23,17 +23,17 @@ func envJSON(t *testing.T, env []corev1.EnvVar) string {
 // hashed into the pod template.
 func TestMergeEnv(t *testing.T) {
 	base := []corev1.EnvVar{{Name: "A", Value: "1"}, {Name: "B", Value: "1"}, {Name: "A", Value: "dup"}}
-	got := MergeEnv(base, []corev1.EnvVar{{Name: "A", Value: "2"}, {Name: "C", Value: "2"}})
+	got := mergeEnv(base, []corev1.EnvVar{{Name: "A", Value: "2"}, {Name: "C", Value: "2"}})
 	if want := `[{"name":"A","value":"2"},{"name":"B","value":"1"},{"name":"A","value":"dup"},{"name":"C","value":"2"}]`; envJSON(t, got) != want {
-		t.Fatalf("MergeEnv = %s, want %s", envJSON(t, got), want)
+		t.Fatalf("mergeEnv = %s, want %s", envJSON(t, got), want)
 	}
 	if base[0].Value != "1" {
-		t.Fatal("MergeEnv modified its base")
+		t.Fatal("mergeEnv modified its base")
 	}
 	// No override: the base itself, nil included (nil and empty marshal
 	// alike, but only as long as nobody appends to the result in place).
-	if got := MergeEnv(nil, nil); got != nil {
-		t.Fatalf("MergeEnv(nil, nil) = %v, want nil", got)
+	if got := mergeEnv(nil, nil); got != nil {
+		t.Fatalf("mergeEnv(nil, nil) = %v, want nil", got)
 	}
 }
 

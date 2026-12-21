@@ -10,13 +10,13 @@ import (
 // both read it. Two variants exist on purpose (MergedEnv, UnsanitizedEnv):
 // each caller keeps the one it has always used.
 
-// SanitizeOverrideEnv drops any valueFrom-sourced entry from a tenant
+// sanitizeOverrideEnv drops any valueFrom-sourced entry from a tenant
 // override: only literal values are allowed there (secret injection is a
 // template/admin channel — tpl.Spec.Env keeps its valueFrom entries).
 // Defense in depth behind the webhook guard: the whole entry is dropped,
 // never kept with an empty Value, so it cannot mask the template's var —
 // and a legacy CR stored before the guard existed is never rendered.
-func SanitizeOverrideEnv(over []corev1.EnvVar) []corev1.EnvVar {
+func sanitizeOverrideEnv(over []corev1.EnvVar) []corev1.EnvVar {
 	out := over[:0:0]
 	for _, o := range over {
 		if o.ValueFrom == nil {
@@ -26,9 +26,9 @@ func SanitizeOverrideEnv(over []corev1.EnvVar) []corev1.EnvVar {
 	return out
 }
 
-// MergeEnv lays override entries over the base list; an override with the
+// mergeEnv lays override entries over the base list; an override with the
 // same name replaces the base entry, new names are appended in order.
-func MergeEnv(base, over []corev1.EnvVar) []corev1.EnvVar {
+func mergeEnv(base, over []corev1.EnvVar) []corev1.EnvVar {
 	if len(over) == 0 {
 		return base
 	}
@@ -60,7 +60,7 @@ func overrideEnv(ws *waasv1alpha1.Workspace) []corev1.EnvVar {
 // what the pod renders, before any driver's contribution. It may alias
 // the template's own slice, so a caller must not modify it in place.
 func MergedEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.EnvVar {
-	return MergeEnv(tpl.Spec.Env, SanitizeOverrideEnv(overrideEnv(ws)))
+	return mergeEnv(tpl.Spec.Env, sanitizeOverrideEnv(overrideEnv(ws)))
 }
 
 // UnsanitizedEnv is the template env under the workspace's overrides,
@@ -74,7 +74,7 @@ func MergedEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) 
 // Credentials read MergedEnv, then flip the two "known bug, pinned" cases
 // of the controller's credentialCases.
 func UnsanitizedEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.EnvVar {
-	return MergeEnv(tpl.Spec.Env, overrideEnv(ws))
+	return mergeEnv(tpl.Spec.Env, overrideEnv(ws))
 }
 
 // FindEnv returns the first entry of that name, or nil.
