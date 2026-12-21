@@ -560,6 +560,9 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // routes that will enforce it.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
+	// The session's merged params stay nil when the template failed to
+	// resolve: the driver then assumes nothing about them.
+	var merged map[string]string
 	if tplErr != nil {
 		grants = driver.Grants{}
 	} else {
@@ -567,14 +570,15 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		if entry != nil {
 			locked = entry.Params
 		}
-		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(locked, session.Params))
+		merged = mergeParams(locked, session.Params)
+		grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
 	drv := driver.For(session.Protocol)
-	capabilities := drv.Capabilities(grants)
+	capabilities := drv.Capabilities(grants, merged)
 	if tplErr == nil && entry != nil {
 		drv.Extras(tpl, capabilities)
 	}

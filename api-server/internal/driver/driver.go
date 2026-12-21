@@ -8,6 +8,8 @@
 package driver
 
 import (
+	"strconv"
+
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/pkg/params"
@@ -35,7 +37,9 @@ type Grants struct {
 // Driver is one protocol's API face.
 type Driver interface {
 	// Capabilities builds the session's capability view from the grants.
-	Capabilities(g Grants) *model.SessionCapabilities
+	// params are the session's merged connection parameters, the ones
+	// guacd receives; nil when they could not be resolved.
+	Capabilities(g Grants, params map[string]string) *model.SessionCapabilities
 	// Extras adds what the protocol alone reads off the session's
 	// template; only called with a template that resolved and declares
 	// the protocol.
@@ -65,14 +69,16 @@ type common struct{ info protocol.Info }
 //
 // UnenforcedDenials surfaces what the booleans alone would hide (ADR 0005
 // § 4.2): a right the grants deny on a capability whose registry cell
-// says nothing applies the decision (enforcement "none"). Only that rule:
+// says nothing applies the decision (enforcement "none"), while the
+// session's params leave the denied direction switched on — a denial of
+// something that is off holds without anyone applying it. Only that rule:
 // a "config" cell follows the workspace OWNER's reconcile-time decision,
 // which can only differ from these grants when someone else connects, and
 // /connect is strictly owner-only today.
-func (d common) Capabilities(g Grants) *model.SessionCapabilities {
+func (d common) Capabilities(g Grants, session map[string]string) *model.SessionCapabilities {
 	var unenforced []string
 	for _, c := range d.info.Capabilities {
-		if c.Enforcement == protocol.EnforcementNone && d.denies(g, c.Name) {
+		if c.Enforcement == protocol.EnforcementNone && d.denies(g, c.Name, session) {
 			unenforced = append(unenforced, string(c.Name))
 		}
 	}
@@ -89,26 +95,61 @@ func (d common) Capabilities(g Grants) *model.SessionCapabilities {
 	}
 }
 
-// denies reports whether the grants deny a right the protocol carries on
+// denies reports whether the grants deny a right the session carries on
 // the capability. Capabilities no session grant decides (key remap,
 // resize; the watermark, an obligation) are never a denial.
-func (d common) denies(g Grants, c protocol.CapabilityName) bool {
+func (d common) denies(g Grants, c protocol.CapabilityName, session map[string]string) bool {
 	switch c {
 	case protocol.Clipboard:
 		return !g.Clipboard.Copy || !g.Clipboard.Paste
 	case protocol.FileTransfer:
 		return !g.Files.Upload || !g.Files.Download
 	case protocol.Audio:
-		return !g.Audio.Playback || d.hasMicrophone() && !g.Audio.Microphone
+		return !g.Audio.Playback && d.playbackOn(session) || !g.Audio.Microphone && d.microphoneOn(session)
 	}
 	return false
 }
 
-// hasMicrophone: a guacd protocol only carries a microphone when the
+// playbackOn: guacd plays a vnc session's sound only with enable-audio,
+// and an rdp session's unless disable-audio. A protocol with neither
+// switch always plays.
+func (d common) playbackOn(session map[string]string) bool {
+	if d.offers("enable-audio") {
+		return !d.paramIs(session, "enable-audio", false)
+	}
+	return !d.paramIs(session, "disable-audio", true)
+}
+
+// microphoneOn: a guacd protocol only carries a microphone when the
 // parameter registry offers enable-audio-input for it (rdp; not vnc, where
-// a microphone denial therefore holds by construction).
-func (d common) hasMicrophone() bool {
-	return d.info.Class != protocol.ClassGuacd || params.Lookup(d.info.Name, "enable-audio-input") != nil
+// a microphone denial therefore holds by construction), and the session
+// switches it on.
+func (d common) microphoneOn(session map[string]string) bool {
+	if d.info.Class != protocol.ClassGuacd {
+		return true
+	}
+	return d.offers("enable-audio-input") && !d.paramIs(session, "enable-audio-input", false)
+}
+
+func (d common) offers(name string) bool { return params.Lookup(d.info.Name, name) != nil }
+
+// paramIs reports whether a boolean parameter certainly resolves to want
+// for the session: its merged value, else the registry default guacd
+// falls back on. Anything short of certain is false, so the callers keep
+// the direction on and the denial flagged: unresolved params (nil), a
+// parameter the protocol is not offered, a malformed value (as the
+// clipboard clamp fails closed on one).
+func (d common) paramIs(session map[string]string, name string, want bool) bool {
+	p := params.Lookup(d.info.Name, name)
+	if session == nil || p == nil {
+		return false
+	}
+	value := session[name]
+	if value == "" {
+		value = p.Default
+	}
+	got, err := strconv.ParseBool(value)
+	return err == nil && got == want
 }
 
 func (common) Extras(*waasv1alpha1.WorkspaceTemplate, *model.SessionCapabilities) {}

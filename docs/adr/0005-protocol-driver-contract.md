@@ -958,8 +958,8 @@ What the API face is after lot 2b, against the § 3 sketch. No REST
 field is replaced yet (lot 2c).
 
 - **API face** (`api-server/internal/driver`): `For(name) Driver`, with
-  `Capabilities(Grants) *SessionCapabilities` and `Extras(tpl, caps)`,
-  the two things `/connect` consumes. One implementation serves every
+  `Capabilities(Grants, params) *SessionCapabilities` and
+  `Extras(tpl, caps)`, the two things `/connect` consumes. One implementation serves every
   guacd protocol; kasmvnc adds its sidebar extra, still written to
   `kasmvncShowSidebar`. `RemoteAllowed` and `InClusterAllowed` stay
   registry data (as class and exclusivity did in lot 1); `Schema`,
@@ -973,13 +973,18 @@ field is replaced yet (lot 2c).
   mixed up.
 - **Unenforced denials are surfaced** in a new `/connect` field,
   `capabilities.unenforcedDenials`: the capability names whose cell is
-  `none` and on which the grants deny a direction the protocol carries
-  (vnc: audio playback; rdp: audio playback or microphone, since the
-  parameter registry offers `enable-audio-input` for rdp only). The
-  rule is static: it does not look at whether `enable-audio` is set for
-  the session. Not surfaced there: the watermark on guacd (an
-  obligation, not a grant: `/connect` does not resolve it), and the
-  `config` cells for a guest stricter than the owner (kasmvnc
+  `none` and on which the grants deny a direction the session has
+  switched on. The driver reads that off the session's merged
+  connection parameters (the ones guacd receives), falling back on the
+  parameter registry's defaults: vnc playback is on with
+  `enable-audio`, rdp playback unless `disable-audio`, the rdp
+  microphone with `enable-audio-input` (the registry offers it for rdp
+  only, so vnc has none). A default vnc session whose policy denies
+  playback is therefore not flagged: its sound is off. A value that
+  does not parse as a boolean, or a template that failed to resolve (no
+  parameters to read), counts as switched on. Not surfaced there: the
+  watermark on guacd (an obligation, not a grant: `/connect` does not
+  resolve it), and the `config` cells for a guest stricter than the owner (kasmvnc
   clipboard), because `/connect` is strictly owner-only
   (`WorkspaceService.fetchByID`), so the two subjects are the same user
   today. The portal does not read the field before lot 4.

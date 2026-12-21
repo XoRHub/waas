@@ -384,7 +384,9 @@ A policy denial the protocol does not apply (the "**not** applied"
 cells above) is reported per session: `/connect` names the capability
 in `capabilities.unenforcedDenials` (e.g. `["audio"]`), so a client can
 say so instead of presenting the denial as protected (ADR 0005 § 4.2).
-The portal does not render it yet.
+Only what the session has switched on is named: a vnc session without
+`enable-audio`, or an rdp one with `disable-audio`, plays no sound, so
+its playback denial holds and is not reported. The portal does not render it yet.
 
 Keyboard Lock (`navigator.keyboard.lock()`, held by `SessionOverlay`)
 applies only to fullscreen entered through the Fullscreen API

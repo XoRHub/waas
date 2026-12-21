@@ -467,7 +467,8 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// params (stored registration overlaid with connect-time tweaks) —
 	// same rule as provisioned workspaces: params restrict, never grant.
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, in.Params))
+	merged := mergeParams(entry.Params, in.Params)
+	grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
@@ -479,7 +480,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		SessionID:       session.ID,
 		ConnectionToken: token,
 		Protocol:        entry.Name,
-		Capabilities:    driver.For(entry.Name).Capabilities(grants),
+		Capabilities:    driver.For(entry.Name).Capabilities(grants, merged),
 	}, nil
 }
 
