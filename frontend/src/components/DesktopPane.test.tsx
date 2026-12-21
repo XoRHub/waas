@@ -321,15 +321,22 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(screen.getByText('connect.disconnected')).toBeTruthy();
   });
 
-  it('reports a client error as failed', async () => {
+  it('keeps a client error as failed although the library then disconnects', async () => {
+    // guacamole-common-js calls onerror, then disconnect(), which reports
+    // DISCONNECTED synchronously: that must not overwrite `failed`.
     apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect([]);
     const onStateChange = vi.fn();
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.keyboards).toHaveLength(1));
 
-    act(() => guac.instances[0].onerror?.());
+    act(() => {
+      guac.instances[0].onerror?.();
+      guac.instances[0].disconnect();
+    });
 
     expect(onStateChange).toHaveBeenLastCalledWith('failed');
+    expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
   });
 
   it('primes the desktop with the local clipboard once connected', async () => {

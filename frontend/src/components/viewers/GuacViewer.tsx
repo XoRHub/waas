@@ -69,6 +69,14 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // ResizeObserver wired further down.
     client.getDisplay().onresize = rescale;
 
+    // The library follows an error with disconnect(), whose DISCONNECTED
+    // must not overwrite `failed` (the pane's retry and message hang on it).
+    let failed = false;
+    const fail = () => {
+      failed = true;
+      onStateChange('failed');
+    };
+
     client.onstatechange = (clientState) => {
       if (clientState === STATE_CONNECTED) {
         onStateChange('connected');
@@ -77,11 +85,11 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
         // first in-session Ctrl+V pastes what the user last copied.
         clipboard.syncFromSystem();
       }
-      if (clientState === STATE_DISCONNECTED) {
+      if (clientState === STATE_DISCONNECTED && !failed) {
         onStateChange('disconnected');
       }
     };
-    client.onerror = () => onStateChange('failed');
+    client.onerror = fail;
     // Guacamole.Client never watches its tunnel: a socket that closes
     // without a guacd disconnect/error instruction (proxy gone, network
     // drop) would leave it CONNECTED on a frozen display. Disconnecting
