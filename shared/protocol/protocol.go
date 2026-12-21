@@ -1,0 +1,108 @@
+// Package protocol is the single source of the connection protocols
+// WaaS knows: their names, class and placement rules (ADR 0005 § 2).
+// It is metadata only, with no WaaS or Kubernetes import: the operator,
+// the api-server and wwt live in separate Go modules and all read this
+// one table. The
+// per-component behavior of a protocol lives in that component's driver
+// (operator/internal/protocol for the operator face).
+package protocol
+
+import "slices"
+
+// Class is how a protocol reaches the browser.
+type Class string
+
+const (
+	// ClassGuacd protocols are brokered by guacd: WaaS owns their menus
+	// and their parameter registry (operator/pkg/params).
+	ClassGuacd Class = "guacd"
+	// ClassAnnex protocols bring their own web client, reverse-proxied by
+	// wwt.
+	ClassAnnex Class = "annex"
+)
+
+// Template OS values, the same strings as the WorkspaceTemplate CRD's
+// spec.os (this package cannot import the operator's API types).
+const (
+	OSLinux   = "linux"
+	OSWindows = "windows"
+)
+
+// Info describes one protocol.
+type Info struct {
+	Name  string
+	Class Class
+	// Exclusive: a template that declares this protocol declares no
+	// other one.
+	Exclusive bool
+	// RemoteAllowed: a remote workspace (an off-cluster machine) may
+	// declare it.
+	RemoteAllowed bool
+	// InClusterOS lists the template OSes whose templates the admission
+	// webhook accepts with this protocol (accepts, not serves well: a
+	// windows vnc template is admitted although the docs reach Windows
+	// over rdp). Empty means the protocol only exists for remote workspaces, so it
+	// is absent from the CRD protocol enums.
+	InClusterOS []string
+}
+
+// InCluster reports whether a WorkspaceTemplate may declare the protocol,
+// i.e. whether the CRD protocol enums carry it.
+func (i Info) InCluster() bool { return len(i.InClusterOS) > 0 }
+
+// The order is part of the contract: GET /api/v1/meta/protocols and the
+// image catalog's canonical protocol order follow it.
+var registry = []Info{
+	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}},
+	// In-cluster RDP is only served by the KubeVirt Windows VMs.
+	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}},
+	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true},
+	// The web endpoint of the Linux kasmweb images; wwt proxies a server
+	// co-located in the cluster, so there is no remote equivalent.
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}},
+}
+
+func clone(i Info) Info {
+	i.InClusterOS = slices.Clone(i.InClusterOS)
+	return i
+}
+
+// All returns every protocol, in registry order.
+func All() []Info {
+	out := make([]Info, 0, len(registry))
+	for _, i := range registry {
+		out = append(out, clone(i))
+	}
+	return out
+}
+
+// Names returns every protocol name, in registry order.
+func Names() []string {
+	out := make([]string, 0, len(registry))
+	for _, i := range registry {
+		out = append(out, i.Name)
+	}
+	return out
+}
+
+// InClusterNames returns the names a WorkspaceTemplate or WorkspaceImage
+// may declare (the CRD protocol enums), in registry order.
+func InClusterNames() []string {
+	var out []string
+	for _, i := range registry {
+		if i.InCluster() {
+			out = append(out, i.Name)
+		}
+	}
+	return out
+}
+
+// Lookup finds a protocol by name.
+func Lookup(name string) (Info, bool) {
+	for _, i := range registry {
+		if i.Name == name {
+			return clone(i), true
+		}
+	}
+	return Info{}, false
+}
