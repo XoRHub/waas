@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { servedProtocol } from '@/test/protocolMeta';
 import { clampRange, CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 
 const apiMock = createApiMock({
@@ -25,7 +26,7 @@ const apiMock = createApiMock({
     perWorkspace: { cpu: '2', memory: '4Gi' },
     defaults: { cpu: '1', memory: '2Gi' },
   },
-  '/api/v1/meta/protocols': [{ name: 'kasmvnc', params: [] }],
+  '/api/v1/meta/protocols': [servedProtocol('kasmvnc')],
   '/api/v1/volumes': [],
   '/api/v1/workspaces': [],
 });

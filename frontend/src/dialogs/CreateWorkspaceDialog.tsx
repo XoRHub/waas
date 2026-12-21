@@ -21,6 +21,7 @@ import {
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { useAuthStore } from '@/stores/authStore';
 import { canOverrideField } from '@/lib/overrides';
+import { hasNativeConfig, viewerFor } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
@@ -123,7 +124,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   };
   // Room for the slider: a kasmvnc workspace also brings its kasmvnc-sidecar
   // container, which the aggregate counts but the slider does not size.
-  const isKasm = template?.protocols?.some((p) => p.name === 'kasmvnc') ?? false;
+  const isKasm = template?.protocols?.some((p) => viewerFor(p.name).kind === 'kasmvnc') ?? false;
   const room = (kind: 'cpu' | 'memory', parse: (s: string) => number) => {
     const left = remaining(kind, parse);
     const sidecar = isKasm ? q?.kasmvncSidecarOverhead?.[kind] : undefined;
@@ -353,7 +354,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           // template text: the workspace is not born yet, the
           // policy-merged effective content does not exist).
           kasmvncConfig={
-            tabProto.name === 'kasmvnc'
+            hasNativeConfig(tabProto.name)
               ? { content: template?.kasmvncConfig ?? '', variant: 'template' }
               : undefined
           }
