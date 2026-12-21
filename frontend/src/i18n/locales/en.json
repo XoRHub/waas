@@ -300,7 +300,7 @@
       "profileNormal": "Normal",
       "homeSize": "Home size",
       "homeMountPath": "Home mount path",
-      "homeMountPathHint": "Empty = /home/waas_user (platform default); kasmweb images expect /home/kasm-user. Applies to pods deployed after the save.",
+      "homeMountPathHint": "Empty = /home/kasm-user for a kasmvnc template, /home/waas_user otherwise. Applies to pods deployed after the save.",
       "description": "Description",
       "logo": "Logo",
       "logoHint": "https URL, file:<path> (asset served by the frontend), or dashboard-icons slug — empty uses the catalog icon, then the OS icon",

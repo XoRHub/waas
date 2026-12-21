@@ -79,8 +79,10 @@ type WorkspacePolicySpec struct {
 
 	// Audio gates the session's sound, per direction. Absent = both
 	// denied (fail closed), like FileTransfer. Carried in the connection
-	// token and the session capabilities; reaches the kasmvnc data plane
-	// only (the kasmvnc-sidecar's audio routes).
+	// token and the session capabilities. Enforced on kasmvnc only: wwt
+	// gates the kasmvnc-sidecar's /audio and /mic per direction. On guacd
+	// vnc/rdp nothing applies the decision: a denial is surfaced to the
+	// user as unenforced (ADR 0005 § Unenforced decisions).
 	// +optional
 	Audio *AudioPolicy `json:"audio,omitempty"`
 
@@ -152,8 +154,9 @@ type FileTransferPolicy struct {
 	Download bool `json:"download,omitempty"`
 }
 
-// AudioPolicy gates the two audio directions independently. Absent
-// booleans mean denied.
+// AudioPolicy decides the two audio directions independently. Absent
+// booleans mean denied. Enforced on kasmvnc only (see
+// WorkspacePolicySpec.Audio).
 type AudioPolicy struct {
 	// Playback permits hearing the workspace's sound in the browser.
 	// +optional

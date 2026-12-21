@@ -408,7 +408,8 @@ export interface TemplateInput {
   image: string;
   homeSize?: string;
   /** Where the home volume mounts in the pod; empty = the platform
-   * default (/home/waas_user). Applies to pods deployed AFTER the save. */
+   * default (/home/kasm-user for kasmvnc, /home/waas_user otherwise).
+   * Applies to pods deployed AFTER the save. */
   homeMountPath?: string;
   storageClassName?: string;
   requests?: Record<string, string>;

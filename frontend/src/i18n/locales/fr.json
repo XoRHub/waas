@@ -300,7 +300,7 @@
       "profileNormal": "Normal",
       "homeSize": "Taille du home",
       "homeMountPath": "Point de montage du home",
-      "homeMountPathHint": "Vide = /home/waas_user (défaut de la plateforme) ; les images kasmweb attendent /home/kasm-user. S'applique aux pods déployés après l'enregistrement.",
+      "homeMountPathHint": "Vide = /home/kasm-user pour un template kasmvnc, /home/waas_user sinon. S'applique aux pods déployés après l'enregistrement.",
       "description": "Description",
       "logo": "Logo",
       "logoHint": "URL https, file:<chemin> (ressource servie par le frontend) ou slug dashboard-icons — vide utilise l'icône du catalogue, puis celle de l'OS",

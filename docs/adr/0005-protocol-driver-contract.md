@@ -284,13 +284,14 @@ values, which lots 1-4 keep:
 | | user | home (empty `homeMountPath`) | uid/gid | credential env |
 |---|---|---|---|---|
 | guacd / waas-core-images | `waas_user` (vnc only; rdp: none) | `/home/waas_user` | none — no `runAsUser` set | `WAAS_DESKTOP_PASSWORD` |
-| kasmvnc (kasmweb) | `kasm_user` | `/home/waas_user` (today's `EffectiveHomeMountPath()`, for every protocol) | none on the desktop; 1000/1000 **only** as the sidecar's fallback identity | `VNC_PW` |
+| kasmvnc (kasmweb) | `kasm_user` | `/home/waas_user` in 0.7 (`EffectiveHomeMountPath()`, every protocol); `/home/kasm-user` since lot 5 (see Lot 5 amendments) | none on the desktop; 1000/1000 **only** as the sidecar's fallback identity | `VNC_PW` |
 
-- `EffectiveHomeMountPath()` returns `/home/waas_user` for every
-  protocol (`operator/api/v1alpha2/workspacetemplate_types.go:444-454`);
-  a kasmvnc template that leaves `homeMountPath` empty mounts there
-  today. A kasmvnc driver default of `/home/kasm-user` would re-mount
-  the home and roll every such workspace.
+- 0.7 state (superseded by the Lot 5 amendments): `EffectiveHomeMountPath()`
+  returned `/home/waas_user` for every protocol
+  (`operator/api/v1alpha2/workspacetemplate_types.go:444-454`); a
+  kasmvnc template that left `homeMountPath` empty mounted there. A
+  kasmvnc default of `/home/kasm-user` re-mounts the home and rolls
+  every such workspace.
 - WaaS sets no UID on the desktop (Verified facts (b)). A profile
   uid/gid must never become a new `runAsUser`/`runAsGroup` on the pod;
   1000/1000 is only the sidecar identity's fallback (`sidecarIdentity`,
@@ -698,8 +699,9 @@ User names: `kasm_user` / `waas_user` are hard-coded in
 (`wwt/internal/kasm/kasm.go:320-323`); the `waas_user` default applies
 to **vnc only** (in-cluster rdp is a Windows VM: no default user),
 pinned by `connection_info_test.go:144-145` and `:178-199`.
-`homeMountPath` defaults to `/home/waas_user` for every protocol
-(`workspacetemplate_types.go:354-361`, `:444-454`).
+In 0.7, `homeMountPath` defaulted to `/home/waas_user` for every
+protocol (`workspacetemplate_types.go:354-361`, `:444-454`); lot 5
+changes it for kasmvnc (Lot 5 amendments).
 
 **(c) `/kasm` in Helm tests.** No test under `helm/waas/tests` pins the
 `/kasm` route: the `kasm` hits are image/catalog values
@@ -1030,9 +1032,9 @@ field is replaced yet (lot 2c).
   today. The portal does not read the field before lot 4.
 - **Image profile**: only the user name is data so far
   (`protocol.Info.DefaultUser`), read by the api-server
-  (`profileDefaults`) and by wwt's fallback. Home path, uid/gid and the
-  credential env stay where lot 1 left them until something reads them
-  from a profile. The default is never applied to a remote workspace,
+  (`profileDefaults`) and by wwt's fallback. Home path (see Lot 5
+  amendments), uid/gid and the credential env stay where lot 1 left
+  them until something reads them from a profile. The default is never applied to a remote workspace,
   whose machine is outside the image contract.
 - **Protocol names left in the api-server**: the two generated-credential
   lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
@@ -1148,6 +1150,24 @@ The `v1alpha1` to `v1alpha2` rename must also reach other repos:
 `waas-workspace-images/examples/workspacetemplate-xfce.yaml` uses
 `apiVersion` `v1alpha1`; and any editor config pointing at
 `crd-schemas/..._v1alpha1.json` needs the new file name.
+
+## Lot 5 amendments
+
+- **KasmVNC home default.** An empty `homeMountPath` now resolves to
+  `/home/kasm-user` when the template has a kasmvnc entry (the
+  grandfathered kasmvnc + vnc pair included) and to `/home/waas_user`
+  otherwise; an explicit value always wins. Verified: `HOME` of
+  `kasmweb/terminal:1.19.0` is `/home/kasm-user`, uid/gid 1000. The
+  rule lives in `EffectiveHomeMountPath` (`operator/api/v1alpha2`).
+- **No registry `DefaultHome`.** A field next to `DefaultUser` was
+  considered and set aside: the image profile no longer carries a
+  `home` field (it is the existing `homeMountPath`), and the types
+  package does not import `shared/protocol`.
+- **Migration impact.** Such workspaces roll at their next resume
+  (`TemplateDrifted` meanwhile). No data is removed: the PVC simply
+  appears at the new path, and the Files panel now matches the
+  desktop's real home. Set `homeMountPath: /home/waas_user` to keep the
+  old mount.
 
 ## Assumptions
 

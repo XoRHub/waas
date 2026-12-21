@@ -366,7 +366,7 @@ type WorkspaceTemplate struct {
 	Port     int32  `json:"port,omitempty"`
 	HomeSize string `json:"homeSize,omitempty"`
 	// HomeMountPath is where the home volume is mounted (default
-	// /home/waas_user; kasmweb images expect /home/kasm-user).
+	// /home/kasm-user for a kasmvnc template, /home/waas_user otherwise).
 	HomeMountPath string            `json:"homeMountPath,omitempty"`
 	Requests      map[string]string `json:"requests,omitempty"`
 	Limits        map[string]string `json:"limits,omitempty"`

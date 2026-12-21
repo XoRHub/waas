@@ -791,11 +791,12 @@ the portal's "update pending" badge.
   (`core-ubuntu-*`, `ubuntu-noble-desktop`, `firefox`, `vs-code`,
   `terminal`), some amd64-only (`desktop`, `chrome`) — the existing
   `Architectures` → nodeAffinity placement covers this.
-- Home lives at `/home/kasm-user` (template `homeMountPath`; the admin
-  template editor pre-fills it when kasmvnc is added and the field is
-  still empty). `KASMVNC_AUTO_RECOVER=true` comes from the image's own
-  env (not from WaaS): `vnc_startup.sh` then restarts a crashed Xvnc in
-  place instead of exiting the container.
+- Home lives at `/home/kasm-user`, the kasmweb images' `HOME`: the
+  operator's default `homeMountPath` for a template serving kasmvnc
+  (`/home/waas_user` for every other template); an explicit
+  `homeMountPath` still wins. `KASMVNC_AUTO_RECOVER=true` comes from the
+  image's own env (not from WaaS): `vnc_startup.sh` then restarts a
+  crashed Xvnc in place instead of exiting the container.
 - **`/dev/shm` is operator-managed**: browsers in kasmweb images outgrow
   the container runtime's default 64Mi, so every kasmvnc pod gets a
   `medium: Memory` emptyDir (`kasmvnc-shm`, `sizeLimit: 512Mi` — enough

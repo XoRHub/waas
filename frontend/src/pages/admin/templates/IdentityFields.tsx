@@ -120,7 +120,11 @@ export function IdentityFields({
             className={`${field} font-mono`}
             value={input.homeMountPath ?? ''}
             onChange={(e) => onPatch({ homeMountPath: e.target.value || undefined })}
-            placeholder="/home/waas_user"
+            placeholder={
+              input.protocols?.some((p) => p.name === 'kasmvnc')
+                ? '/home/kasm-user'
+                : '/home/waas_user'
+            }
           />
           <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
             {t('admin.templatesPage.homeMountPathHint')}

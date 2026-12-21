@@ -233,14 +233,28 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(screen.queryByRole('button', { name: 'kasmvnc' })).toBeNull();
   });
 
-  it('pre-fills the kasmweb home when kasmvnc is added to an empty home', async () => {
+  it('leaves an empty home to the server default when kasmvnc is added', async () => {
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'kasmvnc' }));
+    // The placeholder follows the default the operator applies to kasmvnc.
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    expect(screen.getByPlaceholderText('/home/kasm-user')).toHaveValue('');
+    expect(screen.queryByPlaceholderText('/home/waas_user')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
-    expect(calls[calls.length - 1][1].homeMountPath).toBe('/home/kasm-user');
+    expect(calls[calls.length - 1][1].homeMountPath).toBeUndefined();
+  });
+
+  it.each([
+    ['a vnc-only template', withProtocols('vnc')],
+    ['a template with no protocol entry yet', withProtocols()],
+  ])('shows the waas_user home placeholder on %s', async (_name, input) => {
+    await renderDialog(input);
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    expect(screen.getByPlaceholderText('/home/waas_user')).toHaveValue('');
+    expect(screen.queryByPlaceholderText('/home/kasm-user')).toBeNull();
   });
 
   it('keeps an admin-set home when kasmvnc is added', async () => {
