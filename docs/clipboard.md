@@ -83,7 +83,7 @@ per reconcile, stamped together.
    container-level DLP can only enforce one policy per workload, so it
    follows the owner. Resolution failure fails closed.
 2. The two booleans are stamped into the effective `kasmvnc.yaml`
-   (admin's `kasmvncConfig` + these keys last, so authoritative):
+   (the admin's `config` of the kasmvnc protocol entry + these keys last, so authoritative):
    `data_loss_prevention.clipboard.server_to_client.enabled` (copy),
    `…client_to_server.enabled` (paste), and
    `runtime_configuration.allow_client_to_override_kasm_server_settings:
