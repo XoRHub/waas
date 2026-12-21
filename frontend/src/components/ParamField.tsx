@@ -174,16 +174,23 @@ function DefaultingField({
  * section gated by enable-audio — see audioEnabled in ProtocolTabs.tsx).
  */
 export function ParamField({
-  meta,
+  meta: registryMeta,
+  inherited,
   value,
   onChange,
   disabled,
 }: {
   meta: ParamMeta;
+  /** What a layer above the form sets for this param (the template's
+   * locked value on the connect-time forms): the default an empty value
+   * really inherits, shown in place of the registry's. Leave unset where
+   * nothing sits above (template editor, remote machines). */
+  inherited?: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
+  const meta = inherited ? { ...registryMeta, default: inherited } : registryMeta;
   const input = () => {
     switch (meta.kind) {
       case 'enum':

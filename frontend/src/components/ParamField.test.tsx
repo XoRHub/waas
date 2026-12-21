@@ -43,6 +43,17 @@ function Controlled({
 describe('ParamField bool — tri-state segmented control', () => {
   const boolMeta = meta({ name: 'disable-copy', kind: 'bool', default: 'false' });
 
+  it('labels the Default segment with the inherited value when a layer above sets one', () => {
+    renderWithProviders(
+      <ParamField meta={boolMeta} inherited="true" value="" onChange={() => {}} />,
+    );
+    expect(screen.getByRole('button', { name: 'Default (true)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: 'Default (false)' })).toBeNull();
+  });
+
   it('marks the inherited state when the value is empty, with the guacd default visible', () => {
     renderWithProviders(<ParamField meta={boolMeta} value="" onChange={() => {}} />);
     expect(screen.getByRole('button', { name: 'Default (false)' })).toHaveAttribute(

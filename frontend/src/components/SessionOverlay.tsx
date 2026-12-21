@@ -574,7 +574,8 @@ export function SessionOverlay({
             {reconnectParams.map((pm) => (
               <ParamField
                 key={pm.name}
-                meta={lockedParams?.[pm.name] ? { ...pm, default: lockedParams[pm.name] } : pm}
+                meta={pm}
+                inherited={lockedParams?.[pm.name]}
                 value={paramDraft[pm.name] ?? savedParams[pm.name] ?? ''}
                 onChange={(value) => setParamDraft((d) => ({ ...d, [pm.name]: value }))}
               />
