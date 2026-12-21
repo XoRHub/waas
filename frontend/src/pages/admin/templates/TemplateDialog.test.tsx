@@ -177,6 +177,29 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
   });
 
+  it('adds only the first of an exclusive-only supported list', async () => {
+    // Served override: vnc exclusive too, so both linux-usable image
+    // protocols (vnc, kasmvnc) are exclusive.
+    apiMock.route(
+      '/api/v1/meta/protocols',
+      protocolMeta.map((p) => (p.name === 'vnc' ? { ...p, exclusive: true } : p)),
+    );
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    await openProtocolsTab();
+    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
+  });
+
   it('keeps configured protocols untouched and filters hints to them', async () => {
     const withVnc: TemplateInput = {
       ...initial,
