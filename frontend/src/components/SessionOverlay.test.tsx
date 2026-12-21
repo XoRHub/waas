@@ -405,6 +405,18 @@ describe('SessionOverlay apply & reconnect', () => {
 
     expect(connects()).toHaveLength(2);
   });
+
+  it('reconnects once when applying only files the params under their protocol', async () => {
+    // Same params, but the entry gains paramsByProtocol: the pane keys on
+    // the whole entry, so this change is its reconnect.
+    await openWithAudioParam({ params: { 'enable-audio': 'true' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
+    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+
+    await apply();
+
+    expect(connects()).toHaveLength(2);
+  });
 });
 
 describe('SessionOverlay fullscreen', () => {

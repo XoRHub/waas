@@ -12,6 +12,7 @@ import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
 import { hasClipboardApi } from '@/lib/clipboard';
+import { connectionKey } from '@/lib/connectionKey';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import {
@@ -245,11 +246,13 @@ export function SessionOverlay({
       {
         onSuccess: () => {
           setParamDraft({});
-          // The store already holds the answer. A changed entry has re-run
-          // the pane's connection effect (it keys on this same JSON): that
-          // IS the reconnect, a second one would mint a second session.
+          // The store already holds the answer. A changed key has re-run
+          // the pane's connection effect: that IS the reconnect, a second
+          // one would mint a second session.
           const now = useAuthStore.getState().user?.preferences?.workspaceSettings;
-          if (JSON.stringify(now?.[workspace!.id]) === JSON.stringify(saved)) {
+          if (
+            connectionKey(now?.[workspace!.id], 'workspace') === connectionKey(saved, 'workspace')
+          ) {
             pane.current?.reconnect();
           }
         },
