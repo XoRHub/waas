@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GuacViewer } from '@/components/viewers/GuacViewer';
-import { KasmVNCViewer } from '@/components/viewers/KasmVNCViewer';
-import { viewerComponentFor } from './components';
+import { GuacViewer } from './GuacViewer';
+import { KasmVNCViewer } from './KasmVNCViewer';
+import { viewerComponentFor } from './viewerComponents';
 
 describe('viewerComponentFor', () => {
   it('renders kasmvnc with its own client', () => {

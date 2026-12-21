@@ -1,8 +1,8 @@
 import type { ForwardRefExoticComponent, RefAttributes } from 'react';
-import { GuacViewer } from '@/components/viewers/GuacViewer';
-import { KasmVNCViewer } from '@/components/viewers/KasmVNCViewer';
-import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
-import { viewerFor, type ViewerKind } from './registry';
+import { GuacViewer } from './GuacViewer';
+import { KasmVNCViewer } from './KasmVNCViewer';
+import type { ViewerHandle, ViewerProps } from './types';
+import { viewerFor, type ViewerKind } from '@/lib/viewers/registry';
 
 export type ViewerComponent = ForwardRefExoticComponent<ViewerProps & RefAttributes<ViewerHandle>>;
 
