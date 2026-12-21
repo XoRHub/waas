@@ -873,6 +873,34 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     }
   });
 
+  it('schedules no further refresh when the pane goes while a refresh is in flight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      await renderKasm();
+      let answer!: (v: { data: unknown }) => void;
+      apiMock.api.post.mockImplementation(
+        () => new Promise<{ data: unknown }>((resolve) => (answer = resolve)),
+      );
+      apiMock.api.post.mockClear();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+
+      // Unmounted mid-refresh: its answer must not restart the loop.
+      cleanup();
+      const timers = vi.getTimerCount();
+      await act(async () => answer({ data: { connectionToken: 'tok' } }));
+
+      // Not even a dead timer is left behind.
+      expect(vi.getTimerCount()).toBe(timers);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps one message listener and one cookie loop under StrictMode, reporting no teardown', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
