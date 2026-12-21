@@ -349,8 +349,9 @@ export interface WorkspaceProtocol {
   port?: number /* int32 */;
   default?: boolean;
   /**
-   * Params are the template's locked guacd parameters (template views
-   * only; workspace listings omit them).
+   * Params are the template's locked guacd parameters: what a session
+   * inherits wherever the user overrides nothing (workspace views carry
+   * them too, for the connect-time forms' "Default" labels).
    */
   params?: { [key: string]: string };
   /**

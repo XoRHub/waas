@@ -64,7 +64,9 @@
     "templateDefaultPort": 5901,
     "remoteDefaultPort": 5900,
     "configAllowed": false,
-    "optionKeys": []
+    "optionKeys": [],
+    "defaultUser": "waas_user",
+    "readsProfileIdentity": false
   },
   {
     "name": "rdp",
@@ -130,7 +132,9 @@
     "templateDefaultPort": 3389,
     "remoteDefaultPort": 3389,
     "configAllowed": false,
-    "optionKeys": []
+    "optionKeys": [],
+    "defaultUser": "",
+    "readsProfileIdentity": false
   },
   {
     "name": "ssh",
@@ -194,7 +198,9 @@
     "templateDefaultPort": 0,
     "remoteDefaultPort": 22,
     "configAllowed": false,
-    "optionKeys": []
+    "optionKeys": [],
+    "defaultUser": "",
+    "readsProfileIdentity": false
   },
   {
     "name": "kasmvnc",
@@ -268,6 +274,8 @@
     "configAllowed": true,
     "optionKeys": [
       "showSidebar"
-    ]
+    ],
+    "defaultUser": "kasm_user",
+    "readsProfileIdentity": true
   }
 ]

@@ -79,7 +79,9 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 // remoteDefaultPort (0 where the protocol cannot be declared), then
 // (lot 5) configAllowed and optionKeys (never null); every
 // capability exactly name, state, handler, reason and enforcement, the
-// registry's values, in its order. class, capabilities, managedConfigKeys
+// registry's values, in its order; then the image-profile identity facts
+// defaultUser (empty when the protocol has none) and
+// readsProfileIdentity. class, capabilities, managedConfigKeys
 // and inClusterOs are never null; an unavailable capability says why.
 // managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
 // and an empty array on every other protocol.
@@ -100,19 +102,20 @@ func TestMetaProtocolsShape(t *testing.T) {
 	}
 	for i, entry := range payload.Data {
 		want := registry[i]
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "configAllowed", "exclusive", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "configAllowed", "defaultUser", "exclusive", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
-		var name, class string
+		var name, class, defaultUser string
 		var caps []map[string]string
 		var managed, inClusterOs, optionKeys []string
-		var exclusive, remoteAllowed, configAllowed bool
+		var exclusive, remoteAllowed, configAllowed, readsProfileIdentity bool
 		var templateDefaultPort, remoteDefaultPort int
 		for field, dst := range map[string]any{
 			"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed,
 			"exclusive": &exclusive, "remoteAllowed": &remoteAllowed, "inClusterOs": &inClusterOs,
 			"templateDefaultPort": &templateDefaultPort, "remoteDefaultPort": &remoteDefaultPort,
 			"configAllowed": &configAllowed, "optionKeys": &optionKeys,
+			"defaultUser": &defaultUser, "readsProfileIdentity": &readsProfileIdentity,
 		} {
 			if string(entry[field]) == "null" {
 				t.Fatalf("%s: %s is null", want.Name, field)
@@ -130,6 +133,9 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if configAllowed != want.ConfigAllowed || !slices.Equal(optionKeys, append([]string{}, want.OptionKeys...)) {
 			t.Errorf("%s: configAllowed=%t optionKeys=%v, want %t %v", name, configAllowed, optionKeys, want.ConfigAllowed, want.OptionKeys)
+		}
+		if defaultUser != want.DefaultUser || readsProfileIdentity != want.ReadsProfileIdentity {
+			t.Errorf("%s: defaultUser=%q readsProfileIdentity=%t, want %q %t", name, defaultUser, readsProfileIdentity, want.DefaultUser, want.ReadsProfileIdentity)
 		}
 		wantManaged := []string{}
 		if name == "kasmvnc" {

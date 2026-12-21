@@ -328,7 +328,8 @@ export function ProtocolParamsForm({
   const renderField = (pm: ParamMeta) => (
     <div key={pm.name} className="space-y-1">
       <ParamField
-        meta={placeholders?.[pm.name] ? { ...pm, default: placeholders[pm.name] } : pm}
+        meta={pm}
+        inherited={placeholders?.[pm.name]}
         value={values[pm.name] ?? ''}
         onChange={(value) => onChange(pm.name, value)}
       />

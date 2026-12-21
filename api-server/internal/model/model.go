@@ -318,8 +318,9 @@ type WorkspaceProtocol struct {
 	Name    string `json:"name"`
 	Port    int32  `json:"port,omitempty"`
 	Default bool   `json:"default,omitempty"`
-	// Params are the template's locked guacd parameters (template views
-	// only; workspace listings omit them).
+	// Params are the template's locked guacd parameters: what a session
+	// inherits wherever the user overrides nothing (workspace views carry
+	// them too, for the connect-time forms' "Default" labels).
 	Params map[string]string `json:"params,omitempty"`
 	// UserParams is the template's connect-time delegation list AS
 	// CONFIGURED: exact parameter names and/or cat: category selectors

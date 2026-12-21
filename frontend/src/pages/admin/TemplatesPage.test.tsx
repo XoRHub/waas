@@ -498,8 +498,12 @@ describe('TemplatesPage config round-trip', () => {
 });
 
 describe('TemplatesPage imageProfile round-trip', () => {
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
   afterEach(() => {
     apiMock.route('/api/v1/workspace-templates', []);
+    apiMock.route('/api/v1/meta/protocols', []);
   });
 
   it('saves the stored imageProfile back untouched', async () => {
@@ -528,6 +532,11 @@ describe('TemplatesPage imageProfile round-trip', () => {
     expect(
       screen.getByRole('textbox', { name: en.admin.templatesPage.imageProfileUser }),
     ).toHaveValue('kasm-admin');
+    // The fieldset gets the template's protocols resolved against the
+    // served metadata: the placeholder is the served default user.
+    expect(
+      screen.getByRole('textbox', { name: en.admin.templatesPage.imageProfileUser }),
+    ).toHaveAttribute('placeholder', 'kasm_user');
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
     const calls = apiMock.api.put.mock.calls as unknown as Array<[string, TemplateInput]>;

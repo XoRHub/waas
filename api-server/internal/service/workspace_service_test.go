@@ -53,6 +53,28 @@ func TestLegacyTemplateAlwaysExposesAConnection(t *testing.T) {
 	}
 }
 
+// The connect-time forms label a param's "Default" with the value the
+// session inherits (ConnectionInfo merges the template's locked params
+// under the user's overrides): a workspace view must carry those params,
+// or the portal shows the registry default while guacd gets the
+// template's. Both shapes: provisioned (status protocols) and not yet.
+func TestWorkspaceViewCarriesTheTemplateLockedParams(t *testing.T) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		OS: waasv1alpha2.OSLinux,
+		Protocols: []waasv1alpha2.WorkspaceProtocol{
+			{Name: "vnc", Port: 5901, Params: map[string]string{"enable-audio": "true"}},
+		},
+	}}
+	provisioned := &waasv1alpha2.Workspace{}
+	provisioned.Status.Protocols = []waasv1alpha2.WorkspaceProtocolStatus{{Name: "vnc", Port: 5901, Default: true}}
+	for name, ws := range map[string]*waasv1alpha2.Workspace{"provisioned": provisioned, "pending": {}} {
+		m := workspaceToModel(ws, tpl)
+		if len(m.Protocols) != 1 || m.Protocols[0].Params["enable-audio"] != "true" {
+			t.Errorf("%s: protocols = %+v, want vnc with the template's enable-audio=true", name, m.Protocols)
+		}
+	}
+}
+
 // TestOverridesSummaryIsAuditSafe pins the audit contract: field names
 // and env var NAMES appear, env VALUES never do (they may carry
 // credentials like WAAS_DESKTOP_PASSWORD).

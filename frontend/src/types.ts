@@ -140,6 +140,11 @@ export interface ProtocolMeta {
   configAllowed?: boolean;
   /** The viewer options a template entry may set, each a "true"/"false" flag. */
   optionKeys?: string[];
+  // Image-profile identity facts, optional for the same reason.
+  /** The fixed account its in-cluster images run; empty when it has none. */
+  defaultUser?: string;
+  /** Its sidecar reads the image profile's uid/gid. */
+  readsProfileIdentity?: boolean;
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough
