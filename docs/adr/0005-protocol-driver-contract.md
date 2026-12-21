@@ -372,9 +372,14 @@ up in `XoRHub/website` at lot 5 with a converter script:
    `spec.protocols[].config`, `kasmvncShowSidebar` into
    `spec.protocols[].options`).
    A template with `kasmvncConfig` but no kasmvnc protocol entry
-   (possible while the webhook is off) is reported; what the converter
-   does with it is decided at lot 5.
-3. Delete the Workspaces while the 0.7.x operator still runs: its
+   (possible while the webhook is off) cannot be represented in
+   `v1alpha2`: the converter drops the field and reports it.
+3. First make sure every template has `spec.placement.cleanup: Retain`
+   (the default): with `DeleteWhenEmpty` the operator deletes an
+   emptied target namespace, and the home PVCs with it, and the 0.7.x
+   operator reads the policy at deletion time. The converter preserves
+   `placement.cleanup` and warns on `DeleteWhenEmpty`.
+   Then delete the Workspaces while the 0.7.x operator still runs: its
    teardown finalizer **retains** each home PVC (Verified facts (i)).
    No Workspace may carry `waas.xorhub.io/delete-home: "true"`, and the
    export must not carry it either. Then delete the other CRs, and wait

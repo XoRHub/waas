@@ -552,9 +552,11 @@ WaaS writes into `~/.vnc/kasmvnc.yaml` is TWO layers merged
 2. the keys derived from the owner's `WorkspacePolicy` (the security
    authority) — the clipboard DLP and the watermark text — stamped last.
 
-A content change rolls the workload: subPath mounts never refresh in
-place, so the content hash is stamped on the pod template
-(`annotationKasmConfigHash`).
+subPath mounts never refresh in place, so the content hash is stamped
+on the pod template (`annotationKasmConfigHash`). A content change
+mid-session converges the ConfigMap but does not roll the running
+workload: the workspace shows `TemplateDrifted` and the new file takes
+effect at its next resume.
 
 The effective merged file is readable by the workspace owner via
 `GET /api/v1/workspaces/{id}/protocols/kasmvnc/config`.
