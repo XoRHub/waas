@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 import (
 	"context"
@@ -11,16 +11,16 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/golden"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 
-func tplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func tplWith(protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "t", Namespace: "ns"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			DisplayName: "T", OS: waasv1alpha1.OSLinux, Image: "img:1",
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "T", OS: waasv1alpha2.OSLinux, Image: "img:1",
 			Protocols: protocols,
 		},
 	}
@@ -28,9 +28,9 @@ func tplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.Workspac
 
 // windowsTplWith is tplWith for a KubeVirt VM template — the only OS
 // where rdp is admitted.
-func windowsTplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
+func windowsTplWith(protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.WorkspaceTemplate {
 	tpl := tplWith(protocols...)
-	tpl.Spec.OS = waasv1alpha1.OSWindows
+	tpl.Spec.OS = waasv1alpha2.OSWindows
 	return tpl
 }
 
@@ -40,12 +40,12 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		tpl     *waasv1alpha1.WorkspaceTemplate
+		tpl     *waasv1alpha2.WorkspaceTemplate
 		wantErr string
 	}{
 		{
 			"valid vnc params",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"color-depth": "16"}, UserParams: []string{"read-only"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"color-depth": "16"}, UserParams: []string{"read-only"}}),
 			"",
 		},
 		{
@@ -55,22 +55,22 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"unknown param",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"bogus": "1"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"bogus": "1"}}),
 			"not a registered",
 		},
 		{
 			"platform param in template",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"password": "hunter2"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"password": "hunter2"}}),
 			"platform-owned",
 		},
 		{
 			"bad value",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"color-depth": "12"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Params: map[string]string{"color-depth": "12"}}),
 			"must be one of",
 		},
 		{
 			"platform param delegated to users",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"password"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"password"}}),
 			"cannot be delegated",
 		},
 		{
@@ -78,33 +78,33 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// param names — including next to a name of the same category
 			// (additive, redundant but never contradictory).
 			"category selector in userParams",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"cat:audio", "audio-servername", "color-depth"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"cat:audio", "audio-servername", "color-depth"}}),
 			"",
 		},
 		{
 			"unknown category selector",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"cat:bogus"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, UserParams: []string{"cat:bogus"}}),
 			"unknown category",
 		},
 		{
 			"duplicate protocol",
 			tplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901},
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5902},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5902},
 			),
 			"declared twice",
 		},
 		{
 			"two defaults",
 			windowsTplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true},
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Default: true},
+				waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Default: true},
 			),
 			"at most one",
 		},
 		{
 			"clean kasmvnc",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Default: true}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Default: true}),
 			"",
 		},
 		{
@@ -112,28 +112,28 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// where both are admitted, i.e. on a windows VM.
 			"vnc + rdp on windows",
 			windowsTplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true},
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901},
+				waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901},
 			),
 			"",
 		},
 		{
 			// In-cluster RDP only exists for KubeVirt Windows VMs.
 			"rdp on linux",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 3389}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389}),
 			"only available on windows",
 		},
 		{
 			"rdp next to vnc on linux",
 			tplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, Default: true},
-				waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 3389},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Default: true},
+				waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389},
 			),
 			"only available on windows",
 		},
 		{
 			"rdp on windows",
-			windowsTplWith(waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true}),
+			windowsTplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true}),
 			"",
 		},
 		{
@@ -142,8 +142,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// pod-copy Secret name).
 			"kasmvnc combined with vnc",
 			tplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901},
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901},
+				waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901},
 			),
 			"kasmvnc cannot be combined",
 		},
@@ -151,26 +151,26 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// Entry order must not matter to the exclusivity rule.
 			"vnc combined with kasmvnc",
 			tplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901},
-				waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901},
+				waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901},
 			),
 			"kasmvnc cannot be combined",
 		},
 		{
 			// kasmvnc bypasses guacd: no guacd param may be attached.
 			"kasmvnc with guacd params",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Params: map[string]string{"color-depth": "16"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Params: map[string]string{"color-depth": "16"}}),
 			"not a registered",
 		},
 		{
 			"kasmvnc with delegated params",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, UserParams: []string{"read-only"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, UserParams: []string{"read-only"}}),
 			"not a registered",
 		},
 		{
 			"kasmvncShowSidebar without kasmvnc protocol",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 				tpl.Spec.KasmVNCShowSidebar = true
 				return tpl
 			}(),
@@ -178,8 +178,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncShowSidebar with kasmvnc protocol",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCShowSidebar = true
 				return tpl
 			}(),
@@ -187,8 +187,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncConfig without kasmvnc protocol",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 				tpl.Spec.KasmVNCConfig = "desktop: {}"
 				return tpl
 			}(),
@@ -196,8 +196,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncConfig with kasmvnc protocol",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "desktop: {}"
 				return tpl
 			}(),
@@ -207,8 +207,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// The operator owns the clipboard enable flags — an admin who
 			// sets them here would be silently overridden, so refuse.
 			"kasmvncConfig setting a policy-managed clipboard key",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n"
 				return tpl
 			}(),
@@ -217,8 +217,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		{
 			// Non-managed clipboard sub-keys stay the admin's to tune.
 			"kasmvncConfig with only unmanaged clipboard sub-keys",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n"
 				return tpl
 			}(),
@@ -229,8 +229,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// watermark (vncserver refuses both at once); the text key is
 			// the policy's. Other watermark sub-keys stay the admin's.
 			"kasmvncConfig setting the watermark image",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"
 				return tpl
 			}(),
@@ -238,8 +238,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncConfig with only unmanaged watermark sub-keys",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n"
 				return tpl
 			}(),
@@ -248,8 +248,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		{
 			// Same trap for the side-service toggles the operator stamps.
 			"kasmvnc template env setting an operator-owned side-service toggle",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.Env = []corev1.EnvVar{{Name: "KASM_SVC_PRINTER", Value: "1"}}
 				return tpl
 			}(),
@@ -257,8 +257,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"vnc template env with a kasmweb toggle (inert, not operator-owned there)",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 				tpl.Spec.Env = []corev1.EnvVar{{Name: "KASM_SVC_PRINTER", Value: "1"}}
 				return tpl
 			}(),
@@ -266,8 +266,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncConfig with the client-override flag",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"
 				return tpl
 			}(),
@@ -275,8 +275,8 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvncConfig with invalid YAML",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 				tpl.Spec.KasmVNCConfig = "data_loss_prevention: [unterminated\n"
 				return tpl
 			}(),
@@ -284,30 +284,30 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			"kasmvnc on windows",
-			func() *waasv1alpha1.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.OS = waasv1alpha1.OSWindows
+			func() *waasv1alpha2.WorkspaceTemplate {
+				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+				tpl.Spec.OS = waasv1alpha2.OSWindows
 				return tpl
 			}(),
 			"not available on windows",
 		},
 		{
 			"audio port on vnc",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, ExposeAudioPort: true, Params: map[string]string{"enable-audio": "true"}}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, ExposeAudioPort: true, Params: map[string]string{"enable-audio": "true"}}),
 			"",
 		},
 		{
 			// The PulseAudio port only serves guacd's VNC audio path.
 			"audio port on kasmvnc",
-			tplWith(waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, ExposeAudioPort: true}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, ExposeAudioPort: true}),
 			"only the vnc protocol",
 		},
 		{
 			// A protocol squatting 4713 would duplicate the pod/Service port.
 			"audio port colliding with a protocol port",
 			windowsTplWith(
-				waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901, ExposeAudioPort: true},
-				waasv1alpha1.WorkspaceProtocol{Name: "rdp", Port: 4713},
+				waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, ExposeAudioPort: true},
+				waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 4713},
 			),
 			"collides with the exposed PulseAudio port",
 		},
@@ -351,19 +351,19 @@ func TestTemplateWebhookValidatesPlacement(t *testing.T) {
 	ctx := context.Background()
 
 	good := tplWith()
-	good.Spec.Placement = &waasv1alpha1.WorkspacePlacement{Namespace: "waas-{user}"}
+	good.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-{user}"}
 	if _, err := v.ValidateCreate(ctx, good); err != nil {
 		t.Fatalf("valid placement pattern must pass: %v", err)
 	}
 
 	badPattern := tplWith()
-	badPattern.Spec.Placement = &waasv1alpha1.WorkspacePlacement{Namespace: "WAAS-{user}"}
+	badPattern.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "WAAS-{user}"}
 	if _, err := v.ValidateCreate(ctx, badPattern); err == nil || !strings.Contains(err.Error(), "placement.namespace") {
 		t.Fatalf("invalid literal in pattern must be denied, got %v", err)
 	}
 
 	badLabel := tplWith()
-	badLabel.Spec.Placement = &waasv1alpha1.WorkspacePlacement{
+	badLabel.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
 		Namespace:       "waas-{user}",
 		NamespaceLabels: map[string]string{"pod-security.kubernetes.io/enforce": "privileged"},
 	}
@@ -372,7 +372,7 @@ func TestTemplateWebhookValidatesPlacement(t *testing.T) {
 	}
 
 	badWorkload := tplWith()
-	badWorkload.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{
+	badWorkload.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 		Annotations: map[string]string{"sidecar.istio.io/inject": "true"},
 	}
 	if _, err := v.ValidateCreate(ctx, badWorkload); err == nil || !strings.Contains(err.Error(), "reserved") {
@@ -386,7 +386,7 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 
 	// The driving use case: Longhorn recurring-job enrollment by labels.
 	good := tplWith()
-	good.Spec.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{
+	good.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
 		Labels: map[string]string{
 			"recurring-job.longhorn.io/source":             "enabled",
 			"recurring-job-group.longhorn.io/backup-daily": "enabled",
@@ -397,7 +397,7 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	badLabel := tplWith()
-	badLabel.Spec.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{
+	badLabel.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
 		Labels: map[string]string{"waas.xorhub.io/retained": "true"},
 	}
 	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.labels") {
@@ -405,7 +405,7 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	badAnnotation := tplWith()
-	badAnnotation.Spec.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{
+	badAnnotation.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
 		Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"},
 	}
 	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
@@ -419,9 +419,9 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
 	v := &WorkspaceTemplateValidator{}
 	ctx := context.Background()
-	osTpl := func(os string, protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
+	osTpl := func(os string, protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.WorkspaceTemplate {
 		tpl := tplWith(protocols...)
-		tpl.Spec.OS = waasv1alpha1.OSType(os)
+		tpl.Spec.OS = waasv1alpha2.OSType(os)
 		return tpl
 	}
 	var inCluster []sharedprotocol.Info
@@ -432,7 +432,7 @@ func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
 	}
 	for _, p := range inCluster {
 		for _, os := range []string{sharedprotocol.OSLinux, sharedprotocol.OSWindows} {
-			_, err := v.ValidateCreate(ctx, osTpl(os, waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901}))
+			_, err := v.ValidateCreate(ctx, osTpl(os, waasv1alpha2.WorkspaceProtocol{Name: p.Name, Port: 5901}))
 			if want := slices.Contains(p.InClusterOS, os); (err == nil) != want {
 				t.Errorf("%s on %s: admitted=%v, want %v (%v)", p.Name, os, err == nil, want, err)
 			}
@@ -444,8 +444,8 @@ func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
 					continue
 				}
 				_, err := v.ValidateCreate(ctx, osTpl(os,
-					waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901},
-					waasv1alpha1.WorkspaceProtocol{Name: q.Name, Port: 5902}))
+					waasv1alpha2.WorkspaceProtocol{Name: p.Name, Port: 5901},
+					waasv1alpha2.WorkspaceProtocol{Name: q.Name, Port: 5902}))
 				if want := !p.Exclusive && !q.Exclusive; (err == nil) != want {
 					t.Errorf("%s+%s on %s: admitted=%v, want %v (%v)", p.Name, q.Name, os, err == nil, want, err)
 				}

@@ -228,7 +228,7 @@
       "namespace": "default",
       "ownerReferences": [
         {
-          "apiVersion": "waas.xorhub.io/v1alpha1",
+          "apiVersion": "waas.xorhub.io/v1alpha2",
           "blockOwnerDeletion": true,
           "controller": true,
           "kind": "Workspace",
@@ -263,7 +263,7 @@
         },
         "ownerReferences": [
           {
-            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "apiVersion": "waas.xorhub.io/v1alpha2",
             "kind": "Workspace",
             "name": "marc",
             "uid": "",
@@ -308,7 +308,7 @@
         },
         "ownerReferences": [
           {
-            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "apiVersion": "waas.xorhub.io/v1alpha2",
             "kind": "Workspace",
             "name": "marc",
             "uid": "",

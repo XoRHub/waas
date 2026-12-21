@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // Resolver-side names of the operator-generated credential Secrets that
 // live next to the Workspace CR — the shared half of the contract

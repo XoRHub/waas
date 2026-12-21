@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/drivers"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -25,7 +25,7 @@ import (
 // enabledDrivers are the drivers of the protocols the template serves, in
 // registry order: the order of every contribution and of the credential
 // priority.
-func (r *WorkspaceReconciler) enabledDrivers(tpl *waasv1alpha1.WorkspaceTemplate) []protocol.Driver {
+func (r *WorkspaceReconciler) enabledDrivers(tpl *waasv1alpha2.WorkspaceTemplate) []protocol.Driver {
 	var enabled []protocol.Driver
 	for _, d := range drivers.New(r.KasmVNCSidecar).All() {
 		if d.Enabled(tpl) {
@@ -51,7 +51,7 @@ type workspaceProtocols struct {
 	credential protocol.Credential
 }
 
-func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) workspaceProtocols {
+func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) workspaceProtocols {
 	p := workspaceProtocols{drivers: r.enabledDrivers(tpl)}
 	p.credential = generatedCredential(p.drivers, ws, tpl)
 	// One WorkspacePolicy list, only for the templates that pay for it.
@@ -74,8 +74,8 @@ func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1al
 // it is the owner's (personal namespaces make owner == user in practice;
 // a shared workspace enforces the owner's policy for everyone).
 // Resolution failure fails closed: the zero decision.
-func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha1.Workspace) protocol.PolicyDecision {
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha2.Workspace) protocol.PolicyDecision {
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return protocol.PolicyDecision{}
 	}
@@ -95,7 +95,7 @@ func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha1.
 // protocols have none. The ConfigMap shares the workload's name: the
 // teardown finalizer's name-based sweep and the janitor's content check
 // cover it with zero extra code.
-func (r *WorkspaceReconciler) ensureProtocolConfig(ctx context.Context, ws *waasv1alpha1.Workspace, p workspaceProtocols) error {
+func (r *WorkspaceReconciler) ensureProtocolConfig(ctx context.Context, ws *waasv1alpha2.Workspace, p workspaceProtocols) error {
 	if p.configErr != nil {
 		return p.configErr
 	}

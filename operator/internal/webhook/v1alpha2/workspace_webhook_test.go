@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 const (
@@ -32,7 +32,7 @@ func newValidator(t *testing.T, objs ...client.Object) *WorkspaceValidator {
 	if err := clientgoscheme.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	if err := waasv1alpha1.AddToScheme(scheme); err != nil {
+	if err := waasv1alpha2.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
@@ -52,12 +52,12 @@ func asCaller(username string, groups ...string) context.Context {
 	})
 }
 
-func tpl() *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func tpl() *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: nsName},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "XFCE",
-			OS:          waasv1alpha1.OSLinux,
+			OS:          waasv1alpha2.OSLinux,
 			Image:       imageRef,
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{
@@ -69,13 +69,13 @@ func tpl() *waasv1alpha1.WorkspaceTemplate {
 	}
 }
 
-func catalogImage(mutators ...func(*waasv1alpha1.WorkspaceImage)) *waasv1alpha1.WorkspaceImage {
-	img := &waasv1alpha1.WorkspaceImage{
+func catalogImage(mutators ...func(*waasv1alpha2.WorkspaceImage)) *waasv1alpha2.WorkspaceImage {
+	img := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "ubuntu-xfce", Namespace: nsName},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XFCE",
 			Image:       imageRef,
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolVNC},
 			Enabled:     true,
 		},
 	}
@@ -85,13 +85,13 @@ func catalogImage(mutators ...func(*waasv1alpha1.WorkspaceImage)) *waasv1alpha1.
 	return img
 }
 
-func defaultPolicy(mutators ...func(*waasv1alpha1.WorkspacePolicy)) *waasv1alpha1.WorkspacePolicy {
+func defaultPolicy(mutators ...func(*waasv1alpha2.WorkspacePolicy)) *waasv1alpha2.WorkspacePolicy {
 	two := int32(2)
-	p := &waasv1alpha1.WorkspacePolicy{
+	p := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: nsName},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
+		Spec: waasv1alpha2.WorkspacePolicySpec{
 			Priority: 0,
-			Limits:   waasv1alpha1.PolicyLimits{MaxWorkspaces: &two},
+			Limits:   waasv1alpha2.PolicyLimits{MaxWorkspaces: &two},
 		},
 	}
 	for _, m := range mutators {
@@ -100,17 +100,17 @@ func defaultPolicy(mutators ...func(*waasv1alpha1.WorkspacePolicy)) *waasv1alpha
 	return p
 }
 
-func workspace(name string, mutators ...func(*waasv1alpha1.Workspace)) *waasv1alpha1.Workspace {
-	ws := &waasv1alpha1.Workspace{
+func workspace(name string, mutators ...func(*waasv1alpha2.Workspace)) *waasv1alpha2.Workspace {
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: nsName,
 			Annotations: map[string]string{
-				waasv1alpha1.AnnotationUsername: "alice",
-				waasv1alpha1.AnnotationGroups:   "nymphe:users",
+				waasv1alpha2.AnnotationUsername: "alice",
+				waasv1alpha2.AnnotationGroups:   "nymphe:users",
 			},
 		},
-		Spec: waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: ownerUUID},
+		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: ownerUUID},
 	}
 	for _, m := range mutators {
 		m(ws)
@@ -127,7 +127,7 @@ func TestCreateAllowedViaTrustedWriter(t *testing.T) {
 
 func TestCreateDeniedWhenQuotaReached(t *testing.T) {
 	one := int32(1)
-	pol := defaultPolicy(func(p *waasv1alpha1.WorkspacePolicy) {
+	pol := defaultPolicy(func(p *waasv1alpha2.WorkspacePolicy) {
 		p.Spec.Limits.MaxWorkspaces = &one
 	})
 	existing := workspace("w1")
@@ -148,7 +148,7 @@ func TestCreateDeniedImageNotInCatalog(t *testing.T) {
 }
 
 func TestCreateDeniedImageDisabled(t *testing.T) {
-	img := catalogImage(func(i *waasv1alpha1.WorkspaceImage) { i.Spec.Enabled = false })
+	img := catalogImage(func(i *waasv1alpha2.WorkspaceImage) { i.Spec.Enabled = false })
 	v := newValidator(t, tpl(), img, defaultPolicy())
 	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1"))
 	if err == nil || !strings.Contains(err.Error(), "ImageDisabled") {
@@ -157,7 +157,7 @@ func TestCreateDeniedImageDisabled(t *testing.T) {
 }
 
 func TestCreateDeniedImageRestrictedToOtherGroup(t *testing.T) {
-	img := catalogImage(func(i *waasv1alpha1.WorkspaceImage) {
+	img := catalogImage(func(i *waasv1alpha2.WorkspaceImage) {
 		i.Spec.AllowedGroups = []string{"nymphe:dev"}
 	})
 	v := newValidator(t, tpl(), img, defaultPolicy())
@@ -170,20 +170,20 @@ func TestCreateDeniedImageRestrictedToOtherGroup(t *testing.T) {
 func TestMultiGroupHighestPriorityPolicyWins(t *testing.T) {
 	// alice is in users+dev; dev policy (higher prio) allows 5, default 1.
 	one, five := int32(1), int32(5)
-	def := defaultPolicy(func(p *waasv1alpha1.WorkspacePolicy) { p.Spec.Limits.MaxWorkspaces = &one })
-	dev := &waasv1alpha1.WorkspacePolicy{
+	def := defaultPolicy(func(p *waasv1alpha2.WorkspacePolicy) { p.Spec.Limits.MaxWorkspaces = &one })
+	dev := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "power-user", Namespace: nsName},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
+		Spec: waasv1alpha2.WorkspacePolicySpec{
 			Priority: 100,
-			Subjects: []waasv1alpha1.PolicySubject{{Kind: waasv1alpha1.SubjectGroup, Name: "nymphe:dev"}},
-			Limits:   waasv1alpha1.PolicyLimits{MaxWorkspaces: &five},
+			Subjects: []waasv1alpha2.PolicySubject{{Kind: waasv1alpha2.SubjectGroup, Name: "nymphe:dev"}},
+			Limits:   waasv1alpha2.PolicyLimits{MaxWorkspaces: &five},
 		},
 	}
 	existing := workspace("w1")
 	v := newValidator(t, tpl(), catalogImage(), def, dev, existing)
 
-	multi := workspace("w2", func(w *waasv1alpha1.Workspace) {
-		w.Annotations[waasv1alpha1.AnnotationGroups] = "nymphe:users,nymphe:dev"
+	multi := workspace("w2", func(w *waasv1alpha2.Workspace) {
+		w.Annotations[waasv1alpha2.AnnotationGroups] = "nymphe:users,nymphe:dev"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), multi); err != nil {
 		t.Fatalf("power-user policy should apply (5 max), got: %v", err)
@@ -196,10 +196,10 @@ func TestMultiGroupHighestPriorityPolicyWins(t *testing.T) {
 }
 
 func TestNoMatchingPolicyFailsClosed(t *testing.T) {
-	devOnly := &waasv1alpha1.WorkspacePolicy{
+	devOnly := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "dev-only", Namespace: nsName},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
-			Subjects: []waasv1alpha1.PolicySubject{{Kind: waasv1alpha1.SubjectGroup, Name: "nymphe:dev"}},
+		Spec: waasv1alpha2.WorkspacePolicySpec{
+			Subjects: []waasv1alpha2.PolicySubject{{Kind: waasv1alpha2.SubjectGroup, Name: "nymphe:dev"}},
 		},
 	}
 	v := newValidator(t, tpl(), catalogImage(), devOnly)
@@ -221,7 +221,7 @@ func TestDirectKubectlIdentityRules(t *testing.T) {
 	}
 
 	// Owner not matching the authenticated user: denied.
-	spoofed := workspace("w2", func(w *waasv1alpha1.Workspace) { w.Annotations = nil })
+	spoofed := workspace("w2", func(w *waasv1alpha2.Workspace) { w.Annotations = nil })
 	spoofed.Spec.Owner = "bob"
 	_, err = v.ValidateCreate(asCaller("alice", "system:authenticated"), spoofed)
 	if err == nil || !strings.Contains(err.Error(), "IdentityViolation") {
@@ -230,7 +230,7 @@ func TestDirectKubectlIdentityRules(t *testing.T) {
 
 	// Clean direct create with owner == username: allowed by the
 	// subjects-less default policy.
-	clean := workspace("w3", func(w *waasv1alpha1.Workspace) {
+	clean := workspace("w3", func(w *waasv1alpha2.Workspace) {
 		w.Annotations = nil
 		w.Spec.Owner = "alice"
 	})
@@ -273,7 +273,7 @@ func TestGrandfatheringSkipsUnchangedSpec(t *testing.T) {
 
 func TestBypassSubjectsSkipPolicy(t *testing.T) {
 	v := newValidator(t, tpl()) // no catalog/policy at all
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) { w.Annotations = nil })
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) { w.Annotations = nil })
 	warns, err := v.ValidateCreate(asCaller("admin", "system:masters"), ws)
 	if err != nil {
 		t.Fatalf("system:masters should bypass policy, got: %v", err)
@@ -284,8 +284,8 @@ func TestBypassSubjectsSkipPolicy(t *testing.T) {
 }
 
 func TestProtocolMismatchDenied(t *testing.T) {
-	rdpOnly := catalogImage(func(i *waasv1alpha1.WorkspaceImage) {
-		i.Spec.Protocols = []waasv1alpha1.Protocol{waasv1alpha1.ProtocolRDP}
+	rdpOnly := catalogImage(func(i *waasv1alpha2.WorkspaceImage) {
+		i.Spec.Protocols = []waasv1alpha2.Protocol{waasv1alpha2.ProtocolRDP}
 	})
 	v := newValidator(t, tpl(), rdpOnly, defaultPolicy())
 	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1"))
@@ -311,8 +311,8 @@ func TestOverrideEnvValueFromDenied(t *testing.T) {
 	for name, src := range sources {
 		t.Run(name, func(t *testing.T) {
 			v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
-			ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
-				w.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
+			ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+				w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 					Env: []corev1.EnvVar{{Name: "STEAL", ValueFrom: src}},
 				}
 			})
@@ -335,12 +335,12 @@ func TestOverrideEnvValueFromDenied(t *testing.T) {
 // valueFrom guard: a literal override env entry passes exactly as before.
 func TestOverrideEnvLiteralStillAllowed(t *testing.T) {
 	envTpl := tpl()
-	envTpl.Spec.Overrides = &waasv1alpha1.TemplateOverrides{
-		AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldEnv},
+	envTpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv},
 	}
 	v := newValidator(t, envTpl, catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
-		w.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+		w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 			Env: []corev1.EnvVar{{Name: "HTTP_PROXY", Value: "http://proxy:3128"}},
 		}
 	})

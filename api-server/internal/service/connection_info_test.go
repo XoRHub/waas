@@ -16,7 +16,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/k8s"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // newConnectionFixture wires the minimal WorkspaceService surface that
@@ -49,28 +49,28 @@ func newConnectionFixture(t *testing.T) (*WorkspaceService, client.WithWatch, re
 // operator publishes them — and an open session on the requested
 // protocol.
 func seedDesktopWorkspace(t *testing.T, kube client.WithWatch, sessions repository.SessionRepository,
-	tpl *waasv1alpha1.WorkspaceTemplate, protocol string) *waasv1alpha1.Workspace {
+	tpl *waasv1alpha2.WorkspaceTemplate, protocol string) *waasv1alpha2.Workspace {
 	t.Helper()
 	ctx := context.Background()
 	if err := kube.Create(ctx, tpl); err != nil {
 		t.Fatalf("seeding template: %v", err)
 	}
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "marc", Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: tpl.Name, Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: tpl.Name, Owner: "u1"},
 	}
 	if err := kube.Create(ctx, ws); err != nil {
 		t.Fatalf("seeding workspace: %v", err)
 	}
 	protocols := tpl.Spec.EffectiveProtocols()
-	ws.Status = waasv1alpha1.WorkspaceStatus{
-		Phase:    waasv1alpha1.PhaseRunning,
+	ws.Status = waasv1alpha2.WorkspaceStatus{
+		Phase:    waasv1alpha2.PhaseRunning,
 		Address:  "10.0.0.10",
 		Protocol: protocols[0].Name,
 		Port:     protocols[0].Port,
 	}
 	for i, p := range protocols {
-		ws.Status.Protocols = append(ws.Status.Protocols, waasv1alpha1.WorkspaceProtocolStatus{Name: p.Name, Port: p.Port, Default: i == 0})
+		ws.Status.Protocols = append(ws.Status.Protocols, waasv1alpha2.WorkspaceProtocolStatus{Name: p.Name, Port: p.Port, Default: i == 0})
 	}
 	if err := kube.Status().Update(ctx, ws); err != nil {
 		t.Fatalf("setting workspace status: %v", err)
@@ -87,14 +87,14 @@ func seedDesktopWorkspace(t *testing.T, kube client.WithWatch, sessions reposito
 
 // desktopServiceTemplate is a linux waas-workspace-images desktop: vnc, the only
 // guacd protocol a linux template may declare.
-func desktopServiceTemplate() *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func desktopServiceTemplate() *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "XFCE",
-			OS:          waasv1alpha1.OSLinux,
+			OS:          waasv1alpha2.OSLinux,
 			Image:       "reg/xfce:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true},
 			},
 		},
@@ -103,14 +103,14 @@ func desktopServiceTemplate() *waasv1alpha1.WorkspaceTemplate {
 
 // windowsServiceTemplate is a KubeVirt VM reached over rdp — the only
 // in-cluster rdp there is.
-func windowsServiceTemplate() *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func windowsServiceTemplate() *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "win", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "Windows",
-			OS:          waasv1alpha1.OSWindows,
+			OS:          waasv1alpha2.OSWindows,
 			Image:       "reg/win:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "rdp", Port: 3389, Default: true},
 			},
 		},
@@ -251,9 +251,9 @@ func TestConnectionInfoIgnoresLiteralTemplateEnv(t *testing.T) {
 // HTTP Basic as a fixed user, so only the generated password comes from
 // the Secret; a credentials Secret naming a user still wins.
 func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
-	kasmTemplate := func() *waasv1alpha1.WorkspaceTemplate {
+	kasmTemplate := func() *waasv1alpha2.WorkspaceTemplate {
 		tpl := desktopServiceTemplate()
-		tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}}
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}}
 		return tpl
 	}
 	ctx := context.Background()

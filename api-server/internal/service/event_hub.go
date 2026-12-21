@@ -9,7 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/metrics"
 )
@@ -78,7 +78,7 @@ func (h *EventHub) Notify(kind, ownerID string) {
 // RunWorkspaceWatch relays cluster Workspace changes into the hub until
 // ctx ends, restarting the watch with a small backoff on failure.
 func (h *EventHub) RunWorkspaceWatch(ctx context.Context, kube client.WithWatch, namespace string) {
-	h.RunWatch(ctx, kube, &waasv1alpha1.WorkspaceList{}, "workspaces",
+	h.RunWatch(ctx, kube, &waasv1alpha2.WorkspaceList{}, "workspaces",
 		func(obj client.Object) string { return obj.GetLabels()[ownerLabel] },
 		client.InNamespace(namespace))
 }

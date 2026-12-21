@@ -25,7 +25,7 @@ import (
 	"slices"
 	"strings"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/protocol"
@@ -55,10 +55,10 @@ var osRuleHint = map[string]string{
 // nil when it breaks none. The order is part of the contract (the
 // admission order, package doc): a template breaking several rules
 // always reports the same one.
-func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
+func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	// Anything but windows is a linux pod, as in EffectiveProtocols.
 	os := protocol.OSLinux
-	if spec.OS == waasv1alpha1.OSWindows {
+	if spec.OS == waasv1alpha2.OSWindows {
 		os = protocol.OSWindows
 	}
 	seen := map[string]bool{}
@@ -90,14 +90,14 @@ func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
 		// The PulseAudio sidecar port only exists for guacd's VNC audio
 		// path (enable-audio); accepting it elsewhere would silently open
 		// a port nothing uses.
-		if entry.ExposeAudioPort && entry.Name != string(waasv1alpha1.ProtocolVNC) {
+		if entry.ExposeAudioPort && entry.Name != string(waasv1alpha2.ProtocolVNC) {
 			return violation("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name)
 		}
 	}
 	if spec.AudioPortExposed() {
 		for i := range spec.Protocols {
-			if spec.Protocols[i].Port == waasv1alpha1.PulseAudioPort {
-				return violation("protocols[%s].port: %d collides with the exposed PulseAudio port", spec.Protocols[i].Name, waasv1alpha1.PulseAudioPort)
+			if spec.Protocols[i].Port == waasv1alpha2.PulseAudioPort {
+				return violation("protocols[%s].port: %d collides with the exposed PulseAudio port", spec.Protocols[i].Name, waasv1alpha2.PulseAudioPort)
 			}
 		}
 	}
@@ -118,7 +118,7 @@ func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
 			}
 		}
 	}
-	hasKasm := seen[string(waasv1alpha1.ProtocolKasmVNC)]
+	hasKasm := seen[string(waasv1alpha2.ProtocolKasmVNC)]
 	// kasmvncConfig only means something to a KasmVNC endpoint: an
 	// honest refusal beats a silently ignored field.
 	if spec.KasmVNCConfig != "" && !hasKasm {

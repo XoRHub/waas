@@ -17,7 +17,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/metrics"
 )
 
@@ -26,7 +26,7 @@ func TestNamespaceJanitorReclaimIncrementsCounter(t *testing.T) {
 		Name: "waas-user-bob",
 		Labels: map[string]string{
 			labelManagedBy:            managerName,
-			waasv1alpha1.LabelCleanup: string(waasv1alpha1.CleanupDeleteWhenEmpty),
+			waasv1alpha2.LabelCleanup: string(waasv1alpha2.CleanupDeleteWhenEmpty),
 		},
 	}}
 	c := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(ns).Build()

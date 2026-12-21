@@ -8,15 +8,15 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func kasmTemplate() *waasv1alpha1.WorkspaceTemplate {
+func kasmTemplate() *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
 	tpl.Name = "kasm-firefox"
 	tpl.Spec.Image = "docker.io/kasmweb/firefox:1.19.0"
 	tpl.Spec.HomeMountPath = "/home/kasm-user"
-	tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "kasmvnc", Port: 6901, Default: true},
 	}
 	return tpl

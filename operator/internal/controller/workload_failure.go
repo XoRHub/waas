@@ -14,7 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // workloadFailure describes a container-level error state that blocks the
@@ -44,7 +44,7 @@ var failureWaitingReasons = map[string]bool{
 // message (currently: the scheduler's Unschedulable explanation — the
 // scheduler retries, autoscaling or preemption can resolve it, so it is
 // not a failure).
-func (r *WorkspaceReconciler) detectWorkloadFailure(ctx context.Context, ws *waasv1alpha1.Workspace) (failure *workloadFailure, detail string, err error) {
+func (r *WorkspaceReconciler) detectWorkloadFailure(ctx context.Context, ws *waasv1alpha2.Workspace) (failure *workloadFailure, detail string, err error) {
 	pods := &corev1.PodList{}
 	// Both labels: in a shared placement namespace the workspace name
 	// alone could collide across CR namespaces.

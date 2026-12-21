@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 )
 
@@ -43,7 +43,7 @@ import (
 // every protocol has an explicit source. Must stay aligned with the
 // api-server's fallback (password still empty after every explicit
 // source → read the generated Secret).
-func generatedCredential(enabled []protocol.Driver, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
+func generatedCredential(enabled []protocol.Driver, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
 	for _, d := range enabled {
 		if cred := d.Credentials(ws, tpl); cred.Generated {
 			return cred
@@ -56,7 +56,7 @@ func generatedCredential(enabled []protocol.Driver, ws *waasv1alpha1.Workspace, 
 // pod-namespace copy in sync with it. The password is generated once and
 // never rotated by the operator: rotating means deleting the resolver
 // copy and rolling the workload.
-func (r *WorkspaceReconciler) ensureCredential(ctx context.Context, ws *waasv1alpha1.Workspace, cred protocol.Credential) error {
+func (r *WorkspaceReconciler) ensureCredential(ctx context.Context, ws *waasv1alpha2.Workspace, cred protocol.Credential) error {
 	if !cred.Generated {
 		return nil
 	}

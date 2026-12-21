@@ -5,7 +5,7 @@
 # (e.g. once gitops/governance/images.yaml takes over as the canonical
 # source — never enable both at once for the same name).
 {{- if .Values.catalogs.waasImages.enabled }}
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: {{ .Values.catalogs.waasImages.name }}
@@ -27,7 +27,7 @@ spec:
 {{- end }}
 ---
 {{- if .Values.catalogs.kasm.enabled }}
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: {{ .Values.catalogs.kasm.name }}

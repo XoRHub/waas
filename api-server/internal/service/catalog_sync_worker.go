@@ -21,7 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/catalog"
 
 	"github.com/xorhub/waas/api-server/internal/repository"
@@ -96,7 +96,7 @@ type CatalogSyncWorker struct {
 	// equality behaves identically under the real API server and the
 	// fake client used in dev/tests.
 	sourceMu   sync.Mutex
-	lastSource map[string]*waasv1alpha1.ImageCatalogSpec
+	lastSource map[string]*waasv1alpha2.ImageCatalogSpec
 
 	// pending coalesces watch-driven sync requests by image name for
 	// RunEventSync, so the watch goroutine (shared with the SSE
@@ -112,7 +112,7 @@ type CatalogSyncWorker struct {
 // catalogSyncEligible reports whether img has a catalog source to sync
 // (registry mode + spec.catalog). Single home of the gate shared by the
 // ticker, the admin force-sync/upsert paths and the watch handler.
-func catalogSyncEligible(img *waasv1alpha1.WorkspaceImage) bool {
+func catalogSyncEligible(img *waasv1alpha2.WorkspaceImage) bool {
 	return img.Spec.Registry != "" && img.Spec.Catalog != nil
 }
 
@@ -123,7 +123,7 @@ func NewCatalogSyncWorker(kube client.Client, namespace string, catalogRepo repo
 	return &CatalogSyncWorker{
 		kube: kube, namespace: namespace, catalog: catalogRepo, interval: interval,
 		syncSem:    make(chan struct{}, 1),
-		lastSource: map[string]*waasv1alpha1.ImageCatalogSpec{},
+		lastSource: map[string]*waasv1alpha2.ImageCatalogSpec{},
 		pending:    map[string]struct{}{},
 		wake:       make(chan struct{}, 1),
 	}
@@ -155,7 +155,7 @@ func (w *CatalogSyncWorker) Run(ctx context.Context) {
 // registry in trouble (HTTP timeout, missing ConfigMap/Secret) never
 // blocks the sync of the others.
 func (w *CatalogSyncWorker) syncAll(ctx context.Context) {
-	images := &waasv1alpha1.WorkspaceImageList{}
+	images := &waasv1alpha2.WorkspaceImageList{}
 	if err := w.kube.List(ctx, images, client.InNamespace(w.namespace)); err != nil {
 		slog.Error("catalog sync: listing workspace images failed", "error", err)
 		return
@@ -180,7 +180,7 @@ func (w *CatalogSyncWorker) syncAll(ctx context.Context) {
 // image's sync returns errSyncBusy (wrapping ctx.Err()); an expiry
 // mid-sync surfaces as the underlying fetch/patch error. Either way the
 // caller gets an error instead of an open-ended hang.
-func (w *CatalogSyncWorker) SyncNow(ctx context.Context, img *waasv1alpha1.WorkspaceImage) error {
+func (w *CatalogSyncWorker) SyncNow(ctx context.Context, img *waasv1alpha2.WorkspaceImage) error {
 	ctx, cancel := context.WithTimeout(ctx, catalogForceSyncTimeout)
 	defer cancel()
 	return w.syncOne(ctx, img)
@@ -221,7 +221,7 @@ func (w *CatalogSyncWorker) releaseSync() { <-w.syncSem }
 // this doctrine — and only status.catalog.lastSyncError is patched,
 // then the sync error is returned (logged by syncAll, surfaced as a
 // problem response by the admin force-sync).
-func (w *CatalogSyncWorker) syncOne(ctx context.Context, img *waasv1alpha1.WorkspaceImage) error {
+func (w *CatalogSyncWorker) syncOne(ctx context.Context, img *waasv1alpha2.WorkspaceImage) error {
 	if err := w.acquireSync(ctx); err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (w *CatalogSyncWorker) syncOne(ctx context.Context, img *waasv1alpha1.Works
 // and leave both paths fetching the same manifest. The ticker and the
 // manual force-sync deliberately do NOT go through this gate: they must
 // refetch a source that never moved.
-func (w *CatalogSyncWorker) syncIfSourceChanged(ctx context.Context, img *waasv1alpha1.WorkspaceImage) error {
+func (w *CatalogSyncWorker) syncIfSourceChanged(ctx context.Context, img *waasv1alpha2.WorkspaceImage) error {
 	if err := w.acquireSync(ctx); err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func (w *CatalogSyncWorker) syncIfSourceChanged(ctx context.Context, img *waasv1
 }
 
 // syncLocked is syncOne's body; the caller holds the sync semaphore.
-func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha1.WorkspaceImage) error {
+func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha2.WorkspaceImage) error {
 	// Record the attempted source first, success and failure alike: the
 	// status patches below emit MODIFIED watch events, and this record is
 	// what keeps OnImageEvent from turning a failed fetch into a hot
@@ -259,7 +259,7 @@ func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha1.Wo
 
 	orig := img.DeepCopy()
 	if img.Status.Catalog == nil {
-		img.Status.Catalog = &waasv1alpha1.ImageCatalogStatus{}
+		img.Status.Catalog = &waasv1alpha2.ImageCatalogStatus{}
 	}
 	if syncErr != nil {
 		img.Status.Catalog.LastSyncError = syncErr.Error()
@@ -308,7 +308,7 @@ func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha1.Wo
 // the source tracking and hands eligible work to RunEventSync through
 // the coalescing pending set.
 func (w *CatalogSyncWorker) OnImageEvent(evType watch.EventType, obj client.Object) {
-	img, ok := obj.(*waasv1alpha1.WorkspaceImage)
+	img, ok := obj.(*waasv1alpha2.WorkspaceImage)
 	if !ok {
 		return
 	}
@@ -349,7 +349,7 @@ func (w *CatalogSyncWorker) RunEventSync(ctx context.Context) {
 // sync semaphore (the queued event may already have been covered by the
 // startup syncAll or the synchronous upsert sync).
 func (w *CatalogSyncWorker) syncPending(ctx context.Context, name string) {
-	img := &waasv1alpha1.WorkspaceImage{}
+	img := &waasv1alpha2.WorkspaceImage{}
 	if err := w.kube.Get(ctx, types.NamespacedName{Namespace: w.namespace, Name: name}, img); err != nil {
 		if !apierrors.IsNotFound(err) {
 			slog.Error("catalog sync: reading workspace image failed", "workspaceImage", name, "error", err)
@@ -385,7 +385,7 @@ func (w *CatalogSyncWorker) drainPending() []string {
 	return names
 }
 
-func (w *CatalogSyncWorker) recordSource(img *waasv1alpha1.WorkspaceImage) {
+func (w *CatalogSyncWorker) recordSource(img *waasv1alpha2.WorkspaceImage) {
 	w.sourceMu.Lock()
 	defer w.sourceMu.Unlock()
 	w.lastSource[img.Name] = img.Spec.Catalog.DeepCopy()
@@ -400,7 +400,7 @@ func (w *CatalogSyncWorker) forgetSource(name string) {
 // sourceChanged reports whether img's catalog source differs from the
 // last one any sync path attempted in this process (an unseen image
 // counts as changed).
-func (w *CatalogSyncWorker) sourceChanged(img *waasv1alpha1.WorkspaceImage) bool {
+func (w *CatalogSyncWorker) sourceChanged(img *waasv1alpha2.WorkspaceImage) bool {
 	w.sourceMu.Lock()
 	defer w.sourceMu.Unlock()
 	last, ok := w.lastSource[img.Name]
@@ -441,7 +441,7 @@ func normalizeKasmVNC(k *catalog.KasmVNCInfo) *catalog.KasmVNCInfo {
 // untrusted content, this mirrors the OSType enum guard the former
 // operator reconciler applied on the CRD status field.
 func normalizeOS(os string) string {
-	if os != string(waasv1alpha1.OSLinux) && os != string(waasv1alpha1.OSWindows) {
+	if os != string(waasv1alpha2.OSLinux) && os != string(waasv1alpha2.OSWindows) {
 		return ""
 	}
 	return os
@@ -498,7 +498,7 @@ func normalizeArchitectures(archs []string) []string {
 // source and returns the parsed entries with their
 // status.catalog.source label. Exactly one From variant is set
 // (CEL-enforced at admission).
-func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha1.WorkspaceImage) ([]catalog.Entry, string, error) {
+func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha2.WorkspaceImage) ([]catalog.Entry, string, error) {
 	from := img.Spec.Catalog.From
 	var (
 		raw    []byte
@@ -533,7 +533,7 @@ func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha1
 // fetch GETs the live manifest, with the optional bearer token read
 // from the platform workspace namespace (uncached read, like every
 // Secret read below).
-func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha1.WorkspaceImage) ([]byte, error) {
+func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha2.WorkspaceImage) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, img.Spec.Catalog.From.URL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("building catalog request: %w", err)
@@ -569,7 +569,7 @@ func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha1.Workspa
 	return body, nil
 }
 
-func (w *CatalogSyncWorker) readConfigMapKey(ctx context.Context, namespace string, ref *waasv1alpha1.CatalogConfigMapSource) ([]byte, error) {
+func (w *CatalogSyncWorker) readConfigMapKey(ctx context.Context, namespace string, ref *waasv1alpha2.CatalogConfigMapSource) ([]byte, error) {
 	cm := &corev1.ConfigMap{}
 	if err := w.kube.Get(ctx, types.NamespacedName{Namespace: namespace, Name: ref.Name}, cm); err != nil {
 		return nil, fmt.Errorf("reading catalog configmap %s: %w", ref.Name, err)
@@ -587,7 +587,7 @@ func (w *CatalogSyncWorker) readConfigMapKey(ctx context.Context, namespace stri
 	return nil, fmt.Errorf("catalog configmap %s has no %q key", ref.Name, key)
 }
 
-func (w *CatalogSyncWorker) readSecretKey(ctx context.Context, namespace string, ref *waasv1alpha1.CatalogSecretSource) ([]byte, error) {
+func (w *CatalogSyncWorker) readSecretKey(ctx context.Context, namespace string, ref *waasv1alpha2.CatalogSecretSource) ([]byte, error) {
 	secret := &corev1.Secret{}
 	if err := w.kube.Get(ctx, types.NamespacedName{Namespace: namespace, Name: ref.Name}, secret); err != nil {
 		return nil, fmt.Errorf("reading catalog secret %s: %w", ref.Name, err)

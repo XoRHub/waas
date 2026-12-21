@@ -8,34 +8,34 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 func qty(s string) *resource.Quantity { q := resource.MustParse(s); return &q }
 
-func pol(name string, prio int32, subjects ...waasv1alpha1.PolicySubject) waasv1alpha1.WorkspacePolicy {
-	return waasv1alpha1.WorkspacePolicy{
+func pol(name string, prio int32, subjects ...waasv1alpha2.PolicySubject) waasv1alpha2.WorkspacePolicy {
+	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{Priority: prio, Subjects: subjects},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Priority: prio, Subjects: subjects},
 	}
 }
 
-func group(name string) waasv1alpha1.PolicySubject {
-	return waasv1alpha1.PolicySubject{Kind: waasv1alpha1.SubjectGroup, Name: name}
+func group(name string) waasv1alpha2.PolicySubject {
+	return waasv1alpha2.PolicySubject{Kind: waasv1alpha2.SubjectGroup, Name: name}
 }
 
-func user(name string) waasv1alpha1.PolicySubject {
-	return waasv1alpha1.PolicySubject{Kind: waasv1alpha1.SubjectUser, Name: name}
+func user(name string) waasv1alpha2.PolicySubject {
+	return waasv1alpha2.PolicySubject{Kind: waasv1alpha2.SubjectUser, Name: name}
 }
 
-func img(name, ref string, enabled bool, groups ...string) waasv1alpha1.WorkspaceImage {
-	return waasv1alpha1.WorkspaceImage{
+func img(name, ref string, enabled bool, groups ...string) waasv1alpha2.WorkspaceImage {
+	return waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName:   name,
 			Image:         ref,
-			Protocols:     []waasv1alpha1.Protocol{waasv1alpha1.ProtocolVNC},
+			Protocols:     []waasv1alpha2.Protocol{waasv1alpha2.ProtocolVNC},
 			Enabled:       enabled,
 			AllowedGroups: groups,
 		},
@@ -44,7 +44,7 @@ func img(name, ref string, enabled bool, groups ...string) waasv1alpha1.Workspac
 
 func TestResolvePriorityWins(t *testing.T) {
 	id := Identity{Owner: "u1", Username: "alice", Groups: []string{"nymphe:dev"}}
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("default", 0),
 		pol("power-user", 100, group("nymphe:dev")),
 		pol("alice-exception", 1000, user("alice")),
@@ -63,7 +63,7 @@ func TestResolvePriorityWins(t *testing.T) {
 
 func TestResolveTieBreaksLexicographicWithWarning(t *testing.T) {
 	id := Identity{Owner: "u1", Groups: []string{"a", "b"}}
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("zeta", 100, group("a")),
 		pol("alpha", 100, group("b")),
 	}
@@ -81,7 +81,7 @@ func TestResolveTieBreaksLexicographicWithWarning(t *testing.T) {
 
 func TestResolveFailsClosed(t *testing.T) {
 	id := Identity{Owner: "u1", Groups: []string{"nobody"}}
-	policies := []waasv1alpha1.WorkspacePolicy{pol("dev-only", 100, group("nymphe:dev"))}
+	policies := []waasv1alpha2.WorkspacePolicy{pol("dev-only", 100, group("nymphe:dev"))}
 	_, _, deny := Resolve(policies, id)
 	if deny == nil || deny.Reason != ReasonNoPolicy {
 		t.Fatalf("expected NoPolicyMatches denial, got %v", deny)
@@ -89,11 +89,11 @@ func TestResolveFailsClosed(t *testing.T) {
 }
 
 func TestResolveUserMatchesOwnerUUIDOrUsername(t *testing.T) {
-	policies := []waasv1alpha1.WorkspacePolicy{pol("p", 10, user("uuid-42"))}
+	policies := []waasv1alpha2.WorkspacePolicy{pol("p", 10, user("uuid-42"))}
 	if _, _, deny := Resolve(policies, Identity{Owner: "uuid-42"}); deny != nil {
 		t.Fatalf("owner UUID should match: %v", deny)
 	}
-	policies = []waasv1alpha1.WorkspacePolicy{pol("p", 10, user("alice"))}
+	policies = []waasv1alpha2.WorkspacePolicy{pol("p", 10, user("alice"))}
 	if _, _, deny := Resolve(policies, Identity{Owner: "uuid-42", Username: "alice"}); deny != nil {
 		t.Fatalf("username should match: %v", deny)
 	}
@@ -106,7 +106,7 @@ func TestImageGates(t *testing.T) {
 
 	cases := []struct {
 		name   string
-		image  waasv1alpha1.WorkspaceImage
+		image  waasv1alpha2.WorkspaceImage
 		reason Reason
 	}{
 		{"disabled", img("firefox", "r/ff:1", false), ReasonImageDisabled},
@@ -129,7 +129,7 @@ func TestImageGates(t *testing.T) {
 func TestAllowedImagesFiltersCatalog(t *testing.T) {
 	id := Identity{Owner: "u1", Groups: []string{"staff"}}
 	p := pol("p", 0) // no image subset = whole catalog
-	catalog := []waasv1alpha1.WorkspaceImage{
+	catalog := []waasv1alpha2.WorkspaceImage{
 		img("a", "r/a:1", true),
 		img("b", "r/b:1", false),
 		img("c", "r/c:1", true, "other-group"),
@@ -141,8 +141,8 @@ func TestAllowedImagesFiltersCatalog(t *testing.T) {
 }
 
 func TestLoadOfPrecedence(t *testing.T) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			Resources: corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 				Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi")},
@@ -150,7 +150,7 @@ func TestLoadOfPrecedence(t *testing.T) {
 			HomeSize: qty("20Gi"),
 		},
 	}
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 
 	load, ok := LoadOf(ws, tpl, nil)
 	if !ok {
@@ -161,10 +161,10 @@ func TestLoadOfPrecedence(t *testing.T) {
 	}
 
 	// No template sizing at all: image default steps in.
-	empty := &waasv1alpha1.WorkspaceTemplate{}
+	empty := &waasv1alpha2.WorkspaceTemplate{}
 	image := img("x", "r/x:1", true)
-	image.Spec.Resources = &waasv1alpha1.ImageResources{
-		Default: &waasv1alpha1.ComputeSize{CPU: qty("1"), Memory: qty("2Gi")},
+	image.Spec.Resources = &waasv1alpha2.ImageResources{
+		Default: &waasv1alpha2.ComputeSize{CPU: qty("1"), Memory: qty("2Gi")},
 	}
 	load, ok = LoadOf(ws, empty, &image)
 	if !ok || load.CPU.String() != "1" || load.Storage.String() != DefaultHomeSize {
@@ -184,15 +184,15 @@ func TestLoadOfPrecedence(t *testing.T) {
 // every container, letting the admission pre-check pass a workspace the
 // cluster then rejects.
 func TestLoadOfCountsKasmVNCSidecar(t *testing.T) {
-	kasmTpl := &waasv1alpha1.WorkspaceTemplate{
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+	kasmTpl := &waasv1alpha2.WorkspaceTemplate{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 			Resources: corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 			},
 		},
 	}
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 
 	load, ok := LoadOf(ws, kasmTpl, nil)
 	if !ok {
@@ -210,8 +210,8 @@ func TestLoadOfCountsKasmVNCSidecar(t *testing.T) {
 	}
 
 	// A non-kasmvnc template (e.g. guacd/vnc) never gets the sidecar.
-	vncTpl := &waasv1alpha1.WorkspaceTemplate{
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+	vncTpl := &waasv1alpha2.WorkspaceTemplate{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			Resources: corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 			},
@@ -227,23 +227,23 @@ func TestLoadOfCountsKasmVNCSidecar(t *testing.T) {
 // slider's range); only the aggregate counts the sidecar on top.
 func TestCheckLimitsKasmVNCBoundsDesktopOnly(t *testing.T) {
 	image := img("x", "r/x:1", true)
-	image.Spec.Resources = &waasv1alpha1.ImageResources{
-		Min: &waasv1alpha1.ComputeSize{CPU: qty("250m"), Memory: qty("512Mi")},
-		Max: &waasv1alpha1.ComputeSize{CPU: qty("2"), Memory: qty("4Gi")},
+	image.Spec.Resources = &waasv1alpha2.ImageResources{
+		Min: &waasv1alpha2.ComputeSize{CPU: qty("250m"), Memory: qty("512Mi")},
+		Max: &waasv1alpha2.ComputeSize{CPU: qty("2"), Memory: qty("4Gi")},
 	}
 	p := pol("quota", 0)
-	p.Spec.Limits = waasv1alpha1.PolicyLimits{
-		PerWorkspace: &waasv1alpha1.PerWorkspaceCaps{CPU: qty("2"), Memory: qty("4Gi")},
-		Aggregate:    &waasv1alpha1.AggregateCaps{CPU: qty("2")},
+	p.Spec.Limits = waasv1alpha2.PolicyLimits{
+		PerWorkspace: &waasv1alpha2.PerWorkspaceCaps{CPU: qty("2"), Memory: qty("4Gi")},
+		Aggregate:    &waasv1alpha2.AggregateCaps{CPU: qty("2")},
 	}
 	kasmLoad := func(cpu, mem string) Load {
-		tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+		tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(mem)},
 			},
 		}}
-		l, _ := LoadOf(&waasv1alpha1.Workspace{}, tpl, &image)
+		l, _ := LoadOf(&waasv1alpha2.Workspace{}, tpl, &image)
 		return l
 	}
 
@@ -265,16 +265,16 @@ func TestCheckLimitsKasmVNCBoundsDesktopOnly(t *testing.T) {
 
 func TestCheckLimits(t *testing.T) {
 	image := img("x", "r/x:1", true)
-	image.Spec.Resources = &waasv1alpha1.ImageResources{
-		Min: &waasv1alpha1.ComputeSize{Memory: qty("512Mi")},
-		Max: &waasv1alpha1.ComputeSize{CPU: qty("2")},
+	image.Spec.Resources = &waasv1alpha2.ImageResources{
+		Min: &waasv1alpha2.ComputeSize{Memory: qty("512Mi")},
+		Max: &waasv1alpha2.ComputeSize{CPU: qty("2")},
 	}
 	p := pol("quota", 0)
 	two := int32(2)
-	p.Spec.Limits = waasv1alpha1.PolicyLimits{
+	p.Spec.Limits = waasv1alpha2.PolicyLimits{
 		MaxWorkspaces: &two,
-		PerWorkspace:  &waasv1alpha1.PerWorkspaceCaps{Memory: qty("4Gi"), Home: qty("20Gi")},
-		Aggregate:     &waasv1alpha1.AggregateCaps{CPU: qty("3"), Storage: qty("30Gi")},
+		PerWorkspace:  &waasv1alpha2.PerWorkspaceCaps{Memory: qty("4Gi"), Home: qty("20Gi")},
+		Aggregate:     &waasv1alpha2.AggregateCaps{CPU: qty("3"), Storage: qty("30Gi")},
 	}
 
 	base := Load{CPU: resource.MustParse("1"), Memory: resource.MustParse("1Gi"), Storage: resource.MustParse("10Gi")}
@@ -316,7 +316,7 @@ func TestCheckLimitsMaxRunning(t *testing.T) {
 	image := img("x", "r/x:1", true)
 	one, five := int32(1), int32(5)
 	p := pol("running", 0)
-	p.Spec.Limits = waasv1alpha1.PolicyLimits{
+	p.Spec.Limits = waasv1alpha2.PolicyLimits{
 		MaxWorkspaces:        &five,
 		MaxRunningWorkspaces: &one,
 	}
@@ -355,22 +355,22 @@ func TestCheckLimitsMaxRunning(t *testing.T) {
 
 func TestCheckProtocol(t *testing.T) {
 	image := img("x", "r/x:1", true) // vnc only
-	rdpTpl := &waasv1alpha1.WorkspaceTemplate{
+	rdpTpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "win"},
-		Spec:       waasv1alpha1.WorkspaceTemplateSpec{OS: waasv1alpha1.OSWindows},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSWindows},
 	}
 	if d := CheckProtocol(rdpTpl, &image); d == nil || d.Reason != ReasonProtocolMismatch {
 		t.Fatalf("want protocol mismatch, got %v", d)
 	}
-	vncTpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{OS: waasv1alpha1.OSLinux}}
+	vncTpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux}}
 	if d := CheckProtocol(vncTpl, &image); d != nil {
 		t.Fatalf("vnc should pass: %v", d)
 	}
-	multiTpl := &waasv1alpha1.WorkspaceTemplate{
+	multiTpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "multi"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux,
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux,
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901},
 				{Name: "rdp", Port: 3389},
 			},
@@ -382,23 +382,23 @@ func TestCheckProtocol(t *testing.T) {
 }
 
 func TestCheckOverrides(t *testing.T) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux,
-			Overrides: &waasv1alpha1.TemplateOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldEnv},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux,
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv},
 				Owner:         "alice",
 			},
 		},
 	}
-	envOnly := &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
-	withVolumes := &waasv1alpha1.WorkspaceOverrides{Volumes: []corev1.Volume{{Name: "scratch"}}}
+	envOnly := &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
+	withVolumes := &waasv1alpha2.WorkspaceOverrides{Volumes: []corev1.Volume{{Name: "scratch"}}}
 
-	ws := func(ov *waasv1alpha1.WorkspaceOverrides, anns map[string]string) *waasv1alpha1.Workspace {
-		return &waasv1alpha1.Workspace{
+	ws := func(ov *waasv1alpha2.WorkspaceOverrides, anns map[string]string) *waasv1alpha2.Workspace {
+		return &waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "w", Annotations: anns},
-			Spec:       waasv1alpha1.WorkspaceSpec{Overrides: ov},
+			Spec:       waasv1alpha2.WorkspaceSpec{Overrides: ov},
 		}
 	}
 	bob := Identity{Owner: "u1", Username: "bob"}
@@ -415,12 +415,12 @@ func TestCheckOverrides(t *testing.T) {
 	if d := CheckOverrides(ws(withVolumes, nil), tpl, nil, Identity{Owner: "u2", Username: "alice"}, ""); d != nil {
 		t.Fatalf("template owner may override anything the template locks: %v", d)
 	}
-	adminAnn := map[string]string{waasv1alpha1.AnnotationRole: "admin"}
+	adminAnn := map[string]string{waasv1alpha2.AnnotationRole: "admin"}
 	if d := CheckOverrides(ws(withVolumes, adminAnn), tpl, nil, bob, ""); d != nil {
 		t.Fatalf("platform admin may override anything: %v", d)
 	}
-	badProto := &waasv1alpha1.WorkspaceOverrides{Protocol: "rdp"}
-	tpl.Spec.Overrides.AllowedFields = append(tpl.Spec.Overrides.AllowedFields, waasv1alpha1.FieldProtocol)
+	badProto := &waasv1alpha2.WorkspaceOverrides{Protocol: "rdp"}
+	tpl.Spec.Overrides.AllowedFields = append(tpl.Spec.Overrides.AllowedFields, waasv1alpha2.FieldProtocol)
 	if d := CheckOverrides(ws(badProto, nil), tpl, nil, bob, ""); d == nil || d.Reason != ReasonProtocolMismatch {
 		t.Fatalf("undeclared protocol must be rejected, got %v", d)
 	}
@@ -430,44 +430,44 @@ func TestCheckOverrides(t *testing.T) {
 // the effective rights are the intersection of template and policy lists,
 // the template owner stays subject to the policy, admins bypass both.
 func TestCheckOverridesPolicyRestriction(t *testing.T) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux,
-			Overrides: &waasv1alpha1.TemplateOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldEnv, waasv1alpha1.FieldResources},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux,
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv, waasv1alpha2.FieldResources},
 				Owner:         "alice",
 			},
 		},
 	}
-	envOnly := &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
-	ws := func(ov *waasv1alpha1.WorkspaceOverrides, anns map[string]string) *waasv1alpha1.Workspace {
-		return &waasv1alpha1.Workspace{
+	envOnly := &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
+	ws := func(ov *waasv1alpha2.WorkspaceOverrides, anns map[string]string) *waasv1alpha2.Workspace {
+		return &waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "w", Annotations: anns},
-			Spec:       waasv1alpha1.WorkspaceSpec{Overrides: ov},
+			Spec:       waasv1alpha2.WorkspaceSpec{Overrides: ov},
 		}
 	}
 	bob := Identity{Owner: "u1", Username: "bob"}
-	polWith := func(fields ...waasv1alpha1.OverridableField) *waasv1alpha1.WorkspacePolicy {
-		return &waasv1alpha1.WorkspacePolicy{
+	polWith := func(fields ...waasv1alpha2.OverridableField) *waasv1alpha2.WorkspacePolicy {
+		return &waasv1alpha2.WorkspacePolicy{
 			ObjectMeta: metav1.ObjectMeta{Name: "restricted"},
-			Spec: waasv1alpha1.WorkspacePolicySpec{
-				Overrides: &waasv1alpha1.PolicyOverrides{AllowedFields: fields},
+			Spec: waasv1alpha2.WorkspacePolicySpec{
+				Overrides: &waasv1alpha2.PolicyOverrides{AllowedFields: fields},
 			},
 		}
 	}
 
 	// nil policy block = template list alone.
-	noBlock := &waasv1alpha1.WorkspacePolicy{ObjectMeta: metav1.ObjectMeta{Name: "open"}}
+	noBlock := &waasv1alpha2.WorkspacePolicy{ObjectMeta: metav1.ObjectMeta{Name: "open"}}
 	if d := CheckOverrides(ws(envOnly, nil), tpl, noBlock, bob, ""); d != nil {
 		t.Fatalf("policy without overrides block must not restrict: %v", d)
 	}
 	// Field in both lists: allowed.
-	if d := CheckOverrides(ws(envOnly, nil), tpl, polWith(waasv1alpha1.FieldEnv), bob, ""); d != nil {
+	if d := CheckOverrides(ws(envOnly, nil), tpl, polWith(waasv1alpha2.FieldEnv), bob, ""); d != nil {
 		t.Fatalf("field in both lists must pass: %v", d)
 	}
 	// Template allows env, policy does not: denied.
-	if d := CheckOverrides(ws(envOnly, nil), tpl, polWith(waasv1alpha1.FieldResources), bob, ""); d == nil || d.Reason != ReasonOverrideNotAllowed {
+	if d := CheckOverrides(ws(envOnly, nil), tpl, polWith(waasv1alpha2.FieldResources), bob, ""); d == nil || d.Reason != ReasonOverrideNotAllowed {
 		t.Fatalf("policy restriction must deny env, got %v", d)
 	}
 	// Empty (non-nil) list = policy forbids every override.
@@ -476,15 +476,15 @@ func TestCheckOverridesPolicyRestriction(t *testing.T) {
 	}
 	// Template owner bypasses the template list but not the policy list.
 	alice := Identity{Owner: "u2", Username: "alice"}
-	volumes := &waasv1alpha1.WorkspaceOverrides{Volumes: []corev1.Volume{{Name: "scratch"}}}
-	if d := CheckOverrides(ws(volumes, nil), tpl, polWith(waasv1alpha1.FieldVolumes), alice, ""); d != nil {
+	volumes := &waasv1alpha2.WorkspaceOverrides{Volumes: []corev1.Volume{{Name: "scratch"}}}
+	if d := CheckOverrides(ws(volumes, nil), tpl, polWith(waasv1alpha2.FieldVolumes), alice, ""); d != nil {
 		t.Fatalf("owner + policy-allowed field must pass: %v", d)
 	}
-	if d := CheckOverrides(ws(volumes, nil), tpl, polWith(waasv1alpha1.FieldEnv), alice, ""); d == nil || d.Reason != ReasonOverrideNotAllowed {
+	if d := CheckOverrides(ws(volumes, nil), tpl, polWith(waasv1alpha2.FieldEnv), alice, ""); d == nil || d.Reason != ReasonOverrideNotAllowed {
 		t.Fatalf("owner must stay subject to the policy list, got %v", d)
 	}
 	// Admin bypasses both.
-	adminAnn := map[string]string{waasv1alpha1.AnnotationRole: "admin"}
+	adminAnn := map[string]string{waasv1alpha2.AnnotationRole: "admin"}
 	if d := CheckOverrides(ws(volumes, adminAnn), tpl, polWith(), bob, ""); d != nil {
 		t.Fatalf("admin must bypass the policy list: %v", d)
 	}

@@ -12,7 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 )
@@ -22,7 +22,7 @@ const annotationKasmConfigHash = kasmvnc.ConfigHashAnnotation
 
 // buildPodTemplate is the pod template a reconcile would build right now:
 // the drivers' side resolved, then the builder, as Reconcile chains them.
-func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string) corev1.PodTemplateSpec {
+func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string) corev1.PodTemplateSpec {
 	return r.podTemplate(ctx, ws, tpl, pvcName, r.resolveProtocols(ctx, ws, tpl))
 }
 
@@ -34,10 +34,10 @@ func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*Wor
 	c := fake.NewClientBuilder().
 		WithScheme(newScheme(t)).
 		WithObjects(objs...).
-		WithStatusSubresource(&waasv1alpha1.Workspace{}, &appsv1.Deployment{}).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}, &appsv1.Deployment{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if _, ok := list.(*waasv1alpha1.WorkspacePolicyList); ok {
+				if _, ok := list.(*waasv1alpha2.WorkspacePolicyList); ok {
 					lists++
 					if listErr != nil {
 						return listErr
@@ -56,7 +56,7 @@ func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*Wor
 func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
-		tpl  *waasv1alpha1.WorkspaceTemplate
+		tpl  *waasv1alpha2.WorkspaceTemplate
 		want int
 	}{
 		"vnc+rdp":               {desktopTemplate(), 0},
@@ -88,9 +88,9 @@ func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
 	tpl := kasmTemplate()
 	ws := workspace()
 	ws.Spec.TemplateRef = tpl.Name
-	allowAll := &waasv1alpha1.WorkspacePolicy{
+	allowAll := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{FileTransfer: &waasv1alpha1.FileTransferPolicy{Download: true}},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true}},
 	}
 	r, _ := policyListCounter(t, errors.New("apiserver unavailable"), tpl, ws, allowAll)
 	protocols := r.resolveProtocols(ctx, ws, tpl)
@@ -114,9 +114,9 @@ func TestProtocolsAreResolvedOncePerReconcile(t *testing.T) {
 	tpl := kasmTemplate()
 	ws := workspace()
 	ws.Spec.TemplateRef = tpl.Name
-	pol := &waasv1alpha1.WorkspacePolicy{
+	pol := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{FileTransfer: &waasv1alpha1.FileTransferPolicy{Download: true}},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true}},
 	}
 	r, c := newFixture(t, tpl, ws, pol)
 	protocols := r.resolveProtocols(ctx, ws, tpl)

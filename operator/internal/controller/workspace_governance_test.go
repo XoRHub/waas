@@ -11,26 +11,26 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func catalogEntry(enabled bool, archs ...string) *waasv1alpha1.WorkspaceImage {
-	return &waasv1alpha1.WorkspaceImage{
+func catalogEntry(enabled bool, archs ...string) *waasv1alpha2.WorkspaceImage {
+	return &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName:   "XFCE",
 			Image:         "ghcr.io/xorhub/waas/desktop-xfce:latest", // matches linuxTemplate()
-			Protocols:     []waasv1alpha1.Protocol{waasv1alpha1.ProtocolVNC},
+			Protocols:     []waasv1alpha2.Protocol{waasv1alpha2.ProtocolVNC},
 			Enabled:       enabled,
 			Architectures: archs,
 		},
 	}
 }
 
-func openPolicy(lifecycle *waasv1alpha1.PolicyLifecycle) *waasv1alpha1.WorkspacePolicy {
-	return &waasv1alpha1.WorkspacePolicy{
+func openPolicy(lifecycle *waasv1alpha2.PolicyLifecycle) *waasv1alpha2.WorkspacePolicy {
+	return &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{Lifecycle: lifecycle},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Lifecycle: lifecycle},
 	}
 }
 
@@ -51,11 +51,11 @@ func TestReconcileDeniesDisabledImageBeforeCreatingCompute(t *testing.T) {
 	}
 
 	// The denial must be explicit in status for the IHM.
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseFailed {
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
 		t.Fatalf("expected Failed phase, got %s", got.Status.Phase)
 	}
 	if len(got.Status.Conditions) == 0 || got.Status.Conditions[0].Reason != "ImageDisabled" {
@@ -95,7 +95,7 @@ func TestReconcileAppliesArchAffinity(t *testing.T) {
 func TestReconcileDeletesExpiredWorkspaceAndHome(t *testing.T) {
 	ws := workspace()
 	ws.CreationTimestamp = metav1.NewTime(time.Now().Add(-48 * time.Hour))
-	ttl := &waasv1alpha1.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
+	ttl := &waasv1alpha2.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "ws-marc-home", Namespace: "default"}}
 	r, c := newFixture(t, linuxTemplate(), ws, pvc, catalogEntry(true), openPolicy(ttl))
 	ctx := context.Background()
@@ -106,7 +106,7 @@ func TestReconcileDeletesExpiredWorkspaceAndHome(t *testing.T) {
 	reconcile(t, r, ws)
 	reconcile(t, r, ws)
 
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha1.Workspace{}); !apierrors.IsNotFound(err) {
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha2.Workspace{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("expired workspace must be deleted, got err=%v", err)
 	}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc-home"}, &corev1.PersistentVolumeClaim{}); !apierrors.IsNotFound(err) {
@@ -117,7 +117,7 @@ func TestReconcileDeletesExpiredWorkspaceAndHome(t *testing.T) {
 func TestReconcileRequeuesAtTTLExpiry(t *testing.T) {
 	ws := workspace()
 	ws.CreationTimestamp = metav1.NewTime(time.Now())
-	ttl := &waasv1alpha1.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
+	ttl := &waasv1alpha2.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
 	dep := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{Name: "ws-marc", Namespace: "default"},
 		Status:     appsv1.DeploymentStatus{ReadyReplicas: 1},

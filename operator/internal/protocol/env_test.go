@@ -6,7 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func envJSON(t *testing.T, env []corev1.EnvVar) string {
@@ -37,11 +37,11 @@ func TestMergeEnv(t *testing.T) {
 	}
 }
 
-func legacyValueFromOverride() (*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
+func legacyValueFromOverride() (*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTemplate) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
 		Env: []corev1.EnvVar{{Name: "BASE", Value: "tpl"}},
 	}}
-	ws := &waasv1alpha1.Workspace{Spec: waasv1alpha1.WorkspaceSpec{Overrides: &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{
+	ws := &waasv1alpha2.Workspace{Spec: waasv1alpha2.WorkspaceSpec{Overrides: &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{
 		{Name: "BASE", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
 		{Name: "PW", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{Key: "k"}}},
 		{Name: "LIT", Value: "ws"},
@@ -56,7 +56,7 @@ func TestMergedEnvDropsOverrideValueFrom(t *testing.T) {
 	if want := `[{"name":"BASE","value":"tpl"},{"name":"LIT","value":"ws"}]`; envJSON(t, got) != want {
 		t.Fatalf("MergedEnv = %s, want %s", envJSON(t, got), want)
 	}
-	if got := MergedEnv(&waasv1alpha1.Workspace{}, &waasv1alpha1.WorkspaceTemplate{}); got != nil {
+	if got := MergedEnv(&waasv1alpha2.Workspace{}, &waasv1alpha2.WorkspaceTemplate{}); got != nil {
 		t.Fatalf("no env at all must stay nil, got %v", got)
 	}
 }

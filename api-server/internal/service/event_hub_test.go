@@ -11,7 +11,7 @@ import (
 	k8sclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/k8s"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func recv(t *testing.T, ch <-chan string) string {
@@ -111,12 +111,12 @@ func TestEventHubRelaysWorkspaceWatch(t *testing.T) {
 
 	// Sentinel: mutate a dedicated CR until its event proves the watch
 	// is established (no sleep race), then drain before asserting.
-	sentinel := &waasv1alpha1.Workspace{
+	sentinel := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "watch-sentinel", Namespace: testNS,
 			Labels: map[string]string{ownerLabel: "owner-1"},
 		},
-		Spec: waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
+		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
 	}
 	if err := kube.Create(ctx, sentinel); err != nil {
 		t.Fatal(err)
@@ -126,13 +126,13 @@ func TestEventHubRelaysWorkspaceWatch(t *testing.T) {
 		_ = kube.Update(ctx, sentinel)
 	}, sub)
 
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "w1",
 			Namespace: testNS,
 			Labels:    map[string]string{ownerLabel: "owner-1"},
 		},
-		Spec: waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
+		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
 	}
 	if err := kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	defer cancel()
 	// Templates broadcast (admin-managed, kind-only); volumes are scoped
 	// to the PVC's owner label.
-	go hub.RunWatch(ctx, kube, &waasv1alpha1.WorkspaceTemplateList{}, "templates", nil)
+	go hub.RunWatch(ctx, kube, &waasv1alpha2.WorkspaceTemplateList{}, "templates", nil)
 	go hub.RunWatch(ctx, kube, &corev1.PersistentVolumeClaimList{}, "volumes",
 		func(obj k8sclient.Object) string { return obj.GetLabels()[ownerLabel] })
 
@@ -165,9 +165,9 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	// up also bounds the PVC one (both started together; the PVC
 	// assertions below tolerate ordering anyway since alice receives and
 	// bob must stay silent regardless).
-	sentinel := &waasv1alpha1.WorkspaceTemplate{
+	sentinel := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "watch-sentinel", Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "S", OS: waasv1alpha1.OSLinux, Image: "img:s"},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "S", OS: waasv1alpha2.OSLinux, Image: "img:s"},
 	}
 	if err := kube.Create(ctx, sentinel); err != nil {
 		t.Fatal(err)
@@ -177,9 +177,9 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 		_ = kube.Update(ctx, sentinel)
 	}, alice, bob)
 
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "t1", Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "T", OS: waasv1alpha1.OSLinux, Image: "img:1"},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "T", OS: waasv1alpha2.OSLinux, Image: "img:1"},
 	}
 	if err := kube.Create(ctx, tpl); err != nil {
 		t.Fatal(err)

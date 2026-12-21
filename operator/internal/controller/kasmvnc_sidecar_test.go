@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -19,7 +19,7 @@ var testKasmVNCSidecar = kasmvnc.SidecarConfig{Image: "ghcr.io/xorhub/waas/kasmv
 
 // kasmvncSidecarFixture reconciles the workspace with the sidecar configured
 // and returns the workload and Service.
-func kasmvncSidecarFixture(t *testing.T, tpl *waasv1alpha1.WorkspaceTemplate, ws *waasv1alpha1.Workspace, cfg kasmvnc.SidecarConfig) (*appsv1.Deployment, *corev1.Service) {
+func kasmvncSidecarFixture(t *testing.T, tpl *waasv1alpha2.WorkspaceTemplate, ws *waasv1alpha2.Workspace, cfg kasmvnc.SidecarConfig) (*appsv1.Deployment, *corev1.Service) {
 	t.Helper()
 	r, c := newFixture(t, tpl, ws)
 	r.KasmVNCSidecar = cfg
@@ -206,7 +206,7 @@ func TestKasmVNCSidecarFollowsTheDesktopPassword(t *testing.T) {
 
 	// A legacy valueFrom override never reaches the pod: the password is
 	// generated and the sidecar follows it.
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: kasmvncsidecar.EnvPassword, ValueFrom: &corev1.EnvVarSource{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: kasmvncsidecar.EnvPassword, ValueFrom: &corev1.EnvVarSource{
 		SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
 	}}}}
 	dep, svc = kasmvncSidecarFixture(t, kasmTemplate(), ws, testKasmVNCSidecar)
@@ -222,7 +222,7 @@ func TestKasmVNCSidecarIdentity(t *testing.T) {
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
 	tpl := kasmTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
 	dep, _ := kasmvncSidecarFixture(t, tpl, ws, testKasmVNCSidecar)
 	sc := sidecarOf(t, dep).SecurityContext
 	if *sc.RunAsUser != 0 || *sc.RunAsNonRoot {

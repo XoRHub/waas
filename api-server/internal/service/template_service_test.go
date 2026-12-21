@@ -12,7 +12,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -237,7 +237,7 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	good := base()
-	good.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{Labels: map[string]string{
+	good.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
 		"recurring-job.longhorn.io/source": "enabled",
 	}}
 	spec, err := specFromInput(good)
@@ -249,7 +249,7 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	badLabel := base()
-	badLabel.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{Labels: map[string]string{
+	badLabel.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
 		"waas.xorhub.io/retained": "true",
 	}}
 	if _, err := specFromInput(badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.labels") {
@@ -257,7 +257,7 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	badAnnotation := base()
-	badAnnotation.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{Annotations: map[string]string{
+	badAnnotation.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Annotations: map[string]string{
 		"kubernetes.io/change-cause": "x",
 	}}
 	if _, err := specFromInput(badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
@@ -276,35 +276,35 @@ func templateVisibilityFixture(t *testing.T) *GovernanceService {
 	restricted.Spec.Images = []string{"img-a"}
 	gov := newGovernanceFixture(t,
 		[]model.User{{ID: "u-alice", Username: "alice"}, {ID: "u-bob", Username: "bob"}},
-		[]waasv1alpha1.WorkspacePolicy{restricted})
+		[]waasv1alpha2.WorkspacePolicy{restricted})
 	objs := []client.Object{
-		&waasv1alpha1.WorkspaceImage{
+		&waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: "img-a"},
-			Spec:       waasv1alpha1.WorkspaceImageSpec{DisplayName: "A", Registry: "reg/a/", Enabled: true},
+			Spec:       waasv1alpha2.WorkspaceImageSpec{DisplayName: "A", Registry: "reg/a/", Enabled: true},
 		},
-		&waasv1alpha1.WorkspaceImage{
+		&waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: "img-b"},
-			Spec:       waasv1alpha1.WorkspaceImageSpec{DisplayName: "B", Image: "reg/b:1", Enabled: true},
+			Spec:       waasv1alpha2.WorkspaceImageSpec{DisplayName: "B", Image: "reg/b:1", Enabled: true},
 		},
-		&waasv1alpha1.WorkspaceTemplate{
+		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-a"},
-			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "A", Image: "reg/a/xfce:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "A", Image: "reg/a/xfce:1"},
 		},
-		&waasv1alpha1.WorkspaceTemplate{
+		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-b"},
-			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "B", Image: "reg/b:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "B", Image: "reg/b:1"},
 		},
-		&waasv1alpha1.WorkspaceTemplate{
+		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-old"},
-			Spec:       waasv1alpha1.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1"},
 		},
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "ws-alice", Labels: map[string]string{ownerLabel: "u-alice"}},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl-old"},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-old"},
 		},
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "ws-carol", Labels: map[string]string{ownerLabel: "u-carol"}},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "tpl-b"},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-b"},
 		},
 	}
 	for _, o := range objs {

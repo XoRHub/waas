@@ -13,7 +13,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 )
 
@@ -32,7 +32,7 @@ type templateMetaLedger struct {
 // the ledger annotation is rewritten (dropped when empty). Admin-set
 // keys, never in the ledger, are left alone. Returns true when the PVC
 // changed and needs an Update.
-func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	var desiredLabels, desiredAnnotations map[string]string
 	if tpl != nil && tpl.Spec.HomeVolume != nil {
 		desiredLabels = tpl.Spec.HomeVolume.Labels
@@ -41,7 +41,7 @@ func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha1.Wor
 	// Absent or invalid JSON = empty ledger: a corrupted ledger must
 	// never fail the reconcile — it repairs itself when rewritten below.
 	var ledger templateMetaLedger
-	if raw, ok := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]; ok {
+	if raw, ok := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; ok {
 		_ = json.Unmarshal([]byte(raw), &ledger)
 	}
 
@@ -49,10 +49,10 @@ func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha1.Wor
 	pvc.Labels, ledger.Labels, changed = syncMetaSide(pvc.Labels, desiredLabels, ledger.Labels, changed)
 	pvc.Annotations, ledger.Annotations, changed = syncMetaSide(pvc.Annotations, desiredAnnotations, ledger.Annotations, changed)
 
-	prev, hadLedger := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]
+	prev, hadLedger := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]
 	if len(ledger.Labels) == 0 && len(ledger.Annotations) == 0 {
 		if hadLedger {
-			delete(pvc.Annotations, waasv1alpha1.AnnotationTemplateMeta)
+			delete(pvc.Annotations, waasv1alpha2.AnnotationTemplateMeta)
 			changed = true
 		}
 		return changed
@@ -62,7 +62,7 @@ func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha1.Wor
 		if pvc.Annotations == nil {
 			pvc.Annotations = map[string]string{}
 		}
-		pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta] = string(next)
+		pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta] = string(next)
 		changed = true
 	}
 	return changed

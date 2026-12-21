@@ -36,9 +36,9 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/controller"
-	webhookv1alpha1 "github.com/xorhub/waas/operator/internal/webhook/v1alpha1"
+	webhookv1alpha2 "github.com/xorhub/waas/operator/internal/webhook/v1alpha2"
 )
 
 // trustedWriter is the username the webhook treats as the platform
@@ -93,7 +93,7 @@ func TestMain(m *testing.M) {
 			fmt.Fprintf(os.Stderr, "core scheme: %v\n", err)
 			return 1
 		}
-		if err := waasv1alpha1.AddToScheme(scheme); err != nil {
+		if err := waasv1alpha2.AddToScheme(scheme); err != nil {
 			fmt.Fprintf(os.Stderr, "waas scheme: %v\n", err)
 			return 1
 		}
@@ -121,11 +121,11 @@ func TestMain(m *testing.M) {
 			fmt.Fprintf(os.Stderr, "manager: %v\n", err)
 			return 1
 		}
-		if err := webhookv1alpha1.SetupWorkspaceWebhookWithManager(mgr, false, []string{trustedWriter}, nil, ""); err != nil {
+		if err := webhookv1alpha2.SetupWorkspaceWebhookWithManager(mgr, false, []string{trustedWriter}, nil, ""); err != nil {
 			fmt.Fprintf(os.Stderr, "workspace webhook: %v\n", err)
 			return 1
 		}
-		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
+		if err := webhookv1alpha2.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
 			fmt.Fprintf(os.Stderr, "template webhook: %v\n", err)
 			return 1
 		}

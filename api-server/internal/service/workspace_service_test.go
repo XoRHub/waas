@@ -16,7 +16,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/k8s"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -26,10 +26,10 @@ import (
 // one default protocol in its API projection — the UI always has a
 // connection to display, never a silent empty box.
 func TestLegacyTemplateAlwaysExposesAConnection(t *testing.T) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "Firefox (isolated browsing)",
-			OS:          waasv1alpha1.OSLinux,
+			OS:          waasv1alpha2.OSLinux,
 			Image:       "reg/firefox:1",
 			Port:        5901,
 			// No Protocols: the legacy shape that triggered the bug.
@@ -45,7 +45,7 @@ func TestLegacyTemplateAlwaysExposesAConnection(t *testing.T) {
 	}
 
 	// Windows legacy templates derive rdp:3389 the same way.
-	tpl.Spec.OS = waasv1alpha1.OSWindows
+	tpl.Spec.OS = waasv1alpha2.OSWindows
 	tpl.Spec.Port = 0
 	m = templateToModel(tpl)
 	if len(m.Protocols) != 1 || m.Protocols[0].Name != "rdp" || m.Protocols[0].Port != 3389 {
@@ -60,11 +60,11 @@ func TestOverridesSummaryIsAuditSafe(t *testing.T) {
 	if got := overridesSummary(nil); got != "" {
 		t.Fatalf("nil overrides must produce no audit line, got %q", got)
 	}
-	if got := overridesSummary(&waasv1alpha1.WorkspaceOverrides{}); got != "" {
+	if got := overridesSummary(&waasv1alpha2.WorkspaceOverrides{}); got != "" {
 		t.Fatalf("empty overrides must produce no audit line, got %q", got)
 	}
 
-	ov := &waasv1alpha1.WorkspaceOverrides{
+	ov := &waasv1alpha2.WorkspaceOverrides{
 		Env: []corev1.EnvVar{
 			{Name: "WAAS_DESKTOP_PASSWORD", Value: "super-secret"},
 			{Name: "HTTP_PROXY", Value: "http://proxy:3128"},
@@ -103,17 +103,17 @@ func TestEffectiveProtocolConfig(t *testing.T) {
 	// namespace, kasmvnc.yaml key.
 	effective := "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: false\n"
 	for _, obj := range []client.Object{
-		&waasv1alpha1.WorkspaceTemplate{
+		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "kasm", Namespace: "waas"},
-			Spec:       waasv1alpha1.WorkspaceTemplateSpec{Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Default: true}}},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Default: true}}},
 		},
-		&waasv1alpha1.WorkspaceTemplate{
+		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "waas"},
-			Spec:       waasv1alpha1.WorkspaceTemplateSpec{Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Default: true}}},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Default: true}}},
 		},
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "cad", Namespace: "waas", UID: "uid-cad"},
-			Spec: waasv1alpha1.WorkspaceSpec{
+			Spec: waasv1alpha2.WorkspaceSpec{
 				TemplateRef: "kasm", Owner: "u1",
 				TargetNamespace: "waas-alice", WorkloadName: "cad-station",
 			},
@@ -123,15 +123,15 @@ func TestEffectiveProtocolConfig(t *testing.T) {
 			Data:       map[string]string{"kasmvnc.yaml": effective},
 		},
 		// Not reconciled yet: no ConfigMap.
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "fresh", Namespace: "waas", UID: "uid-fresh"},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "kasm", Owner: "u1"},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "kasm", Owner: "u1"},
 		},
 		// A guacd workspace whose ConfigMap name carries a kasmvnc.yaml
 		// all the same: it is not this workspace's to show.
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "waas", UID: "uid-xfce"},
-			Spec: waasv1alpha1.WorkspaceSpec{
+			Spec: waasv1alpha2.WorkspaceSpec{
 				TemplateRef: "xfce", Owner: "u1",
 				TargetNamespace: "waas-alice", WorkloadName: "xfce-station",
 			},
@@ -141,9 +141,9 @@ func TestEffectiveProtocolConfig(t *testing.T) {
 			Data:       map[string]string{"kasmvnc.yaml": effective},
 		},
 		// Its template is gone: nothing says which protocols it offers.
-		&waasv1alpha1.Workspace{
+		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "orphan", Namespace: "waas", UID: "uid-orphan"},
-			Spec: waasv1alpha1.WorkspaceSpec{
+			Spec: waasv1alpha2.WorkspaceSpec{
 				TemplateRef: "gone", Owner: "u1",
 				TargetNamespace: "waas-alice", WorkloadName: "cad-station",
 			},
@@ -200,9 +200,9 @@ func TestResolveWorkloadName(t *testing.T) {
 	svc := &WorkspaceService{kube: kube, namespace: "waas"}
 	ctx := context.Background()
 
-	existing := &waasv1alpha1.Workspace{
+	existing := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "cr1", Namespace: "waas"},
-		Spec: waasv1alpha1.WorkspaceSpec{
+		Spec: waasv1alpha2.WorkspaceSpec{
 			TemplateRef: "xfce", Owner: "u1",
 			TargetNamespace: "waas-alice", WorkloadName: "cad-station",
 		},
@@ -230,9 +230,9 @@ func TestResolveWorkloadName(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 	// Legacy names are protected too: "ws-<cr>" counts as taken.
-	legacy := &waasv1alpha1.Workspace{
+	legacy := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "old", Namespace: "waas"},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := kube.Create(ctx, legacy); err != nil {
 		t.Fatal(err)
@@ -250,14 +250,14 @@ func TestResolveWorkloadName(t *testing.T) {
 // + spec), enough for the List/ownership tests.
 func seedOwnedWorkspace(t *testing.T, f *remoteFixture, name, owner string) {
 	t.Helper()
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: testNS,
 			UID:       types.UID("uid-" + name),
 			Labels:    map[string]string{ownerLabel: owner},
 		},
-		Spec: waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
+		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
 	}
 	if err := f.kube.Create(context.Background(), ws); err != nil {
 		t.Fatalf("seeding workspace %s: %v", name, err)
@@ -378,16 +378,16 @@ func TestRefreshConnectionToken(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{
 		{ID: "admin1", Username: "boss", Role: auth.RoleAdmin},
 		{ID: "u1", Username: "alice"},
-	}, []waasv1alpha1.WorkspacePolicy{{
+	}, []waasv1alpha2.WorkspacePolicy{{
 		ObjectMeta: metav1.ObjectMeta{Name: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{FileTransfer: &waasv1alpha1.FileTransferPolicy{Upload: true}},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{Upload: true}},
 	}})
 	seedOwnedWorkspace(t, f, "alices", "u1")
 	seedOwnedWorkspace(t, f, "other", "u1")
 	// A resolvable template: without one the grants fail closed.
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceTemplateSpec{Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Default: true}}},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Default: true}}},
 	}
 	if err := f.kube.Create(ctx, tpl); err != nil {
 		t.Fatal(err)
@@ -435,7 +435,7 @@ func TestRefreshConnectionToken(t *testing.T) {
 	}
 
 	// The policy changes mid-session: the next refresh carries it.
-	pol := &waasv1alpha1.WorkspacePolicy{}
+	pol := &waasv1alpha2.WorkspacePolicy{}
 	if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "default"}, pol); err != nil {
 		t.Fatal(err)
 	}
@@ -494,11 +494,11 @@ func TestAdminDeleteWorksAcrossOwners(t *testing.T) {
 	if err := f.workspace.Delete(ctx, admin, "uid-alices", true, true); err != nil {
 		t.Fatalf("admin fleet delete: %v", err)
 	}
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "alices"}, ws); err == nil {
 		// The fake client has no finalizer machinery: still present means
 		// the volume opt-in must NOT have been stamped.
-		if ws.Annotations[waasv1alpha1.AnnotationDeleteHome] == "true" {
+		if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
 			t.Fatalf("fleet delete must never stamp the delete-home opt-in")
 		}
 	}
@@ -530,8 +530,8 @@ func TestListRetainedVolumesResolvesOwnerUsernamesForAdmins(t *testing.T) {
 				Name:      name,
 				Namespace: testNS,
 				Labels: map[string]string{
-					waasv1alpha1.LabelRetained: "true",
-					waasv1alpha1.LabelOwner:    owner,
+					waasv1alpha2.LabelRetained: "true",
+					waasv1alpha2.LabelOwner:    owner,
 				},
 			},
 		}

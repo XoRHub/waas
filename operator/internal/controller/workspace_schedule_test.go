@@ -16,13 +16,13 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // scheduledTemplate is up 08:00→22:00 every day, Paris time.
-func scheduledTemplate() *waasv1alpha1.WorkspaceTemplate {
+func scheduledTemplate() *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.Schedule = &waasv1alpha1.WorkspaceSchedule{
+	tpl.Spec.Schedule = &waasv1alpha2.WorkspaceSchedule{
 		Timezone: "Europe/Paris",
 		Uptime:   []string{"0 8 * * *"},
 		Downtime: []string{"0 22 * * *"},
@@ -45,7 +45,7 @@ func inZone(t *testing.T, tz, value string) time.Time {
 
 func paris(t *testing.T, value string) time.Time { return inZone(t, "Europe/Paris", value) }
 
-func reconcileAt(t *testing.T, r *WorkspaceReconciler, ws *waasv1alpha1.Workspace, at time.Time) ctrl.Result {
+func reconcileAt(t *testing.T, r *WorkspaceReconciler, ws *waasv1alpha2.Workspace, at time.Time) ctrl.Result {
 	t.Helper()
 	r.Now = func() time.Time { return at }
 	return reconcile(t, r, ws)
@@ -63,18 +63,18 @@ func replicasOf(t *testing.T, c client.Client) int32 {
 	return *dep.Spec.Replicas
 }
 
-func phaseOf(t *testing.T, c client.Client) waasv1alpha1.WorkspacePhase {
+func phaseOf(t *testing.T, c client.Client) waasv1alpha2.WorkspacePhase {
 	t.Helper()
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
 	return ws.Status.Phase
 }
 
-func setManualState(t *testing.T, c client.Client, paused bool, at time.Time) *waasv1alpha1.Workspace {
+func setManualState(t *testing.T, c client.Client, paused bool, at time.Time) *waasv1alpha2.Workspace {
 	t.Helper()
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
@@ -82,7 +82,7 @@ func setManualState(t *testing.T, c client.Client, paused bool, at time.Time) *w
 	if ws.Annotations == nil {
 		ws.Annotations = map[string]string{}
 	}
-	ws.Annotations[waasv1alpha1.AnnotationManualStateAt] = at.UTC().Format(time.RFC3339)
+	ws.Annotations[waasv1alpha2.AnnotationManualStateAt] = at.UTC().Format(time.RFC3339)
 	if err := c.Update(context.Background(), ws); err != nil {
 		t.Fatalf("updating workspace: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestScheduleEdgesScaleWorkload(t *testing.T) {
 	if got := replicasOf(t, c); got != 0 {
 		t.Fatalf("after downtime edge: expected 0 replicas, got %d", got)
 	}
-	if got := phaseOf(t, c); got != waasv1alpha1.PhaseStopped {
+	if got := phaseOf(t, c); got != waasv1alpha2.PhaseStopped {
 		t.Fatalf("scheduled downtime must report Stopped (not Paused), got %s", got)
 	}
 	// The controller must wake up exactly at the next uptime edge (08:00
@@ -122,7 +122,7 @@ func TestScheduleEdgesScaleWorkload(t *testing.T) {
 	}
 
 	// NextTransition must point at the coming 22:00 downtime edge.
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestManualPauseWinsUntilNextUpEdge(t *testing.T) {
 	if got := replicasOf(t, c); got != 0 {
 		t.Fatalf("manual pause during uptime must scale to 0, got %d", got)
 	}
-	if got := phaseOf(t, c); got != waasv1alpha1.PhasePaused {
+	if got := phaseOf(t, c); got != waasv1alpha2.PhasePaused {
 		t.Fatalf("manual pause must report Paused (not Stopped), got %s", got)
 	}
 
@@ -227,8 +227,8 @@ func TestScheduleHonorsTimezone(t *testing.T) {
 // A workspace override replaces the template schedule entirely.
 func TestScheduleOverrideReplacesTemplate(t *testing.T) {
 	ws := workspace()
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
-		Schedule: &waasv1alpha1.WorkspaceSchedule{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
+		Schedule: &waasv1alpha2.WorkspaceSchedule{
 			Timezone: "Europe/Paris",
 			Uptime:   []string{"0 6 * * *"},
 			Downtime: []string{"0 20 * * *"},

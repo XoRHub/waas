@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // Volume adoption enforcement: spec.homeVolumeName may only point at a
 // RETAINED waas volume of the SAME owner, in the target namespace; the
@@ -12,7 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func retainedPVC(name, ns, owner, size string) *corev1.PersistentVolumeClaim {
@@ -21,9 +21,9 @@ func retainedPVC(name, ns, owner, size string) *corev1.PersistentVolumeClaim {
 			Name:      name,
 			Namespace: ns,
 			Labels: map[string]string{
-				waasv1alpha1.LabelManagedBy: waasv1alpha1.ManagerName,
-				waasv1alpha1.LabelRetained:  "true",
-				waasv1alpha1.LabelOwner:     owner,
+				waasv1alpha2.LabelManagedBy: waasv1alpha2.ManagerName,
+				waasv1alpha2.LabelRetained:  "true",
+				waasv1alpha2.LabelOwner:     owner,
 			},
 		},
 		Spec: corev1.PersistentVolumeClaimSpec{
@@ -37,7 +37,7 @@ func retainedPVC(name, ns, owner, size string) *corev1.PersistentVolumeClaim {
 func TestVolumeAdoptionOfOwnRetainedVolumeAllowed(t *testing.T) {
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy(),
 		retainedPVC("old-home", "default", ownerUUID, "10Gi"))
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.HomeVolumeName = "old-home"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
@@ -48,7 +48,7 @@ func TestVolumeAdoptionOfOwnRetainedVolumeAllowed(t *testing.T) {
 func TestVolumeAdoptionOfForeignVolumeDenied(t *testing.T) {
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy(),
 		retainedPVC("bob-home", "default", "uuid-bob", "10Gi"))
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.HomeVolumeName = "bob-home"
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -61,9 +61,9 @@ func TestVolumeAdoptionOfLiveVolumeDenied(t *testing.T) {
 	// A live workspace's home (no retained label) must never be adoptable,
 	// even by its own owner: two pods on one RWO volume.
 	live := retainedPVC("live-home", "default", ownerUUID, "10Gi")
-	delete(live.Labels, waasv1alpha1.LabelRetained)
+	delete(live.Labels, waasv1alpha2.LabelRetained)
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy(), live)
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.HomeVolumeName = "live-home"
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -74,7 +74,7 @@ func TestVolumeAdoptionOfLiveVolumeDenied(t *testing.T) {
 
 func TestVolumeAdoptionOfMissingVolumeDenied(t *testing.T) {
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.HomeVolumeName = "does-not-exist"
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -89,7 +89,7 @@ func TestRetainedVolumesWeighOnStorageQuota(t *testing.T) {
 	// quota share, that is the whole point.
 	cap15 := resource.MustParse("15Gi")
 	pol := defaultPolicy()
-	pol.Spec.Limits.Aggregate = &waasv1alpha1.AggregateCaps{Storage: &cap15}
+	pol.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{Storage: &cap15}
 	template := tpl()
 	size := resource.MustParse("10Gi")
 	template.Spec.HomeSize = &size

@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/model"
 )
@@ -23,14 +23,14 @@ type countingClient struct {
 }
 
 func (c *countingClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	if _, ok := obj.(*waasv1alpha1.WorkspaceTemplate); ok {
+	if _, ok := obj.(*waasv1alpha2.WorkspaceTemplate); ok {
 		c.templateGets.Add(1)
 	}
 	return c.Client.Get(ctx, key, obj, opts...)
 }
 
 func (c *countingClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
-	if _, ok := list.(*waasv1alpha1.WorkspaceTemplateList); ok {
+	if _, ok := list.(*waasv1alpha2.WorkspaceTemplateList); ok {
 		c.templateLists.Add(1)
 	}
 	return c.Client.List(ctx, list, opts...)
@@ -38,13 +38,13 @@ func (c *countingClient) List(ctx context.Context, list client.ObjectList, opts 
 
 func TestQuotaDoesOneTemplateListNotNGets(t *testing.T) {
 	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{pol("default", 0, 10)})
+		[]waasv1alpha2.WorkspacePolicy{pol("default", 0, 10)})
 	ctx := context.Background()
 
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			DisplayName: "X", OS: waasv1alpha1.OSLinux, Image: "img:1",
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "X", OS: waasv1alpha2.OSLinux, Image: "img:1",
 			HomeSize: func() *resource.Quantity { q := resource.MustParse("5Gi"); return &q }(),
 		},
 	}
@@ -52,9 +52,9 @@ func TestQuotaDoesOneTemplateListNotNGets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"w1", "w2", "w3", "w4"} {
-		ws := &waasv1alpha1.Workspace{
+		ws := &waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 		}
 		if err := svc.kube.Create(ctx, ws); err != nil {
 			t.Fatal(err)
@@ -81,12 +81,12 @@ func TestQuotaDoesOneTemplateListNotNGets(t *testing.T) {
 // now — this pins the contract.
 func TestQuotaCountsVanishedTemplateLikeTheEnforcement(t *testing.T) {
 	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{pol("default", 0, 10)})
+		[]waasv1alpha2.WorkspacePolicy{pol("default", 0, 10)})
 	ctx := context.Background()
 
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "orphaned", Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "gone", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "gone", Owner: "u1"},
 	}
 	if err := svc.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)

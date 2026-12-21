@@ -7,7 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // TestDesktopEnvDropsOverrideValueFrom pins the render-side guard of
@@ -24,11 +24,11 @@ func TestDesktopEnvDropsOverrideValueFrom(t *testing.T) {
 			LocalObjectReference: corev1.LocalObjectReference{Name: name}, Key: key,
 		}}
 	}
-	ws := &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "marc-box"}}
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	ws := &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "marc-box"}}
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux,
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux,
 			Env: []corev1.EnvVar{
 				// The admin channel: template valueFrom stays rendered.
 				{Name: "WAAS_DESKTOP_PASSWORD", ValueFrom: secretRef("desktop-credentials", "password")},
@@ -36,7 +36,7 @@ func TestDesktopEnvDropsOverrideValueFrom(t *testing.T) {
 			},
 		},
 	}
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{
 		// Exfiltration attempts: every valueFrom source is dropped.
 		{Name: "STEAL", ValueFrom: secretRef("waas-postgres", "password")},
 		{Name: "BASE_VAR", ValueFrom: &corev1.EnvVarSource{

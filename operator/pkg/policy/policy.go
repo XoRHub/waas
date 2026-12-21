@@ -15,7 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -41,9 +41,9 @@ type Identity struct {
 // admission webhook worked from the live request userInfo instead), so
 // groups may be empty here — reconcile-time re-checks are then evaluated
 // against the ungrouped identity, which is the stricter reading.
-func IdentityOf(ws *waasv1alpha1.Workspace) Identity {
-	id := Identity{Owner: ws.Spec.Owner, Username: ws.Annotations[waasv1alpha1.AnnotationUsername]}
-	if raw := ws.Annotations[waasv1alpha1.AnnotationGroups]; raw != "" {
+func IdentityOf(ws *waasv1alpha2.Workspace) Identity {
+	id := Identity{Owner: ws.Spec.Owner, Username: ws.Annotations[waasv1alpha2.AnnotationUsername]}
+	if raw := ws.Annotations[waasv1alpha2.AnnotationGroups]; raw != "" {
 		for _, g := range strings.Split(raw, ",") {
 			if g = strings.TrimSpace(g); g != "" {
 				id.Groups = append(id.Groups, g)
@@ -100,8 +100,8 @@ func denyf(reason Reason, format string, args ...any) *Denial {
 // same-priority matches are a configuration smell. A policy with no
 // subjects matches everyone. No match at all is a Denial: the platform
 // fails closed and the fix is to ship a subjects-less "default" policy.
-func Resolve(policies []waasv1alpha1.WorkspacePolicy, id Identity) (*waasv1alpha1.WorkspacePolicy, []string, *Denial) {
-	var matching []waasv1alpha1.WorkspacePolicy
+func Resolve(policies []waasv1alpha2.WorkspacePolicy, id Identity) (*waasv1alpha2.WorkspacePolicy, []string, *Denial) {
+	var matching []waasv1alpha2.WorkspacePolicy
 	for _, p := range policies {
 		if subjectsMatch(p.Spec.Subjects, id) {
 			matching = append(matching, p)
@@ -129,7 +129,7 @@ func Resolve(policies []waasv1alpha1.WorkspacePolicy, id Identity) (*waasv1alpha
 	return &matching[0], warnings, nil
 }
 
-func subjectsMatch(subjects []waasv1alpha1.PolicySubject, id Identity) bool {
+func subjectsMatch(subjects []waasv1alpha2.PolicySubject, id Identity) bool {
 	return MatchedVia(subjects, id) != ""
 }
 
@@ -137,20 +137,20 @@ func subjectsMatch(subjects []waasv1alpha1.PolicySubject, id Identity) bool {
 // matching subject as "Kind:name", "*" for a subjects-less (catch-all)
 // policy, or "" when it does not match. Powers the effective-policy debug
 // endpoint, so resolution and explanation can never disagree.
-func MatchedVia(subjects []waasv1alpha1.PolicySubject, id Identity) string {
+func MatchedVia(subjects []waasv1alpha2.PolicySubject, id Identity) string {
 	if len(subjects) == 0 {
 		return "*" // fallback policy: every authenticated user
 	}
 	for _, s := range subjects {
 		switch s.Kind {
-		case waasv1alpha1.SubjectUser:
+		case waasv1alpha2.SubjectUser:
 			// Match either identity facet: the platform UUID (spec.owner)
 			// or the human username, so admins can write whichever they
 			// see in their tooling.
 			if s.Name == id.Owner || (id.Username != "" && s.Name == id.Username) {
 				return string(s.Kind) + ":" + s.Name
 			}
-		case waasv1alpha1.SubjectGroup:
+		case waasv1alpha2.SubjectGroup:
 			if slices.Contains(id.Groups, s.Name) {
 				return string(s.Kind) + ":" + s.Name
 			}
@@ -162,7 +162,7 @@ func MatchedVia(subjects []waasv1alpha1.PolicySubject, id Identity) string {
 // ClipboardOf returns the clipboard rights a policy grants: absent policy
 // or absent fields mean allowed; a nil policy (no match, fail-closed
 // context) means denied.
-func ClipboardOf(pol *waasv1alpha1.WorkspacePolicy) (copyFromWorkspace, pasteToWorkspace bool) {
+func ClipboardOf(pol *waasv1alpha2.WorkspacePolicy) (copyFromWorkspace, pasteToWorkspace bool) {
 	if pol == nil {
 		return false, false
 	}
@@ -177,7 +177,7 @@ func ClipboardOf(pol *waasv1alpha1.WorkspacePolicy) (copyFromWorkspace, pasteToW
 // FileTransferOf returns the file-transfer rights a policy grants. Unlike
 // the clipboard this is opt-in: a nil policy, an absent block or absent
 // fields all mean denied.
-func FileTransferOf(pol *waasv1alpha1.WorkspacePolicy) (upload, download bool) {
+func FileTransferOf(pol *waasv1alpha2.WorkspacePolicy) (upload, download bool) {
 	if pol == nil || pol.Spec.FileTransfer == nil {
 		return false, false
 	}
@@ -187,7 +187,7 @@ func FileTransferOf(pol *waasv1alpha1.WorkspacePolicy) (upload, download bool) {
 // AudioOf returns the audio rights a policy grants: opt-in like file
 // transfer — a nil policy, an absent block or absent fields all mean
 // denied.
-func AudioOf(pol *waasv1alpha1.WorkspacePolicy) (playback, microphone bool) {
+func AudioOf(pol *waasv1alpha2.WorkspacePolicy) (playback, microphone bool) {
 	if pol == nil || pol.Spec.Audio == nil {
 		return false, false
 	}
@@ -196,7 +196,7 @@ func AudioOf(pol *waasv1alpha1.WorkspacePolicy) (playback, microphone bool) {
 
 // WatermarkOf returns the watermark template a policy sets; empty (nil
 // policy, absent field) means no watermark.
-func WatermarkOf(pol *waasv1alpha1.WorkspacePolicy) string {
+func WatermarkOf(pol *waasv1alpha2.WorkspacePolicy) string {
 	if pol == nil {
 		return ""
 	}
@@ -205,7 +205,7 @@ func WatermarkOf(pol *waasv1alpha1.WorkspacePolicy) string {
 
 // ImageAllowed says whether one catalog entry is usable by the identity
 // under the given policy, with the denial explaining which gate failed.
-func ImageAllowed(img *waasv1alpha1.WorkspaceImage, pol *waasv1alpha1.WorkspacePolicy, id Identity) *Denial {
+func ImageAllowed(img *waasv1alpha2.WorkspaceImage, pol *waasv1alpha2.WorkspacePolicy, id Identity) *Denial {
 	if !img.Spec.Enabled {
 		return denyf(ReasonImageDisabled, "image %q is disabled by the administrator", img.Name)
 	}
@@ -234,8 +234,8 @@ func ImageAllowed(img *waasv1alpha1.WorkspaceImage, pol *waasv1alpha1.WorkspaceP
 
 // AllowedImages filters the catalog down to what the identity may deploy
 // — the exact list the portal must display.
-func AllowedImages(catalog []waasv1alpha1.WorkspaceImage, pol *waasv1alpha1.WorkspacePolicy, id Identity) []waasv1alpha1.WorkspaceImage {
-	var out []waasv1alpha1.WorkspaceImage
+func AllowedImages(catalog []waasv1alpha2.WorkspaceImage, pol *waasv1alpha2.WorkspacePolicy, id Identity) []waasv1alpha2.WorkspaceImage {
+	var out []waasv1alpha2.WorkspaceImage
 	for i := range catalog {
 		if ImageAllowed(&catalog[i], pol, id) == nil {
 			out = append(out, catalog[i])
@@ -252,13 +252,13 @@ func AllowedImages(catalog []waasv1alpha1.WorkspaceImage, pol *waasv1alpha1.Work
 // "docker.io/kasmweb" matches docker.io/kasmweb/terminal:… but never
 // docker.io/kasmweb-evil/*. The tag discipline of the matched entry is
 // enforced separately by CheckTagDiscipline.
-func FindImage(catalog []waasv1alpha1.WorkspaceImage, ref string) *waasv1alpha1.WorkspaceImage {
+func FindImage(catalog []waasv1alpha2.WorkspaceImage, ref string) *waasv1alpha2.WorkspaceImage {
 	for i := range catalog {
 		if catalog[i].Spec.Image != "" && catalog[i].Spec.Image == ref {
 			return &catalog[i]
 		}
 	}
-	var best *waasv1alpha1.WorkspaceImage
+	var best *waasv1alpha2.WorkspaceImage
 	for i := range catalog {
 		prefix := strings.TrimSuffix(catalog[i].Spec.Registry, "/")
 		if prefix == "" || !strings.HasPrefix(ref, prefix+"/") {
@@ -279,20 +279,20 @@ func FindImage(catalog []waasv1alpha1.WorkspaceImage, ref string) *waasv1alpha1.
 // explicit tagPolicy: any opt-in — an unpinned image silently changing
 // under running templates is exactly what the catalog exists to
 // prevent).
-func CheckTagDiscipline(img *waasv1alpha1.WorkspaceImage, ref string) *Denial {
+func CheckTagDiscipline(img *waasv1alpha2.WorkspaceImage, ref string) *Denial {
 	pol := img.Spec.TagPolicy
 	if pol == "" {
 		if img.Spec.Image != "" {
-			pol = waasv1alpha1.TagPolicyAny
+			pol = waasv1alpha2.TagPolicyAny
 		} else {
-			pol = waasv1alpha1.TagPolicyTag
+			pol = waasv1alpha2.TagPolicyTag
 		}
 	}
 	hasDigest := strings.Contains(ref, "@sha256:")
 	switch pol {
-	case waasv1alpha1.TagPolicyAny:
+	case waasv1alpha2.TagPolicyAny:
 		return nil
-	case waasv1alpha1.TagPolicyDigest:
+	case waasv1alpha2.TagPolicyDigest:
 		if !hasDigest {
 			return denyf(ReasonImageTagPolicy,
 				"catalog entry %q requires digest-pinned images (@sha256:…); %q has none",
@@ -349,8 +349,8 @@ type Load struct {
 // TemplatesByName indexes a template list for OwnerLoads lookups (one
 // LIST + map lookups instead of one GET per workspace — the N+1 the
 // portal's quota poll used to run every 15s).
-func TemplatesByName(items []waasv1alpha1.WorkspaceTemplate) map[string]*waasv1alpha1.WorkspaceTemplate {
-	out := make(map[string]*waasv1alpha1.WorkspaceTemplate, len(items))
+func TemplatesByName(items []waasv1alpha2.WorkspaceTemplate) map[string]*waasv1alpha2.WorkspaceTemplate {
+	out := make(map[string]*waasv1alpha2.WorkspaceTemplate, len(items))
 	for i := range items {
 		out[items[i].Name] = &items[i]
 	}
@@ -367,8 +367,8 @@ func TemplatesByName(items []waasv1alpha1.WorkspaceTemplate) map[string]*waasv1a
 // undercut what admission applied). One fallback now: a workspace whose
 // template is gone still holds its home volume, so it weighs
 // DefaultHomeSize of storage and zero compute.
-func OwnerLoads(workspaces []waasv1alpha1.Workspace, owner, excludeName string,
-	templates map[string]*waasv1alpha1.WorkspaceTemplate, catalog []waasv1alpha1.WorkspaceImage) []Load {
+func OwnerLoads(workspaces []waasv1alpha2.Workspace, owner, excludeName string,
+	templates map[string]*waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) []Load {
 	var loads []Load
 	for i := range workspaces {
 		ws := &workspaces[i]
@@ -415,9 +415,9 @@ func RetainedVolumeLoads(pvcs []corev1.PersistentVolumeClaim, exclude types.Name
 // the web-native KasmVNC endpoint. Single source for both the operator
 // (pod template, config) and this package's quota math, so they can't
 // disagree about which workloads carry the extra kasmvnc-sidecar footprint.
-func TemplateHasKasmVNC(tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func TemplateHasKasmVNC(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	for _, p := range tpl.Spec.Protocols {
-		if p.Name == string(waasv1alpha1.ProtocolKasmVNC) {
+		if p.Name == string(waasv1alpha2.ProtocolKasmVNC) {
 			return true
 		}
 	}
@@ -429,7 +429,7 @@ func TemplateHasKasmVNC(tpl *waasv1alpha1.WorkspaceTemplate) bool {
 // bool reports whether compute could be determined at all — callers
 // enforcing compute caps must treat "false" as a denial, otherwise a
 // size-less workspace would evade every aggregate.
-func LoadOf(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, img *waasv1alpha1.WorkspaceImage) (Load, bool) {
+func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img *waasv1alpha2.WorkspaceImage) (Load, bool) {
 	load := Load{Paused: ws.Spec.Paused}
 
 	rr := tpl.Spec.Resources
@@ -489,7 +489,7 @@ func pick(rr corev1.ResourceRequirements, name corev1.ResourceName) (resource.Qu
 // bounds and the policy caps, given the loads of the user's OTHER
 // workspaces. Every message carries the numbers that matter, because it
 // ends up verbatim in kubectl output, CR conditions and the portal.
-func CheckLimits(load Load, computeKnown bool, img *waasv1alpha1.WorkspaceImage, pol *waasv1alpha1.WorkspacePolicy, others []Load) *Denial {
+func CheckLimits(load Load, computeKnown bool, img *waasv1alpha2.WorkspaceImage, pol *waasv1alpha2.WorkspacePolicy, others []Load) *Denial {
 	lim := pol.Spec.Limits
 
 	// Retained volumes weigh on storage only: they are not workspaces.
@@ -597,9 +597,9 @@ func CheckLimits(load Load, computeKnown bool, img *waasv1alpha1.WorkspaceImage,
 
 // CheckProtocol ensures every protocol the template declares is one the
 // catalog entry actually serves.
-func CheckProtocol(tpl *waasv1alpha1.WorkspaceTemplate, img *waasv1alpha1.WorkspaceImage) *Denial {
+func CheckProtocol(tpl *waasv1alpha2.WorkspaceTemplate, img *waasv1alpha2.WorkspaceImage) *Denial {
 	for _, p := range tpl.Spec.EffectiveProtocols() {
-		if !slices.Contains(img.Spec.Protocols, waasv1alpha1.Protocol(p.Name)) {
+		if !slices.Contains(img.Spec.Protocols, waasv1alpha2.Protocol(p.Name)) {
 			return denyf(ReasonProtocolMismatch,
 				"template %q uses protocol %q but image %q only serves %v", tpl.Name, p.Name, img.Name, img.Spec.Protocols)
 		}
@@ -610,7 +610,7 @@ func CheckProtocol(tpl *waasv1alpha1.WorkspaceTemplate, img *waasv1alpha1.Worksp
 // PlacementValues builds the pattern placeholder values for one
 // workspace: the SINGLE place mapping tokens onto their sources (trusted
 // identity, workspace displayName, template name and OS).
-func PlacementValues(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, id Identity) naming.PatternValues {
+func PlacementValues(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id Identity) naming.PatternValues {
 	return naming.PatternValues{
 		User:         id.Username,
 		UserID:       id.Owner,
@@ -622,7 +622,7 @@ func PlacementValues(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemp
 
 // ResolvedDefaultNamespace applies the full precedence chain (template
 // pattern > operator-wide pattern > built-in) for one workspace.
-func ResolvedDefaultNamespace(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, id Identity, globalPattern string) (string, error) {
+func ResolvedDefaultNamespace(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id Identity, globalPattern string) (string, error) {
 	pattern := naming.EffectivePattern(tpl.Spec.PlacementNamespacePattern(), globalPattern)
 	return naming.ResolveNamespace(pattern, PlacementValues(ws, tpl, id))
 }
@@ -636,19 +636,19 @@ func ResolvedDefaultNamespace(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Work
 // restriction; pol itself may be nil in policy-less clusters).
 // globalPattern is the operator-wide namespace pattern (env), needed to
 // tell a platform-resolved default from a user placement override.
-func CheckOverrides(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pol *waasv1alpha1.WorkspacePolicy, id Identity, globalPattern string) *Denial {
-	if ws.Annotations[waasv1alpha1.AnnotationRole] == "admin" {
+func CheckOverrides(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy, id Identity, globalPattern string) *Denial {
+	if ws.Annotations[waasv1alpha2.AnnotationRole] == "admin" {
 		return nil
 	}
 	isOwner := tpl.Spec.Overrides != nil && tpl.Spec.Overrides.Owner != "" && tpl.Spec.Overrides.Owner == id.Username
 
-	policyAllows := func(field waasv1alpha1.OverridableField) bool {
+	policyAllows := func(field waasv1alpha2.OverridableField) bool {
 		if pol == nil || pol.Spec.Overrides == nil {
 			return true
 		}
 		return slices.Contains(pol.Spec.Overrides.AllowedFields, field)
 	}
-	checkField := func(field waasv1alpha1.OverridableField) *Denial {
+	checkField := func(field waasv1alpha2.OverridableField) *Denial {
 		if !isOwner && !tpl.Spec.FieldOverridable(field) {
 			return denyf(ReasonOverrideNotAllowed,
 				"template %q does not allow overriding %q (allowed: %v)", tpl.Name, field, allowedFields(tpl))
@@ -667,7 +667,7 @@ func CheckOverrides(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTempl
 	if ws.Spec.TargetNamespace != "" {
 		def, _ := ResolvedDefaultNamespace(ws, tpl, id, globalPattern)
 		if ws.Spec.TargetNamespace != def {
-			if d := checkField(waasv1alpha1.FieldPlacement); d != nil {
+			if d := checkField(waasv1alpha2.FieldPlacement); d != nil {
 				return d
 			}
 		}
@@ -677,7 +677,7 @@ func CheckOverrides(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTempl
 	// (predictable, and immune to the template changing afterwards). The
 	// policy LIMITS keep bounding the values separately.
 	if ws.Spec.Resources != nil {
-		if d := checkField(waasv1alpha1.FieldResources); d != nil {
+		if d := checkField(waasv1alpha2.FieldResources); d != nil {
 			return d
 		}
 	}
@@ -702,11 +702,11 @@ func CheckOverrides(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTempl
 
 // RemoteWorkspacesAllowed reports whether the resolved policy opts its
 // users into the Remote Workspaces feature. Nil policy = denied.
-func RemoteWorkspacesAllowed(pol *waasv1alpha1.WorkspacePolicy) bool {
+func RemoteWorkspacesAllowed(pol *waasv1alpha2.WorkspacePolicy) bool {
 	return pol != nil && pol.Spec.RemoteWorkspaces
 }
 
-func allowedFields(tpl *waasv1alpha1.WorkspaceTemplate) []waasv1alpha1.OverridableField {
+func allowedFields(tpl *waasv1alpha2.WorkspaceTemplate) []waasv1alpha2.OverridableField {
 	if tpl.Spec.Overrides == nil {
 		return nil
 	}

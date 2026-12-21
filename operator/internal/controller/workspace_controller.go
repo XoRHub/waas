@@ -26,7 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	"github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/internal/protocol"
@@ -35,11 +35,11 @@ import (
 )
 
 const (
-	labelManagedBy   = waasv1alpha1.LabelManagedBy
-	labelWorkspace   = waasv1alpha1.LabelWorkspace
-	labelWorkspaceNS = waasv1alpha1.LabelWorkspaceNamespace
-	labelOwner       = waasv1alpha1.LabelOwner
-	managerName      = waasv1alpha1.ManagerName
+	labelManagedBy   = waasv1alpha2.LabelManagedBy
+	labelWorkspace   = waasv1alpha2.LabelWorkspace
+	labelWorkspaceNS = waasv1alpha2.LabelWorkspaceNamespace
+	labelOwner       = waasv1alpha2.LabelOwner
+	managerName      = waasv1alpha2.ManagerName
 
 	requeueTransient = 5 * time.Second
 	requeueMissing   = 30 * time.Second
@@ -129,7 +129,7 @@ func (r *WorkspaceReconciler) probe(addr string) error {
 
 // Reconcile drives a Workspace toward its desired state.
 func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	ws := &waasv1alpha1.Workspace{}
+	ws := &waasv1alpha2.Workspace{}
 	if err := r.Get(ctx, req.NamespacedName, ws); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -167,12 +167,12 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl); err != nil {
 		if apierrors.IsNotFound(err) {
 			// GitOps may apply the Workspace before its template: keep
 			// retrying instead of failing terminally.
-			if err := r.setUnready(ctx, ws, waasv1alpha1.PhasePending, "TemplateNotFound",
+			if err := r.setUnready(ctx, ws, waasv1alpha2.PhasePending, "TemplateNotFound",
 				fmt.Sprintf("workspace template %q not found", ws.Spec.TemplateRef)); err != nil {
 				return ctrl.Result{}, err
 			}
@@ -181,8 +181,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, err)
 	}
 
-	if tpl.Spec.OS == waasv1alpha1.OSWindows && !r.KubeVirtAvailable {
-		if err := r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, "KubeVirtUnavailable",
+	if tpl.Spec.OS == waasv1alpha2.OSWindows && !r.KubeVirtAvailable {
+		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "KubeVirtUnavailable",
 			"windows workspaces require KubeVirt, which is not installed in this cluster"); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -211,7 +211,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			pol, denial := r.evaluateGovernance(ctx, ws, tpl)
 			if denial != nil {
 				r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
-				if err := r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
+				if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
 					return ctrl.Result{}, err
 				}
 				// Policies and catalog can change; retry on a slow loop.
@@ -259,7 +259,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	} else if denial != nil {
 		r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
-		if err := r.setUnready(ctx, ws, waasv1alpha1.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
+		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
 			return ctrl.Result{}, err
 		}
 		// The secret may arrive via GitOps; retry on the slow loop.
@@ -285,7 +285,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	var ready, drifted, reloaded bool
-	if tpl.Spec.OS == waasv1alpha1.OSWindows {
+	if tpl.Spec.OS == waasv1alpha2.OSWindows {
 		// Windows/KubeVirt path: drift detection deliberately out of
 		// scope (unstructured VM spec, path still untested end to end).
 		ready, err = r.ensureVirtualMachine(ctx, ws, tpl, pvcName, !down)
@@ -315,10 +315,10 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if down {
-		phase := waasv1alpha1.PhaseStopped
+		phase := waasv1alpha2.PhaseStopped
 		condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
 		if decision.Manual {
-			phase = waasv1alpha1.PhasePaused
+			phase = waasv1alpha2.PhasePaused
 			condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
 		}
 		// Lifecycle milestone on the TRANSITION only — reconciles are
@@ -326,7 +326,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		if ws.Status.Phase != phase {
 			r.recordEvent(ws, corev1.EventTypeNormal, string(phase), condMsg)
 		}
-		if err := r.patchStatus(ctx, ws, func(st *waasv1alpha1.WorkspaceStatus) {
+		if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
 			st.Phase = phase
 			st.OS = tpl.Spec.OS
 			st.PVCName = pvcName
@@ -342,12 +342,12 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{RequeueAfter: earliestRequeue(scheduleRequeue, lifetimeRequeue)}, nil
 	}
 
-	phase := waasv1alpha1.PhaseProvisioning
+	phase := waasv1alpha2.PhaseProvisioning
 	var failure *workloadFailure
 	var provisioningDetail string
 	if ready {
-		phase = waasv1alpha1.PhaseRunning
-	} else if tpl.Spec.OS != waasv1alpha1.OSWindows {
+		phase = waasv1alpha2.PhaseRunning
+	} else if tpl.Spec.OS != waasv1alpha2.OSWindows {
 		// Not ready: distinguish "still coming up" from a container error
 		// state the user must see (crash loop, bad image, eviction). The
 		// KubeVirt path stays binary — virt-launcher pod states don't map.
@@ -356,7 +356,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 		}
 		if failure != nil {
-			phase = waasv1alpha1.PhaseFailed
+			phase = waasv1alpha2.PhaseFailed
 		}
 	}
 	// Drift milestone on the TRANSITION only: the events panel and the
@@ -372,13 +372,13 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// desktop up), between the admission events and the pods' own.
 	if ws.Status.Phase != phase {
 		switch phase {
-		case waasv1alpha1.PhaseProvisioning:
+		case waasv1alpha2.PhaseProvisioning:
 			r.recordEvent(ws, corev1.EventTypeNormal, "Provisioning",
 				fmt.Sprintf("provisioning desktop workload %s/%s", computeNamespace(ws), computeName(ws)))
-		case waasv1alpha1.PhaseRunning:
+		case waasv1alpha2.PhaseRunning:
 			r.recordEvent(ws, corev1.EventTypeNormal, "Ready",
 				fmt.Sprintf("desktop is up (%s protocol on port %d)", effectiveProtocol(ws, tpl).Name, effectiveProtocol(ws, tpl).Port))
-		case waasv1alpha1.PhaseFailed:
+		case waasv1alpha2.PhaseFailed:
 			r.recordEvent(ws, corev1.EventTypeWarning, failure.Reason, failure.Message)
 		}
 	}
@@ -400,7 +400,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
-	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha1.WorkspaceStatus) {
+	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = phase
 		st.OS = tpl.Spec.OS
 		st.PVCName = pvcName
@@ -409,9 +409,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		st.Port = def.Port
 		st.Protocol = def.Name
 		protocols := tpl.Spec.EffectiveProtocols()
-		st.Protocols = make([]waasv1alpha1.WorkspaceProtocolStatus, 0, len(protocols))
+		st.Protocols = make([]waasv1alpha2.WorkspaceProtocolStatus, 0, len(protocols))
 		for _, p := range protocols {
-			st.Protocols = append(st.Protocols, waasv1alpha1.WorkspaceProtocolStatus{
+			st.Protocols = append(st.Protocols, waasv1alpha2.WorkspaceProtocolStatus{
 				Name: p.Name, Port: p.Port, Default: p.Name == def.Name,
 			})
 		}
@@ -430,7 +430,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		if connReady {
 			connStatus = metav1.ConditionTrue
 		}
-		setTypedCondition(st, waasv1alpha1.ConditionConnectionReady, connStatus, connReason, connMsg)
+		setTypedCondition(st, waasv1alpha2.ConditionConnectionReady, connStatus, connReason, connMsg)
 		setDriftCondition(st, drifted)
 	}); err != nil {
 		return ctrl.Result{}, err
@@ -455,7 +455,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 // effectiveSchedule resolves the workspace's schedule: its override when
 // present (the webhook vets the "schedule" override right), else the
 // template's.
-func effectiveSchedule(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) schedule.Spec {
+func effectiveSchedule(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) schedule.Spec {
 	src := tpl.Spec.Schedule
 	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Schedule != nil {
 		src = ws.Spec.Overrides.Schedule
@@ -468,15 +468,15 @@ func effectiveSchedule(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTe
 
 // clearReloadRequest consumes the one-shot reload annotation. Fresh
 // fetch: the CR may have been updated earlier in this reconcile.
-func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1alpha1.Workspace) error {
-	fresh := &waasv1alpha1.Workspace{}
+func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1alpha2.Workspace) error {
+	fresh := &waasv1alpha2.Workspace{}
 	if err := r.Get(ctx, client.ObjectKeyFromObject(ws), fresh); err != nil {
 		return client.IgnoreNotFound(err)
 	}
-	if _, ok := fresh.Annotations[waasv1alpha1.AnnotationReloadRequestedAt]; !ok {
+	if _, ok := fresh.Annotations[waasv1alpha2.AnnotationReloadRequestedAt]; !ok {
 		return nil
 	}
-	delete(fresh.Annotations, waasv1alpha1.AnnotationReloadRequestedAt)
+	delete(fresh.Annotations, waasv1alpha2.AnnotationReloadRequestedAt)
 	if err := r.Update(ctx, fresh); err != nil {
 		return fmt.Errorf("clearing reload annotation on %s: %w", ws.Name, err)
 	}
@@ -484,8 +484,8 @@ func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1
 }
 
 // manualStateAt reads the api-server's manual pause/resume timestamp.
-func manualStateAt(ws *waasv1alpha1.Workspace) *time.Time {
-	v := ws.Annotations[waasv1alpha1.AnnotationManualStateAt]
+func manualStateAt(ws *waasv1alpha2.Workspace) *time.Time {
+	v := ws.Annotations[waasv1alpha2.AnnotationManualStateAt]
 	if v == "" {
 		return nil
 	}
@@ -496,11 +496,11 @@ func manualStateAt(ws *waasv1alpha1.Workspace) *time.Time {
 	return &ts
 }
 
-func transitionStatus(e *schedule.Edge) *waasv1alpha1.ScheduledTransition {
+func transitionStatus(e *schedule.Edge) *waasv1alpha2.ScheduledTransition {
 	if e == nil {
 		return nil
 	}
-	return &waasv1alpha1.ScheduledTransition{Time: metav1.NewTime(e.Time), Up: e.Up}
+	return &waasv1alpha2.ScheduledTransition{Time: metav1.NewTime(e.Time), Up: e.Up}
 }
 
 // earliestRequeue returns the smallest strictly-positive duration, or 0
@@ -517,9 +517,9 @@ func earliestRequeue(durs ...time.Duration) time.Duration {
 
 // computeExists reports whether the workspace already has its workload
 // (linux) or VM (windows) — i.e. whether capacity was already granted.
-func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) (bool, error) {
+func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (bool, error) {
 	name := computeKey(ws)
-	if tpl.Spec.OS == waasv1alpha1.OSWindows {
+	if tpl.Spec.OS == waasv1alpha2.OSWindows {
 		vm := &unstructured.Unstructured{}
 		vm.SetGroupVersionKind(kubevirt.VirtualMachineGVK)
 		err := r.Get(ctx, name, vm)
@@ -545,7 +545,7 @@ func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha
 // homePVCName is the workspace's effective home volume: an adopted
 // retained volume (spec.homeVolumeName, webhook-vetted) or the derived
 // "<workloadName>-home".
-func homePVCName(ws *waasv1alpha1.Workspace) string {
+func homePVCName(ws *waasv1alpha2.Workspace) string {
 	if ws.Spec.HomeVolumeName != "" {
 		return ws.Spec.HomeVolumeName
 	}
@@ -556,7 +556,7 @@ func homePVCName(ws *waasv1alpha1.Workspace) string {
 // the explicit delete-home annotation deletes it with the workspace;
 // otherwise it is DETACHED — marked retained, stamped with provenance,
 // still owned by the user and still counted against their storage quota.
-func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1alpha1.Workspace) error {
+func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1alpha2.Workspace) error {
 	key := types.NamespacedName{Namespace: computeNamespace(ws), Name: homePVCName(ws)}
 	pvc := &corev1.PersistentVolumeClaim{}
 	if err := r.Get(ctx, key, pvc); err != nil {
@@ -570,7 +570,7 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 	if pvc.Labels[labelWorkspace] != ws.Name {
 		return nil
 	}
-	if ws.Annotations[waasv1alpha1.AnnotationDeleteHome] == "true" {
+	if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
 		if err := r.Delete(ctx, pvc); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("deleting home pvc %s: %w", key.Name, err)
 		}
@@ -581,7 +581,7 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 	if pvc.Labels == nil {
 		pvc.Labels = map[string]string{}
 	}
-	pvc.Labels[waasv1alpha1.LabelRetained] = "true"
+	pvc.Labels[waasv1alpha2.LabelRetained] = "true"
 	// The per-workspace labels point at a CR about to vanish; provenance
 	// moves to annotations, ownership (owner + managed-by) stays.
 	delete(pvc.Labels, labelWorkspace)
@@ -593,8 +593,8 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 	if origin == "" {
 		origin = ws.Name
 	}
-	pvc.Annotations[waasv1alpha1.AnnotationOriginWorkspace] = origin
-	pvc.Annotations[waasv1alpha1.AnnotationRetainedAt] = r.now().UTC().Format(time.RFC3339)
+	pvc.Annotations[waasv1alpha2.AnnotationOriginWorkspace] = origin
+	pvc.Annotations[waasv1alpha2.AnnotationRetainedAt] = r.now().UTC().Format(time.RFC3339)
 	if err := r.Update(ctx, pvc); err != nil {
 		return fmt.Errorf("detaching home pvc %s: %w", key.Name, err)
 	}
@@ -609,14 +609,14 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 // instead of retrying silently forever. The finalizer is never removed
 // automatically — that would trade a visible stuck deletion for a silent
 // leak; docs/workspace-deletion.md documents the manual unblock.
-func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waasv1alpha1.Workspace, stage string, err error) {
+func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waasv1alpha2.Workspace, stage string, err error) {
 	msg := fmt.Sprintf("%s failed: %v — deletion is retried with backoff; see docs/workspace-deletion.md to unblock", stage, err)
 	metrics.TeardownFailures.Inc()
 	r.recordEvent(ws, corev1.EventTypeWarning, "TeardownFailed", msg)
 	// Best-effort: the CR is going away, a lost status write must not
 	// mask the original teardown error.
-	_ = r.patchStatus(ctx, ws, func(st *waasv1alpha1.WorkspaceStatus) {
-		st.Phase = waasv1alpha1.PhaseTerminating
+	_ = r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
+		st.Phase = waasv1alpha2.PhaseTerminating
 		setCondition(st, metav1.ConditionFalse, "TeardownFailed", msg)
 	})
 }
@@ -625,7 +625,7 @@ func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waa
 // retained volume named by spec.homeVolumeName (relabeled live again).
 // Idempotent, and the PVC is deliberately not owned by the Workspace so
 // state survives deletion.
-func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) (string, error) {
+func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (string, error) {
 	name := homePVCName(ws)
 	existing := &corev1.PersistentVolumeClaim{}
 	err := r.Get(ctx, types.NamespacedName{Namespace: computeNamespace(ws), Name: name}, existing)
@@ -639,21 +639,21 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		// Never adopt someone else's volume: in a SHARED namespace two
 		// users' display names can collide on the same derived PVC name
 		// (the api-server suffixes new names, but defense in depth).
-		if owner := existing.Labels[waasv1alpha1.LabelOwner]; owner != "" && owner != ws.Spec.Owner {
+		if owner := existing.Labels[waasv1alpha2.LabelOwner]; owner != "" && owner != ws.Spec.Owner {
 			return "", fmt.Errorf("home pvc %s belongs to another owner; refusing to adopt", name)
 		}
 		// Adoption: a retained volume becoming a live home again sheds its
 		// retained marker and regains the per-workspace labels.
 		adopted := false
-		if existing.Labels[waasv1alpha1.LabelRetained] == "true" || existing.Labels[labelWorkspace] != ws.Name {
+		if existing.Labels[waasv1alpha2.LabelRetained] == "true" || existing.Labels[labelWorkspace] != ws.Name {
 			if existing.Labels == nil {
 				existing.Labels = map[string]string{}
 			}
 			for k, v := range workspaceLabels(ws) {
 				existing.Labels[k] = v
 			}
-			delete(existing.Labels, waasv1alpha1.LabelRetained)
-			delete(existing.Annotations, waasv1alpha1.AnnotationRetainedAt)
+			delete(existing.Labels, waasv1alpha2.LabelRetained)
+			delete(existing.Annotations, waasv1alpha2.AnnotationRetainedAt)
 			adopted = true
 		}
 		// Template-driven PVC metadata converges IN PLACE (unlike the
@@ -712,7 +712,7 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 
 // ensurePod creates a bare desktop pod (workload kind "Pod") if missing and
 // reports readiness. Deployment/StatefulSet variants live in workload.go.
-func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	existing := &corev1.Pod{}
 	err := r.Get(ctx, computeKey(ws), existing)
@@ -771,7 +771,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 // ensureVirtualMachine creates the KubeVirt VM for a windows workspace and
 // reports readiness. Managed as unstructured so the operator has no compile
 // -time dependency on KubeVirt (it is optional at runtime).
-func (r *WorkspaceReconciler) ensureVirtualMachine(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, running bool) (bool, error) {
+func (r *WorkspaceReconciler) ensureVirtualMachine(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, running bool) (bool, error) {
 	name := computeName(ws)
 	existing := &unstructured.Unstructured{}
 	existing.SetGroupVersionKind(kubevirt.VirtualMachineGVK)
@@ -862,7 +862,7 @@ func (r *WorkspaceReconciler) ensureVirtualMachine(ctx context.Context, ws *waas
 // can dial regardless of pod restarts. For windows, KubeVirt stamps the
 // workspace labels from the VM template onto the virt-launcher pod, so the
 // same selector matches both cases.
-func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, protocols workspaceProtocols) error {
+func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, protocols workspaceProtocols) error {
 	name := computeName(ws)
 	ports := desiredServicePorts(ws, tpl, protocols.drivers)
 	existing := &corev1.Service{}
@@ -912,7 +912,7 @@ func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha
 // PulseAudio port when a protocol exposes it and the ports the enabled
 // drivers ask for (a sidecar's) — the Service mirrors the container ports
 // 1:1.
-func desiredServicePorts(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, enabled []protocol.Driver) []corev1.ServicePort {
+func desiredServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, enabled []protocol.Driver) []corev1.ServicePort {
 	protocols := tpl.Spec.EffectiveProtocols()
 	ports := make([]corev1.ServicePort, 0, len(protocols)+2)
 	for _, p := range protocols {
@@ -925,8 +925,8 @@ func desiredServicePorts(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Workspace
 	if tpl.Spec.AudioPortExposed() {
 		ports = append(ports, corev1.ServicePort{
 			Name:       audioPortName,
-			Port:       waasv1alpha1.PulseAudioPort,
-			TargetPort: intstr.FromInt32(waasv1alpha1.PulseAudioPort),
+			Port:       waasv1alpha2.PulseAudioPort,
+			TargetPort: intstr.FromInt32(waasv1alpha2.PulseAudioPort),
 		})
 	}
 	for _, d := range enabled {
@@ -953,21 +953,21 @@ func servicePortsEqual(live, desired []corev1.ServicePort) bool {
 	return true
 }
 
-func computeName(ws *waasv1alpha1.Workspace) string {
+func computeName(ws *waasv1alpha2.Workspace) string {
 	return ws.EffectiveWorkloadName()
 }
 
 // computeNamespace is where the workloads live; the CR itself always
 // stays in the platform namespace.
-func computeNamespace(ws *waasv1alpha1.Workspace) string {
+func computeNamespace(ws *waasv1alpha2.Workspace) string {
 	return ws.EffectiveTargetNamespace()
 }
 
-func computeKey(ws *waasv1alpha1.Workspace) types.NamespacedName {
+func computeKey(ws *waasv1alpha2.Workspace) types.NamespacedName {
 	return types.NamespacedName{Namespace: computeNamespace(ws), Name: computeName(ws)}
 }
 
-func workspaceLabels(ws *waasv1alpha1.Workspace) map[string]string {
+func workspaceLabels(ws *waasv1alpha2.Workspace) map[string]string {
 	return map[string]string{
 		labelManagedBy:   managerName,
 		labelWorkspace:   ws.Name,
@@ -979,7 +979,7 @@ func workspaceLabels(ws *waasv1alpha1.Workspace) map[string]string {
 // setOwnerIfLocal puts the usual controller reference on obj — unless the
 // workload is placed in another namespace, where owner references are
 // illegal; the teardown finalizer covers deletion there instead.
-func (r *WorkspaceReconciler) setOwnerIfLocal(ws *waasv1alpha1.Workspace, obj client.Object) error {
+func (r *WorkspaceReconciler) setOwnerIfLocal(ws *waasv1alpha2.Workspace, obj client.Object) error {
 	if obj.GetNamespace() != ws.Namespace {
 		return nil
 	}
@@ -1018,14 +1018,14 @@ func (r *WorkspaceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		predicate.AnnotationChangedPredicate{},
 	)
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&waasv1alpha1.Workspace{}, builder.WithPredicates(wsPredicate)).
+		For(&waasv1alpha2.Workspace{}, builder.WithPredicates(wsPredicate)).
 		Watches(&corev1.Pod{}, mapFn).
 		Watches(&appsv1.Deployment{}, mapFn).
 		Watches(&appsv1.StatefulSet{}, mapFn).
 		Watches(&corev1.Service{}, mapFn).
 		// Spec edits only (generation): status/metadata churn on a
 		// template must not re-reconcile its whole fleet.
-		Watches(&waasv1alpha1.WorkspaceTemplate{},
+		Watches(&waasv1alpha2.WorkspaceTemplate{},
 			handler.EnqueueRequestsFromMapFunc(r.mapTemplateToWorkspaces),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		// Catalog entries feed the pod template too (arch affinity, pull
@@ -1035,7 +1035,7 @@ func (r *WorkspaceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// can change another entry's matches), so any catalog spec change
 		// re-enqueues the namespace's whole fleet: catalog edits are rare
 		// admin operations and an in-sync reconcile is a cheap no-op.
-		Watches(&waasv1alpha1.WorkspaceImage{},
+		Watches(&waasv1alpha2.WorkspaceImage{},
 			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToWorkspaces),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		// Policies feed the protocol drivers (ownerPolicy: clipboard DLP,
@@ -1044,7 +1044,7 @@ func (r *WorkspaceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// priority among all matches), so any policy spec change
 		// re-enqueues the fleet; otherwise an edit would only land on
 		// some unrelated reconcile.
-		Watches(&waasv1alpha1.WorkspacePolicy{},
+		Watches(&waasv1alpha2.WorkspacePolicy{},
 			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToWorkspaces),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Named("workspace").
@@ -1057,7 +1057,7 @@ func (r *WorkspaceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 // the GitOps ordering case — a template applied AFTER its workspaces
 // unblocks them immediately instead of on the retry loop.
 func (r *WorkspaceReconciler) mapTemplateToWorkspaces(ctx context.Context, obj client.Object) []ctrl.Request {
-	list := &waasv1alpha1.WorkspaceList{}
+	list := &waasv1alpha2.WorkspaceList{}
 	if err := r.List(ctx, list, client.InNamespace(obj.GetNamespace())); err != nil {
 		return nil
 	}
@@ -1076,7 +1076,7 @@ func (r *WorkspaceReconciler) mapTemplateToWorkspaces(ctx context.Context, obj c
 // edited object, and over-enqueueing only costs no-op reconciles on rare
 // admin operations.
 func (r *WorkspaceReconciler) mapNamespaceToWorkspaces(ctx context.Context, obj client.Object) []ctrl.Request {
-	list := &waasv1alpha1.WorkspaceList{}
+	list := &waasv1alpha2.WorkspaceList{}
 	if err := r.List(ctx, list, client.InNamespace(obj.GetNamespace())); err != nil {
 		return nil
 	}

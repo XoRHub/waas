@@ -8,7 +8,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // PodExecutor runs a fixed command inside a workspace pod — the narrow
@@ -69,7 +69,7 @@ func (s *WorkspaceService) Resize(ctx context.Context, actor Actor, id string, i
 		}
 		return err
 	}
-	if ws.Status.Phase != waasv1alpha1.PhaseRunning {
+	if ws.Status.Phase != waasv1alpha2.PhaseRunning {
 		return apierror.Conflict(fmt.Sprintf("workspace is %s, not Running", ws.Status.Phase))
 	}
 	if s.exec == nil {
@@ -93,10 +93,10 @@ func (s *WorkspaceService) Resize(ctx context.Context, actor Actor, id string, i
 // ownership label in the workload namespace. First (and only) pod
 // resolution in api-server — kept minimal: exactly one Running,
 // non-terminating pod is expected per workspace.
-func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha1.Workspace) (*corev1.Pod, error) {
+func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha2.Workspace) (*corev1.Pod, error) {
 	pods := &corev1.PodList{}
 	if err := s.kube.List(ctx, pods, client.InNamespace(ws.EffectiveTargetNamespace()),
-		client.MatchingLabels{waasv1alpha1.LabelWorkspace: ws.Name}); err != nil {
+		client.MatchingLabels{waasv1alpha2.LabelWorkspace: ws.Name}); err != nil {
 		return nil, fmt.Errorf("listing pods of workspace %s: %w", ws.Name, err)
 	}
 	for i := range pods.Items {

@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/k8s"
@@ -55,7 +55,7 @@ func catalogWorkerFixture(t *testing.T, objs ...client.Object) (*CatalogSyncWork
 	c := fake.NewClientBuilder().
 		WithScheme(k8s.Scheme).
 		WithObjects(objs...).
-		WithStatusSubresource(&waasv1alpha1.WorkspaceImage{}).
+		WithStatusSubresource(&waasv1alpha2.WorkspaceImage{}).
 		Build()
 	db, err := database.Open(filepath.Join(t.TempDir(), "catalog.db"))
 	if err != nil {
@@ -67,26 +67,26 @@ func catalogWorkerFixture(t *testing.T, objs ...client.Object) (*CatalogSyncWork
 	return w, c, catalogRepo
 }
 
-func workerRegistryImage(name string, cat *waasv1alpha1.ImageCatalogSpec) *waasv1alpha1.WorkspaceImage {
-	return &waasv1alpha1.WorkspaceImage{
+func workerRegistryImage(name string, cat *waasv1alpha2.ImageCatalogSpec) *waasv1alpha2.WorkspaceImage {
+	return &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XorHub images",
 			Registry:    "ghcr.io/xorhub/waas-workspace-images",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 			Catalog:     cat,
 		},
 	}
 }
 
-func workerURLSource(url string) *waasv1alpha1.ImageCatalogSpec {
-	return &waasv1alpha1.ImageCatalogSpec{From: waasv1alpha1.ImageCatalogSource{URL: url}}
+func workerURLSource(url string) *waasv1alpha2.ImageCatalogSpec {
+	return &waasv1alpha2.ImageCatalogSpec{From: waasv1alpha2.ImageCatalogSource{URL: url}}
 }
 
-func workerCatalogStatus(t *testing.T, c client.Client, namespace, name string) *waasv1alpha1.ImageCatalogStatus {
+func workerCatalogStatus(t *testing.T, c client.Client, namespace, name string) *waasv1alpha2.ImageCatalogStatus {
 	t.Helper()
-	got := &waasv1alpha1.WorkspaceImage{}
+	got := &waasv1alpha2.WorkspaceImage{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: namespace, Name: name}, got); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -131,7 +131,7 @@ func repointSource(t *testing.T, c client.Client, name, url string) {
 	ctx := context.Background()
 	key := types.NamespacedName{Namespace: "default", Name: name}
 	waitForCondition(t, "re-pointing "+name+" kept conflicting", func() bool {
-		got := &waasv1alpha1.WorkspaceImage{}
+		got := &waasv1alpha2.WorkspaceImage{}
 		if err := c.Get(ctx, key, got); err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func watchSyncFixture(t *testing.T, srvURL string) (*CatalogSyncWorker, client.W
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	hub := NewEventHub()
-	go hub.RunWatchWithObserver(ctx, c, &waasv1alpha1.WorkspaceImageList{}, "images", nil,
+	go hub.RunWatchWithObserver(ctx, c, &waasv1alpha2.WorkspaceImageList{}, "images", nil,
 		w.OnImageEvent, client.InNamespace("default"))
 	go w.RunEventSync(ctx)
 
@@ -228,7 +228,7 @@ func TestCatalogWorkerWatchSyncsManifestCreations(t *testing.T) {
 	// proof is ordered, not timed: watch events are delivered in order,
 	// so once the later source change has synced, the status event has
 	// necessarily been processed — without a fetch.
-	got := &waasv1alpha1.WorkspaceImage{}
+	got := &waasv1alpha2.WorkspaceImage{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "manifest-img"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestCatalogWorkerOnImageEventDiscriminant(t *testing.T) {
 
 	// Status-only MODIFIED (every sync emits one): no-op.
 	statusOnly := img.DeepCopy()
-	statusOnly.Status.Catalog = &waasv1alpha1.ImageCatalogStatus{LastSyncError: "x"}
+	statusOnly.Status.Catalog = &waasv1alpha2.ImageCatalogStatus{LastSyncError: "x"}
 	w.OnImageEvent(watch.Modified, statusOnly)
 	if pending := w.drainPending(); len(pending) != 0 {
 		t.Fatalf("status-only change queued %v, want nothing", pending)
@@ -776,7 +776,7 @@ func TestCatalogSyncWorkerRunSyncsImmediately(t *testing.T) {
 	c := fake.NewClientBuilder().
 		WithScheme(k8s.Scheme).
 		WithObjects(img).
-		WithStatusSubresource(&waasv1alpha1.WorkspaceImage{}).
+		WithStatusSubresource(&waasv1alpha2.WorkspaceImage{}).
 		Build()
 	db, err := database.Open(filepath.Join(t.TempDir(), "catalog.db"))
 	if err != nil {
@@ -810,8 +810,8 @@ func TestCatalogSyncWorkerBearerToken(t *testing.T) {
 	defer srv.Close()
 
 	cat := workerURLSource(srv.URL)
-	cat.Auth = &waasv1alpha1.ImageCatalogAuth{
-		BearerToken: &waasv1alpha1.BearerTokenAuth{SecretRef: "catalog-token"},
+	cat.Auth = &waasv1alpha2.ImageCatalogAuth{
+		BearerToken: &waasv1alpha2.BearerTokenAuth{SecretRef: "catalog-token"},
 	}
 	img := workerRegistryImage("waas-images", cat)
 	secret := &corev1.Secret{
@@ -831,21 +831,21 @@ func TestCatalogSyncWorkerBearerToken(t *testing.T) {
 }
 
 func TestCatalogSyncWorkerSkipsNonCatalogEntries(t *testing.T) {
-	exact := &waasv1alpha1.WorkspaceImage{
+	exact := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "exact", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "Exact entry",
 			Image:       "ghcr.io/xorhub/waas-workspace-images/firefox:1.0.0@sha256:def",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 		},
 	}
-	registryNoCatalog := &waasv1alpha1.WorkspaceImage{
+	registryNoCatalog := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "registry-plain", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "Registry without catalog",
 			Registry:    "docker.io/kasmweb",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 		},
 	}
@@ -933,7 +933,7 @@ func TestSyncPendingHandlesTheThreeOutcomesOfItsRead(t *testing.T) {
 		c := fake.NewClientBuilder().
 			WithScheme(k8s.Scheme).
 			WithObjects(img).
-			WithStatusSubresource(&waasv1alpha1.WorkspaceImage{}).
+			WithStatusSubresource(&waasv1alpha2.WorkspaceImage{}).
 			WithInterceptorFuncs(interceptor.Funcs{
 				Get: func(_ context.Context, _ client.WithWatch, _ client.ObjectKey, _ client.Object, _ ...client.GetOption) error {
 					return errors.New("apiserver unreachable")

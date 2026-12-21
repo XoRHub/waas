@@ -12,7 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 var (
@@ -51,14 +51,14 @@ var (
 
 // knownPhases zero-fills the phase gauge so dashboards see every series
 // from the first scrape (absent != zero in PromQL).
-var knownPhases = []waasv1alpha1.WorkspacePhase{
-	waasv1alpha1.PhasePending,
-	waasv1alpha1.PhaseProvisioning,
-	waasv1alpha1.PhaseRunning,
-	waasv1alpha1.PhasePaused,
-	waasv1alpha1.PhaseStopped,
-	waasv1alpha1.PhaseFailed,
-	waasv1alpha1.PhaseTerminating,
+var knownPhases = []waasv1alpha2.WorkspacePhase{
+	waasv1alpha2.PhasePending,
+	waasv1alpha2.PhaseProvisioning,
+	waasv1alpha2.PhaseRunning,
+	waasv1alpha2.PhasePaused,
+	waasv1alpha2.PhaseStopped,
+	waasv1alpha2.PhaseFailed,
+	waasv1alpha2.PhaseTerminating,
 }
 
 // WorkspaceCollector derives fleet-level gauges from the Workspace CRs at
@@ -83,19 +83,19 @@ func (c *WorkspaceCollector) Describe(ch chan<- *prometheus.Desc) {
 // invalid metric so the scrape surfaces the error instead of reporting a
 // silently empty fleet.
 func (c *WorkspaceCollector) Collect(ch chan<- prometheus.Metric) {
-	list := &waasv1alpha1.WorkspaceList{}
+	list := &waasv1alpha2.WorkspaceList{}
 	if err := c.reader.List(context.Background(), list); err != nil {
 		ch <- prometheus.NewInvalidMetric(workspacesDesc, err)
 		return
 	}
-	byPhase := map[waasv1alpha1.WorkspacePhase]int{}
+	byPhase := map[waasv1alpha2.WorkspacePhase]int{}
 	drifted := 0
 	for i := range list.Items {
 		ws := &list.Items[i]
 		byPhase[ws.Status.Phase]++
 		for j := range ws.Status.Conditions {
 			cond := &ws.Status.Conditions[j]
-			if cond.Type == waasv1alpha1.ConditionTemplateDrifted && cond.Status == metav1.ConditionTrue {
+			if cond.Type == waasv1alpha2.ConditionTemplateDrifted && cond.Status == metav1.ConditionTrue {
 				drifted++
 				break
 			}

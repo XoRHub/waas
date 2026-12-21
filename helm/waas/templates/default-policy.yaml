@@ -3,7 +3,7 @@
 # matches every authenticated user, exactly the CRD's own documented
 # "default fallback" convention. Resolved by priority like any other
 # policy; adminPolicy/gitops-managed policies simply outrank it.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspacePolicy
 metadata:
   name: {{ .Values.defaultPolicy.name }}

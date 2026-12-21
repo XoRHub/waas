@@ -16,15 +16,15 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // ListRetainedVolumes returns the caller's retained volumes (or every
 // user's for admins when all=true).
 func (s *WorkspaceService) ListRetainedVolumes(ctx context.Context, actor Actor, all bool) ([]model.RetainedVolume, error) {
-	selector := client.MatchingLabels{waasv1alpha1.LabelRetained: "true"}
+	selector := client.MatchingLabels{waasv1alpha2.LabelRetained: "true"}
 	if !all {
-		selector[waasv1alpha1.LabelOwner] = actor.ID
+		selector[waasv1alpha2.LabelOwner] = actor.ID
 	}
 	pvcs := &corev1.PersistentVolumeClaimList{}
 	if err := s.kube.List(ctx, pvcs, selector); err != nil {
@@ -70,18 +70,18 @@ func (s *WorkspaceService) DeleteRetainedVolume(ctx context.Context, actor Actor
 	}
 	// Only RETAINED waas volumes are deletable through this API: a live
 	// workspace's home goes through the workspace deletion dialog.
-	if pvc.Labels[waasv1alpha1.LabelManagedBy] != waasv1alpha1.ManagerName ||
-		pvc.Labels[waasv1alpha1.LabelRetained] != "true" {
+	if pvc.Labels[waasv1alpha2.LabelManagedBy] != waasv1alpha2.ManagerName ||
+		pvc.Labels[waasv1alpha2.LabelRetained] != "true" {
 		return apierror.NotFound("volume not found")
 	}
-	if !asAdmin && pvc.Labels[waasv1alpha1.LabelOwner] != actor.ID {
+	if !asAdmin && pvc.Labels[waasv1alpha2.LabelOwner] != actor.ID {
 		return apierror.NotFound("volume not found")
 	}
 	if err := s.kube.Delete(ctx, pvc); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("deleting volume %s/%s: %w", namespace, name, err)
 	}
 	detail := fmt.Sprintf("namespace=%s size=%s owner=%s", namespace,
-		pvc.Spec.Resources.Requests.Storage(), pvc.Labels[waasv1alpha1.LabelOwner])
+		pvc.Spec.Resources.Requests.Storage(), pvc.Labels[waasv1alpha2.LabelOwner])
 	if asAdmin {
 		detail += " via=admin"
 	}
@@ -94,10 +94,10 @@ func retainedVolumeToModel(pvc *corev1.PersistentVolumeClaim) model.RetainedVolu
 		Name:            pvc.Name,
 		Namespace:       pvc.Namespace,
 		Size:            pvc.Spec.Resources.Requests.Storage().String(),
-		OwnerID:         pvc.Labels[waasv1alpha1.LabelOwner],
-		OriginWorkspace: pvc.Annotations[waasv1alpha1.AnnotationOriginWorkspace],
+		OwnerID:         pvc.Labels[waasv1alpha2.LabelOwner],
+		OriginWorkspace: pvc.Annotations[waasv1alpha2.AnnotationOriginWorkspace],
 	}
-	if ts, err := time.Parse(time.RFC3339, pvc.Annotations[waasv1alpha1.AnnotationRetainedAt]); err == nil {
+	if ts, err := time.Parse(time.RFC3339, pvc.Annotations[waasv1alpha2.AnnotationRetainedAt]); err == nil {
 		v.RetainedAt = &ts
 	}
 	return v

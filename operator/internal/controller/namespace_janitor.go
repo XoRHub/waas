@@ -36,7 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/metrics"
 )
 
@@ -70,7 +70,7 @@ func (j *NamespaceJanitor) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	// a human decision — auto-deleting them could destroy admin-tuned
 	// namespaces).
 	if ns.Labels[labelManagedBy] != managerName ||
-		ns.Labels[waasv1alpha1.LabelCleanup] != string(waasv1alpha1.CleanupDeleteWhenEmpty) {
+		ns.Labels[waasv1alpha2.LabelCleanup] != string(waasv1alpha2.CleanupDeleteWhenEmpty) {
 		return ctrl.Result{}, nil
 	}
 
@@ -100,7 +100,7 @@ func (j *NamespaceJanitor) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 // instance left. Retained home PVCs keep the managed-by label on
 // purpose, so a namespace holding user state is never reclaimed.
 func (j *NamespaceJanitor) isEmpty(ctx context.Context, name string) (bool, error) {
-	workspaces := &waasv1alpha1.WorkspaceList{}
+	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := j.List(ctx, workspaces); err != nil {
 		return false, fmt.Errorf("listing workspaces: %w", err)
 	}
@@ -109,7 +109,7 @@ func (j *NamespaceJanitor) isEmpty(ctx context.Context, name string) (bool, erro
 			return false, nil
 		}
 	}
-	for _, gvk := range waasv1alpha1.WorkspaceContentGVKs() {
+	for _, gvk := range waasv1alpha2.WorkspaceContentGVKs() {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk)
 		// Secrets need the full list: the shared pull-secret copies are
@@ -128,7 +128,7 @@ func (j *NamespaceJanitor) isEmpty(ctx context.Context, name string) (bool, erro
 			return false, fmt.Errorf("listing %s in %s: %w", gvk.Kind, name, err)
 		}
 		for i := range list.Items {
-			if gvk.Kind == "Secret" && list.Items[i].GetLabels()[waasv1alpha1.LabelPullSecret] == "true" {
+			if gvk.Kind == "Secret" && list.Items[i].GetLabels()[waasv1alpha2.LabelPullSecret] == "true" {
 				continue
 			}
 			return false, nil
@@ -150,7 +150,7 @@ func (j *NamespaceJanitor) SetupWithManager(mgr ctrl.Manager) error {
 		return []ctrl.Request{{NamespacedName: types.NamespacedName{Name: obj.GetNamespace()}}}
 	})
 	mapWorkspace := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []ctrl.Request {
-		ws, ok := obj.(*waasv1alpha1.Workspace)
+		ws, ok := obj.(*waasv1alpha2.Workspace)
 		if !ok {
 			return nil
 		}
@@ -171,11 +171,11 @@ func (j *NamespaceJanitor) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&appsv1.StatefulSet{}, mapToNamespace).
 		Watches(&corev1.Service{}, mapToNamespace).
 		Watches(&corev1.PersistentVolumeClaim{}, mapToNamespace).
-		Watches(&waasv1alpha1.Workspace{}, mapWorkspace).
+		Watches(&waasv1alpha2.Workspace{}, mapWorkspace).
 		Named("namespace-janitor")
 	if j.KubeVirtAvailable {
 		vm := &unstructured.Unstructured{}
-		vm.SetGroupVersionKind(waasv1alpha1.VirtualMachineGVK)
+		vm.SetGroupVersionKind(waasv1alpha2.VirtualMachineGVK)
 		b = b.Watches(vm, mapToNamespace)
 	}
 	return b.Complete(j)

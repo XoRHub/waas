@@ -15,7 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func TestDeletionRetainsHomeVolumeByDefault(t *testing.T) {
@@ -25,31 +25,31 @@ func TestDeletionRetainsHomeVolumeByDefault(t *testing.T) {
 	ctx := context.Background()
 
 	reconcile(t, r, ws) // provisions PVC + finalizer
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws) // finalizer path
 
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha1.Workspace{}); !apierrors.IsNotFound(err) {
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha2.Workspace{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("workspace must be gone, got err=%v", err)
 	}
 	pvc := &corev1.PersistentVolumeClaim{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc-home"}, pvc); err != nil {
 		t.Fatalf("home volume must survive by default: %v", err)
 	}
-	if pvc.Labels[waasv1alpha1.LabelRetained] != "true" {
+	if pvc.Labels[waasv1alpha2.LabelRetained] != "true" {
 		t.Fatalf("retained volume must carry the retained label, got %v", pvc.Labels)
 	}
-	if pvc.Labels[waasv1alpha1.LabelOwner] != ws.Spec.Owner {
+	if pvc.Labels[waasv1alpha2.LabelOwner] != ws.Spec.Owner {
 		t.Fatalf("retained volume must keep its owner, got %v", pvc.Labels)
 	}
 	if pvc.Labels[labelWorkspace] != "" {
 		t.Fatalf("retained volume must not point at a dead workspace, got %v", pvc.Labels)
 	}
-	if pvc.Annotations[waasv1alpha1.AnnotationOriginWorkspace] != "Poste CAD" {
+	if pvc.Annotations[waasv1alpha2.AnnotationOriginWorkspace] != "Poste CAD" {
 		t.Fatalf("provenance annotation missing, got %v", pvc.Annotations)
 	}
-	if pvc.Annotations[waasv1alpha1.AnnotationRetainedAt] == "" {
+	if pvc.Annotations[waasv1alpha2.AnnotationRetainedAt] == "" {
 		t.Fatalf("retained-at annotation missing, got %v", pvc.Annotations)
 	}
 }
@@ -61,14 +61,14 @@ func TestDeletionDeletesHomeVolumeOnExplicitChoice(t *testing.T) {
 
 	reconcile(t, r, ws)
 	// The api-server stamps the opt-in annotation right before deleting.
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
 	if got.Annotations == nil {
 		got.Annotations = map[string]string{}
 	}
-	got.Annotations[waasv1alpha1.AnnotationDeleteHome] = "true"
+	got.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
 	if err := c.Update(ctx, got); err != nil {
 		t.Fatal(err)
 	}
@@ -88,12 +88,12 @@ func TestAdoptedRetainedVolumeIsRelabeledLive(t *testing.T) {
 		Namespace: "default",
 		Labels: map[string]string{
 			labelManagedBy:             managerName,
-			waasv1alpha1.LabelOwner:    "8f4e1f1a-0000-4000-8000-000000000001",
-			waasv1alpha1.LabelRetained: "true",
+			waasv1alpha2.LabelOwner:    "8f4e1f1a-0000-4000-8000-000000000001",
+			waasv1alpha2.LabelRetained: "true",
 		},
 		Annotations: map[string]string{
-			waasv1alpha1.AnnotationOriginWorkspace: "ancien poste",
-			waasv1alpha1.AnnotationRetainedAt:      "2026-07-01T00:00:00Z",
+			waasv1alpha2.AnnotationOriginWorkspace: "ancien poste",
+			waasv1alpha2.AnnotationRetainedAt:      "2026-07-01T00:00:00Z",
 		},
 	}}
 	ws := workspace()
@@ -107,13 +107,13 @@ func TestAdoptedRetainedVolumeIsRelabeledLive(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "old-home"}, pvc); err != nil {
 		t.Fatal(err)
 	}
-	if pvc.Labels[waasv1alpha1.LabelRetained] != "" {
+	if pvc.Labels[waasv1alpha2.LabelRetained] != "" {
 		t.Fatalf("adopted volume must shed the retained marker, got %v", pvc.Labels)
 	}
 	if pvc.Labels[labelWorkspace] != "marc" {
 		t.Fatalf("adopted volume must belong to its new workspace, got %v", pvc.Labels)
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +124,9 @@ func TestAdoptedRetainedVolumeIsRelabeledLive(t *testing.T) {
 
 // ---- spec.homeVolume: template-driven PVC metadata (backup enrollment) ----
 
-func homeVolumeTemplate(labels, annotations map[string]string) *waasv1alpha1.WorkspaceTemplate {
+func homeVolumeTemplate(labels, annotations map[string]string) *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{Labels: labels, Annotations: annotations}
+	tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: labels, Annotations: annotations}
 	return tpl
 }
 
@@ -165,7 +165,7 @@ func TestHomeVolumeMetaStampedAtCreation(t *testing.T) {
 		t.Fatalf("template annotation missing: %v", pvc.Annotations)
 	}
 	want := `{"labels":["recurring-job.longhorn.io/source"],"annotations":["backup.example.com/tier"]}`
-	if got := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]; got != want {
+	if got := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; got != want {
 		t.Fatalf("ledger = %q, want %q", got, want)
 	}
 }
@@ -190,11 +190,11 @@ func TestHomeVolumeMetaConvergesOnTemplateEdit(t *testing.T) {
 	}
 
 	// Template edit: one key changes value, one is REMOVED, one appears.
-	fresh := &waasv1alpha1.WorkspaceTemplate{}
+	fresh := &waasv1alpha2.WorkspaceTemplate{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	fresh.Spec.HomeVolume = &waasv1alpha1.WorkspaceHomeVolume{Labels: map[string]string{
+	fresh.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":              "disabled",
 		"recurring-job-group.longhorn.io/backup-weekly": "enabled",
 	}}
@@ -218,7 +218,7 @@ func TestHomeVolumeMetaConvergesOnTemplateEdit(t *testing.T) {
 		t.Fatalf("admin key outside the ledger must survive: %v", pvc.Labels)
 	}
 	want := `{"labels":["recurring-job-group.longhorn.io/backup-weekly","recurring-job.longhorn.io/source"]}`
-	if got := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]; got != want {
+	if got := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; got != want {
 		t.Fatalf("ledger = %q, want %q", got, want)
 	}
 }
@@ -232,12 +232,12 @@ func TestHomeVolumeMetaCrossTemplateAdoption(t *testing.T) {
 		Namespace: "default",
 		Labels: map[string]string{
 			labelManagedBy:                     managerName,
-			waasv1alpha1.LabelOwner:            "8f4e1f1a-0000-4000-8000-000000000001",
-			waasv1alpha1.LabelRetained:         "true",
+			waasv1alpha2.LabelOwner:            "8f4e1f1a-0000-4000-8000-000000000001",
+			waasv1alpha2.LabelRetained:         "true",
 			"recurring-job.longhorn.io/source": "enabled",
 		},
 		Annotations: map[string]string{
-			waasv1alpha1.AnnotationTemplateMeta: `{"labels":["recurring-job.longhorn.io/source"]}`,
+			waasv1alpha2.AnnotationTemplateMeta: `{"labels":["recurring-job.longhorn.io/source"]}`,
 		},
 	}}
 	tplB := homeVolumeTemplate(map[string]string{"backup.example.com/plan": "weekly"}, nil)
@@ -254,11 +254,11 @@ func TestHomeVolumeMetaCrossTemplateAdoption(t *testing.T) {
 	if pvc.Labels["backup.example.com/plan"] != "weekly" {
 		t.Fatalf("template B's key must land: %v", pvc.Labels)
 	}
-	if pvc.Labels[labelWorkspace] != "marc" || pvc.Labels[waasv1alpha1.LabelRetained] != "" {
+	if pvc.Labels[labelWorkspace] != "marc" || pvc.Labels[waasv1alpha2.LabelRetained] != "" {
 		t.Fatalf("adoption relabel must still apply: %v", pvc.Labels)
 	}
 	want := `{"labels":["backup.example.com/plan"]}`
-	if got := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]; got != want {
+	if got := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; got != want {
 		t.Fatalf("ledger = %q, want %q", got, want)
 	}
 }
@@ -273,19 +273,19 @@ func TestHomeVolumeMetaSurvivesRetention(t *testing.T) {
 	ctx := context.Background()
 
 	reconcile(t, r, ws)
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws)
 
 	pvc := getHomePVC(t, c, "ws-marc-home")
-	if pvc.Labels[waasv1alpha1.LabelRetained] != "true" {
+	if pvc.Labels[waasv1alpha2.LabelRetained] != "true" {
 		t.Fatalf("volume must be retained: %v", pvc.Labels)
 	}
 	if pvc.Labels["recurring-job.longhorn.io/source"] != "enabled" {
 		t.Fatalf("retained volume must keep its template metadata: %v", pvc.Labels)
 	}
-	if pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta] == "" {
+	if pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta] == "" {
 		t.Fatalf("retained volume must keep the ledger: %v", pvc.Annotations)
 	}
 }
@@ -298,7 +298,7 @@ func TestHomeVolumeMetaRepairsCorruptedLedger(t *testing.T) {
 
 	reconcile(t, r, ws)
 	pvc := getHomePVC(t, c, "ws-marc-home")
-	pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta] = "{not json"
+	pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta] = "{not json"
 	if err := c.Update(ctx, pvc); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestHomeVolumeMetaRepairsCorruptedLedger(t *testing.T) {
 
 	pvc = getHomePVC(t, c, "ws-marc-home")
 	want := `{"labels":["recurring-job.longhorn.io/source"]}`
-	if got := pvc.Annotations[waasv1alpha1.AnnotationTemplateMeta]; got != want {
+	if got := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; got != want {
 		t.Fatalf("corrupted ledger must be rewritten, got %q", got)
 	}
 }

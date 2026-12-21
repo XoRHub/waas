@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // ConnectionReady says the desktop server LISTENS — pod readiness only
@@ -37,11 +37,11 @@ func TestConnectionReadyFollowsTheProbe(t *testing.T) {
 	if res.RequeueAfter == 0 || res.RequeueAfter > 10*time.Second {
 		t.Fatalf("expected a short retry while the desktop is not listening, got %+v", res)
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionConnectionReady); cond == nil ||
+	if cond := findCondition(got, waasv1alpha2.ConditionConnectionReady); cond == nil ||
 		cond.Status != metav1.ConditionFalse || cond.Reason != "DesktopNotListening" {
 		t.Fatalf("expected ConnectionReady=False/DesktopNotListening, got %+v", cond)
 	}
@@ -53,7 +53,7 @@ func TestConnectionReadyFollowsTheProbe(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionConnectionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionConnectionReady)
 	if cond == nil || cond.Status != metav1.ConditionTrue || cond.Reason != "DesktopListening" {
 		t.Fatalf("expected ConnectionReady=True, got %+v", cond)
 	}
@@ -65,7 +65,7 @@ func TestConnectionReadyFollowsTheProbe(t *testing.T) {
 	}
 }
 
-func findCondition(ws *waasv1alpha1.Workspace, condType string) *metav1.Condition {
+func findCondition(ws *waasv1alpha2.Workspace, condType string) *metav1.Condition {
 	for i := range ws.Status.Conditions {
 		if ws.Status.Conditions[i].Type == condType {
 			return &ws.Status.Conditions[i]

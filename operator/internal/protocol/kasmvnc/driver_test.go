@@ -9,7 +9,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/protocoltest"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
@@ -18,11 +18,11 @@ import (
 
 var testSidecar = SidecarConfig{Image: "ghcr.io/xorhub/waas/kasmvnc-sidecar:test", MaxUploadBytes: 42}
 
-func template(mut ...func(*waasv1alpha1.WorkspaceTemplate)) *waasv1alpha1.WorkspaceTemplate {
-	tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
-		OS:            waasv1alpha1.OSLinux,
+func template(mut ...func(*waasv1alpha2.WorkspaceTemplate)) *waasv1alpha2.WorkspaceTemplate {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		OS:            waasv1alpha2.OSLinux,
 		HomeMountPath: "/home/kasm-user",
-		Protocols:     []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+		Protocols:     []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 	}}
 	for _, m := range mut {
 		m(tpl)
@@ -30,28 +30,28 @@ func template(mut ...func(*waasv1alpha1.WorkspaceTemplate)) *waasv1alpha1.Worksp
 	return tpl
 }
 
-func env(name, value string) func(*waasv1alpha1.WorkspaceTemplate) {
-	return func(tpl *waasv1alpha1.WorkspaceTemplate) {
+func env(name, value string) func(*waasv1alpha2.WorkspaceTemplate) {
+	return func(tpl *waasv1alpha2.WorkspaceTemplate) {
 		tpl.Spec.Env = append(tpl.Spec.Env, corev1.EnvVar{Name: name, Value: value})
 	}
 }
 
-func secretRef(tpl *waasv1alpha1.WorkspaceTemplate) {
+func secretRef(tpl *waasv1alpha2.WorkspaceTemplate) {
 	tpl.Spec.Protocols[0].CredentialsSecretRef = "my-creds"
 }
 
-func workspace(override ...corev1.EnvVar) *waasv1alpha1.Workspace {
-	ws := &waasv1alpha1.Workspace{}
+func workspace(override ...corev1.EnvVar) *waasv1alpha2.Workspace {
+	ws := &waasv1alpha2.Workspace{}
 	ws.Name = "marc"
 	if override != nil {
-		ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: override}
+		ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: override}
 	}
 	return ws
 }
 
 // input builds what the controller hands the driver: the lookup env is
 // the merged env plus the generated password, the config is rendered once.
-func input(t *testing.T, d protocol.Driver, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pol protocol.PolicyDecision) protocol.BuildInput {
+func input(t *testing.T, d protocol.Driver, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol protocol.PolicyDecision) protocol.BuildInput {
 	t.Helper()
 	in := protocol.BuildInput{
 		Workspace:    ws,
@@ -74,8 +74,8 @@ func input(t *testing.T, d protocol.Driver, ws *waasv1alpha1.Workspace, tpl *waa
 
 func TestConformance(t *testing.T) {
 	allow := protocol.PolicyDecision{ClipboardCopy: true, ClipboardPaste: true, Download: true, Watermark: "{user} %H:%M", Username: "marc"}
-	root := func(tpl *waasv1alpha1.WorkspaceTemplate) {
-		tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
+	root := func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
 	}
 	for name, d := range map[string]protocol.Driver{"sidecar on": New(testSidecar), "sidecar off": New(SidecarConfig{})} {
 		t.Run(name, func(t *testing.T) {
@@ -175,8 +175,8 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 	}}
 	for name, tc := range map[string]struct {
 		cfg  SidecarConfig
-		ws   *waasv1alpha1.Workspace
-		tpl  *waasv1alpha1.WorkspaceTemplate
+		ws   *waasv1alpha2.Workspace
+		tpl  *waasv1alpha2.WorkspaceTemplate
 		want string // the sidecar's VNC_PW: "" for no sidecar
 	}{
 		"generated":            {testSidecar, workspace(), template(), "secret:ws-marc"},
@@ -212,7 +212,7 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 	}
 
 	// A template that does not serve kasmvnc gets nothing, image or not.
-	vnc := template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.Protocols[0].Name = "vnc" })
+	vnc := template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Name = "vnc" })
 	if d := New(testSidecar); d.Enabled(vnc) || len(d.ServicePorts(workspace(), vnc)) != 0 {
 		t.Error("a vnc template must not enable the driver nor get the sidecar port")
 	}
@@ -292,7 +292,7 @@ func at(t *testing.T, content string, keys ...string) any {
 
 func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 	t.Helper()
-	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = admin }), pol)
+	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = admin }), pol)
 	if err != nil {
 		t.Fatalf("RenderConfig: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 
 	// The admin's YAML is the only way to fail.
-	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
 		t.Fatal("an unparseable admin config must be an error")
 	}
 }

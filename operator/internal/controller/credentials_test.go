@@ -17,7 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 )
 
@@ -31,26 +31,26 @@ var (
 // this table adds the override env and the mixed-template corners.
 type credentialCase struct {
 	name     string
-	tpl      func() *waasv1alpha1.WorkspaceTemplate
+	tpl      func() *waasv1alpha2.WorkspaceTemplate
 	override []corev1.EnvVar
 	want     protocol.Credential
 }
 
 func credentialCases() []credentialCase {
-	with := func(base func() *waasv1alpha1.WorkspaceTemplate, mut func(*waasv1alpha1.WorkspaceTemplate)) func() *waasv1alpha1.WorkspaceTemplate {
-		return func() *waasv1alpha1.WorkspaceTemplate { tpl := base(); mut(tpl); return tpl }
+	with := func(base func() *waasv1alpha2.WorkspaceTemplate, mut func(*waasv1alpha2.WorkspaceTemplate)) func() *waasv1alpha2.WorkspaceTemplate {
+		return func() *waasv1alpha2.WorkspaceTemplate { tpl := base(); mut(tpl); return tpl }
 	}
 	// Grandfathered: admitted before kasmvnc became exclusive.
-	mixed := with(kasmTemplate, func(tpl *waasv1alpha1.WorkspaceTemplate) {
-		tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha1.WorkspaceProtocol{Name: "vnc", Port: 5901})
+	mixed := with(kasmTemplate, func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 	})
-	env := func(name string) func(*waasv1alpha1.WorkspaceTemplate) {
-		return func(tpl *waasv1alpha1.WorkspaceTemplate) {
+	env := func(name string) func(*waasv1alpha2.WorkspaceTemplate) {
+		return func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Env = []corev1.EnvVar{{Name: name, Value: "static-pw"}}
 		}
 	}
-	secretRef := func(i int) func(*waasv1alpha1.WorkspaceTemplate) {
-		return func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.Protocols[i].CredentialsSecretRef = "my-creds" }
+	secretRef := func(i int) func(*waasv1alpha2.WorkspaceTemplate) {
+		return func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[i].CredentialsSecretRef = "my-creds" }
 	}
 	literal := func(name string) []corev1.EnvVar { return []corev1.EnvVar{{Name: name, Value: "tenant-pw"}} }
 	// A legacy CR stored before the webhook refused valueFrom overrides.
@@ -59,9 +59,9 @@ func credentialCases() []credentialCase {
 			SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
 		}}}
 	}
-	windows := with(linuxTemplate, func(tpl *waasv1alpha1.WorkspaceTemplate) {
-		tpl.Spec.OS = waasv1alpha1.OSWindows
-		tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "rdp", Port: 3389, Default: true}}
+	windows := with(linuxTemplate, func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.OS = waasv1alpha2.OSWindows
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "rdp", Port: 3389, Default: true}}
 	})
 	return []credentialCase{
 		{name: "kasmvnc", tpl: kasmTemplate, want: kasmCred},
@@ -86,15 +86,15 @@ func credentialCases() []credentialCase {
 		{name: "kasmvnc+vnc, kasmvnc credentialsSecretRef", tpl: with(mixed, secretRef(0)), want: desktopCred},
 		{name: "kasmvnc+vnc, vnc credentialsSecretRef", tpl: with(mixed, secretRef(1)), want: kasmCred},
 		{name: "windows rdp", tpl: windows},
-		{name: "windows legacy", tpl: with(windows, func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.Protocols = nil })},
+		{name: "windows legacy", tpl: with(windows, func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols = nil })},
 	}
 }
 
-func (tc credentialCase) workspace(tpl *waasv1alpha1.WorkspaceTemplate) *waasv1alpha1.Workspace {
+func (tc credentialCase) workspace(tpl *waasv1alpha2.WorkspaceTemplate) *waasv1alpha2.Workspace {
 	ws := workspace()
 	ws.Spec.TemplateRef = tpl.Name
 	if tc.override != nil {
-		ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: tc.override}
+		ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: tc.override}
 	}
 	return ws
 }
@@ -127,7 +127,7 @@ func TestReconcileGeneratesAtMostOneCredential(t *testing.T) {
 				t.Fatalf("secrets = %v, want %v", got, want)
 			}
 
-			if tpl.Spec.OS == waasv1alpha1.OSWindows {
+			if tpl.Spec.OS == waasv1alpha2.OSWindows {
 				return // a VM: no pod env
 			}
 			dep := &appsv1.Deployment{}
@@ -221,7 +221,7 @@ func failingSecretClient(t *testing.T, fail func(verb, name string) error, objs 
 	c := fake.NewClientBuilder().
 		WithScheme(newScheme(t)).
 		WithObjects(objs...).
-		WithStatusSubresource(&waasv1alpha1.Workspace{}).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 				return intercept("get", key.Name, obj, func() error { return cl.Get(ctx, key, obj, opts...) })
@@ -295,7 +295,7 @@ func stalePodCopy() *corev1.Secret {
 // they are what an operator greps the logs for.
 func TestReconcileCredentialErrorTexts(t *testing.T) {
 	for _, mech := range []struct {
-		tpl  func() *waasv1alpha1.WorkspaceTemplate
+		tpl  func() *waasv1alpha2.WorkspaceTemplate
 		cred protocol.Credential
 	}{{kasmTemplate, kasmCred}, {desktopTemplate, desktopCred}} {
 		for _, f := range credentialFailures() {
@@ -337,7 +337,7 @@ func TestEnsureCredential(t *testing.T) {
 	cred := protocol.Credential{Generated: true, SecretName: "waas-foo-marc", EnvName: "FOO_PW", Label: "foo"}
 	ctx := context.Background()
 
-	for name, ws := range map[string]*waasv1alpha1.Workspace{"local": workspace(), "placed": placedWorkspace()} {
+	for name, ws := range map[string]*waasv1alpha2.Workspace{"local": workspace(), "placed": placedWorkspace()} {
 		t.Run(name, func(t *testing.T) {
 			r, c := newFixture(t, ws)
 			get := func(key client.ObjectKey) *corev1.Secret {

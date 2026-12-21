@@ -5,7 +5,7 @@
 # change, `make dev-load-images
 # LOCAL_IMAGES="firefox"` builds + imports waas-local/firefox:dev into k3d;
 # point this template's `image:` at that tag yourself to actually run it.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceTemplate
 metadata:
   name: ubuntu-xfce
@@ -77,7 +77,7 @@ spec:
   overrides:
     allowedFields: [env, resources, protocol, protocolParams, schedule, placement, metadata]
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceTemplate
 metadata:
   name: ubuntu-firefox
@@ -123,7 +123,7 @@ spec:
 # a per-workspace password Secret (resolver copy next to the CR, pod copy
 # in the target namespace). /dev/shm is memory-backed for Chromium-class
 # apps (the kasmweb standalone docs run with --shm-size=512m).
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceTemplate
 metadata:
   name: kasm-terminal

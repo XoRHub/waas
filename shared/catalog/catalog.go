@@ -1,8 +1,8 @@
 // Package catalog is the wire-format of the published image-catalog
 // manifest (catalog.yaml) shared with the waas-workspace-images repo. It is
-// deliberately DISTINCT from api/v1alpha1.DiscoveredImage: the two
+// deliberately DISTINCT from api/v1alpha2.DiscoveredImage: the two
 // types have different compatibility cadences — this one follows an
-// inter-repo file contract, the CRD type follows the v1alpha1/ADR 0002
+// inter-repo file contract, the CRD type follows the v1alpha2/ADR 0002
 // cycle. This single struct definition has two consumers (the catalog
 // reconciler's parser and hack/gen-catalog-schema) so the published
 // JSON Schema can never silently diverge from what the parser accepts.

@@ -16,21 +16,21 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
 // clipboardPolicy grants/denies the two clipboard directions and opens
 // protocolParams overrides (so connect-time disable-* tweaks pass the
 // rights gate). RemoteWorkspaces is on for the remote-connect tests.
-func clipboardPolicy(copyFrom, pasteTo bool) waasv1alpha1.WorkspacePolicy {
-	return waasv1alpha1.WorkspacePolicy{
+func clipboardPolicy(copyFrom, pasteTo bool) waasv1alpha2.WorkspacePolicy {
+	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "clipboard"},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
+		Spec: waasv1alpha2.WorkspacePolicySpec{
 			RemoteWorkspaces: true,
-			Clipboard:        &waasv1alpha1.ClipboardPolicy{CopyFromWorkspace: &copyFrom, PasteToWorkspace: &pasteTo},
-			Overrides: &waasv1alpha1.PolicyOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldProtocolParams},
+			Clipboard:        &waasv1alpha2.ClipboardPolicy{CopyFromWorkspace: &copyFrom, PasteToWorkspace: &pasteTo},
+			Overrides: &waasv1alpha2.PolicyOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
 			},
 		},
 	}
@@ -38,18 +38,18 @@ func clipboardPolicy(copyFrom, pasteTo bool) waasv1alpha1.WorkspacePolicy {
 
 // clipboardTemplate locks the given params on its vnc entry and
 // delegates the two clipboard names to connect-time overrides.
-func clipboardTemplate(locked map[string]string) *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func clipboardTemplate(locked map[string]string) *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux, Image: "reg/xfce:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux, Image: "reg/xfce:1",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true,
 					Params:     locked,
 					UserParams: []string{"disable-copy", "disable-paste"}},
 			},
-			Overrides: &waasv1alpha1.TemplateOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldProtocolParams},
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
 			},
 		},
 	}
@@ -127,7 +127,7 @@ func TestConnectClipboardClampedByParams(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
-				[]waasv1alpha1.WorkspacePolicy{clipboardPolicy(tc.policyCopy, tc.policyPaste)})
+				[]waasv1alpha2.WorkspacePolicy{clipboardPolicy(tc.policyCopy, tc.policyPaste)})
 			seedRunningWorkspace(t, f, "uid-1", clipboardTemplate(tc.locked))
 			res, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)},
 				"uid-1", ConnectInput{Params: tc.overrides})
@@ -142,7 +142,7 @@ func TestConnectClipboardClampedByParams(t *testing.T) {
 func TestRemoteConnectClipboardClampedByParams(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{clipboardPolicy(true, true)})
+		[]waasv1alpha2.WorkspacePolicy{clipboardPolicy(true, true)})
 	actor := Actor{ID: "u1", Username: "u1", Role: string(auth.RoleUser)}
 	rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{
 		Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp",
@@ -175,22 +175,22 @@ func TestRemoteConnectClipboardClampedByParams(t *testing.T) {
 func TestConnectFileTransferGrant(t *testing.T) {
 	for _, tc := range []struct {
 		name                     string
-		files                    *waasv1alpha1.FileTransferPolicy
-		audio                    *waasv1alpha1.AudioPolicy
+		files                    *waasv1alpha2.FileTransferPolicy
+		audio                    *waasv1alpha2.AudioPolicy
 		wantUpload, wantDownload bool
 		wantPlayback, wantMic    bool
 	}{
 		{"absent blocks deny all", nil, nil, false, false, false, false},
-		{"download only", &waasv1alpha1.FileTransferPolicy{Download: true}, nil, false, true, false, false},
-		{"both granted", &waasv1alpha1.FileTransferPolicy{Upload: true, Download: true}, nil, true, true, false, false},
-		{"playback only", nil, &waasv1alpha1.AudioPolicy{Playback: true}, false, false, true, false},
-		{"playback and microphone", nil, &waasv1alpha1.AudioPolicy{Playback: true, Microphone: true}, false, false, true, true},
+		{"download only", &waasv1alpha2.FileTransferPolicy{Download: true}, nil, false, true, false, false},
+		{"both granted", &waasv1alpha2.FileTransferPolicy{Upload: true, Download: true}, nil, true, true, false, false},
+		{"playback only", nil, &waasv1alpha2.AudioPolicy{Playback: true}, false, false, true, false},
+		{"playback and microphone", nil, &waasv1alpha2.AudioPolicy{Playback: true, Microphone: true}, false, false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pol := clipboardPolicy(true, true)
 			pol.Spec.FileTransfer = tc.files
 			pol.Spec.Audio = tc.audio
-			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{pol})
+			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{pol})
 			seedRunningWorkspace(t, f, "uid-1", clipboardTemplate(nil))
 			res, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1", ConnectInput{})
 			if err != nil {

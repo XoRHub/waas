@@ -58,10 +58,10 @@ webhooks:
       service:
         name: {{ .Release.Name }}-operator-webhook
         namespace: {{ .Release.Namespace }}
-        path: /validate-waas-xorhub-io-v1alpha1-workspace
+        path: /validate-waas-xorhub-io-v1alpha2-workspace
     rules:
       - apiGroups: [waas.xorhub.io]
-        apiVersions: [v1alpha1]
+        apiVersions: [v1alpha2]
         operations: [CREATE, UPDATE]
         resources: [workspaces]
   # Templates are gated against the guacd parameter registry: unknown
@@ -75,10 +75,10 @@ webhooks:
       service:
         name: {{ .Release.Name }}-operator-webhook
         namespace: {{ .Release.Namespace }}
-        path: /validate-waas-xorhub-io-v1alpha1-workspacetemplate
+        path: /validate-waas-xorhub-io-v1alpha2-workspacetemplate
     rules:
       - apiGroups: [waas.xorhub.io]
-        apiVersions: [v1alpha1]
+        apiVersions: [v1alpha2]
         operations: [CREATE, UPDATE]
         resources: [workspacetemplates]
 {{- end }}

@@ -12,7 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -57,22 +57,22 @@ func assertConnect(t *testing.T, f *remoteFixture, res *ConnectResult, want caps
 
 // mixedPolicy grants copy, upload and playback and denies paste, download
 // and the microphone: one granted and one denied direction per capability.
-func mixedPolicy() waasv1alpha1.WorkspacePolicy {
+func mixedPolicy() waasv1alpha2.WorkspacePolicy {
 	pol := clipboardPolicy(true, false)
-	pol.Spec.FileTransfer = &waasv1alpha1.FileTransferPolicy{Upload: true}
-	pol.Spec.Audio = &waasv1alpha1.AudioPolicy{Playback: true}
+	pol.Spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: true}
+	pol.Spec.Audio = &waasv1alpha2.AudioPolicy{Playback: true}
 	return pol
 }
 
 // grandfatheredTemplate mixes kasmvnc with vnc (admission refuses it now,
 // older templates still carry it) and shows the KasmVNC sidebar.
-func grandfatheredTemplate() *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func grandfatheredTemplate() *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "mixed", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux, Image: "reg/kasm:1",
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux, Image: "reg/kasm:1",
 			KasmVNCShowSidebar: true,
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true, Params: map[string]string{"disable-copy": "true"}},
 				{Name: "kasmvnc", Port: 6901},
 			},
@@ -86,7 +86,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 	granted := capsView{copy: true, pasteLock: model.ClipboardLockPolicy, upload: true, playback: true}
 
 	t.Run("vnc", func(t *testing.T) {
-		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
 		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
 		if err != nil {
@@ -99,7 +99,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 	})
 
 	t.Run("kasmvnc", func(t *testing.T) {
-		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
 		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
 		if err != nil {
@@ -111,7 +111,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 	})
 
 	t.Run("remote rdp", func(t *testing.T) {
-		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp"})
 		if err != nil {
 			t.Fatalf("create: %v", err)
@@ -126,7 +126,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 	// The template is gone: the session still opens, every right is denied
 	// and no template preference is read.
 	t.Run("unresolved template fails closed", func(t *testing.T) {
-		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		tpl := grandfatheredTemplate()
 		seedRunningWorkspace(t, f, "uid-1", tpl)
 		if err := f.kube.Delete(ctx, tpl); err != nil {
@@ -152,7 +152,7 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 	users := []model.User{{ID: "u1", Username: "alice"}}
 	noAudio := clipboardPolicy(true, true)
 	audio := []string{"audio"}
-	withAudio := func() *waasv1alpha1.WorkspaceTemplate {
+	withAudio := func() *waasv1alpha2.WorkspaceTemplate {
 		tpl := grandfatheredTemplate()
 		tpl.Spec.Protocols[0].Params["enable-audio"] = "true"
 		return tpl
@@ -160,8 +160,8 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		policy   waasv1alpha1.WorkspacePolicy
-		tpl      *waasv1alpha1.WorkspaceTemplate
+		policy   waasv1alpha2.WorkspacePolicy
+		tpl      *waasv1alpha2.WorkspaceTemplate
 		protocol string
 		want     []string
 	}{
@@ -171,7 +171,7 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 		{"kasmvnc, audio denied", noAudio, withAudio(), "kasmvnc", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newRemoteFixture(t, users, []waasv1alpha1.WorkspacePolicy{tc.policy})
+			f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{tc.policy})
 			seedRunningWorkspace(t, f, "uid-1", tc.tpl)
 			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: tc.protocol})
 			if err != nil {
@@ -186,7 +186,7 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 	// The template is gone, and the session's params with it: nothing
 	// shows the sound is off, so the denial stays flagged.
 	t.Run("vnc, unresolved template", func(t *testing.T) {
-		f := newRemoteFixture(t, users, []waasv1alpha1.WorkspacePolicy{noAudio})
+		f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{noAudio})
 		tpl := grandfatheredTemplate()
 		seedRunningWorkspace(t, f, "uid-1", tpl)
 		if err := f.kube.Delete(ctx, tpl); err != nil {
@@ -203,7 +203,7 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		policy waasv1alpha1.WorkspacePolicy
+		policy waasv1alpha2.WorkspacePolicy
 		stored map[string]string
 		params map[string]string
 		want   []string
@@ -215,7 +215,7 @@ func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
 		{"remote rdp, microphone denied, enable-audio-input", mixedPolicy(), nil, map[string]string{"enable-audio-input": "true"}, audio},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newRemoteFixture(t, users, []waasv1alpha1.WorkspacePolicy{tc.policy})
+			f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{tc.policy})
 			rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp", Params: tc.stored})
 			if err != nil {
 				t.Fatalf("create: %v", err)

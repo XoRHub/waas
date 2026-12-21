@@ -18,12 +18,12 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/controller"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	waasmetrics "github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
-	webhookv1alpha1 "github.com/xorhub/waas/operator/internal/webhook/v1alpha1"
+	webhookv1alpha2 "github.com/xorhub/waas/operator/internal/webhook/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 )
 
@@ -34,7 +34,7 @@ var (
 
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(waasv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(waasv1alpha2.AddToScheme(scheme))
 }
 
 func main() {
@@ -200,11 +200,11 @@ func main() {
 		}
 		setupLog.Info("workspace governance configured",
 			"trustedWriters", trustedWriters, "bypassSubjects", bypassSubjects)
-		if err := webhookv1alpha1.SetupWorkspaceWebhookWithManager(mgr, kubeVirtAvailable, trustedWriters, bypassSubjects, defaultNamespacePattern); err != nil {
+		if err := webhookv1alpha2.SetupWorkspaceWebhookWithManager(mgr, kubeVirtAvailable, trustedWriters, bypassSubjects, defaultNamespacePattern); err != nil {
 			setupLog.Error(err, "unable to create webhook", "webhook", "Workspace")
 			os.Exit(1)
 		}
-		if err := webhookv1alpha1.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
+		if err := webhookv1alpha2.SetupWorkspaceTemplateWebhookWithManager(mgr); err != nil {
 			setupLog.Error(err, "unable to create webhook", "webhook", "WorkspaceTemplate")
 			os.Exit(1)
 		}

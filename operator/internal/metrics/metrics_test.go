@@ -13,20 +13,20 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func workspaceIn(name string, phase waasv1alpha1.WorkspacePhase, drifted bool) *waasv1alpha1.Workspace {
-	ws := &waasv1alpha1.Workspace{
+func workspaceIn(name string, phase waasv1alpha2.WorkspacePhase, drifted bool) *waasv1alpha2.Workspace {
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
-		Status:     waasv1alpha1.WorkspaceStatus{Phase: phase},
+		Status:     waasv1alpha2.WorkspaceStatus{Phase: phase},
 	}
 	status := metav1.ConditionFalse
 	if drifted {
 		status = metav1.ConditionTrue
 	}
 	ws.Status.Conditions = []metav1.Condition{{
-		Type: waasv1alpha1.ConditionTemplateDrifted, Status: status,
+		Type: waasv1alpha2.ConditionTemplateDrifted, Status: status,
 		Reason: "test", LastTransitionTime: metav1.Now(),
 	}}
 	return ws
@@ -34,13 +34,13 @@ func workspaceIn(name string, phase waasv1alpha1.WorkspacePhase, drifted bool) *
 
 func TestWorkspaceCollector(t *testing.T) {
 	scheme := runtime.NewScheme()
-	if err := waasv1alpha1.AddToScheme(scheme); err != nil {
+	if err := waasv1alpha2.AddToScheme(scheme); err != nil {
 		t.Fatalf("adding waas scheme: %v", err)
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		workspaceIn("a", waasv1alpha1.PhaseRunning, true),
-		workspaceIn("b", waasv1alpha1.PhaseRunning, false),
-		workspaceIn("c", waasv1alpha1.PhasePaused, false),
+		workspaceIn("a", waasv1alpha2.PhaseRunning, true),
+		workspaceIn("b", waasv1alpha2.PhaseRunning, false),
+		workspaceIn("c", waasv1alpha2.PhasePaused, false),
 	).Build()
 
 	expected := `

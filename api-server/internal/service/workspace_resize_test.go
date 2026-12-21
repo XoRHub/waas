@@ -10,7 +10,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -35,7 +35,7 @@ func seedWorkspacePod(t *testing.T, f *remoteFixture, phase corev1.PodPhase) {
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "ws-w1-abc", Namespace: testNS,
-			Labels: map[string]string{waasv1alpha1.LabelWorkspace: "w1"},
+			Labels: map[string]string{waasv1alpha2.LabelWorkspace: "w1"},
 		},
 		Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: "desktop", Image: "reg/xfce:1"}}},
 		Status: corev1.PodStatus{Phase: phase},
@@ -97,7 +97,7 @@ func TestResizeValidatesBoundsBeforeAnythingElse(t *testing.T) {
 func TestResizeRejectsRemoteAndNonRunning(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
-		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	exec := &fakeExec{}
 	f.workspace = f.workspace.WithPodExecutor(exec)
 	actor := Actor{ID: "u1", Username: "alice", Role: string(auth.RoleUser)}
@@ -119,7 +119,7 @@ func TestResizeRejectsRemoteAndNonRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws.Status.Phase = waasv1alpha1.PhasePaused
+	ws.Status.Phase = waasv1alpha2.PhasePaused
 	if err := f.kube.Status().Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
@@ -57,11 +57,11 @@ func TestOwnerPolicyFollowsOwner(t *testing.T) {
 	ctx := context.Background()
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
-	ws.Annotations = map[string]string{waasv1alpha1.AnnotationUsername: "o'reilly"}
-	pol := &waasv1alpha1.WorkspacePolicy{
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationUsername: "o'reilly"}
+	pol := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
-			FileTransfer: &waasv1alpha1.FileTransferPolicy{Download: true},
+		Spec: waasv1alpha2.WorkspacePolicySpec{
+			FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true},
 			Watermark:    "{user} %H:%M",
 		},
 	}
@@ -191,7 +191,7 @@ func TestKasmConfigAbsentForNonKasmWorkspace(t *testing.T) {
 	}
 }
 
-func kasmDeployment(t *testing.T, tpl *waasv1alpha1.WorkspaceTemplate, ws *waasv1alpha1.Workspace) *appsv1.Deployment {
+func kasmDeployment(t *testing.T, tpl *waasv1alpha2.WorkspaceTemplate, ws *waasv1alpha2.Workspace) *appsv1.Deployment {
 	t.Helper()
 	r, c := newFixture(t, tpl, ws)
 	reconcile(t, r, ws)
@@ -209,7 +209,7 @@ func TestKasmSideServicesForcedOff(t *testing.T) {
 	tpl.Spec.Env = []corev1.EnvVar{{Name: "KASM_SVC_AUDIO", Value: "1"}, {Name: "START_PULSEAUDIO", Value: "1"}}
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "KASM_SVC_PRINTER", Value: "1"}}}
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "KASM_SVC_PRINTER", Value: "1"}}}
 
 	env := map[string]string{}
 	for _, e := range kasmDeployment(t, tpl, ws).Spec.Template.Spec.Containers[0].Env {
@@ -276,7 +276,7 @@ func TestKasmShmMount(t *testing.T) {
 
 	// Admin-provided /dev/shm: theirs is kept, ours is not added.
 	tpl := kasmTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 		Volumes:      []corev1.Volume{{Name: "dshm", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}}}},
 		VolumeMounts: []corev1.VolumeMount{{Name: "dshm", MountPath: "/dev/shm/"}},
 	}
@@ -416,11 +416,11 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if dep.Spec.Template.Annotations[annotationKasmConfigHash] != hash {
 		t.Fatal("a running workload must NOT roll on a config edit (boundary convergence)")
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
+	if cond := findCondition(got, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
 		t.Fatalf("expected TemplateDrifted=True while running, got %+v", cond)
 	}
 
@@ -443,7 +443,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionFalse {
+	if cond := findCondition(got, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionFalse {
 		t.Fatalf("expected TemplateDrifted=False after convergence, got %+v", cond)
 	}
 

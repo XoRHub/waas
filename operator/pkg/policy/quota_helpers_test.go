@@ -8,16 +8,16 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func TestIdentityOf(t *testing.T) {
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
-			waasv1alpha1.AnnotationUsername: "marc",
-			waasv1alpha1.AnnotationGroups:   " dev, ops ,,",
+			waasv1alpha2.AnnotationUsername: "marc",
+			waasv1alpha2.AnnotationGroups:   " dev, ops ,,",
 		}},
-		Spec: waasv1alpha1.WorkspaceSpec{Owner: "uuid-1"},
+		Spec: waasv1alpha2.WorkspaceSpec{Owner: "uuid-1"},
 	}
 	id := IdentityOf(ws)
 	if id.Owner != "uuid-1" || id.Username != "marc" {
@@ -29,7 +29,7 @@ func TestIdentityOf(t *testing.T) {
 
 	// Direct-kubectl workspace: no annotations. Groups stay empty (the
 	// stricter reading) and the owner UUID doubles as the username.
-	bare := &waasv1alpha1.Workspace{Spec: waasv1alpha1.WorkspaceSpec{Owner: "uuid-2"}}
+	bare := &waasv1alpha2.Workspace{Spec: waasv1alpha2.WorkspaceSpec{Owner: "uuid-2"}}
 	id = IdentityOf(bare)
 	if id.Username != "uuid-2" || len(id.Groups) != 0 {
 		t.Fatalf("bare workspace identity: %+v", id)
@@ -47,13 +47,13 @@ func TestClipboardOf(t *testing.T) {
 	no := false
 	cases := []struct {
 		name        string
-		pol         *waasv1alpha1.WorkspacePolicy
+		pol         *waasv1alpha2.WorkspacePolicy
 		copy, paste bool
 	}{
 		{"nil policy fails closed", nil, false, false},
-		{"absent block allows both", &waasv1alpha1.WorkspacePolicy{}, true, true},
-		{"explicit denies stick", &waasv1alpha1.WorkspacePolicy{
-			Spec: waasv1alpha1.WorkspacePolicySpec{Clipboard: &waasv1alpha1.ClipboardPolicy{
+		{"absent block allows both", &waasv1alpha2.WorkspacePolicy{}, true, true},
+		{"explicit denies stick", &waasv1alpha2.WorkspacePolicy{
+			Spec: waasv1alpha2.WorkspacePolicySpec{Clipboard: &waasv1alpha2.ClipboardPolicy{
 				CopyFromWorkspace: &no,
 			}},
 		}, false, true},
@@ -68,13 +68,13 @@ func TestClipboardOf(t *testing.T) {
 // File transfer is opt-in: only an explicit true grants a direction.
 func TestAudioOf(t *testing.T) {
 	for _, tc := range []struct {
-		pol                  *waasv1alpha1.WorkspacePolicy
+		pol                  *waasv1alpha2.WorkspacePolicy
 		playback, microphone bool
 	}{
 		{nil, false, false},
-		{&waasv1alpha1.WorkspacePolicy{}, false, false},
-		{&waasv1alpha1.WorkspacePolicy{Spec: waasv1alpha1.WorkspacePolicySpec{Audio: &waasv1alpha1.AudioPolicy{Playback: true}}}, true, false},
-		{&waasv1alpha1.WorkspacePolicy{Spec: waasv1alpha1.WorkspacePolicySpec{Audio: &waasv1alpha1.AudioPolicy{Playback: true, Microphone: true}}}, true, true},
+		{&waasv1alpha2.WorkspacePolicy{}, false, false},
+		{&waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{Audio: &waasv1alpha2.AudioPolicy{Playback: true}}}, true, false},
+		{&waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{Audio: &waasv1alpha2.AudioPolicy{Playback: true, Microphone: true}}}, true, true},
 	} {
 		if p, m := AudioOf(tc.pol); p != tc.playback || m != tc.microphone {
 			t.Errorf("AudioOf(%+v) = %v/%v, want %v/%v", tc.pol, p, m, tc.playback, tc.microphone)
@@ -85,13 +85,13 @@ func TestAudioOf(t *testing.T) {
 func TestFileTransferOf(t *testing.T) {
 	cases := []struct {
 		name             string
-		pol              *waasv1alpha1.WorkspacePolicy
+		pol              *waasv1alpha2.WorkspacePolicy
 		upload, download bool
 	}{
 		{"nil policy fails closed", nil, false, false},
-		{"absent block denies both", &waasv1alpha1.WorkspacePolicy{}, false, false},
-		{"explicit grant sticks", &waasv1alpha1.WorkspacePolicy{
-			Spec: waasv1alpha1.WorkspacePolicySpec{FileTransfer: &waasv1alpha1.FileTransferPolicy{Download: true}},
+		{"absent block denies both", &waasv1alpha2.WorkspacePolicy{}, false, false},
+		{"explicit grant sticks", &waasv1alpha2.WorkspacePolicy{
+			Spec: waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true}},
 		}, false, true},
 	}
 	for _, tc := range cases {
@@ -102,13 +102,13 @@ func TestFileTransferOf(t *testing.T) {
 	if got := WatermarkOf(nil); got != "" {
 		t.Errorf("nil policy must carry no watermark, got %q", got)
 	}
-	if got := WatermarkOf(&waasv1alpha1.WorkspacePolicy{Spec: waasv1alpha1.WorkspacePolicySpec{Watermark: "x {user}"}}); got != "x {user}" {
+	if got := WatermarkOf(&waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{Watermark: "x {user}"}}); got != "x {user}" {
 		t.Errorf("watermark must pass through untouched, got %q", got)
 	}
 }
 
 func TestTemplatesByName(t *testing.T) {
-	items := []waasv1alpha1.WorkspaceTemplate{
+	items := []waasv1alpha2.WorkspaceTemplate{
 		{ObjectMeta: metav1.ObjectMeta{Name: "a"}},
 		{ObjectMeta: metav1.ObjectMeta{Name: "b"}},
 	}
@@ -123,25 +123,25 @@ func TestTemplatesByName(t *testing.T) {
 
 func TestOwnerLoads(t *testing.T) {
 	now := metav1.Now()
-	tpl := waasv1alpha1.WorkspaceTemplate{
+	tpl := waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "tpl"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 			},
 			HomeSize: qty("20Gi"),
 		},
 	}
-	mkWS := func(name, owner, ref string) waasv1alpha1.Workspace {
-		return waasv1alpha1.Workspace{
+	mkWS := func(name, owner, ref string) waasv1alpha2.Workspace {
+		return waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: name},
-			Spec:       waasv1alpha1.WorkspaceSpec{Owner: owner, TemplateRef: ref},
+			Spec:       waasv1alpha2.WorkspaceSpec{Owner: owner, TemplateRef: ref},
 		}
 	}
 	deleting := mkWS("dying", "me", "tpl")
 	deleting.DeletionTimestamp = &now
 
-	workspaces := []waasv1alpha1.Workspace{
+	workspaces := []waasv1alpha2.Workspace{
 		mkWS("mine", "me", "tpl"),
 		mkWS("orphan", "me", "vanished"), // template gone
 		mkWS("under-admission", "me", "tpl"),
@@ -149,7 +149,7 @@ func TestOwnerLoads(t *testing.T) {
 		deleting,
 	}
 	loads := OwnerLoads(workspaces, "me", "under-admission",
-		TemplatesByName([]waasv1alpha1.WorkspaceTemplate{tpl}), nil)
+		TemplatesByName([]waasv1alpha2.WorkspaceTemplate{tpl}), nil)
 
 	if len(loads) != 2 {
 		t.Fatalf("want 2 loads (excluded/other-owner/deleting skipped), got %d: %+v", len(loads), loads)
@@ -197,11 +197,11 @@ func TestRemoteWorkspacesAllowed(t *testing.T) {
 	if RemoteWorkspacesAllowed(nil) {
 		t.Fatal("nil policy must fail closed")
 	}
-	if RemoteWorkspacesAllowed(&waasv1alpha1.WorkspacePolicy{}) {
+	if RemoteWorkspacesAllowed(&waasv1alpha2.WorkspacePolicy{}) {
 		t.Fatal("default must be denied")
 	}
-	if !RemoteWorkspacesAllowed(&waasv1alpha1.WorkspacePolicy{
-		Spec: waasv1alpha1.WorkspacePolicySpec{RemoteWorkspaces: true},
+	if !RemoteWorkspacesAllowed(&waasv1alpha2.WorkspacePolicy{
+		Spec: waasv1alpha2.WorkspacePolicySpec{RemoteWorkspaces: true},
 	}) {
 		t.Fatal("opt-in must be allowed")
 	}

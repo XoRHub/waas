@@ -8,7 +8,7 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
 
 	"github.com/xorhub/waas/api-server/internal/repository"
@@ -56,14 +56,14 @@ func (s *IdleSweeper) Run(ctx context.Context) {
 }
 
 func (s *IdleSweeper) sweep(ctx context.Context) error {
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing policies: %w", err)
 	}
 	if len(policies.Items) == 0 {
 		return nil
 	}
-	workspaces := &waasv1alpha1.WorkspaceList{}
+	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspaces: %w", err)
 	}

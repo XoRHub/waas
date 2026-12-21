@@ -10,14 +10,14 @@ webhooks:
     service:
       name: webhook-service
       namespace: system
-      path: /validate-waas-xorhub-io-v1alpha1-workspace
+      path: /validate-waas-xorhub-io-v1alpha2-workspace
   failurePolicy: Fail
   name: vworkspace.waas.xorhub.io
   rules:
   - apiGroups:
     - waas.xorhub.io
     apiVersions:
-    - v1alpha1
+    - v1alpha2
     operations:
     - CREATE
     - UPDATE
@@ -30,14 +30,14 @@ webhooks:
     service:
       name: webhook-service
       namespace: system
-      path: /validate-waas-xorhub-io-v1alpha1-workspacetemplate
+      path: /validate-waas-xorhub-io-v1alpha2-workspacetemplate
   failurePolicy: Fail
   name: vworkspacetemplate.waas.xorhub.io
   rules:
   - apiGroups:
     - waas.xorhub.io
     apiVersions:
-    - v1alpha1
+    - v1alpha2
     operations:
     - CREATE
     - UPDATE

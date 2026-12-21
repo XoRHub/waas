@@ -6,7 +6,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/discovery"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // crdApplyHint is the documented CRD install/upgrade step: Helm installs
@@ -20,7 +20,7 @@ var requiredKinds = []string{"Workspace", "WorkspaceTemplate", "WorkspacePolicy"
 // the operator's GroupVersion, instead of letting the manager die later on
 // a cryptic "no matches for kind". Discovery needs no RBAC grant.
 func checkCRDsServed(dc discovery.ServerResourcesInterface) error {
-	gv := waasv1alpha1.GroupVersion.String()
+	gv := waasv1alpha2.GroupVersion.String()
 	list, err := dc.ServerResourcesForGroupVersion(gv)
 	if apierrors.IsNotFound(err) {
 		return fmt.Errorf("API %s is not served: the WaaS CRDs are missing or too old; apply them with: %s", gv, crdApplyHint)

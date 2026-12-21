@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -155,7 +155,7 @@ func TestParseBlockedCIDRsRejectsMalformed(t *testing.T) {
 func TestRemoteWorkspaceHostGuardEnforced(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1", Role: "user"}
 	f.remote = f.remote.WithHostGuard(testHostGuard(t, nil))
 

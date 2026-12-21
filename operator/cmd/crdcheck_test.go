@@ -14,11 +14,11 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 	"sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func fakeDiscovery(kinds ...string) *fakediscovery.FakeDiscovery {
-	list := &metav1.APIResourceList{GroupVersion: waasv1alpha1.GroupVersion.String()}
+	list := &metav1.APIResourceList{GroupVersion: waasv1alpha2.GroupVersion.String()}
 	for _, k := range kinds {
 		list.APIResources = append(list.APIResources, metav1.APIResource{Kind: k})
 	}
@@ -26,7 +26,7 @@ func fakeDiscovery(kinds ...string) *fakediscovery.FakeDiscovery {
 }
 
 func TestCheckCRDsServed(t *testing.T) {
-	gv := waasv1alpha1.GroupVersion.String()
+	gv := waasv1alpha2.GroupVersion.String()
 
 	t.Run("all kinds served", func(t *testing.T) {
 		if err := checkCRDsServed(fakeDiscovery(requiredKinds...)); err != nil {
@@ -116,10 +116,10 @@ func TestRequiredKindsMatchShippedCRDs(t *testing.T) {
 }
 
 func TestRequiredKindsAreRegistered(t *testing.T) {
-	known := scheme.KnownTypes(waasv1alpha1.GroupVersion)
+	known := scheme.KnownTypes(waasv1alpha2.GroupVersion)
 	for _, k := range requiredKinds {
 		if _, ok := known[k]; !ok {
-			t.Errorf("required kind %q is not registered in the scheme for %s", k, waasv1alpha1.GroupVersion)
+			t.Errorf("required kind %q is not registered in the scheme for %s", k, waasv1alpha2.GroupVersion)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // maxRunningWorkspaces guards the two transitions INTO compute — create
 // of a non-paused workspace and resume — while pause stays exempt and
@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func runningQuotaPolicy() *waasv1alpha1.WorkspacePolicy {
-	return defaultPolicy(func(p *waasv1alpha1.WorkspacePolicy) {
+func runningQuotaPolicy() *waasv1alpha2.WorkspacePolicy {
+	return defaultPolicy(func(p *waasv1alpha2.WorkspacePolicy) {
 		one, five := int32(1), int32(5)
 		p.Spec.Limits.MaxWorkspaces = &five
 		p.Spec.Limits.MaxRunningWorkspaces = &one
@@ -32,14 +32,14 @@ func TestCreateDeniedWhenRunningQuotaReached(t *testing.T) {
 	}
 
 	// Creating paused takes no slot and must be admitted.
-	pausedNew := workspace("w2", func(ws *waasv1alpha1.Workspace) { ws.Spec.Paused = true })
+	pausedNew := workspace("w2", func(ws *waasv1alpha2.Workspace) { ws.Spec.Paused = true })
 	if _, err := v.ValidateCreate(asCaller(apiSA), pausedNew); err != nil {
 		t.Fatalf("create-paused must not consume a running slot: %v", err)
 	}
 }
 
 func TestResumeDeniedWhenRunningQuotaReached(t *testing.T) {
-	pausedWS := workspace("w-paused", func(ws *waasv1alpha1.Workspace) { ws.Spec.Paused = true })
+	pausedWS := workspace("w-paused", func(ws *waasv1alpha2.Workspace) { ws.Spec.Paused = true })
 
 	// Another workspace holds the single running slot: resume denied.
 	v := newValidator(t, tpl(), catalogImage(), runningQuotaPolicy(), workspace("w-running"), pausedWS)
@@ -52,7 +52,7 @@ func TestResumeDeniedWhenRunningQuotaReached(t *testing.T) {
 	}
 
 	// The sibling paused instead: the slot is free, resume admitted.
-	otherPaused := workspace("w-running", func(ws *waasv1alpha1.Workspace) { ws.Spec.Paused = true })
+	otherPaused := workspace("w-running", func(ws *waasv1alpha2.Workspace) { ws.Spec.Paused = true })
 	v = newValidator(t, tpl(), catalogImage(), runningQuotaPolicy(), otherPaused, pausedWS)
 	if _, err := v.ValidateUpdate(asCaller(apiSA), pausedWS, resumed); err != nil {
 		t.Fatalf("resume with a free slot must be admitted: %v", err)

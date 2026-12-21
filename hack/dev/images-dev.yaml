@@ -6,7 +6,7 @@
 # checkout, see WAAS_WORKSPACE_IMAGES_DIR in the Makefile) and imports
 # waas-local/<name>:dev into k3d — point the matching
 # WorkspaceTemplate's `image:` at that tag yourself to actually run it.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: ubuntu-xfce
@@ -26,7 +26,7 @@ spec:
 # protocol envelope (ProtocolMismatch naming an image the template never
 # picked).
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: ubuntu-firefox
@@ -249,7 +249,7 @@ data:
 # can read the image's own defaults (catalog `kasmvnc` hint) offline —
 # terminal is the lightest kasmweb image and is published multi-arch.
 # Name kept: gitops/governance/policies.yaml lists it by name.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: kasm-terminal

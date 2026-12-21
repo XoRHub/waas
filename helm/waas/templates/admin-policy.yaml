@@ -3,7 +3,7 @@
 # fields do not constrain (nil = unlimited); the fail-closed default for
 # everyone else is untouched — this is just one more policy, resolved by
 # priority like any other and visible in the effective-policy audit.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspacePolicy
 metadata:
   name: {{ .Values.adminPolicy.name }}

@@ -11,7 +11,7 @@ import (
 	"strconv"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/protocol"
@@ -43,7 +43,7 @@ type Driver interface {
 	// Extras adds what the protocol alone reads off the session's
 	// template; only called with a template that resolved and declares
 	// the protocol.
-	Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities)
+	Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.SessionCapabilities)
 	// ConfigMapKey is the key of the protocol's operator-rendered config
 	// in the workspace's ConfigMap; empty when the protocol has none.
 	ConfigMapKey() string
@@ -55,7 +55,7 @@ type Driver interface {
 // protocol-specific is added or claimed.
 func For(name string) Driver {
 	info, _ := protocol.Lookup(name)
-	if name == string(waasv1alpha1.ProtocolKasmVNC) {
+	if name == string(waasv1alpha2.ProtocolKasmVNC) {
 		return kasmvnc{common{info}}
 	}
 	return common{info}
@@ -155,7 +155,7 @@ func (d common) paramIs(session map[string]string, name string, want bool) bool 
 	return err == nil && got == want
 }
 
-func (common) Extras(*waasv1alpha1.WorkspaceTemplate, *model.SessionCapabilities) {}
+func (common) Extras(*waasv1alpha2.WorkspaceTemplate, *model.SessionCapabilities) {}
 
 func (common) ConfigMapKey() string { return "" }
 
@@ -176,7 +176,7 @@ type kasmvnc struct{ common }
 
 // Extras: showSidebar when the template opts in to KasmVNC's native
 // sidebar in the viewer.
-func (kasmvnc) Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities) {
+func (kasmvnc) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.SessionCapabilities) {
 	if tpl.Spec.KasmVNCShowSidebar {
 		caps.Extras = map[string]string{"showSidebar": "true"}
 	}

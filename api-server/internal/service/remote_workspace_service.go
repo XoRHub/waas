@@ -20,7 +20,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/driver"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
@@ -159,7 +159,7 @@ func (s *RemoteWorkspaceService) requireFeature(ctx context.Context, actor Actor
 	if err != nil {
 		return apierror.Forbidden("remote workspaces are not enabled for your account")
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspace policies: %w", err)
 	}

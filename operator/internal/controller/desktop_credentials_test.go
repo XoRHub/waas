@@ -8,15 +8,15 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // desktopTemplate serves vnc AND rdp, like ubuntu-xfce: both protocols
 // share the container's single session password, so at most one Secret
 // may be generated.
-func desktopTemplate() *waasv1alpha1.WorkspaceTemplate {
+func desktopTemplate() *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "vnc", Port: 5901, Default: true},
 		{Name: "rdp", Port: 3389},
 	}
@@ -123,11 +123,11 @@ func TestDesktopCredentialsGeneratedForSynthesizedVNC(t *testing.T) {
 }
 
 func TestDesktopCredentialsSkippedWhenExplicit(t *testing.T) {
-	for name, mutate := range map[string]func(*waasv1alpha1.WorkspaceTemplate){
-		"literal WAAS_DESKTOP_PASSWORD": func(tpl *waasv1alpha1.WorkspaceTemplate) {
+	for name, mutate := range map[string]func(*waasv1alpha2.WorkspaceTemplate){
+		"literal WAAS_DESKTOP_PASSWORD": func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Env = []corev1.EnvVar{{Name: "WAAS_DESKTOP_PASSWORD", Value: "static-pw"}}
 		},
-		"credentialsSecretRef": func(tpl *waasv1alpha1.WorkspaceTemplate) {
+		"credentialsSecretRef": func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			for i := range tpl.Spec.Protocols {
 				tpl.Spec.Protocols[i].CredentialsSecretRef = "desk-creds"
 			}
@@ -153,7 +153,7 @@ func TestDesktopCredentialsSkippedWhenExplicit(t *testing.T) {
 func TestDesktopCredentialsYieldToKasm(t *testing.T) {
 	tpl := desktopTemplate()
 	tpl.Spec.Protocols = append(tpl.Spec.Protocols,
-		waasv1alpha1.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+		waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
 	ws := workspace()
 	r, c := newFixture(t, tpl, ws)
 	ctx := context.Background()

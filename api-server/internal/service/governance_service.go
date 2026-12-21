@@ -19,7 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
@@ -66,12 +66,12 @@ func identityFor(u *model.User) policy.Identity {
 	return policy.Identity{Owner: u.ID, Username: u.Username, Groups: u.Groups}
 }
 
-func (s *GovernanceService) fetchAll(ctx context.Context) (*waasv1alpha1.WorkspaceImageList, *waasv1alpha1.WorkspacePolicyList, error) {
-	images := &waasv1alpha1.WorkspaceImageList{}
+func (s *GovernanceService) fetchAll(ctx context.Context) (*waasv1alpha2.WorkspaceImageList, *waasv1alpha2.WorkspacePolicyList, error) {
+	images := &waasv1alpha2.WorkspaceImageList{}
 	if err := s.kube.List(ctx, images, client.InNamespace(s.namespace)); err != nil {
 		return nil, nil, fmt.Errorf("listing workspace images: %w", err)
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return nil, nil, fmt.Errorf("listing workspace policies: %w", err)
 	}
@@ -85,7 +85,7 @@ func (s *GovernanceService) fetchAll(ctx context.Context) (*waasv1alpha1.Workspa
 // list twice). No applicable policy: no entry, not an error (fail-closed).
 // Single source of "what this user may see" for both the catalog and the
 // template list.
-func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]waasv1alpha1.WorkspaceImage, map[string][]string, []waasv1alpha1.WorkspaceTemplate, error) {
+func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]waasv1alpha2.WorkspaceImage, map[string][]string, []waasv1alpha2.WorkspaceTemplate, error) {
 	user, err := s.users.FindByID(ctx, actor.ID)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
@@ -97,7 +97,7 @@ func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	templates := &waasv1alpha1.WorkspaceTemplateList{}
+	templates := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
 		return nil, nil, nil, fmt.Errorf("listing templates: %w", err)
 	}
@@ -236,7 +236,7 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 
 // featureFlags projects the policy's opt-in features; admins get them
 // all regardless of policy.
-func featureFlags(pol *waasv1alpha1.WorkspacePolicy, isAdmin bool) map[string]bool {
+func featureFlags(pol *waasv1alpha2.WorkspacePolicy, isAdmin bool) map[string]bool {
 	return map[string]bool{
 		"remoteWorkspaces": isAdmin || policy.RemoteWorkspacesAllowed(pol),
 	}
@@ -258,12 +258,12 @@ type usage struct {
 
 // usageOf computes one owner's live aggregates (same math as pkg/policy).
 // Retained volumes weigh on storage exactly as in the admission webhook.
-func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog []waasv1alpha1.WorkspaceImage) (usage, error) {
-	all := &waasv1alpha1.WorkspaceList{}
+func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog []waasv1alpha2.WorkspaceImage) (usage, error) {
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, all, client.InNamespace(s.namespace)); err != nil {
 		return usage{}, fmt.Errorf("listing workspaces: %w", err)
 	}
-	templates := &waasv1alpha1.WorkspaceTemplateList{}
+	templates := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
 		return usage{}, fmt.Errorf("listing templates: %w", err)
 	}
@@ -274,8 +274,8 @@ func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog
 	loads := policy.OwnerLoads(all.Items, ownerID, "", policy.TemplatesByName(templates.Items), catalog)
 	retained := &corev1.PersistentVolumeClaimList{}
 	if err := s.kube.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha1.LabelRetained: "true",
-		waasv1alpha1.LabelOwner:    ownerID,
+		waasv1alpha2.LabelRetained: "true",
+		waasv1alpha2.LabelOwner:    ownerID,
 	}); err != nil {
 		return usage{}, fmt.Errorf("listing retained volumes: %w", err)
 	}
@@ -310,7 +310,7 @@ func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog
 
 // AdminListImages returns the whole catalog, disabled entries included.
 func (s *GovernanceService) AdminListImages(ctx context.Context) ([]model.CatalogImage, error) {
-	images := &waasv1alpha1.WorkspaceImageList{}
+	images := &waasv1alpha2.WorkspaceImageList{}
 	if err := s.kube.List(ctx, images, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspace images: %w", err)
 	}
@@ -359,7 +359,7 @@ type UpsertImageInput struct {
 // zero values, or scaffold keys deep-merged into an edited entry) are
 // normalized away first, so an untouched block maps to nil instead of
 // failing validation.
-func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha1.ImageCatalogSpec, error) {
+func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCatalogSpec, error) {
 	if in == nil {
 		return nil, nil
 	}
@@ -399,23 +399,23 @@ func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha1.ImageCata
 		return nil, apierror.BadRequest("catalog.from.secretKeyRef.key is required")
 	}
 
-	out := &waasv1alpha1.ImageCatalogSpec{}
+	out := &waasv1alpha2.ImageCatalogSpec{}
 	switch {
 	case url != "":
 		out.From.URL = url
 	case cm != nil:
-		out.From.ConfigMapKeyRef = &waasv1alpha1.CatalogConfigMapSource{Name: cm.Name, Key: cm.Key}
+		out.From.ConfigMapKeyRef = &waasv1alpha2.CatalogConfigMapSource{Name: cm.Name, Key: cm.Key}
 	default:
-		out.From.SecretKeyRef = &waasv1alpha1.CatalogSecretSource{Name: sec.Name, Key: sec.Key}
+		out.From.SecretKeyRef = &waasv1alpha2.CatalogSecretSource{Name: sec.Name, Key: sec.Key}
 	}
 	if token != "" {
-		out.Auth = &waasv1alpha1.ImageCatalogAuth{BearerToken: &waasv1alpha1.BearerTokenAuth{SecretRef: token}}
+		out.Auth = &waasv1alpha2.ImageCatalogAuth{BearerToken: &waasv1alpha2.BearerTokenAuth{SecretRef: token}}
 	}
 	return out, nil
 }
 
 // catalogSourceToModel is the inverse projection (CR spec → wire echo).
-func catalogSourceToModel(c *waasv1alpha1.ImageCatalogSpec) *model.CatalogSourceModel {
+func catalogSourceToModel(c *waasv1alpha2.ImageCatalogSpec) *model.CatalogSourceModel {
 	out := &model.CatalogSourceModel{From: model.CatalogSourceFrom{URL: c.From.URL}}
 	if cm := c.From.ConfigMapKeyRef; cm != nil {
 		out.From.ConfigMapKeyRef = &model.CatalogConfigMapRef{Name: cm.Name, Key: cm.Key}
@@ -437,17 +437,17 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	if (in.Image == "") == (in.Registry == "") {
 		return nil, apierror.BadRequest("exactly one of image (exact reference) or registry (approved prefix) must be set")
 	}
-	switch waasv1alpha1.ImageTagPolicy(in.TagPolicy) {
-	case "", waasv1alpha1.TagPolicyDigest, waasv1alpha1.TagPolicyTag, waasv1alpha1.TagPolicyAny:
+	switch waasv1alpha2.ImageTagPolicy(in.TagPolicy) {
+	case "", waasv1alpha2.TagPolicyDigest, waasv1alpha2.TagPolicyTag, waasv1alpha2.TagPolicyAny:
 	default:
 		return nil, apierror.BadRequest("tagPolicy must be one of digest, tag, any")
 	}
-	spec := waasv1alpha1.WorkspaceImageSpec{
+	spec := waasv1alpha2.WorkspaceImageSpec{
 		DisplayName:        in.DisplayName,
 		Description:        in.Description,
 		Image:              in.Image,
 		Registry:           strings.TrimSuffix(in.Registry, "/"),
-		TagPolicy:          waasv1alpha1.ImageTagPolicy(in.TagPolicy),
+		TagPolicy:          waasv1alpha2.ImageTagPolicy(in.TagPolicy),
 		Enabled:            in.Enabled == nil || *in.Enabled,
 		AllowedGroups:      in.AllowedGroups,
 		ImagePullSecretRef: in.ImagePullSecretRef,
@@ -468,7 +468,7 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 		if !slices.Contains(allowed, p) {
 			return nil, apierror.BadRequest(fmt.Sprintf("unknown protocol %q (must be one of %v)", p, allowed))
 		}
-		spec.Protocols = append(spec.Protocols, waasv1alpha1.Protocol(p))
+		spec.Protocols = append(spec.Protocols, waasv1alpha2.Protocol(p))
 	}
 	res, err := computeSizes(in.Defaults, in.Min, in.Max)
 	if err != nil {
@@ -481,7 +481,7 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	}
 	spec.Catalog = catalog
 
-	img := &waasv1alpha1.WorkspaceImage{}
+	img := &waasv1alpha2.WorkspaceImage{}
 	err = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img)
 	// Creation always syncs; an update only when spec.catalog itself
 	// moved — display-field edits must not refetch (same rule as the
@@ -489,7 +489,7 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	needsSync := true
 	switch {
 	case apierrors.IsNotFound(err):
-		img = &waasv1alpha1.WorkspaceImage{
+		img = &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,
 		}
@@ -533,7 +533,7 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 
 // AdminSetImageEnabled is the one-click kill switch.
 func (s *GovernanceService) AdminSetImageEnabled(ctx context.Context, actor Actor, name string, enabled bool) (*model.CatalogImage, error) {
-	img := &waasv1alpha1.WorkspaceImage{}
+	img := &waasv1alpha2.WorkspaceImage{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, apierror.NotFound("catalog image not found")
@@ -567,7 +567,7 @@ var (
 // the catalog.image_synced audit row. Fail-soft semantics come from
 // SyncNow: entries stay stale-but-served, lastSyncError is patched, and
 // the fetch error is returned for the caller to map.
-func (s *GovernanceService) syncCatalog(ctx context.Context, actor Actor, img *waasv1alpha1.WorkspaceImage) error {
+func (s *GovernanceService) syncCatalog(ctx context.Context, actor Actor, img *waasv1alpha2.WorkspaceImage) error {
 	// Same eligibility gate as the ticker's syncAll.
 	if !catalogSyncEligible(img) {
 		return errCatalogNotEligible
@@ -591,7 +591,7 @@ func (s *GovernanceService) syncCatalog(ctx context.Context, actor Actor, img *w
 // hanging sources included. The one 503: the sync never started because
 // it gave up waiting behind another image's in-flight sync (errSyncBusy).
 func (s *GovernanceService) AdminSyncImage(ctx context.Context, actor Actor, name string) (*model.CatalogImage, error) {
-	img := &waasv1alpha1.WorkspaceImage{}
+	img := &waasv1alpha2.WorkspaceImage{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, apierror.NotFound("catalog image not found")
@@ -624,7 +624,7 @@ func (s *GovernanceService) AdminSyncImage(ctx context.Context, actor Actor, nam
 
 // AdminDeleteImage removes a catalog entry entirely (prefer disabling).
 func (s *GovernanceService) AdminDeleteImage(ctx context.Context, actor Actor, name string) error {
-	img := &waasv1alpha1.WorkspaceImage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace}}
+	img := &waasv1alpha2.WorkspaceImage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace}}
 	if err := s.kube.Delete(ctx, img); err != nil {
 		if apierrors.IsNotFound(err) {
 			return apierror.NotFound("catalog image not found")
@@ -637,7 +637,7 @@ func (s *GovernanceService) AdminDeleteImage(ctx context.Context, actor Actor, n
 
 // AdminListPolicies returns every WorkspacePolicy.
 func (s *GovernanceService) AdminListPolicies(ctx context.Context) ([]model.PolicyModel, error) {
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspace policies: %w", err)
 	}
@@ -668,13 +668,13 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	if name == "" {
 		return nil, apierror.BadRequest("policy name is required")
 	}
-	spec := waasv1alpha1.WorkspacePolicySpec{Priority: in.Priority, Images: in.Images}
+	spec := waasv1alpha2.WorkspacePolicySpec{Priority: in.Priority, Images: in.Images}
 	for _, sub := range in.Subjects {
-		kind := waasv1alpha1.SubjectKind(sub.Kind)
-		if kind != waasv1alpha1.SubjectUser && kind != waasv1alpha1.SubjectGroup {
+		kind := waasv1alpha2.SubjectKind(sub.Kind)
+		if kind != waasv1alpha2.SubjectUser && kind != waasv1alpha2.SubjectGroup {
 			return nil, apierror.BadRequest(fmt.Sprintf("subject kind must be User or Group, got %q", sub.Kind))
 		}
-		spec.Subjects = append(spec.Subjects, waasv1alpha1.PolicySubject{Kind: kind, Name: sub.Name})
+		spec.Subjects = append(spec.Subjects, waasv1alpha2.PolicySubject{Kind: kind, Name: sub.Name})
 	}
 	spec.Limits.MaxWorkspaces = in.Limits.MaxWorkspaces
 	spec.Limits.MaxRunningWorkspaces = in.Limits.MaxRunningWorkspaces
@@ -683,14 +683,14 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 		return nil, err
 	}
 	if pw != nil {
-		spec.Limits.PerWorkspace = &waasv1alpha1.PerWorkspaceCaps{CPU: pw["cpu"], Memory: pw["memory"], Home: pw["home"]}
+		spec.Limits.PerWorkspace = &waasv1alpha2.PerWorkspaceCaps{CPU: pw["cpu"], Memory: pw["memory"], Home: pw["home"]}
 	}
 	agg, err := parseCaps(in.Limits.Aggregate, "aggregate")
 	if err != nil {
 		return nil, err
 	}
 	if agg != nil {
-		spec.Limits.Aggregate = &waasv1alpha1.AggregateCaps{CPU: agg["cpu"], Memory: agg["memory"], Storage: agg["storage"]}
+		spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{CPU: agg["cpu"], Memory: agg["memory"], Storage: agg["storage"]}
 	}
 	defaults, err := parseSize(in.Limits.Defaults, "limits.defaults")
 	if err != nil {
@@ -698,7 +698,7 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	}
 	spec.Limits.Defaults = defaults
 	if len(in.Lifecycle) > 0 {
-		lc := &waasv1alpha1.PolicyLifecycle{}
+		lc := &waasv1alpha2.PolicyLifecycle{}
 		if v := in.Lifecycle["idleSuspendAfter"]; v != "" {
 			d, err := time.ParseDuration(v)
 			if err != nil {
@@ -716,16 +716,16 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 		spec.Lifecycle = lc
 	}
 	if in.Clipboard != nil {
-		spec.Clipboard = &waasv1alpha1.ClipboardPolicy{
+		spec.Clipboard = &waasv1alpha2.ClipboardPolicy{
 			CopyFromWorkspace: in.Clipboard.CopyFromWorkspace,
 			PasteToWorkspace:  in.Clipboard.PasteToWorkspace,
 		}
 	}
 	if in.FileTransfer != nil {
-		spec.FileTransfer = &waasv1alpha1.FileTransferPolicy{Upload: in.FileTransfer.Upload, Download: in.FileTransfer.Download}
+		spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: in.FileTransfer.Upload, Download: in.FileTransfer.Download}
 	}
 	if in.Audio != nil {
-		spec.Audio = &waasv1alpha1.AudioPolicy{Playback: in.Audio.Playback, Microphone: in.Audio.Microphone}
+		spec.Audio = &waasv1alpha2.AudioPolicy{Playback: in.Audio.Playback, Microphone: in.Audio.Microphone}
 	}
 	// Mirrors the CRD markers with a clean 400 (the admission refusal
 	// would reach the admin as a wrapped 500) — see kasmcfg.ValidateWatermark.
@@ -734,12 +734,12 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	}
 	spec.Watermark = in.Watermark
 	if in.Overrides != nil {
-		ov := &waasv1alpha1.PolicyOverrides{}
+		ov := &waasv1alpha2.PolicyOverrides{}
 		for _, f := range in.Overrides.AllowedFields {
-			field := waasv1alpha1.OverridableField(f)
-			if !slices.Contains(waasv1alpha1.AllOverridableFields(), field) {
+			field := waasv1alpha2.OverridableField(f)
+			if !slices.Contains(waasv1alpha2.AllOverridableFields(), field) {
 				return nil, apierror.BadRequest(fmt.Sprintf("overrides.allowedFields: unknown field %q (known: %v)",
-					f, waasv1alpha1.AllOverridableFields()))
+					f, waasv1alpha2.AllOverridableFields()))
 			}
 			ov.AllowedFields = append(ov.AllowedFields, field)
 		}
@@ -747,11 +747,11 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	}
 	spec.RemoteWorkspaces = in.RemoteWorkspaces
 
-	pol := &waasv1alpha1.WorkspacePolicy{}
+	pol := &waasv1alpha2.WorkspacePolicy{}
 	err = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, pol)
 	switch {
 	case apierrors.IsNotFound(err):
-		pol = &waasv1alpha1.WorkspacePolicy{
+		pol = &waasv1alpha2.WorkspacePolicy{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,
 		}
@@ -775,7 +775,7 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 // AdminDeletePolicy removes a policy. Users it governed fall through to
 // the next matching policy — or to fail-closed if none remains.
 func (s *GovernanceService) AdminDeletePolicy(ctx context.Context, actor Actor, name string) error {
-	pol := &waasv1alpha1.WorkspacePolicy{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace}}
+	pol := &waasv1alpha2.WorkspacePolicy{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace}}
 	if err := s.kube.Delete(ctx, pol); err != nil {
 		if apierrors.IsNotFound(err) {
 			return apierror.NotFound("policy not found")
@@ -797,7 +797,7 @@ func (s *GovernanceService) AdminEffectivePolicy(ctx context.Context, userID str
 		}
 		return nil, err
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspace policies: %w", err)
 	}
@@ -821,7 +821,7 @@ func (s *GovernanceService) AdminEffectivePolicy(ctx context.Context, userID str
 	}
 
 	// Same order the resolution sorts by: priority desc, then name.
-	items := make([]waasv1alpha1.WorkspacePolicy, len(policies.Items))
+	items := make([]waasv1alpha2.WorkspacePolicy, len(policies.Items))
 	copy(items, policies.Items)
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Spec.Priority != items[j].Spec.Priority {
@@ -850,13 +850,13 @@ func (s *GovernanceService) AdminEffectivePolicy(ctx context.Context, userID str
 // matter here (those a policy targets or a user already has).
 func (s *GovernanceService) AdminKnownGroups(ctx context.Context) ([]string, error) {
 	set := map[string]bool{}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspace policies: %w", err)
 	}
 	for i := range policies.Items {
 		for _, sub := range policies.Items[i].Spec.Subjects {
-			if sub.Kind == waasv1alpha1.SubjectGroup && sub.Name != "" {
+			if sub.Kind == waasv1alpha2.SubjectGroup && sub.Name != "" {
 				set[sub.Name] = true
 			}
 		}
@@ -893,7 +893,7 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 	if err != nil {
 		return nil, err
 	}
-	all := &waasv1alpha1.WorkspaceList{}
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, all, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
@@ -932,7 +932,7 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 // into the API model. A method, not a free function, because the
 // discovered entries require a DB round trip the caller's ctx must
 // bound.
-func (s *GovernanceService) imageToModel(ctx context.Context, img *waasv1alpha1.WorkspaceImage) (model.CatalogImage, error) {
+func (s *GovernanceService) imageToModel(ctx context.Context, img *waasv1alpha2.WorkspaceImage) (model.CatalogImage, error) {
 	m := model.CatalogImage{
 		Name:               img.Name,
 		DisplayName:        img.Spec.DisplayName,
@@ -1055,7 +1055,7 @@ func unmarshalHint[T any](raw json.RawMessage) *T {
 	return &h
 }
 
-func policyToModel(pol *waasv1alpha1.WorkspacePolicy) model.PolicyModel {
+func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	m := model.PolicyModel{
 		Name:     pol.Name,
 		Priority: pol.Spec.Priority,
@@ -1125,7 +1125,7 @@ func policyToModel(pol *waasv1alpha1.WorkspacePolicy) model.PolicyModel {
 	return m
 }
 
-func sizeToMap(cs *waasv1alpha1.ComputeSize) map[string]string {
+func sizeToMap(cs *waasv1alpha2.ComputeSize) map[string]string {
 	if cs == nil {
 		return nil
 	}
@@ -1139,7 +1139,7 @@ func sizeToMap(cs *waasv1alpha1.ComputeSize) map[string]string {
 	return out
 }
 
-func computeSizes(defaults, minM, maxM map[string]string) (*waasv1alpha1.ImageResources, error) {
+func computeSizes(defaults, minM, maxM map[string]string) (*waasv1alpha2.ImageResources, error) {
 	d, err := parseSize(defaults, "defaults")
 	if err != nil {
 		return nil, err
@@ -1155,14 +1155,14 @@ func computeSizes(defaults, minM, maxM map[string]string) (*waasv1alpha1.ImageRe
 	if d == nil && mn == nil && mx == nil {
 		return nil, nil
 	}
-	return &waasv1alpha1.ImageResources{Default: d, Min: mn, Max: mx}, nil
+	return &waasv1alpha2.ImageResources{Default: d, Min: mn, Max: mx}, nil
 }
 
-func parseSize(m map[string]string, field string) (*waasv1alpha1.ComputeSize, error) {
+func parseSize(m map[string]string, field string) (*waasv1alpha2.ComputeSize, error) {
 	if len(m) == 0 {
 		return nil, nil
 	}
-	cs := &waasv1alpha1.ComputeSize{}
+	cs := &waasv1alpha2.ComputeSize{}
 	for k, v := range m {
 		q, err := parseQty(v)
 		if err != nil {

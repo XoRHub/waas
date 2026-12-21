@@ -9,7 +9,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
@@ -29,7 +29,7 @@ func (d driver) Name() string { return d.name }
 
 // Enabled reads the EFFECTIVE protocols: a legacy template with no
 // protocols block serves a synthesized vnc or rdp entry.
-func (d driver) Enabled(tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func (d driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return tpl.Spec.ProtocolNamed(d.name) != nil
 }
 
@@ -41,28 +41,28 @@ func (driver) NeedsPolicy() bool { return false }
 // same from every instance: a password is generated when any guacd entry
 // has no credentialsSecretRef and no env provides one. The resolver copy
 // is waas-desktop-<workspace>, a name shared with the api-server via
-// v1alpha1.DesktopSecretName.
+// v1alpha2.DesktopSecretName.
 //
 // This is the protocol's own view. On a template mixing kasmvnc with
 // vnc/rdp (stored before the webhook rejected that: admission never
 // re-checks objects already stored) kasmvnc's password wins when it
 // generates one, by the registry order: both mechanisms share the
 // pod-copy Secret name, so only one may generate.
-func (driver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
-	eligible := slices.ContainsFunc(tpl.Spec.EffectiveProtocols(), func(p waasv1alpha1.WorkspaceProtocol) bool {
+func (driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
+	eligible := slices.ContainsFunc(tpl.Spec.EffectiveProtocols(), func(p waasv1alpha2.WorkspaceProtocol) bool {
 		info, _ := sharedprotocol.Lookup(p.Name)
 		return info.Class == sharedprotocol.ClassGuacd && p.CredentialsSecretRef == ""
 	})
 	return protocol.Credential{
-		Generated: tpl.Spec.OS != waasv1alpha1.OSWindows && eligible &&
+		Generated: tpl.Spec.OS != waasv1alpha2.OSWindows && eligible &&
 			protocol.FindEnv(protocol.MergedEnv(ws, tpl), passwordEnv) == nil,
-		SecretName: waasv1alpha1.DesktopSecretName(ws.Name),
+		SecretName: waasv1alpha2.DesktopSecretName(ws.Name),
 		EnvName:    passwordEnv,
 		Label:      "desktop",
 	}
 }
 
-func (driver) RenderConfig(*waasv1alpha1.WorkspaceTemplate, protocol.PolicyDecision) (map[string]string, error) {
+func (driver) RenderConfig(*waasv1alpha2.WorkspaceTemplate, protocol.PolicyDecision) (map[string]string, error) {
 	return nil, nil
 }
 
@@ -70,7 +70,7 @@ func (driver) Contribute(protocol.BuildInput) protocol.PodContribution {
 	return protocol.PodContribution{}
 }
 
-func (driver) ServicePorts(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) []corev1.ServicePort {
+func (driver) ServicePorts(*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
 	return nil
 }
 
