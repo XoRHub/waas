@@ -19,6 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -32,7 +33,7 @@ const annotationPodTemplateHash = "waas.xorhub.io/pod-template-hash"
 
 // audioPortName names the PulseAudio port on the container and the
 // Service — distinct from the protocol names so both can coexist.
-const audioPortName = "audio"
+const audioPortName = protocol.AudioPortName
 
 func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 	raw, _ := json.Marshal(tpl)
@@ -87,13 +88,13 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 	probePort := effectiveProtocol(ws, tpl).Port
 
 	volumes := append([]corev1.Volume{{
-		Name: "home",
+		Name: protocol.HomeVolumeName,
 		VolumeSource: corev1.VolumeSource{
 			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcName},
 		},
 	}}, mergeVolumes(wl.Volumes, ov.Volumes)...)
 	mounts := append([]corev1.VolumeMount{{
-		Name:      "home",
+		Name:      protocol.HomeVolumeName,
 		MountPath: tpl.Spec.EffectiveHomeMountPath(),
 	}}, mergeVolumeMounts(wl.VolumeMounts, ov.VolumeMounts)...)
 

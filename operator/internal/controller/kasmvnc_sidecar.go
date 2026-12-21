@@ -21,6 +21,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -135,7 +136,7 @@ func kasmvncSidecarContainer(tpl *waasv1alpha1.WorkspaceTemplate, desktop corev1
 		// rejects any container missing a limit once that scope exists, so
 		// the CPU limit here is load-bearing, not just hardening.
 		Resources:    kasmvncSidecarResources,
-		VolumeMounts: []corev1.VolumeMount{{Name: "home", MountPath: home}, kasmPulseMount},
+		VolumeMounts: []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: home}, kasmPulseMount},
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler:        corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(kasmvncsidecar.Port)}},
 			InitialDelaySeconds: 2,

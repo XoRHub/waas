@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // remoteFixture wires a RemoteWorkspaceService (and the WorkspaceService
@@ -438,5 +440,30 @@ func TestRemoteWorkspaceLegacyInputCompat(t *testing.T) {
 	}
 	if res.Protocol != "rdp" {
 		t.Fatalf("expected default rdp, got %s", res.Protocol)
+	}
+}
+
+// The remote protocol gate accepts a registry protocol iff it is
+// RemoteAllowed; the refusals keep today's wording, and the allowed list
+// its order.
+func TestValidateRemoteProtocolNameFollowsTheRegistry(t *testing.T) {
+	want := map[string]string{
+		"telnet": "protocol must be one of [vnc rdp ssh]",
+		"":       "protocol must be one of [vnc rdp ssh]",
+	}
+	for _, p := range protocol.All() {
+		want[p.Name] = ""
+		if !p.RemoteAllowed {
+			want[p.Name] = p.Name + " is not supported for remote workspaces"
+		}
+	}
+	for name, msg := range want {
+		err := validateRemoteProtocolName(name)
+		switch {
+		case msg == "" && err != nil:
+			t.Errorf("%q must be accepted, got %v", name, err)
+		case msg != "" && (!apierror.IsBadRequest(err) || !strings.Contains(err.Error(), msg)):
+			t.Errorf("%q: got %v, want a 400 containing %q", name, err, msg)
+		}
 	}
 }

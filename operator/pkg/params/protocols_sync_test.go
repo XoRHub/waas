@@ -7,10 +7,12 @@ import (
 	"testing"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/xorhub/waas/shared/protocol"
 )
 
-// Protocols() is the SINGLE source of protocol names (see its contract
-// comment). The kubebuilder Enum markers on WorkspaceProtocol.Name and
+// The shared registry (shared/protocol) is the SINGLE source of protocol
+// names. The kubebuilder Enum markers on WorkspaceProtocol.Name and
 // on the WorkspaceImage Protocol type are unavoidable copies baked into
 // the generated CRDs — this test keeps them in lockstep, exactly like
 // TestCRDEnumMatchesRegistry does for the overridable fields. Adding
@@ -22,7 +24,7 @@ import (
 // (off-cluster machines), so the CRDs — in-cluster desktops — carry the
 // registry minus ssh. Anything else diverging is still a red build.
 func TestCRDProtocolEnumsMatchTheRegistry(t *testing.T) {
-	want := slices.DeleteFunc(append([]string(nil), Protocols()...), func(p string) bool { return p == "ssh" })
+	want := protocol.InClusterNames()
 	slices.Sort(want)
 
 	for _, file := range []string{
@@ -44,7 +46,7 @@ func TestCRDProtocolEnumsMatchTheRegistry(t *testing.T) {
 		for _, got := range enums {
 			slices.Sort(got)
 			if !slices.Equal(got, want) {
-				t.Errorf("%s: CRD enum %v diverges from params.Protocols() %v — update the kubebuilder Enum markers (WorkspaceProtocol.Name and the WorkspaceImage Protocol type) and run `make manifests`",
+				t.Errorf("%s: CRD enum %v diverges from the in-cluster protocols of shared/protocol %v — update the kubebuilder Enum markers (WorkspaceProtocol.Name and the WorkspaceImage Protocol type) and run `make manifests`",
 					file, got, want)
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/internal/golden"
+	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 
 func tplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
@@ -408,5 +410,46 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
 		t.Fatalf("reserved annotation through homeVolume.annotations must be denied, got %v", err)
+	}
+}
+
+// The shared registry's placement rules are what the webhook enforces:
+// an in-cluster protocol is admitted alone iff the template OS is in its
+// InClusterOS, and combined with another one iff neither is Exclusive.
+func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	osTpl := func(os string, protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
+		tpl := tplWith(protocols...)
+		tpl.Spec.OS = waasv1alpha1.OSType(os)
+		return tpl
+	}
+	var inCluster []sharedprotocol.Info
+	for _, p := range sharedprotocol.All() {
+		if p.InCluster() {
+			inCluster = append(inCluster, p)
+		}
+	}
+	for _, p := range inCluster {
+		for _, os := range []string{sharedprotocol.OSLinux, sharedprotocol.OSWindows} {
+			_, err := v.ValidateCreate(ctx, osTpl(os, waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901}))
+			if want := slices.Contains(p.InClusterOS, os); (err == nil) != want {
+				t.Errorf("%s on %s: admitted=%v, want %v (%v)", p.Name, os, err == nil, want, err)
+			}
+		}
+		// Mixed with every other protocol on an OS that accepts both.
+		for _, q := range inCluster {
+			for _, os := range p.InClusterOS {
+				if q.Name == p.Name || !slices.Contains(q.InClusterOS, os) {
+					continue
+				}
+				_, err := v.ValidateCreate(ctx, osTpl(os,
+					waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901},
+					waasv1alpha1.WorkspaceProtocol{Name: q.Name, Port: 5902}))
+				if want := !p.Exclusive && !q.Exclusive; (err == nil) != want {
+					t.Errorf("%s+%s on %s: admitted=%v, want %v (%v)", p.Name, q.Name, os, err == nil, want, err)
+				}
+			}
+		}
 	}
 }

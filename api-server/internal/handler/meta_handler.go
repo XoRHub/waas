@@ -8,6 +8,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // MetaHandler serves platform metadata the frontend derives its forms
@@ -25,7 +26,7 @@ type protocolMeta struct {
 // Protocols handles GET /api/v1/meta/protocols.
 func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 	out := make([]protocolMeta, 0, 3)
-	for _, proto := range params.Protocols() {
+	for _, proto := range protocol.Names() {
 		// Contract: params is ALWAYS an array. kasmvnc has no registry
 		// entries and ForProtocol returns a nil slice, which Go would
 		// serialize as null — that null crashed every param form
