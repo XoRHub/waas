@@ -136,7 +136,7 @@ func TestRejectsBadTokens(t *testing.T) {
 	defer server.Close()
 
 	// No token at all.
-	resp, err := http.Get(server.URL + "/kasm/sess-1/vnc.html")
+	resp, err := http.Get(server.URL + "/p/kasmvnc/sess-1/vnc.html")
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestRejectsBadTokens(t *testing.T) {
 
 	// Valid token, WRONG session: must not cross over.
 	token := connectionToken(t, signer, "sess-1")
-	resp, err = http.Get(server.URL + "/kasm/sess-2/vnc.html?token=" + token)
+	resp, err = http.Get(server.URL + "/p/kasmvnc/sess-2/vnc.html?token=" + token)
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestServesPageWithScopedCookieAndInjectedBasic(t *testing.T) {
 	defer server.Close()
 
 	token := connectionToken(t, signer, "sess-1")
-	resp, err := http.Get(server.URL + "/kasm/sess-1/vnc.html?token=" + token)
+	resp, err := http.Get(server.URL + "/p/kasmvnc/sess-1/vnc.html?token=" + token)
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -186,12 +186,12 @@ func TestServesPageWithScopedCookieAndInjectedBasic(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("expected the session cookie to be set on the token request")
 	}
-	if cookie.Path != "/kasm/sess-1" {
+	if cookie.Path != "/p/kasmvnc/sess-1" {
 		t.Fatalf("cookie must be scoped to the session subtree, got path %q", cookie.Path)
 	}
 
 	// Subresource request: cookie only, no token — must still be proxied.
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/assets/app.js", nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/assets/app.js", nil)
 	req.AddCookie(cookie)
 	resp2, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -212,7 +212,7 @@ func TestRejectsNonKasmSessions(t *testing.T) {
 	defer server.Close()
 
 	token := connectionToken(t, signer, "sess-1")
-	resp, err := http.Get(server.URL + "/kasm/sess-1/vnc.html?token=" + token)
+	resp, err := http.Get(server.URL + "/p/kasmvnc/sess-1/vnc.html?token=" + token)
 	if err != nil {
 		t.Fatalf("GET: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestBlocksDownloadsPaths(t *testing.T) {
 	// Prime the session cookie the way the iframe's first hit does.
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
-	resp, err := client.Get(server.URL + "/kasm/sess-1/vnc.html?token=" + token)
+	resp, err := client.Get(server.URL + "/p/kasmvnc/sess-1/vnc.html?token=" + token)
 	if err != nil {
 		t.Fatalf("priming GET: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestBlocksDownloadsPaths(t *testing.T) {
 		{"/Downloads%00x", http.StatusBadRequest},
 	}
 	for _, tc := range cases {
-		req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1"+tc.path, nil)
+		req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
 		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatalf("GET %s: %v", tc.path, err)
@@ -285,7 +285,7 @@ func TestBlocksDownloadsPaths(t *testing.T) {
 
 	// A sibling /api endpoint must still proxy: the block is scoped to
 	// downloads, not the whole API surface.
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/api/get_screenshot", nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/api/get_screenshot", nil)
 	resp, err = client.Do(req)
 	if err != nil {
 		t.Fatalf("GET get_screenshot: %v", err)
@@ -307,7 +307,7 @@ func TestWebsocketPassthroughHeartbeatsWhileOpen(t *testing.T) {
 	base := testutil.ToFloat64(gauge)
 
 	token := connectionToken(t, signer, "sess-1")
-	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/kasm/sess-1/websockify?token=" + token
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1/websockify?token=" + token
 	dialer := websocket.Dialer{
 		Subprotocols:    []string{"binary"},
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
@@ -389,7 +389,7 @@ func TestExpiredCookieIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/assets/app.js", nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/assets/app.js", nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: expired})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -419,7 +419,7 @@ func TestFreshQueryTokenBeatsExpiredCookie(t *testing.T) {
 	}
 	fresh := connectionToken(t, signer, "sess-1")
 
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/vnc.html?token="+fresh, nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/vnc.html?token="+fresh, nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: expired})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -549,7 +549,7 @@ func TestFileRoutesGatedOnTheGrant(t *testing.T) {
 	}
 	for _, tc := range cases {
 		agentBefore := agentHits.Load()
-		req, _ := http.NewRequest(tc.method, server.URL+"/kasm/sess-1"+tc.path, nil)
+		req, _ := http.NewRequest(tc.method, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
 		req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", tc.grant)})
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -571,7 +571,7 @@ func TestFileRoutesGatedOnTheGrant(t *testing.T) {
 	}
 
 	// A sibling path that merely starts with the prefix letters is KasmVNC's.
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/waasx.js", nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waasx.js", nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", none)})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -620,7 +620,7 @@ func TestAudioRoutesGatedOnTheGrant(t *testing.T) {
 		{auth.FileTransferGrant{}, auth.AudioGrant{Playback: true, Microphone: true}, http.MethodGet, "/waas/files", http.StatusForbidden, false},
 	} {
 		agentBefore := agentHits.Load()
-		req, _ := http.NewRequest(tc.method, server.URL+"/kasm/sess-1"+tc.path, nil)
+		req, _ := http.NewRequest(tc.method, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
 		req.AddCookie(&http.Cookie{Name: cookieName, Value: grantsToken(t, signer, "sess-1", tc.files, tc.audio)})
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -658,7 +658,7 @@ func TestCrossOriginUpgradeRefused(t *testing.T) {
 	token := grantsToken(t, signer, "sess-1", auth.FileTransferGrant{}, auth.AudioGrant{Playback: true})
 	dialer := websocket.Dialer{Subprotocols: []string{"binary"}}
 	for _, p := range []string{"/websockify", "/waas/audio"} {
-		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/kasm/sess-1" + p + "?token=" + token
+		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1" + p + "?token=" + token
 		for _, origin := range []string{"https://evil.example", "null", "http://127.0.0.1.evil.example"} {
 			before := kasmHits.Load() + agentHits.Load()
 			_, resp, err := dialer.Dial(wsURL, http.Header{"Origin": []string{origin}})
@@ -695,7 +695,7 @@ func TestAudioWebsocketPassthroughIsNotADesktopStream(t *testing.T) {
 
 	token := grantsToken(t, signer, "sess-1", auth.FileTransferGrant{}, auth.AudioGrant{Playback: true, Microphone: true})
 	for _, p := range []string{"/waas/audio", "/waas/mic"} {
-		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/kasm/sess-1" + p + "?token=" + token
+		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1" + p + "?token=" + token
 		ws, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Origin": []string{server.URL}})
 		if err != nil {
 			t.Fatalf("dialing %s through the proxy: %v", p, err)
@@ -727,7 +727,7 @@ func TestDownloadsPathsStayBlockedWithGrant(t *testing.T) {
 
 	token := filesToken(t, signer, "sess-1", auth.FileTransferGrant{Upload: true, Download: true})
 	for _, p := range []string{"/api/downloads", "/Downloads/Downloads/secret.txt"} {
-		req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1"+p, nil)
+		req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1"+p, nil)
 		req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -761,7 +761,7 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := connectionToken(t, signer, "sess-1")
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/waas/session?token="+fresh, nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waas/session?token="+fresh, nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: expired})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -777,7 +777,7 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 			cookie = c
 		}
 	}
-	if cookie == nil || cookie.Value != fresh || cookie.Path != "/kasm/sess-1" || !cookie.HttpOnly {
+	if cookie == nil || cookie.Value != fresh || cookie.Path != "/p/kasmvnc/sess-1" || !cookie.HttpOnly {
 		t.Fatalf("expected the scoped session cookie re-set from the fresh token, got %+v", cookie)
 	}
 	if kasmHits.Load() != 0 || agentHits.Load() != 0 {
@@ -792,7 +792,7 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 		{"garbage", http.StatusUnauthorized},
 		{connectionToken(t, signer, "sess-2"), http.StatusForbidden},
 	} {
-		resp, err := http.Get(server.URL + "/kasm/sess-1/waas/session?token=" + tc.token)
+		resp, err := http.Get(server.URL + "/p/kasmvnc/sess-1/waas/session?token=" + tc.token)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -819,7 +819,7 @@ func TestFileRoutesAnswer503WithoutTheSidecar(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/kasm/sess-1/waas/files", nil)
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waas/files", nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", auth.FileTransferGrant{Download: true})})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

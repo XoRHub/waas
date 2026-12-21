@@ -33,7 +33,7 @@ func TestKasmTunnelGauge(t *testing.T) {
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 	}
 	ws, _, err := dialer.Dial(
-		"ws"+strings.TrimPrefix(server.URL, "http")+"/kasm/sess-1/websockify?token="+token,
+		"ws"+strings.TrimPrefix(server.URL, "http")+"/p/kasmvnc/sess-1/websockify?token="+token,
 		http.Header{"Origin": []string{server.URL}})
 	if err != nil {
 		t.Fatalf("dialing through the proxy: %v", err)

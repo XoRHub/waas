@@ -17,7 +17,7 @@ import (
 // reach (security audit 2026-07-20, finding #13).
 const SessionCookie = "waas_session"
 
-// sessionCookiePath scopes the cookie to the API. wwt's /ws and /kasm sit
+// sessionCookiePath scopes the cookie to the API. wwt's /ws and /p/<protocol> sit
 // outside it on purpose: they authenticate with connection tokens, and a
 // platform session has no business being sent there.
 const sessionCookiePath = "/api"

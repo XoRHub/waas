@@ -56,7 +56,7 @@ export interface DesktopPaneHandle {
   setQuality: (level: number) => void;
   readQuality: () => number;
   /** KasmVNC only: the live session id (null off the kasm path) — the
-   *  overlay's Files section addresses /kasm/{id}/waas/… with it. */
+   *  overlay's Files section addresses /p/kasmvnc/{id}/waas/… with it. */
   readSessionId: () => string | null;
 }
 
@@ -101,7 +101,7 @@ export const DesktopPane = forwardRef<
   // kasm: the session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
   // kasmvnc sessions embed KasmVNC's own web client instead of the guac
-  // canvas: wwt reverse-proxies the whole app under /kasm/{session}.
+  // canvas: wwt reverse-proxies the whole app under /p/kasmvnc/{session}.
   const [kasmUrl, setKasmUrl] = useState<string | null>(null);
   const kasmActiveRef = useRef(false);
   const kasmSessionRef = useRef<string | null>(null);
@@ -145,7 +145,7 @@ export const DesktopPane = forwardRef<
   );
 
   // The client only trusts messages from its parent window; same origin
-  // either way (wwt serves it under /kasm/), so never post to '*'.
+  // either way (wwt serves it under /p/kasmvnc/), so never post to '*'.
   const postToKasm = (action: string, value: unknown) =>
     iframeRef.current?.contentWindow?.postMessage({ action, value }, window.location.origin);
 
@@ -275,7 +275,7 @@ export const DesktopPane = forwardRef<
 
       if (result.protocol === 'kasmvnc') {
         // KasmVNC ships its own web client; wwt reverse-proxies the app
-        // (assets + WebSocket) under /kasm/{session}. The client builds
+        // (assets + WebSocket) under /p/kasmvnc/{session}. The client builds
         // its WebSocket URL from the origin ROOT, so the proxied path is
         // handed over as a query setting. The token authenticates the
         // first request; wwt answers with a session-scoped cookie that
@@ -303,7 +303,7 @@ export const DesktopPane = forwardRef<
         window.addEventListener('message', onKasmMessage);
         kasmActiveRef.current = true;
         kasmSessionRef.current = result.sessionId;
-        setKasmUrl(`/kasm/${result.sessionId}/vnc.html?${q.toString()}`);
+        setKasmUrl(`/p/kasmvnc/${result.sessionId}/vnc.html?${q.toString()}`);
 
         // That cookie IS the token, and the desktop outlives its TTL:
         // re-set it at half-life for as long as the session is up, so

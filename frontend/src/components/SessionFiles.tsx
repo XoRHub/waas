@@ -10,12 +10,12 @@ interface Entry {
   mtime: string;
 }
 
-// Routes wwt serves under /kasm/{sid}/waas/ and relays to the kasmvnc-sidecar
+// Routes wwt serves under /p/kasmvnc/{sid}/waas/ and relays to the kasmvnc-sidecar
 // container, each gated on the connection token's file-transfer grant.
 // Plain fetch, not the api client: the body is the sidecar's own JSON (no
 // envelope), and a 401 here — a session cookie wwt no longer accepts —
 // must not sign the user out of the portal the way an api-server 401 does.
-const filesUrl = (sessionId: string) => `/kasm/${encodeURIComponent(sessionId)}/waas/files`;
+const filesUrl = (sessionId: string) => `/p/kasmvnc/${encodeURIComponent(sessionId)}/waas/files`;
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 

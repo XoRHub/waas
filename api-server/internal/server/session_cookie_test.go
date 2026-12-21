@@ -68,7 +68,7 @@ func TestLoginSetsTheSessionCookie(t *testing.T) {
 		t.Errorf("cookie must be SameSite=Strict, got %v", c.SameSite)
 	}
 	if c.Path != "/api" {
-		t.Errorf("cookie must be scoped to /api (wwt's /ws and /kasm use connection tokens), got %q", c.Path)
+		t.Errorf("cookie must be scoped to /api (wwt's /ws and /p/<protocol> use connection tokens), got %q", c.Path)
 	}
 	if c.Value == "" {
 		t.Error("cookie must carry the access token")

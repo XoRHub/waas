@@ -12,10 +12,13 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/xorhub/waas/wwt/internal/jwks"
 )
 
 // selfSignedCert writes a throwaway localhost certificate pair and
@@ -128,5 +131,30 @@ func TestServeFailsLoudlyOnBadCert(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("serve must return promptly on an unreadable certificate")
+	}
+}
+
+// The real route table: kasmvnc is served by the gateway under
+// /p/kasmvnc/ (a token-less request gets the gateway's 401, not a 404),
+// and the former /kasm/ route is gone, with no alias.
+func TestMuxRoutesKasmvncUnderItsProtocolPrefix(t *testing.T) {
+	// No token, so neither the JWKS endpoint nor the API is ever called.
+	mux := newMux("waas-test", jwks.NewClient("http://127.0.0.1:0"), nil, "127.0.0.1:0", false)
+	for target, want := range map[string]struct {
+		status int
+		body   string
+	}{
+		"/p/kasmvnc/sess-1/vnc.html": {http.StatusUnauthorized, "invalid connection token\n"},
+		"/p/kasmvnc/sess-1":          {http.StatusUnauthorized, "invalid connection token\n"},
+		"/kasm/sess-1/vnc.html":      {http.StatusNotFound, "404 page not found\n"},
+		"/kasm/sess-1":               {http.StatusNotFound, "404 page not found\n"},
+		"/healthz":                   {http.StatusOK, ""},
+		"/metrics":                   {http.StatusNotFound, "404 page not found\n"},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != want.status || w.Body.String() != want.body {
+			t.Errorf("%s: expected %d %q, got %d %q", target, want.status, want.body, w.Code, w.Body.String())
+		}
 	}
 }

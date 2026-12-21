@@ -50,7 +50,7 @@ spec:
         # KasmVNC sessions: client web app + WebSocket proxied by wwt.
         - path:
             type: PathPrefix
-            value: /kasm
+            value: /p/kasmvnc
       backendRefs:
         - name: {{ .Release.Name }}-wwt
           port: 8081

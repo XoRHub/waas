@@ -95,11 +95,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// kasmvnc sessions are reverse-proxied by the /kasm endpoint — guacd
+	// kasmvnc sessions are reverse-proxied by the /p/kasmvnc endpoint — guacd
 	// cannot speak to a KasmVNC server. Refusing here keeps a stolen
 	// token from ever confusing one data path for the other.
 	if info.Protocol == "kasmvnc" {
-		http.Error(w, "kasmvnc sessions connect through /kasm, not /ws", http.StatusConflict)
+		http.Error(w, "kasmvnc sessions connect through /p/kasmvnc, not /ws", http.StatusConflict)
 		return
 	}
 

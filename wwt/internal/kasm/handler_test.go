@@ -9,7 +9,7 @@ import (
 )
 
 // The tests in this package predate the gateway mux and pin the whole
-// /kasm/ behavior end to end. They drive the annex through the real mux,
+// /p/kasmvnc/ behavior end to end. They drive the annex through the real mux,
 // as cmd/main.go wires it, behind the Handler they were written against.
 
 // cookieName is the gateway's session cookie as the browser sees it,

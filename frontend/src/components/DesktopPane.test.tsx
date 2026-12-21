@@ -235,6 +235,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     return { pane, onStateChange, container, frame, fromClient, loadClient };
   };
 
+  it("loads the client from the session's subtree of the kasmvnc route", async () => {
+    const { frame } = await renderKasm();
+    expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/vnc.html');
+  });
+
   it('keeps the native sidebar query absent by default', async () => {
     const { frame } = await renderKasm();
     expect(new URL(frame.src).searchParams.has('show_control_bar')).toBe(false);
@@ -354,7 +359,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       await vi.advanceTimersByTimeAsync(2_000);
       expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
       expect(fetchMock).toHaveBeenCalledWith(
-        `/kasm/s1/waas/session?token=${encodeURIComponent(token)}`,
+        `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
         expect.anything(),
       );
 

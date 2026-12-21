@@ -38,11 +38,11 @@ var (
 	}, []string{"direction"})
 
 	// TokenValidationFailures counts rejected connection tokens (both the
-	// /ws and /kasm paths share the same validator). A spike is either an
+	// /ws and /p/<protocol> paths share the same validator). A spike is either an
 	// expiry misconfiguration or someone probing with forged tokens.
 	TokenValidationFailures = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "waas_wwt_token_validation_failures_total",
-		Help: "Connection tokens rejected by the shared validator (/ws and /kasm).",
+		Help: "Connection tokens rejected by the shared validator (/ws and /p/<protocol>).",
 	})
 
 	// ClipboardBlocked counts clipboard streams dropped by policy or by

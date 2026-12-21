@@ -35,7 +35,7 @@ const EnvMaxUploadBytes = "KASMVNC_SIDECAR_MAX_UPLOAD_BYTES"
 const DefaultMaxUploadBytes int64 = 1 << 30
 
 // Routes, relative to the sidecar's root. wwt serves them to the browser
-// under /kasm/{sessionID}/waas/… and gates each on the connection token:
+// under /p/kasmvnc/{sessionID}/waas/… and gates each on the connection token:
 // the file routes on its file-transfer grant (list: upload or download,
 // download, upload), the audio WebSockets on its audio grant (playback,
 // microphone).

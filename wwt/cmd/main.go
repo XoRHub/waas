@@ -60,7 +60,7 @@ func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr str
 	mux := http.NewServeMux()
 	mux.Handle("/ws", proxy.NewHandler(issuer, keys, api, guacdAddr))
 	// KasmVNC sessions: the whole client web app (assets + /websockify)
-	// is reverse-proxied under /kasm/{sessionID}/ — see internal/kasm,
+	// is reverse-proxied under /p/kasmvnc/{sessionID}/ — see internal/kasm,
 	// mounted behind the mux every annex protocol shares (internal/gateway).
 	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api)).Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })

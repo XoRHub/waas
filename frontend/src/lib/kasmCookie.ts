@@ -28,7 +28,7 @@ export async function refreshKasmCookie(workspaceId: string, sessionId: string):
     `/api/v1/workspaces/${workspaceId}/sessions/${sessionId}/token`,
   );
   const r = await fetch(
-    `/kasm/${encodeURIComponent(sessionId)}/waas/session?token=${encodeURIComponent(data.connectionToken)}`,
+    `/p/kasmvnc/${encodeURIComponent(sessionId)}/waas/session?token=${encodeURIComponent(data.connectionToken)}`,
     { credentials: 'same-origin' },
   );
   if (!r.ok) throw r.status;

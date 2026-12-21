@@ -39,7 +39,7 @@ describe('refreshKasmCookie', () => {
 
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
     expect(fetchMock).toHaveBeenCalledWith(
-      `/kasm/s1/waas/session?token=${encodeURIComponent(token)}`,
+      `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
       expect.objectContaining({ credentials: 'same-origin' }),
     );
     expect(ttl).toBeGreaterThan(290_000);

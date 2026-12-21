@@ -30,7 +30,7 @@ rule as everything else; set `metrics.enabled: true` to get it back.
 ### Never exposed publicly
 
 `helm/waas/templates/ingress.yaml` and `httproute.yaml` allow-list
-explicit paths only (`/api`, `/ws`, `/kasm`, `/.well-known/jwks.json`,
+explicit paths only (`/api`, `/ws`, `/p/kasmvnc`, `/.well-known/jwks.json`,
 `/`). `/metrics` is deliberately **not** in those lists and must never be
 added: scraping happens in-cluster, via the ClusterIP Services or the pod
 IPs. This is also why the endpoint carries no authentication of its own —
@@ -122,7 +122,7 @@ and every component exposes the Go/process collectors.
 | ------ | ---- | ------- |
 | `waas_wwt_active_tunnels{protocol}` | gauge | Live desktop streams per data plane: `guacd` (WebSocket tunnels) and `kasmvnc` (websockify streams; asset requests don't count). |
 | `waas_wwt_proxied_bytes_total{direction}` | counter | Bytes relayed through the **guacd** tunnel (`to_browser` / `to_desktop`). The kasmvnc plane flows through `httputil.ReverseProxy` and is not byte-counted. |
-| `waas_wwt_token_validation_failures_total` | counter | Connection JWTs rejected by the shared validator (`/ws` and `/kasm` gate on the same one). A spike is a TTL misconfiguration or someone probing with forged tokens. |
+| `waas_wwt_token_validation_failures_total` | counter | Connection JWTs rejected by the shared validator (`/ws` and `/p/<protocol>` gate on the same one). A spike is a TTL misconfiguration or someone probing with forged tokens. |
 | `waas_wwt_clipboard_blocked_total{direction}` | counter | Clipboard streams dropped by the policy filter (`copy` = remote→local, `paste` = local→remote), one increment per blocked stream. |
 
 ## Grafana dashboards

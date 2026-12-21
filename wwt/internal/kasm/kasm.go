@@ -2,7 +2,7 @@
 // web endpoint (kasmweb/* images). Unlike the guacd path — one WebSocket
 // per session — the KasmVNC client is a whole web app: its HTML, assets
 // and /websockify WebSocket all flow through this handler under
-// /kasm/{sessionID}/…
+// /p/kasmvnc/{sessionID}/…
 //
 // It is an annex of the gateway mux (internal/gateway), which
 // authenticates every request, pins it to its session and resolves that
@@ -11,7 +11,7 @@
 // they never reach the browser — and the platform cookie/token never goes
 // upstream (the Cookie header is stripped). A desktop outlives the token's
 // expiry, so the portal re-sets the gateway's session cookie from a fresh
-// token on a timer (/kasm/{sid}/waas/session?token=…).
+// token on a timer (/p/kasmvnc/{sid}/waas/session?token=…).
 //
 // Upstream TLS: KasmVNC images ship `require_ssl: true` with a
 // self-signed certificate, so the transport skips verification. The
@@ -49,13 +49,13 @@ import (
 
 const (
 	protocolName = "kasmvnc"
-	routePrefix  = "/kasm/"
-	// agentPrefix is the subtree of /kasm/{sid}/ that is WaaS's own, not
+	routePrefix  = "/p/kasmvnc/"
+	// agentPrefix is the subtree of /p/kasmvnc/{sid}/ that is WaaS's own, not
 	// KasmVNC's: the kasmvnc-sidecar's policy-gated file transfer and
-	// audio (/kasm/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
+	// audio (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
 	// the same host on the sidecar's port) and the cookie refresh below.
 	agentPrefix = "/waas"
-	// sessionPath (/kasm/{sid}/waas/session?token=…) only answers 204: the
+	// sessionPath (/p/kasmvnc/{sid}/waas/session?token=…) only answers 204: the
 	// gateway mux re-set the session cookie from the fresh query token on
 	// the way in. The cookie IS the connection JWT, and a desktop outlives
 	// its TTL — the portal refreshes it on a timer so KasmVNC's own
@@ -64,7 +64,7 @@ const (
 	sessionPath = "/session"
 )
 
-// Annex serves /kasm/{sessionID}/… behind the gateway mux by proxying to
+// Annex serves /p/kasmvnc/{sessionID}/… behind the gateway mux by proxying to
 // that session's KasmVNC endpoint.
 type Annex struct {
 	API proxy.APIClient
@@ -109,7 +109,7 @@ func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) 
 }
 
 // ServeHTTP serves the authenticated, authorized remainder of
-// GET /kasm/{sessionID}/{rest…}.
+// GET /p/kasmvnc/{sessionID}/{rest…}.
 func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
 	ctx := r.Context()
 
