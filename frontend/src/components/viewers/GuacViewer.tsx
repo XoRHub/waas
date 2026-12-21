@@ -152,6 +152,11 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       keyboard.reset();
       keyboard.onkeydown = null;
       keyboard.onkeyup = null;
+      // A teardown is not a session event: disconnect() reports
+      // DISCONNECTED synchronously, which must not reach the pane (dev
+      // StrictMode remounts the viewer, a reconnect re-runs the attempt).
+      client.onstatechange = null;
+      client.onerror = null;
       client.disconnect();
       tunnelRef.current = null;
       clientRef.current = null;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef } from 'react';
+import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
@@ -253,6 +253,40 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(first.onclipboard).toBeNull();
     await waitFor(() => expect(guac.instances).toHaveLength(2));
     expect(events).toEqual(['post', 'reset', 'disconnect', 'post']);
+  });
+
+  it('never reports its own teardown under StrictMode, so the pane keeps connecting', async () => {
+    const events: string[] = [];
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect(events);
+    const onStateChange = vi.fn();
+    render(
+      <StrictMode>
+        <DesktopPane workspaceId="w1" onStateChange={onStateChange} />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(guac.keyboards.length).toBeGreaterThan(0));
+    await act(async () => {});
+
+    // Dev StrictMode remounts the viewer once: its throwaway client is
+    // closed (one disposable extra tunnel), silently.
+    expect(events).toHaveLength(guac.instances.length - 1);
+    expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+    expect(screen.queryByText('connect.disconnected')).toBeNull();
+    act(() => guac.instances.at(-1)!.onstatechange?.(3));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('still reports a disconnect from the live session while mounted', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+
+    act(() => guac.instances[0].onstatechange?.(5));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
   });
 
   it('releases the keys, then disconnects, then empties the display host on unmount', async () => {
