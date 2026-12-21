@@ -3,7 +3,7 @@ import Guacamole from 'guacamole-common-js';
 import { useSessionResize } from '@/hooks/useSessionResize';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
-import type { ViewerHandle, ViewerProps } from './types';
+import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
 // Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
 const STATE_CONNECTED = 3;
@@ -29,8 +29,6 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       tunnelRef.current?.sendMessage('', 'waas-clipboard', direction, enabled ? '1' : '0');
     },
     sendClipboard: (text) => clipboard.sendClipboard(text, true),
-    readRemoteClipboard: () => clipboard.readRemoteClipboard(),
-    readSessionId: () => null,
   }));
 
   useEffect(() => {

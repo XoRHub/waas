@@ -11,13 +11,6 @@ export interface ViewerHandle {
   setClipboard: (direction: 'copy' | 'paste', enabled: boolean) => void;
   /** Push text to the desktop clipboard (overlay manual fallback). */
   sendClipboard: (text: string) => void;
-  /** Last text the desktop clipboard sent us (overlay manual fallback). */
-  readRemoteClipboard: () => string;
-  /** Only viewers with the 'quality' native capability (lib/viewers/registry). */
-  setQuality?: (level: number) => void;
-  readQuality?: () => number;
-  /** The live session id when the viewer addresses session routes, else null. */
-  readSessionId: () => string | null;
 }
 
 /** One viewer mount = one /connect answer; a reconnect mounts a new one. */
