@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { protocolMeta } from '@/test/protocolMeta';
+import { serverResize, viewerFor } from './registry';
+
+describe('viewerFor', () => {
+  it('serves kasmvnc with its own client and native menus', () => {
+    expect(viewerFor('kasmvnc')).toEqual({
+      kind: 'kasmvnc',
+      nativeCapabilities: ['quality', 'config'],
+    });
+  });
+
+  it.each(['vnc', 'rdp', 'ssh', 'unknown'])('serves %s with the guacamole client', (p) => {
+    expect(viewerFor(p)).toEqual({ kind: 'guacamole', nativeCapabilities: [] });
+  });
+});
+
+describe('serverResize', () => {
+  it('is on only where the server matrix says WaaS resizes (vnc)', () => {
+    expect(['vnc', 'rdp', 'ssh', 'kasmvnc'].filter((p) => serverResize(protocolMeta, p))).toEqual([
+      'vnc',
+    ]);
+  });
+
+  it('is off while the metadata is unknown', () => {
+    expect(serverResize(undefined, 'vnc')).toBe(false);
+  });
+});

@@ -1,0 +1,45 @@
+import type { ProtocolCapability, ProtocolMeta } from '@/types';
+
+/**
+ * Viewer-driver registry (ADR 0005 § 3, Frontend): what the portal itself
+ * knows of a protocol — which client renders it and which protocol-own
+ * menus it brings (§ 4.3: not modeled by the contract). Everything the
+ * server knows (class, capability matrix) is read from GET
+ * /meta/protocols instead, never copied here.
+ */
+export type ViewerKind = 'guacamole' | 'kasmvnc';
+
+/** Protocol-own session-menu sections: the client's image quality preset,
+ * the effective (operator-materialized) config view. */
+export type NativeCapability = 'quality' | 'config';
+
+export interface Viewer {
+  kind: ViewerKind;
+  nativeCapabilities: readonly NativeCapability[];
+}
+
+const guacamole: Viewer = { kind: 'guacamole', nativeCapabilities: [] };
+
+const viewers: Record<string, Viewer> = {
+  kasmvnc: { kind: 'kasmvnc', nativeCapabilities: ['quality', 'config'] },
+};
+
+/** The viewer of a protocol; every other protocol goes through guacd. */
+export function viewerFor(protocol: string): Viewer {
+  return viewers[protocol] ?? guacamole;
+}
+
+/** One capability cell of a protocol, undefined while the metadata is unknown. */
+export function capabilityOf(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+  name: string,
+): ProtocolCapability | undefined {
+  return meta?.find((p) => p.name === protocol)?.capabilities.find((c) => c.name === name);
+}
+
+/** WaaS resizes the session server-side (pod-exec waas-resize) where the
+ * matrix names WaaS the resize handler. */
+export function serverResize(meta: ProtocolMeta[] | undefined, protocol: string): boolean {
+  return capabilityOf(meta, protocol, 'resize')?.handler === 'waas';
+}
