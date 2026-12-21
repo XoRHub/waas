@@ -221,13 +221,14 @@ describe('menu', () => {
       });
     });
 
-    it('keeps the kasmvnc clipboard read-only, without remap nor sidecar sections', () => {
+    it('keeps the kasmvnc clipboard read-only and the granted sidecar sections, without remap', () => {
       const m = menu('kasmvnc', caps({ fileUpload: true }), [], inCluster);
       expect(ids(m)).toEqual([
         'view',
         'quality',
         'protocolSwitch',
         'clipboard',
+        'files',
         'config',
         'params',
       ]);

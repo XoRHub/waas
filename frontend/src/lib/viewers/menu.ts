@@ -97,7 +97,9 @@ export function menu(
     grants: T,
   ) =>
     section(name, (c) => {
-      const controls = !remote && c?.handler === 'waas' && Object.values(grants).some(Boolean);
+      // A missing matrix cell must not disable the controls: grants alone decide.
+      const controls =
+        !remote && (c ? c.handler === 'waas' : true) && Object.values(grants).some(Boolean);
       return (controls || unenforced(name)) && { id, controls, ...grants };
     });
 
