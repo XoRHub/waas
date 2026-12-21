@@ -319,7 +319,8 @@ func TestConnectionInfoEvictsExpiredEntries(t *testing.T) {
 }
 
 // Each annex is mounted at its own prefix, on the mux and on the top-level
-// ServeMux alike.
+// ServeMux alike, and the session cookie is scoped to the prefix of the
+// annex that served — not to another registered annex's.
 func TestRoutesToTheAnnexOfThePrefix(t *testing.T) {
 	f := newFixture(t)
 	other := &fakeAnnex{protocol: "other", prefix: "/other/"}
@@ -328,14 +329,17 @@ func TestRoutesToTheAnnexOfThePrefix(t *testing.T) {
 	f.mux.Register(top)
 
 	token := f.token(t, "sess-1", time.Minute)
-	for target, want := range map[string]string{
-		"/fake/sess-1/x?token=" + token:  "SERVED fake",
-		"/other/sess-1/x?token=" + token: "SERVED other",
+	for target, want := range map[string]struct{ body, cookiePath string }{
+		"/fake/sess-1/x?token=" + token:  {"SERVED fake", "/fake/sess-1"},
+		"/other/sess-1/x?token=" + token: {"SERVED other", "/other/sess-1"},
 	} {
 		w := httptest.NewRecorder()
 		top.ServeHTTP(w, get(target))
-		if w.Code != http.StatusOK || w.Body.String() != want {
-			t.Fatalf("%s: expected %q, got %d %q", target, want, w.Code, w.Body.String())
+		if w.Code != http.StatusOK || w.Body.String() != want.body {
+			t.Fatalf("%s: expected %q, got %d %q", target, want.body, w.Code, w.Body.String())
+		}
+		if cookies := w.Result().Cookies(); len(cookies) != 1 || cookies[0].Path != want.cookiePath {
+			t.Fatalf("%s: expected one cookie scoped to %q, got %v", target, want.cookiePath, cookies)
 		}
 	}
 	if f.annex.served != 1 || other.served != 1 {
