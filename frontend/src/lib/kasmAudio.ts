@@ -1,5 +1,6 @@
 import workletUrl from './pcmWorklet.js?url&no-inline';
 import { refreshKasmCookie } from '@/lib/kasmCookie';
+import { kasmvncPath } from '@/lib/kasmvncPath';
 
 // Audio of kasmvnc sessions, through the kasmvnc-sidecar's WebSockets
 // (wwt routes /p/kasmvnc/{sid}/waas/audio and /waas/mic, each gated on the
@@ -61,7 +62,7 @@ export type AudioEnd = 'unavailable' | 'closed';
 
 /** Exported for its test only. */
 export const wsUrl = (sessionId: string, route: 'audio' | 'mic') =>
-  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/p/kasmvnc/${encodeURIComponent(sessionId)}/waas/${route}`;
+  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/${kasmvncPath(encodeURIComponent(sessionId))}/waas/${route}`;
 
 const closeQuietly = (ctx: AudioContext) => void ctx.close().catch(() => undefined);
 

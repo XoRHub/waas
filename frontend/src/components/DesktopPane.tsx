@@ -6,6 +6,7 @@ import { useSessionResize } from '@/hooks/useSessionResize';
 import { api, ApiError } from '@/lib/api';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
+import { kasmvncPath } from '@/lib/kasmvncPath';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
@@ -291,7 +292,7 @@ export const DesktopPane = forwardRef<
           clipboard_up: '1',
           clipboard_down: '1',
           clipboard_seamless: '1',
-          path: `p/kasmvnc/${result.sessionId}/websockify`,
+          path: `${kasmvncPath(result.sessionId)}/websockify`,
           video_quality: String(kasmQualityRef.current),
           token: result.connectionToken,
         });
@@ -303,7 +304,7 @@ export const DesktopPane = forwardRef<
         window.addEventListener('message', onKasmMessage);
         kasmActiveRef.current = true;
         kasmSessionRef.current = result.sessionId;
-        setKasmUrl(`/p/kasmvnc/${result.sessionId}/vnc.html?${q.toString()}`);
+        setKasmUrl(`/${kasmvncPath(result.sessionId)}/vnc.html?${q.toString()}`);
 
         // That cookie IS the token, and the desktop outlives its TTL:
         // re-set it at half-life for as long as the session is up, so
