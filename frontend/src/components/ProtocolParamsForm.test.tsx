@@ -9,6 +9,8 @@ import { audioEnabled, ProtocolParamsForm } from './ProtocolTabs';
 const meta: ProtocolMeta[] = [
   {
     name: 'vnc',
+    class: 'guacd',
+    capabilities: [],
     params: [
       {
         name: 'enable-audio',
@@ -43,6 +45,8 @@ const param = (
 const sectionedMeta: ProtocolMeta[] = [
   {
     name: 'vnc',
+    class: 'guacd',
+    capabilities: [],
     params: [
       param('color-depth', 'ui', 'display'),
       param('encodings', 'advanced', 'display'),
@@ -96,6 +100,8 @@ describe('ProtocolParamsForm — sectioned rendering (Feature 7)', () => {
     const twoAdvanced: ProtocolMeta[] = [
       {
         name: 'vnc',
+        class: 'guacd',
+        capabilities: [],
         params: [
           param('color-depth', 'ui', 'display'),
           param('encodings', 'advanced', 'display'),

@@ -13,6 +13,8 @@ import { ProtocolsFieldset } from './ProtocolsFieldset';
 const meta: ProtocolMeta[] = [
   {
     name: 'vnc',
+    class: 'guacd',
+    capabilities: [],
     params: [
       {
         name: 'color-depth',

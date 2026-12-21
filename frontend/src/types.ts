@@ -21,6 +21,7 @@ import type {
   EvaluatedPolicy,
   PolicyModel,
   PolicySubject,
+  ProtocolCapability,
   QuotaStatus,
   RecommendedEnvVar,
   RecommendedVolume,
@@ -56,6 +57,7 @@ export type {
   EvaluatedPolicy,
   PolicyModel,
   PolicySubject,
+  ProtocolCapability,
   QuotaStatus,
   RecommendedEnvVar,
   RecommendedVolume,
@@ -112,9 +114,14 @@ export interface ParamMeta {
   description: string;
 }
 
+/** One GET /meta/protocols entry; hand-written because the Go struct is
+ * handler-local (tygo only generates the model package). */
 export interface ProtocolMeta {
   name: string;
+  /** How the protocol reaches the browser: guacd or annex. */
+  class: string;
   params: ParamMeta[];
+  capabilities: ProtocolCapability[];
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough
