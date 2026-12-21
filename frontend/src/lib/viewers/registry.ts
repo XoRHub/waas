@@ -25,6 +25,10 @@ const viewers = new Map<string, Viewer>([
   ['kasmvnc', { kind: 'kasmvnc', nativeCapabilities: ['quality', 'config'] }],
 ]);
 
+/** The 'quality' capability's start preset, before the user picks one:
+ * kasm's own default (medium). */
+export const defaultQuality = 2;
+
 /** The viewer of a protocol; every other protocol goes through guacd. */
 export function viewerFor(protocol: string): Viewer {
   return viewers.get(protocol) ?? guacamole;

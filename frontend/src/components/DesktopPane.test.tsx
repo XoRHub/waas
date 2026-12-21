@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef } from 'react';
+import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
@@ -70,10 +70,21 @@ const guac = vi.hoisted(() => {
   class FakeTunnel {
     sendMessage() {}
   }
+  const mice: FakeMouse[] = [];
   class FakeMouse {
-    onmousedown: unknown = null;
+    static State = class {
+      constructor(
+        public x: number,
+        public y: number,
+        public left = false,
+      ) {}
+    };
+    onmousedown: ((state: InstanceType<typeof FakeMouse.State>) => void) | null = null;
     onmouseup: unknown = null;
     onmousemove: unknown = null;
+    constructor() {
+      mice.push(this);
+    }
   }
   const keyboards: FakeKeyboard[] = [];
   class FakeKeyboard {
@@ -84,7 +95,20 @@ const guac = vi.hoisted(() => {
     }
     reset() {}
   }
-  return { instances, keyboards, FakeClient, FakeTunnel, FakeMouse, FakeKeyboard };
+  class FakeStringWriter {
+    sendText() {}
+    sendEnd() {}
+  }
+  return {
+    instances,
+    keyboards,
+    mice,
+    FakeClient,
+    FakeTunnel,
+    FakeMouse,
+    FakeKeyboard,
+    FakeStringWriter,
+  };
 });
 
 vi.mock('guacamole-common-js', () => ({
@@ -93,6 +117,7 @@ vi.mock('guacamole-common-js', () => ({
     Client: guac.FakeClient,
     Mouse: guac.FakeMouse,
     Keyboard: guac.FakeKeyboard,
+    StringWriter: guac.FakeStringWriter,
   },
 }));
 
@@ -106,6 +131,7 @@ afterEach(() => {
   cleanup();
   guac.instances.length = 0;
   guac.keyboards.length = 0;
+  guac.mice.length = 0;
   apiMock.api.post.mockClear();
   vi.restoreAllMocks();
 });
@@ -207,6 +233,242 @@ describe('DesktopPane key remap', () => {
   });
 });
 
+describe('DesktopPane guacamole viewer lifecycle', () => {
+  // A real Guacamole.Client reports DISCONNECTED synchronously from disconnect().
+  const reportDisconnect = (events: string[]) =>
+    vi.spyOn(guac.FakeClient.prototype, 'disconnect').mockImplementation(function (
+      this: InstanceType<typeof guac.FakeClient>,
+    ) {
+      events.push('disconnect');
+      this.onstatechange?.(5);
+    });
+
+  it('tears the old session down before the reconnect opens a new one', async () => {
+    const events: string[] = [];
+    apiMock.api.post.mockImplementation(async () => {
+      events.push('post');
+      return { data: connectResult };
+    });
+    reportDisconnect(events);
+    vi.spyOn(guac.FakeKeyboard.prototype, 'reset').mockImplementation(() => {
+      events.push('reset');
+    });
+    const pane = createRef<DesktopPaneHandle>();
+    const onStateChange = vi.fn();
+    render(<DesktopPane ref={pane} workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const first = guac.instances[0];
+
+    act(() => pane.current!.reconnect());
+
+    // The old client's own DISCONNECTED must not outlive the new attempt.
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+    expect(first.onclipboard).toBeNull();
+    await waitFor(() => expect(guac.instances).toHaveLength(2));
+    expect(events).toEqual(['post', 'reset', 'disconnect', 'post']);
+  });
+
+  it('never reports its own teardown under StrictMode, so the pane keeps connecting', async () => {
+    const events: string[] = [];
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect(events);
+    const onStateChange = vi.fn();
+    render(
+      <StrictMode>
+        <DesktopPane workspaceId="w1" onStateChange={onStateChange} />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(guac.keyboards.length).toBeGreaterThan(0));
+    await act(async () => {});
+
+    // Dev StrictMode remounts the viewer once: its throwaway client is
+    // closed (one disposable extra tunnel), silently.
+    expect(events).toHaveLength(guac.instances.length - 1);
+    expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+    expect(screen.queryByText('connect.disconnected')).toBeNull();
+    act(() => guac.instances.at(-1)!.onstatechange?.(3));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('still reports a disconnect from the live session while mounted', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+
+    act(() => guac.instances[0].onstatechange?.(5));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+  });
+
+  it('reports a client error as failed', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+
+    act(() => guac.instances[0].onerror?.());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+  });
+
+  it('primes the desktop with the local clipboard once connected', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText: vi.fn().mockResolvedValue('local'), writeText: vi.fn() },
+      configurable: true,
+    });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const sendText = vi.spyOn(guac.FakeStringWriter.prototype, 'sendText');
+    try {
+      render(<DesktopPane workspaceId="w1" />);
+      await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+      expect(sendText).not.toHaveBeenCalled();
+
+      await act(async () => guac.instances[0].onstatechange?.(3));
+
+      expect(sendText).toHaveBeenCalledWith('local');
+    } finally {
+      // @ts-expect-error -- drop the own property, back to jsdom's (none)
+      delete navigator.clipboard;
+    }
+  });
+
+  it('sends the overlay clipboard text even when it repeats the last send', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const pane = createRef<DesktopPaneHandle>();
+    render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const createStream = vi.spyOn(guac.instances[0], 'createClipboardStream');
+
+    pane.current!.sendClipboard('again');
+    pane.current!.sendClipboard('again');
+
+    expect(createStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('focuses the pane on a click into the desktop', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.mice).toHaveLength(1));
+    const pane = screen.getByRole('application');
+    expect(document.activeElement).not.toBe(pane);
+
+    guac.mice[0].onmousedown!(new guac.FakeMouse.State(0, 0, true));
+
+    expect(document.activeElement).toBe(pane);
+  });
+
+  it('leaves no live mouse handlers on the display host after a reconnect or unmount', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const pane = createRef<DesktopPaneHandle>();
+    const { unmount } = render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(guac.mice).toHaveLength(1));
+    const unbound = (m: (typeof guac.mice)[number]) =>
+      [m.onmousedown, m.onmouseup, m.onmousemove].every((h) => h === null);
+
+    act(() => pane.current!.reconnect());
+    await waitFor(() => expect(guac.mice).toHaveLength(2));
+    expect(unbound(guac.mice[0])).toBe(true);
+    expect(unbound(guac.mice[1])).toBe(false);
+
+    unmount();
+    expect(unbound(guac.mice[1])).toBe(true);
+  });
+
+  it('releases the keys, then disconnects, then empties the display host on unmount', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const events: string[] = [];
+    const { container, unmount } = render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const client = guac.instances[0];
+    vi.spyOn(guac.keyboards[0], 'reset').mockImplementation(() => events.push('reset'));
+    vi.spyOn(client, 'disconnect').mockImplementation(() => {
+      // The clipboard bridge is already detached when the client goes.
+      events.push(client.onclipboard === null ? 'disconnect' : 'disconnect-attached');
+    });
+    const host = container.querySelector('[role=application] > div')!;
+    expect(host.childElementCount).toBe(1);
+
+    unmount();
+
+    expect(events).toEqual(['reset', 'disconnect']);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it('never mounts a session whose /connect answered after a newer attempt', async () => {
+    const answers: ((v: { data: ConnectResult }) => void)[] = [];
+    apiMock.api.post.mockImplementation(
+      () => new Promise<{ data: unknown }>((resolve) => answers.push(resolve)),
+    );
+    const disconnect = vi.spyOn(guac.FakeClient.prototype, 'disconnect');
+    const pane = createRef<DesktopPaneHandle>();
+    render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => pane.current!.reconnect());
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    await act(async () => answers[1]({ data: { ...connectResult, sessionId: 'new' } }));
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    await act(async () => answers[0]({ data: { ...connectResult, sessionId: 'stale' } }));
+
+    // The live session survives the stale answer, which mounts nothing.
+    expect(guac.instances).toHaveLength(1);
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('mounts nothing when unmounted before /connect answers', async () => {
+    let answer!: (v: { data: ConnectResult }) => void;
+    apiMock.api.post.mockImplementation(
+      () => new Promise<{ data: unknown }>((resolve) => (answer = resolve)),
+    );
+    const { unmount } = render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+
+    unmount();
+    await act(async () => answer({ data: connectResult }));
+
+    expect(guac.instances).toHaveLength(0);
+  });
+
+  it('shows the display host only once connected, and focuses the pane on autoFocus', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    // eslint-disable-next-line jsx-a11y/no-autofocus -- the prop under test
+    render(<DesktopPane workspaceId="w1" autoFocus />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const pane = screen.getByRole('application');
+    const host = pane.firstElementChild!;
+
+    expect(document.activeElement).toBe(pane);
+    expect(host.className).toBe('hidden');
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(host.className).toBe('h-full w-full');
+  });
+
+  it('routes the handle to the live guacamole session', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const sendMessage = vi.spyOn(guac.FakeTunnel.prototype, 'sendMessage');
+    const disconnect = vi.spyOn(guac.FakeClient.prototype, 'disconnect');
+    const pane = createRef<DesktopPaneHandle>();
+    render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const stream = { sendBlob: vi.fn(), sendEnd: vi.fn() };
+    const createStream = vi
+      .spyOn(guac.instances[0], 'createClipboardStream')
+      .mockReturnValue(stream);
+
+    pane.current!.setClipboard('paste', false);
+    pane.current!.sendClipboard('to desktop');
+    pane.current!.disconnect();
+
+    expect(sendMessage).toHaveBeenCalledWith('', 'waas-clipboard', 'paste', '0');
+    expect(createStream).toHaveBeenCalledWith('text/plain');
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(pane.current!.readSessionId()).toBeNull();
+  });
+});
+
 describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   const renderKasm = async (
     capabilities: SessionCapabilities = {
@@ -258,12 +520,18 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   it("loads the client from the session's subtree of the kasmvnc route", async () => {
     const { frame } = await renderKasm();
     expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/vnc.html');
-  });
-
-  it('points the client WebSocket at the same kasmvnc subtree', async () => {
-    const { frame } = await renderKasm();
-    // KasmVNC prefixes this with the origin root itself: no leading slash.
-    expect(new URL(frame.src).searchParams.get('path')).toBe('p/kasmvnc/s1/websockify');
+    const q = new URL(frame.src).searchParams;
+    expect(q.get('token')).toBe('tok');
+    expect(q.get('autoconnect')).toBe('1');
+    expect(q.get('resize')).toBe('remote');
+    expect(q.get('clipboard_up')).toBe('1');
+    expect(q.get('clipboard_down')).toBe('1');
+    expect(q.get('clipboard_seamless')).toBe('1');
+    // The client WebSocket, in the same subtree. KasmVNC prefixes this
+    // with the origin root itself: no leading slash.
+    expect(q.get('path')).toBe('p/kasmvnc/s1/websockify');
+    // Nothing chosen yet: the client's own default preset (medium).
+    expect(q.get('video_quality')).toBe('2');
   });
 
   it('keeps the native sidebar query absent by default', async () => {
@@ -557,5 +825,134 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(desktop).toHaveBeenCalledTimes(2);
 
     window.removeEventListener('keydown', shortcut);
+  });
+
+  it('routes the handle to the live kasm session, and disconnect ends it', async () => {
+    const { pane, onStateChange, container } = await renderKasm();
+    expect(pane.current!.readSessionId()).toBe('s1');
+
+    act(() => pane.current!.disconnect());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('connect.disconnected')).toBeTruthy();
+    expect(pane.current!.readSessionId()).toBeNull();
+  });
+
+  it('tears the iframe session down before the reconnect opens a new one', async () => {
+    const { pane, onStateChange, container, frame } = await renderKasm();
+    const events: string[] = [];
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, 'removeEventListener').mockImplementation((...args) => {
+      if (args[0] === 'message') events.push('unlisten');
+      remove(...args);
+    });
+    apiMock.api.post.mockImplementation(async () => {
+      events.push(frame.isConnected ? 'post-with-old-iframe' : 'post');
+      return { data: { sessionId: 's2', connectionToken: 'tok', protocol: 'kasmvnc' } };
+    });
+
+    act(() => pane.current!.reconnect());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(events).toEqual(['unlisten', 'post']);
+    expect(pane.current!.readSessionId()).toBe('s2');
+  });
+
+  it('refreshes the cookie no faster than every 30 s, and stops once the pane is gone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      // 'tok' carries no readable exp: only the floor paces the loop.
+      await renderKasm();
+      const refreshes = () =>
+        apiMock.api.post.mock.calls.filter(([url]) => String(url).endsWith('/token')).length;
+      expect(refreshes()).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(refreshes()).toBe(0);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(refreshes()).toBe(1);
+      await vi.advanceTimersByTimeAsync(28_000);
+      expect(refreshes()).toBe(1);
+
+      cleanup();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(refreshes()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('schedules no further refresh when the pane goes while a refresh is in flight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      await renderKasm();
+      let answer!: (v: { data: unknown }) => void;
+      apiMock.api.post.mockImplementation(
+        () => new Promise<{ data: unknown }>((resolve) => (answer = resolve)),
+      );
+      apiMock.api.post.mockClear();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+
+      // Unmounted mid-refresh: its answer must not restart the loop.
+      cleanup();
+      const timers = vi.getTimerCount();
+      await act(async () => answer({ data: { connectionToken: 'tok' } }));
+
+      // Not even a dead timer is left behind.
+      expect(vi.getTimerCount()).toBe(timers);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps one message listener and one cookie loop under StrictMode, reporting no teardown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      apiMock.api.post.mockResolvedValue({
+        data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
+      });
+      const onStateChange = vi.fn();
+      const { container } = render(
+        <StrictMode>
+          <DesktopPane workspaceId="w1" onStateChange={onStateChange} />
+        </StrictMode>,
+      );
+      await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+      await act(async () => {});
+
+      expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+      expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+
+      apiMock.api.post.mockClear();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+
+      // One live listener: a stale one would report the state twice.
+      const frame = container.querySelector('iframe')!;
+      onStateChange.mockClear();
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { action: 'connection_state', value: 'connected' },
+            source: frame.contentWindow,
+            origin: window.location.origin,
+          }),
+        );
+      });
+      expect(onStateChange.mock.calls).toEqual([['connected']]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

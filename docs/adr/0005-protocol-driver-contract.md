@@ -1097,6 +1097,31 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   ResizeObserver's first report (the initial size) would be dropped if
   the metadata had not loaded yet, with nothing re-sending it until the
   next resize.
+- **4c (done): `DesktopPane` mounts a viewer.** The guacamole and
+  kasmvnc branches are now `components/viewers/GuacViewer.tsx` and
+  `KasmVNCViewer.tsx`, behind one `ViewerHandle`
+  (`components/viewers/types.ts`): `disconnect`, `sendClipboard`, and
+  the optional `setClipboard`, `setQuality`, `readSessionId`, which the
+  pane's own handle delegates to. A viewer is mounted per `/connect`
+  answer and rendered only for the attempt that mounted it, so it
+  unmounts in the very commit that re-runs the connection effect.
+  Changed order: on a kasmvnc reconnect, the old iframe (and its
+  WebSocket) is now gone before the new `/connect` POST, as the guac
+  tunnel already was. Under dev StrictMode the guac viewer is mounted
+  twice and opens one throwaway extra tunnel, closed silently (a
+  teardown no longer reports `disconnected`); production is unaffected.
+  The component of each viewer kind is picked by `viewerComponentFor`
+  (`lib/viewers/components.ts`, a table checked exhaustive over
+  `ViewerKind` at compile time) from `viewerFor`'s kind, kept apart from
+  `registry.ts` so the dialogs and the session menu that read the
+  registry do not import the viewer clients (true of the module graph
+  only: the app builds as a single chunk, so the bundle still ships
+  them); the native quality's start preset is `defaultQuality` in
+  `registry.ts`. Known follow-ups seen in live checks, predating this
+  lot: Apply & reconnect sends two `/connect` POSTs (the profile save
+  re-runs the connection effect, then `reconnect()` runs it again), and
+  a guac tunnel closed client-side without a guacd error leaves the
+  pane `connected`.
 
 ## Assumptions
 
