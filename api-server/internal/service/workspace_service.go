@@ -847,7 +847,8 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	// Secret prefix shared with the operator.
 	if (info.Protocol == string(waasv1alpha1.ProtocolVNC) || info.Protocol == string(waasv1alpha1.ProtocolRDP)) && info.Password == "" {
 		// The operator never generates for a windows VM (it injects
-		// nothing into it — desktopPasswordGenerated is false there), so
+		// nothing into it — the guacd driver's Credentials reports no
+		// generated password there), so
 		// the Secret lookup below could only fail with a bare NotFound:
 		// name the actual fix instead.
 		if tpl.Spec.OS == waasv1alpha1.OSWindows {

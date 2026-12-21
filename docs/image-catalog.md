@@ -210,7 +210,7 @@ A catalog entry can optionally carry a `profile` badge
 so the admin template form doesn't start from a blank page on identity
 and hardening. **These fields follow the exact same regime as every
 other discovered field above: purely cosmetic, never read by
-`enforce()`/`buildPodTemplate`, prefill-only.** They live on the wire
+`enforce()`/`podTemplate`, prefill-only.** They live on the wire
 format (`shared/catalog.Entry`) and on `catalog_entries`
 (`profile`/`recommended` columns, the latter `JSONB` — SQLite's type
 affinity stores it as text unchanged, so it round-trips there too)
@@ -315,7 +315,7 @@ A kasmweb/* entry can carry the KasmVNC server it bundles:
 ```
 
 Same regime as `recommended`: a display/prefill hint, never read by
-`enforce()`/`buildPodTemplate`. The sync worker stores it opaquely
+`enforce()`/`podTemplate`. The sync worker stores it opaquely
 (`catalog_entries.kasmvnc`, JSON like `recommended`; a `defaults` over
 64 KiB drops the whole hint — an anti-abuse bound, real files are
 ~4 KB; `version` is capped at 64 bytes) and `DiscoveredImage.kasmvnc`
@@ -359,7 +359,7 @@ manifest's optional `displayName` when set, else a humanized form of
 the variant id (dashes/underscores → spaces, title case). `description`
 is the **full, untruncated** manifest description. Both follow the same
 regime as every other discovered field — display/prefill only, never
-read by `enforce()`/`buildPodTemplate`. The sync worker treats
+read by `enforce()`/`podTemplate`. The sync worker treats
 `description` as untrusted free text: trimmed and hard-capped at 2048
 bytes (an anti-abuse bound, far above any legitimate description —
 deliberately NOT a display truncation), then stored in
@@ -542,7 +542,7 @@ settled decisions, kept on record for whoever implements it:
 - the api-server will **synthesize a private, single-use
   `WorkspaceTemplate`** (labeled `waas.xorhub.io/synthetic-template`)
   rather than adding a templateless provisioning path —
-  `enforce()`/`buildPodTemplate`/placement all take a real template and
+  `enforce()`/`podTemplate`/placement all take a real template and
   must stay single-path;
 - gated by a new `WorkspacePolicy.spec.directDeploy` right (fail-closed,
   same convention as `remoteWorkspaces`); the admin gets it through the
