@@ -62,7 +62,9 @@
       "windows"
     ],
     "templateDefaultPort": 5901,
-    "remoteDefaultPort": 5900
+    "remoteDefaultPort": 5900,
+    "configAllowed": false,
+    "optionKeys": []
   },
   {
     "name": "rdp",
@@ -126,7 +128,9 @@
       "windows"
     ],
     "templateDefaultPort": 3389,
-    "remoteDefaultPort": 3389
+    "remoteDefaultPort": 3389,
+    "configAllowed": false,
+    "optionKeys": []
   },
   {
     "name": "ssh",
@@ -188,7 +192,9 @@
     "remoteAllowed": true,
     "inClusterOs": [],
     "templateDefaultPort": 0,
-    "remoteDefaultPort": 22
+    "remoteDefaultPort": 22,
+    "configAllowed": false,
+    "optionKeys": []
   },
   {
     "name": "kasmvnc",
@@ -258,6 +264,10 @@
       "linux"
     ],
     "templateDefaultPort": 6901,
-    "remoteDefaultPort": 0
+    "remoteDefaultPort": 0,
+    "configAllowed": true,
+    "optionKeys": [
+      "showSidebar"
+    ]
   }
 ]

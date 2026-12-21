@@ -38,6 +38,10 @@ type protocolMeta struct {
 	InClusterOS         []string `json:"inClusterOs"`
 	TemplateDefaultPort int      `json:"templateDefaultPort"`
 	RemoteDefaultPort   int      `json:"remoteDefaultPort"`
+	// Whether a template entry may carry a config file, and the viewer
+	// options it may set (shared/protocol Info; ADR 0005 § 6, Q7).
+	ConfigAllowed bool     `json:"configAllowed"`
+	OptionKeys    []string `json:"optionKeys"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
@@ -72,6 +76,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			// Same contract again: ssh (remote-only) has no in-cluster OS.
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
+			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
 		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
