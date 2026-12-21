@@ -1061,11 +1061,39 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   only, while the registry (and the admission webhook it drives) admits
   vnc on linux and windows. The editor is the narrower side; whether it
   adopts `inClusterOs` as-is or keeps hiding windows vnc is a lot-4
-  frontend decision.
-- **Hard-coded frontend spots left for 4d-2** (the dialogs that must read
-  the served registry): `RemoteWorkspaceDialog.tsx` seeds `ssh`/22 (~:39)
-  and offers a fixed remote protocol list (~:50); `TemplatesPage.tsx:145`
-  falls back on `DEFAULT_PORTS`.
+  frontend decision. Decided at 4d-2: `OS_PROTOCOLS` stays an explicit
+  editor choice (windows vnc is admitted but unproven, so not offered);
+  a test pins that every protocol it offers for an OS is in the served
+  `inClusterOs` of that OS, so the editor can offer less, never more.
+- **4d-2: the portal reads the served registry.** `DEFAULT_PORTS` and
+  `REMOTE_DEFAULT_PORTS` are gone: new template and remote entries take
+  `templateDefaultPort`/`remoteDefaultPort` (`defaultPort` in
+  `lib/viewers/registry.ts`); the template editor's exclusivity rule reads
+  `exclusive`; the remote dialog's protocol menu is the served protocols
+  with `remoteAllowed`. The read-only config view, the kasmvnc
+  connection-settings config fetch and the creation dialog's sidecar
+  room are gated on the viewer registry (`hasNativeConfig`, `viewerFor`)
+  instead of the `kasmvnc` name. A browser-cached pre-lot-4 body lacks
+  the new fields: they read as 0 / false, so for up to an hour after an
+  upgrade the remote menu is empty, new entries need a typed port, and
+  the editor does not stop a kasmvnc+vnc combination (the webhook does).
+  While the metadata loads or fails, the dialogs stay usable: existing
+  entries keep their ports, a new remote's seeded port fills in once
+  the metadata arrives, and applying a catalog recommendation adds no
+  protocol rather than one without a port.
+- **Left literal after 4d-2, on purpose**: the new remote machine's `ssh`
+  seed and the `ssh`-only private-key credential fields
+  (`RemoteWorkspaceDialog.tsx`); `OS_PROTOCOLS` (above); the v1alpha1
+  kasmvnc fields that move in lot 5 (`KASM_HOME` default, the
+  `kasmvncConfig`/`kasmvncShowSidebar` reset and fieldset in
+  `TemplateDialog.tsx`, `KasmVNCConfigFieldset.tsx`); the vnc-only
+  `exposeAudioPort` gate (`audioEnabled` in `ProtocolTabs.tsx`); the
+  legacy `vnc` label fallback in `ConnectionSettingsDialog.tsx`; and
+  `sessionResize.ts`, which keeps `protocol === 'vnc'` rather than
+  `serverResize`: the resizer is built at attach time, and the
+  ResizeObserver's first report (the initial size) would be dropped if
+  the metadata had not loaded yet, with nothing re-sending it until the
+  next resize.
 
 ## Assumptions
 
