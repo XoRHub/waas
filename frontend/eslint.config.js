@@ -8,7 +8,8 @@ import prettier from 'eslint-config-prettier';
 // the type-checked preset is 5-10x slower in CI. react-hooks brings the
 // rule this setup exists for: exhaustive-deps.
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**'] },
+  // types.gen.ts is tygo output: its `eslint-disable` header is reported as unused.
+  { ignores: ['dist/**', 'coverage/**', 'src/types.gen.ts'] },
   ...tseslint.configs.recommended,
   {
     files: ['src/**/*.{ts,tsx}'],
