@@ -132,10 +132,10 @@ type Driver interface {
 
 // Credential describes a protocol's session password.
 //
-// Today two mechanisms generate one (controller kasm_credentials.go and
-// desktop_credentials.go); 1c unifies them behind this type. Label
-// carries the name their error texts use ("creating kasm secret ...",
-// "creating desktop secret ..."), so the unified code keeps them.
+// One controller function generates it for every protocol
+// (ensureCredential, controller credentials.go). Label carries the name
+// the error texts have always used ("creating kasm secret ...",
+// "creating desktop secret ...").
 type Credential struct {
 	// Generated: no explicit source provides the password, so the
 	// operator generates one for this workspace. Generated implies a

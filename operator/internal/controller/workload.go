@@ -470,8 +470,8 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 // workspace's admitted overrides on top, plus the generated password
 // (WAAS_DESKTOP_PASSWORD for waas-core-images, kasmweb's VNC_PW for kasm,
 // both from the pod-namespace Secret) when no explicit source
-// provides one — the kasmvnc and vnc/rdp mechanisms are mutually
-// exclusive, so at most one injection fires. kasmvnc containers also get
+// provides one — a workspace gets at most one (generatedCredential), so
+// at most one injection fires. kasmvnc containers also get
 // the kasmweb side services stamped — off, except the printer when the
 // owner's policy allows download — and, with the kasmvnc-sidecar,
 // PULSE_SERVER pointing at its PulseAudio; all laid last so no
@@ -500,11 +500,8 @@ func desktopEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate,
 		})
 		env = append(env, off...)
 	}
-	if kasmPasswordGenerated(ws, tpl) {
-		env = append(env, kasmEnv(ws))
-	}
-	if desktopPasswordGenerated(ws, tpl) {
-		env = append(env, desktopCredentialsEnv(ws))
+	if cred := generatedCredential(ws, tpl); cred.Generated {
+		env = append(env, cred.Env(computeName(ws)))
 	}
 	return env
 }
