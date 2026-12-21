@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { useEffect, useImperativeHandle, type Ref } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { ConnectionState } from '@/components/DesktopPane';
-import type { SessionCapabilities, Workspace } from '@/types';
+import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 import { ConnectPage } from './ConnectPage';
 
 const workspace: Workspace = {
@@ -43,6 +43,8 @@ vi.mock('react-router', async (importOriginal) => {
 // real pane.
 const pane = vi.hoisted(() => ({
   initial: 'connected' as 'connected' | 'failed',
+  // The viewer also reported the cause: the desktop host never answered.
+  unreachable: false,
   reconnect: vi.fn(),
   // The protocol /connect answers, independent of the preference.
   protocol: 'vnc',
@@ -51,9 +53,11 @@ vi.mock('@/components/DesktopPane', () => ({
   DesktopPane: ({
     onStateChange,
     onCapabilities,
+    onUpstreamUnreachable,
     ref,
   }: {
     onStateChange: (s: ConnectionState) => void;
+    onUpstreamUnreachable?: () => void;
     onCapabilities: (caps: SessionCapabilities, protocol: string) => void;
     ref: Ref<unknown>;
   }) => {
@@ -69,8 +73,9 @@ vi.mock('@/components/DesktopPane', () => ({
         },
         pane.protocol,
       );
+      if (pane.unreachable) onUpstreamUnreachable?.();
       onStateChange(pane.initial);
-    }, [onStateChange, onCapabilities]);
+    }, [onStateChange, onCapabilities, onUpstreamUnreachable]);
     useImperativeHandle(ref, () => ({
       reconnect: () => {
         pane.reconnect();
@@ -122,6 +127,56 @@ describe('closed/failed session', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back to my workspaces' })).toBeNull();
     pane.initial = 'connected';
+  });
+});
+
+describe('remote Wake-on-LAN', () => {
+  const wakePath = '/api/v1/remote-workspaces/w1/wake';
+  const open = (unreachable: boolean, macAddress?: string) => {
+    const remote: RemoteWorkspace = {
+      id: 'w1',
+      ownerId: 'u1',
+      name: 'pc',
+      hostname: 'pc.example.com',
+      port: 3389,
+      protocol: 'rdp',
+      macAddress,
+      createdAt: '2026-07-10T00:00:00Z',
+      updatedAt: '2026-07-10T00:00:00Z',
+    };
+    apiMock.route('/api/v1/remote-workspaces', [remote]);
+    pane.initial = 'failed';
+    pane.unreachable = unreachable;
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage kind="remote" />);
+  };
+  afterEach(() => {
+    pane.initial = 'connected';
+    pane.unreachable = false;
+    apiMock.api.post.mockClear();
+  });
+
+  it('wakes a machine whose upstream is unreachable, then waits for it to boot', async () => {
+    open(true, '00:11:22:33:44:55');
+
+    expect(await screen.findByText(/Wake-on-LAN packet/)).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledWith(wakePath);
+  });
+
+  // A session that ended (logoff, shutdown, idle timeout) or a dropped
+  // tunnel must never power the machine back on.
+  it('does not wake a machine on a failure that is not an unreachable upstream', async () => {
+    open(false, '00:11:22:33:44:55');
+
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(apiMock.api.post).not.toHaveBeenCalledWith(wakePath);
+  });
+
+  it('does not wake a machine without a MAC address', async () => {
+    open(true);
+
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(apiMock.api.post).not.toHaveBeenCalledWith(wakePath);
   });
 });
 

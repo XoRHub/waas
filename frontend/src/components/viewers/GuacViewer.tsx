@@ -10,6 +10,11 @@ const STATE_CONNECTED = 3;
 const STATE_DISCONNECTED = 5;
 // Guacamole.Tunnel state 2 = CLOSED.
 const TUNNEL_CLOSED = 2;
+// Guacamole protocol status codes (Guacamole.Status.Code) under which guacd
+// got no answer from the desktop host: UPSTREAM_TIMEOUT, UPSTREAM_NOT_FOUND.
+// An allow-list: any other code, known or not, means the host answered or
+// the session simply ended.
+const UPSTREAM_UNREACHABLE_CODES = [0x0202, 0x0207];
 
 /**
  * The guacd-rendered desktop (every protocol but kasmvnc): a WebSocket
@@ -18,7 +23,17 @@ const TUNNEL_CLOSED = 2;
  * display host and tears everything down on unmount.
  */
 export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacViewer(
-  { result, workspaceId, kind, containerRef, displayRef, clipboard, onStateChange, autoFocus },
+  {
+    result,
+    workspaceId,
+    kind,
+    containerRef,
+    displayRef,
+    clipboard,
+    onStateChange,
+    onUpstreamUnreachable,
+    autoFocus,
+  },
   ref,
 ) {
   const tunnelRef = useRef<InstanceType<typeof Guacamole.WebSocketTunnel> | null>(null);
@@ -89,9 +104,14 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
         onStateChange('disconnected');
       }
     };
-    client.onerror = fail;
+    // Only a guacd `error` instruction speaks for the desktop host.
+    client.onerror = (status) => {
+      if (UPSTREAM_UNREACHABLE_CODES.includes(status.code)) onUpstreamUnreachable?.();
+      fail();
+    };
     // A refusal before the WebSocket upgrade (proxy 401/409/502) only
-    // reaches the tunnel, then closes it.
+    // reaches the tunnel, then closes it. Its status is the library's
+    // guess from the close code, never a cause.
     tunnel.onerror = fail;
     // Guacamole.Client never watches its tunnel: a socket that closes
     // without a guacd disconnect/error instruction (proxy gone, network
@@ -194,6 +214,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     displayRef,
     clipboard,
     onStateChange,
+    onUpstreamUnreachable,
     autoFocus,
     sessionResize,
   ]);

@@ -51,7 +51,7 @@ const guac = vi.hoisted(() => {
   class FakeClient {
     display = new FakeDisplay();
     onstatechange: ((state: number) => void) | null = null;
-    onerror: (() => void) | null = null;
+    onerror: ((status: { code: number }) => void) | null = null;
     onclipboard: unknown = null;
     constructor(public tunnel: FakeTunnel) {
       instances.push(this);
@@ -69,7 +69,7 @@ const guac = vi.hoisted(() => {
   }
   class FakeTunnel {
     onstatechange: ((state: number) => void) | null = null;
-    onerror: (() => void) | null = null;
+    onerror: ((status: { code: number }) => void) | null = null;
     sendMessage() {}
   }
   const mice: FakeMouse[] = [];
@@ -332,7 +332,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     await waitFor(() => expect(guac.keyboards).toHaveLength(1));
 
     act(() => {
-      guac.instances[0].onerror?.();
+      guac.instances[0].onerror?.({ code: 0x0203 });
       guac.instances[0].disconnect();
     });
 
@@ -340,21 +340,63 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
   });
 
+  const failWith = async (code: number) => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    const onUpstreamUnreachable = vi.fn();
+    render(
+      <DesktopPane
+        workspaceId="w1"
+        onStateChange={onStateChange}
+        onUpstreamUnreachable={onUpstreamUnreachable}
+      />,
+    );
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    act(() => guac.instances[0].onerror?.({ code }));
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+    return onUpstreamUnreachable;
+  };
+
+  // UPSTREAM_TIMEOUT, UPSTREAM_NOT_FOUND: the host did not answer guacd.
+  it.each([0x0202, 0x0207])('reports guacd status %i as an unreachable upstream', async (code) => {
+    expect(await failWith(code)).toHaveBeenCalledTimes(1);
+  });
+
+  // SUCCESS, UPSTREAM_ERROR, UPSTREAM_UNAVAILABLE, SESSION_CONFLICT,
+  // SESSION_TIMEOUT, SESSION_CLOSED, and a code nobody knows: the host
+  // answered, or the session simply ended.
+  it.each([0x0000, 0x0203, 0x0208, 0x0209, 0x020a, 0x020b, 0x0300])(
+    'reports guacd status %i as failed, not as an unreachable upstream',
+    async (code) => {
+      expect(await failWith(code)).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps a tunnel error as failed when the tunnel then closes', async () => {
     // A refusal before the WebSocket upgrade: onerror, then CLOSED.
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     reportDisconnect([]);
     const onStateChange = vi.fn();
-    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    const onUpstreamUnreachable = vi.fn();
+    render(
+      <DesktopPane
+        workspaceId="w1"
+        onStateChange={onStateChange}
+        onUpstreamUnreachable={onUpstreamUnreachable}
+      />,
+    );
     await waitFor(() => expect(guac.keyboards).toHaveLength(1));
 
     act(() => {
-      guac.instances[0].tunnel.onerror?.();
+      // The library's own code for a socket the browser closed (1006):
+      // it says nothing about the desktop host.
+      guac.instances[0].tunnel.onerror?.({ code: 0x0207 });
       guac.instances[0].tunnel.onstatechange?.(2);
     });
 
     expect(onStateChange).toHaveBeenLastCalledWith('failed');
     expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+    expect(onUpstreamUnreachable).not.toHaveBeenCalled();
   });
 
   it('primes the desktop with the local clipboard once connected', async () => {

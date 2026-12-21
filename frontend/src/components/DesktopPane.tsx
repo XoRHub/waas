@@ -53,6 +53,10 @@ export const DesktopPane = forwardRef<
     /** Saved protocol/params override; defaults to the profile preference. */
     connection?: WorkspaceConnectionPrefs;
     onStateChange?: (state: ConnectionState) => void;
+    /** The viewer's cause for a `failed`: the desktop host did not answer.
+     *  Never raised for a failed /connect call, which does not dial it.
+     *  Must be stable: a new identity restarts the viewer. */
+    onUpstreamUnreachable?: () => void;
     /** Reports what the session token actually allows (overlay toggles)
      *  and the protocol /connect answered, which the session menu follows
      *  (the preference may name another). */
@@ -60,7 +64,15 @@ export const DesktopPane = forwardRef<
     autoFocus?: boolean;
   }
 >(function DesktopPane(
-  { workspaceId, kind = 'workspace', connection, onStateChange, onCapabilities, autoFocus },
+  {
+    workspaceId,
+    kind = 'workspace',
+    connection,
+    onStateChange,
+    onUpstreamUnreachable,
+    onCapabilities,
+    autoFocus,
+  },
   ref,
 ) {
   const { t } = useTranslation();
@@ -223,6 +235,7 @@ export const DesktopPane = forwardRef<
           clipboard={clipboard}
           quality={session.quality}
           onStateChange={setBoth}
+          onUpstreamUnreachable={onUpstreamUnreachable}
           onEnd={endSession}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
           autoFocus={autoFocus}
