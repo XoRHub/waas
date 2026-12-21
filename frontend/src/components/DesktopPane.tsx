@@ -8,19 +8,14 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GuacViewer } from '@/components/viewers/GuacViewer';
-import { KasmVNCViewer } from '@/components/viewers/KasmVNCViewer';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
-import { viewerFor } from '@/lib/viewers/registry';
+import { viewerComponentFor } from '@/lib/viewers/components';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
 export type { ConnectionState };
-
-// The component of each viewer kind (4c-3 moves it into the registry).
-const VIEWERS = { guacamole: GuacViewer, kasmvnc: KasmVNCViewer };
 
 export interface DesktopPaneHandle {
   disconnect: () => void;
@@ -206,7 +201,7 @@ export const DesktopPane = forwardRef<
     setBoth,
   ]);
 
-  const Viewer = session && VIEWERS[viewerFor(session.result.protocol).kind];
+  const Viewer = session && viewerComponentFor(session.result.protocol);
 
   return (
     <div
