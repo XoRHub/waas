@@ -153,7 +153,7 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 				strings.Join(bad, ", "))
 		}
 	}
-	return validateImageProfile(spec, hasKasm)
+	return validateImageProfile(spec)
 }
 
 // maxProfileID bounds a profile uid/gid: positive (0 would be a root
@@ -163,7 +163,7 @@ const maxProfileID = 2147483647
 // validateImageProfile refuses a profile field nothing would read, as
 // for config and options: uid/gid only reach the kasmvnc sidecar, the
 // user only replaces a protocol's non-empty default user.
-func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec, hasKasm bool) *Violation {
+func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	p := spec.ImageProfile
 	if p == nil {
 		return nil
@@ -179,8 +179,19 @@ func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec, hasKasm bool
 			return violation("imageProfile.%s: must be within 1..%d, got %d", id.name, maxProfileID, *id.value)
 		}
 	}
-	if (p.UID != nil || p.GID != nil) && !hasKasm {
-		return violation("imageProfile.uid/gid: only the kasmvnc sidecar reads them, and this template serves no kasmvnc")
+	if p.UID != nil || p.GID != nil {
+		var readers []string
+		served := false
+		for _, info := range protocol.All() {
+			if info.ReadsProfileIdentity {
+				readers = append(readers, info.Name)
+				served = served || spec.ProtocolNamed(info.Name) != nil
+			}
+		}
+		if !served {
+			names := strings.Join(readers, "/")
+			return violation("imageProfile.uid/gid: only the %s sidecar reads them, and this template serves no %s", names, names)
+		}
 	}
 	if p.User != "" && !slices.ContainsFunc(spec.EffectiveProtocols(), func(e waasv1alpha2.WorkspaceProtocol) bool {
 		info, _ := protocol.Lookup(e.Name)
