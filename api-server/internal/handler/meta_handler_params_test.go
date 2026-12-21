@@ -3,8 +3,11 @@ package handler
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // The params field is an API contract: ALWAYS an array. A nil Go slice
@@ -27,16 +30,17 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]bool{}
+	got := make([]string, 0, len(payload.Data))
 	for _, entry := range payload.Data {
-		seen[entry.Name] = true
+		got = append(got, entry.Name)
 		if entry.Params == nil {
 			t.Fatalf("protocol %q has null params", entry.Name)
 		}
 	}
-	for _, proto := range []string{"vnc", "rdp", "ssh", "kasmvnc"} {
-		if !seen[proto] {
-			t.Fatalf("protocol %q missing from meta", proto)
-		}
+	// Every registry protocol, in registry order (pinned by
+	// shared/protocol's TestNamesKeepTheirOrder): the portal renders its
+	// tabs and forms in this order.
+	if want := protocol.Names(); !slices.Equal(got, want) {
+		t.Fatalf("protocols = %v, want %v", got, want)
 	}
 }

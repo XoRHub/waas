@@ -661,7 +661,7 @@ func TestCatalogSurfacesDiscoveredEntries(t *testing.T) {
 }
 
 // TestDeriveProtocols: a discovered image's protocol surface is the
-// canonical-order (params.Protocols()) union of its env hints' protocol
+// canonical-order (shared registry order) union of its env hints' protocol
 // tags. No tagged hints (nil recommendation, hint-less recommendation,
 // or only unscoped hints) derives to EMPTY here — the server never
 // invents the parent list; the frontend applies the entry-level

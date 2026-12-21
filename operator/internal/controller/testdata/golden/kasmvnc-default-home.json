@@ -1,0 +1,387 @@
+{
+  "podTemplateHash": "f0cd0f32bfe52725",
+  "kasmConfigHash": "54d8414b8563cb25",
+  "podTemplate": {
+    "metadata": {
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "annotations": {
+        "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
+        "waas.xorhub.io/pod-template-hash": "f0cd0f32bfe52725"
+      }
+    },
+    "spec": {
+      "volumes": [
+        {
+          "name": "home",
+          "persistentVolumeClaim": {
+            "claimName": "ws-marc-home"
+          }
+        },
+        {
+          "name": "kasmvnc-config",
+          "configMap": {
+            "name": "ws-marc",
+            "items": [
+              {
+                "key": "kasmvnc.yaml",
+                "path": "kasmvnc.yaml"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kasmvnc-dir",
+          "emptyDir": {}
+        },
+        {
+          "name": "kasmvnc-shm",
+          "emptyDir": {
+            "medium": "Memory",
+            "sizeLimit": "512Mi"
+          }
+        },
+        {
+          "name": "waas-pulse",
+          "emptyDir": {
+            "medium": "Memory",
+            "sizeLimit": "8Mi"
+          }
+        }
+      ],
+      "containers": [
+        {
+          "name": "desktop",
+          "image": "docker.io/kasmweb/firefox:1.19.0",
+          "ports": [
+            {
+              "name": "kasmvnc",
+              "containerPort": 6901
+            }
+          ],
+          "env": [
+            {
+              "name": "KASM_SVC_AUDIO",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_AUDIO_INPUT",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_UPLOADS",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_GAMEPAD",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_WEBCAM",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_PRINTER",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_SMARTCARD",
+              "value": "0"
+            },
+            {
+              "name": "PULSE_SERVER",
+              "value": "unix:/run/waas-pulse/native"
+            },
+            {
+              "name": "VNC_PW",
+              "valueFrom": {
+                "secretKeyRef": {
+                  "name": "ws-marc",
+                  "key": "password"
+                }
+              }
+            }
+          ],
+          "resources": {},
+          "volumeMounts": [
+            {
+              "name": "home",
+              "mountPath": "/home/waas_user"
+            },
+            {
+              "name": "kasmvnc-dir",
+              "mountPath": "/home/waas_user/.vnc"
+            },
+            {
+              "name": "kasmvnc-config",
+              "readOnly": true,
+              "mountPath": "/home/waas_user/.vnc/kasmvnc.yaml",
+              "subPath": "kasmvnc.yaml"
+            },
+            {
+              "name": "kasmvnc-shm",
+              "mountPath": "/dev/shm"
+            },
+            {
+              "name": "waas-pulse",
+              "mountPath": "/run/waas-pulse"
+            }
+          ],
+          "livenessProbe": {
+            "tcpSocket": {
+              "port": 6901
+            },
+            "initialDelaySeconds": 30,
+            "periodSeconds": 10
+          },
+          "readinessProbe": {
+            "tcpSocket": {
+              "port": 6901
+            },
+            "initialDelaySeconds": 5,
+            "periodSeconds": 5
+          }
+        },
+        {
+          "name": "kasmvnc-sidecar",
+          "image": "ghcr.io/xorhub/waas/kasmvnc-sidecar:test",
+          "ports": [
+            {
+              "name": "waas-files",
+              "containerPort": 4800
+            }
+          ],
+          "env": [
+            {
+              "name": "HOME",
+              "value": "/home/waas_user"
+            },
+            {
+              "name": "VNC_PW",
+              "valueFrom": {
+                "secretKeyRef": {
+                  "name": "ws-marc",
+                  "key": "password"
+                }
+              }
+            },
+            {
+              "name": "KASMVNC_SIDECAR_MAX_UPLOAD_BYTES",
+              "value": "42"
+            }
+          ],
+          "resources": {
+            "limits": {
+              "cpu": "500m",
+              "memory": "128Mi"
+            },
+            "requests": {
+              "cpu": "20m",
+              "memory": "32Mi"
+            }
+          },
+          "volumeMounts": [
+            {
+              "name": "home",
+              "mountPath": "/home/waas_user"
+            },
+            {
+              "name": "waas-pulse",
+              "mountPath": "/run/waas-pulse"
+            }
+          ],
+          "readinessProbe": {
+            "tcpSocket": {
+              "port": 4800
+            },
+            "initialDelaySeconds": 2,
+            "periodSeconds": 5
+          },
+          "securityContext": {
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            },
+            "runAsUser": 1000,
+            "runAsGroup": 1000,
+            "runAsNonRoot": true,
+            "readOnlyRootFilesystem": true,
+            "allowPrivilegeEscalation": false,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          }
+        }
+      ],
+      "restartPolicy": "Always",
+      "automountServiceAccountToken": false
+    }
+  },
+  "deployment": {
+    "metadata": {
+      "annotations": {
+        "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
+        "waas.xorhub.io/pod-template-hash": "f0cd0f32bfe52725"
+      },
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "name": "ws-marc",
+      "namespace": "default",
+      "ownerReferences": [
+        {
+          "apiVersion": "waas.xorhub.io/v1alpha1",
+          "blockOwnerDeletion": true,
+          "controller": true,
+          "kind": "Workspace",
+          "name": "marc",
+          "uid": ""
+        }
+      ]
+    },
+    "spec": {
+      "replicas": 1,
+      "selector": {
+        "matchLabels": {
+          "waas.xorhub.io/workspace": "marc"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      }
+    },
+    "status": {}
+  },
+  "services": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "kasmvnc",
+            "port": 6901,
+            "targetPort": 6901
+          },
+          {
+            "name": "waas-files",
+            "port": 4800,
+            "targetPort": 4800
+          }
+        ],
+        "selector": {
+          "waas.xorhub.io/workspace": "marc"
+        },
+        "type": "ClusterIP"
+      },
+      "status": {
+        "loadBalancer": {}
+      }
+    }
+  ],
+  "configMaps": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "data": {
+        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: false\n    server_to_client:\n      enabled: false\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n"
+      }
+    }
+  ],
+  "secrets": [
+    {
+      "metadata": {
+        "name": "waas-kasm-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    },
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    }
+  ]
+}

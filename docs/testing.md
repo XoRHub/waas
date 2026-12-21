@@ -26,6 +26,19 @@ The bulk of the tests, and the only tier that runs on a bare
   tested against a stub IdP (`stubIdP`), never by mocking the client.
 - **Frontend**: vitest + testing-library.
 
+**Golden tests** (`operator/internal/controller/golden_test.go`, webhook
+rejection messages in `operator/internal/webhook/v1alpha1/`) freeze what
+the operator produces per protocol shape in `testdata/golden/*.json`.
+They are updated deliberately — `UPDATE_GOLDEN=1 go test ./...`, then the
+fixture diff is reviewed as the change itself, one change at a time.
+
+**Driver conformance** (`operator/internal/protocol/protocoltest`): every
+operator protocol driver (`operator/internal/protocol/kasmvnc`,
+`.../guacd`) runs `protocoltest.Conformance` from its own tests — a
+deterministic contribution that leaves its input alone, env within
+`ManagedEnv`, Service port and generated-credential rules, no policy
+read without `NeedsPolicy`. A new driver starts there.
+
 ## Tier 2a — envtest (operator)
 
 `operator/test/envtest/` starts a real kube-apiserver + etcd

@@ -3,17 +3,15 @@ package v1alpha1
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
-	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 )
 
@@ -51,90 +49,9 @@ func (v *WorkspaceTemplateValidator) ValidateDelete(context.Context, *waasv1alph
 }
 
 func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha1.WorkspaceTemplate) (admission.Warnings, error) {
-	seen := map[string]bool{}
-	defaults := 0
-	for i := range tpl.Spec.Protocols {
-		entry := &tpl.Spec.Protocols[i]
-		if seen[entry.Name] {
-			return nil, v.deny(tpl, fmt.Sprintf("protocol %q is declared twice", entry.Name))
-		}
-		seen[entry.Name] = true
-		if entry.Default {
-			defaults++
-		}
-		if violation := params.ValidateTemplateParams(entry.Name, entry.Params); violation != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].params: %v", entry.Name, violation))
-		}
-		if violation := params.ValidateUserParamNames(entry.Name, entry.UserParams); violation != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].userParams: %v", entry.Name, violation))
-		}
-		// kasmvnc is the web endpoint of Linux kasmweb/* images; a
-		// windows template is a KubeVirt VM reached over RDP.
-		if entry.Name == string(waasv1alpha1.ProtocolKasmVNC) && tpl.Spec.OS == waasv1alpha1.OSWindows {
-			return nil, v.deny(tpl, "protocol kasmvnc is not available on windows templates")
-		}
-		// The mirror rule: in-cluster RDP only exists for the KubeVirt
-		// Windows VMs; linux images serve vnc or kasmvnc.
-		if entry.Name == string(waasv1alpha1.ProtocolRDP) && tpl.Spec.OS != waasv1alpha1.OSWindows {
-			return nil, v.deny(tpl, "protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc")
-		}
-		// The PulseAudio sidecar port only exists for guacd's VNC audio
-		// path (enable-audio); accepting it elsewhere would silently open
-		// a port nothing uses.
-		if entry.ExposeAudioPort && entry.Name != string(waasv1alpha1.ProtocolVNC) {
-			return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name))
-		}
-	}
-	if tpl.Spec.AudioPortExposed() {
-		for i := range tpl.Spec.Protocols {
-			if tpl.Spec.Protocols[i].Port == waasv1alpha1.PulseAudioPort {
-				return nil, v.deny(tpl, fmt.Sprintf("protocols[%s].port: %d collides with the exposed PulseAudio port", tpl.Spec.Protocols[i].Name, waasv1alpha1.PulseAudioPort))
-			}
-		}
-	}
-	if defaults > 1 {
-		return nil, v.deny(tpl, "at most one protocol may be marked default")
-	}
-	// kasmvnc is exclusive: it bypasses guacd, and its generated-password
-	// mechanism and the vnc/rdp one share the same pod-copy Secret name
-	// (though not the env name: kasmweb's VNC_PW vs the waas-core-images
-	// WAAS_DESKTOP_PASSWORD) — only one connection stack per template.
-	if seen[string(waasv1alpha1.ProtocolKasmVNC)] && len(seen) > 1 {
-		return nil, v.deny(tpl, "protocol kasmvnc cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol")
-	}
-	// kasmvncConfig only means something to a KasmVNC endpoint: an
-	// honest refusal beats a silently ignored field.
-	if tpl.Spec.KasmVNCConfig != "" && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
-		return nil, v.deny(tpl, "kasmvncConfig requires a kasmvnc protocol entry")
-	}
-	if tpl.Spec.KasmVNCShowSidebar && !seen[string(waasv1alpha1.ProtocolKasmVNC)] {
-		return nil, v.deny(tpl, "kasmvncShowSidebar requires a kasmvnc protocol entry")
-	}
-	// The operator derives the clipboard DLP directives and the watermark
-	// text from the WorkspacePolicy and stamps them over kasmvncConfig at
-	// reconcile (see controller.applyPolicy). Directives an admin writes
-	// here for those exact keys would be silently overwritten — same
-	// "silently ignored field" trap, so refuse them and point at the policy.
-	// Other clipboard/watermark sub-keys (size, allow_mimetypes, font_size,
-	// angle…) are left to the admin and untouched.
-	if tpl.Spec.KasmVNCConfig != "" {
-		if bad, err := kasmcfg.PolicyManagedKeys(tpl.Spec.KasmVNCConfig); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("kasmvncConfig is %v", err))
-		} else if len(bad) > 0 {
-			return nil, v.deny(tpl, fmt.Sprintf(
-				"kasmvncConfig must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template",
-				strings.Join(bad, ", ")))
-		}
-	}
-	// Same trap for the env the operator stamps on kasmvnc containers
-	// (controller.desktopEnv): the kasmweb side-service toggles and
-	// PULSE_SERVER.
-	if seen[string(waasv1alpha1.ProtocolKasmVNC)] {
-		if bad := kasmcfg.ManagedEnvNames(tpl.Spec.Env); len(bad) > 0 {
-			return nil, v.deny(tpl, fmt.Sprintf(
-				"env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)",
-				strings.Join(bad, ", ")))
-		}
+	// The protocol rules are shared with the api-server template service.
+	if violation := protocolrules.ValidateTemplate(&tpl.Spec); violation != nil {
+		return nil, v.deny(tpl, violation.Message)
 	}
 	if s := tpl.Spec.Schedule; s != nil {
 		if err := (schedule.Spec{Timezone: s.Timezone, Uptime: s.Uptime, Downtime: s.Downtime}).Validate(); err != nil {

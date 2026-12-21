@@ -585,8 +585,9 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 
 // EffectiveKasmVNCConfig returns the kasmvnc.yaml the operator actually
 // materialized for this workspace: the per-workspace ConfigMap built by
-// ensureKasmConfig (admin template config + policy clipboard enforcement)
-// and mounted read-only in the pod. This is what a "show me the applied
+// the operator from its kasmvnc driver's RenderConfig (admin template
+// config + policy clipboard enforcement) and mounted read-only in the
+// pod. This is what a "show me the applied
 // KasmVNC config" view must display — the template's raw field alone
 // misses the policy layer. Same authorization scope as Get: strictly
 // the workspace's owner, like every by-ID action. The ConfigMap is
@@ -846,7 +847,8 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	// Secret prefix shared with the operator.
 	if (info.Protocol == string(waasv1alpha1.ProtocolVNC) || info.Protocol == string(waasv1alpha1.ProtocolRDP)) && info.Password == "" {
 		// The operator never generates for a windows VM (it injects
-		// nothing into it — desktopPasswordGenerated is false there), so
+		// nothing into it — the guacd driver's Credentials reports no
+		// generated password there), so
 		// the Secret lookup below could only fail with a bare NotFound:
 		// name the actual fix instead.
 		if tpl.Spec.OS == waasv1alpha1.OSWindows {

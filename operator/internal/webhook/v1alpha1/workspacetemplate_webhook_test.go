@@ -2,6 +2,9 @@ package v1alpha1
 
 import (
 	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +12,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/golden"
+	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 
 func tplWith(protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
@@ -307,6 +312,11 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"collides with the exposed PulseAudio port",
 		},
 	}
+	// The full user-visible messages (reason prefix included) are pinned
+	// verbatim in a golden: the protocol-driver refactor (docs/adr/0005)
+	// must not reword them.
+	messages := map[string]string{}
+	rejections := 0
 	for _, tc := range cases {
 		_, err := v.ValidateCreate(ctx, tc.tpl)
 		if tc.wantErr == "" && err != nil {
@@ -315,7 +325,25 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 			t.Errorf("%s: expected error containing %q, got %v", tc.name, tc.wantErr, err)
 		}
+		if tc.wantErr != "" && err != nil {
+			msg := err.Error()
+			// Past the operator's own wording comes the YAML parser's text:
+			// a dependency bump must not turn this golden red.
+			if i := strings.Index(msg, "not valid YAML:"); i >= 0 {
+				msg = msg[:i+len("not valid YAML:")]
+			}
+			messages[tc.name] = msg
+			rejections++
+		}
 	}
+	if len(messages) != rejections {
+		t.Fatalf("%d rejecting cases but %d golden entries: case names must be unique", rejections, len(messages))
+	}
+	raw, err := json.MarshalIndent(messages, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Assert(t, filepath.Join("testdata", "golden", "template-rejections.json"), append(raw, '\n'))
 }
 
 func TestTemplateWebhookValidatesPlacement(t *testing.T) {
@@ -382,5 +410,46 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
 		t.Fatalf("reserved annotation through homeVolume.annotations must be denied, got %v", err)
+	}
+}
+
+// The shared registry's placement rules are what the webhook enforces:
+// an in-cluster protocol is admitted alone iff the template OS is in its
+// InClusterOS, and combined with another one iff neither is Exclusive.
+func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	osTpl := func(os string, protocols ...waasv1alpha1.WorkspaceProtocol) *waasv1alpha1.WorkspaceTemplate {
+		tpl := tplWith(protocols...)
+		tpl.Spec.OS = waasv1alpha1.OSType(os)
+		return tpl
+	}
+	var inCluster []sharedprotocol.Info
+	for _, p := range sharedprotocol.All() {
+		if p.InCluster() {
+			inCluster = append(inCluster, p)
+		}
+	}
+	for _, p := range inCluster {
+		for _, os := range []string{sharedprotocol.OSLinux, sharedprotocol.OSWindows} {
+			_, err := v.ValidateCreate(ctx, osTpl(os, waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901}))
+			if want := slices.Contains(p.InClusterOS, os); (err == nil) != want {
+				t.Errorf("%s on %s: admitted=%v, want %v (%v)", p.Name, os, err == nil, want, err)
+			}
+		}
+		// Mixed with every other protocol on an OS that accepts both.
+		for _, q := range inCluster {
+			for _, os := range p.InClusterOS {
+				if q.Name == p.Name || !slices.Contains(q.InClusterOS, os) {
+					continue
+				}
+				_, err := v.ValidateCreate(ctx, osTpl(os,
+					waasv1alpha1.WorkspaceProtocol{Name: p.Name, Port: 5901},
+					waasv1alpha1.WorkspaceProtocol{Name: q.Name, Port: 5902}))
+				if want := !p.Exclusive && !q.Exclusive; (err == nil) != want {
+					t.Errorf("%s+%s on %s: admitted=%v, want %v (%v)", p.Name, q.Name, os, err == nil, want, err)
+				}
+			}
+		}
 	}
 }

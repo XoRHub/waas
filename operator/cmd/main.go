@@ -21,6 +21,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/controller"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	waasmetrics "github.com/xorhub/waas/operator/internal/metrics"
+	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	webhookv1alpha1 "github.com/xorhub/waas/operator/internal/webhook/v1alpha1"
 	"github.com/xorhub/waas/operator/pkg/naming"
 )
@@ -139,7 +140,7 @@ func main() {
 	// kasmvnc-sidecar of kasmvnc workloads (policy-gated file
 	// transfer): image from the chart, empty = off. Same refusal-to-start
 	// on an unparseable cap as the egress config above.
-	kasmvncSidecar, err := controller.KasmVNCSidecarFromEnv()
+	kasmvncSidecar, err := kasmvnc.SidecarFromEnv()
 	if err != nil {
 		setupLog.Error(err, "invalid kasmvnc-sidecar configuration — refusing to start")
 		os.Exit(1)

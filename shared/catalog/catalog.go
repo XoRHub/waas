@@ -60,11 +60,11 @@ type Entry struct {
 	// Description is the full human-facing description of the image —
 	// a display/prefill hint for the admin template form's description
 	// field. Purely cosmetic — never read by enforce() or
-	// buildPodTemplate.
+	// podTemplate.
 	Description string `json:"description,omitempty"`
 	// Profile is a display badge ("hardened" or "normal"); empty means
 	// no badge is shown. Purely cosmetic — never read by enforce() or
-	// buildPodTemplate.
+	// podTemplate.
 	Profile string `json:"profile,omitempty" jsonschema:"enum=,enum=hardened,enum=normal"`
 	// Architectures this exact image is published for (amd64/arm64) —
 	// PER IMAGE, unlike WorkspaceImage.spec.architectures which covers

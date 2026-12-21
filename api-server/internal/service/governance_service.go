@@ -21,9 +21,9 @@ import (
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
-	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/protocol"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -453,15 +453,16 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 		ImagePullSecretRef: in.ImagePullSecretRef,
 		Architectures:      in.Architectures,
 	}
-	// params.Protocols() is the single source of protocol names — a
+	// The shared registry is the single source of protocol names — a
 	// hand-written switch here was the 4th copy of the list and nearly
-	// missed the kasmvnc addition. ssh is carved out the same way the
-	// remote-workspace side carves out kasmvnc: it only exists for
-	// off-cluster machines, and the WorkspaceImage CRD enum would reject
-	// it with a wrapped admission error instead of this 400.
-	allowed := slices.DeleteFunc(slices.Clone(params.Protocols()), func(p string) bool { return p == "ssh" })
+	// missed the kasmvnc addition. A remote-only protocol (ssh) is carved
+	// out the same way the remote-workspace side carves out kasmvnc: it
+	// only exists for off-cluster machines, and the WorkspaceImage CRD
+	// enum would reject it with a wrapped admission error instead of
+	// this 400.
+	allowed := protocol.InClusterNames()
 	for _, p := range in.Protocols {
-		if p == "ssh" {
+		if info, known := protocol.Lookup(p); known && !info.InCluster() {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q only serves remote workspaces; in-cluster images support one of %v", p, allowed))
 		}
 		if !slices.Contains(allowed, p) {
@@ -994,19 +995,19 @@ func (s *GovernanceService) imageToModel(ctx context.Context, img *waasv1alpha1.
 // deriveProtocols computes the protocols one discovered image supports:
 // the de-duplicated union of the recommendation's env-hint protocol
 // tags (EnvHint.protocols in the source catalog), ordered canonically
-// (params.Protocols() order, unknown tags last, sorted). A single-app
+// (shared registry order, unknown tags last, sorted). A single-app
 // image only ships hints for the protocols it actually serves, so the
 // union IS its protocol surface. An image with no tagged hints (no
 // recommendation, or only unscoped hints — e.g. vendored kasmweb
 // entries) derives to nil = unknown; the frontend then falls back to
 // the entry-level spec.Protocols, same convention as architectures.
-// That fallback is deliberate and load-bearing for kasmvnc: kasmvnc
-// never derives from hints — it is an exception by nature (webhook-
-// enforced exclusivity) — so a kasmvnc image derives empty and reaches
-// the template only through its catalog's [kasmvnc] spec.Protocols.
-// ssh never derives either: it is a remote-workspace protocol the
-// WorkspaceImage CRD enum does not accept, so a catalog still tagging
-// it (sshd baked into an image) must not poison the prefill.
+// That fallback is deliberate and load-bearing for kasmvnc: an
+// exclusive protocol never derives from hints — it is an exception by
+// nature (webhook-enforced exclusivity) — so a kasmvnc image derives
+// empty and reaches the template only through its catalog's [kasmvnc]
+// spec.Protocols. A remote-only protocol (ssh) never derives either:
+// the WorkspaceImage CRD enum does not accept it, so a catalog still
+// tagging it (sshd baked into an image) must not poison the prefill.
 // Prefill data only, never enforcement — the parent CR's spec.Protocols
 // stays the approval boundary.
 func deriveProtocols(rec *model.DeploymentRecommendation) []string {
@@ -1016,7 +1017,7 @@ func deriveProtocols(rec *model.DeploymentRecommendation) []string {
 	union := map[string]bool{}
 	for _, hint := range rec.Env {
 		for _, p := range hint.Protocols {
-			if p == string(waasv1alpha1.ProtocolKasmVNC) || p == "ssh" {
+			if info, known := protocol.Lookup(p); known && (info.Exclusive || !info.InCluster()) {
 				continue
 			}
 			union[p] = true
@@ -1026,7 +1027,7 @@ func deriveProtocols(rec *model.DeploymentRecommendation) []string {
 		return nil
 	}
 	out := make([]string, 0, len(union))
-	for _, p := range params.Protocols() {
+	for _, p := range protocol.Names() {
 		if union[p] {
 			out = append(out, p)
 			delete(union, p)

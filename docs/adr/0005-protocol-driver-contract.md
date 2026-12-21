@@ -10,6 +10,8 @@ ADR 0002 § 2's "double-serve for at least one release, then switch the
 storage version" for this alpha; the user migrates with a documented
 procedure (§ 7). ADR 0002 §§ 1, 3 and 4 stand. All questions raised
 during the restitution are answered (§ Resolved questions).
+**Amended** 2026-12-21 with the lot 1 implementation findings
+(§ Lot 1 amendments).
 
 ## Context
 
@@ -23,7 +25,8 @@ Protocol-specific code is scattered across every component. On main,
 (workspace, template, governance and remote-workspace services),
 `wwt/internal/{proxy,kasm}`, and the frontend (`DesktopPane`,
 `SessionOverlay`, `ProtocolTabs`, `TemplateDialog`,
-`KasmVNCConfigFieldset`).
+`KasmVNCConfigFieldset`). This is the state before lot 1, which moved
+the operator hot spots behind the drivers (§ 3, § Lot 1 amendments).
 
 The CRDs carry protocol-specific fields on shared types
 (`kasmvncConfig`, `kasmvncShowSidebar` on `WorkspaceTemplateSpec`), and
@@ -86,14 +89,16 @@ something the PR hard-coded or got wrong:
 
 ### 2. Driver registry, two classes
 
-A neutral shared package (`shared/…`) replaces
-`operator/pkg/params.Protocols()` as the **single source** of protocol
-names, classes and capabilities.
+A neutral shared package, `shared/protocol` (lot 1), replaces
+`operator/pkg/params.Protocols()` (removed) as the **single source** of
+protocol names, classes and placement rules: `Info{Name, Class,
+Exclusive, RemoteAllowed, InClusterOS}`. Capabilities join it in lot 2.
 
 - **`guacd`** — `vnc`, `rdp`, `ssh` (`ssh` exists only for remote
   workspaces). The privileged path: WaaS owns the menus, the parameter
-  registry and the image config. Kept as today, behind **one** shared
-  guacd driver.
+  registry and the image config. Kept as today, behind **one** guacd
+  driver type, instantiated per in-cluster guacd protocol (`vnc`,
+  `rdp`).
 - **`annex`** — `kasmvnc`, later `selkies`. They bring their own native
   UI and plug in through the contract.
 
@@ -101,23 +106,55 @@ The kubebuilder `Enum` markers on `WorkspaceProtocol.Name` and the
 `WorkspaceImage` protocol stay static copies (a marker cannot be
 computed). The existing exhaustiveness guard
 `operator/pkg/params/protocols_sync_test.go`
-(`TestCRDProtocolEnumsMatchTheRegistry`, which compares the generated
-CRD enums with the registry minus `ssh`) is re-pointed at the new
-registry in lot 1, so a registry entry without its enum copy, or the
-reverse, stays a red build.
+(`TestCRDProtocolEnumsMatchTheRegistry`) was re-pointed at the new
+registry in lot 1: it compares the generated CRD enums with
+`protocol.InClusterNames()`, the entries with a non-empty
+`InClusterOS` (today: all but `ssh`), so a registry entry without its
+enum copy, or the reverse, stays a red build.
 
 ### 3. Driver faces
 
 The signatures are **sketches**, fixed in the lot that implements each
-face.
+face; the operator face was fixed in lot 1.
 
-**Operator.** `Name/Kind/Exclusive`; `Validate(tpl, entry)` (replaces the
-webhook branches); `Enabled(tpl)` (replaces
-`policy.TemplateHasKasmVNC`); `Credentials(ws, tpl)`;
-`Contribute(ctx, BuildInput) → PodContribution{Volumes, Mounts, Env,
-Sidecars, Annotations, ExtraResources}`; `RenderConfig(tpl,
-PolicyDecision)`; `ServicePorts(ws, tpl)`; `Ready(pod)`; `ManagedEnv()`;
-`ImageProfile()`.
+**Operator** (`operator/internal/protocol/driver.go`). `Name()`;
+`Enabled(tpl)`; `NeedsPolicy()`; `Credentials(ws, tpl) → Credential`;
+`RenderConfig(tpl, PolicyDecision)`; `Contribute(BuildInput) →
+PodContribution{Volumes, Mounts, Env, Sidecars, Annotations}`;
+`ServicePorts(ws, tpl)`; `ManagedEnv()`.
+
+- A driver is pure (no `ctx`): the controller
+  (`operator/internal/controller/protocols.go`) does the I/O and
+  assembles the pod. It resolves the owner's policy once per reconcile,
+  and only when an Enabled driver `NeedsPolicy()` (kasmvnc; never for a
+  guacd template), renders each config once and hands it to
+  `Contribute` through `BuildInput.Config`, so the ConfigMap and the
+  config-hash annotation cannot disagree.
+- Class and exclusivity are registry data (`Info.Class`,
+  `Info.Exclusive`), not driver methods. `ExtraResources`, `Ready` and
+  `ImageProfile` are deferred to the lot that needs them. There is no
+  admission method (below).
+- `Enabled`: the kasmvnc driver delegates to
+  `policy.TemplateHasKasmVNC`, which stays in `operator/pkg/policy` as
+  the one kasmvnc predicate (`policy.LoadOf` uses it for the sidecar
+  quota math) and reads the raw `spec.protocols`. The guacd driver reads
+  `EffectiveProtocols()`, so a legacy template with no `protocols` block
+  is covered.
+- **Registry order** (`Registry.All`): exclusive protocols first, then
+  the shared registry's order (`operator/internal/protocol/drivers`
+  builds it). It orders every contribution and sets the credential
+  priority: a workspace gets at most one generated password, the one of
+  the first Enabled driver whose `Credentials` asks for it (one
+  controller mechanism, `generatedCredential` / `ensureCredential` in
+  `controller/credentials.go`). On a grandfathered kasmvnc+vnc template
+  kasmvnc's `VNC_PW` therefore keeps winning; both guacd instances
+  report the same `WAAS_DESKTOP_PASSWORD`.
+- **Desktop env order** (part of the pod hash): the merged template env
+  under the admitted, sanitized overrides (`protocol.MergedEnv`); every
+  entry named in an Enabled driver's `ManagedEnv()` dropped, on a copy;
+  each Enabled driver's `PodContribution.Env`, in registry order; the
+  generated credential env last. Pinned by `TestDesktopEnvOrder` and
+  the goldens.
 
 **API.** `Schema()` (user params + config schema, exposed through
 `/meta/protocols`); `RemoteAllowed()` (false for annex drivers — the
@@ -128,13 +165,25 @@ heartbeat grace; `Extras` (e.g. the effective config).
 `SessionCapabilities` replaces the kasmvnc-only `kasmvncShowSidebar`
 bool with a generic extras map.
 
-**One validation, two callers.** The operator's `Validate` (admission
-webhook) and the API's `ValidateConfig` call **one** shared validation
-per driver. Today the api-server re-implements the webhook's guards
-with its own copy (`api-server/internal/service/template_service.go:318-409`
-mirrors `workspacetemplate_webhook.go:71-137`, sharing only
-`kasmcfg.PolicyManagedKeys` / `ManagedEnvNames`); the driver removes
-that duplication instead of moving it.
+**One validation, two callers.** Admission is not a driver face. The
+admission webhook and the api-server's template service call **one**
+template-level function, `protocolrules.ValidateTemplate(spec)
+*Violation`, in `operator/pkg/protocolrules` (under `operator/pkg`: the
+api-server cannot import `operator/internal/...`); the API face's
+`ValidateConfig` (lot 2) builds on it. Before lot 1 the api-server
+re-implemented the webhook's guards in `template_service.go`, sharing
+only the `params.Validate*` calls and `kasmcfg.PolicyManagedKeys` /
+`ManagedEnvNames`; that copy is gone. The webhook's order is the
+reference, pinned by its golden
+(`operator/internal/webhook/v1alpha1/testdata/golden/template-rejections.json`)
+and documented in the package doc; the API's first reported error
+changed for some doubly-invalid inputs (§ Before/after matrix). The
+exclusivity rule loops over `Info.Exclusive`, but its message keeps the
+kasmvnc wording ("cannot be combined with vnc/rdp: it bypasses guacd"),
+pinned by that golden. The two "`kasmvncConfig` / `kasmvncShowSidebar`
+requires a kasmvnc protocol entry" checks stay as they are until lot 5
+moves those fields. Admission must refuse every name in a driver's
+`ManagedEnv()` (checked by the conformance suite, § 9).
 
 **Gateway (wwt).** Annex handlers are registered by protocol name behind
 a common mux that does token validation, session match and
@@ -174,7 +223,11 @@ mismatch in Verified facts (g).
 
    The driver's `RenderConfig` receives the owner's reconcile-time
    decision as input and does not re-derive it; it does not see the
-   connecting user's grants. For a shared workspace the two subjects
+   connecting user's grants. That input is `PolicyDecision` (lot 1):
+   the clipboard and download rights, the policy's raw watermark
+   template and the owner's username, resolved by the controller
+   (fail-closed zero value); rendering the watermark text is the
+   kasmvnc driver's. For a shared workspace the two subjects
    differ (`docs/templates-and-protocols.md` § Protocol × feature
    matrix, "owner policy, reconcile-time").
 2. **A denial the driver cannot enforce is surfaced**, by blocking or
@@ -226,8 +279,8 @@ values, which lots 1-4 keep:
   the home and roll every such workspace.
 - WaaS sets no UID on the desktop (Verified facts (b)). A profile
   uid/gid must never become a new `runAsUser`/`runAsGroup` on the pod;
-  1000/1000 is only `kasmvncSidecarIdentity`'s fallback
-  (`operator/internal/controller/kasmvnc_sidecar.go:158-176`).
+  1000/1000 is only the sidecar identity's fallback (`sidecarIdentity`,
+  `operator/internal/protocol/kasmvnc/sidecar.go:130-145`).
 - The `kasm_user` fallback lives in two places: the api-server
   (`api-server/internal/service/workspace_service.go:864-886`) and wwt
   (`wwt/internal/kasm/kasm.go:320-323`). Both move to the profile.
@@ -343,11 +396,11 @@ reviewed update of those fixtures.
 | Lot | Scope | Tier |
 |---|---|---|
 | 0 | This ADR (accepted), with the capability matrix and the before/after matrix | — |
-| 1 | Shared registry + operator driver; KasmVNC and guacd behind it; credentials de-duplicated. **Success criterion**: the produced pods, ConfigMaps, Secrets and Services stay byte-identical, and so do the KubeVirt `VirtualMachine`s for rdp (§ 9, lot 1); existing tests green | complex |
+| 1 | Shared registry + operator driver; KasmVNC and guacd behind it; credentials de-duplicated. **Success criterion**: the produced pods, ConfigMaps, Secrets and Services stay byte-identical, and so do the KubeVirt `VirtualMachine`s for rdp (§ 9, lot 1), except a legacy shape whose old output the API server rejected (§ Before/after matrix); existing tests green | complex |
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switch to `/p/kasmvnc/<session>` in the same lot, no alias (list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"). The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carry `/kasm`** (each checked on main):
 
@@ -382,40 +435,53 @@ tests per lot:
   `VirtualMachine` for rdp, with and without a policy. The goldens
   assert:
   - the `waas.xorhub.io/pod-template-hash` annotation value
-    (`workload.go:31`) — `podTemplateFingerprint` hashes the
-    `json.Marshal` of the pod template (`workload.go:37-41`), so a
-    reordered list or a nil-vs-empty difference changes it and becomes
-    `TemplateDrifted` and a roll at next resume. The rdp
-    `VirtualMachine` has no such drift detection: its golden is the
-    only guard;
+    (`operator/internal/controller/workload.go:29`) —
+    `podTemplateFingerprint` hashes the `json.Marshal` of the pod
+    template (`:35-39`), so a reordered list or a nil-vs-empty
+    difference changes it and becomes `TemplateDrifted` and a roll at
+    next resume. The rdp `VirtualMachine` has no such drift detection:
+    its golden is the only guard;
   - the `waas.xorhub.io/kasmvnc-config-hash` annotation value
-    (`kasm_config.go:58`, set at `workload.go:191-201`);
+    (`operator/internal/protocol/kasmvnc/config.go:50`, set by the
+    kasmvnc driver's `Contribute`);
   - the Service ports from `desiredServicePorts`
-    (`workspace_controller.go:909-937`): one per protocol, the
-    `audio` port when `AudioPortExposed()`, the sidecar port 4800
-    (`kasmvncsidecar.Port`) when the sidecar is injected.
+    (`workspace_controller.go:915-936`): one per protocol, the
+    `audio` port when `AudioPortExposed()`, then each Enabled driver's
+    `ServicePorts` (the sidecar port 4800, `kasmvncsidecar.Port`, when
+    the sidecar is injected).
 
   Fixture matrix: kasmvnc with the sidecar on and off; explicit
-  `VNC_PW` / `credentialsSecretRef` (no generated password, no
-  sidecar); `securityContext` / `podSecurityContext` overrides (sidecar
-  identity follows); a legacy template with no `protocols` block; a
-  grandfathered template mixing kasmvnc with vnc (the
-  `desktopPasswordGenerated` yield rule,
-  `desktop_credentials.go:52-57`). Contracts lot 1 must keep: the
-  Secret names shared with the api-server through
+  `VNC_PW` (no generated password, sidecar kept: it copies that entry);
+  `credentialsSecretRef` (no generated password, no sidecar);
+  `securityContext` / `podSecurityContext` overrides (sidecar identity
+  follows); a legacy template with no `protocols` block; a
+  grandfathered template mixing kasmvnc with vnc (kasmvnc's generated
+  password wins, now through the registry order, § 3). Contracts lot 1
+  must keep: the Secret names shared with the api-server through
   `v1alpha1.KasmSecretName` / `DesktopSecretName` (`waas-kasm-`,
   `waas-desktop-`, `operator/api/v1alpha1/credential_secrets.go:15-19`)
   and the env names `VNC_PW` / `WAAS_DESKTOP_PASSWORD`.
 
-  Plus a shared driver-conformance suite every driver must pass, at
-  minimum: the driver is registered under a unique name with a valid
-  class and matches the CRD enum (§ 2); `Contribute` is deterministic
-  (two calls on the same input marshal identically) and does not
-  mutate its input; every env name it sets is in `ManagedEnv()`; its
-  Service port names are unique and do not collide with `audio` or
-  the sidecar port; `Validate` rejects a template that sets
-  policy-managed config keys; every capability it declares
-  `unavailable` carries a reason.
+  Plus a shared driver-conformance suite every driver must pass,
+  `protocoltest.Conformance(t, d, inputs...)`
+  (`operator/internal/protocol/protocoltest`), on `BuildInput`s the
+  driver is Enabled on: the driver's name is a registered in-cluster
+  protocol (the CRD enum, § 2); `Contribute` is deterministic (ten
+  calls marshal identically) and does not mutate its input; every env
+  name it sets is in `ManagedEnv()`; admission
+  (`protocolrules.ValidateTemplate`) refuses each `ManagedEnv()` name
+  on the inputs it accepts, and at least one input must be accepted,
+  because the real drivers' fixtures deliberately include old templates
+  admission now refuses but the operator still reconciles; its Service
+  port names are unique and not reserved (`audio` and the protocol
+  names) and their numbers collide with no entry port nor the
+  PulseAudio port; a generated `Credential` names its Secret, env and
+  label; a driver with `NeedsPolicy() == false` produces the same
+  output under another policy. The refusal of policy-managed config
+  keys is tested where it lives
+  (`TestValidateTemplateRefusesEverythingKasmVNCOwns`, `protocolrules`).
+  "Every capability declared `unavailable` carries a reason" joins the
+  suite in lot 2, with the capabilities.
 - **Lot 2** — a driver unable to enforce a denial is surfaced, not
   reported as protected (§ 4.2); `Grants` flows to every face; a
   `/meta/protocols` schema contract test (shape and protocol list,
@@ -467,6 +533,9 @@ Rows marked *non-binding* are capabilities still to classify (Q10).
 | Gamepad (*non-binding*) | to classify | to classify | to classify |
 
 ## Verified facts (main @ `36cf0a7`)
+
+Lot 1 moved the operator code; the file:line references below are as of
+`36cf0a7` and are not rewritten.
 
 **(a) Keyboard hook on the KasmVNC iframe.** The iframe is same-origin:
 wwt serves the client under `/kasm/{session}`
@@ -661,7 +730,8 @@ The **single source of truth** for every change a user, an admin or an
 API client sees between 0.7.x (`v1alpha1`) and 0.8.0 (`v1alpha2`). It
 replaces the former "Deliberate behavior changes" list: items that
 change a produced object land in lot 5 as reviewed updates of the lot 1
-golden fixtures, never inside the refactor lots. "Before" was checked
+golden fixtures, never inside the refactor lots (one lot 1 exception:
+a legacy pod template the API server rejected before). "Before" was checked
 against main (file references in § Verified facts and § Lots); an
 "After" marked *(lot N)* is fixed at that lot. The matrix is finalized
 at lot 5 and published twice (§ Release notes below).
@@ -670,7 +740,9 @@ at lot 5 and published twice (§ Release notes below).
 |---|---|---|---|---|
 | CRD version and delivery | `waas.xorhub.io/v1alpha1`, the only version, installed from the chart's `crds/` (Helm never upgrades it) | `v1alpha2` is the only served and stored version; no conversion webhook, no double-serve; CRDs applied with `kubectl apply --server-side --force-conflicts` (documented step and Makefile target); the operator fails at startup with a clear error when the installed CRD is too old | Migrate: export the CRs, convert them with the converter script, delete the CRs and the four CRDs, apply the 0.8.0 CRDs and upgrade, re-apply the converted CRs (§ 7). Update the `apiVersion` of manifests you own (GitOps, policies, templates) | 5 |
 | Upgrade window | Helm upgrade | Workspaces are deleted and re-created: workloads are recreated, open sessions end, the portal has no workspaces between steps 3 and 6 of § 7. Home PVCs are retained, then re-adopted by name and owner, only if the 0.7.x operator runs during the deletion and no CR carries `waas.xorhub.io/delete-home: "true"` | Follow the order of the procedure; plan the window | 5 |
-| Protocol name | Closed kubebuilder enum `vnc;rdp;kasmvnc` on `WorkspaceProtocol.Name` and on the `WorkspaceImage` protocol (`workspacetemplate_types.go:235`, `workspaceimage_types.go:12`); `params.Protocols()` hard-codes the names | Names come from the shared driver registry, the single source; the driver validates its own entry (one shared validation for the admission webhook and the API). The CRD enum remains a static, sync-tested copy of the registry (§ 2), so a new protocol still needs a CRD regeneration | None: `vnc`, `rdp`, `kasmvnc` keep their names | 1 |
+| Protocol name | Closed kubebuilder enum `vnc;rdp;kasmvnc` on `WorkspaceProtocol.Name` and on the `WorkspaceImage` protocol (`workspacetemplate_types.go:235`, `workspaceimage_types.go:12`); `params.Protocols()` hard-codes the names | Names come from the shared registry (`shared/protocol`), the single source; one shared validation (`protocolrules.ValidateTemplate`) for the admission webhook and the API. The CRD enum remains a static, sync-tested copy of the registry (§ 2), so a new protocol still needs a CRD regeneration | None: `vnc`, `rdp`, `kasmvnc` keep their names | 1 |
+| REST: template validation, first reported error | The api-server ran its own copy of the protocol rules, in its own order | The webhook's order (§ 3). Messages, and the set of accepted and refused inputs, are unchanged; only the FIRST error reported for a doubly-invalid template changes, in three classes: (1) a PulseAudio port collision plus two `default` entries, on either OS (e.g. windows `vnc{exposeAudioPort, default}` + `rdp{port: 4713, default}`): was "at most one protocol may be marked default", now "protocols[rdp].port: 4713 collides with the exposed PulseAudio port"; (2) a PulseAudio port collision plus kasmvnc exclusivity, linux only since kasmvnc on windows fails its per-entry OS rule first (e.g. `kasmvnc{port: 4713}` + `vnc{exposeAudioPort}`): was the exclusivity message, now the collision message; (3) an entry with an empty name or a port ≤ 0 after an earlier entry breaking any per-entry rule (e.g. `[vnc, vnc, {}]`): was that per-entry message ("protocol \"vnc\" is declared twice"), now "each protocol needs a name and a port" (the API-only name/port check runs over all entries first) | API clients that match on the error text of such templates | 1 |
+| Pod template, legacy kasmvnc template listing an operator-managed env | A kasmvnc template whose `env` lists an operator-managed name (e.g. `KASM_SVC_AUDIO`; stored before the guard), with the sidecar configured and no literal workspace override env: the managed-env drop edited the template's env slice in place, and the pod got an env var with an EMPTY name, which the Kubernetes API rejects: the workload could not be created or updated | The drop works on a copy; the pod gets the documented env order (§ 3); its pod template and hash differ from the old, never-applied one (`TestDesktopEnvOrder`) | None: the previously failing workload now reconciles | 1 |
 | KasmVNC config | `spec.kasmvncConfig`, a YAML string on the template (`workspacetemplate_types.go:392`) | `spec.protocols[].config`, a YAML string, same content | Convert (the converter script moves it verbatim). A template with `kasmvncConfig` but no kasmvnc protocol entry is reported by the converter (§ 7) | 5 |
 | KasmVNC sidebar | `spec.kasmvncShowSidebar`, a bool on the template (`:398`) | `spec.protocols[].options: {showSidebar: "true"}`, a per-protocol viewer-options map (Q7) | Convert (converter script) | 5 |
 | Native vs WaaS handler | Fixed per protocol; no admin choice | The admin picks `native` or `waas` per capability, among the handlers the driver offers, stored on the template's protocol entry (Q8); the driver's default handler applies until then, i.e. today's behavior | None | 2 (defaults), 5 (field) |
@@ -690,7 +762,7 @@ at lot 5 and published twice (§ Release notes below).
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |
 | No change: database | `sessions.protocol`, `remote_workspaces.protocol` are plain `TEXT` | Unchanged, no migration | None | none |
 | No change: image catalog | Schema and coupling `v1`, closed `protocols` enum | Unchanged (a future annex image needs a schema evolution) | None | none |
-| No change: guacd (`vnc`, `rdp`, `ssh`) | One guacd path with the parameter registry | Same behavior, behind one shared guacd driver; pods, ConfigMaps, Secrets and Services stay byte-identical (lot 1 goldens), rdp KubeVirt `VirtualMachine`s too | None | 1 |
+| No change: guacd (`vnc`, `rdp`, `ssh`) | One guacd path with the parameter registry | Same behavior, behind one guacd driver type; pods, ConfigMaps, Secrets and Services stay byte-identical (lot 1 goldens), rdp KubeVirt `VirtualMachine`s too | None | 1 |
 | No change: `vnc` / `rdp` templates | Template fields unchanged | Same fields; only the `apiVersion` moves (converter) | Convert | 5 |
 | No change: connection token | `clipboard`, `fileTransfer`, `audio` claims, fail-closed on the zero value | Same JSON keys; new keys, if any, are optional permissions | None | none |
 
@@ -763,6 +835,53 @@ restitution; Q3-Q5, Q7-Q10 were accepted as proposed; Q11 is moot.
 | Q12 | `v1alpha2` delivery | Single-version replacement in 0.8.0: no conversion webhook, no double-serve; migration is the user's, with a documented procedure and a converter script in `XoRHub/website` (§ 1, § 7) |
 | Q13 | The 0.7 maintenance branch | None now. If a 0.7.x fix is needed: branch from the tag (`v0.7.0` or the latest 0.7.x), fix there, backport to `main` if necessary. Nothing is configured for maintenance branches today (Consequences) |
 
+## Lot 1 amendments (2026-12-21)
+
+Deviations from the accepted text found while implementing lot 1. The
+details live in the amended sections; this list records what changed
+and why.
+
+- **No `Validate` on the driver.** The sketched `Validate(tpl, entry)`
+  was split, then removed: nothing called it, since the webhook and the
+  api-server call `protocolrules.ValidateTemplate` directly (§ 3).
+- **Shared validation under `operator/pkg/protocolrules`**, one
+  template-level function rather than one per driver: the api-server
+  cannot import `operator/internal/...`. The webhook's order won; the
+  API's first reported error changed for three classes of input
+  (§ Before/after matrix).
+- **`NeedsPolicy()` added**, so a guacd reconcile does not list
+  WorkspacePolicies; a kasmvnc reconcile now lists them once (was
+  twice). **`Contribute` takes no `ctx`**: drivers are pure.
+- **`policy.TemplateHasKasmVNC` stays**: `policy.LoadOf` needs it; the
+  kasmvnc driver's `Enabled` delegates to it instead of replacing it.
+- **Env order and registry order are contracts** (§ 3): the env order is
+  hashed into the pod template; the registry order (exclusive first)
+  replaces the `desktopPasswordGenerated` yield rule for credential
+  priority. The managed-env drop now works on a copy, which fixes the
+  legacy empty-name env var (§ Before/after matrix).
+- **Code moved to `operator/internal/protocol`**: the driver interface,
+  the env helpers (`env.go`), the conformance suite (`protocoltest`),
+  the drivers (`kasmvnc`, `guacd`) and the registry constructor
+  (`drivers`); the controller keeps the I/O (`protocols.go`,
+  `credentials.go`). `kasm_config.go`, `kasmvnc_sidecar.go`,
+  `kasm_credentials.go` and `desktop_credentials.go` are gone.
+- **ConfigMap error texts** "… kasmvnc config …" became "… protocol
+  config …" (the render error keeps "building kasmvnc config"). Not in
+  the matrix: they are returned by the reconcile and only reach the
+  operator log, no Event or status condition.
+- **Remnant `KasmVNCSidecar` reconciler field**: kept because the frozen
+  `golden_test.go` assigns it; the controller builds the registry from
+  it on each reconcile. Follow-up, once that test may change: a
+  `Drivers *protocol.Registry` field built in `operator/cmd/main.go`.
+- **Known bug kept, pinned**: a legacy `valueFrom` override of `VNC_PW`
+  / `WAAS_DESKTOP_PASSWORD` counts as an explicit password for the
+  drivers' `Credentials` (they read `protocol.UnsanitizedEnv`) but is
+  sanitized out of the pod, so the workspace gets no password env.
+  Reachable only from CRs stored before the `valueFrom` guard. Fix
+  (lot 5 list, § 8): read the sanitized env, then flip the cases pinned
+  as "known bug" (`credentialCases` in `credentials_test.go`,
+  `env_test.go`, `TestSidecarFollowsThePassword`).
+
 ## Assumptions
 
 - The Selkies column and the PR #343 failure list come from the
@@ -771,13 +890,14 @@ restitution; Q3-Q5, Q7-Q10 were accepted as proposed; Q11 is moot.
   through the WaaS iframe (same wording as the current-state matrix).
 - The 256 KiB annotation estimate for the CRDs is extrapolated from
   today's single-version size, not measured.
-- Interface signatures in § 3 are sketches.
+- Interface signatures in § 3 are sketches, except the operator face,
+  fixed in lot 1.
 
 ## Consequences
 
 - Adding an annex protocol becomes a driver in each face plus a registry
-  entry, not a sweep of 130 files; guacd protocols keep their single
-  driver and the parameter registry.
+  entry, not a sweep of 130 files; guacd protocols keep one driver type
+  and the parameter registry.
 - Lot 1 must not change any produced object: a byte-level change to a
   pod template rolls every workspace at its next resume (ADR 0001), and
   an rdp `VirtualMachine` change has no drift detection to catch it.

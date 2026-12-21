@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 func main() {
@@ -46,7 +47,7 @@ the wwt proxy); everything else requires a reconnect — guacd fixes its
 parameters at connect time.
 
 `)
-	for _, proto := range params.Protocols() {
+	for _, proto := range protocol.Names() {
 		fmt.Fprintf(&b, "## %s\n\n", proto)
 		b.WriteString("| Parameter | Category | Tier | Type | Constraints | Default | Live | Description |\n")
 		b.WriteString("|---|---|---|---|---|---|---|---|\n")

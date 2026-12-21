@@ -1,0 +1,78 @@
+package protocol
+
+import (
+	"slices"
+	"testing"
+)
+
+// The order is a contract: GET /meta/protocols and the catalog's
+// canonical protocol order both follow it.
+func TestNamesKeepTheirOrder(t *testing.T) {
+	if got, want := Names(), []string{"vnc", "rdp", "ssh", "kasmvnc"}; !slices.Equal(got, want) {
+		t.Fatalf("Names() = %v, want %v", got, want)
+	}
+}
+
+func TestRegistryEntriesAreWellFormed(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range All() {
+		if p.Name == "" || seen[p.Name] {
+			t.Errorf("protocol name %q is empty or declared twice", p.Name)
+		}
+		seen[p.Name] = true
+		if p.Class != ClassGuacd && p.Class != ClassAnnex {
+			t.Errorf("%s: unknown class %q", p.Name, p.Class)
+		}
+		for _, os := range p.InClusterOS {
+			if os != OSLinux && os != OSWindows {
+				t.Errorf("%s: unknown OS %q", p.Name, os)
+			}
+		}
+		if !p.InCluster() && !p.RemoteAllowed {
+			t.Errorf("%s: served neither in-cluster nor remotely", p.Name)
+		}
+		// Exclusive is a template rule (the template's only protocol):
+		// it means nothing for a protocol no template can declare. It
+		// also only exists for annex protocols — every guacd protocol
+		// shares the one guacd stack, so they combine freely.
+		if p.Exclusive && (!p.InCluster() || p.Class != ClassAnnex) {
+			t.Errorf("%s: Exclusive only makes sense for an in-cluster annex protocol", p.Name)
+		}
+	}
+}
+
+// The rules themselves are cross-checked against their enforcers:
+// TestTemplateWebhookFollowsTheSharedRegistry (operator webhook: OS and
+// exclusivity), TestValidateRemoteProtocolNameFollowsTheRegistry
+// (api-server: RemoteAllowed), TestCRDProtocolEnumsMatchTheRegistry
+// (CRD enums: InCluster).
+
+// ssh only serves remote workspaces: it is the one name the CRD enums
+// leave out.
+func TestInClusterNames(t *testing.T) {
+	if got, want := InClusterNames(), []string{"vnc", "rdp", "kasmvnc"}; !slices.Equal(got, want) {
+		t.Fatalf("InClusterNames() = %v, want %v", got, want)
+	}
+}
+
+func TestLookup(t *testing.T) {
+	if p, ok := Lookup("kasmvnc"); !ok || p.Name != "kasmvnc" || p.Class != ClassAnnex {
+		t.Fatalf("Lookup(kasmvnc) = %+v, %v", p, ok)
+	}
+	if _, ok := Lookup("telnet"); ok {
+		t.Fatal("Lookup(telnet) must not find anything")
+	}
+}
+
+// The registry is read-only: what a caller does to a returned value must
+// not reach the next caller.
+func TestAccessorsReturnCopies(t *testing.T) {
+	All()[0].Name = "mutated"
+	All()[0].InClusterOS[0] = "mutated"
+	Names()[0] = "mutated"
+	p, _ := Lookup("vnc")
+	p.InClusterOS[0] = "mutated"
+	if p, ok := Lookup("vnc"); !ok || p.InClusterOS[0] != OSLinux || All()[0].Name != "vnc" || Names()[0] != "vnc" {
+		t.Fatalf("a caller mutated the registry: %+v", All()[0])
+	}
+}

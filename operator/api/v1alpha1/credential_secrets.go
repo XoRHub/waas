@@ -3,7 +3,7 @@ package v1alpha1
 // Resolver-side names of the operator-generated credential Secrets that
 // live next to the Workspace CR — the shared half of the contract
 // between the operator (which generates them, internal/controller/
-// {kasm,desktop}_credentials.go) and the api-server (which resolves the
+// credentials.go) and the api-server (which resolves the
 // password at connect time, workspace_service.go): ONE name serves both
 // sides instead of two comment-aligned copies. The generation predicates
 // stay operator-side: the api-server only ever falls back to these

@@ -113,7 +113,7 @@ policy, and the images' own upload service is a closed platform binary
 is therefore a WaaS component: **`kasmvnc-sidecar/`**, a small HTTP server
 (stdlib plus `gorilla/websocket` for the audio routes below) the
 operator injects as a **sidecar** of every kasmvnc workload
-(`operator/internal/controller/kasmvnc_sidecar.go`; the decision and its
+(`operator/internal/protocol/kasmvnc/sidecar.go`; the decision and its
 trade-offs are ADR 0003, `docs/adr/0003-kasmvnc-sidecar.md`; audio
 is ADR 0004). The contract the three modules share — port `4800`, env,
 route names, the PulseAudio paths and the audio wire format — lives in
@@ -539,7 +539,7 @@ resolution, encoding, ssl… from `kasmvnc_defaults.yaml`), **WaaS adds
 no base/defaults layer of its own** — re-baking those defaults into a
 WaaS constant would freeze them against future image versions. What
 WaaS writes into `~/.vnc/kasmvnc.yaml` is TWO layers merged
-(`operator/internal/controller/kasm_config.go`):
+(`operator/internal/protocol/kasmvnc/config.go`):
 
 1. the admin's opaque `WorkspaceTemplate.spec.kasmvncConfig`
    (convenience config, every upstream option works), then
@@ -697,9 +697,11 @@ against the occupant.
 ### File transfer, printing, watermark (policy gates)
 
 Two more `WorkspacePolicy` fields reach the kasmvnc container through
-the **same owner-policy path** as the clipboard (`kasmPolicyOf` →
-`applyPolicy`/`desktopEnv`, `operator/internal/controller/kasm_config.go`;
-`docs/governance.md` for the fields themselves). One resolution per
+the **same owner-policy path** as the clipboard (the controller's
+`ownerPolicy`, `operator/internal/controller/protocols.go`, handed to the
+kasmvnc driver's `RenderConfig`/`Contribute`,
+`operator/internal/protocol/kasmvnc/`; `docs/governance.md` for the
+fields themselves). One resolution per
 reconcile yields the clipboard DLP, the printer toggle and the
 rendered watermark; a resolution failure (no user policy) fails closed
 on all three — clipboard off, no printing, **no watermark** (there is

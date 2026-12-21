@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,6 +23,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // RemoteWorkspaceService manages user-registered OUT-OF-CLUSTER machines
@@ -170,17 +170,24 @@ func (s *RemoteWorkspaceService) requireFeature(ctx context.Context, actor Actor
 }
 
 // validateRemoteProtocolName gates which protocols a remote workspace may
-// declare or connect with: every registry protocol except kasmvnc.
-// KasmVNC is in-cluster only — the wwt reverse-proxy targets a KasmVNC
-// server co-located in the cluster, and the "external machine" semantics
-// have no kasm equivalent (never exercised, not documented, not tested).
+// declare or connect with: the registry protocols marked RemoteAllowed,
+// i.e. all but kasmvnc today. KasmVNC is in-cluster only — the wwt
+// reverse-proxy targets a KasmVNC server co-located in the cluster, and
+// the "external machine" semantics have no kasm equivalent (never
+// exercised, not documented, not tested).
 func validateRemoteProtocolName(name string) error {
-	if name == "kasmvnc" {
-		return apierror.BadRequest("kasmvnc is not supported for remote workspaces")
-	}
-	if !slices.Contains(params.Protocols(), name) {
-		allowed := slices.DeleteFunc(slices.Clone(params.Protocols()), func(p string) bool { return p == "kasmvnc" })
+	info, known := protocol.Lookup(name)
+	if !known {
+		var allowed []string
+		for _, p := range protocol.All() {
+			if p.RemoteAllowed {
+				allowed = append(allowed, p.Name)
+			}
+		}
 		return apierror.BadRequest(fmt.Sprintf("protocol must be one of %v", allowed))
+	}
+	if !info.RemoteAllowed {
+		return apierror.BadRequest(name + " is not supported for remote workspaces")
 	}
 	return nil
 }

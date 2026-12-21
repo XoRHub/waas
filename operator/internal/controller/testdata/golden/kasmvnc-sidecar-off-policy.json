@@ -1,0 +1,296 @@
+{
+  "podTemplateHash": "8b8f529c69394c0b",
+  "kasmConfigHash": "eebd0b0ba886aaaa",
+  "podTemplate": {
+    "metadata": {
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "annotations": {
+        "waas.xorhub.io/kasmvnc-config-hash": "eebd0b0ba886aaaa",
+        "waas.xorhub.io/pod-template-hash": "8b8f529c69394c0b"
+      }
+    },
+    "spec": {
+      "volumes": [
+        {
+          "name": "home",
+          "persistentVolumeClaim": {
+            "claimName": "ws-marc-home"
+          }
+        },
+        {
+          "name": "kasmvnc-config",
+          "configMap": {
+            "name": "ws-marc",
+            "items": [
+              {
+                "key": "kasmvnc.yaml",
+                "path": "kasmvnc.yaml"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kasmvnc-dir",
+          "emptyDir": {}
+        },
+        {
+          "name": "kasmvnc-shm",
+          "emptyDir": {
+            "medium": "Memory",
+            "sizeLimit": "512Mi"
+          }
+        }
+      ],
+      "containers": [
+        {
+          "name": "desktop",
+          "image": "docker.io/kasmweb/firefox:1.19.0",
+          "ports": [
+            {
+              "name": "kasmvnc",
+              "containerPort": 6901
+            }
+          ],
+          "env": [
+            {
+              "name": "KASM_SVC_AUDIO",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_AUDIO_INPUT",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_UPLOADS",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_GAMEPAD",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_WEBCAM",
+              "value": "0"
+            },
+            {
+              "name": "KASM_SVC_PRINTER",
+              "value": "1"
+            },
+            {
+              "name": "KASM_SVC_SMARTCARD",
+              "value": "0"
+            },
+            {
+              "name": "VNC_PW",
+              "valueFrom": {
+                "secretKeyRef": {
+                  "name": "ws-marc",
+                  "key": "password"
+                }
+              }
+            }
+          ],
+          "resources": {},
+          "volumeMounts": [
+            {
+              "name": "home",
+              "mountPath": "/home/kasm-user"
+            },
+            {
+              "name": "kasmvnc-dir",
+              "mountPath": "/home/kasm-user/.vnc"
+            },
+            {
+              "name": "kasmvnc-config",
+              "readOnly": true,
+              "mountPath": "/home/kasm-user/.vnc/kasmvnc.yaml",
+              "subPath": "kasmvnc.yaml"
+            },
+            {
+              "name": "kasmvnc-shm",
+              "mountPath": "/dev/shm"
+            }
+          ],
+          "livenessProbe": {
+            "tcpSocket": {
+              "port": 6901
+            },
+            "initialDelaySeconds": 30,
+            "periodSeconds": 10
+          },
+          "readinessProbe": {
+            "tcpSocket": {
+              "port": 6901
+            },
+            "initialDelaySeconds": 5,
+            "periodSeconds": 5
+          }
+        }
+      ],
+      "restartPolicy": "Always",
+      "automountServiceAccountToken": false
+    }
+  },
+  "deployment": {
+    "metadata": {
+      "annotations": {
+        "waas.xorhub.io/kasmvnc-config-hash": "eebd0b0ba886aaaa",
+        "waas.xorhub.io/pod-template-hash": "8b8f529c69394c0b"
+      },
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "name": "ws-marc",
+      "namespace": "default",
+      "ownerReferences": [
+        {
+          "apiVersion": "waas.xorhub.io/v1alpha1",
+          "blockOwnerDeletion": true,
+          "controller": true,
+          "kind": "Workspace",
+          "name": "marc",
+          "uid": ""
+        }
+      ]
+    },
+    "spec": {
+      "replicas": 1,
+      "selector": {
+        "matchLabels": {
+          "waas.xorhub.io/workspace": "marc"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      }
+    },
+    "status": {}
+  },
+  "services": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "kasmvnc",
+            "port": 6901,
+            "targetPort": 6901
+          }
+        ],
+        "selector": {
+          "waas.xorhub.io/workspace": "marc"
+        },
+        "type": "ClusterIP"
+      },
+      "status": {
+        "loadBalancer": {}
+      }
+    }
+  ],
+  "configMaps": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "data": {
+        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: true\n    server_to_client:\n      enabled: false\n  watermark:\n    text:\n      template: marc %H:%M\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n"
+      }
+    }
+  ],
+  "secrets": [
+    {
+      "metadata": {
+        "name": "waas-kasm-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    },
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha1",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    }
+  ]
+}
