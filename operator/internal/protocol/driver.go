@@ -24,10 +24,9 @@
 //     the same env whichever comes first; the credential priority is
 //     Registry.All order (exclusive protocols first, so kasmvnc's VNC_PW
 //     beats it on a grandfathered kasmvnc+vnc template).
-//   - The kasmvnc sidecar predicate, hence ServicePorts, reads the
-//     SANITIZED desktop env (MergedEnv), while every driver's Credentials
-//     reads it UNSANITIZED (UnsanitizedEnv: a known bug, pinned as is).
-//     Both helpers live in env.go, where a driver can import them.
+//   - The kasmvnc sidecar predicate, hence ServicePorts, and every driver's
+//     Credentials read the SANITIZED desktop env (MergedEnv, in env.go):
+//     a valueFrom override the pod never gets is no password source.
 //   - The controller resolves the owner's policy only for a template with
 //     an Enabled driver that NeedsPolicy (today: only when the template
 //     has kasmvnc), so a guacd reconcile does not pay one more

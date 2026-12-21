@@ -203,6 +203,17 @@ func TestKasmVNCSidecarFollowsTheDesktopPassword(t *testing.T) {
 		t.Fatalf("without a VNC_PW env there is nothing to authenticate with: expected no sidecar, got %d containers, %+v",
 			len(dep.Spec.Template.Spec.Containers), svc.Spec.Ports)
 	}
+
+	// A legacy valueFrom override never reaches the pod: the password is
+	// generated and the sidecar follows it.
+	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: kasmvncsidecar.EnvPassword, ValueFrom: &corev1.EnvVarSource{
+		SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
+	}}}}
+	dep, svc = kasmvncSidecarFixture(t, kasmTemplate(), ws, testKasmVNCSidecar)
+	if got := envByName(sidecarOf(t, dep).Env)[kasmvncsidecar.EnvPassword]; got.ValueFrom == nil || got.ValueFrom.SecretKeyRef == nil ||
+		got.ValueFrom.SecretKeyRef.Name != "ws-marc" || !hasServicePort(svc, kasmvncsidecar.PortName) {
+		t.Fatalf("expected the sidecar on the generated password, got %+v, ports %+v", got, svc.Spec.Ports)
+	}
 }
 
 // A root desktop does not trip runAsNonRoot: the sidecar runs as the

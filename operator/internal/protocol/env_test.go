@@ -61,15 +61,6 @@ func TestMergedEnvDropsOverrideValueFrom(t *testing.T) {
 	}
 }
 
-// The known bug, pinned: the credential predicates still see the
-// valueFrom override the pod never gets.
-func TestUnsanitizedEnvKeepsOverrideValueFrom(t *testing.T) {
-	got := UnsanitizedEnv(legacyValueFromOverride())
-	if FindEnv(got, "PW") == nil || FindEnv(got, "BASE").ValueFrom == nil {
-		t.Fatalf("UnsanitizedEnv must keep the valueFrom overrides, got %s", envJSON(t, got))
-	}
-}
-
 func TestFindEnv(t *testing.T) {
 	env := []corev1.EnvVar{{Name: "A", Value: "first"}, {Name: "A", Value: "second"}}
 	if got := FindEnv(env, "A"); got != &env[0] {

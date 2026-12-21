@@ -60,7 +60,7 @@ func (d driver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Worksp
 	entry := tpl.Spec.ProtocolNamed(d.Name())
 	return protocol.Credential{
 		Generated: tpl.Spec.OS != waasv1alpha1.OSWindows && entry != nil && entry.CredentialsSecretRef == "" &&
-			protocol.FindEnv(protocol.UnsanitizedEnv(ws, tpl), kasmvncsidecar.EnvPassword) == nil,
+			protocol.FindEnv(protocol.MergedEnv(ws, tpl), kasmvncsidecar.EnvPassword) == nil,
 		SecretName: waasv1alpha1.KasmSecretName(ws.Name),
 		EnvName:    kasmvncsidecar.EnvPassword,
 		Label:      "kasm",
