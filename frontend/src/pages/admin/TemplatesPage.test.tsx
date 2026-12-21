@@ -52,10 +52,13 @@ describe('TemplateDialog kasmvnc config field', () => {
   });
 
   it('hides the textarea when no kasmvnc protocol is present', async () => {
-    // The field is gated on the protocol list (synchronous), so a query
-    // right after render is enough — no async settle needed.
+    // The field is gated on the async /meta/protocols request: assert the
+    // absence once it was made, not right after render.
     await renderDialog(base('vnc'));
-    expect(screen.queryByText('KasmVNC configuration')).toBeNull();
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    await expect(
+      screen.findByText('KasmVNC configuration', {}, { timeout: 250 }),
+    ).rejects.toThrow();
   });
 
   it('renders the textarea when kasmvnc is in the protocol list', async () => {
@@ -103,6 +106,24 @@ describe('TemplateDialog kasmvnc config field', () => {
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({ showSidebar: 'false' });
+  });
+
+  it('keeps the entry’s other options when the sidebar is toggled', async () => {
+    const input = base('kasmvnc');
+    input.protocols![0].options = { showSidebar: 'true', other: 'kept' };
+    await renderDialog(input);
+    await userEvent.click(
+      await screen.findByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({
+      showSidebar: 'false',
+      other: 'kept',
+    });
   });
 
   it('writes a checked sidebar as the "true" option', async () => {
