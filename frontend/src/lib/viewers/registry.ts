@@ -29,11 +29,23 @@ export function viewerFor(protocol: string): Viewer {
   return viewers[protocol] ?? guacamole;
 }
 
+/** The capability catalogue of shared/protocol (capability.go), in its order. */
+export const capabilityNames = [
+  'clipboard',
+  'fileTransfer',
+  'audio',
+  'keyRemap',
+  'resize',
+  'watermark',
+  'printing',
+] as const;
+export type CapabilityName = (typeof capabilityNames)[number];
+
 /** One capability cell of a protocol, undefined while the metadata is unknown. */
 export function capabilityOf(
   meta: ProtocolMeta[] | undefined,
   protocol: string,
-  name: string,
+  name: CapabilityName,
 ): ProtocolCapability | undefined {
   return meta?.find((p) => p.name === protocol)?.capabilities.find((c) => c.name === name);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { protocolMeta } from '@/test/protocolMeta';
-import { serverResize, viewerFor } from './registry';
+import { capabilityNames, serverResize, viewerFor } from './registry';
 
 describe('viewerFor', () => {
   it('serves kasmvnc with its own client and native menus', () => {
@@ -13,6 +13,12 @@ describe('viewerFor', () => {
   it.each(['vnc', 'rdp', 'ssh', 'unknown'])('serves %s with the guacamole client', (p) => {
     expect(viewerFor(p)).toEqual({ kind: 'guacamole', nativeCapabilities: [] });
   });
+});
+
+it('knows every capability the server serves, in its order', () => {
+  for (const p of protocolMeta) {
+    expect(p.capabilities.map((c) => c.name)).toEqual(capabilityNames);
+  }
 });
 
 describe('serverResize', () => {

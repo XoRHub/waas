@@ -1,9 +1,16 @@
 import type { ProtocolCapability, ProtocolMeta, SessionCapabilities } from '@/types';
 import { ClipboardLockParams } from '@/types';
-import { capabilityOf, viewerFor } from './registry';
+import { capabilityOf, viewerFor, type CapabilityName } from './registry';
 
-/** ADR 0005 § 4.4: what the user is shown for a capability. */
-export type CapabilityState = 'supported' | 'enforced-by-policy' | 'unavailable';
+const serverStates = ['supported', 'enforced-by-policy', 'unavailable'] as const;
+
+/** ADR 0005 § 4.4: what the user is shown for a capability; `unknown`
+ * while the matrix cell is missing (metadata loading or failed) or carries
+ * a state this portal does not know. */
+export type CapabilityState = (typeof serverStates)[number] | 'unknown';
+
+const stateOf = (c: ProtocolCapability | undefined): CapabilityState =>
+  serverStates.find((s) => s === c?.state) ?? 'unknown';
 
 interface Availability {
   state: CapabilityState;
@@ -19,6 +26,13 @@ export interface ClipboardDirection {
   deniedBy?: 'settings' | 'policy';
 }
 
+/** A sidecar transfer's section: `controls` when WaaS handles it here (the
+ * toggles/routes); without, the section only carries an unenforced-denial
+ * warning and must render no control. */
+interface Transfer extends Availability {
+  controls: boolean;
+}
+
 export type MenuSection =
   | { id: 'view' }
   | { id: 'quality' }
@@ -31,8 +45,8 @@ export type MenuSection =
       copy: ClipboardDirection;
       paste: ClipboardDirection;
     } & Availability)
-  | ({ id: 'files'; upload: boolean; download: boolean } & Availability)
-  | ({ id: 'audio'; playback: boolean; microphone: boolean } & Availability)
+  | ({ id: 'files'; upload: boolean; download: boolean } & Transfer)
+  | ({ id: 'audio'; playback: boolean; microphone: boolean } & Transfer)
   | { id: 'config' }
   | { id: 'params' };
 
@@ -40,8 +54,11 @@ export type MenuSection =
  * The session menu of a protocol, in display order: the generic sections,
  * the viewer's own (registry) and one per centralizable capability, whose
  * state comes from the server's matrix (/meta/protocols) and the session's
- * grants (/connect). Capability sections wait for the metadata: until it
- * is known nothing can say how a grant is enforced.
+ * grants (/connect). Until the matrix is known, the grant-driven clipboard
+ * and the guacd viewer's key remap still show (state unknown), as the
+ * viewer alone decides them. protocolSwitch and params are always emitted:
+ * the component gates them (several protocols, reconnect params), and
+ * files/audio on the kasmvnc session id.
  */
 export function menu(
   protocol: string,
@@ -49,17 +66,21 @@ export function menu(
   meta: ProtocolMeta[] | undefined,
   { remote }: { remote: boolean },
 ): MenuSection[] {
-  const native = viewerFor(protocol).nativeCapabilities;
-  const unenforced = (name: string) => !!capabilities?.unenforcedDenials?.includes(name);
-  // One capability's section, or none while the metadata does not carry
-  // its cell (or `build` declines it).
-  const section = <T extends object>(name: string, build: (c: ProtocolCapability) => T | false) => {
+  const viewer = viewerFor(protocol);
+  const guacd = viewer.kind === 'guacamole';
+  const unenforced = (name: CapabilityName) => !!capabilities?.unenforcedDenials?.includes(name);
+  // One capability's section, or none when `build` declines it.
+  const section = <T extends object>(
+    name: CapabilityName,
+    build: (c: ProtocolCapability | undefined) => T | false,
+  ) => {
     const c = capabilityOf(meta, protocol, name);
-    const rest = c && build(c);
-    if (!c || !rest) return undefined;
+    const rest = build(c);
+    if (!rest) return undefined;
+    const state = stateOf(c);
     const availability: Availability = {
-      state: c.state as CapabilityState,
-      ...(c.state === 'unavailable' && { reason: c.reason }),
+      state,
+      ...(state === 'unavailable' && { reason: c?.reason }),
       ...(unenforced(name) && { unenforced: true as const }),
     };
     return { ...rest, ...availability };
@@ -72,25 +93,26 @@ export function menu(
   // directions; an unenforced denial shows wherever it happens.
   const transfer = <I extends 'files' | 'audio', T extends Record<string, boolean>>(
     id: I,
-    name: string,
+    name: CapabilityName,
     grants: T,
   ) =>
     section(name, (c) => {
-      const granted = Object.values(grants).some(Boolean);
-      const waas = !remote && c.handler === 'waas' && granted;
-      return (unenforced(name) ? true : waas) && { id, ...grants };
+      const controls = !remote && c?.handler === 'waas' && Object.values(grants).some(Boolean);
+      return (controls || unenforced(name)) && { id, controls, ...grants };
     });
 
   const sections: (MenuSection | undefined | false)[] = [
     { id: 'view' },
-    native.includes('quality') && { id: 'quality' },
-    section('keyRemap', () => ({ id: 'keyRemap' as const })),
+    viewer.nativeCapabilities.includes('quality') && { id: 'quality' },
+    // The guacd client remaps keys itself: shown before the matrix says so.
+    section('keyRemap', (c) => (!!c || guacd) && { id: 'keyRemap' as const }),
     { id: 'protocolSwitch' },
     section('clipboard', (c) => ({
       id: 'clipboard' as const,
       // wwt filters a gateway-enforced clipboard live; a config-enforced
       // one is baked into the desktop, so only its state can be shown.
-      live: c.enforcement === 'gateway',
+      // Without the cell, the guacd tunnel is the one wwt filters.
+      live: c ? c.enforcement === 'gateway' : guacd,
       copy: direction(capabilities?.clipboardCopy, capabilities?.clipboardCopyLock),
       paste: direction(capabilities?.clipboardPaste, capabilities?.clipboardPasteLock),
     })),
@@ -102,7 +124,7 @@ export function menu(
       playback: !!capabilities?.audioPlayback,
       microphone: !!capabilities?.microphone,
     }),
-    !remote && native.includes('config') && { id: 'config' },
+    !remote && viewer.nativeCapabilities.includes('config') && { id: 'config' },
     { id: 'params' },
   ];
   return sections.filter((s): s is MenuSection => !!s);

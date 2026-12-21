@@ -20,8 +20,11 @@ const section = <I extends MenuSection['id']>(sections: MenuSection[], id: I) =>
 
 const inCluster = { remote: false };
 
+// Section order only: protocolSwitch and params are always emitted, the
+// component gates them (several protocols, reconnect params), and the
+// kasmvnc session id gate of files and audio.
 describe('menu', () => {
-  it.each(['vnc', 'rdp', 'ssh'])('orders the guacd menu of %s like the overlay', (protocol) => {
+  it.each(['vnc', 'rdp', 'ssh'])('orders the guacd sections of %s', (protocol) => {
     expect(ids(menu(protocol, caps(), protocolMeta, inCluster))).toEqual([
       'view',
       'keyRemap',
@@ -31,7 +34,7 @@ describe('menu', () => {
     ]);
   });
 
-  it('orders the kasmvnc menu like the overlay, remap included', () => {
+  it('orders the kasmvnc sections, remap included', () => {
     const all = caps({ fileUpload: true, audioPlayback: true });
     expect(ids(menu('kasmvnc', all, protocolMeta, inCluster))).toEqual([
       'view',
@@ -113,31 +116,30 @@ describe('menu', () => {
       expect(section(m, 'files')).toEqual({
         id: 'files',
         state: 'enforced-by-policy',
+        controls: true,
         upload: false,
         download: true,
       });
       expect(section(m, 'audio')).toEqual({
         id: 'audio',
         state: 'enforced-by-policy',
+        controls: true,
         playback: false,
         microphone: true,
       });
     });
 
     it('are hidden on kasmvnc without any grant', () => {
-      expect(ids(menu('kasmvnc', caps(), protocolMeta, inCluster))).not.toEqual(
-        expect.arrayContaining(['files']),
-      );
-      expect(ids(menu('kasmvnc', caps(), protocolMeta, inCluster))).not.toEqual(
-        expect.arrayContaining(['audio']),
-      );
+      const m = ids(menu('kasmvnc', caps(), protocolMeta, inCluster));
+      expect(m).not.toContain('files');
+      expect(m).not.toContain('audio');
     });
 
     it('are hidden on a remote machine (no sidecar), grant or not', () => {
       const all = caps({ fileUpload: true, audioPlayback: true });
-      expect(ids(menu('kasmvnc', all, protocolMeta, { remote: true }))).toEqual(
-        expect.not.arrayContaining(['files', 'audio']),
-      );
+      const m = ids(menu('kasmvnc', all, protocolMeta, { remote: true }));
+      expect(m).not.toContain('files');
+      expect(m).not.toContain('audio');
     });
 
     it.each(['vnc', 'rdp', 'ssh'])('never show on %s, grant or not', (protocol) => {
@@ -164,11 +166,24 @@ describe('menu', () => {
           id: 'audio',
           state: 'supported',
           unenforced: true,
+          controls: false,
           playback: false,
           microphone: false,
         });
       },
     );
+
+    it('surface an unenforced rdp audio denial as a warning only, never as sidecar toggles', () => {
+      const denied = caps({ microphone: true, unenforcedDenials: ['audio'] });
+      expect(section(menu('rdp', denied, protocolMeta, inCluster), 'audio')).toEqual({
+        id: 'audio',
+        state: 'supported',
+        unenforced: true,
+        controls: false,
+        playback: false,
+        microphone: true,
+      });
+    });
   });
 
   describe('protocol-native sections', () => {
@@ -192,18 +207,51 @@ describe('menu', () => {
     });
   });
 
-  it('shows no capability section until the protocol metadata is known', () => {
-    expect(ids(menu('vnc', caps(), undefined, inCluster))).toEqual([
-      'view',
-      'protocolSwitch',
-      'params',
-    ]);
-    expect(ids(menu('kasmvnc', caps({ fileUpload: true }), [], inCluster))).toEqual([
-      'view',
-      'quality',
-      'protocolSwitch',
-      'config',
-      'params',
-    ]);
+  describe('while the protocol metadata is unknown (loading, failed, cell missing)', () => {
+    it('keeps the guacd remap and live clipboard toggles from the grants', () => {
+      const m = menu('vnc', caps({ clipboardPaste: false }), undefined, inCluster);
+      expect(ids(m)).toEqual(['view', 'keyRemap', 'protocolSwitch', 'clipboard', 'params']);
+      expect(section(m, 'keyRemap')).toEqual({ id: 'keyRemap', state: 'unknown' });
+      expect(section(m, 'clipboard')).toEqual({
+        id: 'clipboard',
+        state: 'unknown',
+        live: true,
+        copy: { allowed: true },
+        paste: { allowed: false, deniedBy: 'policy' },
+      });
+    });
+
+    it('keeps the kasmvnc clipboard read-only, without remap nor sidecar sections', () => {
+      const m = menu('kasmvnc', caps({ fileUpload: true }), [], inCluster);
+      expect(ids(m)).toEqual([
+        'view',
+        'quality',
+        'protocolSwitch',
+        'clipboard',
+        'config',
+        'params',
+      ]);
+      expect(section(m, 'clipboard')).toMatchObject({ state: 'unknown', live: false });
+    });
+
+    it('still surfaces an unenforced denial, it comes from /connect', () => {
+      const denied = caps({ unenforcedDenials: ['audio'] });
+      expect(section(menu('vnc', denied, undefined, inCluster), 'audio')).toMatchObject({
+        state: 'unknown',
+        unenforced: true,
+        controls: false,
+      });
+    });
+  });
+
+  it('falls back to unknown on a capability state it does not know', () => {
+    const odd = protocolMeta.map((p) => ({
+      ...p,
+      capabilities: p.capabilities.map((c) => ({ ...c, state: 'experimental' })),
+    }));
+    expect(section(menu('vnc', caps(), odd, inCluster), 'clipboard')).toMatchObject({
+      state: 'unknown',
+      live: true,
+    });
   });
 });
