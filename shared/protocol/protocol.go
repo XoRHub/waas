@@ -44,6 +44,8 @@ type Info struct {
 	// over rdp). Empty means the protocol only exists for remote workspaces, so it
 	// is absent from the CRD protocol enums.
 	InClusterOS []string
+	// Capabilities: one entry per CapabilityNames(), in that order.
+	Capabilities []Capability
 }
 
 // InCluster reports whether a WorkspaceTemplate may declare the protocol,
@@ -53,17 +55,18 @@ func (i Info) InCluster() bool { return len(i.InClusterOS) > 0 }
 // The order is part of the contract: GET /api/v1/meta/protocols and the
 // image catalog's canonical protocol order follow it.
 var registry = []Info{
-	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}},
+	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, Capabilities: vncCapabilities},
 	// In-cluster RDP is only served by the KubeVirt Windows VMs.
-	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}},
-	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true},
+	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}, Capabilities: rdpCapabilities},
+	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true, Capabilities: sshCapabilities},
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}},
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, Capabilities: kasmvncCapabilities},
 }
 
 func clone(i Info) Info {
 	i.InClusterOS = slices.Clone(i.InClusterOS)
+	i.Capabilities = slices.Clone(i.Capabilities)
 	return i
 }
 
