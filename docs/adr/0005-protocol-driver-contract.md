@@ -1092,7 +1092,8 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   `exposeAudioPort` gate (`audioEnabled` in `ProtocolTabs.tsx`); the
   legacy `vnc` label fallback in `ConnectionSettingsDialog.tsx`; and
   `sessionResize.ts`, which keeps `protocol === 'vnc'` rather than
-  `serverResize`: the resizer is built at attach time, and the
+  reading the served `resize` handler (no such registry helper is kept):
+  the resizer is built at attach time, and the
   ResizeObserver's first report (the initial size) would be dropped if
   the metadata had not loaded yet, with nothing re-sending it until the
   next resize.

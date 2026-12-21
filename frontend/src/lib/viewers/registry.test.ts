@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { protocolMeta } from '@/test/protocolMeta';
 import type { ProtocolMeta } from '@/types';
-import { capabilityNames, defaultPort, hasNativeConfig, serverResize, viewerFor } from './registry';
+import { capabilityNames, defaultPort, hasNativeConfig, viewerFor } from './registry';
 
 describe('viewerFor', () => {
   it('serves kasmvnc with its own client and native menus', () => {
@@ -20,24 +20,6 @@ it('knows every capability the server serves, in its order', () => {
   for (const p of protocolMeta) {
     expect(p.capabilities.map((c) => c.name)).toEqual(capabilityNames);
   }
-});
-
-describe('serverResize', () => {
-  const inCluster = { remote: false };
-
-  it('is on only where the server matrix says WaaS resizes (vnc)', () => {
-    expect(
-      ['vnc', 'rdp', 'ssh', 'kasmvnc'].filter((p) => serverResize(protocolMeta, p, inCluster)),
-    ).toEqual(['vnc']);
-  });
-
-  it('is off on a remote machine (no pod to run waas-resize in)', () => {
-    expect(serverResize(protocolMeta, 'vnc', { remote: true })).toBe(false);
-  });
-
-  it('is off while the metadata is unknown', () => {
-    expect(serverResize(undefined, 'vnc', inCluster)).toBe(false);
-  });
 });
 
 describe('hasNativeConfig', () => {
