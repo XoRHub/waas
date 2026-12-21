@@ -671,9 +671,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       const { container, fromClient } = await renderKasm(undefined, false, token);
       apiMock.api.post.mockClear();
 
-      await vi.advanceTimersByTimeAsync(299_000);
+      // Seconds of slack either side: exp is whole seconds and the fake
+      // clock also follows real time.
+      await vi.advanceTimersByTimeAsync(295_000);
       expect(apiMock.api.post).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(6_000);
       expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
       expect(fetchMock).toHaveBeenCalledWith(
         `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
@@ -893,11 +895,12 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         apiMock.api.post.mock.calls.filter(([url]) => String(url).endsWith('/token')).length;
       expect(refreshes()).toBe(0);
 
-      await vi.advanceTimersByTimeAsync(29_000);
+      // 3 s of slack either side: the fake clock also follows real time.
+      await vi.advanceTimersByTimeAsync(27_000);
       expect(refreshes()).toBe(0);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(4_000);
       expect(refreshes()).toBe(1);
-      await vi.advanceTimersByTimeAsync(28_000);
+      await vi.advanceTimersByTimeAsync(26_000);
       expect(refreshes()).toBe(1);
 
       cleanup();
