@@ -246,3 +246,49 @@ func TestConnectionInfoIgnoresLiteralTemplateEnv(t *testing.T) {
 		t.Fatalf("literal template env must not resolve a connection, got %+v", info)
 	}
 }
+
+// kasmvnc's sibling of the vnc default: the kasmweb images authenticate
+// HTTP Basic as a fixed user, so only the generated password comes from
+// the Secret; a credentials Secret naming a user still wins.
+func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
+	kasmTemplate := func() *waasv1alpha1.WorkspaceTemplate {
+		tpl := desktopServiceTemplate()
+		tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}}
+		return tpl
+	}
+	ctx := context.Background()
+
+	svc, kube, sessions := newConnectionFixture(t)
+	ws := seedDesktopWorkspace(t, kube, sessions, kasmTemplate(), "kasmvnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-kasm-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := svc.ConnectionInfo(ctx, "s-kasmvnc")
+	if err != nil {
+		t.Fatalf("resolving connection info: %v", err)
+	}
+	if info.Username != "kasm_user" || info.Password != "generated-pw" {
+		t.Fatalf("kasmvnc must default to kasm_user with the generated password, got %q/%q", info.Username, info.Password)
+	}
+
+	svc, kube, sessions = newConnectionFixture(t)
+	tpl := kasmTemplate()
+	tpl.Spec.Protocols[0].CredentialsSecretRef = "kasm-creds"
+	seedDesktopWorkspace(t, kube, sessions, tpl, "kasmvnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "kasm-creds", Namespace: testNS},
+		Data:       map[string][]byte{"username": []byte("bob"), "password": []byte("known-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err = svc.ConnectionInfo(ctx, "s-kasmvnc")
+	if err != nil {
+		t.Fatalf("resolving connection info: %v", err)
+	}
+	if info.Username != "bob" || info.Password != "known-pw" {
+		t.Fatalf("an explicit username must win over the default, got %q/%q", info.Username, info.Password)
+	}
+}

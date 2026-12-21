@@ -1,0 +1,140 @@
+package service
+
+// The whole /connect capability payload per protocol: every pre-existing
+// field at once, next to the token that carries the same grants. The
+// per-gate cases live in connect_clipboard_test.go.
+
+import (
+	"context"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/xorhub/waas/api-server/internal/model"
+	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/shared/auth"
+)
+
+// capsView is the capability fields that predate the driver layer, as one
+// comparable value.
+type capsView struct {
+	copy, paste         bool
+	copyLock, pasteLock model.ClipboardLock
+	upload, download    bool
+	playback, mic       bool
+	sidebar             bool
+}
+
+func viewOf(c *model.SessionCapabilities) capsView {
+	return capsView{
+		copy: c.ClipboardCopy, paste: c.ClipboardPaste,
+		copyLock: c.ClipboardCopyLock, pasteLock: c.ClipboardPasteLock,
+		upload: c.FileUpload, download: c.FileDownload,
+		playback: c.AudioPlayback, mic: c.Microphone,
+		sidebar: c.KasmVNCShowSidebar,
+	}
+}
+
+// assertConnect checks the capabilities and that the token carries the
+// same grants.
+func assertConnect(t *testing.T, f *remoteFixture, res *ConnectResult, want capsView) {
+	t.Helper()
+	if got := viewOf(res.Capabilities); got != want {
+		t.Fatalf("capabilities\n got %+v\nwant %+v", got, want)
+	}
+	claims, err := auth.VerifyConnectionToken(res.ConnectionToken, "waas-test", f.signer.Public())
+	if err != nil {
+		t.Fatalf("verifying connection token: %v", err)
+	}
+	if claims.Clipboard != (auth.ClipboardGrant{Copy: want.copy, Paste: want.paste}) ||
+		claims.FileTransfer != (auth.FileTransferGrant{Upload: want.upload, Download: want.download}) ||
+		claims.Audio != (auth.AudioGrant{Playback: want.playback, Microphone: want.mic}) {
+		t.Fatalf("token grants %+v %+v %+v diverge from the capabilities %+v",
+			claims.Clipboard, claims.FileTransfer, claims.Audio, want)
+	}
+}
+
+// mixedPolicy grants copy, upload and playback and denies paste, download
+// and the microphone: one granted and one denied direction per capability.
+func mixedPolicy() waasv1alpha1.WorkspacePolicy {
+	pol := clipboardPolicy(true, false)
+	pol.Spec.FileTransfer = &waasv1alpha1.FileTransferPolicy{Upload: true}
+	pol.Spec.Audio = &waasv1alpha1.AudioPolicy{Playback: true}
+	return pol
+}
+
+// grandfatheredTemplate mixes kasmvnc with vnc (admission refuses it now,
+// older templates still carry it) and shows the KasmVNC sidebar.
+func grandfatheredTemplate() *waasv1alpha1.WorkspaceTemplate {
+	return &waasv1alpha1.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "mixed", Namespace: testNS},
+		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+			OS: waasv1alpha1.OSLinux, Image: "reg/kasm:1",
+			KasmVNCShowSidebar: true,
+			Protocols: []waasv1alpha1.WorkspaceProtocol{
+				{Name: "vnc", Port: 5901, Default: true, Params: map[string]string{"disable-copy": "true"}},
+				{Name: "kasmvnc", Port: 6901},
+			},
+		},
+	}
+}
+
+func TestConnectCapabilitiesByProtocol(t *testing.T) {
+	ctx := context.Background()
+	actor := Actor{ID: "u1", Username: "alice", Role: string(auth.RoleUser)}
+	granted := capsView{copy: true, pasteLock: model.ClipboardLockPolicy, upload: true, playback: true}
+
+	t.Run("vnc", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		// The template locks disable-copy on vnc; the sidebar is not vnc's.
+		want := granted
+		want.copy, want.copyLock = false, model.ClipboardLockParams
+		assertConnect(t, f, res, want)
+	})
+
+	t.Run("kasmvnc", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want := granted
+		want.sidebar = true
+		assertConnect(t, f, res, want)
+	})
+
+	t.Run("remote rdp", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp"})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		assertConnect(t, f, res, granted)
+	})
+
+	// The template is gone: the session still opens, every right is denied
+	// and no template preference is read.
+	t.Run("unresolved template fails closed", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		if err := f.kube.Delete(ctx, tpl); err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		assertConnect(t, f, res, capsView{copyLock: model.ClipboardLockPolicy, pasteLock: model.ClipboardLockPolicy})
+	})
+}
