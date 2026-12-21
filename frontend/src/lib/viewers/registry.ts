@@ -29,6 +29,31 @@ export function viewerFor(protocol: string): Viewer {
   return viewers[protocol] ?? guacamole;
 }
 
+/** The viewer shows the protocol's own (admin-managed) config read-only. */
+export function hasNativeConfig(protocol: string): boolean {
+  return viewerFor(protocol).nativeCapabilities.includes('config');
+}
+
+/** A protocol's served entry, undefined while the metadata is unknown. */
+export function protocolMetaOf(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+): ProtocolMeta | undefined {
+  return meta?.find((p) => p.name === protocol);
+}
+
+/** The port a new template (or remote) entry starts with: 0 while the
+ * metadata is unknown, where the protocol cannot be declared, or from a
+ * pre-lot-4 body the browser still caches (no such field). */
+export function defaultPort(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+  { remote }: { remote: boolean },
+): number {
+  const p = protocolMetaOf(meta, protocol);
+  return (remote ? p?.remoteDefaultPort : p?.templateDefaultPort) ?? 0;
+}
+
 /** The capability catalogue of shared/protocol (capability.go), in its order. */
 export const capabilityNames = [
   'clipboard',
@@ -47,7 +72,7 @@ export function capabilityOf(
   protocol: string,
   name: CapabilityName,
 ): ProtocolCapability | undefined {
-  return meta?.find((p) => p.name === protocol)?.capabilities.find((c) => c.name === name);
+  return protocolMetaOf(meta, protocol)?.capabilities.find((c) => c.name === name);
 }
 
 /** WaaS resizes the session server-side (pod-exec waas-resize) where the
