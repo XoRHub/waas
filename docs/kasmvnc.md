@@ -597,9 +597,9 @@ says what was read: *KasmVNC 1.5.1 · N options read from the image*.
   policy-owned.
 - **Advanced**: every key of the file, grouped by top-level section,
   searchable (key or hint); modified rows are highlighted. The
-  policy-managed keys are locked, from `GET
-  /api/v1/meta/kasmvnc-managed-keys` (the dotted form of
-  `kasmcfg.ManagedKeyPaths` — the frontend keeps no copy, same
+  policy-managed keys are locked, from the kasmvnc entry's
+  `managedConfigKeys` in `GET /api/v1/meta/protocols` (the dotted form
+  of `kasmcfg.ManagedKeyPaths` — the frontend keeps no copy, same
   doctrine as `/meta/override-fields`). Needs the image defaults; says
   so otherwise.
 - **YAML**: the raw editor, unchanged.

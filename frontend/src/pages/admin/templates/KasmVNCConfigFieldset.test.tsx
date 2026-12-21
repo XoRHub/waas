@@ -70,10 +70,18 @@ const catalogs: CatalogImage[] = [
 
 beforeEach(() => {
   apiMock.route('/api/v1/admin/images', catalogs);
-  apiMock.route('/api/v1/meta/kasmvnc-managed-keys', [
-    'data_loss_prevention.clipboard.server_to_client.enabled',
-    'data_loss_prevention.clipboard.client_to_server.enabled',
-    'runtime_configuration.allow_client_to_override_kasm_server_settings',
+  apiMock.route('/api/v1/meta/protocols', [
+    {
+      name: 'kasmvnc',
+      class: 'annex',
+      params: [],
+      capabilities: [],
+      managedConfigKeys: [
+        'data_loss_prevention.clipboard.server_to_client.enabled',
+        'data_loss_prevention.clipboard.client_to_server.enabled',
+        'runtime_configuration.allow_client_to_override_kasm_server_settings',
+      ],
+    },
   ]);
 });
 

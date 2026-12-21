@@ -122,6 +122,8 @@ export interface ProtocolMeta {
   class: string;
   params: ParamMeta[];
   capabilities: ProtocolCapability[];
+  /** Dotted keys of the protocol's config the policy owns (kasmvnc). */
+  managedConfigKeys: string[];
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough

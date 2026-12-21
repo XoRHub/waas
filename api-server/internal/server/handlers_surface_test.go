@@ -69,8 +69,9 @@ func TestMetaEndpoints(t *testing.T) {
 		t.Fatalf("protocols: %d %s", rec.Code, rec.Body)
 	}
 	protos := decodeData[[]struct {
-		Name   string            `json:"name"`
-		Params []json.RawMessage `json:"params"`
+		Name              string            `json:"name"`
+		Params            []json.RawMessage `json:"params"`
+		ManagedConfigKeys []string          `json:"managedConfigKeys"`
 	}](t, rec.Body.Bytes())
 	if len(protos) == 0 {
 		t.Fatal("protocols list must not be empty")
@@ -80,6 +81,11 @@ func TestMetaEndpoints(t *testing.T) {
 		// ALWAYS an array, even for kasmvnc (no registry entries).
 		if p.Params == nil {
 			t.Fatalf("protocol %s serialized params as null", p.Name)
+		}
+		// Dotted paths, straight from kasmcfg.ManagedKeyPaths — the
+		// template editor locks exactly what the validation rejects.
+		if p.Name == "kasmvnc" && !slices.Contains(p.ManagedConfigKeys, "runtime_configuration.allow_client_to_override_kasm_server_settings") {
+			t.Fatalf("kasmvnc must list the policy-managed dotted keys, got %v", p.ManagedConfigKeys)
 		}
 	}
 
@@ -93,16 +99,6 @@ func TestMetaEndpoints(t *testing.T) {
 	}
 	if fields := decodeData[[]map[string]string](t, rec.Body.Bytes()); len(fields) == 0 {
 		t.Fatal("override-fields must enumerate the governable fields")
-	}
-
-	rec = doJSON(t, h, http.MethodGet, "/api/v1/meta/kasmvnc-managed-keys", token, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("kasmvnc-managed-keys: %d", rec.Code)
-	}
-	// Dotted paths, straight from kasmcfg.ManagedKeyPaths — the
-	// template editor locks exactly what the validation rejects.
-	if keys := decodeData[[]string](t, rec.Body.Bytes()); !slices.Contains(keys, "runtime_configuration.allow_client_to_override_kasm_server_settings") {
-		t.Fatalf("kasmvnc-managed-keys must list the policy-managed dotted keys, got %v", keys)
 	}
 
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/meta/scaffold/workspacepolicy", token, nil)

@@ -17,6 +17,7 @@ const meta: ProtocolMeta[] = [
     name: 'rdp',
     class: 'guacd',
     capabilities: [],
+    managedConfigKeys: [],
     params: [
       // Payload order is the backend's canonical category order; the
       // sections must come out in this order, not re-sorted client-side.
@@ -74,7 +75,7 @@ describe('sectionedParams null-safety (kasmvnc/terminal regression)', () => {
   // The backend contract says params is always an array, but a nil Go
   // slice once leaked as null and crashed every param form on kasmvnc
   // template selection. Every template protocol shape must be safe.
-  const rest = { class: 'guacd', capabilities: [] };
+  const rest = { class: 'guacd', capabilities: [], managedConfigKeys: [] };
   const shapes: { label: string; entry: ProtocolMeta }[] = [
     {
       label: 'kasmvnc with null params',

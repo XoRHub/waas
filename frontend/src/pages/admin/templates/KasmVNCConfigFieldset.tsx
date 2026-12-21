@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAdminImages, useKasmVNCManagedKeys } from '@/hooks/useApi';
+import { useAdminImages, useProtocolMeta } from '@/hooks/useApi';
 import { BoolField, ParamField, Segmented } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml, YamlEditor } from '@/components/YamlEditor';
@@ -135,7 +135,10 @@ export function KasmVNCConfigFieldset({
 }) {
   const { t } = useTranslation();
   const images = useAdminImages();
-  const managedKeys = useKasmVNCManagedKeys().data?.data ?? [];
+  // The kasmvnc.yaml keys the operator stamps from the policy, from its
+  // single list: the editor locks exactly what the server rejects.
+  const managedKeys =
+    useProtocolMeta().data?.data.find((p) => p.name === 'kasmvnc')?.managedConfigKeys ?? [];
   const info = findDiscovered(images.data?.data, image)?.kasmvnc;
   const options = useMemo(() => parseDefaults(info?.defaults ?? ''), [info?.defaults]);
   const commented = useMemo(() => commentedKeys(info?.defaults ?? ''), [info?.defaults]);

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -47,10 +48,12 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 }
 
 // The response shape is an API contract (ADR 0005 § 9, lot 2): each
-// protocol carries exactly name, class, params and its static
-// capabilities; every capability exactly name, state, handler, reason
-// and enforcement, the registry's values, in its order. class and
-// capabilities are never null; an unavailable capability says why.
+// protocol carries exactly name, class, params, its static capabilities
+// and managedConfigKeys; every capability exactly name, state, handler,
+// reason and enforcement, the registry's values, in its order. class,
+// capabilities and managedConfigKeys are never null; an unavailable
+// capability says why. managedConfigKeys is kasmcfg.ManagedKeyPaths in
+// dotted form on kasmvnc, and an empty array on every other protocol.
 func TestMetaProtocolsShape(t *testing.T) {
 	h := NewMetaHandler()
 	rec := httptest.NewRecorder()
@@ -68,12 +71,13 @@ func TestMetaProtocolsShape(t *testing.T) {
 	}
 	for i, entry := range payload.Data {
 		want := registry[i]
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "name", "params"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "managedConfigKeys", "name", "params"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		var name, class string
 		var caps []map[string]string
-		for field, dst := range map[string]any{"name": &name, "class": &class, "capabilities": &caps} {
+		var managed []string
+		for field, dst := range map[string]any{"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed} {
 			if string(entry[field]) == "null" {
 				t.Fatalf("%s: %s is null", want.Name, field)
 			}
@@ -83,6 +87,18 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if name != want.Name || class != string(want.Class) {
 			t.Errorf("entry %d = %s/%s, want %s/%s", i, name, class, want.Name, want.Class)
+		}
+		wantManaged := []string{}
+		if name == "kasmvnc" {
+			for _, path := range kasmcfg.ManagedKeyPaths {
+				wantManaged = append(wantManaged, strings.Join(path, "."))
+			}
+			if len(wantManaged) == 0 {
+				t.Fatal("kasmcfg.ManagedKeyPaths is empty")
+			}
+		}
+		if !slices.Equal(managed, wantManaged) {
+			t.Errorf("%s: managedConfigKeys = %v, want %v", name, managed, wantManaged)
 		}
 		if len(caps) != len(want.Capabilities) {
 			t.Fatalf("%s: %d capabilities, want %d", name, len(caps), len(want.Capabilities))

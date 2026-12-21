@@ -24,11 +24,17 @@ type protocolMeta struct {
 	Class        string                     `json:"class"`
 	Params       []params.Param             `json:"params"`
 	Capabilities []model.ProtocolCapability `json:"capabilities"`
+	// ManagedConfigKeys are the dotted keys of the protocol's config the
+	// operator derives from the policy and stamps over a template's own
+	// (kasmvnc: kasmcfg.ManagedKeyPaths, the same list the template
+	// validation rejects). The template editor shows them locked, from
+	// this single source rather than its own copy.
+	ManagedConfigKeys []string `json:"managedConfigKeys"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
-// protocols, in its order, with the guacd parameters and the static
-// capability matrix of each.
+// protocols, in its order, with the guacd parameters, the static
+// capability matrix and the policy-managed config keys of each.
 func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 	all := protocol.All()
 	out := make([]protocolMeta, 0, len(all))
@@ -45,7 +51,14 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		for _, c := range proto.Capabilities {
 			caps = append(caps, model.ProtocolCapability{Name: string(c.Name), State: string(c.State), Handler: string(c.Handler), Reason: c.Reason, Enforcement: string(c.Enforcement)})
 		}
-		out = append(out, protocolMeta{Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps})
+		// Same contract as params: an array for every protocol, never null.
+		managed := []string{}
+		if proto.Name == string(waasv1alpha1.ProtocolKasmVNC) {
+			for _, path := range kasmcfg.ManagedKeyPaths {
+				managed = append(managed, strings.Join(path, "."))
+			}
+		}
+		out = append(out, protocolMeta{Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps, ManagedConfigKeys: managed})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	ok(w, out)
@@ -74,20 +87,6 @@ func (h *MetaHandler) OverrideFields(w http.ResponseWriter, _ *http.Request) {
 	out := make([]overrideFieldMeta, 0, len(waasv1alpha1.AllOverridableFields()))
 	for _, f := range waasv1alpha1.AllOverridableFields() {
 		out = append(out, overrideFieldMeta{Name: string(f), Description: desc[f]})
-	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	ok(w, out)
-}
-
-// KasmVNCManagedKeys handles GET /api/v1/meta/kasmvnc-managed-keys: the
-// dotted kasmvnc.yaml keys the operator derives from the policy and
-// stamps over a template's kasmvncConfig (kasmcfg.ManagedKeyPaths,
-// the same list the template validation rejects). The template editor
-// shows them locked, from this single source rather than its own copy.
-func (h *MetaHandler) KasmVNCManagedKeys(w http.ResponseWriter, _ *http.Request) {
-	out := make([]string, 0, len(kasmcfg.ManagedKeyPaths))
-	for _, path := range kasmcfg.ManagedKeyPaths {
-		out = append(out, strings.Join(path, "."))
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	ok(w, out)
