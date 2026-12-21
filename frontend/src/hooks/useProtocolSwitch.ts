@@ -14,14 +14,22 @@ import type { SessionTarget } from '@/lib/target';
  * restores earlier tuning. With `confirm`, an open session asks before
  * reconnecting (changing the preference re-runs DesktopPane's connection
  * effect — that IS the reconnect).
+ *
+ * `live` is the protocol the open session actually runs (what /connect
+ * answered): it is the baseline when given, since the preference may name
+ * another. Without a session (cards) the preference stands in.
  */
-export function useProtocolSwitch(target: SessionTarget, opts?: { confirm?: boolean }) {
+export function useProtocolSwitch(
+  target: SessionTarget,
+  opts?: { confirm?: boolean; live?: string },
+) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
 
   const saved = user?.preferences?.workspaceSettings?.[target.id];
-  const active = saved?.protocol ?? target.defaultProtocol;
+  const savedProtocol = saved?.protocol ?? target.defaultProtocol;
+  const active = opts?.live ?? savedProtocol;
 
   const switchTo = (next: string) => {
     if (next === active || updateProfile.isPending) return;
@@ -31,11 +39,15 @@ export function useProtocolSwitch(target: SessionTarget, opts?: { confirm?: bool
     ) {
       return;
     }
+    // saved.params belong to the saved protocol, whatever the session runs.
     const byProto = { ...saved?.paramsByProtocol };
-    if (saved?.params && active) byProto[active] = saved.params;
+    if (saved?.params && savedProtocol) byProto[savedProtocol] = saved.params;
     const settings = { ...user?.preferences?.workspaceSettings };
     settings[target.id] = {
-      protocol: next !== target.defaultProtocol ? next : undefined,
+      // The default is stored as "no choice" — unless it is what the
+      // preference already resolves to (the session runs another one):
+      // only a CHANGED preference reconnects, so pin it by name.
+      protocol: next !== target.defaultProtocol || next === savedProtocol ? next : undefined,
       params: byProto[next],
       paramsByProtocol: Object.keys(byProto).length > 0 ? byProto : undefined,
     };

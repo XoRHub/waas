@@ -135,8 +135,11 @@ export function SessionOverlay({
     : remote
       ? targetFromRemote(remote)
       : null;
-  const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, { confirm: true });
-  const protocol = sessionProtocol ?? protoSwitch.active;
+  const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, {
+    confirm: true,
+    live: sessionProtocol,
+  });
+  const protocol = protoSwitch.active;
   const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator

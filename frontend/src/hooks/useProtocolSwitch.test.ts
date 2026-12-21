@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { createElement, type ReactNode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createApiMock } from '@/test/apiMock';
+import { signIn } from '@/test/render';
+import type { SessionTarget } from '@/lib/target';
+import type { User, WorkspaceConnectionPrefs } from '@/types';
+import { useProtocolSwitch } from './useProtocolSwitch';
+
+const apiMock = createApiMock();
+vi.mock('@/lib/api', () => ({
+  get api() {
+    return apiMock.api;
+  },
+}));
+
+const target = {
+  id: 'w1',
+  kind: 'workspace',
+  protocols: [{ name: 'vnc', default: true }, { name: 'rdp' }],
+  defaultProtocol: 'vnc',
+} as SessionTarget;
+
+const queryClient = new QueryClient();
+const wrapper = ({ children }: { children: ReactNode }) =>
+  createElement(QueryClientProvider, { client: queryClient }, children);
+
+const renderSwitch = (saved: WorkspaceConnectionPrefs | undefined, live?: string) => {
+  signIn({
+    username: 'marc',
+    preferences: saved ? { workspaceSettings: { w1: saved } } : undefined,
+  });
+  return renderHook(() => useProtocolSwitch(target, { live }), { wrapper }).result;
+};
+const patchedSettings = () =>
+  (apiMock.api.patch.mock.calls[0][1] as { preferences: User['preferences'] }).preferences!
+    .workspaceSettings!.w1;
+
+afterEach(() => {
+  apiMock.api.patch.mockClear();
+});
+
+it('without a live session, the stored preference is the active protocol (cards)', () => {
+  expect(renderSwitch({ protocol: 'rdp' }).current.active).toBe('rdp');
+  expect(renderSwitch(undefined).current.active).toBe('vnc');
+});
+
+it('follows the live protocol over the stored preference', async () => {
+  const result = renderSwitch({ protocol: 'rdp' }, 'vnc');
+  expect(result.current.active).toBe('vnc');
+
+  // Already running it: nothing to switch, whatever the preference says.
+  act(() => result.current.switchTo('vnc'));
+  expect(apiMock.api.patch).not.toHaveBeenCalled();
+
+  // The preference names it, the session does not run it: a real switch.
+  act(() => result.current.switchTo('rdp'));
+  await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledOnce());
+});
+
+it('pins the default explicitly when the live session runs another protocol', async () => {
+  // No preference, yet /connect answered rdp: dropping the choice as
+  // "the default" would leave the preference unchanged — no reconnect.
+  const result = renderSwitch(undefined, 'rdp');
+
+  act(() => result.current.switchTo('vnc'));
+
+  await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledOnce());
+  expect(patchedSettings().protocol).toBe('vnc');
+});
+
+it('files the saved params under the protocol they were saved for, not the live one', async () => {
+  const result = renderSwitch({ protocol: 'rdp', params: { 'color-depth': '16' } }, 'vnc');
+
+  act(() => result.current.switchTo('rdp'));
+
+  await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledOnce());
+  expect(patchedSettings().paramsByProtocol).toEqual({ rdp: { 'color-depth': '16' } });
+});
