@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -85,8 +86,8 @@ var sidecarResources = corev1.ResourceRequirements{
 // the desktop's uid/gid so uploads land owned by the session user and
 // the Pulse socket is reachable. Hardened like the platform pods; the
 // readiness probe is a TCP connect like the desktop's.
-func sidecarContainer(home string, password corev1.EnvVar, sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, cfg SidecarConfig) corev1.Container {
-	uid, gid := sidecarIdentity(sc, podSC)
+func sidecarContainer(home string, password corev1.EnvVar, sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile, cfg SidecarConfig) corev1.Container {
+	uid, gid := sidecarIdentity(sc, podSC, profile)
 	return corev1.Container{
 		Name:  SidecarContainerName,
 		Image: cfg.Image,
@@ -125,10 +126,15 @@ func sidecarContainer(home string, password corev1.EnvVar, sc *corev1.SecurityCo
 }
 
 // sidecarIdentity is the desktop's effective uid/gid: the container
-// securityContext wins over the pod's; the kasmweb images run as
-// 1000/1000 when the template says nothing.
-func sidecarIdentity(sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext) (uid, gid int64) {
+// securityContext wins over the pod's, then the template's imageProfile
+// uid/gid; the kasmweb images run as 1000/1000 when nothing says
+// otherwise. The profile only feeds this fallback: it never becomes a
+// runAsUser/runAsGroup of the desktop (ADR 0005 § 5).
+func sidecarIdentity(sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile) (uid, gid int64) {
 	uid, gid = 1000, 1000
+	if profile != nil {
+		uid, gid = ptr.Deref(profile.UID, uid), ptr.Deref(profile.GID, gid)
+	}
 	switch {
 	case sc != nil && sc.RunAsUser != nil:
 		uid = *sc.RunAsUser

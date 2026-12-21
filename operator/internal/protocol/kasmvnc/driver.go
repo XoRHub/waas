@@ -160,7 +160,7 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 		out.Volumes = append(out.Volumes, memoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
 		out.Env = append(out.Env, corev1.EnvVar{Name: kasmvncsidecar.EnvPulseServer, Value: kasmvncsidecar.PulseServer})
-		out.Sidecars = []corev1.Container{sidecarContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, d.sidecar)}
+		out.Sidecars = []corev1.Container{sidecarContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.sidecar)}
 	}
 	return out
 }

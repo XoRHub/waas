@@ -217,6 +217,32 @@
           "minLength": 1,
           "type": "string"
         },
+        "imageProfile": {
+          "description": "ImageProfile overrides the protocol drivers' image defaults (ADR\n0005 \u00a7 5; resolution order: driver default, then this block).\nThe home path is homeMountPath, not a field here.",
+          "properties": {
+            "gid": {
+              "description": "GID is UID's sibling for the sidecar's runAsGroup (fallback 1000).",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "uid": {
+              "description": "UID replaces the kasmvnc sidecar's 1000 fallback identity. Ranks\nbelow every securityContext/podSecurityContext runAsUser (workspace\noverride, then template workload); never stamped on the desktop\ncontainer or the pod. kasmvnc templates only.",
+              "format": "int64",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "user": {
+              "description": "User replaces the default username of the protocol a connection\nresolves to (vnc: waas_user, kasmvnc: kasm_user), only for a\nprotocol that has one (rdp/ssh have none, none is invented). For\nkasmvnc it is KasmVNC's HTTP Basic user, which the gateway injects,\nnot a unix account. A credentials Secret's username still wins.\nRefused when no protocol of the template has a default user;\nprintable, no whitespace, no colon (it lands in a Basic auth pair).",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
         "logo": {
           "description": "Logo is the icon shown for this template in the portal's picker.\nEmpty falls back to the icon of the matching catalog entry\n(DiscoveredImage.Icon for the template's image), then to the OS\nicon \u2014 the behavior templates had before this field existed.\nAccepts the same three forms as DiscoveredImage.Icon: an absolute\nhttps URL, a `file:<path>` path internal to the frontend, or a\ndashboard-icons slug. Deliberately unvalidated here (no CRD\npattern, same precedent as DiscoveredImage.Icon): the frontend's\nicon resolver treats the value as untrusted and falls back to the\nOS icon on anything malformed. See docs/image-catalog.md for the\nformat.",
           "type": "string"

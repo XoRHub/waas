@@ -134,6 +134,12 @@ func goldenFixtures() []goldenFixture {
 				VolumeMounts: []corev1.VolumeMount{{Name: "big-shm", MountPath: "/dev/shm/"}},
 			}
 		}), sidecar: true},
+		{name: "kasmvnc-image-profile", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
+			// No security context anywhere: the profile's uid/gid replace
+			// only the sidecar's 1000/1000 fallback, the desktop and the
+			// pod get no runAsUser/runAsGroup.
+			tpl.Spec.ImageProfile = &waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1500), GID: ptr.To[int64](1600)}
+		}), sidecar: true},
 		{name: "kasmvnc-default-home", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.HomeMountPath = ""
 		}), sidecar: true},

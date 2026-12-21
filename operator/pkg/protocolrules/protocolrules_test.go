@@ -1,11 +1,13 @@
 package protocolrules
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
@@ -23,6 +25,10 @@ const (
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
 	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
+	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
+	msgIDBounds   = "imageProfile.%s: must be within 1..2147483647, got %d"
+	msgIDsNoKasm  = "imageProfile.uid/gid: only the kasmvnc sidecar reads them, and this template serves no kasmvnc"
+	msgUserNoDef  = "imageProfile.user: no protocol of this template has a default user to replace"
 )
 
 func linux(protocols ...proto) *waasv1alpha2.WorkspaceTemplateSpec {
@@ -41,6 +47,11 @@ func withConfig(p proto, config string) proto {
 func withOption(p proto, key, value string) proto {
 	p.Options = map[string]string{key: value}
 	return p
+}
+
+func withProfile(spec *waasv1alpha2.WorkspaceTemplateSpec, profile waasv1alpha2.ImageProfile) *waasv1alpha2.WorkspaceTemplateSpec {
+	spec.ImageProfile = &profile
+	return spec
 }
 
 func withEnv(spec *waasv1alpha2.WorkspaceTemplateSpec, name string) *waasv1alpha2.WorkspaceTemplateSpec {
@@ -138,6 +149,23 @@ func TestValidateTemplate(t *testing.T) {
 			strings.Replace(msgManagedEnv, "%s", "PULSE_SERVER", 1)},
 		{"vnc env with a kasmweb toggle (inert, not operator-owned there)", withEnv(linux(vnc), "KASM_SVC_PRINTER"), ""},
 
+		{"image profile user on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{User: "alice"}), ""},
+		{"image profile on kasmvnc", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1001), GID: ptr.To[int64](2147483647)}), ""},
+		{"image profile user on the legacy synthesized vnc", withProfile(linux(), waasv1alpha2.ImageProfile{User: "alice"}), ""},
+		{"image profile user with a colon", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a:b"}), fmt.Sprintf(msgUserForm, "a:b")},
+		{"image profile user with a space", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a b"}), fmt.Sprintf(msgUserForm, "a b")},
+		{"image profile user with a control char", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a\x7fb"}), fmt.Sprintf(msgUserForm, "a\x7fb")},
+		{"image profile user too long", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: strings.Repeat("u", 65)}), fmt.Sprintf(msgUserForm, strings.Repeat("u", 65))},
+		{"image profile user of 64 chars", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: strings.Repeat("u", 64)}), ""},
+		{"image profile uid 0", withProfile(linux(kasm), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0)}), fmt.Sprintf(msgIDBounds, "uid", 0)},
+		{"image profile gid above int32", withProfile(linux(kasm), waasv1alpha2.ImageProfile{GID: ptr.To[int64](2147483648)}), fmt.Sprintf(msgIDBounds, "gid", 2147483648)},
+		{"image profile uid on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{UID: ptr.To[int64](1001)}), msgIDsNoKasm},
+		{"image profile gid on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{GID: ptr.To[int64](1001)}), msgIDsNoKasm},
+		{"image profile user on rdp only", withProfile(windows(rdp), waasv1alpha2.ImageProfile{User: "alice"}), msgUserNoDef},
+		{"image profile user on the legacy synthesized rdp", withProfile(windows(), waasv1alpha2.ImageProfile{User: "alice"}), msgUserNoDef},
+		{"image profile user on vnc + rdp", withProfile(windows(def(rdp), vnc), waasv1alpha2.ImageProfile{User: "alice"}), ""},
+		{"empty image profile", withProfile(windows(rdp), waasv1alpha2.ImageProfile{}), ""},
+
 		// Two rules broken: the first of the admission order is reported.
 		{"order: duplicate before params", linux(vnc, params(vnc, "bogus", "1")), `protocol "vnc" is declared twice`},
 		{"order: params before the OS rule", linux(params(rdp, "bogus", "1")),
@@ -165,6 +193,12 @@ func TestValidateTemplate(t *testing.T) {
 		{"order: options before exclusivity", linux(withOption(vnc, "showSidebar", "true"), kasm), msgOptionVNC},
 		{"order: unknown options in key order", linux(proto{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "yes", "aaa": "true"}}),
 			`protocols[kasmvnc].options: unknown option "aaa" (allowed: showSidebar)`},
+		{"order: managed env before the image profile", withProfile(withEnv(linux(kasm), "PULSE_SERVER"), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0)}),
+			strings.Replace(msgManagedEnv, "%s", "PULSE_SERVER", 1)},
+		{"order: user form before uid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a b", UID: ptr.To[int64](0)}), fmt.Sprintf(msgUserForm, "a b")},
+		{"order: uid before gid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0), GID: ptr.To[int64](0)}), fmt.Sprintf(msgIDBounds, "uid", 0)},
+		{"order: bounds before the kasmvnc-only rule", withProfile(linux(vnc), waasv1alpha2.ImageProfile{GID: ptr.To[int64](-1)}), fmt.Sprintf(msgIDBounds, "gid", -1)},
+		{"order: kasmvnc-only uid/gid before the default-user rule", withProfile(windows(rdp), waasv1alpha2.ImageProfile{User: "alice", UID: ptr.To[int64](1001)}), msgIDsNoKasm},
 		{"order: policy-managed keys before managed env", withEnv(linux(withConfig(kasm, clipboardKey)), "PULSE_SERVER"),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
 	}
