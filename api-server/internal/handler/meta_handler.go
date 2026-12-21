@@ -42,6 +42,11 @@ type protocolMeta struct {
 	// options it may set (shared/protocol Info; ADR 0005 § 6, Q7).
 	ConfigAllowed bool     `json:"configAllowed"`
 	OptionKeys    []string `json:"optionKeys"`
+	// The image-profile identity facts the admission webhook gates
+	// imageProfile on (shared/protocol Info): the template editor reads
+	// them instead of hard-coding protocol names.
+	DefaultUser          string `json:"defaultUser"`
+	ReadsProfileIdentity bool   `json:"readsProfileIdentity"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
@@ -77,6 +82,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
 			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
+			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity,
 		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
