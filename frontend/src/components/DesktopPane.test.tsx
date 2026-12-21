@@ -803,4 +803,84 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     window.removeEventListener('keydown', shortcut);
   });
+
+  it('routes the handle to the live kasm session, and disconnect ends it', async () => {
+    const { pane, onStateChange, container } = await renderKasm();
+    expect(pane.current!.readSessionId()).toBe('s1');
+
+    act(() => pane.current!.disconnect());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('connect.disconnected')).toBeTruthy();
+    expect(pane.current!.readSessionId()).toBeNull();
+  });
+
+  it('refreshes the cookie no faster than every 30 s, and stops once the pane is gone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      // 'tok' carries no readable exp: only the floor paces the loop.
+      await renderKasm();
+      const refreshes = () =>
+        apiMock.api.post.mock.calls.filter(([url]) => String(url).endsWith('/token')).length;
+      expect(refreshes()).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(refreshes()).toBe(0);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(refreshes()).toBe(1);
+      await vi.advanceTimersByTimeAsync(28_000);
+      expect(refreshes()).toBe(1);
+
+      cleanup();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(refreshes()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps one message listener and one cookie loop under StrictMode, reporting no teardown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
+    try {
+      apiMock.api.post.mockResolvedValue({
+        data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
+      });
+      const onStateChange = vi.fn();
+      const { container } = render(
+        <StrictMode>
+          <DesktopPane workspaceId="w1" onStateChange={onStateChange} />
+        </StrictMode>,
+      );
+      await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+      await act(async () => {});
+
+      expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+      expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+
+      apiMock.api.post.mockClear();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(apiMock.api.post).toHaveBeenCalledOnce();
+
+      // One live listener: a stale one would report the state twice.
+      const frame = container.querySelector('iframe')!;
+      onStateChange.mockClear();
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { action: 'connection_state', value: 'connected' },
+            source: frame.contentWindow,
+            origin: window.location.origin,
+          }),
+        );
+      });
+      expect(onStateChange.mock.calls).toEqual([['connected']]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
