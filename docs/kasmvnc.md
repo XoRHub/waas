@@ -40,7 +40,7 @@ which does the authentication below before the handler runs.
 
 - **Auth**: nothing is proxied before the platform connection JWT is
   validated. The first request carries `?token=…` (the iframe URL); the
-  handler answers with a session-scoped cookie whose value IS the JWT
+  mux answers with a session-scoped cookie whose value IS the JWT
   (stateless, same expiry). The cookie never goes upstream — the
   `Cookie` header is stripped. **Cookie refresh**: a desktop outlives
   the token's TTL (`WAAS_CONNECTION_TOKEN_TTL`, 5 min by default) many
