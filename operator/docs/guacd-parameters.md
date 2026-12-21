@@ -40,7 +40,7 @@ parameters at connect time.
 | `swap-red-blue` | display | ui | bool |  | false |  | Fix red/blue channel inversion produced by some VNC servers. |
 | `encodings` | display | advanced | string |  |  |  | Space-separated VNC encodings offered to the server (expert tuning). |
 | `enable-audio` | audio | ui | bool |  | false |  | Stream audio from the workspace's PulseAudio server (requires the image to run one). |
-| `audio-servername` | audio | advanced | string |  |  |  | PulseAudio server name when it differs from the VNC hostname. |
+| `audio-servername` | audio | advanced | string |  |  |  | Always the workspace's own hostname, forced by wwt like hostname and port; setting it to anything else has no effect. |
 | `disable-copy` | clipboard | ui | bool |  | false | yes | Block copying FROM the remote desktop to the local clipboard. Enforced by the wwt proxy, live-toggleable. |
 | `disable-paste` | clipboard | ui | bool |  | false | yes | Block pasting FROM the local clipboard to the remote desktop. Enforced by the wwt proxy, live-toggleable. |
 | `clipboard-encoding` | clipboard | advanced | enum | ISO8859-1, UTF-8, UTF-16, CP1252 | ISO8859-1 |  | Character encoding the VNC server uses for clipboard data. |

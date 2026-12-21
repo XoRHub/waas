@@ -158,7 +158,7 @@ var registry = []Param{
 	{
 		Name: "audio-servername", Protocols: []string{"vnc"}, Kind: KindString,
 		Tier: TierAdvanced, Category: CategoryAudio,
-		Description: "PulseAudio server name when it differs from the VNC hostname.",
+		Description: "Always the workspace's own hostname, forced by wwt like hostname and port; setting it to anything else has no effect.",
 	},
 	{
 		Name: "encodings", Protocols: []string{"vnc"}, Kind: KindString,
