@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
+import type { ProtocolMeta } from '@/types';
 import { fieldSm } from './fields';
 
 type ImageProfile = NonNullable<TemplateInput['imageProfile']>;
@@ -14,19 +15,31 @@ const MAX_ID = 2147483647;
  * an entirely empty block leaves the CR (undefined, never a persisted
  * {}). The server stays the gate (same rules as the admission webhook);
  * the native constraints only catch typos before the round trip.
+ * What the inputs offer follows the served facts of the template's
+ * protocols (defaultUser, readsProfileIdentity), the ones the webhook
+ * gates the block on; a cached body without them offers the bare field.
  */
 export function ImageProfileFieldset({
   imageProfile,
-  hasKasmvnc = false,
+  protocols = [],
   onChange,
 }: {
   imageProfile: TemplateInput['imageProfile'];
-  /** The template serves kasmvnc: its fixed kasm_user is worth suggesting. */
-  hasKasmvnc?: boolean;
+  /** The template's declared protocols, as /meta/protocols serves them. */
+  protocols?: ProtocolMeta[];
   onChange: (imageProfile: TemplateInput['imageProfile']) => void;
 }) {
   const { t } = useTranslation();
   const hintId = useId();
+  const idHintId = useId();
+  const defaultsId = useId();
+  const withDefaultUser = protocols.filter((p) => p.defaultUser);
+  // Any reader is enough (the webhook's rule). A stored value stays
+  // reachable without one: the server refuses it, so it must be clearable.
+  const showIds =
+    protocols.some((p) => p.readsProfileIdentity) ||
+    imageProfile?.uid !== undefined ||
+    imageProfile?.gid !== undefined;
 
   const patch = (p: Partial<ImageProfile>) => {
     const next: ImageProfile = { ...imageProfile, ...p };
@@ -41,7 +54,7 @@ export function ImageProfileFieldset({
       <input
         type="number"
         className={`${fieldSm} font-mono`}
-        aria-describedby={hintId}
+        aria-describedby={idHintId}
         min={1}
         max={MAX_ID}
         step={1}
@@ -68,18 +81,37 @@ export function ImageProfileFieldset({
             className={`${fieldSm} font-mono`}
             pattern="[^\s:]{1,64}"
             maxLength={64}
-            aria-describedby={hintId}
-            placeholder={hasKasmvnc ? 'kasm_user' : undefined}
+            aria-describedby={withDefaultUser.length > 1 ? `${hintId} ${defaultsId}` : hintId}
+            placeholder={withDefaultUser.length === 1 ? withDefaultUser[0].defaultUser : undefined}
             value={imageProfile?.user ?? ''}
             onChange={(e) => patch({ user: e.target.value || undefined })}
           />
         </label>
-        {idInput('uid', t('admin.templatesPage.imageProfileUid'))}
-        {idInput('gid', t('admin.templatesPage.imageProfileGid'))}
+        {showIds && idInput('uid', t('admin.templatesPage.imageProfileUid'))}
+        {showIds && idInput('gid', t('admin.templatesPage.imageProfileGid'))}
       </div>
       <p id={hintId} className="text-xs text-slate-400 dark:text-slate-500">
         {t('admin.templatesPage.imageProfileHint')}
       </p>
+      {withDefaultUser.length > 1 && (
+        <p id={defaultsId} className="text-xs text-slate-400 dark:text-slate-500">
+          {t('admin.templatesPage.imageProfileDefaultUsers', {
+            list: withDefaultUser
+              .map((p) =>
+                t('admin.templatesPage.imageProfileDefaultUserEntry', {
+                  protocol: p.name,
+                  user: p.defaultUser,
+                }),
+              )
+              .join('; '),
+          })}
+        </p>
+      )}
+      {showIds && (
+        <p id={idHintId} className="text-xs text-slate-400 dark:text-slate-500">
+          {t('admin.templatesPage.imageProfileIdHint')}
+        </p>
+      )}
     </fieldset>
   );
 }

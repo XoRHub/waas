@@ -405,7 +405,10 @@
       "imageProfileUser": "User",
       "imageProfileUid": "UID",
       "imageProfileGid": "GID",
-      "imageProfileHint": "Overrides the image defaults the protocols assume; empty = the driver default. User replaces the default username (vnc: waas_user; kasmvnc: kasm_user, the KasmVNC web-auth username the gateway sends); a credentials Secret's username still wins. UID/GID only matter for kasmvnc: they replace the kasmvnc-sidecar's 1000/1000 fallback identity, rank below any securityContext runAsUser/runAsGroup, and never set a pod runAsUser.",
+      "imageProfileHint": "Overrides the image defaults the protocols assume; empty = the driver default. User replaces the default username of the template's protocols (for kasmvnc, the KasmVNC web-auth username the gateway sends); a credentials Secret's username still wins.",
+      "imageProfileIdHint": "UID/GID replace the protocol sidecar's 1000/1000 fallback identity, rank below any securityContext runAsUser/runAsGroup, and never set a pod runAsUser. Only a template declaring a protocol whose sidecar reads them may set them.",
+      "imageProfileDefaultUsers": "Default users of this template's protocols: {{list}}.",
+      "imageProfileDefaultUserEntry": "{{protocol}}: {{user}}",
       "placeholdersTitle": "Available placeholders (each value is sanitized to DNS-1123):",
       "noProtocolsYet": "No protocol configured yet: add the ones this template must serve (without a protocols block, the legacy OS-derived entry applies)."
     },

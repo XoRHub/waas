@@ -405,7 +405,10 @@
       "imageProfileUser": "Utilisateur",
       "imageProfileUid": "UID",
       "imageProfileGid": "GID",
-      "imageProfileHint": "Remplace les valeurs par défaut d'image que supposent les protocoles ; vide = la valeur par défaut du driver. Utilisateur remplace le nom d'utilisateur par défaut (vnc : waas_user ; kasmvnc : kasm_user, l'utilisateur d'authentification web KasmVNC envoyé par la passerelle) ; le nom d'utilisateur d'un Secret d'identifiants reste prioritaire. UID/GID ne concernent que kasmvnc : ils remplacent l'identité de repli 1000/1000 du kasmvnc-sidecar, passent après tout runAsUser/runAsGroup de securityContext et ne posent jamais de runAsUser sur le pod.",
+      "imageProfileHint": "Remplace les valeurs par défaut d'image que supposent les protocoles ; vide = la valeur par défaut du driver. Utilisateur remplace le nom d'utilisateur par défaut des protocoles du template (pour kasmvnc, l'utilisateur d'authentification web KasmVNC envoyé par la passerelle) ; le nom d'utilisateur d'un Secret d'identifiants reste prioritaire.",
+      "imageProfileIdHint": "UID/GID remplacent l'identité de repli 1000/1000 du sidecar du protocole, passent après tout runAsUser/runAsGroup de securityContext et ne posent jamais de runAsUser sur le pod. Seul un template déclarant un protocole dont le sidecar les lit peut les définir.",
+      "imageProfileDefaultUsers": "Utilisateurs par défaut des protocoles de ce template : {{list}}.",
+      "imageProfileDefaultUserEntry": "{{protocol}} : {{user}}",
       "placeholdersTitle": "Placeholders disponibles (chaque valeur est sanitizée en DNS-1123) :",
       "noProtocolsYet": "Aucun protocole configuré : ajoutez ceux que ce template doit servir (sans bloc protocols, l’entrée héritée dérivée de l’OS s’applique)."
     },
