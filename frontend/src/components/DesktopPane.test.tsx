@@ -527,15 +527,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(q.get('clipboard_up')).toBe('1');
     expect(q.get('clipboard_down')).toBe('1');
     expect(q.get('clipboard_seamless')).toBe('1');
+    // The client WebSocket, in the same subtree. KasmVNC prefixes this
+    // with the origin root itself: no leading slash.
     expect(q.get('path')).toBe('p/kasmvnc/s1/websockify');
     // Nothing chosen yet: the client's own default preset (medium).
     expect(q.get('video_quality')).toBe('2');
-  });
-
-  it('points the client WebSocket at the same kasmvnc subtree', async () => {
-    const { frame } = await renderKasm();
-    // KasmVNC prefixes this with the origin root itself: no leading slash.
-    expect(new URL(frame.src).searchParams.get('path')).toBe('p/kasmvnc/s1/websockify');
   });
 
   it('keeps the native sidebar query absent by default', async () => {
