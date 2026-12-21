@@ -934,9 +934,11 @@ export interface SessionCapabilities {
   audioPlayback: boolean;
   microphone: boolean;
   /**
-   * KasmVNCShowSidebar is only a viewer preference from the template.
+   * Extras are the session protocol's own viewer preferences, read off
+   * the template: a key is present when set, never carried as "false"
+   * (kasmvnc: showSidebar). Absent when there is none.
    */
-  kasmvncShowSidebar?: boolean;
+  extras?: { [key: string]: string };
   /**
    * UnenforcedDenials names the capabilities (the /meta/protocols
    * capability names) on which a direction is denied above although

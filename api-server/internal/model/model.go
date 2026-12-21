@@ -760,8 +760,10 @@ type SessionCapabilities struct {
 	FileDownload       bool          `json:"fileDownload"`
 	AudioPlayback      bool          `json:"audioPlayback"`
 	Microphone         bool          `json:"microphone"`
-	// KasmVNCShowSidebar is only a viewer preference from the template.
-	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
+	// Extras are the session protocol's own viewer preferences, read off
+	// the template: a key is present when set, never carried as "false"
+	// (kasmvnc: showSidebar). Absent when there is none.
+	Extras map[string]string `json:"extras,omitempty"`
 	// UnenforcedDenials names the capabilities (the /meta/protocols
 	// capability names) on which a direction is denied above although
 	// nothing applies that denial on this session's protocol: it is NOT

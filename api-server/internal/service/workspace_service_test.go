@@ -375,7 +375,7 @@ func TestRefreshConnectionToken(t *testing.T) {
 		t.Fatalf("expected the policy's upload-only grant, got %+v / %+v", claims.FileTransfer, got.Capabilities)
 	}
 
-	if got.Capabilities.KasmVNCShowSidebar {
+	if got.Capabilities.Extras != nil {
 		t.Fatal("expected the native sidebar to remain hidden by default")
 	}
 	tpl.Spec.KasmVNCShowSidebar = true
@@ -386,7 +386,7 @@ func TestRefreshConnectionToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refresh with sidebar: %v", err)
 	}
-	if !withSidebar.Capabilities.KasmVNCShowSidebar ||
+	if withSidebar.Capabilities.Extras["showSidebar"] != "true" ||
 		withSidebar.Capabilities.ClipboardCopy != got.Capabilities.ClipboardCopy ||
 		withSidebar.Capabilities.ClipboardPaste != got.Capabilities.ClipboardPaste ||
 		withSidebar.Capabilities.FileUpload != got.Capabilities.FileUpload ||

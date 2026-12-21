@@ -242,7 +242,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
   it('shows the native sidebar only on template opt-in', async () => {
     const { frame } = await renderKasm({
-      kasmvncShowSidebar: true,
+      extras: { showSidebar: 'true' },
       clipboardCopy: false,
       clipboardPaste: false,
       fileUpload: false,
@@ -278,7 +278,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
   it('honors native fullscreen only from the opted-in iframe and a user gesture', async () => {
     const { fromClient } = await renderKasm({
-      kasmvncShowSidebar: true,
+      extras: { showSidebar: 'true' },
       clipboardCopy: false,
       clipboardPaste: false,
       fileUpload: false,

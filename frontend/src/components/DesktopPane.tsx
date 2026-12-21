@@ -223,7 +223,7 @@ export const DesktopPane = forwardRef<
         // template opt-in and a live user gesture.
         if (
           !kasmActiveRef.current ||
-          kasmCapsRef.current?.kasmvncShowSidebar !== true ||
+          kasmCapsRef.current?.extras?.showSidebar !== 'true' ||
           !navigator.userActivation?.isActive ||
           !document.fullscreenEnabled
         )
@@ -298,7 +298,7 @@ export const DesktopPane = forwardRef<
         // The stock embedded client hides its control bar when the
         // parameter is absent. Only the server-resolved template opt-in
         // makes the controls visible; DLP remains enforced server-side.
-        if (result.capabilities?.kasmvncShowSidebar === true) q.set('show_control_bar', '1');
+        if (result.capabilities?.extras?.showSidebar === 'true') q.set('show_control_bar', '1');
         kasmCapsRef.current = result.capabilities;
         window.addEventListener('message', onKasmMessage);
         kasmActiveRef.current = true;

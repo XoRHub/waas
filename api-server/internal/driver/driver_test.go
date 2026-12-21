@@ -2,6 +2,7 @@ package driver
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -56,7 +57,7 @@ func TestCapabilitiesMirrorTheGrants(t *testing.T) {
 				got.ClipboardCopyLock != tc.copyLock || got.ClipboardPasteLock != tc.pasteLock ||
 				got.FileUpload != g.Files.Upload || got.FileDownload != g.Files.Download ||
 				got.AudioPlayback != g.Audio.Playback || got.Microphone != g.Audio.Microphone ||
-				got.KasmVNCShowSidebar {
+				got.Extras != nil {
 				t.Errorf("%s on %s: got %+v", tc.name, proto, got)
 			}
 		}
@@ -64,7 +65,8 @@ func TestCapabilitiesMirrorTheGrants(t *testing.T) {
 }
 
 // The sidebar preference is kasmvnc's own extra: no other protocol reads
-// it off the template.
+// it off the template. The contract is presence: the key is there on an
+// opt-in, and no map at all otherwise (never a "false").
 func TestExtras(t *testing.T) {
 	for _, show := range []bool{true, false} {
 		tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: show}}
@@ -72,8 +74,12 @@ func TestExtras(t *testing.T) {
 			d := For(proto)
 			caps := d.Capabilities(allGranted, nil)
 			d.Extras(tpl, caps)
-			if want := show && proto == "kasmvnc"; caps.KasmVNCShowSidebar != want {
-				t.Errorf("%s with showSidebar=%t: sidebar %t, want %t", proto, show, caps.KasmVNCShowSidebar, want)
+			var want map[string]string
+			if show && proto == "kasmvnc" {
+				want = map[string]string{"showSidebar": "true"}
+			}
+			if !maps.Equal(caps.Extras, want) || (want == nil) != (caps.Extras == nil) {
+				t.Errorf("%s with showSidebar=%t: extras %v, want %v", proto, show, caps.Extras, want)
 			}
 		}
 	}
@@ -155,6 +161,7 @@ func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
 
 // The wire shape: the pre-existing fields keep their names, and the list
 // is an array or absent, never null (the portal's types promise an array).
+// extras is an object or absent, never null nor {}.
 func TestCapabilitiesJSON(t *testing.T) {
 	const denied = `{"clipboardCopy":false,"clipboardPaste":false,"clipboardCopyLock":"policy","clipboardPasteLock":"policy",` +
 		`"fileUpload":false,"fileDownload":false,"audioPlayback":false,"microphone":false`
@@ -168,6 +175,26 @@ func TestCapabilitiesJSON(t *testing.T) {
 		}
 		if string(raw) != want {
 			t.Errorf("%s:\n got %s\nwant %s", proto, raw, want)
+		}
+	}
+
+	sidebar := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: true}}
+	for _, tc := range []struct {
+		name string
+		set  func(*model.SessionCapabilities)
+		want string
+	}{
+		{"kasmvnc sidebar", func(c *model.SessionCapabilities) { For("kasmvnc").Extras(sidebar, c) }, denied + `,"extras":{"showSidebar":"true"}}`},
+		{"empty map", func(c *model.SessionCapabilities) { c.Extras = map[string]string{} }, denied + `}`},
+	} {
+		caps := For("kasmvnc").Capabilities(Grants{}, nil)
+		tc.set(caps)
+		raw, err := json.Marshal(caps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", tc.name, raw, tc.want)
 		}
 	}
 }

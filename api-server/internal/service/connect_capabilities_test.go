@@ -23,7 +23,7 @@ type capsView struct {
 	copyLock, pasteLock model.ClipboardLock
 	upload, download    bool
 	playback, mic       bool
-	sidebar             bool
+	sidebar             string
 }
 
 func viewOf(c *model.SessionCapabilities) capsView {
@@ -32,7 +32,7 @@ func viewOf(c *model.SessionCapabilities) capsView {
 		copyLock: c.ClipboardCopyLock, pasteLock: c.ClipboardPasteLock,
 		upload: c.FileUpload, download: c.FileDownload,
 		playback: c.AudioPlayback, mic: c.Microphone,
-		sidebar: c.KasmVNCShowSidebar,
+		sidebar: c.Extras["showSidebar"],
 	}
 }
 
@@ -106,7 +106,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			t.Fatalf("connect: %v", err)
 		}
 		want := granted
-		want.sidebar = true
+		want.sidebar = "true"
 		assertConnect(t, f, res, want)
 	})
 

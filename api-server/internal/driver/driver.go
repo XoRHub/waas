@@ -169,8 +169,10 @@ func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
 
 type kasmvnc struct{ common }
 
-// Extras: whether the viewer shows KasmVNC's native sidebar, a template
-// preference.
+// Extras: showSidebar when the template opts in to KasmVNC's native
+// sidebar in the viewer.
 func (kasmvnc) Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities) {
-	caps.KasmVNCShowSidebar = tpl.Spec.KasmVNCShowSidebar
+	if tpl.Spec.KasmVNCShowSidebar {
+		caps.Extras = map[string]string{"showSidebar": "true"}
+	}
 }
