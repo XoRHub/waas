@@ -6,6 +6,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -136,5 +137,54 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			t.Fatalf("connect: %v", err)
 		}
 		assertConnect(t, f, res, capsView{copyLock: model.ClipboardLockPolicy, pasteLock: model.ClipboardLockPolicy})
+	})
+}
+
+// A denied right the session's protocol does not apply is surfaced in the
+// /connect payload (ADR 0005 § 4.2), on both connect paths. mixedPolicy
+// grants playback and denies the microphone: rdp carries one and gates
+// nothing, vnc has none, kasmvnc gates both at wwt.
+func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
+	ctx := context.Background()
+	actor := Actor{ID: "u1", Username: "alice", Role: string(auth.RoleUser)}
+	users := []model.User{{ID: "u1", Username: "alice"}}
+	noAudio := clipboardPolicy(true, true)
+
+	for _, tc := range []struct {
+		name     string
+		policy   waasv1alpha1.WorkspacePolicy
+		protocol string
+		want     []string
+	}{
+		{"vnc, playback denied", noAudio, "", []string{"audio"}},
+		{"vnc, playback granted", mixedPolicy(), "", nil},
+		{"kasmvnc, audio denied", noAudio, "kasmvnc", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRemoteFixture(t, users, []waasv1alpha1.WorkspacePolicy{tc.policy})
+			seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: tc.protocol})
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			if got := res.Capabilities.UnenforcedDenials; !slices.Equal(got, tc.want) {
+				t.Fatalf("unenforced denials %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("remote rdp, microphone denied", func(t *testing.T) {
+		f := newRemoteFixture(t, users, []waasv1alpha1.WorkspacePolicy{mixedPolicy()})
+		rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp"})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		if got := res.Capabilities.UnenforcedDenials; !slices.Equal(got, []string{"audio"}) {
+			t.Fatalf("unenforced denials %v, want [audio]", got)
+		}
 	})
 }

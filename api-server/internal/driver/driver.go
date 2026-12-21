@@ -10,7 +10,9 @@ package driver
 import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // Grants are the CONNECTING user's session rights, resolved live from
@@ -41,25 +43,41 @@ type Driver interface {
 }
 
 // For returns the protocol's driver. An unknown name (a session row may
-// outlive its protocol) gets the common behavior: the grants are reported
-// as resolved and nothing protocol-specific is added.
+// outlive its protocol) gets the common behavior on an empty registry
+// entry: the grants are reported as resolved and nothing
+// protocol-specific is added or claimed.
 func For(name string) Driver {
+	info, _ := protocol.Lookup(name)
 	if name == string(waasv1alpha1.ProtocolKasmVNC) {
-		return kasmvnc{}
+		return kasmvnc{common{info}}
 	}
-	return common{}
+	return common{info}
 }
 
 // common is every guacd protocol's driver, and the base of the others.
-type common struct{}
+type common struct{ info protocol.Info }
 
 // Capabilities reports the effective per-direction rights plus, on each
 // denied clipboard direction, WHICH gate denied it — the policy
 // (admin-imposed, the user cannot undo it) or the disable-* params (the
 // user's own connection setting, undoable + reconnect). File transfer and
 // audio are reported as resolved — nothing clamps them.
-func (common) Capabilities(g Grants) *model.SessionCapabilities {
+//
+// UnenforcedDenials surfaces what the booleans alone would hide (ADR 0005
+// § 4.2): a right the grants deny on a capability whose registry cell
+// says nothing applies the decision (enforcement "none"). Only that rule:
+// a "config" cell follows the workspace OWNER's reconcile-time decision,
+// which can only differ from these grants when someone else connects, and
+// /connect is strictly owner-only today.
+func (d common) Capabilities(g Grants) *model.SessionCapabilities {
+	var unenforced []string
+	for _, c := range d.info.Capabilities {
+		if c.Enforcement == protocol.EnforcementNone && d.denies(g, c.Name) {
+			unenforced = append(unenforced, string(c.Name))
+		}
+	}
 	return &model.SessionCapabilities{
+		UnenforcedDenials:  unenforced,
 		ClipboardCopy:      g.Clipboard.Copy,
 		ClipboardPaste:     g.Clipboard.Paste,
 		ClipboardCopyLock:  clipboardLock(g.PolicyClipboard.Copy, g.Clipboard.Copy),
@@ -69,6 +87,28 @@ func (common) Capabilities(g Grants) *model.SessionCapabilities {
 		AudioPlayback:      g.Audio.Playback,
 		Microphone:         g.Audio.Microphone,
 	}
+}
+
+// denies reports whether the grants deny a right the protocol carries on
+// the capability. Capabilities no session grant decides (key remap,
+// resize; the watermark, an obligation) are never a denial.
+func (d common) denies(g Grants, c protocol.CapabilityName) bool {
+	switch c {
+	case protocol.Clipboard:
+		return !g.Clipboard.Copy || !g.Clipboard.Paste
+	case protocol.FileTransfer:
+		return !g.Files.Upload || !g.Files.Download
+	case protocol.Audio:
+		return !g.Audio.Playback || d.hasMicrophone() && !g.Audio.Microphone
+	}
+	return false
+}
+
+// hasMicrophone: a guacd protocol only carries a microphone when the
+// parameter registry offers enable-audio-input for it (rdp; not vnc, where
+// a microphone denial therefore holds by construction).
+func (d common) hasMicrophone() bool {
+	return d.info.Class != protocol.ClassGuacd || params.Lookup(d.info.Name, "enable-audio-input") != nil
 }
 
 func (common) Extras(*waasv1alpha1.WorkspaceTemplate, *model.SessionCapabilities) {}

@@ -380,6 +380,12 @@ is exercised by CI.
 | Full screen, Ctrl+Alt+M | ✅ session menu, + Keyboard Lock in fullscreen (Chromium only) | ✅ | ✅ (keystrokes replayed from the iframe), + Keyboard Lock |
 | Post-creation overrides | ✅ protocol-independent (`PATCH /overrides` + reload) | ✅ | ✅ |
 
+A policy denial the protocol does not apply (the "**not** applied"
+cells above) is reported per session: `/connect` names the capability
+in `capabilities.unenforcedDenials` (e.g. `["audio"]`), so a client can
+say so instead of presenting the denial as protected (ADR 0005 § 4.2).
+The portal does not render it yet.
+
 Keyboard Lock (`navigator.keyboard.lock()`, held by `SessionOverlay`)
 applies only to fullscreen entered through the Fullscreen API
 (`lib/fullscreen.ts`): the session menu's Fullscreen button, or the

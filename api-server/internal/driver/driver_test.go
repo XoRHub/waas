@@ -1,6 +1,8 @@
 package driver
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -73,6 +75,77 @@ func TestExtras(t *testing.T) {
 			if want := show && proto == "kasmvnc"; caps.KasmVNCShowSidebar != want {
 				t.Errorf("%s with showSidebar=%t: sidebar %t, want %t", proto, show, caps.KasmVNCShowSidebar, want)
 			}
+		}
+	}
+}
+
+// A denial nothing applies on the protocol is surfaced, never reported as
+// protected (ADR 0005 § 4.2): the cells with enforcement "none". A granted
+// right is never flagged, nor a denial a gateway, config or param cell
+// applies.
+func TestUnenforcedDenials(t *testing.T) {
+	playbackOnly := Grants{Audio: auth.AudioGrant{Playback: true}}
+	for _, tc := range []struct {
+		name   string
+		proto  string
+		grants Grants
+		want   []string
+	}{
+		{"vnc plays sound whatever the grant", "vnc", Grants{}, []string{"audio"}},
+		{"rdp too", "rdp", Grants{}, []string{"audio"}},
+		// guacd's vnc has no microphone: that denial holds by construction.
+		{"vnc has no microphone to deny", "vnc", playbackOnly, nil},
+		{"rdp's microphone is not gated", "rdp", playbackOnly, []string{"audio"}},
+		{"rdp playback denied alone", "rdp", Grants{Audio: auth.AudioGrant{Microphone: true}}, []string{"audio"}},
+		{"granted on vnc", "vnc", allGranted, nil},
+		{"granted on rdp", "rdp", allGranted, nil},
+		{"ssh carries no audio", "ssh", Grants{}, nil},
+		{"kasmvnc applies every denial", "kasmvnc", Grants{}, nil},
+		{"an unknown protocol claims nothing", "telnet", Grants{}, nil},
+	} {
+		if got := For(tc.proto).Capabilities(tc.grants).UnenforcedDenials; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The rule follows the registry, cell by cell: with everything denied,
+// exactly the grant-backed "none" cells are flagged, in catalogue order.
+func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
+	// The capabilities a session grant decides; the watermark is an
+	// obligation, not a grant.
+	grantBacked := map[protocol.CapabilityName]bool{protocol.Clipboard: true, protocol.FileTransfer: true, protocol.Audio: true}
+	for _, p := range protocol.All() {
+		var want []string
+		for _, c := range p.Capabilities {
+			if c.Enforcement == protocol.EnforcementNone && grantBacked[c.Name] {
+				want = append(want, string(c.Name))
+			}
+		}
+		if got := For(p.Name).Capabilities(Grants{}).UnenforcedDenials; !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", p.Name, got, want)
+		}
+		if got := For(p.Name).Capabilities(allGranted).UnenforcedDenials; len(got) != 0 {
+			t.Errorf("%s: a granted right is flagged: %v", p.Name, got)
+		}
+	}
+}
+
+// The wire shape: the pre-existing fields keep their names, and the list
+// is an array or absent, never null (the portal's types promise an array).
+func TestCapabilitiesJSON(t *testing.T) {
+	const denied = `{"clipboardCopy":false,"clipboardPaste":false,"clipboardCopyLock":"policy","clipboardPasteLock":"policy",` +
+		`"fileUpload":false,"fileDownload":false,"audioPlayback":false,"microphone":false`
+	for proto, want := range map[string]string{
+		"kasmvnc": denied + `}`,
+		"vnc":     denied + `,"unenforcedDenials":["audio"]}`,
+	} {
+		raw, err := json.Marshal(For(proto).Capabilities(Grants{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != want {
+			t.Errorf("%s:\n got %s\nwant %s", proto, raw, want)
 		}
 	}
 }

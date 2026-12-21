@@ -282,9 +282,11 @@ values, which lots 1-4 keep:
   uid/gid must never become a new `runAsUser`/`runAsGroup` on the pod;
   1000/1000 is only the sidecar identity's fallback (`sidecarIdentity`,
   `operator/internal/protocol/kasmvnc/sidecar.go:130-145`).
-- The `kasm_user` fallback lives in two places: the api-server
-  (`api-server/internal/service/workspace_service.go:864-886`) and wwt
-  (`wwt/internal/kasm/kasm.go:320-323`). Both move to the profile.
+- The `kasm_user` fallback lived in two places: the api-server
+  (`api-server/internal/service/workspace_service.go`) and wwt
+  (`wwt/internal/kasm/kasm.go`). Since lot 2b both read
+  `protocol.Info.DefaultUser` (`shared/protocol`), as does the vnc
+  `waas_user` default.
 - A deviation from these values (e.g. a kasmvnc home default of
   `/home/kasm-user`) is a lot-5 item of § Before/after matrix.
 
@@ -554,8 +556,10 @@ the Plasma profile, printing to classify) waits for its driver.
 ### Unenforced decisions (lot 2a)
 
 Cells with enforcement `none`: a policy decision exists and nothing
-applies it on that protocol. Lot 2b surfaces them (§ 4.2); this list and
-`TestUnenforcedDecisions` (`shared/protocol`) change together.
+applies it on that protocol. Lot 2b surfaces the denied grants among
+them in `/connect`'s `capabilities.unenforcedDenials` (§ 4.2, § Lot 2b
+amendments); this list and `TestUnenforcedDecisions` (`shared/protocol`)
+change together.
 
 - **vnc audio playback.** `/connect` stamps the connecting user's
   `audio` grant into the token and the capabilities
@@ -947,6 +951,48 @@ and why.
   (lot 5 list, § 8): read the sanitized env, then flip the cases pinned
   as "known bug" (`credentialCases` in `credentials_test.go`,
   `env_test.go`, `TestSidecarFollowsThePassword`).
+
+## Lot 2b amendments (2026-12-21)
+
+What the API face is after lot 2b, against the § 3 sketch. No REST
+field is replaced yet (lot 2c).
+
+- **API face** (`api-server/internal/driver`): `For(name) Driver`, with
+  `Capabilities(Grants) *SessionCapabilities` and `Extras(tpl, caps)`,
+  the two things `/connect` consumes. One implementation serves every
+  guacd protocol; kasmvnc adds its sidebar extra, still written to
+  `kasmvncShowSidebar`. `RemoteAllowed` and `InClusterAllowed` stay
+  registry data (as class and exclusivity did in lot 1); `Schema`,
+  `ValidateConfig`, `ValidateUserParams`, connection resolution and the
+  heartbeat grace wait for a call site.
+- **`Grants`** lives with that face, not in `shared`: only the API
+  builds it. It carries the connecting user's effective clipboard
+  right (what the token carries), the policy's clipboard right (which
+  names the lock), file transfer and audio. The operator face keeps its
+  own `PolicyDecision` (the owner's), so the two subjects cannot be
+  mixed up.
+- **Unenforced denials are surfaced** in a new `/connect` field,
+  `capabilities.unenforcedDenials`: the capability names whose cell is
+  `none` and on which the grants deny a direction the protocol carries
+  (vnc: audio playback; rdp: audio playback or microphone, since the
+  parameter registry offers `enable-audio-input` for rdp only). The
+  rule is static: it does not look at whether `enable-audio` is set for
+  the session. Not surfaced there: the watermark on guacd (an
+  obligation, not a grant: `/connect` does not resolve it), and the
+  `config` cells for a guest stricter than the owner (kasmvnc
+  clipboard), because `/connect` is strictly owner-only
+  (`WorkspaceService.fetchByID`), so the two subjects are the same user
+  today. The portal does not read the field before lot 4.
+- **Image profile**: only the user name is data so far
+  (`protocol.Info.DefaultUser`), read by the api-server
+  (`profileDefaults`) and by wwt's fallback. Home path, uid/gid and the
+  credential env stay where lot 1 left them until something reads them
+  from a profile. A remote session never gets the default, except on a
+  kasmvnc row stored before the remote ban, kept as it was.
+- **Protocol names left in the api-server**: the two generated-credential
+  lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
+  the connection-resolution method above, and the image scaffold's
+  example comment.
 
 ## Assumptions
 
