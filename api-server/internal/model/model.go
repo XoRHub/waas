@@ -398,6 +398,9 @@ type WorkspaceTemplate struct {
 	// HomeVolume is the CR's homeVolume block verbatim (home PVC
 	// labels/annotations, e.g. Longhorn recurring-job enrollment).
 	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	// ImageProfile is the CR's imageProfile block verbatim (user, uid,
+	// gid overriding the protocol drivers' image defaults).
+	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`
 }
 
 // CatalogImage is the API projection of a WorkspaceImage CR, already

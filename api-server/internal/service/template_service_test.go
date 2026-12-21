@@ -328,6 +328,31 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 }
 
+// The image profile round-trips verbatim (input -> CR spec -> template
+// view) and gets the admission webhook's refusals as 400s.
+func TestTemplateInputImageProfile(t *testing.T) {
+	uid, gid := int64(1500), int64(1600)
+	in := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+		Protocols:    []TemplateProtocolInput{{Name: "kasmvnc", Port: 6901, Default: true}},
+		ImageProfile: &waasv1alpha2.ImageProfile{User: "kasm-admin", UID: &uid, GID: &gid}}
+	spec, err := specFromInput(in)
+	if err != nil {
+		t.Fatalf("a kasmvnc image profile must pass: %v", err)
+	}
+	if p := spec.ImageProfile; p == nil || p.User != "kasm-admin" || *p.UID != 1500 || *p.GID != 1600 {
+		t.Fatalf("imageProfile must reach the CR spec verbatim, got %+v", spec.ImageProfile)
+	}
+	if p := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *spec}).ImageProfile; p == nil || p.User != "kasm-admin" || *p.UID != 1500 || *p.GID != 1600 {
+		t.Fatalf("the template view must carry the imageProfile, got %+v", p)
+	}
+
+	in.Protocols[0].Name = "vnc"
+	_, err = specFromInput(in)
+	if err == nil || !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "imageProfile.uid/gid: only the kasmvnc sidecar reads them") {
+		t.Fatalf("uid/gid without kasmvnc must be a 400 naming the field, got %v", err)
+	}
+}
+
 // templateVisibilityFixture: alice's policy allows img-a only (a registry
 // entry, so tpl-a is approved by prefix), bob matches no policy, and alice
 // still owns a workspace created from tpl-old back when its image (img-b)

@@ -88,6 +88,10 @@ type TemplateInput struct {
 	// HomeVolume is the CR field verbatim (home PVC labels/annotations,
 	// e.g. Longhorn recurring-job enrollment).
 	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+
+	// ImageProfile is the CR field verbatim (user, uid, gid); judged by
+	// protocolrules.ValidateTemplate like on the CR.
+	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`
 }
 
 // TemplateProtocolInput mirrors WorkspaceProtocol.
@@ -298,14 +302,15 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
 	}
 	spec := &waasv1alpha2.WorkspaceTemplateSpec{
-		DisplayName: in.DisplayName,
-		Description: in.Description,
-		Logo:        in.Logo,
-		OS:          os,
-		Image:       in.Image,
-		Port:        in.Port,
-		Env:         in.Env,
-		Workload:    in.Workload,
+		DisplayName:  in.DisplayName,
+		Description:  in.Description,
+		Logo:         in.Logo,
+		OS:           os,
+		Image:        in.Image,
+		Port:         in.Port,
+		Env:          in.Env,
+		Workload:     in.Workload,
+		ImageProfile: in.ImageProfile,
 	}
 	if in.HomeMountPath != "" {
 		if !strings.HasPrefix(in.HomeMountPath, "/") {
@@ -491,5 +496,6 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	m.Schedule = tpl.Spec.Schedule
 	m.Placement = tpl.Spec.Placement
 	m.HomeVolume = tpl.Spec.HomeVolume
+	m.ImageProfile = tpl.Spec.ImageProfile
 	return m
 }

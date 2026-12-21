@@ -6,6 +6,7 @@ import type {
   EnvVar,
   Role,
   Toleration,
+  ImageProfile,
   WorkspaceHomeVolume,
   WorkspacePlacement,
   WorkspaceSchedule,
@@ -467,6 +468,11 @@ export interface WorkspaceTemplate {
    * labels/annotations, e.g. Longhorn recurring-job enrollment).
    */
   homeVolume?: WorkspaceHomeVolume;
+  /**
+   * ImageProfile is the CR's imageProfile block verbatim (user, uid,
+   * gid overriding the protocol drivers' image defaults).
+   */
+  imageProfile?: ImageProfile;
 }
 /**
  * CatalogImage is the API projection of a WorkspaceImage CR, already

@@ -840,20 +840,27 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 			return nil, err
 		}
 	}
-	profileDefaults(info)
+	profileDefaults(info, tpl.Spec.ImageProfile)
 	return info, nil
 }
 
-// profileDefaults fills the image profile's user (protocol.Info.DefaultUser):
-// the in-cluster images run a fixed account — only the credential is
-// per-workspace. A credentials Secret with an explicit username still
-// wins. A protocol without such an account (in-cluster rdp is a windows
-// VM) keeps the Secret's username or none (guacd then prompts). Never
-// applied to a remote workspace, whose machine is outside the image
-// contract.
-func profileDefaults(info *model.ConnectionInfo) {
-	if p, known := protocol.Lookup(info.Protocol); known && info.Username == "" {
-		info.Username = p.DefaultUser
+// profileDefaults fills the image profile's user: the template's
+// imageProfile.user, else the driver default (protocol.Info.DefaultUser)
+// — the in-cluster images run a fixed account, only the credential is
+// per-workspace. For kasmvnc it is KasmVNC's HTTP Basic user (wwt
+// injects it), not a unix account. A credentials Secret with an
+// explicit username still wins. A protocol without a default user
+// (in-cluster rdp is a windows VM) keeps the Secret's username or none
+// (guacd then prompts): the profile invents none. Never applied to a
+// remote workspace, whose machine is outside the image contract.
+func profileDefaults(info *model.ConnectionInfo, profile *waasv1alpha2.ImageProfile) {
+	p, known := protocol.Lookup(info.Protocol)
+	if !known || info.Username != "" || p.DefaultUser == "" {
+		return
+	}
+	info.Username = p.DefaultUser
+	if profile != nil && profile.User != "" {
+		info.Username = profile.User
 	}
 }
 
