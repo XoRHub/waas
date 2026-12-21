@@ -288,7 +288,7 @@ func legacyCarriesData(raw json.RawMessage, zero string) bool {
 }
 
 func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error) {
-	// Moved fields first: tell the caller about them before unrelated errors.
+	// Moved fields first: tell the caller about them before the displayName/image/os checks.
 	if legacyCarriesData(in.LegacyKasmVNCConfig, `""`) {
 		return nil, apierror.BadRequest("kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry")
 	}
