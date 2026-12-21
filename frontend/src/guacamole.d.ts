@@ -7,6 +7,7 @@ declare module 'guacamole-common-js' {
        * opcode (used for the WaaS clipboard controls). */
       sendMessage(...elements: (string | number)[]): void;
       onstatechange: ((state: number) => void) | null;
+      onerror: ((status: Status) => void) | null;
     }
 
     interface Status {

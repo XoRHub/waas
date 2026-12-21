@@ -69,6 +69,7 @@ const guac = vi.hoisted(() => {
   }
   class FakeTunnel {
     onstatechange: ((state: number) => void) | null = null;
+    onerror: (() => void) | null = null;
     sendMessage() {}
   }
   const mice: FakeMouse[] = [];
@@ -333,6 +334,23 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     act(() => {
       guac.instances[0].onerror?.();
       guac.instances[0].disconnect();
+    });
+
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+    expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
+  });
+
+  it('keeps a tunnel error as failed when the tunnel then closes', async () => {
+    // A refusal before the WebSocket upgrade: onerror, then CLOSED.
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect([]);
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+
+    act(() => {
+      guac.instances[0].tunnel.onerror?.();
+      guac.instances[0].tunnel.onstatechange?.(2);
     });
 
     expect(onStateChange).toHaveBeenLastCalledWith('failed');

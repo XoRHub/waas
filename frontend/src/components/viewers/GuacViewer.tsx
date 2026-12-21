@@ -90,6 +90,9 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       }
     };
     client.onerror = fail;
+    // A refusal before the WebSocket upgrade (proxy 401/409/502) only
+    // reaches the tunnel, then closes it.
+    tunnel.onerror = fail;
     // Guacamole.Client never watches its tunnel: a socket that closes
     // without a guacd disconnect/error instruction (proxy gone, network
     // drop) would leave it CONNECTED on a frozen display. Disconnecting
@@ -177,6 +180,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       // StrictMode remounts the viewer, a reconnect re-runs the attempt).
       client.onstatechange = null;
       client.onerror = null;
+      tunnel.onerror = null;
       client.disconnect();
       tunnelRef.current = null;
       clientRef.current = null;
