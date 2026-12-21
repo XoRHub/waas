@@ -503,6 +503,16 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   it("loads the client from the session's subtree of the kasmvnc route", async () => {
     const { frame } = await renderKasm();
     expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/vnc.html');
+    const q = new URL(frame.src).searchParams;
+    expect(q.get('token')).toBe('tok');
+    expect(q.get('autoconnect')).toBe('1');
+    expect(q.get('resize')).toBe('remote');
+    expect(q.get('clipboard_up')).toBe('1');
+    expect(q.get('clipboard_down')).toBe('1');
+    expect(q.get('clipboard_seamless')).toBe('1');
+    expect(q.get('path')).toBe('p/kasmvnc/s1/websockify');
+    // Nothing chosen yet: the client's own default preset (medium).
+    expect(q.get('video_quality')).toBe('2');
   });
 
   it('points the client WebSocket at the same kasmvnc subtree', async () => {
