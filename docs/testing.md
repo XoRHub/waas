@@ -27,7 +27,7 @@ The bulk of the tests, and the only tier that runs on a bare
 - **Frontend**: vitest + testing-library.
 
 **Golden tests** (`operator/internal/controller/golden_test.go`, webhook
-rejection messages in `operator/internal/webhook/v1alpha1/`) freeze what
+rejection messages in `operator/internal/webhook/v1alpha2/`) freeze what
 the operator produces per protocol shape in `testdata/golden/*.json`.
 They are updated deliberately — `UPDATE_GOLDEN=1 go test ./...`, then the
 fixture diff is reviewed as the change itself, one change at a time.

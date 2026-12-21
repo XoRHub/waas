@@ -24,7 +24,7 @@ fields so a future split, if a real RBAC need ever appears, stays
 mechanical. Do not reintroduce a separate CR without an architecture
 review.
 
-## `spec.catalog` (`operator/api/v1alpha1/workspaceimage_types.go`)
+## `spec.catalog` (`operator/api/v1alpha2/workspaceimage_types.go`)
 
 - **`from`** — exactly one of three sources (CEL-enforced, never zero,
   never two):
