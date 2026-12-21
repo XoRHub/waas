@@ -273,7 +273,9 @@ mismatch in Verified facts (g).
 ### 5. Image profile
 
 An `imageProfile` block — user name, home path, uid/gid (within
-bounds), credential env var name.
+bounds), credential env var name. **Shipped reduced at lot 5**: user
+name and uid/gid only; the home path is the existing `homeMountPath`,
+the credential env var is deferred (see Lot 5 amendments).
 
 **Rule: lots 1-4 reproduce today's resolved values exactly; changes to
 the defaults are accepted but land only in lot 5**, each listed in
@@ -313,7 +315,8 @@ workspace override `securityContext`/`podSecurityContext`, the template
 `workload.securityContext`/`podSecurityContext`, and above the image
 `USER`; it never stamps a `runAsUser` by itself, it only replaces the
 sidecar's 1000/1000 fallback; bounds are `1..2147483647` and not a
-driver-owned UID (Q5).
+driver-owned UID (Q5; no driver owns a UID yet, so that rule is not
+implemented, see Lot 5 amendments).
 
 Some fields are **driver-owned and not overridable** for security (e.g.
 a separate streamer UID, credentials never mounted into the desktop
@@ -1033,7 +1036,7 @@ field is replaced yet (lot 2c).
 - **Image profile**: only the user name is data so far
   (`protocol.Info.DefaultUser`), read by the api-server
   (`profileDefaults`) and by wwt's fallback. Home path (see Lot 5
-  amendments), uid/gid and the credential env stay where lot 1 left
+  amendments), uid/gid (idem) and the credential env stay where lot 1 left
   them until something reads them from a profile. The default is never applied to a remote workspace,
   whose machine is outside the image contract.
 - **Protocol names left in the api-server**: the two generated-credential
@@ -1168,6 +1171,39 @@ The `v1alpha1` to `v1alpha2` rename must also reach other repos:
   appears at the new path, and the Files panel now matches the
   desktop's real home. Set `homeMountPath: /home/waas_user` to keep the
   old mount.
+- **`spec.imageProfile` (template level, optional): `user`, `uid`,
+  `gid` only.** Not a breaking change (a new optional field; templates
+  without it produce byte-identical objects, pinned by the unchanged
+  controller goldens).
+  - `user` replaces `protocol.Info.DefaultUser` of the protocol the
+    connection resolves to, only when that protocol has one (vnc
+    `waas_user`, kasmvnc `kasm_user`; rdp/ssh have none and get none).
+    Read by the api-server's `profileDefaults` (a credentials Secret's
+    username still wins; never applied to a remote workspace). For
+    kasmvnc it is KasmVNC's HTTP Basic user that wwt injects, not a
+    unix account. wwt is unchanged: the API always sends a kasmvnc
+    username, its `DefaultUser` fallback only serves an older API.
+  - `uid`/`gid` replace only the kasmvnc sidecar's 1000/1000 fallback
+    (`sidecarIdentity`). Precedence, highest first: workspace override
+    `securityContext`/`podSecurityContext`, template
+    `workload.securityContext`/`podSecurityContext`, `imageProfile`,
+    1000/1000. Never stamped on the desktop container or the pod
+    (golden `kasmvnc-image-profile.json`).
+  - **Validation**, in `protocolrules.ValidateTemplate` (webhook and
+    api-server), after the managed env: `user` 1 to 64 printable
+    characters, no whitespace, no `:` (it lands in a Basic pair); `uid`
+    then `gid` within `1..2147483647` (also CRD `Minimum`/`Maximum`);
+    then the field must be read by something: `uid`/`gid` need a
+    kasmvnc entry, `user` a protocol with a default user. Refused rather
+    than accepted-and-inert, as `config`, `options` and
+    `exposeAudioPort` are on a protocol that does not read them.
+  - **Deferred**: `home` (it is `homeMountPath`, no second field);
+    `credentialEnv` (the kasmweb images and the sidecar binary read
+    `VNC_PW` literally, waas-core-images read `WAAS_DESKTOP_PASSWORD`:
+    renaming it is a driver/image contract change, not a template
+    knob); the Q5 "not a driver-owned UID" rule (no driver owns a UID
+    today, e.g. no separate streamer UID: the rule lands with the first
+    driver that owns one); the handler choice.
 
 ## Assumptions
 
