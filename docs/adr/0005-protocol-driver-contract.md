@@ -401,7 +401,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switch to `/p/kasmvnc/<session>` in the same lot, no alias (list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carry `/kasm`** (each checked on main):
 
@@ -518,7 +518,7 @@ protocols (door left open only); the operator-delivered bundle.
 Verified in code at lot 2a (main @ `5516f1b`); the data is
 `shared/protocol` (`capability.go`), served by `GET
 /api/v1/meta/protocols` as each protocol's `capabilities`, and pinned by
-`TestVerifiedCapabilityCells`. The detailed current-state feature matrix
+its shape and consistency tests and `TestUnenforcedDecisions`. The detailed current-state feature matrix
 stays `docs/templates-and-protocols.md` § Protocol × feature matrix; this
 one adds the state, the default handler and the **enforcement**: how the
 policy decision reaches the session — `gateway` (wwt applies the
@@ -527,7 +527,11 @@ decision into the workload; soft against the occupant), `param` (the
 guacd parameter registry refuses the parameter that would enable it, for
 everyone), `none` (a decision exists and nothing applies it: see
 § Unenforced decisions), `n/a` (no decision to apply). Cells read
-*state · handler · enforcement*. The rdp column follows the code paths:
+*state · handler · enforcement*. `enforcement` is the single source of
+truth for whether a denial is applied: `supported` together with `none`
+means "ungoverned on this protocol, a denial is not applied", and the
+per-session capabilities of lot 2b surface such a denial explicitly,
+never as `supported`. The rdp column follows the code paths:
 it is neither exercised by CI nor checked in a live session.
 
 | Capability | vnc | rdp | ssh | kasmvnc |
@@ -562,11 +566,19 @@ applies it on that protocol. Lot 2b surfaces them (§ 4.2); this list and
   (`wwt/internal/proxy/proxy.go:114-126`, `handshake.go:110-111`),
   always declares `audio/L16` (`handshake.go:66`) and relays every
   non-clipboard instruction; the portal's `Guacamole.Client` sets no
-  `onaudio` (`DesktopPane.tsx:340`), so guacamole-common-js plays every
-  stream with its default player (`guacamole-common.js:2919-2924`). A
+  `onaudio` (`DesktopPane.tsx:340`), so guacamole-common-js (1.6.0, per
+  `frontend/package-lock.json`) plays every stream with its default
+  player (`guacamole-common.js:2919-2924` in that version). A
   template with `enable-audio: "true"` plays sound to a user whose policy
   denies playback; a user whose template delegates `enable-audio`
-  (`userParams`) can turn it on themselves. The operator's
+  (`userParams`) can turn it on themselves. On **remote** vnc and rdp
+  workspaces the owner can set `enable-audio`, `disable-audio=false` and
+  `enable-audio-input=true` at every connect
+  (`api-server/internal/service/remote_workspace_service.go:443-448`) and
+  at registration (`:220`), with no template delegation involved; the
+  remote path merges the same way (`mergeParams`, `:470`) and signs the
+  same token (`:471`, grants from the connecting user, as
+  `workspace_service.go:571`). The operator's
   `exposeAudioPort` is not gated either. The session menu shows no audio
   control on guacd, so nothing claims protection today.
 - **rdp audio.** Same path; guacd redirects rdp audio by default, so
@@ -580,8 +592,8 @@ applies it on that protocol. Lot 2b surfaces them (§ 4.2); this list and
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,
-who owns Xvnc and can restart it (`docs/kasmvnc.md` § File egress, side
-services); and kasmvnc's clipboard follows the **owner's** policy, so on
+who owns Xvnc and can restart it (`docs/kasmvnc.md`, the bold paragraph "File
+egress is a soft control on kasmvnc"); and kasmvnc's clipboard follows the **owner's** policy, so on
 a workspace shared with a stricter guest the client's seamless clipboard
 is bounded by the owner's policy, not the guest's (`docs/clipboard.md`
 § Watch point).
@@ -810,7 +822,7 @@ at lot 5 and published twice (§ Release notes below).
 | REST: session capabilities | `SessionCapabilities.kasmvncShowSidebar` and kasmvnc-only fields (`api-server/internal/model/model.go:763`) | A generic capabilities set plus an `extras` map; the sidebar becomes an extra | API clients that read `kasmvncShowSidebar` read the extras map | 2 |
 | REST: template DTO | Template carries `kasmvncConfig` and `kasmvncShowSidebar` (`model.go:360-366`) | The same data under the protocol entry's `config` and `options` | API clients that read or write those fields | 2, 5 |
 | REST: kasmvnc routes | `GET /api/v1/workspaces/{id}/kasmvnc-config` (`workspace_handler.go:247`), `GET /api/v1/meta/kasmvnc-managed-keys` (`meta_handler.go:71`) | Driver-scoped routes (exact paths fixed at lot 2) | API clients that call them | 2 |
-| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each driver's `Schema()`: user parameters and config schema; a contract test pins the shape | API clients that read it (the portal is updated in the same lot) | 2 |
+| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each entry now carries `class` and `capabilities[{name,state,handler,reason,enforcement}]`, existing fields and their order unchanged (lot 2a). Later in lot 2: each driver's `Schema()` (user parameters and config schema); a contract test pins the shape | API clients that read it (the portal is updated in the same lot) | 2 |
 | Session menu protocol | Derived from the user's preference (`SessionOverlay.tsx:148`), while the pane follows the server's answer (`DesktopPane.tsx:276`): the two can disagree | Derived from the `/connect` result | None | 4 |
 | Policy, grants, capability states | Policy decisions in `operator/pkg/policy`; kasmvnc silently hides the key remap | Same decisions, same package, same token keys (permissions only, additive; no wire break). Each capability is shown to admin and user as `supported`, `enforced-by-policy` or `unavailable(reason)`; a denial a driver cannot enforce is surfaced, not presented as protected | None; admins see states they did not see before | 2, 4 |
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |

@@ -80,7 +80,11 @@ const (
 
 // Capability is one protocol's cell for one capability. Handler is
 // today's (default) handler, empty when unavailable; Reason is set only
-// when unavailable.
+// when unavailable. Enforcement is the single source of truth for whether
+// a denial is applied: State supported together with Enforcement none
+// means "ungoverned on this protocol, a denial is not applied". The
+// per-session capabilities (lot 2b) surface such a denial explicitly and
+// never as supported.
 type Capability struct {
 	Name        CapabilityName
 	State       State
@@ -108,7 +112,7 @@ func unavailable(n CapabilityName, e Enforcement, reason string) Capability {
 // obligation).
 var (
 	guacdClipboard    = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
-	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp, enable-drive) is platform-blocked: no guacd route reads the fileTransfer grant yet")
+	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
 	guacdKeyRemap     = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
 	guacdWatermark    = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
 )
@@ -119,8 +123,11 @@ var vncCapabilities = []Capability{
 	// enable-audio (template, or a delegated user param) reaches guacd
 	// whatever the connecting user's audio.playback grant: neither the
 	// api-server nor wwt reads that grant on the guacd path, and the
-	// portal's guac client plays every audio stream. guacd's vnc has no
-	// microphone.
+	// portal's guac client plays every audio stream. On a REMOTE workspace
+	// the owner can also set enable-audio at every connect and at
+	// registration (remote_workspace_service.go: the registry gate admits
+	// it; the same mergeParams and token as workspace_service.go:571).
+	// guacd's vnc has no microphone.
 	supported(Audio, HandlerNative, EnforcementNone),
 	guacdKeyRemap,
 	// The portal's pod-exec waas-resize; in-cluster workspaces only (a
@@ -138,10 +145,14 @@ var rdpCapabilities = []Capability{
 	// guacd redirects rdp audio unless disable-audio is set, whatever the
 	// audio.playback grant. enable-audio-input is not policy-gated either;
 	// the portal never opens a microphone stream, but wwt relays every
-	// non-clipboard instruction, so a custom client could.
+	// non-clipboard instruction, so a custom client could. On a REMOTE
+	// workspace the owner can set disable-audio=false and
+	// enable-audio-input=true at every connect and at registration
+	// (remote_workspace_service.go ~l.220, ~l.443-448; same mergeParams and
+	// token as workspace_service.go:571).
 	supported(Audio, HandlerNative, EnforcementNone),
 	guacdKeyRemap,
-	unavailable(Resize, EnforcementNotApplicable, "the portal never resizes an rdp session: there is no pod to run waas-resize in, and guacd's resize-method is unverified"),
+	unavailable(Resize, EnforcementNotApplicable, "the portal does not resize an rdp session: there is no pod to run waas-resize in, and the portal never sends guacd a size instruction (it never calls sendSize); guacd's resize-method is unverified"),
 	guacdWatermark,
 	unavailable(Printing, EnforcedByParam, "guacd's enable-printing is not in the parameter registry, which refuses unknown names"),
 }
@@ -151,7 +162,7 @@ var sshCapabilities = []Capability{
 	guacdFileTransfer,
 	unavailable(Audio, EnforcementNotApplicable, "guacd's ssh protocol carries no audio"),
 	guacdKeyRemap,
-	unavailable(Resize, EnforcementNotApplicable, "the terminal size is sent once, at the handshake; the portal never resizes an ssh session"),
+	unavailable(Resize, EnforcementNotApplicable, "the terminal size is sent once, at the handshake; guacd can resize an ssh session on a size instruction, but the portal never sends one (it never calls sendSize)"),
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's ssh protocol has no printing"),
 }
@@ -167,7 +178,7 @@ var kasmvncCapabilities = []Capability{
 	enforced(FileTransfer, HandlerWaaS, EnforcedByGateway),
 	// The sidecar's PulseAudio, its /audio and /mic routes gated by wwt.
 	enforced(Audio, HandlerWaaS, EnforcedByGateway),
-	unavailable(KeyRemap, EnforcementNotApplicable, "the key remap runs in the guacd client only; the KasmVNC viewer has no remap hook yet"),
+	unavailable(KeyRemap, EnforcementNotApplicable, "the portal's key remap runs in the guacd client only; the KasmVNC viewer has no remap hook yet (an admin can set keyboard.remap_keys in the template's kasmvnc YAML meanwhile)"),
 	// The client's resize=remote.
 	supported(Resize, HandlerNative, EnforcementNotApplicable),
 	// Rendered by Xvnc from kasmvnc.yaml (owner's policy).

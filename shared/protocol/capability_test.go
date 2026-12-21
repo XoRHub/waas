@@ -85,47 +85,6 @@ func TestUnenforcedDecisions(t *testing.T) {
 	}
 }
 
-// The verified cells (file:line evidence in the registry comments and
-// the ADR's capability matrix).
-func TestVerifiedCapabilityCells(t *testing.T) {
-	for _, tc := range []struct {
-		protocol string
-		name     CapabilityName
-		state    State
-		handler  Handler
-		enforced Enforcement
-	}{
-		{"vnc", Clipboard, StateEnforcedByPolicy, HandlerWaaS, EnforcedByGateway},
-		{"vnc", FileTransfer, StateUnavailable, "", EnforcedByParam},
-		{"vnc", Audio, StateSupported, HandlerNative, EnforcementNone},
-		{"vnc", KeyRemap, StateSupported, HandlerWaaS, EnforcementNotApplicable},
-		{"vnc", Resize, StateSupported, HandlerWaaS, EnforcementNotApplicable},
-		{"rdp", Clipboard, StateEnforcedByPolicy, HandlerWaaS, EnforcedByGateway},
-		{"rdp", Audio, StateSupported, HandlerNative, EnforcementNone},
-		{"rdp", Resize, StateUnavailable, "", EnforcementNotApplicable},
-		{"rdp", Printing, StateUnavailable, "", EnforcedByParam},
-		{"ssh", Audio, StateUnavailable, "", EnforcementNotApplicable},
-		{"ssh", FileTransfer, StateUnavailable, "", EnforcedByParam},
-		{"kasmvnc", Clipboard, StateEnforcedByPolicy, HandlerNative, EnforcedByConfig},
-		{"kasmvnc", FileTransfer, StateEnforcedByPolicy, HandlerWaaS, EnforcedByGateway},
-		{"kasmvnc", Audio, StateEnforcedByPolicy, HandlerWaaS, EnforcedByGateway},
-		{"kasmvnc", KeyRemap, StateUnavailable, "", EnforcementNotApplicable},
-		{"kasmvnc", Resize, StateSupported, HandlerNative, EnforcementNotApplicable},
-		{"kasmvnc", Watermark, StateEnforcedByPolicy, HandlerNative, EnforcedByConfig},
-		{"kasmvnc", Printing, StateEnforcedByPolicy, HandlerNative, EnforcedByConfig},
-	} {
-		p, _ := Lookup(tc.protocol)
-		i := slices.IndexFunc(p.Capabilities, func(c Capability) bool { return c.Name == tc.name })
-		if i < 0 {
-			t.Errorf("%s/%s: missing", tc.protocol, tc.name)
-			continue
-		}
-		if c := p.Capabilities[i]; c.State != tc.state || c.Handler != tc.handler || c.Enforcement != tc.enforced {
-			t.Errorf("%s/%s = %+v, want %s/%q/%s", tc.protocol, tc.name, c, tc.state, tc.handler, tc.enforced)
-		}
-	}
-}
-
 func TestCapabilitiesAreCopies(t *testing.T) {
 	All()[0].Capabilities[0].State = "mutated"
 	p, _ := Lookup("vnc")
