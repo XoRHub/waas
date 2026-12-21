@@ -1,12 +1,14 @@
 package protocolrules
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
 
 type proto = waasv1alpha1.WorkspaceProtocol
@@ -49,7 +51,7 @@ func withEnv(spec *waasv1alpha1.WorkspaceTemplateSpec, name string) *waasv1alpha
 // The cases of the admission webhook and of the api-server's template
 // service, which both call ValidateTemplate; the messages are verbatim.
 // A case breaking two rules pins which one is reported first (the
-// admission order, operator/internal/protocol package doc).
+// admission order, package doc).
 func TestValidateTemplate(t *testing.T) {
 	vnc := proto{Name: "vnc", Port: 5901}
 	rdp := proto{Name: "rdp", Port: 3389}
@@ -160,6 +162,28 @@ func TestValidateTemplate(t *testing.T) {
 		}
 		if got != tc.want {
 			t.Errorf("%s:\n got  %q\n want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// What the kasmvnc driver stamps, a template may not set: EVERY managed
+// env name and EVERY policy-managed key is refused, not only the ones the
+// table above spells out.
+func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
+	kasm := proto{Name: "kasmvnc", Port: 6901}
+	for _, name := range kasmcfg.ManagedEnv {
+		if v := ValidateTemplate(withEnv(linux(kasm), name)); v == nil || v.Message != strings.Replace(msgManagedEnv, "%s", name, 1) {
+			t.Errorf("managed env %s: got %v", name, v)
+		}
+	}
+	for _, path := range kasmcfg.ManagedKeyPaths {
+		// The key path as nested one-key flow mappings: {a: {b: x}}.
+		config := "x"
+		for _, key := range slices.Backward(path) {
+			config = "{" + key + ": " + config + "}"
+		}
+		if v := ValidateTemplate(withConfig(linux(kasm), config)); v == nil || v.Message != strings.Replace(msgManagedKey, "%s", strings.Join(path, "."), 1) {
+			t.Errorf("managed key %v: got %v", path, v)
 		}
 	}
 }

@@ -3,6 +3,21 @@
 // admission webhook and the api-server's template service both call it,
 // so kubectl/GitOps and the portal get the same refusal, in the same
 // order, with the same words. It is pure: no client, no I/O.
+//
+// Admission order. The caller denies on the FIRST rule a template breaks,
+// so the order is part of the contract:
+//  1. per protocol entry, in declaration order: duplicate name, params,
+//     userParams, the OS rule (kasmvnc not on windows, rdp only on
+//     windows), then exposeAudioPort only on vnc;
+//  2. the PulseAudio port collision, then "at most one default";
+//  3. exclusivity;
+//  4. "kasmvncConfig requires a kasmvnc protocol entry", then the same
+//     for kasmvncShowSidebar;
+//  5. the keys and the env a protocol's operator driver owns (kasmvnc:
+//     the policy-managed kasmvncConfig keys, then the managed env).
+//
+// The callers then run their own checks (schedule, placement, workload,
+// homeVolume).
 package protocolrules
 
 import (
@@ -38,8 +53,8 @@ var osRuleHint = map[string]string{
 
 // ValidateTemplate returns the first protocol rule the template breaks,
 // nil when it breaks none. The order is part of the contract (the
-// admission order, operator/internal/protocol package doc): a template
-// breaking several rules always reports the same one.
+// admission order, package doc): a template breaking several rules
+// always reports the same one.
 func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
 	// Anything but windows is a linux pod, as in EffectiveProtocols.
 	os := protocol.OSLinux

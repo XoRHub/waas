@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"slices"
 
-	corev1 "k8s.io/api/core/v1"
-
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
@@ -20,42 +18,40 @@ type TB interface {
 	Errorf(format string, args ...any)
 }
 
-// Fixture is what a driver's test hands the suite.
-type Fixture struct {
-	// Inputs are pod-build inputs the driver is Enabled on. The first
-	// one's template is the baseline: Validate must accept it.
-	Inputs []protocol.BuildInput
-	// PolicyManaged is a template the driver is Enabled on whose protocol
-	// config sets a key the policy owns. Required as soon as the driver
-	// renders a config.
-	PolicyManaged *waasv1alpha1.WorkspaceTemplate
-}
-
-// Conformance checks one driver against the contract.
-func Conformance(t TB, d protocol.Driver, fx Fixture) {
+// Conformance checks one driver against the contract, on pod-build
+// inputs the driver is Enabled on. The suite fills each input's Config
+// with the driver's own RenderConfig output, as the controller does.
+func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 	t.Helper()
 	name := d.Name()
 	// The registry's own rules: a known, in-cluster (CRD enum) name.
 	if _, err := protocol.NewRegistry(d); err != nil {
 		t.Errorf("%v", err)
 	}
-	if len(fx.Inputs) == 0 {
-		t.Errorf("%s: the fixture needs at least one BuildInput", name)
+	if len(inputs) == 0 {
+		t.Errorf("%s: the suite needs at least one BuildInput", name)
 		return
 	}
 
-	rendersConfig := false
-	for i, in := range fx.Inputs {
+	for i, in := range inputs {
 		if !d.Enabled(in.Template) {
 			t.Errorf("%s: input %d: the driver is not Enabled on its template", name, i)
 			continue
 		}
+		config, err := d.RenderConfig(in.Template, in.Policy)
+		if err != nil {
+			t.Errorf("%s: input %d: RenderConfig: %v", name, i, err)
+			continue
+		}
+		in.Config = config
 		before := marshal(t, in)
 		first := marshal(t, d.Contribute(in))
 		// More than two calls: a map iteration can repeat its order once.
+		deterministic := true
 		for range 9 {
 			if marshal(t, d.Contribute(in)) != first {
 				t.Errorf("%s: input %d: Contribute is not deterministic", name, i)
+				deterministic = false
 				break
 			}
 		}
@@ -98,42 +94,22 @@ func Conformance(t TB, d protocol.Driver, fx Fixture) {
 				t.Errorf("%s: input %d: incomplete generated Credential %+v", name, i, c)
 			}
 		}
-		if data, _ := d.RenderConfig(in.Template, in.Policy); len(data) > 0 {
-			rendersConfig = true
-		}
-	}
-
-	// Without an accepted baseline, a driver that refuses everything
-	// would pass the refusals below.
-	baseline := fx.Inputs[0].Template
-	for i := range baseline.Spec.Protocols {
-		if entry := &baseline.Spec.Protocols[i]; entry.Name == name {
-			if err := d.ValidateEntry(baseline, entry); err != nil {
-				t.Errorf("%s: ValidateEntry refuses the baseline entry: %v", name, err)
-				return
+		// The controller skips the policy resolution on this driver's word
+		// (a driver that already differs from call to call proves nothing).
+		if !d.NeedsPolicy() && deterministic {
+			other := in
+			other.Policy = protocol.PolicyDecision{
+				ClipboardCopy:  !in.Policy.ClipboardCopy,
+				ClipboardPaste: !in.Policy.ClipboardPaste,
+				Download:       !in.Policy.Download,
+				Watermark:      in.Policy.Watermark + "{user}",
+				Username:       in.Policy.Username + "x",
+			}
+			otherConfig, _ := d.RenderConfig(other.Template, other.Policy)
+			if marshal(t, d.Contribute(other)) != first || marshal(t, otherConfig) != marshal(t, config) {
+				t.Errorf("%s: input %d: the driver reads the policy although NeedsPolicy is false", name, i)
 			}
 		}
-	}
-	if err := d.Validate(baseline); err != nil {
-		t.Errorf("%s: Validate refuses the baseline template: %v", name, err)
-		return
-	}
-	for _, env := range d.ManagedEnv() {
-		tpl := baseline.DeepCopy()
-		tpl.Spec.Env = append(tpl.Spec.Env, corev1.EnvVar{Name: env, Value: "x"})
-		if d.Validate(tpl) == nil {
-			t.Errorf("%s: Validate accepts a template that sets the managed env %q", name, env)
-		}
-	}
-	switch {
-	case fx.PolicyManaged == nil && rendersConfig:
-		t.Errorf("%s: the driver renders a config, so Fixture.PolicyManaged is required", name)
-	// Validate only runs on templates the driver is Enabled on: a refusal
-	// of any other template proves nothing.
-	case fx.PolicyManaged != nil && !d.Enabled(fx.PolicyManaged):
-		t.Errorf("%s: the driver is not Enabled on Fixture.PolicyManaged", name)
-	case fx.PolicyManaged != nil && d.Validate(fx.PolicyManaged) == nil:
-		t.Errorf("%s: Validate accepts a template that sets policy-managed config keys", name)
 	}
 }
 

@@ -14,47 +14,24 @@ import (
 
 // fake is a conformant driver; each knob breaks one rule of the contract.
 type fake struct {
-	name                 string
-	off, offOnPolicy     bool
-	calls                *int // set: Contribute differs from call to call
-	mutates              bool
-	strayEnv             bool
-	laxConfig, laxEnv    bool
-	rejectsAll, noConfig bool
-	rejectsEntry         bool
-	cred                 *protocol.Credential
-	ports                []corev1.ServicePort
+	name        string
+	off         bool
+	calls       *int // set: Contribute differs from call to call
+	mutates     bool
+	strayEnv    bool
+	readsPolicy bool // Contribute reads the policy without declaring it
+	configErr   bool
+	cred        *protocol.Credential
+	ports       []corev1.ServicePort
 }
 
 func (f fake) Name() string { return f.name }
 
 // Enabled ignores the name, so that a row breaking a naming rule breaks
 // only that one.
-func (f fake) Enabled(tpl *waasv1alpha1.WorkspaceTemplate) bool {
-	return !f.off && (!f.offOnPolicy || !strings.Contains(tpl.Spec.KasmVNCConfig, "policy_owned"))
-}
+func (f fake) Enabled(*waasv1alpha1.WorkspaceTemplate) bool { return !f.off }
 
-func (f fake) ValidateEntry(*waasv1alpha1.WorkspaceTemplate, *waasv1alpha1.WorkspaceProtocol) error {
-	if f.rejectsEntry {
-		return errors.New("no")
-	}
-	return nil
-}
-
-func (f fake) Validate(tpl *waasv1alpha1.WorkspaceTemplate) error {
-	if f.rejectsAll {
-		return errors.New("no")
-	}
-	if !f.laxConfig && strings.Contains(tpl.Spec.KasmVNCConfig, "policy_owned") {
-		return errors.New("config must not set policy_owned")
-	}
-	for _, e := range tpl.Spec.Env {
-		if !f.laxEnv && e.Name == "FAKE_MANAGED" {
-			return errors.New("env must not set FAKE_MANAGED")
-		}
-	}
-	return nil
-}
+func (f fake) NeedsPolicy() bool { return false }
 
 func (f fake) Credentials(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
 	if f.cred != nil {
@@ -64,8 +41,8 @@ func (f fake) Credentials(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTempla
 }
 
 func (f fake) RenderConfig(tpl *waasv1alpha1.WorkspaceTemplate, _ protocol.PolicyDecision) (map[string]string, error) {
-	if f.noConfig {
-		return nil, nil
+	if f.configErr {
+		return nil, errors.New("no")
 	}
 	return map[string]string{"fake.conf": tpl.Spec.KasmVNCConfig}, nil
 }
@@ -83,6 +60,9 @@ func (f fake) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	if f.mutates {
 		in.Mounts[0].MountPath = "/mutated"
 	}
+	if f.readsPolicy {
+		out.Annotations["download"] = fmt.Sprint(in.Policy.Download)
+	}
 	if f.strayEnv {
 		out.Env = append(out.Env, corev1.EnvVar{Name: "STRAY", Value: "1"})
 	}
@@ -98,22 +78,15 @@ func (f fake) ServicePorts(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTempl
 
 func (f fake) ManagedEnv() []string { return []string{"FAKE_MANAGED"} }
 
-func fakeTemplate(config string) *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
-		Protocols:     []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
-		KasmVNCConfig: config,
-	}}
-}
-
-func fakeFixture() Fixture {
-	return Fixture{
-		Inputs: []protocol.BuildInput{{
-			Workspace:    &waasv1alpha1.Workspace{},
-			Template:     fakeTemplate("quality: high"),
-			WorkloadName: "ws-dev",
-			Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: "/home/waas_user"}},
+func fakeInput() protocol.BuildInput {
+	return protocol.BuildInput{
+		Workspace: &waasv1alpha1.Workspace{},
+		Template: &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
+			Protocols:     []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+			KasmVNCConfig: "quality: high",
 		}},
-		PolicyManaged: fakeTemplate("policy_owned: true"),
+		WorkloadName: "ws-dev",
+		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: "/home/waas_user"}},
 	}
 }
 
@@ -125,61 +98,53 @@ func (r *recorder) Errorf(format string, args ...any) {
 }
 
 func TestConformancePassesAConformantDriver(t *testing.T) {
-	Conformance(t, fake{name: "kasmvnc"}, fakeFixture())
+	Conformance(t, fake{name: "kasmvnc"}, fakeInput())
 }
 
 // The suite is only worth something if it catches each breach: every row
-// is a driver (or a fixture) that breaks exactly one rule, and the suite
-// must report that one failure and nothing else.
+// is a driver that breaks exactly one rule, and the suite must report
+// that one failure and nothing else.
 func TestConformanceCatchesEachBreach(t *testing.T) {
-	without := func(edit func(*Fixture)) Fixture {
-		fx := fakeFixture()
-		edit(&fx)
-		return fx
-	}
 	port := func(name string, n int32) []corev1.ServicePort { return []corev1.ServicePort{{Name: name, Port: n}} }
 	calls := 0
 	for name, tc := range map[string]struct {
 		driver fake
-		fx     Fixture
 		want   string
 	}{
-		"unknown protocol name":     {fake{name: "telnet"}, fakeFixture(), "not in the shared protocol registry"},
-		"remote-only protocol name": {fake{name: "ssh"}, fakeFixture(), "not an in-cluster protocol"},
-		"no input to exercise":      {fake{name: "kasmvnc"}, without(func(fx *Fixture) { fx.Inputs = nil }), "at least one BuildInput"},
-		// An off driver renders nothing, so it needs no PolicyManaged.
-		"input the driver is off for":               {fake{name: "kasmvnc", off: true}, without(func(fx *Fixture) { fx.PolicyManaged = nil }), "input 0: the driver is not Enabled"},
-		"PolicyManaged the driver is off for":       {fake{name: "kasmvnc", offOnPolicy: true}, fakeFixture(), "not Enabled on Fixture.PolicyManaged"},
-		"baseline template refused":                 {fake{name: "kasmvnc", rejectsAll: true}, fakeFixture(), "Validate refuses the baseline"},
-		"baseline entry refused":                    {fake{name: "kasmvnc", rejectsEntry: true}, fakeFixture(), "ValidateEntry refuses the baseline"},
-		"Contribute not deterministic":              {fake{name: "kasmvnc", calls: &calls}, fakeFixture(), "not deterministic"},
-		"Contribute mutates its input":              {fake{name: "kasmvnc", mutates: true}, fakeFixture(), "modified its input"},
-		"env outside ManagedEnv":                    {fake{name: "kasmvnc", strayEnv: true}, fakeFixture(), `env "STRAY" is not in ManagedEnv`},
-		"managed env not refused":                   {fake{name: "kasmvnc", laxEnv: true}, fakeFixture(), `sets the managed env "FAKE_MANAGED"`},
-		"generated credential without a Secret":     {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, EnvName: "FAKE_PW", Label: "fake"}}, fakeFixture(), "incomplete generated Credential"},
-		"generated credential without an env":       {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, SecretName: "s", Label: "fake"}}, fakeFixture(), "incomplete generated Credential"},
-		"generated credential without a label":      {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, SecretName: "s", EnvName: "FAKE_PW"}}, fakeFixture(), "incomplete generated Credential"},
-		"duplicate Service port name":               {fake{name: "kasmvnc", ports: append(port("x", 9000), port("x", 9001)...)}, fakeFixture(), `Service port "x" is declared twice`},
-		"Service port named audio":                  {fake{name: "kasmvnc", ports: port("audio", 9000)}, fakeFixture(), `Service port "audio" is reserved`},
-		"Service port named after a protocol":       {fake{name: "kasmvnc", ports: port("vnc", 9000)}, fakeFixture(), `Service port "vnc" is reserved`},
-		"duplicate Service port number":             {fake{name: "kasmvnc", ports: append(port("x", 9000), port("y", 9000)...)}, fakeFixture(), "Service port number 9000 is taken"},
-		"Service port on a protocol entry's port":   {fake{name: "kasmvnc", ports: port("x", 6901)}, fakeFixture(), "Service port number 6901 is taken"},
-		"Service port on the PulseAudio port":       {fake{name: "kasmvnc", ports: port("x", waasv1alpha1.PulseAudioPort)}, fakeFixture(), "Service port number 4713 is taken"},
-		"policy-managed config accepted":            {fake{name: "kasmvnc", laxConfig: true}, fakeFixture(), "policy-managed config"},
-		"config rendered, no PolicyManaged fixture": {fake{name: "kasmvnc"}, without(func(fx *Fixture) { fx.PolicyManaged = nil }), "Fixture.PolicyManaged is required"},
+		"unknown protocol name":                   {fake{name: "telnet"}, "not in the shared protocol registry"},
+		"remote-only protocol name":               {fake{name: "ssh"}, "not an in-cluster protocol"},
+		"input the driver is off for":             {fake{name: "kasmvnc", off: true}, "input 0: the driver is not Enabled"},
+		"config that does not render":             {fake{name: "kasmvnc", configErr: true}, "input 0: RenderConfig: no"},
+		"Contribute not deterministic":            {fake{name: "kasmvnc", calls: &calls}, "not deterministic"},
+		"Contribute mutates its input":            {fake{name: "kasmvnc", mutates: true}, "modified its input"},
+		"env outside ManagedEnv":                  {fake{name: "kasmvnc", strayEnv: true}, `env "STRAY" is not in ManagedEnv`},
+		"policy read without NeedsPolicy":         {fake{name: "kasmvnc", readsPolicy: true}, "reads the policy although NeedsPolicy is false"},
+		"generated credential without a Secret":   {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, EnvName: "FAKE_PW", Label: "fake"}}, "incomplete generated Credential"},
+		"generated credential without an env":     {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, SecretName: "s", Label: "fake"}}, "incomplete generated Credential"},
+		"generated credential without a label":    {fake{name: "kasmvnc", cred: &protocol.Credential{Generated: true, SecretName: "s", EnvName: "FAKE_PW"}}, "incomplete generated Credential"},
+		"duplicate Service port name":             {fake{name: "kasmvnc", ports: append(port("x", 9000), port("x", 9001)...)}, `Service port "x" is declared twice`},
+		"Service port named audio":                {fake{name: "kasmvnc", ports: port("audio", 9000)}, `Service port "audio" is reserved`},
+		"Service port named after a protocol":     {fake{name: "kasmvnc", ports: port("vnc", 9000)}, `Service port "vnc" is reserved`},
+		"duplicate Service port number":           {fake{name: "kasmvnc", ports: append(port("x", 9000), port("y", 9000)...)}, "Service port number 9000 is taken"},
+		"Service port on a protocol entry's port": {fake{name: "kasmvnc", ports: port("x", 6901)}, "Service port number 6901 is taken"},
+		"Service port on the PulseAudio port":     {fake{name: "kasmvnc", ports: port("x", waasv1alpha1.PulseAudioPort)}, "Service port number 4713 is taken"},
 	} {
 		rec := &recorder{}
-		Conformance(rec, tc.driver, tc.fx)
+		Conformance(rec, tc.driver, fakeInput())
 		if len(rec.failures) != 1 || !strings.Contains(rec.failures[0], tc.want) {
 			t.Errorf("%s: failures %q, want exactly one containing %q", name, rec.failures, tc.want)
 		}
 	}
 
-	// A driver without a config file needs no PolicyManaged fixture, and
-	// one with no generated password reports an empty Credential.
 	rec := &recorder{}
-	Conformance(rec, fake{name: "kasmvnc", noConfig: true, cred: &protocol.Credential{}}, without(func(fx *Fixture) { fx.PolicyManaged = nil }))
+	Conformance(rec, fake{name: "kasmvnc"})
+	if len(rec.failures) != 1 || !strings.Contains(rec.failures[0], "at least one BuildInput") {
+		t.Errorf("no input to exercise: failures %q", rec.failures)
+	}
+	// A driver with no generated password reports an empty Credential.
+	rec = &recorder{}
+	Conformance(rec, fake{name: "kasmvnc", cred: &protocol.Credential{}}, fakeInput())
 	if len(rec.failures) != 0 {
-		t.Errorf("config-less driver: unexpected failures %q", rec.failures)
+		t.Errorf("no generated password: unexpected failures %q", rec.failures)
 	}
 }

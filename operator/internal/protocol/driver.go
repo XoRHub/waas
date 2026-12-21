@@ -1,20 +1,20 @@
 // Package protocol is the operator face of the protocol driver contract
-// (ADR 0005 § 3): what one protocol adds to a workspace's admission and
-// to the objects the operator produces. The names, classes and placement
-// rules live in the shared registry (shared/protocol); a driver only
-// carries behavior.
+// (ADR 0005 § 3): what one protocol adds to the objects the operator
+// produces for a workspace. The names, classes and placement rules live
+// in the shared registry (shared/protocol); a driver only carries
+// behavior.
 //
 // A driver is pure: it reads its arguments and returns values. The
 // controller does the I/O (resolving the owner's policy, creating the
 // Secrets and the ConfigMap) and assembles the pod, so a driver cannot
 // reorder what the other parts of the pod template contribute.
 //
-// Decisions that constrain this interface (their code is sub-lot 1c's):
-//   - Admission: the webhook and the api-server call ONE shared
-//     validation under operator/pkg (protocolrules.ValidateTemplate),
-//     because the api-server cannot import operator/internal/.... The
-//     drivers' validation methods will delegate to it, with the
-//     ValidateEntry/Validate split arriving with the drivers.
+// Decisions that constrain this interface:
+//   - Admission is NOT a driver face. The webhook and the api-server call
+//     ONE shared validation, protocolrules.ValidateTemplate (under
+//     operator/pkg, because the api-server cannot import
+//     operator/internal/...), which also documents the admission order. A
+//     driver method wrapping it would have no caller.
 //   - policy.TemplateHasKasmVNC stays in operator/pkg/policy as the one
 //     kasmvnc predicate (policy.LoadOf uses it for the sidecar quota
 //     math); the kasmvnc driver's Enabled delegates to it.
@@ -28,30 +28,10 @@
 //     SANITIZED desktop env (MergedEnv), while every driver's Credentials
 //     reads it UNSANITIZED (UnsanitizedEnv: a known bug, pinned as is).
 //     Both helpers live in env.go, where a driver can import them.
-//   - The controller should resolve the owner's policy only when an
-//     Enabled driver renders a config (today: only when the template has
-//     kasmvnc), so a guacd reconcile does not pay one more
+//   - The controller resolves the owner's policy only for a template with
+//     an Enabled driver that NeedsPolicy (today: only when the template
+//     has kasmvnc), so a guacd reconcile does not pay one more
 //     WorkspacePolicy list.
-//
-// Admission order. The webhook denies on the FIRST rule a template
-// breaks, so the order is part of the contract:
-//  1. per protocol entry, in declaration order: duplicate name, params,
-//     userParams, then the entry's driver ValidateEntry (the OS rule —
-//     kasmvnc not on windows, rdp only on windows — then exposeAudioPort
-//     only on vnc);
-//  2. the PulseAudio port collision, then "at most one default";
-//  3. the Validate of every Enabled driver, in Registry.All order
-//     (kasmvnc: exclusivity, policy-managed kasmvncConfig keys, managed
-//     env);
-//  4. schedule, placement, workload, homeVolume.
-//
-// "kasmvncConfig requires a kasmvnc protocol entry" and the same for
-// kasmvncShowSidebar fire when kasmvnc is ABSENT, so no driver Validate
-// can host them (a driver only runs when Enabled): they stay generic
-// checks. Their condition is disjoint from the kasmvnc driver's
-// Validate, so running them just before or after step 3 reports the
-// same first error (today they sit between exclusivity and the
-// policy-managed keys).
 package protocol
 
 import (
@@ -83,18 +63,10 @@ type Driver interface {
 	// covered.
 	Enabled(tpl *waasv1alpha1.WorkspaceTemplate) bool
 
-	// ValidateEntry checks one protocol entry of this driver's name, at
-	// the entry's place in the declaration order, after the generic
-	// per-entry checks (step 1 of the admission order, package doc). The
-	// error text is the admin-facing reason; the caller wraps it
-	// (admission denial).
-	ValidateEntry(tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol) error
-
-	// Validate checks the template-level rules of a template the driver
-	// is Enabled on (step 3 of the admission order, package doc). Two
-	// methods rather than one, so that a template breaking several rules
-	// keeps reporting the same one first.
-	Validate(tpl *waasv1alpha1.WorkspaceTemplate) error
+	// NeedsPolicy reports whether RenderConfig or Contribute reads the
+	// owner's policy. When no Enabled driver does, the controller skips the
+	// resolution and hands every driver the zero PolicyDecision.
+	NeedsPolicy() bool
 
 	// Credentials says whether this workspace needs an operator-generated
 	// password for this protocol, and where it goes. It is the driver's
@@ -121,8 +93,8 @@ type Driver interface {
 	// ManagedEnv lists the env names the driver owns on the desktop
 	// container. When the driver is Enabled, the builder drops EVERY
 	// merged template or override entry of these names (not only the
-	// first) before it appends the contributions, and Validate refuses a
-	// template that sets one.
+	// first) before it appends the contributions, and admission
+	// (protocolrules.ValidateTemplate) must refuse a template that sets one.
 	ManagedEnv() []string
 }
 
@@ -169,8 +141,10 @@ type PolicyDecision struct {
 	ClipboardCopy, ClipboardPaste bool
 	// Download is the file-transfer download right (session to browser).
 	Download bool
-	// Watermark is the rendered watermark text; empty means none.
-	Watermark string
+	// Watermark is the policy's watermark template, empty for none, and
+	// Username the owner's name it may mention. Rendering one into the
+	// other is the driver's: what is safe to draw depends on the protocol.
+	Watermark, Username string
 }
 
 // BuildInput is what the workload builder hands a driver.
