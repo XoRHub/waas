@@ -414,7 +414,8 @@ reviewed update of those fixtures.
 | 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
-(PR #NNN). `/kasm/` now answers 404, pinned on the real route table by
+(branch `feat/gateway-protocol-prefix`; PR number recorded when it
+opens). `/kasm/` now answers 404, pinned on the real route table by
 `TestMuxRoutesKasmvncUnderItsProtocolPrefix` (`wwt/cmd/main_test.go`).
 
 - wwt: `routePrefix` in `wwt/internal/kasm/kasm.go`, the only Go
@@ -427,9 +428,12 @@ reviewed update of those fixtures.
   prefix-match rule on `/p/kasmvnc` (a further annex protocol adds its
   own rule).
 - Frontend: `vite.config.ts` (dev proxy); `components/DesktopPane.tsx`
-  (iframe URL); `lib/kasmCookie.ts` (cookie refresh `/waas/session`);
+  (iframe URL, and the client's desktop WebSocket `path` query setting,
+  written `kasm/…` with no leading slash and missed by a first pass);
+  `lib/kasmCookie.ts` (cookie refresh `/waas/session`);
   `lib/kasmAudio.ts` (audio/mic WebSockets);
-  `components/SessionFiles.tsx` (Files routes); tests
+  `components/SessionFiles.tsx` (Files routes). Those four `src`
+  files now build the prefix from `lib/kasmvncPath.ts`; tests
   `DesktopPane.test.tsx`, `SessionOverlay.test.tsx`,
   `SessionFiles.test.tsx`, `lib/kasmCookie.test.ts`,
   `lib/kasmAudio.test.ts`.
@@ -557,7 +561,7 @@ it is neither exercised by CI nor checked in a live session.
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md:96-106`) |
 | File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:194-219`); KasmVNC's own downloads blocked outright (`:153-156`) |
-| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:283-286`) |
+| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
