@@ -325,14 +325,16 @@ describe('SessionOverlay apply & reconnect', () => {
   // With the REAL DesktopPane: the saved params re-run its connection
   // effect on their own; the explicit reconnect on top minted a second
   // session for the same click.
-  const openWithAudioParam = async (saved?: WorkspaceConnectionPrefs) => {
+  // `live` is the protocol the session runs; the workspace still
+  // declares vnc as its default.
+  const openWithAudioParam = async (saved?: WorkspaceConnectionPrefs, live = 'vnc') => {
     apiMock.route('/api/v1/meta/protocols', [
       {
-        ...servedProtocol('vnc'),
+        ...servedProtocol(live),
         params: [
           {
             name: 'enable-audio',
-            protocols: ['vnc'],
+            protocols: [live],
             kind: 'bool',
             default: 'false',
             tier: 'ui',
@@ -360,7 +362,10 @@ describe('SessionOverlay apply & reconnect', () => {
     });
     const ws: Workspace = {
       ...workspace('vnc'),
-      protocols: [{ name: 'vnc', default: true, resolvedUserParams: ['enable-audio'] }],
+      protocols: [
+        { name: 'vnc', default: true, resolvedUserParams: ['enable-audio'] },
+        ...(live === 'vnc' ? [] : [{ name: live, resolvedUserParams: ['enable-audio'] }]),
+      ],
     };
     const pane = createRef<DesktopPaneHandle>();
     renderWithProviders(
@@ -369,7 +374,7 @@ describe('SessionOverlay apply & reconnect', () => {
         <SessionOverlay
           workspace={ws}
           capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
-          protocol="vnc"
+          protocol={live}
           pane={pane}
         />
       </>,
@@ -416,6 +421,19 @@ describe('SessionOverlay apply & reconnect', () => {
     await apply();
 
     expect(connects()).toHaveLength(2);
+  });
+
+  it('pins the live protocol with its params when the preference resolves to another', async () => {
+    // Stale default: nothing saved, the cached workspace says vnc, the
+    // session runs rdp. Params tuned for rdp saved without a protocol
+    // would read as vnc's — and travel with vnc on the next switch.
+    await openWithAudioParam(undefined, 'rdp');
+    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+
+    await apply();
+
+    expect(connects()).toHaveLength(2);
+    expect(connects()[1][1]).toEqual({ protocol: 'rdp', params: { 'enable-audio': 'true' } });
   });
 });
 

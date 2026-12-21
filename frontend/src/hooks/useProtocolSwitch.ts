@@ -18,6 +18,7 @@ import type { SessionTarget } from '@/lib/target';
  * `live` is the protocol the open session actually runs (what /connect
  * answered): it is the baseline when given, since the preference may name
  * another. Without a session (cards) the preference stands in.
+ * `preferred` is what the preference resolves to, live session or not.
  */
 export function useProtocolSwitch(
   target: SessionTarget,
@@ -54,5 +55,5 @@ export function useProtocolSwitch(
     updateProfile.mutate({ preferences: { ...user?.preferences, workspaceSettings: settings } });
   };
 
-  return { active, switchTo, pending: updateProfile.isPending };
+  return { active, preferred: savedProtocol, switchTo, pending: updateProfile.isPending };
 }

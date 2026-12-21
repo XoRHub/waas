@@ -238,6 +238,10 @@ export function SessionOverlay({
     const settings = { ...user?.preferences?.workspaceSettings };
     settings[workspace!.id] = {
       ...saved,
+      // The params are tuned for the protocol the session runs: when the
+      // preference resolves to another one, name it, or they would read
+      // as that other protocol's.
+      ...(protocol !== protoSwitch.preferred && { protocol }),
       params: cleaned,
       paramsByProtocol: { ...saved?.paramsByProtocol, [protocol]: cleaned },
     };
