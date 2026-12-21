@@ -53,7 +53,7 @@ const guac = vi.hoisted(() => {
     onstatechange: ((state: number) => void) | null = null;
     onerror: (() => void) | null = null;
     onclipboard: unknown = null;
-    constructor() {
+    constructor(public tunnel: FakeTunnel) {
       instances.push(this);
     }
     getDisplay() {
@@ -68,6 +68,7 @@ const guac = vi.hoisted(() => {
     }
   }
   class FakeTunnel {
+    onstatechange: ((state: number) => void) | null = null;
     sendMessage() {}
   }
   const mice: FakeMouse[] = [];
@@ -300,6 +301,24 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     act(() => guac.instances[0].onstatechange?.(5));
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+  });
+
+  it('reports a tunnel that closed under a connected client as a disconnect', async () => {
+    // Guacamole.Client never watches its tunnel: a socket closing without
+    // a guacd disconnect/error instruction leaves the client CONNECTED.
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect([]);
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+
+    // Guacamole.Tunnel.State.CLOSED
+    act(() => guac.instances[0].tunnel.onstatechange?.(2));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+    expect(screen.getByText('connect.disconnected')).toBeTruthy();
   });
 
   it('reports a client error as failed', async () => {

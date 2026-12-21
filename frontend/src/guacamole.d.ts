@@ -6,6 +6,7 @@ declare module 'guacamole-common-js' {
       /** Sends one instruction; first element '' is the tunnel-internal
        * opcode (used for the WaaS clipboard controls). */
       sendMessage(...elements: (string | number)[]): void;
+      onstatechange: ((state: number) => void) | null;
     }
 
     interface Status {
