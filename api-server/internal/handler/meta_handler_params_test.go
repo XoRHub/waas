@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xorhub/waas/operator/pkg/golden"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -45,6 +47,29 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 	if want := protocol.Names(); !slices.Equal(got, want) {
 		t.Fatalf("protocols = %v, want %v", got, want)
 	}
+}
+
+// The portal's /meta/protocols fixture is this payload, params emptied
+// (they have their own tests): a matrix change here turns this test red
+// until the fixture is regenerated (UPDATE_GOLDEN=1), so the frontend
+// tests can never run against a stale hand copy.
+func TestMetaProtocolsFrontendFixture(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NewMetaHandler().Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
+	var payload struct {
+		Data []protocolMeta `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	for i := range payload.Data {
+		payload.Data[i].Params = []params.Param{}
+	}
+	got, err := json.MarshalIndent(payload.Data, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Assert(t, "../../../frontend/src/test/protocolMeta.json", append(got, '\n'))
 }
 
 // The response shape is an API contract (ADR 0005 § 9, lot 2): each

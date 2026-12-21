@@ -1,0 +1,236 @@
+[
+  {
+    "name": "vnc",
+    "class": "guacd",
+    "params": [],
+    "capabilities": [
+      {
+        "name": "clipboard",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
+      },
+      {
+        "name": "fileTransfer",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+        "enforcement": "param"
+      },
+      {
+        "name": "audio",
+        "state": "supported",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "none"
+      },
+      {
+        "name": "keyRemap",
+        "state": "supported",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "resize",
+        "state": "supported",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "watermark",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd draws no watermark: a policy watermark is not applied to this protocol",
+        "enforcement": "none"
+      },
+      {
+        "name": "printing",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd's vnc protocol has no printing",
+        "enforcement": "not-applicable"
+      }
+    ],
+    "managedConfigKeys": []
+  },
+  {
+    "name": "rdp",
+    "class": "guacd",
+    "params": [],
+    "capabilities": [
+      {
+        "name": "clipboard",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
+      },
+      {
+        "name": "fileTransfer",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+        "enforcement": "param"
+      },
+      {
+        "name": "audio",
+        "state": "supported",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "none"
+      },
+      {
+        "name": "keyRemap",
+        "state": "supported",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "resize",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the portal does not resize an rdp session: there is no pod to run waas-resize in, and the portal never sends guacd a size instruction (it never calls sendSize); guacd's resize-method is unverified",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "watermark",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd draws no watermark: a policy watermark is not applied to this protocol",
+        "enforcement": "none"
+      },
+      {
+        "name": "printing",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd's enable-printing is not in the parameter registry, which refuses unknown names",
+        "enforcement": "param"
+      }
+    ],
+    "managedConfigKeys": []
+  },
+  {
+    "name": "ssh",
+    "class": "guacd",
+    "params": [],
+    "capabilities": [
+      {
+        "name": "clipboard",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
+      },
+      {
+        "name": "fileTransfer",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+        "enforcement": "param"
+      },
+      {
+        "name": "audio",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd's ssh protocol carries no audio",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "keyRemap",
+        "state": "supported",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "resize",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the terminal size is sent once, at the handshake; guacd can resize an ssh session on a size instruction, but the portal never sends one (it never calls sendSize)",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "watermark",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd draws no watermark: a policy watermark is not applied to this protocol",
+        "enforcement": "none"
+      },
+      {
+        "name": "printing",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "guacd's ssh protocol has no printing",
+        "enforcement": "not-applicable"
+      }
+    ],
+    "managedConfigKeys": []
+  },
+  {
+    "name": "kasmvnc",
+    "class": "annex",
+    "params": [],
+    "capabilities": [
+      {
+        "name": "clipboard",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      },
+      {
+        "name": "fileTransfer",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
+      },
+      {
+        "name": "audio",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
+      },
+      {
+        "name": "keyRemap",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the portal's key remap runs in the guacd client only; the KasmVNC viewer has no remap hook yet (an admin can set keyboard.remap_keys in the template's kasmvnc YAML meanwhile)",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "resize",
+        "state": "supported",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "watermark",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      },
+      {
+        "name": "printing",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      }
+    ],
+    "managedConfigKeys": [
+      "data_loss_prevention.clipboard.server_to_client.enabled",
+      "data_loss_prevention.clipboard.client_to_server.enabled",
+      "runtime_configuration.allow_client_to_override_kasm_server_settings",
+      "data_loss_prevention.watermark.text.template",
+      "data_loss_prevention.watermark.image"
+    ]
+  }
+]

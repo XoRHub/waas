@@ -58,7 +58,7 @@ describe('menu', () => {
       expect(section(menu('kasmvnc', caps(), protocolMeta, inCluster), 'keyRemap')).toEqual({
         id: 'keyRemap',
         state: 'unavailable',
-        reason: 'no remap hook in the KasmVNC viewer',
+        reason: expect.stringContaining('the KasmVNC viewer has no remap hook'),
       });
     });
   });
