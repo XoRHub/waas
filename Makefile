@@ -32,7 +32,7 @@ CORE_REF        ?=
 .PHONY: all build check test test-go test-go-pg test-envtest test-frontend lint lint-go lint-frontend format vulncheck-go \
 	helm-check coverage coverage-go coverage-frontend crd-schemas \
 	generate-check generate manifests docs-params generate-types frontend-build docker-build \
-	dev-up dev-down dev-reset dev-bootstrap dev-build dev-load dev-deploy \
+	crds-apply dev-up dev-down dev-reset dev-bootstrap dev-build dev-load dev-deploy \
 	dev-reload dev-reload-all dev-build-images dev-load-images \
 	dev-status dev-logs dev-url dev-seed-users tidy helm-docs helm-unittest
 
@@ -270,11 +270,15 @@ dev-load:
 		k3d image import ghcr.io/xorhub/waas/$$img:$(IMAGE_TAG) -c $(CLUSTER_NAME) || exit 1; \
 	done
 
-dev-deploy:
-	# Helm only installs CRDs on first install, never on upgrade — apply
-	# them explicitly so schema changes (new fields, validation) always
-	# reach the cluster.
-	kubectl apply -f helm/waas/crds/
+# Install or upgrade the WaaS CRDs on the current kube context. Helm only
+# installs crds/ on first install, never on upgrade. Server-side: the
+# workspaces/workspacetemplates CRDs (~200 KB) would nearly overflow the
+# 256 KiB last-applied annotation of a client-side apply. --force-conflicts:
+# existing CRDs are owned by Helm's or client-side kubectl's field manager.
+crds-apply:
+	kubectl apply --server-side --force-conflicts -f helm/waas/crds/
+
+dev-deploy: crds-apply
 	helm upgrade --install waas helm/waas \
 		--namespace $(DEV_NAMESPACE) --create-namespace \
 		-f hack/dev/values-dev.yaml
