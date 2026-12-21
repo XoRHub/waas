@@ -292,7 +292,7 @@ func at(t *testing.T, content string, keys ...string) any {
 
 func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 	t.Helper()
-	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = admin }), pol)
+	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
 	if err != nil {
 		t.Fatalf("RenderConfig: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 
 	// The admin's YAML is the only way to fail.
-	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
 		t.Fatal("an unparseable admin config must be an error")
 	}
 }

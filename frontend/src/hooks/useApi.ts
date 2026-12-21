@@ -389,6 +389,12 @@ export interface TemplateProtocolInput {
   credentialsSecretRef?: string;
   /** vnc only: expose the workspace's PulseAudio port (4713). */
   exposeAudioPort?: boolean;
+  /** The protocol's own config file (kasmvnc: the raw ~/.vnc/kasmvnc.yaml
+   * override); only where /meta/protocols says configAllowed. Clipboard
+   * DLP keys are policy-owned and rejected server-side. */
+  config?: string;
+  /** Viewer options, "true"/"false" flags; keys from the served optionKeys. */
+  options?: Record<string, string>;
 }
 
 export interface TemplateInput {
@@ -404,11 +410,6 @@ export interface TemplateInput {
   /** Where the home volume mounts in the pod; empty = the platform
    * default (/home/waas_user). Applies to pods deployed AFTER the save. */
   homeMountPath?: string;
-  // Raw ~/.vnc/kasmvnc.yaml override; only meaningful with a kasmvnc
-  // protocol (the webhook enforces that). Clipboard DLP keys are
-  // policy-owned and rejected server-side.
-  kasmvncConfig?: string;
-  kasmvncShowSidebar?: boolean;
   storageClassName?: string;
   requests?: Record<string, string>;
   limits?: Record<string, string>;

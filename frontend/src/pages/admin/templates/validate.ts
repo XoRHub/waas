@@ -16,7 +16,7 @@ export function validateWorkload(value: unknown): YamlIssue[] {
   return [];
 }
 
-// Shape-only check for kasmvncConfig: a mapping (or empty). The
+// Shape-only check for the kasmvnc entry's config: a mapping (or empty). The
 // clipboard-DLP key rejection stays webhook-only — its error message is
 // already explicit, no client-side duplicate.
 export function validateKasmVNCConfig(value: unknown): YamlIssue[] {

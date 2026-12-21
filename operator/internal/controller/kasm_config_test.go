@@ -139,7 +139,7 @@ func TestKasmConfigDeniesClipboardWithoutPolicy(t *testing.T) {
 func TestKasmConfigHashMatchesConfigMap(t *testing.T) {
 	for _, admin := range []string{"", "desktop:\n  resolution:\n    width: 1600\n"} {
 		tpl := kasmTemplate()
-		tpl.Spec.KasmVNCConfig = admin
+		tpl.Spec.Protocols[0].Config = admin
 		ws := workspace()
 		ws.Spec.TemplateRef = "kasm-firefox"
 		r, c := newFixture(t, tpl, ws)
@@ -346,7 +346,7 @@ func TestKasmVncDirNeverAutoCreatedOnHome(t *testing.T) {
 
 func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	tpl := kasmTemplate()
-	tpl.Spec.KasmVNCConfig = "desktop:\n  resolution:\n    width: 1024\n"
+	tpl.Spec.Protocols[0].Config = "desktop:\n  resolution:\n    width: 1024\n"
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
 	r, c := newFixture(t, tpl, ws)
@@ -389,7 +389,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	// Content change MID-SESSION (docs/adr/0001): the ConfigMap converges
 	// but the running workload does NOT roll — the workspace reports
 	// TemplateDrifted instead.
-	tpl.Spec.KasmVNCConfig = "desktop:\n  resolution:\n    width: 2560\n"
+	tpl.Spec.Protocols[0].Config = "desktop:\n  resolution:\n    width: 2560\n"
 	if err := c.Update(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	// Admin field cleared while down: the ConfigMap STAYS (clipboard
 	// enforcement is policy-driven, not admin-driven) but drops the admin
 	// directive; the mount stays too.
-	tpl.Spec.KasmVNCConfig = ""
+	tpl.Spec.Protocols[0].Config = ""
 	if err := c.Update(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}

@@ -203,9 +203,8 @@ describe('CreateWorkspaceDialog', () => {
         name: 'xfce',
         displayName: 'XFCE Desktop',
         os: 'linux',
-        kasmvncConfig: 'x: 1\n',
         protocols: [
-          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'kasmvnc', port: 6901, default: true, config: 'x: 1\n' },
           { name: 'vnc', port: 5901 },
         ],
       },

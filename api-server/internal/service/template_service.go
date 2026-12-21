@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -51,19 +52,20 @@ type TemplateInput struct {
 	Description string `json:"description"`
 	// Logo is the CR field verbatim (https URL, `file:<path>`, or
 	// dashboard-icons slug) — unvalidated here, like on the CR.
-	Logo               string `json:"logo,omitempty"`
-	OS                 string `json:"os"`
-	Image              string `json:"image"`
-	Port               int32  `json:"port"`
-	HomeSize           string `json:"homeSize"`
-	HomeMountPath      string `json:"homeMountPath,omitempty"`
-	KasmVNCShowSidebar bool   `json:"kasmvncShowSidebar,omitempty"`
-	// KasmVNCConfig is the raw ~/.vnc/kasmvnc.yaml content (opaque,
-	// admin-only; requires a kasmvnc protocol entry).
-	KasmVNCConfig    string            `json:"kasmvncConfig,omitempty"`
-	StorageClassName string            `json:"storageClassName"`
-	Requests         map[string]string `json:"requests"`
-	Limits           map[string]string `json:"limits"`
+	Logo          string `json:"logo,omitempty"`
+	OS            string `json:"os"`
+	Image         string `json:"image"`
+	Port          int32  `json:"port"`
+	HomeSize      string `json:"homeSize"`
+	HomeMountPath string `json:"homeMountPath,omitempty"`
+	// The pre-v1alpha2 KasmVNC fields, now under the kasmvnc protocol
+	// entry: decoded only so a request still sending them is refused
+	// with their new place rather than silently dropped.
+	LegacyKasmVNCConfig      json.RawMessage   `json:"kasmvncConfig,omitempty"`
+	LegacyKasmVNCShowSidebar json.RawMessage   `json:"kasmvncShowSidebar,omitempty"`
+	StorageClassName         string            `json:"storageClassName"`
+	Requests                 map[string]string `json:"requests"`
+	Limits                   map[string]string `json:"limits"`
 
 	// Env is the CR field verbatim — valueFrom/secretKeyRef included, so
 	// credentials can reference Secrets instead of carrying literals.
@@ -99,6 +101,10 @@ type TemplateProtocolInput struct {
 	UserParams           []string `json:"userParams,omitempty"`
 	CredentialsSecretRef string   `json:"credentialsSecretRef,omitempty"`
 	ExposeAudioPort      bool     `json:"exposeAudioPort,omitempty"`
+	// Config and Options are the CR fields verbatim (the protocol's own
+	// config file; its viewer options).
+	Config  string            `json:"config,omitempty"`
+	Options map[string]string `json:"options,omitempty"`
 }
 
 // TemplateOverridesInput mirrors TemplateOverrides.
@@ -277,6 +283,12 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if os != waasv1alpha2.OSLinux && os != waasv1alpha2.OSWindows {
 		return nil, apierror.BadRequest("os must be linux or windows")
 	}
+	if in.LegacyKasmVNCConfig != nil {
+		return nil, apierror.BadRequest("kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry")
+	}
+	if in.LegacyKasmVNCShowSidebar != nil {
+		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
+	}
 	spec := &waasv1alpha2.WorkspaceTemplateSpec{
 		DisplayName: in.DisplayName,
 		Description: in.Description,
@@ -293,8 +305,6 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		}
 		spec.HomeMountPath = in.HomeMountPath
 	}
-	spec.KasmVNCConfig = in.KasmVNCConfig
-	spec.KasmVNCShowSidebar = in.KasmVNCShowSidebar
 	if in.HomeSize != "" {
 		qty, err := resource.ParseQuantity(in.HomeSize)
 		if err != nil {
@@ -328,6 +338,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 			UserParams:           p.UserParams,
 			CredentialsSecretRef: p.CredentialsSecretRef,
 			ExposeAudioPort:      p.ExposeAudioPort,
+			Config:               p.Config,
+			Options:              p.Options,
 		})
 	}
 	// The admission webhook's own protocol rules, with a clean 400 and the
@@ -427,8 +439,6 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 		m.HomeSize = tpl.Spec.HomeSize.String()
 	}
 	m.HomeMountPath = tpl.Spec.HomeMountPath
-	m.KasmVNCConfig = tpl.Spec.KasmVNCConfig
-	m.KasmVNCShowSidebar = tpl.Spec.KasmVNCShowSidebar
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}
 		for name, qty := range tpl.Spec.Resources.Requests {
@@ -460,6 +470,8 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 			ResolvedUserParams:   params.ResolveUserParamNames(p.Name, p.UserParams),
 			CredentialsSecretRef: p.CredentialsSecretRef,
 			ExposeAudioPort:      p.ExposeAudioPort,
+			Config:               p.Config,
+			Options:              p.Options,
 		})
 	}
 	if tpl.Spec.Overrides != nil {

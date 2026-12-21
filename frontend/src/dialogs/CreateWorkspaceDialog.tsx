@@ -355,7 +355,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           // policy-merged effective content does not exist).
           kasmvncConfig={
             hasNativeConfig(tabProto.name)
-              ? { content: template?.kasmvncConfig ?? '', variant: 'template' }
+              ? { content: tabProto.config ?? '', variant: 'template' }
               : undefined
           }
         />

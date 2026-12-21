@@ -110,10 +110,10 @@ function Row({ label, hint, children }: { label: string; hint: string; children:
 }
 
 /**
- * Template-level kasmvnc.yaml override editor. The caller gates this on
- * the whole protocol list, not the active tab — same guard the webhook
- * enforces ("kasmvncConfig requires a kasmvnc protocol entry"). This
- * edits the admin OVERRIDE layer only: KasmVNC merges it over the image
+ * kasmvnc.yaml override editor: the `config` of the template's kasmvnc
+ * protocol entry. The caller mounts it for the entry whose protocol the
+ * served registry marks configAllowed (the webhook refuses a config on
+ * any other). This edits the admin OVERRIDE layer only: KasmVNC merges it over the image
  * defaults, and the clipboard DLP keys are policy-owned (the webhook
  * rejects them here).
  *

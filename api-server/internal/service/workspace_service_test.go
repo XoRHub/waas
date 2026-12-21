@@ -418,7 +418,7 @@ func TestRefreshConnectionToken(t *testing.T) {
 	if got.Capabilities.Extras != nil {
 		t.Fatal("expected the native sidebar to remain hidden by default")
 	}
-	tpl.Spec.KasmVNCShowSidebar = true
+	tpl.Spec.Protocols[0].Options = map[string]string{"showSidebar": "true"}
 	if err := f.kube.Update(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}

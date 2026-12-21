@@ -19,9 +19,9 @@ const (
 	msgExclusive  = "protocol kasmvnc cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol"
 	msgDefaults   = "at most one protocol may be marked default"
 	msgCollision  = "protocols[%s].port: 4713 collides with the exposed PulseAudio port"
-	msgConfigKasm = "kasmvncConfig requires a kasmvnc protocol entry"
-	msgSidebar    = "kasmvncShowSidebar requires a kasmvnc protocol entry"
-	msgManagedKey = "kasmvncConfig must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
+	msgConfigVNC  = "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params"
+	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
+	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
 )
 
@@ -33,14 +33,14 @@ func windows(protocols ...proto) *waasv1alpha2.WorkspaceTemplateSpec {
 	return &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSWindows, Protocols: protocols}
 }
 
-func withConfig(spec *waasv1alpha2.WorkspaceTemplateSpec, config string) *waasv1alpha2.WorkspaceTemplateSpec {
-	spec.KasmVNCConfig = config
-	return spec
+func withConfig(p proto, config string) proto {
+	p.Config = config
+	return p
 }
 
-func withSidebar(spec *waasv1alpha2.WorkspaceTemplateSpec) *waasv1alpha2.WorkspaceTemplateSpec {
-	spec.KasmVNCShowSidebar = true
-	return spec
+func withOption(p proto, key, value string) proto {
+	p.Options = map[string]string{key: value}
+	return p
 }
 
 func withEnv(spec *waasv1alpha2.WorkspaceTemplateSpec, name string) *waasv1alpha2.WorkspaceTemplateSpec {
@@ -105,24 +105,31 @@ func TestValidateTemplate(t *testing.T) {
 		{"audio port colliding with a protocol port", windows(audio(vnc), port(rdp, 4713)),
 			strings.Replace(msgCollision, "%s", "rdp", 1)},
 
-		{"kasmvncShowSidebar without kasmvnc protocol", withSidebar(linux(vnc)), msgSidebar},
-		{"kasmvncShowSidebar with kasmvnc protocol", withSidebar(linux(kasm)), ""},
-		{"kasmvncConfig without kasmvnc protocol", withConfig(linux(vnc), "desktop: {}"), msgConfigKasm},
-		{"kasmvncConfig with kasmvnc protocol", withConfig(linux(kasm), "desktop: {}"), ""},
-		{"kasmvncConfig setting a policy-managed clipboard key", withConfig(linux(kasm), clipboardKey),
+		{"config on vnc", linux(withConfig(vnc, "desktop: {}")), msgConfigVNC},
+		{"config on rdp", windows(withConfig(rdp, "desktop: {}")),
+			"protocols[rdp].config: the rdp protocol reads no config file; set its guacd connection parameters in protocols[rdp].params"},
+		{"config on kasmvnc", linux(withConfig(kasm, "desktop: {}")), ""},
+		{"showSidebar on kasmvnc", linux(withOption(kasm, "showSidebar", "true")), ""},
+		{"showSidebar off on kasmvnc", linux(withOption(kasm, "showSidebar", "false")), ""},
+		{"option on vnc", linux(withOption(vnc, "showSidebar", "true")), msgOptionVNC},
+		{"unknown option on kasmvnc", linux(withOption(kasm, "sidebar", "true")),
+			`protocols[kasmvnc].options: unknown option "sidebar" (allowed: showSidebar)`},
+		{"option that is not a boolean", linux(withOption(kasm, "showSidebar", "yes")),
+			`protocols[kasmvnc].options.showSidebar: must be "true" or "false", got "yes"`},
+		{"kasmvnc config setting a policy-managed clipboard key", linux(withConfig(kasm, clipboardKey)),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
-		{"kasmvncConfig with only unmanaged clipboard sub-keys",
-			withConfig(linux(kasm), "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n"), ""},
-		{"kasmvncConfig setting the watermark image",
-			withConfig(linux(kasm), "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"),
+		{"kasmvnc config with only unmanaged clipboard sub-keys",
+			linux(withConfig(kasm, "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n")), ""},
+		{"kasmvnc config setting the watermark image",
+			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n")),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.image", 1)},
-		{"kasmvncConfig setting the policy-managed watermark text",
-			withConfig(linux(kasm), "data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n"),
+		{"kasmvnc config setting the policy-managed watermark text",
+			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n")),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.text.template", 1)},
-		{"kasmvncConfig with only unmanaged watermark sub-keys",
-			withConfig(linux(kasm), "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n"), ""},
-		{"kasmvncConfig with the client-override flag",
-			withConfig(linux(kasm), "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"),
+		{"kasmvnc config with only unmanaged watermark sub-keys",
+			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n")), ""},
+		{"kasmvnc config with the client-override flag",
+			linux(withConfig(kasm, "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n")),
 			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_client_to_override_kasm_server_settings", 1)},
 
 		{"kasmvnc env setting an operator-owned side-service toggle", withEnv(linux(kasm), "KASM_SVC_PRINTER"),
@@ -149,10 +156,16 @@ func TestValidateTemplate(t *testing.T) {
 		{"order: audio collision before exclusivity", linux(port(kasm, 4713), audio(vnc)),
 			strings.Replace(msgCollision, "%s", "kasmvnc", 1)},
 		{"order: two defaults before exclusivity", linux(def(kasm), def(vnc)), msgDefaults},
-		{"order: exclusivity before policy-managed keys", withConfig(linux(kasm, vnc), clipboardKey), msgExclusive},
-		{"order: kasmvncConfig entry before kasmvncShowSidebar entry", withSidebar(withConfig(linux(vnc), "desktop: {}")), msgConfigKasm},
-		{"order: kasmvncConfig entry before its YAML", withConfig(linux(vnc), "a: [unterminated\n"), msgConfigKasm},
-		{"order: policy-managed keys before managed env", withEnv(withConfig(linux(kasm), clipboardKey), "PULSE_SERVER"),
+		{"order: exclusivity before policy-managed keys", linux(withConfig(kasm, clipboardKey), vnc), msgExclusive},
+		{"order: exposeAudioPort before options", linux(audio(withOption(kasm, "sidebar", "true"))),
+			"protocols[kasmvnc].exposeAudioPort: only the vnc protocol can expose the PulseAudio port"},
+		{"order: config before options", linux(withOption(withConfig(vnc, "desktop: {}"), "showSidebar", "true")), msgConfigVNC},
+		{"order: a refused config before its YAML", linux(withConfig(vnc, "a: [unterminated\n")), msgConfigVNC},
+		{"order: options before the audio collision", windows(withOption(vnc, "showSidebar", "true"), audio(port(rdp, 4713))), msgOptionVNC},
+		{"order: options before exclusivity", linux(withOption(vnc, "showSidebar", "true"), kasm), msgOptionVNC},
+		{"order: unknown options in key order", linux(proto{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "yes", "aaa": "true"}}),
+			`protocols[kasmvnc].options: unknown option "aaa" (allowed: showSidebar)`},
+		{"order: policy-managed keys before managed env", withEnv(linux(withConfig(kasm, clipboardKey)), "PULSE_SERVER"),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
 	}
 	for _, tc := range cases {
@@ -182,7 +195,7 @@ func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
 		for _, key := range slices.Backward(path) {
 			config = "{" + key + ": " + config + "}"
 		}
-		if v := ValidateTemplate(withConfig(linux(kasm), config)); v == nil || v.Message != strings.Replace(msgManagedKey, "%s", strings.Join(path, "."), 1) {
+		if v := ValidateTemplate(linux(withConfig(kasm, config))); v == nil || v.Message != strings.Replace(msgManagedKey, "%s", strings.Join(path, "."), 1) {
 			t.Errorf("managed key %v: got %v", path, v)
 		}
 	}
@@ -192,8 +205,8 @@ func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
 // dependency bump may reword.
 func TestValidateTemplateInvalidYAML(t *testing.T) {
 	kasm := proto{Name: "kasmvnc", Port: 6901}
-	v := ValidateTemplate(withConfig(linux(kasm), "data_loss_prevention: [unterminated\n"))
-	if v == nil || !strings.HasPrefix(v.Message, "kasmvncConfig is not valid YAML: ") {
+	v := ValidateTemplate(linux(withConfig(kasm, "data_loss_prevention: [unterminated\n")))
+	if v == nil || !strings.HasPrefix(v.Message, "protocols[kasmvnc].config is not valid YAML: ") {
 		t.Fatalf("got %v", v)
 	}
 }

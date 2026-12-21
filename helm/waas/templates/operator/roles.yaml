@@ -33,7 +33,7 @@ rules:
   - apiGroups: [""]
     resources: [secrets]
     verbs: [create, delete, get, list, update]
-  # Per-workspace KasmVNC config (template.kasmvncConfig), mounted at
+  # Per-workspace KasmVNC config (the kasmvnc entry's config), mounted at
   # ~/.vnc/kasmvnc.yaml. Uncached reads too.
   - apiGroups: [""]
     resources: [configmaps]

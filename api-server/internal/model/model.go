@@ -340,6 +340,15 @@ type WorkspaceProtocol struct {
 	// port (4713) on the pod and Service, so guacd's enable-audio
 	// parameter actually reaches an audio server (vnc only).
 	ExposeAudioPort bool `json:"exposeAudioPort,omitempty"`
+	// Config is the content of the protocol's own config file (template
+	// views only; kasmvnc: the admin's ~/.vnc/kasmvnc.yaml overrides,
+	// merged key-by-key over the image's defaults by KasmVNC; the
+	// policy-managed keys are refused). See
+	// https://kasmweb.com/kasmvnc/docs/latest/configuration.html
+	Config string `json:"config,omitempty"`
+	// Options are the protocol's WaaS viewer options, "true"/"false"
+	// flags (template views only; kasmvnc: showSidebar).
+	Options map[string]string `json:"options,omitempty"`
 }
 
 // WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.
@@ -358,16 +367,7 @@ type WorkspaceTemplate struct {
 	HomeSize string `json:"homeSize,omitempty"`
 	// HomeMountPath is where the home volume is mounted (default
 	// /home/waas_user; kasmweb images expect /home/kasm-user).
-	HomeMountPath string `json:"homeMountPath,omitempty"`
-	// KasmVNCShowSidebar shows the embedded KasmVNC control bar (a
-	// presentation preference; requires a kasmvnc protocol entry).
-	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
-	// KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
-	// key-by-key over the image's own defaults by KasmVNC (unspecified
-	// keys inherit the image default) and mounted read-only in the
-	// workspace. The clipboard DLP keys are policy-owned and rejected
-	// here — see https://kasmweb.com/kasmvnc/docs/latest/configuration.html
-	KasmVNCConfig string            `json:"kasmvncConfig,omitempty"`
+	HomeMountPath string            `json:"homeMountPath,omitempty"`
 	Requests      map[string]string `json:"requests,omitempty"`
 	Limits        map[string]string `json:"limits,omitempty"`
 	CreatedAt     time.Time         `json:"createdAt"`
