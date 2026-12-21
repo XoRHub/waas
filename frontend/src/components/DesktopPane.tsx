@@ -194,8 +194,7 @@ export const DesktopPane = forwardRef<
 
   useEffect(() => {
     const container = containerRef.current;
-    const displayHost = displayRef.current;
-    if (!workspaceId || !container || !displayHost) {
+    if (!workspaceId || !container) {
       return;
     }
     const conn = JSON.parse(effectiveJSON) as WorkspaceConnectionPrefs;
