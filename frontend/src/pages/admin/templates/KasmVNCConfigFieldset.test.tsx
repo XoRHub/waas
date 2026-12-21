@@ -5,6 +5,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { servedProtocol } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
@@ -72,10 +73,7 @@ beforeEach(() => {
   apiMock.route('/api/v1/admin/images', catalogs);
   apiMock.route('/api/v1/meta/protocols', [
     {
-      name: 'kasmvnc',
-      class: 'annex',
-      params: [],
-      capabilities: [],
+      ...servedProtocol('kasmvnc'),
       managedConfigKeys: [
         'data_loss_prevention.clipboard.server_to_client.enabled',
         'data_loss_prevention.clipboard.client_to_server.enabled',

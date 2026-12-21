@@ -8,7 +8,7 @@ import { createApiMock } from '@/test/apiMock';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
 import type { SessionCapabilities, Workspace } from '@/types';
 import { CaptureRefused } from '@/lib/kasmAudio';
-import { protocolMeta } from '@/test/protocolMeta';
+import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { SessionOverlay } from './SessionOverlay';
 
 const audioMock = {
@@ -264,7 +264,7 @@ describe('SessionOverlay reconnect params', () => {
   it('shows a template-locked value as the inherited default, like the dialog', async () => {
     apiMock.route('/api/v1/meta/protocols', [
       {
-        ...protocolMeta.find((p) => p.name === 'vnc'),
+        ...servedProtocol('vnc'),
         params: [
           {
             name: 'enable-audio',
