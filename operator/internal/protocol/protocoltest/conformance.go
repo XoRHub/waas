@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"slices"
 
+	corev1 "k8s.io/api/core/v1"
+
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 
@@ -33,10 +36,26 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 		return
 	}
 
+	enabled, admitted := 0, 0
 	for i, in := range inputs {
 		if !d.Enabled(in.Template) {
 			t.Errorf("%s: input %d: the driver is not Enabled on its template", name, i)
 			continue
+		}
+		enabled++
+		// Admission must refuse every env the driver owns (ManagedEnv
+		// contract). Only an input admission accepts proves it, else the
+		// refusal could come from another rule; a refused input is still
+		// a valid one (a grandfathered template the operator reconciles).
+		if protocolrules.ValidateTemplate(&in.Template.Spec) == nil {
+			admitted++
+			for _, env := range d.ManagedEnv() {
+				spec := in.Template.Spec.DeepCopy()
+				spec.Env = append(spec.Env, corev1.EnvVar{Name: env, Value: "x"})
+				if protocolrules.ValidateTemplate(spec) == nil {
+					t.Errorf("%s: input %d: admission accepts a template setting its managed env %q", name, i, env)
+				}
+			}
 		}
 		config, err := d.RenderConfig(in.Template, in.Policy)
 		if err != nil {
@@ -110,6 +129,10 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 				t.Errorf("%s: input %d: the driver reads the policy although NeedsPolicy is false", name, i)
 			}
 		}
+	}
+	// No Enabled input is already a failure of its own.
+	if enabled > 0 && admitted == 0 {
+		t.Errorf("%s: no input admission accepts: the ManagedEnv refusal goes unchecked", name)
 	}
 }
 

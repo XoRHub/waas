@@ -21,6 +21,7 @@ type fake struct {
 	strayEnv    bool
 	readsPolicy bool // Contribute reads the policy without declaring it
 	configErr   bool
+	unrefused   bool // ManagedEnv names an env admission accepts
 	cred        *protocol.Credential
 	ports       []corev1.ServicePort
 }
@@ -50,7 +51,7 @@ func (f fake) RenderConfig(tpl *waasv1alpha1.WorkspaceTemplate, _ protocol.Polic
 func (f fake) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	out := protocol.PodContribution{
 		Volumes:     []corev1.Volume{{Name: "fake"}},
-		Env:         []corev1.EnvVar{{Name: "FAKE_MANAGED", Value: "1"}},
+		Env:         []corev1.EnvVar{{Name: "PULSE_SERVER", Value: "1"}},
 		Annotations: map[string]string{"a": "1", "b": "2"},
 	}
 	if f.calls != nil {
@@ -76,7 +77,14 @@ func (f fake) ServicePorts(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTempl
 	return f.ports
 }
 
-func (f fake) ManagedEnv() []string { return []string{"FAKE_MANAGED"} }
+// ManagedEnv names an env the kasmvnc admission refuses, as the
+// contract requires.
+func (f fake) ManagedEnv() []string {
+	if f.unrefused {
+		return []string{"PULSE_SERVER", "FAKE_MANAGED"}
+	}
+	return []string{"PULSE_SERVER"}
+}
 
 func fakeInput() protocol.BuildInput {
 	return protocol.BuildInput{
@@ -128,6 +136,7 @@ func TestConformanceCatchesEachBreach(t *testing.T) {
 		"duplicate Service port number":           {fake{name: "kasmvnc", ports: append(port("x", 9000), port("y", 9000)...)}, "Service port number 9000 is taken"},
 		"Service port on a protocol entry's port": {fake{name: "kasmvnc", ports: port("x", 6901)}, "Service port number 6901 is taken"},
 		"Service port on the PulseAudio port":     {fake{name: "kasmvnc", ports: port("x", waasv1alpha1.PulseAudioPort)}, "Service port number 4713 is taken"},
+		"ManagedEnv name admission accepts":       {fake{name: "kasmvnc", unrefused: true}, `admission accepts a template setting its managed env "FAKE_MANAGED"`},
 	} {
 		rec := &recorder{}
 		Conformance(rec, tc.driver, fakeInput())
@@ -136,7 +145,22 @@ func TestConformanceCatchesEachBreach(t *testing.T) {
 		}
 	}
 
+	// An input admission refuses (a grandfathered template) is valid, but
+	// cannot prove the ManagedEnv refusal: one input must be admitted.
+	refused := fakeInput()
+	refused.Template.Spec.Env = []corev1.EnvVar{{Name: "PULSE_SERVER", Value: "x"}}
 	rec := &recorder{}
+	Conformance(rec, fake{name: "kasmvnc"}, refused)
+	if len(rec.failures) != 1 || !strings.Contains(rec.failures[0], "no input admission accepts") {
+		t.Errorf("only inputs admission refuses: failures %q", rec.failures)
+	}
+	rec = &recorder{}
+	Conformance(rec, fake{name: "kasmvnc"}, refused, fakeInput())
+	if len(rec.failures) != 0 {
+		t.Errorf("a refused input next to an admitted one: unexpected failures %q", rec.failures)
+	}
+
+	rec = &recorder{}
 	Conformance(rec, fake{name: "kasmvnc"})
 	if len(rec.failures) != 1 || !strings.Contains(rec.failures[0], "at least one BuildInput") {
 		t.Errorf("no input to exercise: failures %q", rec.failures)

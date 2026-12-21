@@ -95,7 +95,8 @@ type Driver interface {
 	// container. When the driver is Enabled, the builder drops EVERY
 	// merged template or override entry of these names (not only the
 	// first) before it appends the contributions, and admission
-	// (protocolrules.ValidateTemplate) must refuse a template that sets one.
+	// (protocolrules.ValidateTemplate) must refuse a template that sets one
+	// (the conformance suite checks it on the inputs admission accepts).
 	ManagedEnv() []string
 }
 
