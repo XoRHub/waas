@@ -4,13 +4,14 @@ import { Dialog } from '@/components/Dialog';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { useProtocolMeta, useSaveRemoteWorkspace } from '@/hooks/useApi';
 import { targetFromRemote } from '@/lib/target';
+import { defaultPort } from '@/lib/viewers/registry';
 import type { RemoteProtocol, RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 
 // RemoteWorkspaceDialog: register/edit one external machine. Credentials
 // are write-only (stored in a Kubernetes Secret server-side, never echoed
 // back); the per-protocol endpoints use the SAME tabs + registry-driven
-// form as every other protocol surface.
-const REMOTE_DEFAULT_PORTS: Record<string, number> = { ssh: 22, vnc: 5900, rdp: 3389 };
+// form as every other protocol surface. The protocols a machine may
+// serve and their ports come from the registry (/meta/protocols).
 
 export function RemoteWorkspaceDialog({
   remote,
@@ -21,24 +22,31 @@ export function RemoteWorkspaceDialog({
 }) {
   const { t } = useTranslation();
   const meta = useProtocolMeta();
+  const metaData = meta.data?.data;
+  const portOf = (name: string) => defaultPort(metaData, name, { remote: true });
   const save = useSaveRemoteWorkspace();
   const [name, setName] = useState(remote?.name ?? '');
   const [hostname, setHostname] = useState(remote?.hostname ?? '');
   const [macAddress, setMacAddress] = useState(remote?.macAddress ?? '');
   // One endpoint per protocol, same rules as the admin template editor:
   // unique names, one default. Legacy rows are synthesized by the target
-  // adapter (single entry).
-  const [protocols, setProtocols] = useState<RemoteProtocol[]>(() =>
-    remote
+  // adapter (single entry). A new machine starts on ssh (editor choice).
+  // Until the first edit the list is derived, not stored: a port the
+  // registry fills in shows up once it has loaded.
+  const [edited, setEdited] = useState<RemoteProtocol[] | null>(null);
+  const protocols =
+    edited ??
+    (remote
       ? targetFromRemote(remote).protocols.map((p) => ({
           name: p.name,
-          port: p.port ?? REMOTE_DEFAULT_PORTS[p.name] ?? 0,
+          port: p.port ?? portOf(p.name),
           default: p.default,
           params: p.params,
         }))
-      : [{ name: 'ssh', port: 22, default: true }],
-  );
-  const [tab, setTab] = useState(() => protocols[0]?.name ?? 'ssh');
+      : [{ name: 'ssh', port: portOf('ssh'), default: true }]);
+  const setProtocols = (update: (prev: RemoteProtocol[]) => RemoteProtocol[]) =>
+    setEdited((prev) => update(prev ?? protocols));
+  const [tab, setTab] = useState(() => protocols[0]?.name ?? '');
   const [creds, setCreds] = useState({
     username: '',
     password: '',
@@ -48,14 +56,14 @@ export function RemoteWorkspaceDialog({
 
   const names = protocols.map((p) => p.name);
   const current = protocols.find((p) => p.name === tab);
-  const unused = ['ssh', 'vnc', 'rdp'].filter((p) => !names.includes(p));
+  // A pre-lot-4 body the browser still caches has no remoteAllowed.
+  const unused = (metaData ?? [])
+    .filter((p) => (p.remoteAllowed ?? false) && !names.includes(p.name))
+    .map((p) => p.name);
   const patchCurrent = (patch: Partial<RemoteProtocol>) =>
     setProtocols((prev) => prev.map((p) => (p.name === tab ? { ...p, ...patch } : p)));
   const addProtocol = (name: string) => {
-    setProtocols((prev) => [
-      ...prev,
-      { name, port: REMOTE_DEFAULT_PORTS[name] ?? 0, default: prev.length === 0 },
-    ]);
+    setProtocols((prev) => [...prev, { name, port: portOf(name), default: prev.length === 0 }]);
     setTab(name);
   };
   const removeProtocol = (name: string) => {
@@ -212,7 +220,7 @@ export function RemoteWorkspaceDialog({
               </label>
             </div>
             <ProtocolParamsForm
-              meta={meta.data?.data}
+              meta={metaData}
               protocol={current.name}
               values={current.params ?? {}}
               onChange={(name, value) => {

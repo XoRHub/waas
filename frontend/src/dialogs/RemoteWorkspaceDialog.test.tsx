@@ -4,16 +4,16 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import type { RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 import { RemoteWorkspaceDialog } from './RemoteWorkspaceDialog';
 
-const apiMock = createApiMock({
-  '/api/v1/meta/protocols': [
-    { name: 'ssh', params: [] },
-    { name: 'vnc', params: [] },
-    { name: 'rdp', params: [] },
-  ],
-});
+const apiMock = createApiMock({ '/api/v1/meta/protocols': protocolMeta });
+const table = apiMock.api.get.getMockImplementation()!;
+const serveMeta = (meta: () => Promise<{ data: unknown }>) =>
+  apiMock.api.get.mockImplementation((path: string) =>
+    path === '/api/v1/meta/protocols' ? meta() : table(path),
+  );
 vi.mock('@/lib/api', () => ({
   get api() {
     return apiMock.api;
@@ -25,6 +25,86 @@ describe('RemoteWorkspaceDialog', () => {
     // The module-level mock survives across tests; drop recorded calls
     // (implementations stay).
     vi.clearAllMocks();
+    apiMock.api.get.mockImplementation(table);
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
+
+  const lab = {
+    id: 'r1',
+    name: 'lab',
+    hostname: '10.0.0.5',
+    protocol: 'ssh',
+    port: 22,
+    protocols: [{ name: 'ssh', port: 22, default: true }],
+  } as RemoteWorkspace;
+  const openAdder = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Add a protocol/ }));
+  };
+
+  it('offers only the protocols the registry allows on a remote machine', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      servedProtocol('vnc'),
+      { ...servedProtocol('rdp'), remoteAllowed: false },
+      servedProtocol('ssh'),
+      servedProtocol('kasmvnc'),
+    ]);
+    signIn({ username: 'marc' });
+    renderWithProviders(<RemoteWorkspaceDialog remote={lab} onClose={() => {}} />);
+    await openAdder();
+    expect(screen.getByRole('button', { name: 'vnc' })).toBeInTheDocument();
+    for (const p of ['rdp', 'kasmvnc']) {
+      expect(screen.queryByRole('button', { name: p })).toBeNull();
+    }
+  });
+
+  it('seeds an added protocol with its served remote port', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      { ...servedProtocol('vnc'), remoteDefaultPort: 5999 },
+      servedProtocol('ssh'),
+    ]);
+    signIn({ username: 'marc' });
+    renderWithProviders(<RemoteWorkspaceDialog remote={lab} onClose={() => {}} />);
+    await openAdder();
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(5999);
+  });
+
+  it('fills the seeded port once the registry arrives', async () => {
+    let arrive: (v: { data: unknown }) => void = () => {};
+    serveMeta(() => new Promise((resolve) => (arrive = resolve)));
+    signIn({ username: 'marc' });
+    renderWithProviders(<RemoteWorkspaceDialog remote={null} onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /ssh/i })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(null);
+    arrive({ data: protocolMeta });
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(22));
+  });
+
+  it.each([
+    ['failed', () => Promise.reject(new Error('down'))],
+    [
+      'pre-upgrade cached',
+      () =>
+        Promise.resolve({
+          data: protocolMeta.map(({ name, class: cls, params, capabilities }) => ({
+            name,
+            class: cls,
+            params,
+            capabilities,
+          })),
+        }),
+    ],
+  ])('keeps an existing machine editable with a %s registry', async (_, meta) => {
+    serveMeta(meta);
+    signIn({ username: 'marc' });
+    renderWithProviders(<RemoteWorkspaceDialog remote={lab} onClose={() => {}} />);
+    expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(22);
+    // Nothing to add without the remoteAllowed flags.
+    await expect(
+      screen.findByRole('button', { name: /Add a protocol/ }, { timeout: 250 }),
+    ).rejects.toThrow();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
   });
 
   it('registers a machine: ssh:22 default protocol, empty credentials omitted', async () => {
@@ -64,7 +144,8 @@ describe('RemoteWorkspaceDialog', () => {
 
     // The adder proposes the unused protocols; picking vnc must
     // seed 5900, not 0.
-    await userEvent.click(screen.getByRole('button', { name: /Add a protocol/ }));
+    // The adder lists the registry's remote protocols: it waits for them.
+    await userEvent.click(await screen.findByRole('button', { name: /Add a protocol/ }));
     await userEvent.click(screen.getByRole('button', { name: /vnc/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
