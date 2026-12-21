@@ -43,8 +43,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
 ) {
   const { t } = useTranslation();
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  // Live from mount until the session ends (or the viewer unmounts).
-  const liveRef = useRef(false);
   const caps = result.capabilities;
 
   // The client builds its WebSocket URL from the origin ROOT, so the
@@ -74,18 +72,13 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     return `/${kasmvncPath(result.sessionId)}/vnc.html?${q.toString()}`;
   }, [result, quality]);
 
-  const end = (s: 'disconnected' | 'failed', idle?: boolean) => {
-    liveRef.current = false;
-    onEnd(s, idle);
-  };
-
   // The client only trusts messages from its parent window; same origin
   // either way (wwt serves it under /p/kasmvnc/), so never post to '*'.
   const postToKasm = (action: string, value: unknown) =>
     iframeRef.current?.contentWindow?.postMessage({ action, value }, window.location.origin);
 
   useImperativeHandle(ref, () => ({
-    disconnect: () => end('disconnected'),
+    disconnect: () => onEnd('disconnected'),
     sendClipboard: (text) => {
       if (caps?.clipboardPaste) postToKasm('clipboardsnd', text);
     },
@@ -94,7 +87,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
   }));
 
   useEffect(() => {
-    liveRef.current = true;
     let cancelled = false;
     let refresh: ReturnType<typeof setTimeout> | undefined;
 
@@ -112,7 +104,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
         // Retries exhausted send 'disconnected' first, which unmounts the
         // iframe (its later idle_session_timeout is dropped above): one
         // that gets here is the real 20-min idle timeout.
-        liveRef.current = false;
         onEnd('disconnected', action === 'idle_session_timeout');
       } else if (next) {
         onStateChange(next);
@@ -123,7 +114,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
         // the session menu does, so the menu stays reachable; require the
         // template opt-in and a live user gesture.
         if (
-          !liveRef.current ||
           caps?.extras?.showSidebar !== 'true' ||
           !navigator.userActivation?.isActive ||
           !document.fullscreenEnabled
@@ -143,13 +133,13 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     // underneath stops the loop.
     let ttl = tokenTTL(result.connectionToken);
     const refreshCookie = async () => {
-      if (cancelled || !liveRef.current) return;
+      if (cancelled) return;
       try {
         ttl = await refreshKasmCookie(workspaceId, result.sessionId);
       } catch {
         // retried at the next tick
       }
-      if (!cancelled && liveRef.current) {
+      if (!cancelled) {
         refresh = setTimeout(refreshCookie, Math.max(ttl / 2, KASM_REFRESH_MIN_MS));
       }
     };
@@ -157,7 +147,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
 
     return () => {
       cancelled = true;
-      liveRef.current = false;
       clearTimeout(refresh);
       window.removeEventListener('message', onMessage);
     };
@@ -180,7 +169,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
         // refusing the request (expired token, ended session) or an
         // ingress 502/503.
         if (!frame.contentDocument?.getElementById('noVNC_container')) {
-          end('failed');
+          onEnd('failed');
           return;
         }
         // Bound to this document's window: it dies with it, and the
