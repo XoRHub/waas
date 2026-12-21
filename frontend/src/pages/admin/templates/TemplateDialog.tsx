@@ -451,6 +451,7 @@ export function TemplateDialog({
                       value={activeEntry.config ?? ''}
                       onChange={(text) => patchActive({ config: text })}
                       image={input.image}
+                      protocol={activeEntry.name}
                     />
                   )}
               </>

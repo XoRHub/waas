@@ -17,6 +17,7 @@ import {
   type Tree,
 } from '@/lib/kasmvnc';
 import { findDiscovered } from '@/lib/templates';
+import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { ParamMeta } from '@/types';
 import { fieldSm } from './fields';
 import { validateKasmVNCConfig } from './validate';
@@ -127,18 +128,21 @@ export function KasmVNCConfigFieldset({
   value,
   onChange,
   image,
+  protocol,
 }: {
   value: string;
   onChange: (text: string) => void;
   /** The template's image reference — looked up in the catalogs. */
   image: string;
+  /** The protocol of the entry whose config this edits. */
+  protocol: string;
 }) {
   const { t } = useTranslation();
   const images = useAdminImages();
-  // The kasmvnc.yaml keys the operator stamps from the policy, from its
+  // The config keys the operator stamps from the policy, from its
   // single list: the editor locks exactly what the server rejects.
   const managedKeys =
-    useProtocolMeta().data?.data.find((p) => p.name === 'kasmvnc')?.managedConfigKeys ?? [];
+    protocolMetaOf(useProtocolMeta().data?.data, protocol)?.managedConfigKeys ?? [];
   const info = findDiscovered(images.data?.data, image)?.kasmvnc;
   const options = useMemo(() => parseDefaults(info?.defaults ?? ''), [info?.defaults]);
   const commented = useMemo(() => commentedKeys(info?.defaults ?? ''), [info?.defaults]);
