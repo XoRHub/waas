@@ -362,6 +362,24 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 }
 
+// The config is read from the kasmvnc entry wherever it sits, not from
+// the first entry: a grandfathered [vnc, kasmvnc] template keeps its file.
+func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
+	tpl := template(func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
+			{Name: "vnc", Port: 5901, Default: true},
+			{Name: "kasmvnc", Port: 6901, Config: "desktop:\n  resolution:\n    width: 1024\n"},
+		}
+	})
+	data, err := New(SidecarConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := at(t, data[ConfigKey], "desktop", "resolution", "width"); got != float64(1024) {
+		t.Fatalf("the kasmvnc entry's config must be rendered, got width=%v", got)
+	}
+}
+
 // The watermark text is stamped only when the policy sets one, with the
 // owner's username reduced to an inert charset; the admin's other
 // watermark sub-keys survive next to it.
