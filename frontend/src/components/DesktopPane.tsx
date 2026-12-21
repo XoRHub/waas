@@ -291,7 +291,7 @@ export const DesktopPane = forwardRef<
           clipboard_up: '1',
           clipboard_down: '1',
           clipboard_seamless: '1',
-          path: `kasm/${result.sessionId}/websockify`,
+          path: `p/kasmvnc/${result.sessionId}/websockify`,
           video_quality: String(kasmQualityRef.current),
           token: result.connectionToken,
         });

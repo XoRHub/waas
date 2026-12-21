@@ -240,6 +240,12 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/vnc.html');
   });
 
+  it('points the client WebSocket at the same kasmvnc subtree', async () => {
+    const { frame } = await renderKasm();
+    // KasmVNC prefixes this with the origin root itself: no leading slash.
+    expect(new URL(frame.src).searchParams.get('path')).toBe('p/kasmvnc/s1/websockify');
+  });
+
   it('keeps the native sidebar query absent by default', async () => {
     const { frame } = await renderKasm();
     expect(new URL(frame.src).searchParams.has('show_control_bar')).toBe(false);
