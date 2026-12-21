@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -25,8 +26,9 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 	return r.podTemplate(ctx, ws, tpl, pvcName, r.resolveProtocols(ctx, ws, tpl))
 }
 
-// policyListCounter counts the WorkspacePolicy lists a reconciler issues.
-func policyListCounter(t *testing.T, objs ...client.Object) (*WorkspaceReconciler, *int) {
+// policyListCounter counts the WorkspacePolicy lists a reconciler issues;
+// a non-nil listErr fails them.
+func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*WorkspaceReconciler, *int) {
 	t.Helper()
 	lists := 0
 	c := fake.NewClientBuilder().
@@ -37,6 +39,9 @@ func policyListCounter(t *testing.T, objs ...client.Object) (*WorkspaceReconcile
 			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 				if _, ok := list.(*waasv1alpha1.WorkspacePolicyList); ok {
 					lists++
+					if listErr != nil {
+						return listErr
+					}
 				}
 				return cl.List(ctx, list, opts...)
 			},
@@ -60,7 +65,7 @@ func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 	} {
 		ws := workspace()
 		ws.Spec.TemplateRef = tc.tpl.Name
-		r, lists := policyListCounter(t, tc.tpl, ws)
+		r, lists := policyListCounter(t, nil, tc.tpl, ws)
 		protocols := r.resolveProtocols(ctx, ws, tc.tpl)
 		if err := r.ensureProtocolConfig(ctx, ws, protocols); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -72,6 +77,32 @@ func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 		if *lists != tc.want {
 			t.Errorf("%s: %d WorkspacePolicy list(s), want %d", name, *lists, tc.want)
 		}
+	}
+}
+
+// A policy that cannot be listed fails closed, like a denial, even when
+// the owner's policy would allow everything: clipboard off both ways and
+// printing off.
+func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
+	ctx := context.Background()
+	tpl := kasmTemplate()
+	ws := workspace()
+	ws.Spec.TemplateRef = tpl.Name
+	allowAll := &waasv1alpha1.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
+		Spec:       waasv1alpha1.WorkspacePolicySpec{FileTransfer: &waasv1alpha1.FileTransferPolicy{Download: true}},
+	}
+	r, _ := policyListCounter(t, errors.New("apiserver unavailable"), tpl, ws, allowAll)
+	protocols := r.resolveProtocols(ctx, ws, tpl)
+	if protocols.policy != (protocol.PolicyDecision{}) {
+		t.Fatalf("a failed policy list must give the zero decision, got %+v", protocols.policy)
+	}
+	if copyE, pasteE, _ := clipboardEnabled(t, protocols.configs[0][kasmvnc.ConfigKey]); copyE || pasteE {
+		t.Fatalf("a failed policy list must deny the clipboard: copy=%v paste=%v", copyE, pasteE)
+	}
+	built := r.podTemplate(ctx, ws, tpl, "home", protocols)
+	if e := protocol.FindEnv(built.Spec.Containers[0].Env, "KASM_SVC_PRINTER"); e == nil || e.Value != "0" {
+		t.Fatalf("a failed policy list must turn printing off, got %+v", e)
 	}
 }
 
