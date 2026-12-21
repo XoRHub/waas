@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/kasm"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -39,8 +40,9 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/ws", handler)
 	// KasmVNC sessions: the whole client web app (assets + /websockify)
-	// is reverse-proxied under /kasm/{sessionID}/ — see internal/kasm.
-	mux.Handle("/kasm/", kasm.NewHandler(issuer, keys, apiClient))
+	// is reverse-proxied under /kasm/{sessionID}/ — see internal/kasm,
+	// mounted behind the mux every annex protocol shares (internal/gateway).
+	gateway.NewMux(issuer, keys, apiClient, kasm.NewAnnex(apiClient)).Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	// Prometheus scrape endpoint, opt-in and cluster-internal only: the

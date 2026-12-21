@@ -352,23 +352,6 @@ func TestWebsocketPassthroughHeartbeatsWhileOpen(t *testing.T) {
 	}
 }
 
-// The cache holds the desktop Basic password: an expired entry is evicted
-// on the next cache write, not kept for the process lifetime.
-func TestConnectionInfoEvictsExpiredEntries(t *testing.T) {
-	handler, _ := newTestHandler(t, &fakeAPI{info: &proxy.ConnectionInfo{Protocol: "kasmvnc"}})
-	handler.infos["stale"] = cachedInfo{info: &proxy.ConnectionInfo{}, expires: time.Now().Add(-time.Second)}
-
-	if _, err := handler.connectionInfo(httptest.NewRequest(http.MethodGet, "/", nil), "sess-1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := handler.infos["stale"]; ok {
-		t.Fatal("expired cache entry must be evicted")
-	}
-	if _, ok := handler.infos["sess-1"]; !ok {
-		t.Fatal("fresh entry must be cached")
-	}
-}
-
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
