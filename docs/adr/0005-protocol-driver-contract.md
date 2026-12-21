@@ -332,9 +332,9 @@ viewer-options map next to `config`,
 
 ### 7. CRD delivery and migration mechanics
 
-Helm installs `crds/` but never upgrades it, and nothing in the repo
-upgrades CRDs today except the dev target `dev-deploy`
-(`kubectl apply -f helm/waas/crds/`, client-side, `Makefile:277`).
+Helm installs `crds/` but never upgrades it. Lot 5 added a
+`crds-apply` Makefile target (server-side apply) that `dev-deploy` now
+uses; nothing else upgrades CRDs.
 Lot 5 delivers:
 
 - a documented `kubectl apply --server-side --force-conflicts -f` step
@@ -414,7 +414,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (§ Lot 1 amendments) is fixed in its own `fix(operator)` commit (B1), tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (§ Lot 1 amendments) is fixed in its own `fix(operator)` commit (lot 5), tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
 (branch `feat/gateway-protocol-prefix`; PR number recorded when it
@@ -967,7 +967,7 @@ and why.
   `golden_test.go` assigns it; the controller builds the registry from
   it on each reconcile. Follow-up, once that test may change: a
   `Drivers *protocol.Registry` field built in `operator/cmd/main.go`.
-- **Legacy `valueFrom` password override, fixed in lot 5 B1**: the
+- **Legacy `valueFrom` password override, fixed in lot 5**: the
   drivers' `Credentials` decide "explicit password" from the sanitized
   env the pod gets (`protocol.MergedEnv`), so a legacy `valueFrom`
   override of `VNC_PW` / `WAAS_DESKTOP_PASSWORD` counts as absent and the
