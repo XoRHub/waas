@@ -7,7 +7,9 @@ import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
+import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplateDialog, TemplatesPage } from './TemplatesPage';
+import { OS_PROTOCOLS } from './templates/TemplateDialog';
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
@@ -108,16 +110,11 @@ describe('TemplateDialog kasmvncConfig field', () => {
 describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)', () => {
   // These tests need a populated registry; the route is restored to the
   // file-wide empty default afterwards so the other describes keep
-  // their behavior. The registry deliberately lists all four protocols:
-  // ssh/rdp stay registered for remote workspaces, the editor is what
+  // their behavior. The served registry lists all four protocols: ssh
+  // and rdp stay registered for remote workspaces, the editor is what
   // must keep them off a linux template.
   beforeEach(() => {
-    apiMock.route('/api/v1/meta/protocols', [
-      { name: 'vnc', params: [] },
-      { name: 'rdp', params: [] },
-      { name: 'ssh', params: [] },
-      { name: 'kasmvnc', params: [] },
-    ]);
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
   afterEach(() => {
     apiMock.route('/api/v1/meta/protocols', []);
@@ -220,6 +217,57 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     confirm.mockRestore();
   });
 
+  it('never offers a protocol outside the served inClusterOs of the OS', () => {
+    // The editor may offer less than the registry (vnc on windows is
+    // admitted but unproven), never more.
+    for (const [os, names] of Object.entries(OS_PROTOCOLS)) {
+      for (const name of names) expect(servedProtocol(name).inClusterOs).toContain(os);
+    }
+  });
+
+  it('adds a protocol with its served template port', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      { ...servedProtocol('vnc'), templateDefaultPort: 5999 },
+      servedProtocol('kasmvnc'),
+    ]);
+    await renderDialog(withProtocols());
+    await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols).toEqual([{ name: 'vnc', port: 5999, default: true }]);
+  });
+
+  it('reads exclusivity from the served registry, not the protocol name', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      servedProtocol('vnc'),
+      { ...servedProtocol('kasmvnc'), exclusive: false },
+    ]);
+    await renderDialog(withProtocols('vnc'));
+    await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    expect(screen.getByRole('button', { name: 'kasmvnc' })).toBeInTheDocument();
+  });
+
+  it('tolerates a pre-upgrade cached registry without the placement fields', async () => {
+    // The browser may serve a /meta/protocols body from before lot 4 for
+    // up to an hour: no crash, the admin types the port (the webhook
+    // still gates the combination).
+    apiMock.route(
+      '/api/v1/meta/protocols',
+      protocolMeta.map(({ name, class: cls, params, capabilities }) => ({
+        name,
+        class: cls,
+        params,
+        capabilities,
+      })),
+    );
+    await renderDialog(withProtocols());
+    await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(null);
+  });
+
   it('removes the last protocol back to the empty (legacy fallback) state', async () => {
     // kasmvnc-only is the worst case: exclusivity blocks any addition,
     // so removing the last protocol is the ONLY way to change course.
@@ -253,6 +301,28 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(payload.protocols).toEqual([]);
     expect(payload.kasmvncConfig).toBe('');
     confirm.mockRestore();
+  });
+});
+
+describe('TemplateDialog while the registry is loading or failed', () => {
+  const table = apiMock.api.get.getMockImplementation()!;
+  afterEach(() => {
+    apiMock.api.get.mockImplementation(table);
+  });
+
+  it.each([
+    ['loading', () => new Promise<never>(() => {})],
+    ['failed', () => Promise.reject(new Error('down'))],
+  ])('keeps an existing template editable and savable (%s)', async (_, meta) => {
+    apiMock.api.get.mockImplementation((path: string) =>
+      path === '/api/v1/meta/protocols' ? meta() : table(path),
+    );
+    await renderDialog(base('vnc'));
+    expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(5901);
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
   });
 });
 

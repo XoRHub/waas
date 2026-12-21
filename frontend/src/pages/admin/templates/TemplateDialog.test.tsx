@@ -4,6 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import type { TemplateInput } from '@/hooks/useApi';
@@ -77,7 +78,7 @@ beforeEach(() => {
   apiMock.route('/api/v1/admin/images', catalogs);
   apiMock.route('/api/v1/meta/placeholders', []);
   apiMock.route('/api/v1/meta/override-fields', []);
-  apiMock.route('/api/v1/meta/protocols', []);
+  apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
 
 /** Navigate the sectioned dialog: Workspace section, then one inner tab.
@@ -151,6 +152,26 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     // suggestion despite its kasmvnc-only protocols.
     expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /VNC_USER/ })).toBeInTheDocument();
+  });
+
+  it('adds no protocol without the registry (no portless entry), hints still apply', async () => {
+    apiMock.route('/api/v1/meta/protocols', []);
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    await openProtocolsTab();
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    // No target protocols: every hint is relevant, rdp's included.
+    await openWorkspaceTab(en.admin.templatesPage.env);
+    expect(screen.getByRole('button', { name: /RDP_DOMAIN/ })).toBeInTheDocument();
   });
 
   it('keeps configured protocols untouched and filters hints to them', async () => {

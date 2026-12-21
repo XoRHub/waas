@@ -12,6 +12,7 @@ import {
 import { Dialog } from '@/components/Dialog';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml } from '@/components/YamlEditor';
+import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
 import type { DeploymentRecommendation, RecommendedEnvVar } from '@/types';
 import { EnvFieldset } from './EnvFieldset';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
@@ -25,25 +26,17 @@ import { ScheduleFieldset } from './ScheduleFieldset';
 import { WorkloadSection } from './WorkloadSection';
 import { validateWorkload } from './validate';
 
-export const DEFAULT_PORTS: Record<string, number> = {
-  vnc: 5901,
-  rdp: 3389,
-  kasmvnc: 6901,
-};
-
 /** kasmweb images expect their home here, not at the platform default. */
 const KASM_HOME = '/home/kasm-user';
 
 /**
- * The OS-bound protocol rule of in-cluster templates, as the admission
- * webhook enforces it: a linux template serves vnc or kasmvnc, a
- * windows (KubeVirt VM) template rdp. ssh is not an in-cluster protocol
- * at all — the registry (/meta/protocols) still lists ssh and rdp for
- * REMOTE workspaces, which is why the editor cannot offer the registry
- * as-is. The editor only MIRRORS the rule so the admin is not offered
- * an entry admission would reject; the webhook stays the gate.
+ * What the editor offers per template OS: an explicit editor choice,
+ * narrower than the served `inClusterOs` the admission webhook enforces.
+ * The webhook also admits vnc on windows (KubeVirt VM), but that path is
+ * unproven, so the editor does not offer it. It may offer less than the
+ * registry, never more (pinned by a test); the webhook stays the gate.
  */
-const OS_PROTOCOLS: Record<string, string[]> = {
+export const OS_PROTOCOLS: Record<string, string[]> = {
   linux: ['vnc', 'kasmvnc'],
   windows: ['rdp'],
 };
@@ -66,6 +59,9 @@ export function TemplateDialog({
   const { t } = useTranslation();
   const save = useSaveTemplate();
   const meta = useProtocolMeta();
+  const metaData = meta.data?.data;
+  // A pre-lot-4 body the browser still caches has no `exclusive`.
+  const exclusive = (name: string) => protocolMetaOf(metaData, name)?.exclusive ?? false;
   const placeholders = usePlaceholders();
   // The overridable fields come from the server registry (single source
   // shared with the policy editor and the enforcement) — this page holds
@@ -165,15 +161,19 @@ export function TemplateDialog({
     markTouched('workload');
 
     let nextProtocols = protocols;
-    const usable = imageProtocols.filter((p) => osProtocols.includes(p));
+    // Only protocols the registry serves (like the "+" menu): without the
+    // metadata, nothing is added rather than an entry with no port.
+    const usable = imageProtocols.filter(
+      (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
+    );
     if (protocols.length === 0 && usable.length > 0) {
-      // kasmvnc exclusivity (webhook-enforced): a mixed supported list
-      // keeps only the guacd protocols; kasmvnc-only adds kasmvnc.
-      const guacd = usable.filter((p) => p !== 'kasmvnc');
-      const names = [...new Set(guacd.length > 0 ? guacd : usable)];
+      // Exclusivity (webhook-enforced): a mixed supported list keeps the
+      // shareable protocols; an exclusive-only one adds its first.
+      const shared = usable.filter((p) => !exclusive(p));
+      const names = [...new Set(shared.length > 0 ? shared : usable.slice(0, 1))];
       nextProtocols = names.map((name, i) => ({
         name,
-        port: DEFAULT_PORTS[name] ?? 0,
+        port: defaultPort(metaData, name, { remote: false }),
         default: i === 0,
       }));
       setActiveProto(names[0]);
@@ -292,27 +292,31 @@ export function TemplateDialog({
   // a silent keep would only surface as a save error.
   const osRejected = protocols.filter((p) => !osProtocols.includes(p.name)).map((p) => p.name);
 
-  const availableProtocols = (meta.data?.data ?? []).map((m) => m.name);
+  const availableProtocols = (metaData ?? []).map((m) => m.name);
   // A template declares each protocol at most once (webhook-enforced):
   // the shared "+" menu offers only the registry protocols not
   // configured yet — the admin picks explicitly which one to add. The
   // registry serves remote workspaces too, so the menu is further cut
   // down to the OS-bound protocol rule (osProtocols above).
-  // kasmvnc is exclusive (it bypasses guacd; the webhook rejects any
-  // combination with vnc): once present nothing else is addable, and
-  // it is only offered while the protocol list is empty.
+  // An exclusive protocol (served `exclusive`; the webhook rejects any
+  // combination): once present nothing else is addable, and it is only
+  // offered while the protocol list is empty.
   const unusedProtocols = availableProtocols.filter((p) => {
     if (!osProtocols.includes(p)) return false;
     if (protocols.some((x) => x.name === p)) return false;
-    if (protocols.some((x) => x.name === 'kasmvnc')) return false;
-    if (p === 'kasmvnc' && protocols.length > 0) return false;
+    if (protocols.some((x) => exclusive(x.name))) return false;
+    if (exclusive(p) && protocols.length > 0) return false;
     return true;
   });
   const addProtocol = (name: string) => {
     set({
       protocols: [
         ...protocols,
-        { name, port: DEFAULT_PORTS[name] ?? 0, default: protocols.length === 0 },
+        {
+          name,
+          port: defaultPort(metaData, name, { remote: false }),
+          default: protocols.length === 0,
+        },
       ],
       ...kasmHomeDefault([name]),
     });
@@ -405,7 +409,7 @@ export function TemplateDialog({
               <>
                 <ProtocolsFieldset
                   protocols={protocols}
-                  meta={meta.data?.data}
+                  meta={metaData}
                   active={activeProto}
                   onSelect={setActiveProto}
                   os={input.os}
