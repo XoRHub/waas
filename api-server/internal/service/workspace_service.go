@@ -838,9 +838,9 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 // the in-cluster images run a fixed account — only the credential is
 // per-workspace. A credentials Secret with an explicit username still
 // wins. A protocol without such an account (in-cluster rdp is a windows
-// VM) keeps the Secret's username or none (guacd then prompts). Cluster
-// workspaces only: a remote machine is outside the image contract
-// (remoteConnectionInfo applies it to one legacy case).
+// VM) keeps the Secret's username or none (guacd then prompts). Never
+// applied to a remote workspace, whose machine is outside the image
+// contract.
 func profileDefaults(info *model.ConnectionInfo) {
 	if p, known := protocol.Lookup(info.Protocol); known && info.Username == "" {
 		info.Username = p.DefaultUser
@@ -878,12 +878,6 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 	}
 	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
 		return nil, err
-	}
-	// Kept from before the remote kasmvnc ban: a session of a row stored
-	// then still resolves with the image profile's user. Every protocol a
-	// remote workspace may declare today gets none.
-	if p, _ := protocol.Lookup(info.Protocol); !p.RemoteAllowed {
-		profileDefaults(info)
 	}
 	return info, nil
 }

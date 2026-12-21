@@ -992,8 +992,8 @@ field is replaced yet (lot 2c).
   (`protocol.Info.DefaultUser`), read by the api-server
   (`profileDefaults`) and by wwt's fallback. Home path, uid/gid and the
   credential env stay where lot 1 left them until something reads them
-  from a profile. A remote session never gets the default, except on a
-  kasmvnc row stored before the remote ban, kept as it was.
+  from a profile. The default is never applied to a remote workspace,
+  whose machine is outside the image contract.
 - **Protocol names left in the api-server**: the two generated-credential
   lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
   the connection-resolution method above.

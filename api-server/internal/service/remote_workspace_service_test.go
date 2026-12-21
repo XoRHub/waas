@@ -341,14 +341,13 @@ func TestRemoteKasmvncRejected(t *testing.T) {
 
 // The image profile's user is an in-cluster default: a remote machine is
 // outside the image contract and resolves with its Secret's username or
-// none. The one exception predates the kasmvnc ban: a session still open
-// on a row stored then keeps resolving as kasm_user.
+// none, whatever its protocol (a kasmvnc row predates the remote ban).
 func TestRemoteConnectionInfoProfileUser(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
 		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
 	now := time.Now().UTC()
-	for proto, want := range map[string]string{"vnc": "", "rdp": "", "ssh": "", "kasmvnc": "kasm_user"} {
+	for _, proto := range protocol.Names() {
 		id := "remote-" + proto
 		if err := f.remotes.Create(ctx, &model.RemoteWorkspace{
 			ID: id, OwnerID: "u1", Name: id, Hostname: "192.168.1.61", SecretName: "waas-" + id,
@@ -373,8 +372,8 @@ func TestRemoteConnectionInfoProfileUser(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: connection info: %v", proto, err)
 		}
-		if info.Username != want {
-			t.Errorf("remote %s: username %q, want %q", proto, info.Username, want)
+		if info.Username != "" {
+			t.Errorf("remote %s: username %q, want none", proto, info.Username)
 		}
 	}
 }
