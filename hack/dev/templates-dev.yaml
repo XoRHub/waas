@@ -145,6 +145,8 @@ spec:
       resolution:
         width: 1920
         height: 1080
+  # Dev default: show the KasmVNC native menu (not a production default).
+  kasmvncShowSidebar: true
   workload:
     kind: Deployment
     podSecurityContext:
