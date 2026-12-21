@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
+import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { DeploymentRecommendation } from '@/types';
 import { CatalogImageField } from './CatalogImageField';
 import { field } from './fields';
@@ -31,7 +32,7 @@ export function IdentityHeader({
           value={input.name}
           onChange={(e) => onPatch({ name: e.target.value })}
           disabled={!isNew}
-          pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
+          pattern={K8S_NAME_PATTERN}
           required
         />
       </label>

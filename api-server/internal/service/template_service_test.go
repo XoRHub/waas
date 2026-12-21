@@ -260,6 +260,9 @@ func TestTemplateInputRefusesTheMovedKasmVNCFields(t *testing.T) {
 		{"string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"false",` + entry + `}`, sidebarMoved},
 		{"empty-string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"",` + entry + `}`, sidebarMoved},
 		{"vnc-only template with the old empty fields", base + `"kasmvncConfig":"","kasmvncShowSidebar":false,"protocols":[{"name":"vnc","port":5901}]}`, ""},
+		// The moved-field error comes first, before unrelated validation.
+		{"kasmvncConfig with no displayName", `{"os":"linux","image":"img:1","kasmvncConfig":"desktop: {}",` + entry + `}`, configMoved},
+		{"kasmvncShowSidebar with no os", `{"displayName":"T","image":"img:1","kasmvncShowSidebar":true,` + entry + `}`, sidebarMoved},
 	}
 	for _, tc := range cases {
 		var in TemplateInput

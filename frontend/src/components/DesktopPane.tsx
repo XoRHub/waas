@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
-import { viewerComponentFor } from '@/lib/viewers/components';
+import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { defaultQuality } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
