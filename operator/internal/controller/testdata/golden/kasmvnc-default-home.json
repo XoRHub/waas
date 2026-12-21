@@ -1,5 +1,5 @@
 {
-  "podTemplateHash": "f0cd0f32bfe52725",
+  "podTemplateHash": "bc7b4e24e288f8de",
   "kasmConfigHash": "54d8414b8563cb25",
   "podTemplate": {
     "metadata": {
@@ -11,7 +11,7 @@
       },
       "annotations": {
         "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "f0cd0f32bfe52725"
+        "waas.xorhub.io/pod-template-hash": "bc7b4e24e288f8de"
       }
     },
     "spec": {
@@ -110,16 +110,16 @@
           "volumeMounts": [
             {
               "name": "home",
-              "mountPath": "/home/waas_user"
+              "mountPath": "/home/kasm-user"
             },
             {
               "name": "kasmvnc-dir",
-              "mountPath": "/home/waas_user/.vnc"
+              "mountPath": "/home/kasm-user/.vnc"
             },
             {
               "name": "kasmvnc-config",
               "readOnly": true,
-              "mountPath": "/home/waas_user/.vnc/kasmvnc.yaml",
+              "mountPath": "/home/kasm-user/.vnc/kasmvnc.yaml",
               "subPath": "kasmvnc.yaml"
             },
             {
@@ -158,7 +158,7 @@
           "env": [
             {
               "name": "HOME",
-              "value": "/home/waas_user"
+              "value": "/home/kasm-user"
             },
             {
               "name": "VNC_PW",
@@ -187,7 +187,7 @@
           "volumeMounts": [
             {
               "name": "home",
-              "mountPath": "/home/waas_user"
+              "mountPath": "/home/kasm-user"
             },
             {
               "name": "waas-pulse",
@@ -226,7 +226,7 @@
     "metadata": {
       "annotations": {
         "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "f0cd0f32bfe52725"
+        "waas.xorhub.io/pod-template-hash": "bc7b4e24e288f8de"
       },
       "labels": {
         "app.kubernetes.io/managed-by": "waas-operator",

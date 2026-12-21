@@ -393,8 +393,9 @@ type WorkspaceTemplateSpec struct {
 	HomeSize *resource.Quantity `json:"homeSize,omitempty"`
 
 	// HomeMountPath is where the home volume is mounted in the pod.
-	// Defaults to /home/waas_user (the waas-core-images convention); kasmweb/*
-	// images expect /home/kasm-user. Changing it on a template only
+	// Defaults to /home/kasm-user (the kasmweb/* images' home) when the
+	// template serves kasmvnc, /home/waas_user (the waas-core-images
+	// convention) otherwise. Changing it on a template only
 	// affects pods rolled out afterwards — the volume itself is
 	// path-agnostic.
 	// +optional
@@ -444,20 +445,28 @@ type WorkspaceTemplateSpec struct {
 	Placement *WorkspacePlacement `json:"placement,omitempty"`
 }
 
-// PlacementNamespacePattern returns the placement pattern, or "".
 // DefaultHomeMountPath is where the home volume lands when the template
 // does not say otherwise (the waas-core-images convention).
 const DefaultHomeMountPath = "/home/waas_user"
 
+// KasmVNCHomeMountPath is the home default of a template serving kasmvnc:
+// the kasmweb images' HOME.
+const KasmVNCHomeMountPath = "/home/kasm-user"
+
 // EffectiveHomeMountPath returns the template's home mount path, or the
-// platform default.
+// default: /home/kasm-user when the template serves kasmvnc (also next
+// to a grandfathered vnc entry), /home/waas_user otherwise.
 func (s *WorkspaceTemplateSpec) EffectiveHomeMountPath() string {
 	if s.HomeMountPath != "" {
 		return s.HomeMountPath
 	}
+	if s.ProtocolNamed(string(ProtocolKasmVNC)) != nil {
+		return KasmVNCHomeMountPath
+	}
 	return DefaultHomeMountPath
 }
 
+// PlacementNamespacePattern returns the placement pattern, or "".
 func (s *WorkspaceTemplateSpec) PlacementNamespacePattern() string {
 	if s.Placement == nil {
 		return ""

@@ -414,7 +414,7 @@ export interface WorkspaceTemplate {
   homeSize?: string;
   /**
    * HomeMountPath is where the home volume is mounted (default
-   * /home/waas_user; kasmweb images expect /home/kasm-user).
+   * /home/kasm-user for a kasmvnc template, /home/waas_user otherwise).
    */
   homeMountPath?: string;
   requests?: { [key: string]: string };

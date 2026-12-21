@@ -26,9 +26,6 @@ import { ScheduleFieldset } from './ScheduleFieldset';
 import { WorkloadSection } from './WorkloadSection';
 import { validateWorkload } from './validate';
 
-/** kasmweb images expect their home here, not at the platform default. */
-const KASM_HOME = '/home/kasm-user';
-
 /**
  * What the editor offers per template OS: an explicit editor choice,
  * narrower than the served `inClusterOs` the admission webhook enforces.
@@ -110,9 +107,6 @@ export function TemplateDialog({
   const prefillBadge = (key: keyof typeof touched) => (touched[key] ? badge : undefined);
 
   const set = (patch: Partial<TemplateInput>) => setInput((prev) => ({ ...prev, ...patch }));
-  // Adding kasmvnc pre-fills the kasmweb home, only while still empty.
-  const kasmHomeDefault = (names: string[]): Partial<TemplateInput> =>
-    names.includes('kasmvnc') && !input.homeMountPath ? { homeMountPath: KASM_HOME } : {};
 
   // Env hints the catalog recommends WITHOUT a default: offered as
   // greyed suggestions in EnvFieldset instead of real env rows, so an
@@ -213,9 +207,7 @@ export function TemplateDialog({
       .filter((h) => h.default == null && !existingNames.has(h.name))
       .map((h) => ({ name: h.name, description: h.description, adopted: false }));
     set({
-      ...(nextProtocols !== protocols
-        ? { protocols: nextProtocols, ...kasmHomeDefault(nextProtocols.map((p) => p.name)) }
-        : {}),
+      ...(nextProtocols !== protocols ? { protocols: nextProtocols } : {}),
       ...(additions.length > 0 ? { env: [...(input.env ?? []), ...additions] } : {}),
     });
     // Re-deriving drops stale non-adopted suggestions; adopted ones
@@ -323,7 +315,6 @@ export function TemplateDialog({
           default: protocols.length === 0,
         },
       ],
-      ...kasmHomeDefault([name]),
     });
     setActiveProto(name);
   };

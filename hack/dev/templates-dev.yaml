@@ -133,7 +133,6 @@ spec:
   os: linux
   image: docker.io/kasmweb/terminal:1.19.0
   homeSize: 5Gi
-  homeMountPath: /home/kasm-user
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "2", memory: 3Gi }
