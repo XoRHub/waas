@@ -1,0 +1,349 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/wwt/internal/jwks"
+	"github.com/xorhub/waas/wwt/internal/proxy"
+)
+
+type fakeAPI struct {
+	info  *proxy.ConnectionInfo
+	calls atomic.Int32
+}
+
+func (f *fakeAPI) ConnectionInfo(context.Context, string) (*proxy.ConnectionInfo, error) {
+	f.calls.Add(1)
+	if f.info == nil {
+		return nil, fmt.Errorf("no such session")
+	}
+	return f.info, nil
+}
+
+func (f *fakeAPI) EndSession(context.Context, string) {}
+
+func (f *fakeAPI) Heartbeat(context.Context, string) {}
+
+// fakeAnnex records what the mux hands it; refuse, when set, is what its
+// Authorize answers.
+type fakeAnnex struct {
+	protocol, prefix string
+	refuse           int
+
+	authorized, served int
+	claims             *auth.ConnectionClaims
+	info               *proxy.ConnectionInfo
+	sid, rest          string
+}
+
+func (a *fakeAnnex) Protocol() string { return a.protocol }
+
+func (a *fakeAnnex) Prefix() string { return a.prefix }
+
+func (a *fakeAnnex) Authorize(*auth.ConnectionClaims, *proxy.ConnectionInfo) (int, string) {
+	a.authorized++
+	if a.refuse != 0 {
+		return a.refuse, "refused by the annex"
+	}
+	return 0, ""
+}
+
+func (a *fakeAnnex) ServeHTTP(w http.ResponseWriter, _ *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
+	a.served++
+	a.claims, a.info, a.sid, a.rest = claims, info, sid, rest
+	fmt.Fprint(w, "SERVED "+a.protocol)
+}
+
+type fixture struct {
+	mux    *Mux
+	annex  *fakeAnnex
+	api    *fakeAPI
+	signer *auth.Signer
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	signer, err := auth.GenerateSigner()
+	if err != nil {
+		t.Fatalf("generating signer: %v", err)
+	}
+	jwksServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(signer.JWKS())
+	}))
+	t.Cleanup(jwksServer.Close)
+	f := &fixture{
+		annex:  &fakeAnnex{protocol: "fake", prefix: "/fake/"},
+		api:    &fakeAPI{info: &proxy.ConnectionInfo{Protocol: "fake", Hostname: "desk"}},
+		signer: signer,
+	}
+	f.mux = NewMux("waas-test", jwks.NewClient(jwksServer.URL), f.api, f.annex)
+	return f
+}
+
+func (f *fixture) token(t *testing.T, sid string, ttl time.Duration) string {
+	t.Helper()
+	token, err := f.signer.Sign(auth.NewConnectionClaims("waas-test", "u1", sid, "ws1", auth.ClipboardGrant{}, auth.FileTransferGrant{}, auth.AudioGrant{}, ttl))
+	if err != nil {
+		t.Fatalf("signing: %v", err)
+	}
+	return token
+}
+
+func (f *fixture) do(r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r)
+	return w
+}
+
+func get(target string) *http.Request { return httptest.NewRequest(http.MethodGet, target, nil) }
+
+func withCookie(r *http.Request, token string) *http.Request {
+	r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+	return r
+}
+
+// expect asserts the status and the exact http.Error body ("" skips the body).
+func expect(t *testing.T, w *httptest.ResponseRecorder, status int, msg string) {
+	t.Helper()
+	if w.Code != status {
+		t.Fatalf("expected %d, got %d (%s)", status, w.Code, strings.TrimSpace(w.Body.String()))
+	}
+	if msg != "" && w.Body.String() != msg+"\n" {
+		t.Fatalf("expected body %q, got %q", msg, w.Body.String())
+	}
+}
+
+// Everything the mux refuses on its own never reaches the annex — neither
+// its Authorize nor its ServeHTTP — and never sets the session cookie.
+func TestGenericRefusalsNeverReachTheAnnex(t *testing.T) {
+	f := newFixture(t)
+	valid := f.token(t, "sess-1", time.Minute)
+	expired := f.token(t, "sess-1", -time.Minute)
+	crossOrigin := get("/fake/sess-1/stream?token=" + valid)
+	crossOrigin.Header.Set("Upgrade", "WebSocket")
+	crossOrigin.Header.Set("Origin", "https://evil.example")
+	opaqueOrigin := get("/fake/sess-1/stream?token=" + valid)
+	opaqueOrigin.Header.Set("Upgrade", "websocket")
+	opaqueOrigin.Header.Set("Origin", "null")
+
+	for name, tc := range map[string]struct {
+		req    *http.Request
+		status int
+		msg    string
+	}{
+		"unmatched prefix":       {get("/other/sess-1/x?token=" + valid), http.StatusNotFound, "404 page not found"},
+		"prefix without session": {get("/fake/?token=" + valid), http.StatusNotFound, "404 page not found"},
+		// %00 decodes to a NUL in URL.Path; refused before any token check.
+		"NUL in the path":       {get("/fake/sess-1/Downloads%00x?token=" + valid), http.StatusBadRequest, "invalid request path"},
+		"cross-origin upgrade":  {crossOrigin, http.StatusForbidden, "cross-origin WebSocket refused"},
+		"opaque-origin upgrade": {opaqueOrigin, http.StatusForbidden, "cross-origin WebSocket refused"},
+		"no token":              {get("/fake/sess-1/x"), http.StatusUnauthorized, "invalid connection token"},
+		"garbage token":         {get("/fake/sess-1/x?token=garbage"), http.StatusUnauthorized, "invalid connection token"},
+		"expired token":         {get("/fake/sess-1/x?token=" + expired), http.StatusUnauthorized, "invalid connection token"},
+		"expired cookie":        {withCookie(get("/fake/sess-1/x"), expired), http.StatusUnauthorized, "invalid connection token"},
+		// The query token wins even when it is the bad one of the two.
+		"garbage query over a valid cookie": {withCookie(get("/fake/sess-1/x?token=garbage"), valid), http.StatusUnauthorized, "invalid connection token"},
+		"token for another session":         {get("/fake/sess-2/x?token=" + valid), http.StatusForbidden, "token does not match this session"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := f.do(tc.req)
+			expect(t, w, tc.status, tc.msg)
+			if len(w.Result().Cookies()) != 0 {
+				t.Error("a refused request must not set a cookie")
+			}
+		})
+	}
+	if f.annex.authorized != 0 || f.annex.served != 0 {
+		t.Fatalf("the annex must not be reached: authorized=%d served=%d", f.annex.authorized, f.annex.served)
+	}
+	if f.api.calls.Load() != 0 {
+		t.Fatalf("the session must not be resolved before the token is accepted; got %d calls", f.api.calls.Load())
+	}
+}
+
+func TestUnresolvableSessionIs409(t *testing.T) {
+	f := newFixture(t)
+	f.api.info = nil
+	w := f.do(get("/fake/sess-1/x?token=" + f.token(t, "sess-1", time.Minute)))
+	expect(t, w, http.StatusConflict, "session cannot be connected")
+	if f.annex.authorized != 0 || f.annex.served != 0 {
+		t.Fatalf("the annex must not be reached: authorized=%d served=%d", f.annex.authorized, f.annex.served)
+	}
+}
+
+// The annex's own refusal is answered as is, and it is never served — nor
+// handed a cookie that would authenticate its subresource requests.
+func TestAnnexRefusalIsNotServed(t *testing.T) {
+	f := newFixture(t)
+	f.annex.refuse = http.StatusConflict
+	w := f.do(get("/fake/sess-1/x?token=" + f.token(t, "sess-1", time.Minute)))
+	expect(t, w, http.StatusConflict, "refused by the annex")
+	if f.annex.authorized != 1 || f.annex.served != 0 {
+		t.Fatalf("expected Authorize alone: authorized=%d served=%d", f.annex.authorized, f.annex.served)
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Error("a refused request must not set a cookie")
+	}
+}
+
+// A query token is the first hit: the annex is served with the resolved
+// session, and the mux answers with the cookie scoped to this annex's
+// prefix + session (no trailing slash).
+func TestQueryTokenServesAndSetsTheScopedCookie(t *testing.T) {
+	f := newFixture(t)
+	token := f.token(t, "sess-1", time.Minute)
+	w := f.do(get("/fake/sess-1/assets/app.js?token=" + token))
+	expect(t, w, http.StatusOK, "")
+	if w.Body.String() != "SERVED fake" {
+		t.Fatalf("expected the annex's answer, got %q", w.Body.String())
+	}
+	a := f.annex
+	if a.authorized != 1 || a.served != 1 || a.sid != "sess-1" || a.rest != "/assets/app.js" || a.info != f.api.info || a.claims.SessionID != "sess-1" {
+		t.Fatalf("unexpected hand-off to the annex: %+v", a)
+	}
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("expected exactly the session cookie, got %v", cookies)
+	}
+	c := cookies[0]
+	if c.Name != "waas_kasm" || c.Value != token || c.Path != "/fake/sess-1" || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Secure {
+		t.Fatalf("unexpected session cookie: %+v", c)
+	}
+
+	// Behind a TLS-terminating proxy the cookie is Secure.
+	r := get("/fake/sess-1/?token=" + token)
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if cookies = f.do(r).Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure {
+		t.Fatalf("expected a Secure cookie behind https, got %v", cookies)
+	}
+}
+
+// Subresource requests authenticate with the cookie alone, and only a
+// query-token hit (re-)sets it.
+func TestCookieAloneServesWithoutResettingIt(t *testing.T) {
+	f := newFixture(t)
+	w := f.do(withCookie(get("/fake/sess-1/x"), f.token(t, "sess-1", time.Minute)))
+	expect(t, w, http.StatusOK, "")
+	if f.annex.served != 1 {
+		t.Fatal("expected the annex to be served on cookie auth")
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Error("cookie auth must not re-set the cookie")
+	}
+}
+
+// Reconnection: a fresh query token beats the stale cookie the browser
+// still holds, and replaces it.
+func TestFreshQueryTokenBeatsExpiredCookie(t *testing.T) {
+	f := newFixture(t)
+	fresh := f.token(t, "sess-1", time.Minute)
+	w := f.do(withCookie(get("/fake/sess-1/x?token="+fresh), f.token(t, "sess-1", -time.Minute)))
+	expect(t, w, http.StatusOK, "")
+	if cookies := w.Result().Cookies(); len(cookies) != 1 || cookies[0].Value != fresh {
+		t.Fatalf("the cookie must be re-set from the fresh token, got %v", cookies)
+	}
+}
+
+// A bare /{prefix}/{sid} (no trailing slash) is the annex's index page.
+func TestBareSessionPathIsTheIndex(t *testing.T) {
+	f := newFixture(t)
+	expect(t, f.do(get("/fake/sess-1?token="+f.token(t, "sess-1", time.Minute))), http.StatusOK, "")
+	if f.annex.sid != "sess-1" || f.annex.rest != "/" {
+		t.Fatalf("expected sess-1 and /, got %q and %q", f.annex.sid, f.annex.rest)
+	}
+}
+
+// A same-origin WebSocket upgrade (host AND port) and an Origin-less one
+// (health probes) go through; a plain request is never origin-checked.
+func TestSameOriginAndOriginlessUpgradesPass(t *testing.T) {
+	f := newFixture(t)
+	token := f.token(t, "sess-1", time.Minute)
+	for name, tc := range map[string]struct {
+		upgrade, origin string
+		want            int
+	}{
+		"same origin":                  {"websocket", "http://example.com", http.StatusOK},
+		"no origin":                    {"websocket", "", http.StatusOK},
+		"same host, other port":        {"websocket", "http://example.com:8443", http.StatusForbidden},
+		"cross-origin without upgrade": {"", "https://evil.example", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := get("/fake/sess-1/stream?token=" + token) // Host: example.com
+			if tc.upgrade != "" {
+				r.Header.Set("Upgrade", tc.upgrade)
+			}
+			if tc.origin != "" {
+				r.Header.Set("Origin", tc.origin)
+			}
+			expect(t, f.do(r), tc.want, "")
+		})
+	}
+}
+
+// One page load is dozens of requests: the session is resolved once.
+func TestConnectionInfoIsCached(t *testing.T) {
+	f := newFixture(t)
+	token := f.token(t, "sess-1", time.Minute)
+	for range 3 {
+		expect(t, f.do(get("/fake/sess-1/x?token="+token)), http.StatusOK, "")
+	}
+	if got := f.api.calls.Load(); got != 1 {
+		t.Fatalf("expected one ConnectionInfo call for a burst, got %d", got)
+	}
+}
+
+// The cache holds the desktop Basic password: an expired entry is evicted
+// on the next cache write, not kept for the process lifetime.
+func TestConnectionInfoEvictsExpiredEntries(t *testing.T) {
+	f := newFixture(t)
+	f.mux.infos["stale"] = cachedInfo{info: &proxy.ConnectionInfo{}, expires: time.Now().Add(-time.Second)}
+
+	if _, err := f.mux.connectionInfo(context.Background(), "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.mux.infos["stale"]; ok {
+		t.Fatal("expired cache entry must be evicted")
+	}
+	if _, ok := f.mux.infos["sess-1"]; !ok {
+		t.Fatal("fresh entry must be cached")
+	}
+}
+
+// Each annex is mounted at its own prefix, on the mux and on the top-level
+// ServeMux alike.
+func TestRoutesToTheAnnexOfThePrefix(t *testing.T) {
+	f := newFixture(t)
+	other := &fakeAnnex{protocol: "other", prefix: "/other/"}
+	f.mux.annexes = append(f.mux.annexes, other)
+	top := http.NewServeMux()
+	f.mux.Register(top)
+
+	token := f.token(t, "sess-1", time.Minute)
+	for target, want := range map[string]string{
+		"/fake/sess-1/x?token=" + token:  "SERVED fake",
+		"/other/sess-1/x?token=" + token: "SERVED other",
+	} {
+		w := httptest.NewRecorder()
+		top.ServeHTTP(w, get(target))
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			t.Fatalf("%s: expected %q, got %d %q", target, want, w.Code, w.Body.String())
+		}
+	}
+	if f.annex.served != 1 || other.served != 1 {
+		t.Fatalf("each annex must be served once: fake=%d other=%d", f.annex.served, other.served)
+	}
+	w := httptest.NewRecorder()
+	top.ServeHTTP(w, get("/unmounted/sess-1/x?token="+token))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 off every prefix, got %d", w.Code)
+	}
+}
