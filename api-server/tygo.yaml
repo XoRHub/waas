@@ -13,6 +13,7 @@ packages:
         EnvVar,
         Role,
         Toleration,
+        WorkspaceHomeVolume,
         WorkspacePlacement,
         WorkspaceSchedule,
         WorkspaceWorkload,
@@ -30,3 +31,4 @@ packages:
       waasv1alpha2.WorkspaceSchedule: "WorkspaceSchedule"
       waasv1alpha2.WorkspaceWorkload: "WorkspaceWorkload"
       waasv1alpha2.WorkspacePlacement: "WorkspacePlacement"
+      waasv1alpha2.WorkspaceHomeVolume: "WorkspaceHomeVolume"

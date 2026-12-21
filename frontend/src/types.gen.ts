@@ -6,6 +6,7 @@ import type {
   EnvVar,
   Role,
   Toleration,
+  WorkspaceHomeVolume,
   WorkspacePlacement,
   WorkspaceSchedule,
   WorkspaceWorkload,
@@ -465,7 +466,7 @@ export interface WorkspaceTemplate {
    * HomeVolume is the CR's homeVolume block verbatim (home PVC
    * labels/annotations, e.g. Longhorn recurring-job enrollment).
    */
-  homeVolume?: any /* waasv1alpha2.WorkspaceHomeVolume */;
+  homeVolume?: WorkspaceHomeVolume;
 }
 /**
  * CatalogImage is the API projection of a WorkspaceImage CR, already
