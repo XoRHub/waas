@@ -31,6 +31,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 const ownerLabel = "waas.xorhub.io/owner"
@@ -858,32 +859,20 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 			return nil, err
 		}
 	}
-	kasmDefaults(info)
-	desktopDefaults(info)
+	profileDefaults(info)
 	return info, nil
 }
 
-// kasmDefaults fills what a KasmVNC endpoint implies: the kasmweb images
-// authenticate HTTP Basic as the fixed user "kasm_user" — only the
-// password (VNC_PW) is per-workspace. A credentials Secret with an
-// explicit username still wins.
-func kasmDefaults(info *model.ConnectionInfo) {
-	if info.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && info.Username == "" {
-		info.Username = "kasm_user"
-	}
-}
-
-// desktopDefaults is kasmDefaults' vnc sibling: waas-core-images run the
-// fixed system account "waas_user" — only the credential is
+// profileDefaults fills the image profile's user (protocol.Info.DefaultUser):
+// the in-cluster images run a fixed account — only the credential is
 // per-workspace. A credentials Secret with an explicit username still
-// wins. vnc only: in-cluster rdp is a windows VM with no such account,
-// so its username comes from the credentials Secret or stays empty
-// (guacd then prompts). Cluster workspaces only — never applied to
-// remoteConnectionInfo, whose machines are outside the waas-core-images
-// contract.
-func desktopDefaults(info *model.ConnectionInfo) {
-	if info.Protocol == string(waasv1alpha1.ProtocolVNC) && info.Username == "" {
-		info.Username = "waas_user"
+// wins. A protocol without such an account (in-cluster rdp is a windows
+// VM) keeps the Secret's username or none (guacd then prompts). Cluster
+// workspaces only — never applied to remoteConnectionInfo, whose machines
+// are outside the image contract.
+func profileDefaults(info *model.ConnectionInfo) {
+	if p, known := protocol.Lookup(info.Protocol); known && info.Username == "" {
+		info.Username = p.DefaultUser
 	}
 }
 
@@ -919,7 +908,12 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
 		return nil, err
 	}
-	kasmDefaults(info)
+	// Kept from before the remote kasmvnc ban: a session of a row stored
+	// then still resolves with the image profile's user. Every protocol a
+	// remote workspace may declare today gets none.
+	if p, _ := protocol.Lookup(info.Protocol); !p.RemoteAllowed {
+		profileDefaults(info)
+	}
 	return info, nil
 }
 
