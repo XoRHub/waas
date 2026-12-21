@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import Guacamole from 'guacamole-common-js';
+import { useLatest } from '@/hooks/useLatest';
 import { useSessionResize } from '@/hooks/useSessionResize';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
 import { useAuthStore } from '@/stores/authStore';
@@ -10,6 +11,11 @@ const STATE_CONNECTED = 3;
 const STATE_DISCONNECTED = 5;
 // Guacamole.Tunnel state 2 = CLOSED.
 const TUNNEL_CLOSED = 2;
+// Guacamole protocol status codes (Guacamole.Status.Code) under which guacd
+// got no answer from the desktop host: UPSTREAM_TIMEOUT, UPSTREAM_NOT_FOUND.
+// An allow-list: any other code, known or not, means the host answered or
+// the session simply ended.
+const UPSTREAM_UNREACHABLE_CODES = [0x0202, 0x0207];
 
 /**
  * The guacd-rendered desktop (every protocol but kasmvnc): a WebSocket
@@ -18,12 +24,25 @@ const TUNNEL_CLOSED = 2;
  * display host and tears everything down on unmount.
  */
 export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacViewer(
-  { result, workspaceId, kind, containerRef, displayRef, clipboard, onStateChange, autoFocus },
+  {
+    result,
+    workspaceId,
+    kind,
+    containerRef,
+    displayRef,
+    clipboard,
+    onStateChange,
+    onUpstreamUnreachable,
+    autoFocus,
+  },
   ref,
 ) {
   const tunnelRef = useRef<InstanceType<typeof Guacamole.WebSocketTunnel> | null>(null);
   const clientRef = useRef<InstanceType<typeof Guacamole.Client> | null>(null);
   const sessionResize = useSessionResize();
+  // Read through a ref: a new callback identity must not restart the live
+  // session (the tunnel would reopen on the token it already spent).
+  const unreachableRef = useLatest(onUpstreamUnreachable);
 
   useImperativeHandle(ref, () => ({
     disconnect: () => clientRef.current?.disconnect(),
@@ -69,6 +88,14 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // ResizeObserver wired further down.
     client.getDisplay().onresize = rescale;
 
+    // The library follows an error with disconnect(), whose DISCONNECTED
+    // must not overwrite `failed` (the pane's retry and message hang on it).
+    let failed = false;
+    const fail = () => {
+      failed = true;
+      onStateChange('failed');
+    };
+
     client.onstatechange = (clientState) => {
       if (clientState === STATE_CONNECTED) {
         onStateChange('connected');
@@ -77,15 +104,25 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
         // first in-session Ctrl+V pastes what the user last copied.
         clipboard.syncFromSystem();
       }
-      if (clientState === STATE_DISCONNECTED) {
+      if (clientState === STATE_DISCONNECTED && !failed) {
         onStateChange('disconnected');
       }
     };
-    client.onerror = () => onStateChange('failed');
+    // Only a guacd `error` instruction speaks for the desktop host.
+    client.onerror = (status) => {
+      if (UPSTREAM_UNREACHABLE_CODES.includes(status.code)) unreachableRef.current?.();
+      fail();
+    };
+    // A refusal before the WebSocket upgrade (proxy 401/409/502) only
+    // reaches the tunnel, then closes it. Its status is the library's
+    // guess from the close code, never a cause.
+    tunnel.onerror = fail;
     // Guacamole.Client never watches its tunnel: a socket that closes
-    // without a guacd disconnect/error instruction (proxy gone, network
-    // drop) would leave it CONNECTED on a frozen display. Disconnecting
-    // the client reports DISCONNECTED above and stops its keep-alive.
+    // without a guacd disconnect/error instruction would leave it
+    // CONNECTED on a frozen display. A dropped socket (proxy gone, network
+    // drop) errors first, so it already reads `failed` above; this is the
+    // backstop for a close without any error. Disconnecting the client
+    // reports DISCONNECTED (unless failed) and stops its keep-alive.
     tunnel.onstatechange = (tunnelState) => {
       if (tunnelState === TUNNEL_CLOSED) client.disconnect();
     };
@@ -169,6 +206,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       // StrictMode remounts the viewer, a reconnect re-runs the attempt).
       client.onstatechange = null;
       client.onerror = null;
+      tunnel.onerror = null;
       client.disconnect();
       tunnelRef.current = null;
       clientRef.current = null;
@@ -182,6 +220,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     displayRef,
     clipboard,
     onStateChange,
+    unreachableRef,
     autoFocus,
     sessionResize,
   ]);

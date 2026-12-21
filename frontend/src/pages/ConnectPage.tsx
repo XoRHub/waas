@@ -13,6 +13,7 @@ import {
   useWorkspaceAction,
   useWorkspaces,
 } from '@/hooks/useApi';
+import { useLatest } from '@/hooks/useLatest';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // How long we wait for a woken workspace to become Running before giving
@@ -34,9 +35,10 @@ export function ConnectPage({ kind = 'workspace' }: { kind?: 'workspace' | 'remo
   return <WorkspaceConnect id={id} />;
 }
 
-// RemoteConnect drives an external machine. If the connection fails and
-// the machine has a MAC address, it tries Wake-on-LAN once, waits for the
-// machine to boot, then retries the connection.
+// RemoteConnect drives an external machine. If the machine does not
+// answer and has a MAC address, it tries Wake-on-LAN once, waits for the
+// machine to boot, then retries the connection. Any other failure (a
+// session that ended, a dropped tunnel) must never power it back on.
 function RemoteConnect({ id }: { id: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -52,8 +54,8 @@ function RemoteConnect({ id }: { id: string }) {
 
   const remote = remotes.data?.data.find((r) => r.id === id);
 
-  const onFailed = useCallback(() => {
-    // Auto Wake-on-LAN once on first failure, if the machine has a MAC.
+  const onUpstreamUnreachable = useCallback(() => {
+    // Auto Wake-on-LAN once, if the machine has a MAC.
     if (!remote?.macAddress || autoWokeRef.current) return;
     autoWokeRef.current = true;
     setWaking(true);
@@ -87,7 +89,7 @@ function RemoteConnect({ id }: { id: string }) {
       kind="remote"
       workspace={undefined}
       remote={remote}
-      onFailed={onFailed}
+      onUpstreamUnreachable={onUpstreamUnreachable}
     />
   );
 }
@@ -187,13 +189,13 @@ function DesktopView({
   kind,
   workspace,
   remote,
-  onFailed,
+  onUpstreamUnreachable,
 }: {
   id: string;
   kind: 'workspace' | 'remote';
   workspace: Workspace | undefined;
   remote?: RemoteWorkspace;
-  onFailed?: () => void;
+  onUpstreamUnreachable?: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -210,10 +212,12 @@ function DesktopView({
     [],
   );
 
-  // Bubble a connection failure up (drives the remote Wake-on-LAN retry).
-  useEffect(() => {
-    if (state === 'failed') onFailed?.();
-  }, [state, onFailed]);
+  // Bubble an unreachable host up (drives the remote Wake-on-LAN retry).
+  // Delivered once per cause, never stored: the parent's handler changes
+  // identity on every render, and a remembered cause would fire again
+  // under a session the user has since retried into.
+  const unreachableRef = useLatest(onUpstreamUnreachable);
+  const markUnreachable = useCallback(() => unreachableRef.current?.(), [unreachableRef]);
 
   const leave = () => {
     if (window.opener) {
@@ -248,6 +252,7 @@ function DesktopView({
         workspaceId={id}
         kind={kind}
         onStateChange={onStateChange}
+        onUpstreamUnreachable={markUnreachable}
         onCapabilities={onCapabilities}
         // Grabbing focus IS the feature: a remote desktop that does not
         // receive keystrokes on open is broken, not accessible.
