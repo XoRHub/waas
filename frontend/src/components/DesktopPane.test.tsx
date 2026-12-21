@@ -53,7 +53,7 @@ const guac = vi.hoisted(() => {
     onstatechange: ((state: number) => void) | null = null;
     onerror: (() => void) | null = null;
     onclipboard: unknown = null;
-    constructor() {
+    constructor(public tunnel: FakeTunnel) {
       instances.push(this);
     }
     getDisplay() {
@@ -68,6 +68,7 @@ const guac = vi.hoisted(() => {
     }
   }
   class FakeTunnel {
+    onstatechange: ((state: number) => void) | null = null;
     sendMessage() {}
   }
   const mice: FakeMouse[] = [];
@@ -302,6 +303,24 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
   });
 
+  it('reports a tunnel that closed under a connected client as a disconnect', async () => {
+    // Guacamole.Client never watches its tunnel: a socket closing without
+    // a guacd disconnect/error instruction leaves the client CONNECTED.
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    reportDisconnect([]);
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+
+    // Guacamole.Tunnel.State.CLOSED
+    act(() => guac.instances[0].tunnel.onstatechange?.(2));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+    expect(screen.getByText('connect.disconnected')).toBeTruthy();
+  });
+
   it('reports a client error as failed', async () => {
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     const onStateChange = vi.fn();
@@ -497,6 +516,10 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       />,
     );
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    // The iframe is in the DOM at commit, before the viewer's passive
+    // effect (its message listener, its cookie timer) has run: settle it,
+    // or the first client message can be dispatched to nobody.
+    await act(async () => {});
     const frame = container.querySelector('iframe')!;
     const fromClient = (data: unknown, opts: { source?: Window; origin?: string } = {}) =>
       act(() => {
@@ -648,9 +671,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       const { container, fromClient } = await renderKasm(undefined, false, token);
       apiMock.api.post.mockClear();
 
-      await vi.advanceTimersByTimeAsync(299_000);
+      // Seconds of slack either side: exp is whole seconds and the fake
+      // clock also follows real time.
+      await vi.advanceTimersByTimeAsync(295_000);
       expect(apiMock.api.post).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(6_000);
       expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
       expect(fetchMock).toHaveBeenCalledWith(
         `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
@@ -870,11 +895,12 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         apiMock.api.post.mock.calls.filter(([url]) => String(url).endsWith('/token')).length;
       expect(refreshes()).toBe(0);
 
-      await vi.advanceTimersByTimeAsync(29_000);
+      // 3 s of slack either side: the fake clock also follows real time.
+      await vi.advanceTimersByTimeAsync(27_000);
       expect(refreshes()).toBe(0);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(4_000);
       expect(refreshes()).toBe(1);
-      await vi.advanceTimersByTimeAsync(28_000);
+      await vi.advanceTimersByTimeAsync(26_000);
       expect(refreshes()).toBe(1);
 
       cleanup();
@@ -901,6 +927,9 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
       // Unmounted mid-refresh: its answer must not restart the loop.
       cleanup();
+      // jsdom arms a (faked) frame timer on the DOM removal; left pending,
+      // it fires on real time during the await below and skews the count.
+      vi.runOnlyPendingTimers();
       const timers = vi.getTimerCount();
       await act(async () => answer({ data: { connectionToken: 'tok' } }));
 

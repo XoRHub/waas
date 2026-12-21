@@ -8,6 +8,8 @@ import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
 // Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
 const STATE_CONNECTED = 3;
 const STATE_DISCONNECTED = 5;
+// Guacamole.Tunnel state 2 = CLOSED.
+const TUNNEL_CLOSED = 2;
 
 /**
  * The guacd-rendered desktop (every protocol but kasmvnc): a WebSocket
@@ -80,6 +82,13 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       }
     };
     client.onerror = () => onStateChange('failed');
+    // Guacamole.Client never watches its tunnel: a socket that closes
+    // without a guacd disconnect/error instruction (proxy gone, network
+    // drop) would leave it CONNECTED on a frozen display. Disconnecting
+    // the client reports DISCONNECTED above and stops its keep-alive.
+    tunnel.onstatechange = (tunnelState) => {
+      if (tunnelState === TUNNEL_CLOSED) client.disconnect();
+    };
 
     // Clipboard wiring (both directions + paste/focus listeners) lives
     // in the hook; the echo-guard state survives reconnects there.

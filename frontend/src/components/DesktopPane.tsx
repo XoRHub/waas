@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
+import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { defaultQuality } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
@@ -83,14 +84,8 @@ export const DesktopPane = forwardRef<
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
   const prefs = useAuthStore((s) => s.user?.preferences?.workspaceSettings?.[workspaceId]);
-  // The protocol CHOICE is a preference for both kinds (that's what the
-  // quick-switch writes). Params only travel for in-cluster workspaces —
-  // remote params live server-side on the chosen endpoint.
-  const effective =
-    connection ??
-    (kind === 'workspace' ? prefs : prefs?.protocol ? { protocol: prefs.protocol } : undefined);
   // The connection must not restart when unrelated preferences change.
-  const effectiveJSON = JSON.stringify(effective ?? {});
+  const effectiveJSON = connectionKey(prefs, kind, connection);
   // Identity of one connection attempt: it changes exactly when the
   // connection effect re-runs (it is one of its deps). The viewer is
   // rendered only for the attempt that mounted it, so it unmounts in the

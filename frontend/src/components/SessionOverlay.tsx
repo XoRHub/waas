@@ -12,6 +12,7 @@ import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
 import { hasClipboardApi } from '@/lib/clipboard';
+import { connectionKey } from '@/lib/connectionKey';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import {
@@ -135,8 +136,11 @@ export function SessionOverlay({
     : remote
       ? targetFromRemote(remote)
       : null;
-  const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, { confirm: true });
-  const protocol = sessionProtocol ?? protoSwitch.active;
+  const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, {
+    confirm: true,
+    live: sessionProtocol,
+  });
+  const protocol = protoSwitch.active;
   const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator
@@ -234,6 +238,10 @@ export function SessionOverlay({
     const settings = { ...user?.preferences?.workspaceSettings };
     settings[workspace!.id] = {
       ...saved,
+      // The params are tuned for the protocol the session runs: when the
+      // preference resolves to another one, name it, or they would read
+      // as that other protocol's.
+      ...(protocol !== protoSwitch.preferred && { protocol }),
       params: cleaned,
       paramsByProtocol: { ...saved?.paramsByProtocol, [protocol]: cleaned },
     };
@@ -242,7 +250,15 @@ export function SessionOverlay({
       {
         onSuccess: () => {
           setParamDraft({});
-          pane.current?.reconnect();
+          // The store already holds the answer. A changed key has re-run
+          // the pane's connection effect: that IS the reconnect, a second
+          // one would mint a second session.
+          const now = useAuthStore.getState().user?.preferences?.workspaceSettings;
+          if (
+            connectionKey(now?.[workspace!.id], 'workspace') === connectionKey(saved, 'workspace')
+          ) {
+            pane.current?.reconnect();
+          }
         },
       },
     );
