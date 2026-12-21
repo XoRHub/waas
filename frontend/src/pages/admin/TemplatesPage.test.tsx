@@ -247,6 +247,16 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(calls[calls.length - 1][1].homeMountPath).toBeUndefined();
   });
 
+  it.each([
+    ['a vnc-only template', withProtocols('vnc')],
+    ['a template with no protocol entry yet', withProtocols()],
+  ])('shows the waas_user home placeholder on %s', async (_name, input) => {
+    await renderDialog(input);
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    expect(screen.getByPlaceholderText('/home/waas_user')).toHaveValue('');
+    expect(screen.queryByPlaceholderText('/home/kasm-user')).toBeNull();
+  });
+
   it('keeps an admin-set home when kasmvnc is added', async () => {
     await renderDialog({ ...withProtocols(), homeMountPath: '/home/custom' });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
