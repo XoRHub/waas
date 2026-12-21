@@ -1080,7 +1080,9 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   While the metadata loads or fails, the dialogs stay usable: existing
   entries keep their ports, a new remote's seeded port fills in once
   the metadata arrives, and applying a catalog recommendation adds no
-  protocol rather than one without a port.
+  protocol while the metadata is absent (its env hints then follow the
+  protocols the editor offers for the template's OS). From a stale
+  cached body it does add the protocol, with port 0 for the admin to type.
 - **Left literal after 4d-2, on purpose**: the new remote machine's `ssh`
   seed and the `ssh`-only private-key credential fields
   (`RemoteWorkspaceDialog.tsx`); `OS_PROTOCOLS` (above); the v1alpha1

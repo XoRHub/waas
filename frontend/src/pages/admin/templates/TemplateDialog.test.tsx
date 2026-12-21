@@ -154,7 +154,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByRole('button', { name: /VNC_USER/ })).toBeInTheDocument();
   });
 
-  it('adds no protocol without the registry (no portless entry), hints still apply', async () => {
+  it('adds no protocol without the registry (no portless entry), hints of the OS protocols still apply', async () => {
     apiMock.route('/api/v1/meta/protocols', []);
     renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
 
@@ -169,9 +169,12 @@ describe('TemplateDialog — apply catalog recommendation', () => {
 
     await openProtocolsTab();
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
-    // No target protocols: every hint is relevant, rdp's included.
+    // No protocol added: hints follow what the editor offers on linux
+    // (vnc/kasmvnc), so an rdp-only one never lands on a linux template.
     await openWorkspaceTab(en.admin.templatesPage.env);
-    expect(screen.getByRole('button', { name: /RDP_DOMAIN/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
+    expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
   });
 
   it('keeps configured protocols untouched and filters hints to them', async () => {

@@ -178,10 +178,14 @@ export function TemplateDialog({
       }));
       setActiveProto(names[0]);
     }
-    const targetSet = new Set(nextProtocols.map((p) => p.name));
+    // Nothing added (metadata absent or failed): the protocols the editor
+    // offers for the OS stand in, so an rdp hint never lands on linux.
+    const targetSet = new Set(
+      nextProtocols.length > 0 ? nextProtocols.map((p) => p.name) : osProtocols,
+    );
 
     // A hint is relevant when protocol-unscoped or intersecting the
-    // target protocols (none at all ⇒ everything applies). Relevance
+    // target protocols (none at all, unknown OS ⇒ everything applies). Relevance
     // then closes over `requires`: a required sibling is pulled in
     // regardless of its own protocols.
     const hints = recommended.env ?? [];
