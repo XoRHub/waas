@@ -1,0 +1,382 @@
+package kasmvnc
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/yaml"
+
+	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/internal/protocol/protocoltest"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/shared/kasmvncsidecar"
+)
+
+var testSidecar = SidecarConfig{Image: "ghcr.io/xorhub/waas/kasmvnc-sidecar:test", MaxUploadBytes: 42}
+
+func template(mut ...func(*waasv1alpha1.WorkspaceTemplate)) *waasv1alpha1.WorkspaceTemplate {
+	tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		OS:            waasv1alpha1.OSLinux,
+		HomeMountPath: "/home/kasm-user",
+		Protocols:     []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+	}}
+	for _, m := range mut {
+		m(tpl)
+	}
+	return tpl
+}
+
+func env(name, value string) func(*waasv1alpha1.WorkspaceTemplate) {
+	return func(tpl *waasv1alpha1.WorkspaceTemplate) {
+		tpl.Spec.Env = append(tpl.Spec.Env, corev1.EnvVar{Name: name, Value: value})
+	}
+}
+
+func secretRef(tpl *waasv1alpha1.WorkspaceTemplate) {
+	tpl.Spec.Protocols[0].CredentialsSecretRef = "my-creds"
+}
+
+func workspace(override ...corev1.EnvVar) *waasv1alpha1.Workspace {
+	ws := &waasv1alpha1.Workspace{}
+	ws.Name = "marc"
+	if override != nil {
+		ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: override}
+	}
+	return ws
+}
+
+// input builds what the controller hands the driver: the lookup env is
+// the merged env plus the generated password, the config is rendered once.
+func input(t *testing.T, d protocol.Driver, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pol protocol.PolicyDecision) protocol.BuildInput {
+	t.Helper()
+	in := protocol.BuildInput{
+		Workspace:    ws,
+		Template:     tpl,
+		WorkloadName: "ws-marc",
+		Policy:       pol,
+		Env:          protocol.MergedEnv(ws, tpl),
+		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: tpl.Spec.EffectiveHomeMountPath()}},
+	}
+	if cred := d.Credentials(ws, tpl); cred.Generated {
+		in.Env = append(slices.Clone(in.Env), cred.Env(in.WorkloadName))
+	}
+	config, err := d.RenderConfig(tpl, pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Config = config
+	return in
+}
+
+func TestConformance(t *testing.T) {
+	allow := protocol.PolicyDecision{ClipboardCopy: true, ClipboardPaste: true, Download: true, Watermark: "{user} %H:%M", Username: "marc"}
+	root := func(tpl *waasv1alpha1.WorkspaceTemplate) {
+		tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
+	}
+	for name, d := range map[string]protocol.Driver{"sidecar on": New(testSidecar), "sidecar off": New(SidecarConfig{})} {
+		t.Run(name, func(t *testing.T) {
+			withShm := input(t, d, workspace(), template(), allow)
+			withShm.Mounts = append(withShm.Mounts, corev1.VolumeMount{Name: "dshm", MountPath: "/dev/shm/"})
+			protocoltest.Conformance(t, d,
+				input(t, d, workspace(), template(), protocol.PolicyDecision{}),
+				input(t, d, workspace(), template(env("KASM_SVC_AUDIO", "1"), env("START_PULSEAUDIO", "1")), allow),
+				input(t, d, workspace(), template(env(kasmvncsidecar.EnvPassword, "static-pw")), allow),
+				input(t, d, workspace(), template(secretRef, root), allow),
+				input(t, d, workspace(corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, Value: "tenant-pw"}), template(), allow),
+				withShm,
+			)
+		})
+	}
+}
+
+func names[T any](items []T, name func(T) string) string {
+	out := make([]string, 0, len(items))
+	for _, i := range items {
+		out = append(out, name(i))
+	}
+	return strings.Join(out, ",")
+}
+
+// The order of what the driver adds is hashed into the pod template: the
+// .vnc directory before the file mounted inside it, the side-service
+// stamps in kasmcfg order, PULSE_SERVER last.
+func TestContributeOrder(t *testing.T) {
+	d := New(testSidecar)
+	got := d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{}))
+	if v, want := names(got.Volumes, func(v corev1.Volume) string { return v.Name }), "kasmvnc-config,kasmvnc-dir,kasmvnc-shm,waas-pulse"; v != want {
+		t.Errorf("volumes = %s, want %s", v, want)
+	}
+	if m, want := names(got.Mounts, func(m corev1.VolumeMount) string { return m.Name + "=" + m.MountPath }),
+		"kasmvnc-dir=/home/kasm-user/.vnc,kasmvnc-config=/home/kasm-user/.vnc/kasmvnc.yaml,kasmvnc-shm=/dev/shm,waas-pulse="+kasmvncsidecar.PulseDir; m != want {
+		t.Errorf("mounts = %s, want %s", m, want)
+	}
+	if e, want := names(got.Env, func(e corev1.EnvVar) string { return e.Name }), strings.Join(kasmcfg.ManagedEnv, ","); e != want {
+		t.Errorf("env = %s, want %s", e, want)
+	}
+	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != SidecarContainerName {
+		t.Errorf("sidecars = %+v", got.Sidecars)
+	}
+	if len(got.Annotations) != 1 || got.Annotations[ConfigHashAnnotation] == "" {
+		t.Errorf("annotations = %v", got.Annotations)
+	}
+}
+
+// The annotation hashes the config the controller rendered, never a
+// second render: the ConfigMap and the rollout trigger cannot disagree.
+func TestContributeHashesTheGivenConfig(t *testing.T) {
+	d := New(testSidecar)
+	in := input(t, d, workspace(), template(), protocol.PolicyDecision{})
+	in.Config = map[string]string{ConfigKey: "given"}
+	if got := d.Contribute(in).Annotations[ConfigHashAnnotation]; got != ConfigHash("given") {
+		t.Fatalf("hash %q is not the hash of the given config", got)
+	}
+	// No config (the admin YAML did not parse): no mount, no hash; the
+	// rest of the contribution stays.
+	in.Config = nil
+	got := d.Contribute(in)
+	if len(got.Annotations) != 0 || names(got.Volumes, func(v corev1.Volume) string { return v.Name }) != "kasmvnc-shm,waas-pulse" {
+		t.Fatalf("without a config: %+v", got)
+	}
+}
+
+// The printer toggle follows the policy; the other side services stay off.
+func TestPrinterFollowsPolicy(t *testing.T) {
+	d := New(SidecarConfig{})
+	for _, printing := range []bool{false, true} {
+		got := map[string]string{}
+		for _, e := range d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{Download: printing})).Env {
+			got[e.Name] = e.Value
+		}
+		for _, name := range kasmcfg.SideServiceEnv {
+			want := "0"
+			if name == kasmcfg.PrinterEnv && printing {
+				want = "1"
+			}
+			if got[name] != want {
+				t.Errorf("printing=%v: %s = %q, want %q", printing, name, got[name], want)
+			}
+		}
+		if _, ok := got[kasmvncsidecar.EnvPulseServer]; ok {
+			t.Error("without the sidecar there is no PULSE_SERVER to stamp")
+		}
+	}
+}
+
+// The sidecar authenticates with the desktop's VNC_PW, whatever its
+// source, and the Service port follows the sidecar: no password env, no
+// sidecar and no port.
+func TestSidecarFollowsThePassword(t *testing.T) {
+	valueFrom := corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, ValueFrom: &corev1.EnvVarSource{
+		SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
+	}}
+	for name, tc := range map[string]struct {
+		cfg  SidecarConfig
+		ws   *waasv1alpha1.Workspace
+		tpl  *waasv1alpha1.WorkspaceTemplate
+		want string // the sidecar's VNC_PW: "" for no sidecar
+	}{
+		"generated":            {testSidecar, workspace(), template(), "secret:ws-marc"},
+		"template literal":     {testSidecar, workspace(), template(env(kasmvncsidecar.EnvPassword, "static-pw")), "static-pw"},
+		"override literal":     {testSidecar, workspace(corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
+		"credentialsSecretRef": {testSidecar, workspace(), template(secretRef), ""},
+		"no image":             {SidecarConfig{}, workspace(), template(), ""},
+		// Known bug, pinned (protocol.UnsanitizedEnv): nothing is generated
+		// and the pod never gets the override, so there is no VNC_PW.
+		"override valueFrom (known bug, pinned)": {testSidecar, workspace(valueFrom), template(), ""},
+	} {
+		d := New(tc.cfg)
+		sidecars := d.Contribute(input(t, d, tc.ws, tc.tpl, protocol.PolicyDecision{})).Sidecars
+		ports := d.ServicePorts(tc.ws, tc.tpl)
+		if tc.want == "" {
+			if len(sidecars) != 0 || len(ports) != 0 {
+				t.Errorf("%s: expected no sidecar and no port, got %d sidecar(s), ports %+v", name, len(sidecars), ports)
+			}
+			continue
+		}
+		if len(sidecars) != 1 || len(ports) != 1 || ports[0].Name != kasmvncsidecar.PortName ||
+			ports[0].Port != kasmvncsidecar.Port || ports[0].TargetPort.IntVal != kasmvncsidecar.Port {
+			t.Errorf("%s: expected the sidecar and its port, got %d sidecar(s), ports %+v", name, len(sidecars), ports)
+			continue
+		}
+		pw := protocol.FindEnv(sidecars[0].Env, kasmvncsidecar.EnvPassword)
+		got := pw.Value
+		if pw.ValueFrom != nil {
+			got = "secret:" + pw.ValueFrom.SecretKeyRef.Name
+		}
+		if got != tc.want {
+			t.Errorf("%s: sidecar VNC_PW = %q, want %q", name, got, tc.want)
+		}
+	}
+
+	// A template that does not serve kasmvnc gets nothing, image or not.
+	vnc := template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.Protocols[0].Name = "vnc" })
+	if d := New(testSidecar); d.Enabled(vnc) || len(d.ServicePorts(workspace(), vnc)) != 0 {
+		t.Error("a vnc template must not enable the driver nor get the sidecar port")
+	}
+}
+
+// Uploads must land owned by the session user: the sidecar runs as the
+// desktop's uid/gid (container securityContext over pod securityContext
+// over the kasmweb 1000/1000), and a root desktop does not trip
+// runAsNonRoot.
+func TestSidecarIdentity(t *testing.T) {
+	cases := []struct {
+		name     string
+		sc       *corev1.SecurityContext
+		podSC    *corev1.PodSecurityContext
+		uid, gid int64
+	}{
+		{"kasmweb default", nil, nil, 1000, 1000},
+		{"pod-level", nil, &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, 2000, 3000},
+		{"container wins", &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234)},
+			&corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000)}, 1234, 3000},
+		{"root desktop", &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}, nil, 0, 1000},
+	}
+	d := New(testSidecar)
+	for _, tc := range cases {
+		uid, gid := sidecarIdentity(tc.sc, tc.podSC)
+		if uid != tc.uid || gid != tc.gid {
+			t.Errorf("%s: got %d/%d, want %d/%d", tc.name, uid, gid, tc.uid, tc.gid)
+		}
+		// The contribution reads the effective contexts the builder hands it.
+		in := input(t, d, workspace(), template(), protocol.PolicyDecision{})
+		in.SecurityContext, in.PodSecurityContext = tc.sc, tc.podSC
+		sc := d.Contribute(in).Sidecars[0].SecurityContext
+		if *sc.RunAsUser != tc.uid || *sc.RunAsGroup != tc.gid || *sc.RunAsNonRoot != (tc.uid != 0) {
+			t.Errorf("%s: sidecar securityContext %+v", tc.name, sc)
+		}
+	}
+}
+
+func TestSidecarFromEnv(t *testing.T) {
+	t.Setenv("WAAS_KASMVNC_SIDECAR_IMAGE", "img:1")
+	t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", "")
+	cfg, err := SidecarFromEnv()
+	if err != nil || cfg.Image != "img:1" || cfg.MaxUploadBytes != kasmvncsidecar.DefaultMaxUploadBytes {
+		t.Fatalf("missing cap must fall back to the default, got %+v %v", cfg, err)
+	}
+
+	t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", "2Gi")
+	if cfg, err = SidecarFromEnv(); err != nil || cfg.MaxUploadBytes != 2<<30 {
+		t.Fatalf("expected 2Gi parsed, got %+v %v", cfg, err)
+	}
+
+	for _, bad := range []string{"lots", "0", "-1Mi"} {
+		t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", bad)
+		if _, err := SidecarFromEnv(); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+}
+
+// at reads a nested value out of a kasmvnc.yaml document; nil when the
+// path is absent.
+func at(t *testing.T, content string, keys ...string) any {
+	t.Helper()
+	var cur any = map[string]any{}
+	if err := yaml.Unmarshal([]byte(content), &cur); err != nil {
+		t.Fatalf("parsing effective kasmvnc config: %v\n%s", err, content)
+	}
+	for _, k := range keys {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur = m[k]
+	}
+	return cur
+}
+
+func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
+	t.Helper()
+	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = admin }), pol)
+	if err != nil {
+		t.Fatalf("RenderConfig: %v", err)
+	}
+	if len(data) != 1 {
+		t.Fatalf("expected the one %s file, got %v", ConfigKey, data)
+	}
+	return data[ConfigKey]
+}
+
+// clipboard returns the copy, paste and client-override directives; each
+// must be present as a bool.
+func clipboard(t *testing.T, content string) (copyEnabled, pasteEnabled, clientOverride bool) {
+	t.Helper()
+	var out [3]bool
+	for i, path := range [][]string{kasmcfg.KeyClipboardCopy, kasmcfg.KeyClipboardPaste, kasmcfg.KeyClientOverride} {
+		b, ok := at(t, content, path...).(bool)
+		if !ok {
+			t.Fatalf("path %v is not a bool in:\n%s", path, content)
+		}
+		out[i] = b
+	}
+	return out[0], out[1], out[2]
+}
+
+// The unit-level contract of the merge: the policy decision lands on the
+// DLP directives regardless of what the admin's opaque config said, the
+// client override is always forced off, and unrelated admin directives
+// survive.
+func TestClipboardPolicyEnforcement(t *testing.T) {
+	// Admin config that (naively) tries to enable clipboard and let the
+	// client override the server — a denying policy must win over both.
+	admin := "" +
+		"desktop:\n  resolution:\n    width: 1024\n" +
+		"data_loss_prevention:\n  clipboard:\n" +
+		"    server_to_client:\n      enabled: true\n" +
+		"    client_to_server:\n      enabled: true\n" +
+		"runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"
+
+	deny := render(t, admin, protocol.PolicyDecision{})
+	copyE, pasteE, override := clipboard(t, deny)
+	if copyE || pasteE {
+		t.Fatalf("denying policy must disable clipboard, got copy=%v paste=%v", copyE, pasteE)
+	}
+	if override {
+		t.Fatal("client override must be forced off so the DLP directives take effect")
+	}
+	// Unrelated admin directive preserved.
+	if got := at(t, deny, "desktop", "resolution", "width"); got != float64(1024) {
+		t.Fatalf("admin directive must survive the merge, got width=%v", got)
+	}
+
+	// Asymmetric grant: copy allowed, paste denied.
+	copyE, pasteE, override = clipboard(t, render(t, admin, protocol.PolicyDecision{ClipboardCopy: true}))
+	if !copyE || pasteE || override {
+		t.Fatalf("expected copy=true paste=false override=false, got %v/%v/%v", copyE, pasteE, override)
+	}
+
+	// Empty admin config still yields a complete enforcement document.
+	copyE, pasteE, override = clipboard(t, render(t, "", protocol.PolicyDecision{ClipboardCopy: true, ClipboardPaste: true}))
+	if !copyE || !pasteE || override {
+		t.Fatalf("allowing policy over empty config: got copy=%v paste=%v override=%v", copyE, pasteE, override)
+	}
+
+	// The admin's YAML is the only way to fail.
+	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha1.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+		t.Fatal("an unparseable admin config must be an error")
+	}
+}
+
+// The watermark text is stamped only when the policy sets one, with the
+// owner's username reduced to an inert charset; the admin's other
+// watermark sub-keys survive next to it.
+func TestWatermarkStamped(t *testing.T) {
+	admin := "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n"
+	without := render(t, admin, protocol.PolicyDecision{Username: "alice"})
+	if got := at(t, without, kasmcfg.KeyWatermarkText...); got != nil {
+		t.Fatalf("no policy watermark must leave the template key absent, got %v", got)
+	}
+	with := render(t, admin, protocol.PolicyDecision{Watermark: "WaaS {user} %H:%M", Username: "o'reilly"})
+	if got := at(t, with, kasmcfg.KeyWatermarkText...); got != "WaaS o_reilly %H:%M" {
+		t.Fatalf("watermark text not stamped, got %v", got)
+	}
+	if got := at(t, with, "data_loss_prevention", "watermark", "text", "font_size"); got != float64(24) {
+		t.Fatalf("admin watermark sub-key must survive, got %v", got)
+	}
+}
