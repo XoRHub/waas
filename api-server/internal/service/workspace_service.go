@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
+	"github.com/xorhub/waas/api-server/internal/driver"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
@@ -559,23 +560,24 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // routes that will enforce it.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	policyGrant, clipboard := grants.clipboard, grants.clipboard
 	if tplErr != nil {
-		grants, policyGrant, clipboard = policyGrants{}, auth.ClipboardGrant{}, auth.ClipboardGrant{}
+		grants = driver.Grants{}
 	} else {
 		var locked map[string]string
 		if entry != nil {
 			locked = entry.Params
 		}
-		clipboard = clampClipboardGrant(clipboard, mergeParams(locked, session.Params))
+		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(locked, session.Params))
 	}
-	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), clipboard, grants.files, grants.audio, s.connectionTTL))
+	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
-	capabilities := sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio)
-	capabilities.KasmVNCShowSidebar = tplErr == nil && entry != nil &&
-		session.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && tpl.Spec.KasmVNCShowSidebar
+	drv := driver.For(session.Protocol)
+	capabilities := drv.Capabilities(grants)
+	if tplErr == nil && entry != nil {
+		drv.Extras(tpl, capabilities)
+	}
 	return &ConnectResult{
 		SessionID:       session.ID,
 		ConnectionToken: token,
@@ -651,34 +653,30 @@ func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1
 	return pol
 }
 
-// policyGrants are the connecting user's session rights read off their
-// WorkspacePolicy. The zero value is the fail-closed outcome.
-type policyGrants struct {
-	clipboard auth.ClipboardGrant
-	files     auth.FileTransferGrant
-	audio     auth.AudioGrant
-}
-
-// resolvePolicyGrants is the shared policy resolution used by both
-// workspace and remote-workspace connects. Resolution failure (no user
-// record, no matching policy) fails closed: session yes, rights no.
-func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace string, users repository.UserRepository, actor Actor) policyGrants {
+// resolvePolicyGrants reads the connecting user's session rights off
+// their WorkspacePolicy: the shared policy resolution used by both
+// workspace and remote-workspace connects. The clipboard comes back
+// unclamped (the caller applies the session's params). Resolution failure
+// (no user record, no matching policy) fails closed on the zero value:
+// session yes, rights no.
+func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace string, users repository.UserRepository, actor Actor) driver.Grants {
 	user, err := users.FindByID(ctx, actor.ID)
 	if err != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
 	policies := &waasv1alpha1.WorkspacePolicyList{}
 	if err := kube.List(ctx, policies, client.InNamespace(namespace)); err != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
 	pol, _, denial := policy.Resolve(policies.Items, policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups})
 	if denial != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
-	var g policyGrants
-	g.clipboard.Copy, g.clipboard.Paste = policy.ClipboardOf(pol)
-	g.files.Upload, g.files.Download = policy.FileTransferOf(pol)
-	g.audio.Playback, g.audio.Microphone = policy.AudioOf(pol)
+	var g driver.Grants
+	g.PolicyClipboard.Copy, g.PolicyClipboard.Paste = policy.ClipboardOf(pol)
+	g.Clipboard = g.PolicyClipboard
+	g.Files.Upload, g.Files.Download = policy.FileTransferOf(pol)
+	g.Audio.Playback, g.Audio.Microphone = policy.AudioOf(pol)
 	return g
 }
 
@@ -703,37 +701,6 @@ func clipboardParamBlocks(value string) bool {
 	}
 	block, err := strconv.ParseBool(value)
 	return err != nil || block
-}
-
-// sessionCapabilities builds the overlay-facing view of the grants: the
-// effective per-direction clipboard rights plus, on each denied
-// direction, WHICH gate denied it — the policy (admin-imposed, the user
-// cannot undo it) or the disable-* params (the user's own connection
-// setting, undoable + reconnect). Policy wins the label when both deny:
-// removing the param would change nothing. File transfer and audio are
-// reported as resolved — nothing clamps them.
-func sessionCapabilities(policyGrant, effective auth.ClipboardGrant, files auth.FileTransferGrant, audio auth.AudioGrant) *model.SessionCapabilities {
-	return &model.SessionCapabilities{
-		ClipboardCopy:      effective.Copy,
-		ClipboardPaste:     effective.Paste,
-		ClipboardCopyLock:  clipboardLock(policyGrant.Copy, effective.Copy),
-		ClipboardPasteLock: clipboardLock(policyGrant.Paste, effective.Paste),
-		FileUpload:         files.Upload,
-		FileDownload:       files.Download,
-		AudioPlayback:      audio.Playback,
-		Microphone:         audio.Microphone,
-	}
-}
-
-func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
-	switch {
-	case effective:
-		return ""
-	case policyAllows:
-		return model.ClipboardLockParams
-	default:
-		return model.ClipboardLockPolicy
-	}
 }
 
 // mergeParams overlays connect-time overrides on the locked base params

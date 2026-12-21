@@ -37,14 +37,15 @@ independent decision points.
 | Session menu (`SessionOverlay.tsx`) | read-only | all | display only | mirrors the already-clamped result + names WHO blocked it (`ClipboardLockPolicy` vs `ClipboardLockParams`) |
 
 The session menu is never a decision point — it mirrors the result
-already computed server-side (`sessionCapabilities`,
-`api-server/internal/service/workspace_service.go`).
+already computed server-side (the protocol driver's `Capabilities`,
+`api-server/internal/driver/driver.go`).
 
 ### Resolution chain — guacd (`vnc`/`rdp`)
 
 Code: `WorkspaceService.Connect` and
-`clampClipboardGrant`/`mergeParams`/`sessionCapabilities`
-(`api-server/internal/service/workspace_service.go`).
+`clampClipboardGrant`/`mergeParams`
+(`api-server/internal/service/workspace_service.go`), then the protocol
+driver's `Capabilities` (`api-server/internal/driver/driver.go`).
 
 1. `policyGrant = policy.ClipboardOf(resolved policy of the CONNECTING
    user)` — resolution failure (no user, no matched policy) fails
@@ -58,7 +59,7 @@ Code: `WorkspaceService.Connect` and
    value == true)` — a param can only restrict, never widen beyond the
    policy (guarded by `connect_clipboard_test.go`).
 4. The signed connection token embeds `effectiveGrant` — that is what
-   wwt enforces via the tunnel. `sessionCapabilities` builds only the
+   wwt enforces via the tunnel. The driver's `Capabilities` builds only the
    display view plus the blocking-reason label (policy wins the label
    if both block).
 
