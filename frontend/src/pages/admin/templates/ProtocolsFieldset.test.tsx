@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { servedProtocol } from '@/test/protocolMeta';
 import { renderWithProviders } from '@/test/render';
 import en from '@/i18n/locales/en.json';
 import type { ProtocolMeta } from '@/types';
@@ -12,10 +13,7 @@ import { ProtocolsFieldset } from './ProtocolsFieldset';
 // delegation toggle AND the whole-category selector absorption.
 const meta: ProtocolMeta[] = [
   {
-    name: 'vnc',
-    class: 'guacd',
-    capabilities: [],
-    managedConfigKeys: [],
+    ...servedProtocol('vnc'),
     params: [
       {
         name: 'color-depth',

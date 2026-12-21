@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sectionedParams } from './ParamField';
+import { servedProtocol } from '@/test/protocolMeta';
 import type { ParamMeta, ProtocolMeta } from '@/types';
 
 const p = (name: string, tier: ParamMeta['tier'], category: ParamMeta['category']): ParamMeta => ({
@@ -14,10 +15,7 @@ const p = (name: string, tier: ParamMeta['tier'], category: ParamMeta['category'
 
 const meta: ProtocolMeta[] = [
   {
-    name: 'rdp',
-    class: 'guacd',
-    capabilities: [],
-    managedConfigKeys: [],
+    ...servedProtocol('rdp'),
     params: [
       // Payload order is the backend's canonical category order; the
       // sections must come out in this order, not re-sorted client-side.
@@ -75,16 +73,15 @@ describe('sectionedParams null-safety (kasmvnc/terminal regression)', () => {
   // The backend contract says params is always an array, but a nil Go
   // slice once leaked as null and crashed every param form on kasmvnc
   // template selection. Every template protocol shape must be safe.
-  const rest = { class: 'guacd', capabilities: [], managedConfigKeys: [] };
   const shapes: { label: string; entry: ProtocolMeta }[] = [
     {
       label: 'kasmvnc with null params',
-      entry: { ...rest, name: 'kasmvnc', params: null as unknown as ParamMeta[] },
+      entry: { ...servedProtocol('kasmvnc'), params: null as unknown as ParamMeta[] },
     },
-    { label: 'kasmvnc with empty params', entry: { ...rest, name: 'kasmvnc', params: [] } },
+    { label: 'kasmvnc with empty params', entry: { ...servedProtocol('kasmvnc'), params: [] } },
     {
       label: 'vnc with params',
-      entry: { ...rest, name: 'vnc', params: [p('color-depth', 'ui', 'display')] },
+      entry: { ...servedProtocol('vnc'), params: [p('color-depth', 'ui', 'display')] },
     },
   ];
   for (const { label, entry } of shapes) {

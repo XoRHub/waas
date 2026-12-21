@@ -124,6 +124,16 @@ export interface ProtocolMeta {
   capabilities: ProtocolCapability[];
   /** Dotted keys of the protocol's config the policy owns (kasmvnc). */
   managedConfigKeys: string[];
+  /** A template declaring it declares no other protocol (kasmvnc). */
+  exclusive: boolean;
+  /** A remote workspace may declare it. */
+  remoteAllowed: boolean;
+  /** Template OSes the admission webhook accepts it on; empty = remote-only. */
+  inClusterOS: string[];
+  /** Port a new template entry starts with; 0 when templates cannot declare it. */
+  defaultPort: number;
+  /** Port a new remote entry starts with; 0 when remotes cannot declare it. */
+  remoteDefaultPort: number;
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough

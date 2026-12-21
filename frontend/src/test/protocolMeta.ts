@@ -6,3 +6,10 @@ import served from './protocolMeta.json';
 // change in shared/protocol turns that test red until it is regenerated
 // (cd api-server && UPDATE_GOLDEN=1 go test ./internal/handler/).
 export const protocolMeta: ProtocolMeta[] = served;
+
+/** One served entry, for tests that only swap its params. */
+export function servedProtocol(name: string): ProtocolMeta {
+  const entry = protocolMeta.find((p) => p.name === name);
+  if (!entry) throw new Error(`/meta/protocols serves no ${name}`);
+  return entry;
+}
