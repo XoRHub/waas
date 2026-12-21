@@ -816,6 +816,27 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(pane.current!.readSessionId()).toBeNull();
   });
 
+  it('tears the iframe session down before the reconnect opens a new one', async () => {
+    const { pane, onStateChange, container, frame } = await renderKasm();
+    const events: string[] = [];
+    const remove = window.removeEventListener.bind(window);
+    vi.spyOn(window, 'removeEventListener').mockImplementation((...args) => {
+      if (args[0] === 'message') events.push('unlisten');
+      remove(...args);
+    });
+    apiMock.api.post.mockImplementation(async () => {
+      events.push(frame.isConnected ? 'post-with-old-iframe' : 'post');
+      return { data: { sessionId: 's2', connectionToken: 'tok', protocol: 'kasmvnc' } };
+    });
+
+    act(() => pane.current!.reconnect());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    expect(events).toEqual(['unlisten', 'post']);
+    expect(pane.current!.readSessionId()).toBe('s2');
+  });
+
   it('refreshes the cookie no faster than every 30 s, and stops once the pane is gone', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));

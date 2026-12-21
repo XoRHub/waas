@@ -9,43 +9,18 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GuacViewer } from '@/components/viewers/GuacViewer';
+import { KasmVNCViewer } from '@/components/viewers/KasmVNCViewer';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
-import { toggleFullscreen } from '@/lib/fullscreen';
-import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
-import { kasmvncPath } from '@/lib/kasmvncPath';
 import { viewerFor } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
 export type { ConnectionState };
 
-// Floor on the kasm cookie refresh cadence (half the token life
-// otherwise): a token whose exp cannot be read must not become a tight
-// loop on the api-server.
-const KASM_REFRESH_MIN_MS = 30_000;
-
-// KasmVNC client connection_state → pane state. 'disconnected' is final:
-// embedded, the client auto-reconnects on its own ('reconnecting'), clean
-// close or not, and only reports 'disconnected' once retries are
-// exhausted, on a graceful server notice, or when reconnect is inhibited.
-const KASM_STATES: Record<string, ConnectionState> = {
-  connecting: 'connecting',
-  reconnecting: 'connecting',
-  connected: 'connected',
-  disconnected: 'disconnected',
-};
-
-// Keystrokes inside the KasmVNC iframe never reach the portal window:
-// replay each one there so the portal's shortcuts (Ctrl+Alt+M, Escape)
-// keep working, and keep from the desktop the ones the portal consumed.
-function forwardKey(e: KeyboardEvent) {
-  if (!window.dispatchEvent(new KeyboardEvent(e.type, e))) {
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}
+// The component of each viewer kind (4c-3 moves it into the registry).
+const VIEWERS = { guacamole: GuacViewer, kasmvnc: KasmVNCViewer };
 
 export interface DesktopPaneHandle {
   disconnect: () => void;
@@ -103,18 +78,11 @@ export const DesktopPane = forwardRef<
   // WHY (quota, policy, phase); swallowing it left users with a bare
   // "connection failed".
   const [failDetail, setFailDetail] = useState<string | null>(null);
-  // kasm: the session ended on the client's own idle timeout.
+  // The session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
-  // kasmvnc sessions embed KasmVNC's own web client instead of the guac
-  // canvas: wwt reverse-proxies the whole app under /p/kasmvnc/{session}.
-  const [kasmUrl, setKasmUrl] = useState<string | null>(null);
-  const kasmActiveRef = useRef(false);
-  const kasmSessionRef = useRef<string | null>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const kasmCapsRef = useRef<SessionCapabilities | undefined>(undefined);
-  // The client's own default preset (medium); handed over on every
-  // (re)connect so a reconnect keeps the user's choice.
-  const kasmQualityRef = useRef(2);
+  // The native quality preset (kasm's own default, medium); handed over on
+  // every (re)connect so a reconnect keeps the user's choice.
+  const qualityRef = useRef(2);
   // Bumping the generation re-runs the connection effect: that IS the
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
@@ -128,16 +96,20 @@ export const DesktopPane = forwardRef<
   // The connection must not restart when unrelated preferences change.
   const effectiveJSON = JSON.stringify(effective ?? {});
   // Identity of one connection attempt: it changes exactly when the
-  // connection effect re-runs (it is one of its deps). The guac viewer is
+  // connection effect re-runs (it is one of its deps). The viewer is
   // rendered only for the attempt that mounted it, so it unmounts in the
   // very commit that re-runs the effect: its teardown (keys released,
-  // tunnel closed) precedes the new /connect, and its DISCONNECTED report
-  // cannot land after the new attempt's 'connecting'.
+  // tunnel or iframe closed) precedes the new /connect, and no report of
+  // it can land after the new attempt's 'connecting'.
   const attempt = useMemo(
     () => [workspaceId, kind, effectiveJSON, onStateChange, onCapabilities, autoFocus, generation],
     [workspaceId, kind, effectiveJSON, onStateChange, onCapabilities, autoFocus, generation],
   );
-  const [guac, setGuac] = useState<{ attempt: unknown[]; result: ConnectResult } | null>(null);
+  const [session, setSession] = useState<{
+    attempt: unknown[];
+    result: ConnectResult;
+    quality: number;
+  } | null>(null);
 
   const setBoth = useCallback(
     (s: ConnectionState) => {
@@ -147,49 +119,30 @@ export const DesktopPane = forwardRef<
     [onStateChange],
   );
 
-  // Unmounting the iframe closes its WebSocket (the client disconnects
-  // cleanly on unload): that is the kasm session's disconnect. Reconnect
-  // = generation bump, which also mints a fresh token past its expiry.
-  const endKasm = useCallback(
-    (s: ConnectionState) => {
-      kasmActiveRef.current = false;
-      kasmSessionRef.current = null;
-      setKasmUrl(null);
+  // Unmounting the viewer is the session's disconnect. Reconnect =
+  // generation bump, which also mints a fresh token past its expiry.
+  const endSession = useCallback(
+    (s: ConnectionState, endedIdle = false) => {
+      setIdle(endedIdle);
+      setSession(null);
       setBoth(s);
     },
     [setBoth],
   );
 
-  // The client only trusts messages from its parent window; same origin
-  // either way (wwt serves it under /p/kasmvnc/), so never post to '*'.
-  const postToKasm = (action: string, value: unknown) =>
-    iframeRef.current?.contentWindow?.postMessage({ action, value }, window.location.origin);
-
   useImperativeHandle(ref, () => ({
-    disconnect: () => {
-      if (kasmActiveRef.current) {
-        endKasm('disconnected');
-        return;
-      }
-      viewerRef.current?.disconnect();
-    },
+    disconnect: () => viewerRef.current?.disconnect(),
     reconnect: () => setGeneration((g) => g + 1),
-    setClipboard: (direction, enabled) => viewerRef.current?.setClipboard(direction, enabled),
-    sendClipboard: (text) => {
-      if (!kasmActiveRef.current) {
-        viewerRef.current?.sendClipboard(text);
-      } else if (kasmCapsRef.current?.clipboardPaste) {
-        postToKasm('clipboardsnd', text);
-      }
-    },
-    // The bridge outlives the viewers (kasm feeds it too): read it here.
+    setClipboard: (direction, enabled) => viewerRef.current?.setClipboard?.(direction, enabled),
+    sendClipboard: (text) => viewerRef.current?.sendClipboard(text),
+    // The bridge outlives the viewers: read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
     setQuality: (level) => {
-      kasmQualityRef.current = level;
-      postToKasm('setvideoquality', level);
+      qualityRef.current = level;
+      viewerRef.current?.setQuality?.(level);
     },
-    readQuality: () => kasmQualityRef.current,
-    readSessionId: () => kasmSessionRef.current,
+    readQuality: () => qualityRef.current,
+    readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
   }));
 
   useEffect(() => {
@@ -198,7 +151,6 @@ export const DesktopPane = forwardRef<
       return;
     }
     const conn = JSON.parse(effectiveJSON) as WorkspaceConnectionPrefs;
-    let kasmRefresh: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     // Each (re)connect attempt starts clean: a later guac-level failure
     // must not resurface a stale API detail, and a Retry from the
@@ -208,47 +160,6 @@ export const DesktopPane = forwardRef<
     setFailDetail(null);
     setIdle(false);
     setBoth('connecting');
-
-    // Messages from the KasmVNC client (same-origin iframe). Anything not
-    // posted by THIS pane's iframe document is ignored: another pane, a
-    // popup or a foreign origin must not drive this session.
-    const onKasmMessage = (e: MessageEvent) => {
-      if (e.source !== iframeRef.current?.contentWindow || e.origin !== window.location.origin) {
-        return;
-      }
-      const { action, value } = (e.data ?? {}) as { action?: string; value?: unknown };
-      const next = action === 'connection_state' && typeof value === 'string' && KASM_STATES[value];
-      if (next === 'disconnected' || action === 'idle_session_timeout') {
-        // The client then navigates itself away: the session is over.
-        // Retries exhausted send 'disconnected' first, which unmounts the
-        // iframe (its later idle_session_timeout is dropped above): one
-        // that gets here is the real 20-min idle timeout.
-        setIdle(action === 'idle_session_timeout');
-        endKasm('disconnected');
-      } else if (next) {
-        setBoth(next);
-        if (next === 'connected' && autoFocus) iframeRef.current?.focus();
-      } else if (action === 'fullscreen' && value === 'Fullscreen clicked') {
-        // Embedded KasmVNC asks its parent to perform fullscreen instead
-        // of invoking requestFullscreen itself. Toggle the whole page like
-        // the session menu does, so the menu stays reachable; require the
-        // template opt-in and a live user gesture.
-        if (
-          !kasmActiveRef.current ||
-          kasmCapsRef.current?.extras?.showSidebar !== 'true' ||
-          !navigator.userActivation?.isActive ||
-          !document.fullscreenEnabled
-        )
-          return;
-        void toggleFullscreen();
-      } else if (
-        action === 'clipboardrx' &&
-        typeof value === 'string' &&
-        kasmCapsRef.current?.clipboardCopy
-      ) {
-        clipboard.receive(value);
-      }
-    };
 
     const connect = async () => {
       let result: ConnectResult;
@@ -275,73 +186,13 @@ export const DesktopPane = forwardRef<
       if (cancelled) return;
       if (result.capabilities) onCapabilities?.(result.capabilities, result.protocol);
 
-      if (viewerFor(result.protocol).kind === 'kasmvnc') {
-        // KasmVNC ships its own web client; wwt reverse-proxies the app
-        // (assets + WebSocket) under /p/kasmvnc/{session}. The client builds
-        // its WebSocket URL from the origin ROOT, so the proxied path is
-        // handed over as a query setting. The token authenticates the
-        // first request; wwt answers with a session-scoped cookie that
-        // covers the page's asset and WebSocket requests.
-        const q = new URLSearchParams({
-          autoconnect: '1',
-          resize: 'remote',
-          // Embedded (iframe) KasmVNC defaults clipboard_up/down/seamless
-          // to OFF when show_control_bar is absent, killing copy-paste in
-          // both directions. Enable them client-side; the kasmvnc.yaml DLP
-          // keys stamped from WorkspacePolicy remain the enforcement that
-          // actually blocks a denied direction in the container.
-          clipboard_up: '1',
-          clipboard_down: '1',
-          clipboard_seamless: '1',
-          path: `${kasmvncPath(result.sessionId)}/websockify`,
-          video_quality: String(kasmQualityRef.current),
-          token: result.connectionToken,
-        });
-        // The stock embedded client hides its control bar when the
-        // parameter is absent. Only the server-resolved template opt-in
-        // makes the controls visible; DLP remains enforced server-side.
-        if (result.capabilities?.extras?.showSidebar === 'true') q.set('show_control_bar', '1');
-        kasmCapsRef.current = result.capabilities;
-        window.addEventListener('message', onKasmMessage);
-        kasmActiveRef.current = true;
-        kasmSessionRef.current = result.sessionId;
-        setKasmUrl(`/${kasmvncPath(result.sessionId)}/vnc.html?${q.toString()}`);
-
-        // That cookie IS the token, and the desktop outlives its TTL:
-        // re-set it at half-life for as long as the session is up, so
-        // the client's own auto-reconnect and the Files routes keep
-        // authenticating. A failed refresh is retried at the next tick;
-        // a session that ended underneath (endKasm) stops the loop.
-        let ttl = tokenTTL(result.connectionToken);
-        const refreshCookie = async () => {
-          if (cancelled || !kasmActiveRef.current) return;
-          try {
-            ttl = await refreshKasmCookie(workspaceId, result.sessionId);
-          } catch {
-            // retried at the next tick
-          }
-          if (!cancelled && kasmActiveRef.current) {
-            kasmRefresh = setTimeout(refreshCookie, Math.max(ttl / 2, KASM_REFRESH_MIN_MS));
-          }
-        };
-        kasmRefresh = setTimeout(refreshCookie, Math.max(ttl / 2, KASM_REFRESH_MIN_MS));
-        return;
-      }
-
-      setGuac({ attempt, result });
+      setSession({ attempt, result, quality: qualityRef.current });
     };
 
     void connect();
 
     return () => {
       cancelled = true;
-      clearTimeout(kasmRefresh);
-      window.removeEventListener('message', onKasmMessage);
-      // Unmounting the iframe closes the KasmVNC WebSocket: that is the
-      // kasm session's disconnect.
-      kasmActiveRef.current = false;
-      kasmSessionRef.current = null;
-      setKasmUrl(null);
     };
   }, [
     attempt,
@@ -353,9 +204,9 @@ export const DesktopPane = forwardRef<
     autoFocus,
     generation,
     setBoth,
-    endKasm,
-    clipboard,
   ]);
+
+  const Viewer = session && VIEWERS[viewerFor(session.result.protocol).kind];
 
   return (
     <div
@@ -370,44 +221,20 @@ export const DesktopPane = forwardRef<
       className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
     >
       <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
-      {guac?.attempt === attempt && (
-        <GuacViewer
+      {Viewer && session?.attempt === attempt && (
+        <Viewer
           ref={viewerRef}
-          result={guac.result}
+          result={session.result}
           workspaceId={workspaceId}
           kind={kind}
           containerRef={containerRef}
           displayRef={displayRef}
           clipboard={clipboard}
+          quality={session.quality}
           onStateChange={setBoth}
+          onEnd={endSession}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
           autoFocus={autoFocus}
-        />
-      )}
-      {kasmUrl && (
-        // Never hidden: the client sizes the remote desktop (resize=remote)
-        // from the pane's real dimensions and focuses itself on connect,
-        // which fails on a visibility:hidden document. The status text
-        // below covers it until 'connected'.
-        <iframe
-          ref={iframeRef}
-          src={kasmUrl}
-          title={t('connect.desktopFrame', 'Remote desktop')}
-          className="absolute inset-0 h-full w-full border-0"
-          onLoad={(e) => {
-            const frame = e.currentTarget;
-            // The client reports its own state (connection_state). A page
-            // without the client's container is an error page instead:
-            // wwt refusing the request (expired token, ended session) or
-            // an ingress 502/503.
-            if (!frame.contentDocument?.getElementById('noVNC_container')) {
-              endKasm('failed');
-              return;
-            }
-            // Bound to this document's window: it dies with it, and the
-            // next load (reload, disconnected.html) binds the new one.
-            frame.contentWindow?.addEventListener('keydown', forwardKey, true);
-          }}
         />
       )}
       {state !== 'connected' && (

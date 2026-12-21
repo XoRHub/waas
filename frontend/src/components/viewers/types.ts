@@ -7,10 +7,15 @@ export type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'fai
 /** What DesktopPane's handle delegates to the mounted viewer. */
 export interface ViewerHandle {
   disconnect: () => void;
-  /** Live clipboard toggle, enforced by wwt (clamped to the policy grant). */
-  setClipboard: (direction: 'copy' | 'paste', enabled: boolean) => void;
+  /** Live clipboard toggle, enforced by wwt (clamped to the policy grant);
+   *  absent where wwt does not relay the session (kasmvnc). */
+  setClipboard?: (direction: 'copy' | 'paste', enabled: boolean) => void;
   /** Push text to the desktop clipboard (overlay manual fallback). */
   sendClipboard: (text: string) => void;
+  /** Viewers with a native quality preset: apply it live. */
+  setQuality?: (level: number) => void;
+  /** Viewers whose session has portal-side routes (the overlay's Files). */
+  readSessionId?: () => string | null;
 }
 
 /** One viewer mount = one /connect answer; a reconnect mounts a new one. */
@@ -24,6 +29,11 @@ export interface ViewerProps {
   displayRef: RefObject<HTMLDivElement | null>;
   /** Owned by DesktopPane: its echo-guard state survives reconnects. */
   clipboard: ReturnType<typeof useClipboardBridge>;
+  /** The native quality preset to start with (viewers that have one). */
+  quality: number;
   onStateChange: (state: ConnectionState) => void;
+  /** The session is over for good: DesktopPane unmounts the viewer and
+   *  reports `state` (idle: it ended on the client's own idle timeout). */
+  onEnd: (state: 'disconnected' | 'failed', idle?: boolean) => void;
   autoFocus?: boolean;
 }
