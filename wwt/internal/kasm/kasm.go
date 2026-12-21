@@ -2,18 +2,16 @@
 // web endpoint (kasmweb/* images). Unlike the guacd path — one WebSocket
 // per session — the KasmVNC client is a whole web app: its HTML, assets
 // and /websockify WebSocket all flow through this handler under
-// /kasm/{sessionID}/…
+// /p/kasmvnc/{sessionID}/…
 //
-// The security invariant is the guacd path's, unchanged: nothing is
-// proxied before the platform connection JWT is validated, and the
-// upstream HTTP Basic credentials (VNC_PW) are injected server-side —
-// they never reach the browser. The first request authenticates with
-// ?token=… (what the iframe URL carries); the handler answers with a
-// session-scoped cookie so the page's subresource and WebSocket requests
-// are authenticated too. The cookie value IS the JWT: stateless, same
-// expiry, and it never goes upstream (the Cookie header is stripped).
-// A desktop outlives that expiry, so the portal re-sets the cookie from a
-// fresh token on a timer (/kasm/{sid}/waas/session?token=…).
+// It is an annex of the gateway mux (internal/gateway), which
+// authenticates every request, pins it to its session and resolves that
+// session before anything here runs. What stays here is KasmVNC's own:
+// the upstream HTTP Basic credentials (VNC_PW) are injected server-side —
+// they never reach the browser — and the platform cookie/token never goes
+// upstream (the Cookie header is stripped). A desktop outlives the token's
+// expiry, so the portal re-sets the gateway's session cookie from a fresh
+// token on a timer (/p/kasmvnc/{sid}/waas/session?token=…).
 //
 // Upstream TLS: KasmVNC images ship `require_ssl: true` with a
 // self-signed certificate, so the transport skips verification. The
@@ -39,44 +37,37 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 	"github.com/xorhub/waas/shared/protocol"
-	"github.com/xorhub/waas/wwt/internal/jwks"
+	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
 )
 
 const (
-	routePrefix = "/kasm/"
-	cookieName  = "waas_kasm"
-	// agentPrefix is the subtree of /kasm/{sid}/ that is WaaS's own, not
+	protocolName = "kasmvnc"
+	routePrefix  = "/p/kasmvnc/"
+	// agentPrefix is the subtree of /p/kasmvnc/{sid}/ that is WaaS's own, not
 	// KasmVNC's: the kasmvnc-sidecar's policy-gated file transfer and
-	// audio (/kasm/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
+	// audio (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
 	// the same host on the sidecar's port) and the cookie refresh below.
 	agentPrefix = "/waas"
-	// sessionPath (/kasm/{sid}/waas/session?token=…) only re-sets the
-	// session cookie from a fresh token and answers 204: the cookie IS the
-	// connection JWT, and a desktop outlives its TTL — the portal refreshes
-	// it on a timer so KasmVNC's own reconnect and the Files routes keep
-	// authenticating. Nothing upstream is touched.
+	// sessionPath (/p/kasmvnc/{sid}/waas/session?token=…) only answers 204: the
+	// gateway mux re-set the session cookie from the fresh query token on
+	// the way in. The cookie IS the connection JWT, and a desktop outlives
+	// its TTL — the portal refreshes it on a timer so KasmVNC's own
+	// reconnect and the Files routes keep authenticating. Nothing upstream
+	// is touched.
 	sessionPath = "/session"
-	// infoTTL bounds how long a resolved ConnectionInfo is reused. Asset
-	// bursts (one page load ≈ dozens of requests) must not hammer the
-	// internal API, but a paused/deleted workspace must stop resolving
-	// quickly.
-	infoTTL = 20 * time.Second
 )
 
-// Handler serves /kasm/{sessionID}/… by proxying to that session's
-// KasmVNC endpoint.
-type Handler struct {
-	Issuer string
-	Keys   *jwks.Client
-	API    proxy.APIClient
+// Annex serves /p/kasmvnc/{sessionID}/… behind the gateway mux by proxying to
+// that session's KasmVNC endpoint.
+type Annex struct {
+	API proxy.APIClient
 
 	transport http.RoundTripper
 	// heartbeatEvery is kasmvncsidecar.HeartbeatInterval; a field so tests
@@ -84,21 +75,13 @@ type Handler struct {
 	heartbeatEvery time.Duration
 	// agentPort is kasmvncsidecar.Port; a field so tests can point at a fake.
 	agentPort int32
-
-	mu    sync.Mutex
-	infos map[string]cachedInfo
 }
 
-type cachedInfo struct {
-	info    *proxy.ConnectionInfo
-	expires time.Time
-}
+var _ gateway.Annex = (*Annex)(nil)
 
-func NewHandler(issuer string, keys *jwks.Client, api proxy.APIClient) *Handler {
-	return &Handler{
-		Issuer: issuer,
-		Keys:   keys,
-		API:    api,
+func NewAnnex(api proxy.APIClient) *Annex {
+	return &Annex{
+		API: api,
 		transport: &http.Transport{
 			// Self-signed upstream, in-cluster hop (see package comment).
 			// Plain http.Transport with a custom TLSClientConfig also
@@ -109,88 +92,26 @@ func NewHandler(issuer string, keys *jwks.Client, api proxy.APIClient) *Handler 
 		},
 		heartbeatEvery: kasmvncsidecar.HeartbeatInterval,
 		agentPort:      kasmvncsidecar.Port,
-		infos:          map[string]cachedInfo{},
 	}
 }
 
-// ServeHTTP handles GET /kasm/{sessionID}/{path…}?token=….
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *Annex) Protocol() string { return protocolName }
+
+func (h *Annex) Prefix() string { return routePrefix }
+
+// Authorize mirrors the guard in the guacd path: each protocol family
+// sticks to its own data plane.
+func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) (int, string) {
+	if info.Protocol != protocolName {
+		return http.StatusConflict, "this session is not a kasmvnc session"
+	}
+	return 0, ""
+}
+
+// ServeHTTP serves the authenticated, authorized remainder of
+// GET /p/kasmvnc/{sessionID}/{rest…}.
+func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
 	ctx := r.Context()
-
-	sid, rest, ok := splitPath(r.URL.Path)
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	// A NUL truncates the upstream's own percent-decoder: /Downloads%00x
-	// decodes here to "/Downloads\x00x" — past isDownloadsPath's
-	// exact/prefix match — but upstream reads it as "/Downloads" and
-	// serves the symlinked listing anyway. Reject outright.
-	if strings.ContainsRune(rest, 0) {
-		http.Error(w, "invalid request path", http.StatusBadRequest)
-		return
-	}
-	// Cross-site WebSocket hijacking, in depth beyond the SameSite=Strict
-	// cookie: browsers always send Origin on a WebSocket handshake, and
-	// every legitimate one here (the KasmVNC client in its same-origin
-	// iframe, the portal's audio links) comes from this very host. An
-	// absent Origin is a non-browser client (health probes) and passes —
-	// proxyTo sets one for KasmVNC's parser.
-	isUpgrade := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
-	if isUpgrade && !sameOrigin(r) {
-		http.Error(w, "cross-origin WebSocket refused", http.StatusForbidden)
-		return
-	}
-
-	// 1. Authenticate: token query (first hit, from the iframe URL) or
-	// the session-scoped cookie (every subsequent page request).
-	token := r.URL.Query().Get("token")
-	fromQuery := token != ""
-	if token == "" {
-		if c, err := r.Cookie(cookieName); err == nil {
-			token = c.Value
-		}
-	}
-	claims, err := proxy.ValidateConnectionToken(ctx, h.Keys, h.Issuer, token)
-	if err != nil {
-		slog.WarnContext(ctx, "rejected kasm request", "error", err, "remote", r.RemoteAddr)
-		http.Error(w, "invalid connection token", http.StatusUnauthorized)
-		return
-	}
-	// The token is minted for ONE session: a valid token for session A
-	// must not reach session B's desktop.
-	if claims.SessionID != sid {
-		http.Error(w, "token does not match this session", http.StatusForbidden)
-		return
-	}
-
-	// 2. Resolve the session (short cache: one page load is dozens of
-	// asset requests).
-	info, err := h.connectionInfo(r, sid)
-	if err != nil {
-		slog.ErrorContext(ctx, "resolving kasm session", "session", sid, "error", err)
-		http.Error(w, "session cannot be connected", http.StatusConflict)
-		return
-	}
-	// Mirror of the guard in the guacd path: each protocol family sticks
-	// to its own data plane.
-	if info.Protocol != "kasmvnc" {
-		http.Error(w, "this session is not a kasmvnc session", http.StatusConflict)
-		return
-	}
-
-	if fromQuery {
-		// Scope the cookie to THIS session's subtree so concurrent
-		// sessions (split view) don't clobber each other's token.
-		http.SetCookie(w, &http.Cookie{
-			Name:     cookieName,
-			Value:    token,
-			Path:     routePrefix + sid,
-			Secure:   r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
-			HttpOnly: true,
-			SameSite: http.SameSiteStrictMode,
-		})
-	}
 
 	// File transfer and audio go through the kasmvnc-sidecar, gated on
 	// the token's policy grants — the governed path. Same host (the
@@ -234,9 +155,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Proxy. httputil.ReverseProxy relays WebSocket upgrades natively
-	// and only returns once the tunnel closes.
-	if isUpgrade {
+	// Proxy. httputil.ReverseProxy relays WebSocket upgrades natively and
+	// only returns once the tunnel closes.
+	if gateway.IsWebSocketUpgrade(r) {
 		// The upgraded request only returns once the tunnel closes: its
 		// whole lifetime is the desktop stream, heartbeated until then.
 		// Asset requests don't count.
@@ -301,7 +222,7 @@ func agentRouteStatus(claims *auth.ConnectionClaims, method, p string) (int, str
 // ctx ends (the stream closed). Several streams of one session (multi-
 // monitor screen.html windows, a reconnect on another replica) simply
 // refresh the same timestamp.
-func (h *Handler) heartbeat(ctx context.Context, sid string) {
+func (h *Annex) heartbeat(ctx context.Context, sid string) {
 	t := time.NewTicker(h.heartbeatEvery)
 	defer t.Stop()
 	for ctx.Err() == nil {
@@ -317,7 +238,7 @@ func (h *Handler) heartbeat(ctx context.Context, sid string) {
 // container on the same host) with the session's Basic pair injected;
 // unreachableStatus/unreachableMsg is what the browser sees when the
 // upstream does not answer.
-func (h *Handler) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest string, unreachableStatus int, unreachableMsg string) *httputil.ReverseProxy {
+func (h *Annex) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest string, unreachableStatus int, unreachableMsg string) *httputil.ReverseProxy {
 	username := info.Username
 	if username == "" {
 		// The API fills it; this is the same image-profile default, read
@@ -353,36 +274,10 @@ func (h *Handler) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest
 	}
 }
 
-func (h *Handler) connectionInfo(r *http.Request, sid string) (*proxy.ConnectionInfo, error) {
-	h.mu.Lock()
-	if c, ok := h.infos[sid]; ok && time.Now().Before(c.expires) {
-		h.mu.Unlock()
-		return c.info, nil
-	}
-	h.mu.Unlock()
-
-	info, err := h.API.ConnectionInfo(r.Context(), sid)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	h.mu.Lock()
-	// Evict expired entries on write: they hold the desktop Basic password,
-	// and nothing else removes them.
-	for k, c := range h.infos {
-		if now.After(c.expires) {
-			delete(h.infos, k)
-		}
-	}
-	h.infos[sid] = cachedInfo{info: info, expires: now.Add(infoTTL)}
-	h.mu.Unlock()
-	return info, nil
-}
-
 // isDownloadsPath reports whether an upstream path targets the session's
 // downloads folder: KasmVNC's downloads API (/api/downloads) or the
 // kasmweb images' www/Downloads symlink (/Downloads), with any subpath.
-// The path arrives already URL-decoded from splitPath (leading slash
+// The path arrives already URL-decoded from the gateway mux (leading slash
 // guaranteed); it is normalized and lowercased before matching so
 // case, trailing-slash, dot, and double-slash variants can't slip a
 // request past the block.
@@ -394,30 +289,4 @@ func isDownloadsPath(p string) bool {
 		}
 	}
 	return false
-}
-
-// sameOrigin reports whether the request's Origin, when present, names
-// the host it was sent to (an opaque "null" origin never does).
-func sameOrigin(r *http.Request) bool {
-	o := r.Header.Get("Origin")
-	if o == "" {
-		return true
-	}
-	u, err := url.Parse(o)
-	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
-}
-
-// splitPath extracts the session ID and the upstream path from
-// /kasm/{sid}/{rest…}. A bare /kasm/{sid} (no trailing slash) maps to
-// the client's index page.
-func splitPath(p string) (sid, rest string, ok bool) {
-	if !strings.HasPrefix(p, routePrefix) {
-		return "", "", false
-	}
-	p = strings.TrimPrefix(p, routePrefix)
-	sid, rest, _ = strings.Cut(p, "/")
-	if sid == "" {
-		return "", "", false
-	}
-	return sid, "/" + rest, true
 }

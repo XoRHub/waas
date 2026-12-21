@@ -1,8 +1,9 @@
 import workletUrl from './pcmWorklet.js?url&no-inline';
 import { refreshKasmCookie } from '@/lib/kasmCookie';
+import { kasmvncPath } from '@/lib/kasmvncPath';
 
 // Audio of kasmvnc sessions, through the kasmvnc-sidecar's WebSockets
-// (wwt routes /kasm/{sid}/waas/audio and /waas/mic, each gated on the
+// (wwt routes /p/kasmvnc/{sid}/waas/audio and /waas/mic, each gated on the
 // connection token's audio grant). Wire format: raw PCM s16le 48 kHz in
 // 20 ms binary frames — stereo out of the workspace, mono into it.
 // ponytail: raw PCM; Opus when the ≈1.5 Mbit/s matter.
@@ -59,8 +60,9 @@ export interface AudioLink {
 /** Why a link ended on its own: handshake refused (grant, sidecar down) or closed later. */
 export type AudioEnd = 'unavailable' | 'closed';
 
-const wsUrl = (sessionId: string, route: 'audio' | 'mic') =>
-  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/kasm/${encodeURIComponent(sessionId)}/waas/${route}`;
+/** Exported for its test only. */
+export const wsUrl = (sessionId: string, route: 'audio' | 'mic') =>
+  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/${kasmvncPath(encodeURIComponent(sessionId))}/waas/${route}`;
 
 const closeQuietly = (ctx: AudioContext) => void ctx.close().catch(() => undefined);
 

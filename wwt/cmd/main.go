@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/kasm"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -34,25 +35,11 @@ func main() {
 
 	keys := jwks.NewClient(jwksURL)
 	apiClient := proxy.NewHTTPAPIClient(apiURL, internalToken)
-	handler := proxy.NewHandler(issuer, keys, apiClient, guacdAddr)
-
-	mux := http.NewServeMux()
-	mux.Handle("/ws", handler)
-	// KasmVNC sessions: the whole client web app (assets + /websockify)
-	// is reverse-proxied under /kasm/{sessionID}/ — see internal/kasm.
-	mux.Handle("/kasm/", kasm.NewHandler(issuer, keys, apiClient))
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	// Prometheus scrape endpoint, opt-in and cluster-internal only: the
-	// ingress/httproute allow-lists never expose it (do not add it there).
 	metricsEnabled := os.Getenv("WWT_METRICS_ENABLED") == "true"
-	if metricsEnabled {
-		mux.Handle("/metrics", promhttp.Handler())
-	}
 
 	srv := &http.Server{
 		Addr:              listenAddr,
-		Handler:           mux,
+		Handler:           newMux(issuer, keys, apiClient, guacdAddr, metricsEnabled),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -65,6 +52,25 @@ func main() {
 	err = serve(srv, ln, tlsCert, tlsKey)
 	slog.Error("wwt exited", "error", err)
 	os.Exit(1)
+}
+
+// newMux is wwt's whole route table. Split from main so a test exercises
+// the real wiring.
+func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr string, metricsEnabled bool) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("/ws", proxy.NewHandler(issuer, keys, api, guacdAddr))
+	// KasmVNC sessions: the whole client web app (assets + /websockify)
+	// is reverse-proxied under /p/kasmvnc/{sessionID}/ — see internal/kasm,
+	// mounted behind the mux every annex protocol shares (internal/gateway).
+	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api)).Register(mux)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	// Prometheus scrape endpoint, opt-in and cluster-internal only: the
+	// ingress/httproute allow-lists never expose it (do not add it there).
+	if metricsEnabled {
+		mux.Handle("/metrics", promhttp.Handler())
+	}
+	return mux
 }
 
 // serve runs the server on ln, with TLS when BOTH cert and key are set

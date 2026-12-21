@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { kasmvncPath } from '@/lib/kasmvncPath';
 import type { ConnectResult } from '@/types';
 
 /**
@@ -28,7 +29,7 @@ export async function refreshKasmCookie(workspaceId: string, sessionId: string):
     `/api/v1/workspaces/${workspaceId}/sessions/${sessionId}/token`,
   );
   const r = await fetch(
-    `/kasm/${encodeURIComponent(sessionId)}/waas/session?token=${encodeURIComponent(data.connectionToken)}`,
+    `/${kasmvncPath(encodeURIComponent(sessionId))}/waas/session?token=${encodeURIComponent(data.connectionToken)}`,
     { credentials: 'same-origin' },
   );
   if (!r.ok) throw r.status;

@@ -16,7 +16,7 @@ metadata:
     # Long-lived desktop streams over WebSocket.
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    # kasmvnc file uploads (/kasm/{sid}/waas/files/upload) stream bodies
+    # kasmvnc file uploads (/p/kasmvnc/{sid}/waas/files/upload) stream bodies
     # up to operator.kasmvncSidecar.maxUploadSize; nginx would otherwise cut
     # them at its 1m default and spool them to disk first. One Ingress,
     # so the limit applies to every path (the api-server bounds its own
@@ -55,8 +55,8 @@ spec:
                 name: {{ .Release.Name }}-wwt
                 port: { name: http }
           # KasmVNC sessions: the client web app and its WebSocket are
-          # reverse-proxied by wwt under /kasm/{sessionID}/.
-          - path: /kasm
+          # reverse-proxied by wwt under /p/kasmvnc/{sessionID}/.
+          - path: /p/kasmvnc
             pathType: Prefix
             backend:
               service:

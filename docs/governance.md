@@ -197,7 +197,7 @@ credential, not two:
   element of `X-Forwarded-Proto`, case-insensitively — the ingress
   terminates TLS, and the header is a comma-separated list as soon as a
   second proxy is in the path), `SameSite=Strict`, scoped to `Path=/api`.
-  wwt's `/ws` and `/kasm` sit outside that scope on purpose — they
+  wwt's `/ws` and `/p/<protocol>` sit outside that scope on purpose — they
   authenticate with connection tokens.
 
 Name and attributes have a single owner, `middleware/session_cookie.go`:

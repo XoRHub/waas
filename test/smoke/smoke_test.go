@@ -412,7 +412,7 @@ func establishKasmSession(base, sessionID, token string) error {
 	if u.Scheme == "https" {
 		scheme = "wss"
 	}
-	wsURL := fmt.Sprintf("%s://%s/kasm/%s/websockify?token=%s", scheme, u.Host, sessionID, url.QueryEscape(token))
+	wsURL := fmt.Sprintf("%s://%s/p/kasmvnc/%s/websockify?token=%s", scheme, u.Host, sessionID, url.QueryEscape(token))
 	dialer := websocket.Dialer{Subprotocols: []string{"binary"}, HandshakeTimeout: 15 * time.Second}
 	sock, resp, err := dialer.Dial(wsURL, http.Header{"Origin": {base}})
 	if err != nil {

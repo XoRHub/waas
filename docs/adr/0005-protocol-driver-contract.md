@@ -186,15 +186,20 @@ requires a kasmvnc protocol entry" checks stay as they are until lot 5
 moves those fields. Admission must refuse every name in a driver's
 `ManagedEnv()` (checked by the conformance suite, § 9).
 
-**Gateway (wwt).** Annex handlers are registered by protocol name behind
-a common mux that does token validation, session match and
-`ConnectionInfo` resolution once: `Protocol()`, `Prefix()`,
-`Authorize(req, claims, info, rest)`, `ServeHTTP(…)`; `Heartbeat`
-becomes an optional interface. Every annex protocol mounts under
+**Gateway (wwt).** Annex handlers are mounted by prefix behind a common
+mux (`wwt/internal/gateway`) that does token validation, session match
+and `ConnectionInfo` resolution once. An annex is `Protocol() string`,
+`Prefix() string`,
+`Authorize(claims *auth.ConnectionClaims, info *proxy.ConnectionInfo) (status int, msg string)`
+and `ServeHTTP(w, r, claims, info, sid, rest)`. `Heartbeat` did not
+become an optional interface: it stays a required method of wwt's
+`proxy.APIClient`, which the kasmvnc annex calls from its own
+`ServeHTTP` while a desktop stream is open; the mux knows nothing of
+it. Every annex protocol mounts under
 **`/p/<protocol>/<session>`**, KasmVNC included — replacing the
 hard-coded `/kasm` in `helm/waas/templates/ingress.yaml` and
 `httproute.yaml`; the session cookie `Path` and every frontend URL
-follow. Lot 3 switches wwt, Helm and all frontend URLs straight to
+follow. Lot 3 switched wwt, Helm and all frontend URLs straight to
 `/p/kasmvnc/<session>`, with no `/kasm/` alias (§ 8; Q1, answered).
 What the generic mux must preserve from
 `wwt/internal/kasm` is listed under Verified facts (d).
@@ -404,29 +409,40 @@ reviewed update of those fixtures.
 | 0 | This ADR (accepted), with the capability matrix and the before/after matrix | — |
 | 1 | Shared registry + operator driver; KasmVNC and guacd behind it; credentials de-duplicated. **Success criterion**: the produced pods, ConfigMaps, Secrets and Services stay byte-identical, and so do the KubeVirt `VirtualMachine`s for rdp (§ 9, lot 1), except a legacy shape whose old output the API server rejected (§ Before/after matrix); existing tests green | complex |
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
-| 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switch to `/p/kasmvnc/<session>` in the same lot, no alias (list below) | medium |
+| 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
 | 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
-**Lot 3, places that carry `/kasm`** (each checked on main):
+**Lot 3, places that carried `/kasm`**: all switched in the lot
+(branch `feat/gateway-protocol-prefix`; PR number recorded when it
+opens). `/kasm/` now answers 404, pinned on the real route table by
+`TestMuxRoutesKasmvncUnderItsProtocolPrefix` (`wwt/cmd/main_test.go`).
 
-- wwt: the mux registration `mux.Handle("/kasm/", …)`
-  (`wwt/cmd/main.go:41-43`); `routePrefix = "/kasm/"` and its uses in
-  `wwt/internal/kasm/kasm.go` (`:53`, cookie `:187`, path split
-  `:410-413`); tests `kasm_test.go` and `metrics_test.go`.
-- Helm: `helm/waas/templates/ingress.yaml` (`:19` comment, `:58-59`
-  path), `httproute.yaml` (`:50-53`).
-- Frontend: `vite.config.ts:26` (dev proxy);
-  `components/DesktopPane.tsx:306` (iframe URL) and its comments;
-  `lib/kasmCookie.ts:31` (cookie refresh `/waas/session`);
-  `lib/kasmAudio.ts:63` (audio/mic WebSockets);
-  `components/SessionFiles.tsx:18` (Files routes); tests
+- wwt: `routePrefix` in `wwt/internal/kasm/kasm.go`, the only Go
+  literal — the mux registration, the cookie `Path` and the path split
+  read the annex's `Prefix()` (`wwt/internal/gateway/gateway.go`); the
+  route table is `newMux` (`wwt/cmd/main.go`); the `/ws` refusal message
+  for kasmvnc sessions (`wwt/internal/proxy/proxy.go`); tests
+  `kasm_test.go` and `metrics_test.go`.
+- Helm: `helm/waas/templates/ingress.yaml` and `httproute.yaml`, one
+  prefix-match rule on `/p/kasmvnc` (a further annex protocol adds its
+  own rule).
+- Frontend: `vite.config.ts` (dev proxy); `components/DesktopPane.tsx`
+  (iframe URL, and the client's desktop WebSocket `path` query setting,
+  written `kasm/…` with no leading slash and missed by a first pass);
+  `lib/kasmCookie.ts` (cookie refresh `/waas/session`);
+  `lib/kasmAudio.ts` (audio/mic WebSockets);
+  `components/SessionFiles.tsx` (Files routes). Those four `src`
+  files now build the prefix from `lib/kasmvncPath.ts`; tests
   `DesktopPane.test.tsx`, `SessionOverlay.test.tsx`,
-  `SessionFiles.test.tsx`, `lib/kasmCookie.test.ts`.
-- Smoke: `test/smoke/smoke_test.go:415` (WebSocket dial URL).
-- Comment: `shared/kasmvncsidecar/kasmvncsidecar.go:38`.
-- Docs (lot 5, Verified facts (f)): `docs/kasmvnc.md`,
-  `docs/smoke-connections.md`.
+  `SessionFiles.test.tsx`, `lib/kasmCookie.test.ts`,
+  `lib/kasmAudio.test.ts`.
+- Smoke: `test/smoke/smoke_test.go` (WebSocket dial URL).
+- Comment: `shared/kasmvncsidecar/kasmvncsidecar.go`.
+- Docs: the path itself was updated in this lot, ahead of the lot-5
+  list of Verified facts (f): `docs/kasmvnc.md`,
+  `docs/smoke-connections.md`, `docs/observability.md`,
+  `docs/governance.md`.
 
 ### 9. Development approach: test-driven
 
@@ -544,8 +560,8 @@ it is neither exercised by CI nor checked in a live session.
 | Capability | vnc | rdp | ssh | kasmvnc |
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md:96-106`) |
-| File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:272-297`); KasmVNC's own downloads blocked outright (`:231-234`) |
-| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:283-286`) |
+| File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:194-219`); KasmVNC's own downloads blocked outright (`:153-156`) |
+| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
@@ -825,7 +841,7 @@ at lot 5 and published twice (§ Release notes below).
 | KasmVNC home default | Empty `homeMountPath` mounts `/home/waas_user` for every protocol (`EffectiveHomeMountPath()`, `workspacetemplate_types.go:450`) | kasmvnc driver default `/home/kasm-user` (the kasmweb home): the pod template changes, every such workspace rolls at its next resume, the same PVC appears under the new path | Set `homeMountPath: /home/waas_user` explicitly to keep the old mount; otherwise expect the roll | 5 |
 | Pod identity | WaaS sets no `runAsUser` / `runAsGroup` / `fsGroup` on the desktop (Verified facts (b)) | Unchanged: the image profile never becomes a pod `runAsUser` | None | none |
 | KasmVNC session URL | `/kasm/<sid>/...`: iframe `vnc.html` (`DesktopPane.tsx:306`), session cookie `Path` `/kasm/<sid>`, Files routes, audio and mic WebSockets, cookie refresh `/waas/session` | `/p/kasmvnc/<sid>/...`: every one of those follows; no `/kasm/` alias; open sessions end at upgrade | None for portal users, who reconnect. Bookmarks, external proxies and WAF or path allow-lists on `/kasm` must be updated | 3 |
-| Ingress / HTTPRoute | A `/kasm` path rule (`ingress.yaml:58-59`, `httproute.yaml:50-53`) routes to wwt | A rule for the `/p/<protocol>/` prefix (exact path rule fixed at lot 3), same backend | None with the chart's Ingress or HTTPRoute. Custom ingress or gateway objects not rendered by the chart: replace the `/kasm` rule | 3 |
+| Ingress / HTTPRoute | A `/kasm` path rule (`ingress.yaml:58-59`, `httproute.yaml:50-53`) routes to wwt | A prefix-match rule on `/p/kasmvnc` (one rule per annex protocol), same backend | None with the chart's Ingress or HTTPRoute. Custom ingress or gateway objects not rendered by the chart: replace the `/kasm` rule | 3 |
 | Chart-internal API references | The chart's own CRs (`admin-policy.yaml`, `default-policy.yaml`, `image-catalogs.yaml`, `NOTES.txt`) and the `ValidatingWebhookConfiguration` (`operator/webhook.yaml:61-81`, `apiVersions: [v1alpha1]`) use `v1alpha1` | They move to `v1alpha2` with the chart | None | 5 |
 | Helm values and env names | `operator.kasmvncSidecar.*`, `operator.webhook.enabled`, `VNC_PW`, `WAAS_DESKTOP_PASSWORD`, Secret prefixes `waas-kasm-` / `waas-desktop-` | **Unchanged.** The ADR decides no rename; `operator.webhook.enabled` keeps its meaning, since there is no conversion webhook | None | none |
 | REST: session capabilities | `SessionCapabilities.kasmvncShowSidebar` and kasmvnc-only fields (`api-server/internal/model/model.go:763`) | A generic capabilities set plus an `extras` map; the sidebar becomes an extra | API clients that read `kasmvncShowSidebar` read the extras map | 2 |

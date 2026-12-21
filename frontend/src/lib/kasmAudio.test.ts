@@ -6,10 +6,23 @@ import {
   resampleLinear,
   startMicrophone,
   startPlayback,
+  wsUrl,
 } from './kasmAudio';
 import { PcmQueue } from './pcmWorklet.js';
 
 vi.mock('@/lib/kasmCookie', () => ({ refreshKasmCookie: () => Promise.resolve(0) }));
+
+describe('wsUrl', () => {
+  it("addresses the sidecar's audio routes under the session's kasmvnc route", () => {
+    vi.stubGlobal('location', { protocol: 'https:', host: 'portal.test' });
+    try {
+      expect(wsUrl('s 1', 'audio')).toBe('wss://portal.test/p/kasmvnc/s%201/waas/audio');
+      expect(wsUrl('s1', 'mic')).toBe('wss://portal.test/p/kasmvnc/s1/waas/mic');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('PCM conversion', () => {
   it('round-trips s16le through float and clamps out-of-range samples', () => {

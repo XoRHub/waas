@@ -26,7 +26,7 @@ from July 2026 (see `docs/diagnostics/placed-namespace-netpol.md`).
    instruction, or the stream closing. An open socket isn't enough:
    guacd only opens the connection to the desktop after its handshake
    with wwt. kasmvnc bypasses guacd, so its proof is the KasmVNC RFB
-   banner read through wwt's `/kasm/` WebSocket instead;
+   banner read through wwt's `/p/kasmvnc/` WebSocket instead;
 6. delete the workspace (always, even on failure).
 
 ## Running it

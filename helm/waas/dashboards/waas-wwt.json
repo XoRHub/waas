@@ -52,7 +52,7 @@
       "id": 3,
       "type": "stat",
       "title": "Rejected connection tokens (24h)",
-      "description": "Expired, forged or malformed connection JWTs on /ws and /kasm. A spike is a token-TTL misconfiguration or probing.",
+      "description": "Expired, forged or malformed connection JWTs on /ws and /p/<protocol>. A spike is a token-TTL misconfiguration or probing.",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 8 },
       "fieldConfig": {

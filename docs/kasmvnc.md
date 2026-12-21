@@ -32,20 +32,22 @@ audio, or microphone access, and does not change policy-owned KasmVNC DLP.
 
 The browser renders KasmVNC's own web client in a same-origin iframe;
 `wwt/internal/kasm/kasm.go` reverse-proxies everything under
-`/kasm/{sessionID}/…` (HTML, assets, the `/websockify` WebSocket) to
+`/p/kasmvnc/{sessionID}/…` (HTML, assets, the `/websockify` WebSocket) to
 the pod's 6901 endpoint. Unlike the guacd path — one WebSocket per
-session — the whole client app flows through this handler.
+session — the whole client app flows through this handler. It sits
+behind the mux every annex protocol shares (`wwt/internal/gateway`),
+which does the authentication below before the handler runs.
 
 - **Auth**: nothing is proxied before the platform connection JWT is
   validated. The first request carries `?token=…` (the iframe URL); the
-  handler answers with a session-scoped cookie whose value IS the JWT
+  mux answers with a session-scoped cookie whose value IS the JWT
   (stateless, same expiry). The cookie never goes upstream — the
   `Cookie` header is stripped. **Cookie refresh**: a desktop outlives
   the token's TTL (`WAAS_CONNECTION_TOKEN_TTL`, 5 min by default) many
   times over, so the portal mints a fresh token for the open session
   (`POST /api/v1/workspaces/{id}/sessions/{sid}/token`, owner-only,
   grants re-resolved) and hands it to `GET
-  /kasm/{sid}/waas/session?token=…`, which validates it exactly like
+  /p/kasmvnc/{sid}/waas/session?token=…`, which validates it exactly like
   any kasm request (signature, session id match, kasmvnc session),
   re-sets the cookie and answers 204 without touching the workspace.
   The pane does this on a timer at half the token's remaining life
@@ -120,7 +122,7 @@ route names, the PulseAudio paths and the audio wire format — lives in
 `shared/kasmvncsidecar`.
 
 - **Routes** (relative to the sidecar; the browser reaches them as
-  `/kasm/{sid}/waas/files…`): `GET /files?path=<rel>` lists a directory
+  `/p/kasmvnc/{sid}/waas/files…`): `GET /files?path=<rel>` lists a directory
   (`[{name, dir, size, mtime}]`, directories first; a symlink reads as
   its target, so a linked directory browses as one, and a link `os.Root`
   refuses — escaping the home, or with an absolute target — is left out
@@ -230,7 +232,7 @@ route names, the PulseAudio paths and the audio wire format — lives in
   the download route when download is granted (locked otherwise), an
   **Upload files…** picker when upload is granted (multiple files, into
   `Uploads`, which the listing then shows). The requests ride the
-  session cookie (same origin, `Path=/kasm/{sid}`), which the section
+  session cookie (same origin, `Path=/p/kasmvnc/{sid}`), which the section
   re-sets from a fresh token **before each listing and each upload**
   (`frontend/src/lib/kasmCookie.ts`, the refresh described under
   **Auth**) — so Files works whether or not the iframe has set the
@@ -277,7 +279,7 @@ desktop apps have nowhere to play. The sidecar fills both roles (ADR
   inside the desktop reports the sidecar's server with
   `waas_out`/`waas_mic` as defaults, `pacat` plays into it,
   `parec --device=@DEFAULT_SOURCE@` records what the portal sends.
-- **Routes** (the browser reaches them as `/kasm/{sid}/waas/audio` and
+- **Routes** (the browser reaches them as `/p/kasmvnc/{sid}/waas/audio` and
   `/waas/mic`, WebSocket upgrades behind the same Basic pair as the file
   routes): `GET /audio` streams `waas_out.monitor` — one `parec` per
   connection, killed when the socket closes — as raw PCM **s16le 48 kHz
