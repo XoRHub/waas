@@ -92,7 +92,8 @@ something the PR hard-coded or got wrong:
 A neutral shared package, `shared/protocol` (lot 1), replaces
 `operator/pkg/params.Protocols()` (removed) as the **single source** of
 protocol names, classes and placement rules: `Info{Name, Class,
-Exclusive, RemoteAllowed, InClusterOS}`. Capabilities join it in lot 2.
+Exclusive, RemoteAllowed, InClusterOS}`. Capabilities joined it in lot
+2a (`Info.Capabilities`, § Capability matrix).
 
 - **`guacd`** — `vnc`, `rdp`, `ssh` (`ssh` exists only for remote
   workspaces). The privileged path: WaaS owns the menus, the parameter
@@ -512,25 +513,78 @@ Taking KasmVNC out of "experimental" (separate task); the Selkies
 driver (PR #343 is reference only); remote workspaces for annex
 protocols (door left open only); the operator-delivered bundle.
 
-## Provisional capability matrix
+## Capability matrix
 
-Target classification per centralizable capability. The detailed
-current-state matrix is `docs/templates-and-protocols.md` § Protocol ×
-feature matrix; this one only adds the handler and state the driver will
-declare. "To confirm" = not verified in code or in a live session.
-Rows marked *non-binding* are capabilities still to classify (Q10).
+Verified in code at lot 2a (main @ `5516f1b`); the data is
+`shared/protocol` (`capability.go`), served by `GET
+/api/v1/meta/protocols` as each protocol's `capabilities`, and pinned by
+`TestVerifiedCapabilityCells`. The detailed current-state feature matrix
+stays `docs/templates-and-protocols.md` § Protocol × feature matrix; this
+one adds the state, the default handler and the **enforcement**: how the
+policy decision reaches the session — `gateway` (wwt applies the
+connecting user's grant), `config` (the operator bakes the owner's
+decision into the workload; soft against the occupant), `param` (the
+guacd parameter registry refuses the parameter that would enable it, for
+everyone), `none` (a decision exists and nothing applies it: see
+§ Unenforced decisions), `n/a` (no decision to apply). Cells read
+*state · handler · enforcement*. The rdp column follows the code paths:
+it is neither exercised by CI nor checked in a live session.
 
-| Capability | guacd (vnc/rdp) | kasmvnc | selkies-only (target, from PR #343) |
-|---|---|---|---|
-| Clipboard | `waas`: WaaS toggle bounded by policy (wwt filter) | `native` container-side DLP in `kasmvnc.yaml` (owner policy, reconcile-time) **plus** `waas` session-menu exchange through the client's messages (`clipboardrx`), gated by the connecting user's grant | unavailable (locked in the Selkies-only profile) |
-| File transfer | unavailable (`enable-sftp`/`enable-drive` platform-blocked) | supported via the `kasmvnc-sidecar` + token, routes gated by wwt (ADR 0003) | unavailable |
-| Audio | supported, vnc only (`enable-audio`); rdp: advanced tier, see the current matrix | supported via PulseAudio in the sidecar (ADR 0004) | unavailable (locked off) |
-| Key remap | `waas`, per key in the guacd client | unavailable today; `waas` feasible through the same-origin iframe (Verified facts (a)) — to verify | unavailable — to verify |
-| Resize (*non-binding*) | supported server-side (vnc in-cluster) | `native` (`resize=remote` in the iframe) | enforced fixed 1920x1080, or dual by cluster mode |
-| Multi-screen (*non-binding*) | unavailable | not integrated: upstream client capability, unverified through the iframe — to confirm | enforced dual mode, Plasma profile only |
-| Watermark (*non-binding*, obligation § 4.5) | unavailable | supported, rendered by Xvnc (soft control), owner policy | unavailable |
-| Printing (*non-binding*) | unavailable | policy-baked: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (soft gate) | to classify |
-| Gamepad (*non-binding*) | to classify | to classify | to classify |
+| Capability | vnc | rdp | ssh | kasmvnc |
+|---|---|---|---|---|
+| Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md:96-106`) |
+| File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:272-297`); KasmVNC's own downloads blocked outright (`:231-234`) |
+| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:283-286`) |
+| Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
+| Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
+| Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
+| Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
+
+Not modeled (Q10, protocol-specific until verified in a live session):
+multi-screen (kasmvnc: an upstream client capability, unverified through
+the iframe) and gamepad. The Selkies-only column of the provisional
+matrix (from PR #343: clipboard, file transfer and audio locked off, key
+remap to verify, resize fixed 1920x1080 or dual, multi-screen dual on
+the Plasma profile, printing to classify) waits for its driver.
+
+### Unenforced decisions (lot 2a)
+
+Cells with enforcement `none`: a policy decision exists and nothing
+applies it on that protocol. Lot 2b surfaces them (§ 4.2); this list and
+`TestUnenforcedDecisions` (`shared/protocol`) change together.
+
+- **vnc audio playback.** `/connect` stamps the connecting user's
+  `audio` grant into the token and the capabilities
+  (`api-server/internal/service/workspace_service.go:571`, `:575`), but
+  nothing on the guacd path reads it: `ConnectionInfo` merges the
+  template params and the session's overrides verbatim
+  (`workspace_service.go:821-826`); wwt hands them to guacd
+  (`wwt/internal/proxy/proxy.go:114-126`, `handshake.go:110-111`),
+  always declares `audio/L16` (`handshake.go:66`) and relays every
+  non-clipboard instruction; the portal's `Guacamole.Client` sets no
+  `onaudio` (`DesktopPane.tsx:340`), so guacamole-common-js plays every
+  stream with its default player (`guacamole-common.js:2919-2924`). A
+  template with `enable-audio: "true"` plays sound to a user whose policy
+  denies playback; a user whose template delegates `enable-audio`
+  (`userParams`) can turn it on themselves. The operator's
+  `exposeAudioPort` is not gated either. The session menu shows no audio
+  control on guacd, so nothing claims protection today.
+- **rdp audio.** Same path; guacd redirects rdp audio by default, so
+  every rdp session plays sound unless `disable-audio` is set, whatever
+  `audio.playback`. `enable-audio-input` is not gated by
+  `audio.microphone` either: the portal opens no microphone stream, but
+  wwt would relay one from a custom client holding the token.
+- **Watermark on vnc, rdp and ssh.** An obligation (§ 4.5): a policy
+  watermark is rendered only on kasmvnc; the same user's guacd sessions
+  carry none.
+
+Weaker than they look, though not `none`: every `config` cell holds
+against the KasmVNC web client, not against the session's own occupant,
+who owns Xvnc and can restart it (`docs/kasmvnc.md` § File egress, side
+services); and kasmvnc's clipboard follows the **owner's** policy, so on
+a workspace shared with a stricter guest the client's seamless clipboard
+is bounded by the owner's policy, not the guest's (`docs/clipboard.md`
+§ Watch point).
 
 ## Verified facts (main @ `36cf0a7`)
 

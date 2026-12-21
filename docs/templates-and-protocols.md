@@ -362,7 +362,7 @@ is exercised by CI.
 
 | Feature | VNC (linux pod) | RDP (windows VM) | KasmVNC |
 |---|---|---|---|
-| Audio playback | ✅ `enable-audio` + `exposeAudioPort` (PulseAudio in waas-core-images) | ⚙️ guacd's RDP audio channel (`disable-audio` in the registry); no `exposeAudioPort`, PulseAudio is a waas-core-images thing | ✅ policy `audio.playback` — session-menu toggle, raw PCM from the `kasmvnc-sidecar` container's own PulseAudio (the images' platform-only audio service stays off; ADR 0004, `docs/kasmvnc.md` § Audio) |
+| Audio playback | ✅ `enable-audio` + `exposeAudioPort` (PulseAudio in waas-core-images); policy `audio.playback` is **not** applied (ADR 0005 § Unenforced decisions) | ✅ guacd's RDP audio channel, on unless `disable-audio` is set (registry default `false`), policy `audio.playback` **not** applied; no `exposeAudioPort`, PulseAudio is a waas-core-images thing | ✅ policy `audio.playback` — session-menu toggle, raw PCM from the `kasmvnc-sidecar` container's own PulseAudio (the images' platform-only audio service stays off; ADR 0004, `docs/kasmvnc.md` § Audio) |
 | Microphone | ❌ | ⚙️ `enable-audio-input` exists but the web client has no capture wiring — inert | ✅ policy `audio.microphone` — session-menu toggle into the sidecar's PulseAudio source (the browser needs HTTPS for the capture) |
 | Governed clipboard | ✅ live | ✅ by design, text only (same wwt filter; guacd's cliprdr against the VM's RDP server) — not verified in a live session, see `docs/clipboard.md` | ✅ container-side DLP (owner policy, reconcile-time); session-menu manual exchange via the client's messages, gated by the connecting user's capabilities |
 | Persistent home | ✅ | ✅ | ✅ (`/home/kasm-user`) |

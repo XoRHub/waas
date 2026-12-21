@@ -407,9 +407,10 @@ token (`audio`) and the session capabilities (`audioPlayback`,
 wwt gates the session menu's audio links (the `kasmvnc-sidecar` container's
 `/audio` and `/mic` WebSockets, one grant each) on the CONNECTING user's
 grant — enforced outside the session container, the governed path
-(`docs/kasmvnc.md` § Audio, ADR 0004). The guacd protocols are
-untouched: their audio is `enable-audio` + the template's
-`exposeAudioPort`, with no microphone. The chart's bootstrap default
+(`docs/kasmvnc.md` § Audio, ADR 0004). The guacd protocols do **not**
+apply the grant (ADR 0005 § Unenforced decisions): vnc's audio is
+`enable-audio` + the template's `exposeAudioPort`, with no microphone;
+rdp's plays unless `disable-audio` is set. The chart's bootstrap default
 policy grants `playback` (plain usability, no egress) and not the
 microphone (a live capture of the user's surroundings); the admin
 policies grant both. Fail-closed on resolution failure, like every right
