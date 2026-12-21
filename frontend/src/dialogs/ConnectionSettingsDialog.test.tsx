@@ -79,6 +79,32 @@ describe('ConnectionSettingsDialog', () => {
     const body = lastCall[1];
     expect(body.preferences.workspaceSettings).not.toHaveProperty('w1');
   });
+
+  it('shows the effective config read-only on the kasmvnc tab only', async () => {
+    // kasmvnc+vnc never coexist on a real template (exclusive): this pair
+    // only contrasts the native-config viewer with a guacd one.
+    apiMock.route('/api/v1/workspaces/w2/protocols/kasmvnc/config', { config: 'x: 1\n' });
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        workspace={
+          {
+            ...workspace,
+            id: 'w2',
+            protocols: [
+              { name: 'kasmvnc', port: 6901, default: true },
+              { name: 'vnc', port: 5901 },
+            ],
+          } as Workspace
+        }
+        onClose={() => {}}
+      />,
+    );
+
+    expect(await screen.findByText(/x: 1/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+    expect(screen.queryByText(/KasmVNC configuration/)).toBeNull();
+  });
 });
 
 describe('ConnectionSettingsDialog — Workspace tab', () => {

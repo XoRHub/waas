@@ -2,16 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { servedProtocol } from '@/test/protocolMeta';
 import { renderWithProviders } from '@/test/render';
 import type { ProtocolMeta } from '@/types';
 import { audioEnabled, ProtocolParamsForm } from './ProtocolTabs';
 
 const meta: ProtocolMeta[] = [
   {
-    name: 'vnc',
-    class: 'guacd',
-    capabilities: [],
-    managedConfigKeys: [],
+    ...servedProtocol('vnc'),
     params: [
       {
         name: 'enable-audio',
@@ -45,10 +43,7 @@ const param = (
 // render a disclosure.
 const sectionedMeta: ProtocolMeta[] = [
   {
-    name: 'vnc',
-    class: 'guacd',
-    capabilities: [],
-    managedConfigKeys: [],
+    ...servedProtocol('vnc'),
     params: [
       param('color-depth', 'ui', 'display'),
       param('encodings', 'advanced', 'display'),
@@ -101,10 +96,7 @@ describe('ProtocolParamsForm — sectioned rendering (Feature 7)', () => {
   it('keeps other sections closed when one disclosure opens', async () => {
     const twoAdvanced: ProtocolMeta[] = [
       {
-        name: 'vnc',
-        class: 'guacd',
-        capabilities: [],
-        managedConfigKeys: [],
+        ...servedProtocol('vnc'),
         params: [
           param('color-depth', 'ui', 'display'),
           param('encodings', 'advanced', 'display'),

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ParamField, sectionedParams } from '@/components/ParamField';
 import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
+import { hasNativeConfig } from '@/lib/viewers/registry';
 import type { ParamMeta, ProtocolMeta } from '@/types';
 
 /**
@@ -338,7 +339,7 @@ export function ProtocolParamsForm({
 
   return (
     <div className="space-y-4">
-      {protocol === 'kasmvnc' && kasmvncConfig !== undefined ? (
+      {hasNativeConfig(protocol) && kasmvncConfig !== undefined ? (
         // Not "no parameters": the kasmvnc config exists and applies, it
         // just does not travel through userParams/guacd — show it.
         <KasmVNCConfigView config={kasmvncConfig.content} variant={kasmvncConfig.variant} />

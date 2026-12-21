@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDeleteTemplate, useTemplates, type TemplateInput } from '@/hooks/useApi';
-import { DEFAULT_PORTS, TemplateDialog } from './templates/TemplateDialog';
+import { TemplateDialog } from './templates/TemplateDialog';
 import type { WorkspaceTemplate } from '@/types';
 
 // Re-exported for focused dialog tests (the kasmvnc config field's
@@ -142,7 +142,8 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     workload: tpl.workloadSpec,
     protocols: (tpl.protocols ?? []).map((p) => ({
       name: p.name,
-      port: p.port ?? DEFAULT_PORTS[p.name] ?? 0,
+      // Required on the CR (minimum 1): no default to fill in.
+      port: p.port ?? 0,
       default: p.default,
       params: p.params,
       // The RAW list (cat: selectors intact) — the editor edits the

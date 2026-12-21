@@ -515,6 +515,7 @@
     "deniedByPolicy": "Denied by your policy",
     "disabledBySettings": "Disabled by your connection settings — re-enable it there and reconnect",
     "clipboardAllowed": "Allowed",
+    "unenforcedDenial": "Your policy denies this, but {{protocol}} does not enforce this denial: it may still work in this session.",
     "protocolParams": "{{protocol}} parameters",
     "applyReconnect": "Apply & reconnect",
     "reconnectHint": "These parameters are fixed at connect time by guacd: applying reconnects the session.",

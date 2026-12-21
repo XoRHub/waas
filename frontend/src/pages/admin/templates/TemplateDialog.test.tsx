@@ -4,6 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import type { TemplateInput } from '@/hooks/useApi';
@@ -77,7 +78,7 @@ beforeEach(() => {
   apiMock.route('/api/v1/admin/images', catalogs);
   apiMock.route('/api/v1/meta/placeholders', []);
   apiMock.route('/api/v1/meta/override-fields', []);
-  apiMock.route('/api/v1/meta/protocols', []);
+  apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
 
 /** Navigate the sectioned dialog: Workspace section, then one inner tab.
@@ -151,6 +152,52 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     // suggestion despite its kasmvnc-only protocols.
     expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /VNC_USER/ })).toBeInTheDocument();
+  });
+
+  it('adds no protocol without the registry (no portless entry), hints of the OS protocols still apply', async () => {
+    apiMock.route('/api/v1/meta/protocols', []);
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    await openProtocolsTab();
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    // No protocol added: hints follow what the editor offers on linux
+    // (vnc/kasmvnc), so an rdp-only one never lands on a linux template.
+    await openWorkspaceTab(en.admin.templatesPage.env);
+    expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
+    expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
+  });
+
+  it('adds only the first of an exclusive-only supported list', async () => {
+    // Served override: vnc exclusive too, so both linux-usable image
+    // protocols (vnc, kasmvnc) are exclusive.
+    apiMock.route(
+      '/api/v1/meta/protocols',
+      protocolMeta.map((p) => (p.name === 'vnc' ? { ...p, exclusive: true } : p)),
+    );
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    await openProtocolsTab();
+    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
   });
 
   it('keeps configured protocols untouched and filters hints to them', async () => {

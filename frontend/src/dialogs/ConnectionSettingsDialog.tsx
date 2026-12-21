@@ -10,6 +10,7 @@ import {
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
 import { WorkspaceRuntimeForm } from '@/dialogs/WorkspaceRuntimeForm';
+import { hasNativeConfig } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { Workspace } from '@/types';
 
@@ -57,7 +58,7 @@ export function ConnectionSettingsDialog({
   // raw text.
   const kasmCfg = useWorkspaceKasmVNCConfig(
     workspace.id,
-    protocols.some((p) => p.name === 'kasmvnc'),
+    protocols.some((p) => hasNativeConfig(p.name)),
   );
 
   const onSave = () => {
@@ -180,7 +181,7 @@ export function ConnectionSettingsDialog({
                         columns={1}
                         audioPortExposed={selected.exposeAudioPort ?? false}
                         kasmvncConfig={
-                          tab === 'kasmvnc'
+                          hasNativeConfig(tab)
                             ? { content: kasmCfg.data?.data.config ?? '', variant: 'effective' }
                             : undefined
                         }

@@ -94,6 +94,9 @@ A neutral shared package, `shared/protocol` (lot 1), replaces
 protocol names, classes and placement rules: `Info{Name, Class,
 Exclusive, RemoteAllowed, InClusterOS}`. Capabilities joined it in lot
 2a (`Info.Capabilities`, § Capability matrix).
+The default ports joined it in lot 4 (`Info.TemplateDefaultPort`,
+`Info.RemoteDefaultPort`; served as `templateDefaultPort` /
+`remoteDefaultPort`).
 
 - **`guacd`** — `vnc`, `rdp`, `ssh` (`ssh` exists only for remote
   workspaces). The privileged path: WaaS owns the menus, the parameter
@@ -847,7 +850,7 @@ at lot 5 and published twice (§ Release notes below).
 | REST: session capabilities | `SessionCapabilities.kasmvncShowSidebar` and kasmvnc-only fields (`api-server/internal/model/model.go:763`) | A generic capabilities set plus an `extras` map; the sidebar becomes an extra | API clients that read `kasmvncShowSidebar` read the extras map | 2 |
 | REST: template DTO | Template carries `kasmvncConfig` and `kasmvncShowSidebar` (`model.go:360-366`) | The same data under the protocol entry's `config` and `options` | API clients that read or write those fields | 2, 5 |
 | REST: kasmvnc routes | `GET /api/v1/workspaces/{id}/kasmvnc-config` (`workspace_handler.go:247`), `GET /api/v1/meta/kasmvnc-managed-keys` (`meta_handler.go:71`) | `GET /api/v1/workspaces/{id}/protocols/{protocol}/config` (404 when the workspace's template does not declare the protocol or it has no config); the managed keys become each entry's `managedConfigKeys` in `GET /api/v1/meta/protocols` | API clients that call them | 2 |
-| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each entry now carries `class` and `capabilities[{name,state,handler,reason,enforcement}]`, existing fields and their order unchanged (lot 2a), and `managedConfigKeys`, the policy-managed keys of its config, always an array (lot 2c). Later in lot 2: each driver's `Schema()` (user parameters and config schema); a contract test pins the shape | API clients that read it (the portal is updated in the same lot) | 2 |
+| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each entry now carries `class` and `capabilities[{name,state,handler,reason,enforcement}]`, existing fields and their order unchanged (lot 2a), and `managedConfigKeys`, the policy-managed keys of its config, always an array (lot 2c). Later in lot 2: each driver's `Schema()` (user parameters and config schema); a contract test pins the shape. Lot 4 appends the registry's placement rules and default ports: `exclusive`, `remoteAllowed`, `inClusterOs` (always an array) and `templateDefaultPort`/`remoteDefaultPort` (0 where the protocol cannot be declared) | API clients that read it (the portal is updated in the same lot) | 2, 4 |
 | Session menu protocol | Derived from the user's preference (`SessionOverlay.tsx:148`), while the pane follows the server's answer (`DesktopPane.tsx:276`): the two can disagree | Derived from the `/connect` result | None | 4 |
 | Policy, grants, capability states | Policy decisions in `operator/pkg/policy`; kasmvnc silently hides the key remap | Same decisions, same package, same token keys (permissions only, additive; no wire break). Each capability is shown to admin and user as `supported`, `enforced-by-policy` or `unavailable(reason)`; a denial a driver cannot enforce is surfaced, not presented as protected | None; admins see states they did not see before | 2, 4 |
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |
@@ -1040,6 +1043,60 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   `meta_handler.go` already imports) as the single source, removing the
   silent-drift risk — out of scope here; tracked for whoever next touches
   the operator's kasmvnc driver or `kasmcfg`.
+
+## Lot 4 amendments (2026-12-21)
+
+- **`/meta/protocols` serves the placement rules**: each entry now also
+  carries `exclusive`, `remoteAllowed`, `inClusterOs`, `templateDefaultPort` and
+  `remoteDefaultPort`, straight from `shared/protocol.Info` (appended
+  after the existing fields, pinned by `TestMetaProtocolsShape` and the
+  portal's golden fixture), so the template and remote-workspace editors
+  can stop hard-coding them.
+- **Two default ports, not one**: the portal's tables disagreed on vnc
+  (`DEFAULT_PORTS` 5901, the waas images' display :1; `REMOTE_DEFAULT_PORTS`
+  5900, a standard remote VNC server). `Info` keeps both, as today, the
+  first named `TemplateDefaultPort`:
+  vnc 5901/5900, rdp 3389/3389, ssh none/22, kasmvnc 6901/none.
+- **`OS_PROTOCOLS` discrepancy**: the template editor offers vnc on linux
+  only, while the registry (and the admission webhook it drives) admits
+  vnc on linux and windows. The editor is the narrower side; whether it
+  adopts `inClusterOs` as-is or keeps hiding windows vnc is a lot-4
+  frontend decision. Decided at 4d-2: `OS_PROTOCOLS` stays an explicit
+  editor choice (windows vnc is admitted but unproven, so not offered);
+  a test pins that every protocol it offers for an OS is in the served
+  `inClusterOs` of that OS, so the editor can offer less, never more.
+- **4d-2: the portal reads the served registry.** `DEFAULT_PORTS` and
+  `REMOTE_DEFAULT_PORTS` are gone: new template and remote entries take
+  `templateDefaultPort`/`remoteDefaultPort` (`defaultPort` in
+  `lib/viewers/registry.ts`); the template editor's exclusivity rule reads
+  `exclusive`; the remote dialog's protocol menu is the served protocols
+  with `remoteAllowed`. The read-only config view, the kasmvnc
+  connection-settings config fetch and the creation dialog's sidecar
+  room are gated on the viewer registry (`hasNativeConfig`, `viewerFor`)
+  instead of the `kasmvnc` name. A browser-cached pre-lot-4 body lacks
+  the new fields: they read as 0 / false, so for up to an hour after an
+  upgrade the remote menu is empty, new entries need a typed port, and
+  the editor does not stop a kasmvnc+vnc combination (the webhook does).
+  While the metadata loads or fails, the dialogs stay usable: existing
+  entries keep their ports, a new remote's seeded port fills in once
+  the metadata arrives, and applying a catalog recommendation adds no
+  protocol while the metadata is absent (its env hints then follow the
+  protocols the editor offers for the template's OS). From a stale
+  cached body it does add the protocol, with port 0 for the admin to type.
+- **Left literal after 4d-2, on purpose**: the new remote machine's `ssh`
+  seed and the `ssh`-only private-key credential fields
+  (`RemoteWorkspaceDialog.tsx`); `OS_PROTOCOLS` (above); the v1alpha1
+  kasmvnc fields that move in lot 5 (`KASM_HOME` default, the
+  `kasmvncConfig`/`kasmvncShowSidebar` reset and fieldset in
+  `TemplateDialog.tsx`, `KasmVNCConfigFieldset.tsx`); the vnc-only
+  `exposeAudioPort` gate (`audioEnabled` in `ProtocolTabs.tsx`); the
+  legacy `vnc` label fallback in `ConnectionSettingsDialog.tsx`; and
+  `sessionResize.ts`, which keeps `protocol === 'vnc'` rather than
+  reading the served `resize` handler (no such registry helper is kept):
+  the resizer is built at attach time, and the
+  ResizeObserver's first report (the initial size) would be dropped if
+  the metadata had not loaded yet, with nothing re-sending it until the
+  next resize.
 
 ## Assumptions
 

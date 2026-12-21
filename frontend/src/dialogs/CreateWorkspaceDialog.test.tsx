@@ -4,6 +4,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { servedProtocol } from '@/test/protocolMeta';
 import { clampRange, CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 
 const apiMock = createApiMock({
@@ -25,7 +26,7 @@ const apiMock = createApiMock({
     perWorkspace: { cpu: '2', memory: '4Gi' },
     defaults: { cpu: '1', memory: '2Gi' },
   },
-  '/api/v1/meta/protocols': [{ name: 'kasmvnc', params: [] }],
+  '/api/v1/meta/protocols': [servedProtocol('kasmvnc')],
   '/api/v1/volumes': [],
   '/api/v1/workspaces': [],
 });
@@ -192,6 +193,32 @@ describe('CreateWorkspaceDialog', () => {
       { overrides?: { labels?: Record<string, string> } },
     ];
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
+  });
+
+  it('shows the template config read-only on the kasmvnc tab only', async () => {
+    // kasmvnc+vnc never coexist on a real template (exclusive): this pair
+    // only contrasts the native-config viewer with a guacd one.
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        kasmvncConfig: 'x: 1\n',
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'vnc', port: 5901 },
+        ],
+      },
+    ]);
+    signIn({ username: 'marc' });
+    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Connection' }));
+
+    expect(screen.getByText(/x: 1/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+    expect(screen.queryByText(/KasmVNC configuration/)).toBeNull();
   });
 });
 

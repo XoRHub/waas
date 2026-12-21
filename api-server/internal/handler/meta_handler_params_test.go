@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xorhub/waas/operator/pkg/golden"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -47,13 +49,39 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 	}
 }
 
+// The portal's /meta/protocols fixture is this payload, params emptied
+// (they have their own tests): a matrix change here turns this test red
+// until the fixture is regenerated (UPDATE_GOLDEN=1), so the frontend
+// tests can never run against a stale hand copy.
+func TestMetaProtocolsFrontendFixture(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NewMetaHandler().Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
+	var payload struct {
+		Data []protocolMeta `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	for i := range payload.Data {
+		payload.Data[i].Params = []params.Param{}
+	}
+	got, err := json.MarshalIndent(payload.Data, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Assert(t, "../../../frontend/src/test/protocolMeta.json", append(got, '\n'))
+}
+
 // The response shape is an API contract (ADR 0005 § 9, lot 2): each
 // protocol carries exactly name, class, params, its static capabilities
-// and managedConfigKeys; every capability exactly name, state, handler,
-// reason and enforcement, the registry's values, in its order. class,
-// capabilities and managedConfigKeys are never null; an unavailable
-// capability says why. managedConfigKeys is kasmcfg.ManagedKeyPaths in
-// dotted form on kasmvnc, and an empty array on every other protocol.
+// and managedConfigKeys, then (lot 4) the registry's placement rules
+// exclusive, remoteAllowed, inClusterOs and its templateDefaultPort and
+// remoteDefaultPort (0 where the protocol cannot be declared); every
+// capability exactly name, state, handler, reason and enforcement, the
+// registry's values, in its order. class, capabilities, managedConfigKeys
+// and inClusterOs are never null; an unavailable capability says why.
+// managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
+// and an empty array on every other protocol.
 func TestMetaProtocolsShape(t *testing.T) {
 	h := NewMetaHandler()
 	rec := httptest.NewRecorder()
@@ -71,13 +99,19 @@ func TestMetaProtocolsShape(t *testing.T) {
 	}
 	for i, entry := range payload.Data {
 		want := registry[i]
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "managedConfigKeys", "name", "params"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "exclusive", "inClusterOs", "managedConfigKeys", "name", "params", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		var name, class string
 		var caps []map[string]string
-		var managed []string
-		for field, dst := range map[string]any{"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed} {
+		var managed, inClusterOs []string
+		var exclusive, remoteAllowed bool
+		var templateDefaultPort, remoteDefaultPort int
+		for field, dst := range map[string]any{
+			"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed,
+			"exclusive": &exclusive, "remoteAllowed": &remoteAllowed, "inClusterOs": &inClusterOs,
+			"templateDefaultPort": &templateDefaultPort, "remoteDefaultPort": &remoteDefaultPort,
+		} {
 			if string(entry[field]) == "null" {
 				t.Fatalf("%s: %s is null", want.Name, field)
 			}
@@ -87,6 +121,10 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if name != want.Name || class != string(want.Class) {
 			t.Errorf("entry %d = %s/%s, want %s/%s", i, name, class, want.Name, want.Class)
+		}
+		if exclusive != want.Exclusive || remoteAllowed != want.RemoteAllowed || !slices.Equal(inClusterOs, append([]string{}, want.InClusterOS...)) ||
+			templateDefaultPort != want.TemplateDefaultPort || remoteDefaultPort != want.RemoteDefaultPort {
+			t.Errorf("%s: rules exclusive=%t remoteAllowed=%t inClusterOs=%v ports=%d/%d, want exclusive=%t remoteAllowed=%t inClusterOs=%v ports=%d/%d", name, exclusive, remoteAllowed, inClusterOs, templateDefaultPort, remoteDefaultPort, want.Exclusive, want.RemoteAllowed, want.InClusterOS, want.TemplateDefaultPort, want.RemoteDefaultPort)
 		}
 		wantManaged := []string{}
 		if name == "kasmvnc" {

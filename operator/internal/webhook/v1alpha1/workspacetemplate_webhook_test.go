@@ -12,7 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
-	"github.com/xorhub/waas/operator/internal/golden"
+	"github.com/xorhub/waas/operator/pkg/golden"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 

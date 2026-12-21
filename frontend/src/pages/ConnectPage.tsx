@@ -199,9 +199,16 @@ function DesktopView({
   const navigate = useNavigate();
   const pane = useRef<DesktopPaneHandle>(null);
   const [state, setState] = useState<ConnectionState>('connecting');
-  const [capabilities, setCapabilities] = useState<SessionCapabilities | null>(null);
+  // What the live session allows, and its protocol (from /connect).
+  const [session, setSession] = useState<{
+    capabilities: SessionCapabilities;
+    protocol: string;
+  } | null>(null);
   const onStateChange = useCallback((s: ConnectionState) => setState(s), []);
-  const onCapabilities = useCallback((caps: SessionCapabilities) => setCapabilities(caps), []);
+  const onCapabilities = useCallback(
+    (capabilities: SessionCapabilities, protocol: string) => setSession({ capabilities, protocol }),
+    [],
+  );
 
   // Bubble a connection failure up (drives the remote Wake-on-LAN retry).
   useEffect(() => {
@@ -251,7 +258,8 @@ function DesktopView({
         <SessionOverlay
           workspace={workspace}
           remote={remote}
-          capabilities={capabilities}
+          capabilities={session?.capabilities ?? null}
+          protocol={session?.protocol}
           pane={pane}
         />
       )}
