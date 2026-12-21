@@ -168,81 +168,60 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"not a registered",
 		},
 		{
-			"kasmvncShowSidebar without kasmvnc protocol",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
-				tpl.Spec.KasmVNCShowSidebar = true
-				return tpl
-			}(),
-			"kasmvncShowSidebar requires a kasmvnc protocol",
+			"showSidebar option on vnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Options: map[string]string{"showSidebar": "true"}}),
+			"the vnc protocol takes no options",
 		},
 		{
-			"kasmvncShowSidebar with kasmvnc protocol",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCShowSidebar = true
-				return tpl
-			}(),
+			"showSidebar option on kasmvnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "true"}}),
 			"",
 		},
 		{
-			"kasmvncConfig without kasmvnc protocol",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
-				tpl.Spec.KasmVNCConfig = "desktop: {}"
-				return tpl
-			}(),
-			"requires a kasmvnc protocol",
+			"unknown option on kasmvnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Options: map[string]string{"sidebar": "true"}}),
+			"allowed: showSidebar",
 		},
 		{
-			"kasmvncConfig with kasmvnc protocol",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "desktop: {}"
-				return tpl
-			}(),
+			"option that is not a boolean",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "yes"}}),
+			`must be "true" or "false"`,
+		},
+		{
+			// A guacd protocol is tuned through params, not a config file.
+			"config on vnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Config: "desktop: {}"}),
+			"reads no config file",
+		},
+		{
+			"config on kasmvnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "desktop: {}"}),
 			"",
 		},
 		{
 			// The operator owns the clipboard enable flags — an admin who
 			// sets them here would be silently overridden, so refuse.
-			"kasmvncConfig setting a policy-managed clipboard key",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n"
-				return tpl
-			}(),
+			"kasmvnc config setting a policy-managed clipboard key",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n"}),
 			"derived from the WorkspacePolicy",
 		},
 		{
 			// Non-managed clipboard sub-keys stay the admin's to tune.
-			"kasmvncConfig with only unmanaged clipboard sub-keys",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n"
-				return tpl
-			}(),
+			"kasmvnc config with only unmanaged clipboard sub-keys",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n"}),
 			"",
 		},
 		{
 			// The watermark image would crash Xvnc next to a policy text
 			// watermark (vncserver refuses both at once); the text key is
 			// the policy's. Other watermark sub-keys stay the admin's.
-			"kasmvncConfig setting the watermark image",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"
-				return tpl
-			}(),
+			"kasmvnc config setting the watermark image",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"}),
 			"derived from the WorkspacePolicy",
 		},
 		{
-			"kasmvncConfig with only unmanaged watermark sub-keys",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n"
-				return tpl
-			}(),
+			"kasmvnc config with only unmanaged watermark sub-keys",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n"}),
 			"",
 		},
 		{
@@ -265,21 +244,13 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"",
 		},
 		{
-			"kasmvncConfig with the client-override flag",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"
-				return tpl
-			}(),
+			"kasmvnc config with the client-override flag",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"}),
 			"derived from the WorkspacePolicy",
 		},
 		{
-			"kasmvncConfig with invalid YAML",
-			func() *waasv1alpha2.WorkspaceTemplate {
-				tpl := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
-				tpl.Spec.KasmVNCConfig = "data_loss_prevention: [unterminated\n"
-				return tpl
-			}(),
+			"kasmvnc config with invalid YAML",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention: [unterminated\n"}),
 			"not valid YAML",
 		},
 		{

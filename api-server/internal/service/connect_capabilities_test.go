@@ -71,10 +71,9 @@ func grandfatheredTemplate() *waasv1alpha2.WorkspaceTemplate {
 		ObjectMeta: metav1.ObjectMeta{Name: "mixed", Namespace: testNS},
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			OS: waasv1alpha2.OSLinux, Image: "reg/kasm:1",
-			KasmVNCShowSidebar: true,
 			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true, Params: map[string]string{"disable-copy": "true"}},
-				{Name: "kasmvnc", Port: 6901},
+				{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "true"}},
 			},
 		},
 	}

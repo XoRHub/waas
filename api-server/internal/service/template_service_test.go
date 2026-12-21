@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -158,20 +160,27 @@ func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 	}
 }
 
-// The kasmvncConfig gates are shared with the admission webhook through
-// operator/pkg/protocolrules and surface as 400s (the api-server validates before submitting to k8s so the admin
-// sees the reason, not a wrapped admission 500).
-func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
+// The protocol config and options gates are shared with the admission
+// webhook through operator/pkg/protocolrules and surface as 400s (the
+// api-server validates before submitting to k8s so the admin sees the
+// reason, not a wrapped admission 500).
+func TestTemplateInputValidatesProtocolConfig(t *testing.T) {
 	sidebar := func(in TemplateInput) TemplateInput {
-		in.KasmVNCShowSidebar = true
+		for i := range in.Protocols {
+			in.Protocols[i].Options = map[string]string{"showSidebar": "true"}
+		}
 		return in
 	}
 
+	// config on every entry given.
 	base := func(config string, protocols ...TemplateProtocolInput) TemplateInput {
+		protocols = slices.Clone(protocols)
+		for i := range protocols {
+			protocols[i].Config = config
+		}
 		return TemplateInput{
 			Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
-			KasmVNCConfig: config,
-			Protocols:     protocols,
+			Protocols: protocols,
 		}
 	}
 	kasm := TemplateProtocolInput{Name: "kasmvnc", Port: 6901, Default: true}
@@ -189,8 +198,8 @@ func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
 		{"benign config with kasmvnc", base("desktop:\n  resolution:\n    width: 800\n", kasm), ""},
 		{"empty config", base("", kasm), ""},
 		{"sidebar with kasmvnc", sidebar(base("", kasm)), ""},
-		{"sidebar without kasmvnc", sidebar(base("", vnc)), "kasmvncShowSidebar requires a kasmvnc protocol"},
-		{"config without kasmvnc protocol", base("desktop: {}", vnc), "requires a kasmvnc protocol"},
+		{"sidebar on vnc", sidebar(base("", vnc)), `protocols[vnc].options: unknown option "showSidebar"`},
+		{"config on vnc", base("desktop: {}", vnc), "protocols[vnc].config: the vnc protocol reads no config file"},
 		{
 			"config setting a policy-managed clipboard key",
 			base("data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n", kasm),
@@ -224,6 +233,60 @@ func TestTemplateInputValidatesKasmVNCConfig(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 			t.Errorf("%s: expected error containing %q, got %v", tc.name, tc.wantErr, err)
 		}
+	}
+}
+
+// The pre-v1alpha2 top-level KasmVNC fields are refused with their new
+// place when they carry data, rather than silently dropped. Their empty
+// values (absent, null, "", false) are accepted: a tab still running the
+// pre-upgrade frontend sends them on every save, even without kasmvnc.
+func TestTemplateInputRefusesTheMovedKasmVNCFields(t *testing.T) {
+	const entry = `"protocols":[{"name":"kasmvnc","port":6901}]`
+	const base = `{"displayName":"T","os":"linux","image":"img:1",`
+	const configMoved = "Bad Request: kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry"
+	const sidebarMoved = `Bad Request: kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`
+	cases := []struct {
+		name, body, wantErr string
+	}{
+		{"neither", base + entry + `}`, ""},
+		{"kasmvncConfig", base + `"kasmvncConfig":"desktop: {}",` + entry + `}`, configMoved},
+		{"empty kasmvncConfig", base + `"kasmvncConfig":"",` + entry + `}`, ""},
+		{"null kasmvncConfig", base + `"kasmvncConfig":null,` + entry + `}`, ""},
+		{"non-string kasmvncConfig", base + `"kasmvncConfig":{"desktop":{}},` + entry + `}`, configMoved},
+		{"false-valued kasmvncConfig", base + `"kasmvncConfig":false,` + entry + `}`, configMoved},
+		{"kasmvncShowSidebar", base + `"kasmvncShowSidebar":true,` + entry + `}`, sidebarMoved},
+		{"false kasmvncShowSidebar", base + `"kasmvncShowSidebar":false,` + entry + `}`, ""},
+		{"null kasmvncShowSidebar", base + `"kasmvncShowSidebar":null,` + entry + `}`, ""},
+		{"string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"false",` + entry + `}`, sidebarMoved},
+		{"empty-string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"",` + entry + `}`, sidebarMoved},
+		{"vnc-only template with the old empty fields", base + `"kasmvncConfig":"","kasmvncShowSidebar":false,"protocols":[{"name":"vnc","port":5901}]}`, ""},
+	}
+	for _, tc := range cases {
+		var in TemplateInput
+		if err := json.Unmarshal([]byte(tc.body), &in); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		_, err := specFromInput(in)
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("%s: got %v, want %q", tc.name, err, tc.wantErr)
+		}
+	}
+}
+
+// config and options round-trip: input entry, CR entry, template view.
+func TestTemplateProtocolConfigRoundTrip(t *testing.T) {
+	options := map[string]string{"showSidebar": "true"}
+	spec, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+		Protocols: []TemplateProtocolInput{{Name: "kasmvnc", Port: 6901, Config: "desktop: {}\n", Options: options}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.Protocols[0]; got.Config != "desktop: {}\n" || !maps.Equal(got.Options, options) {
+		t.Fatalf("CR entry %+v", got)
+	}
+	m := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *spec})
+	if got := m.Protocols[0]; got.Config != "desktop: {}\n" || !maps.Equal(got.Options, options) {
+		t.Fatalf("template view entry %+v", got)
 	}
 }
 

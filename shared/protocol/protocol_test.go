@@ -83,6 +83,19 @@ func TestDefaultPorts(t *testing.T) {
 	}
 }
 
+// Only kasmvnc reads a config file of its own (kasmvnc.yaml) and a viewer
+// option (its native sidebar, ADR 0005 § 6, Q7); the guacd protocols are
+// tuned through params.
+func TestConfigAndOptionDeclarations(t *testing.T) {
+	want := map[string][]string{"vnc": nil, "rdp": nil, "ssh": nil, "kasmvnc": {"showSidebar"}}
+	for _, p := range All() {
+		options, listed := want[p.Name]
+		if !listed || p.ConfigAllowed != (p.Name == "kasmvnc") || !slices.Equal(p.OptionKeys, options) {
+			t.Errorf("%s: configAllowed=%t optionKeys=%v, want options %v (listed: %t)", p.Name, p.ConfigAllowed, p.OptionKeys, options, listed)
+		}
+	}
+}
+
 func TestLookup(t *testing.T) {
 	if p, ok := Lookup("kasmvnc"); !ok || p.Name != "kasmvnc" || p.Class != ClassAnnex {
 		t.Fatalf("Lookup(kasmvnc) = %+v, %v", p, ok)
@@ -100,6 +113,11 @@ func TestAccessorsReturnCopies(t *testing.T) {
 	Names()[0] = "mutated"
 	p, _ := Lookup("vnc")
 	p.InClusterOS[0] = "mutated"
+	k, _ := Lookup("kasmvnc")
+	k.OptionKeys[0] = "mutated"
+	if k, _ := Lookup("kasmvnc"); k.OptionKeys[0] != "showSidebar" {
+		t.Fatalf("a caller mutated the registry's option keys: %v", k.OptionKeys)
+	}
 	if p, ok := Lookup("vnc"); !ok || p.InClusterOS[0] != OSLinux || All()[0].Name != "vnc" || Names()[0] != "vnc" {
 		t.Fatalf("a caller mutated the registry: %+v", All()[0])
 	}

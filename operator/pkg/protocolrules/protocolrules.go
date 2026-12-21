@@ -8,13 +8,14 @@
 // so the order is part of the contract:
 //  1. per protocol entry, in declaration order: duplicate name, params,
 //     userParams, the OS rule (kasmvnc not on windows, rdp only on
-//     windows), then exposeAudioPort only on vnc;
+//     windows), then exposeAudioPort only on vnc, then config only on a
+//     protocol that reads a config file, then options (declared keys,
+//     "true"/"false" values; in key order);
 //  2. the PulseAudio port collision, then "at most one default";
 //  3. exclusivity;
-//  4. "kasmvncConfig requires a kasmvnc protocol entry", then the same
-//     for kasmvncShowSidebar;
-//  5. the keys and the env a protocol's operator driver owns (kasmvnc:
-//     the policy-managed kasmvncConfig keys, then the managed env).
+//  4. the keys and the env a protocol's operator driver owns (kasmvnc:
+//     its entry's config parsed and its policy-managed keys, then the
+//     managed env).
 //
 // The callers then run their own checks (schedule, placement, workload,
 // homeVolume).
@@ -22,6 +23,7 @@ package protocolrules
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -93,6 +95,9 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		if entry.ExposeAudioPort && entry.Name != string(waasv1alpha2.ProtocolVNC) {
 			return violation("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name)
 		}
+		if v := validateConfigAndOptions(entry); v != nil {
+			return v
+		}
 	}
 	if spec.AudioPortExposed() {
 		for i := range spec.Protocols {
@@ -119,26 +124,18 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		}
 	}
 	hasKasm := seen[string(waasv1alpha2.ProtocolKasmVNC)]
-	// kasmvncConfig only means something to a KasmVNC endpoint: an
-	// honest refusal beats a silently ignored field.
-	if spec.KasmVNCConfig != "" && !hasKasm {
-		return violation("kasmvncConfig requires a kasmvnc protocol entry")
-	}
-	if spec.KasmVNCShowSidebar && !hasKasm {
-		return violation("kasmvncShowSidebar requires a kasmvnc protocol entry")
-	}
 	// The operator derives the clipboard DLP directives and the watermark
-	// text from the WorkspacePolicy and stamps them over kasmvncConfig at
+	// text from the WorkspacePolicy and stamps them over the config at
 	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
 	// here for those exact keys would be silently overwritten, the same
 	// "silently ignored field" trap, so refuse them and point at the
 	// policy. Other clipboard/watermark sub-keys (size, allow_mimetypes,
 	// font_size, angle…) are left to the admin and untouched.
-	if spec.KasmVNCConfig != "" {
-		if bad, err := kasmcfg.PolicyManagedKeys(spec.KasmVNCConfig); err != nil {
-			return violation("kasmvncConfig is %v", err)
+	if kasm := spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); kasm != nil && kasm.Config != "" {
+		if bad, err := kasmcfg.PolicyManagedKeys(kasm.Config); err != nil {
+			return violation("protocols[kasmvnc].config is %v", err)
 		} else if len(bad) > 0 {
-			return violation("kasmvncConfig must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template",
+			return violation("protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template",
 				strings.Join(bad, ", "))
 		}
 	}
@@ -149,6 +146,38 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		if bad := kasmcfg.ManagedEnvNames(spec.Env); len(bad) > 0 {
 			return violation("env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)",
 				strings.Join(bad, ", "))
+		}
+	}
+	return nil
+}
+
+// validateConfigAndOptions checks an entry's config and options against
+// what its protocol declares (shared/protocol Info): an honest refusal
+// beats a silently ignored field. A name the CRD enums refuse is not
+// judged.
+func validateConfigAndOptions(entry *waasv1alpha2.WorkspaceProtocol) *Violation {
+	info, ok := protocol.Lookup(entry.Name)
+	if !ok {
+		return nil
+	}
+	if entry.Config != "" && !info.ConfigAllowed {
+		hint := ""
+		if info.Class == protocol.ClassGuacd {
+			hint = fmt.Sprintf("; set its guacd connection parameters in protocols[%s].params", entry.Name)
+		}
+		return violation("protocols[%s].config: the %s protocol reads no config file%s", entry.Name, entry.Name, hint)
+	}
+	for _, key := range slices.Sorted(maps.Keys(entry.Options)) {
+		if !slices.Contains(info.OptionKeys, key) {
+			allowed := "the " + entry.Name + " protocol takes no options"
+			if len(info.OptionKeys) > 0 {
+				allowed = "allowed: " + strings.Join(info.OptionKeys, ", ")
+			}
+			return violation("protocols[%s].options: unknown option %q (%s)", entry.Name, key, allowed)
+		}
+		// Every option is a flag today (Info.OptionKeys).
+		if value := entry.Options[key]; value != "true" && value != "false" {
+			return violation(`protocols[%s].options.%s: must be "true" or "false", got %q`, entry.Name, key, value)
 		}
 	}
 	return nil

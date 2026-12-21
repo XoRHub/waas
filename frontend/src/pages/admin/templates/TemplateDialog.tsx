@@ -283,6 +283,7 @@ export function TemplateDialog({
   };
   const protocols = input.protocols ?? [];
   const [activeProto, setActiveProto] = useState(protocols[0]?.name ?? '');
+  const activeEntry = protocols.find((p) => p.name === activeProto);
   const patchActive = (patch: Partial<TemplateProtocolInput>) => {
     set({ protocols: protocols.map((p) => (p.name === activeProto ? { ...p, ...patch } : p)) });
   };
@@ -330,13 +331,7 @@ export function TemplateDialog({
     const next = protocols.filter((p) => p.name !== name);
     // Keep exactly one default among the survivors.
     if (next.length > 0 && !next.some((p) => p.default)) next[0] = { ...next[0], default: true };
-    // kasmvncConfig only means something to a kasmvnc endpoint (the
-    // server rejects the leftover) and its editor is hidden without
-    // one: a stale value would block the save invisibly.
-    set({
-      protocols: next,
-      ...(name === 'kasmvnc' ? { kasmvncConfig: '', kasmvncShowSidebar: false } : {}),
-    });
+    set({ protocols: next });
     setActiveProto(next[0]?.name ?? '');
   };
 
@@ -428,26 +423,37 @@ export function TemplateDialog({
                     })
                   }
                 />
-                {/* Gated on the whole protocol list, not the active tab
-                    — same guard the webhook enforces ("kasmvncConfig
-                    requires a kasmvnc protocol entry"). */}
-                {protocols.some((p) => p.name === 'kasmvnc') && (
-                  <>
-                    <label className="flex items-center gap-2 text-sm">
+                {/* The active entry's viewer options and config file, as
+                    far as its protocol declares them (served optionKeys /
+                    configAllowed; the webhook refuses anything else). A
+                    cached pre-lot-5 body lacks both: nothing is shown. */}
+                {activeEntry &&
+                  (protocolMetaOf(metaData, activeEntry.name)?.optionKeys ?? []).map((key) => (
+                    <label key={key} className="flex items-center gap-2 text-sm">
                       <input
                         type="checkbox"
-                        checked={input.kasmvncShowSidebar === true}
-                        onChange={(event) => set({ kasmvncShowSidebar: event.target.checked })}
+                        checked={activeEntry.options?.[key] === 'true'}
+                        onChange={(event) =>
+                          patchActive({
+                            options: {
+                              ...activeEntry.options,
+                              [key]: event.target.checked ? 'true' : 'false',
+                            },
+                          })
+                        }
                       />
-                      {t('admin.templatesPage.kasmvncShowSidebar')}
+                      {t(`admin.templatesPage.protocolOptions.${activeEntry.name}.${key}`, key)}
                     </label>
+                  ))}
+                {activeEntry &&
+                  (protocolMetaOf(metaData, activeEntry.name)?.configAllowed ?? false) && (
                     <KasmVNCConfigFieldset
-                      value={input.kasmvncConfig ?? ''}
-                      onChange={(text) => set({ kasmvncConfig: text })}
+                      value={activeEntry.config ?? ''}
+                      onChange={(text) => patchActive({ config: text })}
                       image={input.image}
+                      protocol={activeEntry.name}
                     />
-                  </>
-                )}
+                  )}
               </>
             ),
           },

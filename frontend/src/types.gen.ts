@@ -380,6 +380,19 @@ export interface WorkspaceProtocol {
    * parameter actually reaches an audio server (vnc only).
    */
   exposeAudioPort?: boolean;
+  /**
+   * Config is the content of the protocol's own config file (template
+   * views only; kasmvnc: the admin's ~/.vnc/kasmvnc.yaml overrides,
+   * merged key-by-key over the image's defaults by KasmVNC; the
+   * policy-managed keys are refused). See
+   * https://kasmweb.com/kasmvnc/docs/latest/configuration.html
+   */
+  config?: string;
+  /**
+   * Options are the protocol's WaaS viewer options, "true"/"false"
+   * flags (template views only; kasmvnc: showSidebar).
+   */
+  options?: { [key: string]: string };
 }
 /**
  * WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.
@@ -404,19 +417,6 @@ export interface WorkspaceTemplate {
    * /home/waas_user; kasmweb images expect /home/kasm-user).
    */
   homeMountPath?: string;
-  /**
-   * KasmVNCShowSidebar shows the embedded KasmVNC control bar (a
-   * presentation preference; requires a kasmvnc protocol entry).
-   */
-  kasmvncShowSidebar?: boolean;
-  /**
-   * KasmVNCConfig is the admin's ~/.vnc/kasmvnc.yaml content, merged
-   * key-by-key over the image's own defaults by KasmVNC (unspecified
-   * keys inherit the image default) and mounted read-only in the
-   * workspace. The clipboard DLP keys are policy-owned and rejected
-   * here — see https://kasmweb.com/kasmvnc/docs/latest/configuration.html
-   */
-  kasmvncConfig?: string;
   requests?: { [key: string]: string };
   limits?: { [key: string]: string };
   createdAt: string /* RFC3339 */;

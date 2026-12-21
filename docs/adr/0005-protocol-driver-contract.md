@@ -184,9 +184,11 @@ and documented in the package doc; the API's first reported error
 changed for some doubly-invalid inputs (§ Before/after matrix). The
 exclusivity rule loops over `Info.Exclusive`, but its message keeps the
 kasmvnc wording ("cannot be combined with vnc/rdp: it bypasses guacd"),
-pinned by that golden. The two "`kasmvncConfig` / `kasmvncShowSidebar`
-requires a kasmvnc protocol entry" checks stay as they are until lot 5
-moves those fields. Admission must refuse every name in a driver's
+pinned by that golden. Since lot 5 a protocol entry's `config` and
+`options` are checked against the registry's `Info.ConfigAllowed` and
+`Info.OptionKeys` (§ 6), which replaced the two "`kasmvncConfig` /
+`kasmvncShowSidebar` requires a kasmvnc protocol entry" checks along
+with those fields. Admission must refuse every name in a driver's
 `ManagedEnv()` (checked by the conformance suite, § 9).
 
 **Gateway (wwt).** Annex handlers are mounted by prefix behind a common
@@ -321,14 +323,18 @@ topic.
 ### 6. Per-protocol config
 
 A YAML **string** in the protocol entry, `spec.protocols[].config`, as
-a first step: the same shape as today's `kasmvncConfig`, so the
+a first step: the same shape as the former `kasmvncConfig`, so the
 converter (or a conversion webhook, in the alternative) copies it
 verbatim. Structured objects may come later. `kasmvncConfig`
-moves there. `config` is the content of the protocol's own file
+moved there (lot 5). `config` is the content of the protocol's own file
 (`kasmvnc.yaml`), so `kasmvncShowSidebar` — a WaaS viewer boolean, not
-a KasmVNC setting — must **not** go into it: it becomes a per-protocol
+a KasmVNC setting — must **not** go into it: it became a per-protocol
 viewer-options map next to `config`,
-`spec.protocols[].options: {showSidebar: "true"}` (Q7).
+`spec.protocols[].options: {showSidebar: "true"}` (Q7). Which protocol
+takes a `config` and which option keys is registry data
+(`Info.ConfigAllowed`, `Info.OptionKeys`, served by `/meta/protocols` as
+`configAllowed` / `optionKeys`); every option is a `"true"`/`"false"`
+flag.
 
 ### 7. CRD delivery and migration mechanics
 
@@ -366,9 +372,14 @@ up in `XoRHub/website` at lot 5 with a converter script:
    `spec.protocols[].config`, `kasmvncShowSidebar` into
    `spec.protocols[].options`).
    A template with `kasmvncConfig` but no kasmvnc protocol entry
-   (possible while the webhook is off) is reported; what the converter
-   does with it is decided at lot 5.
-3. Delete the Workspaces while the 0.7.x operator still runs: its
+   (possible while the webhook is off) cannot be represented in
+   `v1alpha2`: the converter drops the field and reports it.
+3. First make sure every template has `spec.placement.cleanup: Retain`
+   (the default): with `DeleteWhenEmpty` the operator deletes an
+   emptied target namespace, and the home PVCs with it, and the 0.7.x
+   operator reads the policy at deletion time. The converter preserves
+   `placement.cleanup` and warns on `DeleteWhenEmpty`.
+   Then delete the Workspaces while the 0.7.x operator still runs: its
    teardown finalizer **retains** each home PVC (Verified facts (i)).
    No Workspace may carry `waas.xorhub.io/delete-home: "true"`, and the
    export must not carry it either. Then delete the other CRs, and wait

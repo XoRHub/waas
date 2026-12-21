@@ -18,7 +18,7 @@ import (
 )
 
 // The policy-derived kasmvnc.yaml keys, stamped by the controller over the
-// admin's kasmvncConfig at reconcile.
+// admin's config (the kasmvnc protocol entry's) at reconcile.
 var (
 	// Clipboard DLP, from WorkspacePolicy.Clipboard.
 	KeyClipboardCopy  = []string{"data_loss_prevention", "clipboard", "server_to_client", "enabled"}

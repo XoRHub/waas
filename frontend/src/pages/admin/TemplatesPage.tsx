@@ -133,8 +133,6 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     image: tpl.image,
     homeSize: tpl.homeSize ?? '',
     homeMountPath: tpl.homeMountPath,
-    kasmvncConfig: tpl.kasmvncConfig ?? '',
-    kasmvncShowSidebar: tpl.kasmvncShowSidebar ?? false,
     storageClassName: tpl.storageClassName ?? '',
     requests: tpl.requests,
     limits: tpl.limits,
@@ -151,6 +149,8 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
       userParams: p.userParams,
       credentialsSecretRef: p.credentialsSecretRef,
       exposeAudioPort: p.exposeAudioPort,
+      config: p.config,
+      options: p.options,
     })),
     overrides:
       tpl.allowedOverrides || tpl.overridesOwner

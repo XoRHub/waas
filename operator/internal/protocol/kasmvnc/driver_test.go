@@ -292,7 +292,7 @@ func at(t *testing.T, content string, keys ...string) any {
 
 func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 	t.Helper()
-	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = admin }), pol)
+	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
 	if err != nil {
 		t.Fatalf("RenderConfig: %v", err)
 	}
@@ -357,8 +357,26 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 
 	// The admin's YAML is the only way to fail.
-	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.KasmVNCConfig = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
 		t.Fatal("an unparseable admin config must be an error")
+	}
+}
+
+// The config is read from the kasmvnc entry wherever it sits, not from
+// the first entry: a grandfathered [vnc, kasmvnc] template keeps its file.
+func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
+	tpl := template(func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
+			{Name: "vnc", Port: 5901, Default: true},
+			{Name: "kasmvnc", Port: 6901, Config: "desktop:\n  resolution:\n    width: 1024\n"},
+		}
+	})
+	data, err := New(SidecarConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := at(t, data[ConfigKey], "desktop", "resolution", "width"); got != float64(1024) {
+		t.Fatalf("the kasmvnc entry's config must be rendered, got width=%v", got)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -64,13 +65,15 @@ func TestCapabilitiesMirrorTheGrants(t *testing.T) {
 	}
 }
 
-// The sidebar preference is kasmvnc's own extra: no other protocol reads
-// it off the template. The contract is presence: the key is there on an
-// opt-in, and no map at all otherwise (never a "false").
+// The sidebar preference is kasmvnc's own extra, read off its own entry's
+// options: no other protocol reads it. The contract is presence: the key
+// is there on an opt-in, and no map at all otherwise (never a "false").
 func TestExtras(t *testing.T) {
 	for _, show := range []bool{true, false} {
-		tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{KasmVNCShowSidebar: show}}
 		for _, proto := range everyProtocol() {
+			tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{
+				{Name: proto, Options: map[string]string{"showSidebar": strconv.FormatBool(show)}},
+			}}}
 			d := For(proto)
 			caps := d.Capabilities(allGranted, nil)
 			d.Extras(tpl, caps)
@@ -82,6 +85,21 @@ func TestExtras(t *testing.T) {
 				t.Errorf("%s with showSidebar=%t: extras %v, want %v", proto, show, caps.Extras, want)
 			}
 		}
+	}
+}
+
+// The kasmvnc extra reads the kasmvnc entry, not another entry of a
+// (grandfathered) mixed template.
+func TestExtrasReadTheKasmVNCEntry(t *testing.T) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{
+		{Name: "vnc", Options: map[string]string{"showSidebar": "true"}},
+		{Name: "kasmvnc"},
+	}}}
+	d := For("kasmvnc")
+	caps := d.Capabilities(allGranted, nil)
+	d.Extras(tpl, caps)
+	if caps.Extras != nil {
+		t.Fatalf("extras %v, want none", caps.Extras)
 	}
 }
 
@@ -191,7 +209,9 @@ func TestCapabilitiesJSON(t *testing.T) {
 		}
 	}
 
-	sidebar := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{KasmVNCShowSidebar: true}}
+	sidebar := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{
+		{Name: "kasmvnc", Options: map[string]string{"showSidebar": "true"}},
+	}}}
 	for _, tc := range []struct {
 		name string
 		set  func(*model.SessionCapabilities)

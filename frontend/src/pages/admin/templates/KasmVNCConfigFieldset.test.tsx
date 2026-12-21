@@ -87,13 +87,23 @@ beforeEach(() => {
 // so an edit only shows when the value round-trips. `last` exposes the
 // text handed to the dialog.
 const last = { value: '' };
-function Host({ initial = '', image = TERMINAL }: { initial?: string; image?: string }) {
+function Host({
+  initial = '',
+  image = TERMINAL,
+  protocol = 'kasmvnc',
+}: {
+  initial?: string;
+  image?: string;
+  protocol?: string;
+}) {
   const [value, setValue] = useState(initial);
   const onChange = (text: string) => {
     setValue(text);
     last.value = text;
   };
-  return <KasmVNCConfigFieldset value={value} onChange={onChange} image={image} />;
+  return (
+    <KasmVNCConfigFieldset value={value} onChange={onChange} image={image} protocol={protocol} />
+  );
 }
 
 const tab = (name: string) => userEvent.click(screen.getByRole('button', { name }));
@@ -259,6 +269,17 @@ describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
     );
     expect(last.value).toBe('');
     expect(screen.queryByText(en.admin.templatesPage.kasmvncManagedPresent)).toBeNull();
+  });
+
+  it('reads the managed keys of the protocol it is mounted on', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      servedProtocol('kasmvnc'),
+      { ...servedProtocol('kasmvnc'), name: 'other', managedConfigKeys: ['desktop.allow_resize'] },
+    ]);
+    renderWithProviders(<Host protocol="other" initial={'desktop:\n  allow_resize: false\n'} />);
+    expect(
+      await screen.findByText(en.admin.templatesPage.kasmvncManagedPresent),
+    ).toBeInTheDocument();
   });
 
   it('round-trips an override the structured tabs cannot represent across tab switches and edits', async () => {

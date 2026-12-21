@@ -22,14 +22,15 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-const base = (protocol: string, kasmvncConfig?: string): TemplateInput => ({
+const base = (protocol: string, config?: string): TemplateInput => ({
   name: 'tpl1',
   displayName: 'Tpl 1',
   os: 'linux',
   image: 'img:1',
   homeSize: '10Gi',
-  kasmvncConfig,
-  protocols: [{ name: protocol, port: protocol === 'kasmvnc' ? 6901 : 5901, default: true }],
+  protocols: [
+    { name: protocol, port: protocol === 'kasmvnc' ? 6901 : 5901, default: true, config },
+  ],
 });
 
 const renderDialog = async (input: TemplateInput) => {
@@ -40,12 +41,24 @@ const renderDialog = async (input: TemplateInput) => {
   await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
 };
 
-describe('TemplateDialog kasmvncConfig field', () => {
+describe('TemplateDialog kasmvnc config field', () => {
+  // The editor and the options follow the served registry
+  // (configAllowed, optionKeys).
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
+  afterEach(() => {
+    apiMock.route('/api/v1/meta/protocols', []);
+  });
+
   it('hides the textarea when no kasmvnc protocol is present', async () => {
-    // The field is gated on the protocol list (synchronous), so a query
-    // right after render is enough — no async settle needed.
+    // The field is gated on the async /meta/protocols request: assert the
+    // absence once it was made, not right after render.
     await renderDialog(base('vnc'));
-    expect(screen.queryByText('KasmVNC configuration')).toBeNull();
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    await expect(
+      screen.findByText('KasmVNC configuration', {}, { timeout: 250 }),
+    ).rejects.toThrow();
   });
 
   it('renders the textarea when kasmvnc is in the protocol list', async () => {
@@ -76,13 +89,15 @@ describe('TemplateDialog kasmvncConfig field', () => {
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     const payload = calls[calls.length - 1][1];
-    expect(payload.kasmvncConfig).toContain('level: info');
+    expect(payload.protocols?.[0].config).toContain('level: info');
   });
 
   it('round-trips the template sidebar opt-in', async () => {
-    await renderDialog({ ...base('kasmvnc'), kasmvncShowSidebar: true });
-    const checkbox = screen.getByRole('checkbox', {
-      name: en.admin.templatesPage.kasmvncShowSidebar,
+    const input = base('kasmvnc');
+    input.protocols![0].options = { showSidebar: 'true' };
+    await renderDialog(input);
+    const checkbox = await screen.findByRole('checkbox', {
+      name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
     });
     expect(checkbox).toBeChecked();
     await userEvent.click(checkbox);
@@ -90,7 +105,55 @@ describe('TemplateDialog kasmvncConfig field', () => {
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
-    expect(calls.at(-1)?.[1].kasmvncShowSidebar).toBe(false);
+    expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({ showSidebar: 'false' });
+  });
+
+  it('keeps the entry’s other options when the sidebar is toggled', async () => {
+    const input = base('kasmvnc');
+    input.protocols![0].options = { showSidebar: 'true', other: 'kept' };
+    await renderDialog(input);
+    await userEvent.click(
+      await screen.findByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({
+      showSidebar: 'false',
+      other: 'kept',
+    });
+  });
+
+  it('writes a checked sidebar as the "true" option', async () => {
+    await renderDialog(base('kasmvnc'));
+    await userEvent.click(
+      await screen.findByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({ showSidebar: 'true' });
+  });
+
+  it('reads configAllowed and optionKeys from the served registry, not the protocol name', async () => {
+    // Also what a cached pre-lot-5 body (no such fields) looks like.
+    apiMock.route('/api/v1/meta/protocols', [
+      { ...servedProtocol('kasmvnc'), configAllowed: undefined, optionKeys: undefined },
+    ]);
+    await renderDialog(base('kasmvnc'));
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    await expect(
+      screen.findByText('KasmVNC configuration', {}, { timeout: 250 }),
+    ).rejects.toThrow();
+    expect(
+      screen.queryByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
+    ).toBeNull();
   });
 
   it('flags a non-mapping config live in the YAML editor', async () => {
@@ -202,17 +265,18 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
 
   it('keeps the sidebar opt-in when a non-kasmvnc protocol is removed', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await renderDialog({
-      ...withProtocols('vnc', 'kasmvnc'),
-      kasmvncShowSidebar: true,
-    });
+    const input = withProtocols('vnc', 'kasmvnc');
+    input.protocols![1].options = { showSidebar: 'true' };
+    await renderDialog(input);
 
     await userEvent.click(
       await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'VNC')),
     );
     expect(confirm).toHaveBeenCalled();
     expect(
-      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+      screen.getByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
     ).toBeChecked();
     confirm.mockRestore();
   });
@@ -272,7 +336,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // kasmvnc-only is the worst case: exclusivity blocks any addition,
     // so removing the last protocol is the ONLY way to change course.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await renderDialog({ ...withProtocols('kasmvnc'), kasmvncConfig: 'logging:\n  level: info' });
+    const input = withProtocols('kasmvnc');
+    input.protocols![0].config = 'logging:\n  level: info';
+    await renderDialog(input);
 
     await userEvent.click(
       await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'KASMVNC')),
@@ -292,14 +358,14 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     }
     await userEvent.keyboard('{Escape}');
 
-    // Saving the empty state must not smuggle the dead kasmvncConfig
-    // along (the server would reject it, its editor is hidden).
+    // Saving the empty state must not smuggle the config along, nor the
+    // pre-v1alpha2 top-level field (the server refuses it).
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     const payload = calls[calls.length - 1][1];
     expect(payload.protocols).toEqual([]);
-    expect(payload.kasmvncConfig).toBe('');
+    expect(payload).not.toHaveProperty('kasmvncConfig');
     confirm.mockRestore();
   });
 });
@@ -327,8 +393,12 @@ describe('TemplateDialog while the registry is loading or failed', () => {
 });
 
 describe('TemplatesPage edit round-trip', () => {
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
   afterEach(() => {
     apiMock.route('/api/v1/workspace-templates', []);
+    apiMock.route('/api/v1/meta/protocols', []);
   });
 
   it('carries the sidebar opt-in from the API projection into the editor', async () => {
@@ -340,8 +410,9 @@ describe('TemplatesPage edit round-trip', () => {
         os: 'linux',
         image: 'img:1',
         homeSize: '10Gi',
-        kasmvncShowSidebar: true,
-        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true, options: { showSidebar: 'true' } },
+        ],
         createdAt: '2026-07-10T00:00:00Z',
       },
       {
@@ -361,18 +432,58 @@ describe('TemplatesPage edit round-trip', () => {
     await userEvent.click(edits[0]);
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
     expect(
-      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+      await screen.findByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
     ).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: en.app.cancel }));
     await userEvent.click(edits[1]);
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    // Absent option = off.
     expect(
-      screen.getByRole('checkbox', { name: en.admin.templatesPage.kasmvncShowSidebar }),
+      await screen.findByRole('checkbox', {
+        name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
+      }),
     ).not.toBeChecked();
   });
 });
 
-describe('kasmvncConfig i18n', () => {
+describe('TemplatesPage config round-trip', () => {
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+    apiMock.route('/api/v1/meta/protocols', []);
+  });
+
+  it('carries the kasmvnc entry config from the API projection into the editor', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        id: 't1',
+        name: 'tpl1',
+        displayName: 'Tpl 1',
+        os: 'linux',
+        image: 'img:1',
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true, config: 'logging:\n  level: info\n' },
+        ],
+        createdAt: '2026-07-10T00:00:00Z',
+      },
+    ]);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
+    );
+    const area = (await screen.findByPlaceholderText(/resolution/)) as HTMLTextAreaElement;
+    expect(area.value).toContain('level: info');
+  });
+});
+
+describe('kasmvnc config i18n', () => {
   it('has the keys in both locales', () => {
     for (const loc of [en, fr]) {
       const p = loc.admin.templatesPage;
@@ -381,6 +492,7 @@ describe('kasmvncConfig i18n', () => {
       expect(p.kasmvncConfigDocLink).toBeTruthy();
       expect(p.kasmvncConfigPlaceholder).toBeTruthy();
       expect(p.kasmvncConfigMustBeMapping).toBeTruthy();
+      expect(p.protocolOptions.kasmvnc.showSidebar).toBeTruthy();
     }
   });
 });

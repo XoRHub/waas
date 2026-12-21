@@ -19,11 +19,13 @@ describe 1.0.0): the configuration reference is upstream's
 ## Native viewer sidebar
 
 The embedded KasmVNC control bar is hidden by default. To show it on new
-connections, set `spec.kasmvncShowSidebar: true` on a KasmVNC
-WorkspaceTemplate, or use **Show the KasmVNC sidebar** in the template
+connections, set `options: {showSidebar: "true"}` on the `kasmvnc` entry of
+a WorkspaceTemplate's `spec.protocols`, or use **Show the KasmVNC sidebar** in the template
 editor's Protocols tab. The portal emits `show_control_bar=1` for that
 viewer and allows it to request fullscreen from a user click. Reconnect
-to apply a template change. Other protocols do not accept this option.
+to apply a template change. Other protocols do not accept this option
+(the webhook refuses it, as it refuses an unknown option key or a value
+other than `"true"`/`"false"`).
 
 This is a presentation preference. It does not grant clipboard, files,
 audio, or microphone access, and does not change policy-owned KasmVNC DLP.
@@ -346,7 +348,8 @@ Embedded in an iframe (`window.self !== window.top`, upstream
 `isInsideKasmVDI`), the KasmVNC client behaves as a component of the
 Kasm platform: it hides its whole control bar (settings, clipboard
 panel, fullscreen button) unless the template opts in with
-`spec.kasmvncShowSidebar` (the portal then passes `show_control_bar=1`),
+`options.showSidebar: "true"` on its kasmvnc protocol entry (the portal
+then passes `show_control_bar=1`),
 drops its own status notifications, turns its auto-reconnect on (5
 retries, 5 s apart) and talks to its parent with
 `postMessage({action, value})`. The portal
@@ -361,7 +364,7 @@ client served by `kasmweb/*:1.19.0`
 | client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and** when auto-reconnect retries are exhausted (then right after `connection_state: disconnected`, whose stream is already closed); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout: the pane says so ("Disconnected after 20 minutes without activity") instead of the plain "connection closed" |
 | client → portal | `clipboardrx` (`value`: text) | desktop → portal clipboard: fills the session menu's manual exchange (and a best-effort `writeText`); dropped unless the session capabilities allow copy |
 | client → portal | `enable_audio` (`value`: null) | posted by the client's `_focusCanvas` on every click in the desktop — a user gesture: the playback link (`lib/kasmAudio.ts`) resumes an `AudioContext` the browser's autoplay policy kept suspended; otherwise ignored |
-| client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted in (`spec.kasmvncShowSidebar`): toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`), like the session menu, so the menu stays reachable; ignored without the opt-in or a live user gesture |
+| client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted in (`options.showSidebar` on the kasmvnc entry): toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`), like the session menu, so the menu stays reachable; ignored without the opt-in or a live user gesture |
 | portal → client | `clipboardsnd` (`value`: text) | manual exchange "Send to workspace"; only posted when the capabilities allow paste (the client applies it only with `clipboard_up`) |
 | portal → client | `setvideoquality` (`value`: `1` low, `2` medium — the client default, `3` high, `5` lossless) | session-menu quality presets, applied live; the choice is also handed to the next iframe URL as `video_quality`, so a reconnect keeps it |
 
@@ -543,14 +546,17 @@ WaaS constant would freeze them against future image versions. What
 WaaS writes into `~/.vnc/kasmvnc.yaml` is TWO layers merged
 (`operator/internal/protocol/kasmvnc/config.go`):
 
-1. the admin's opaque `WorkspaceTemplate.spec.kasmvncConfig`
+1. the admin's opaque `config` of the template's kasmvnc protocol entry
+   (`spec.protocols[].config`)
    (convenience config, every upstream option works), then
 2. the keys derived from the owner's `WorkspacePolicy` (the security
    authority) — the clipboard DLP and the watermark text — stamped last.
 
-A content change rolls the workload: subPath mounts never refresh in
-place, so the content hash is stamped on the pod template
-(`annotationKasmConfigHash`).
+subPath mounts never refresh in place, so the content hash is stamped
+on the pod template (`annotationKasmConfigHash`). A content change
+mid-session converges the ConfigMap but does not roll the running
+workload: the workspace shows `TemplateDrifted` and the new file takes
+effect at its next resume.
 
 The effective merged file is readable by the workspace owner via
 `GET /api/v1/workspaces/{id}/protocols/kasmvnc/config`.
@@ -569,8 +575,9 @@ shows are therefore the real effective defaults.
 
 ### Template editor: schema-driven, read from the image
 
-`kasmvncConfig` is edited from the admin template editor (shown only
-when a `kasmvnc` protocol is present, same guard as the webhook —
+The kasmvnc entry's `config` is edited from the admin template editor
+(shown on the entry whose protocol `GET /api/v1/meta/protocols` marks
+`configAllowed`, kasmvnc only; the webhook refuses a `config` anywhere else —
 `frontend/src/pages/admin/templates/KasmVNCConfigFieldset.tsx`) in
 three tabs over the same data, **Essentials | Advanced | YAML**. The
 option list is **not maintained by WaaS**: it is the image's own
@@ -744,7 +751,7 @@ the portal's "update pending" badge.
   `~/.vnc/kasmvnc.yaml`: Xvnc starts with `-DLP_WatermarkText 'WaaS
   alice.smith %H:%M'` on its command line (checked with `ps -eo args`).
   The admin may still tune the other sub-keys (`font_size`, `angle`,
-  `timezone_name`…) in `kasmvncConfig`; `…watermark.image` is refused
+  `timezone_name`…) in the kasmvnc entry's `config`; `…watermark.image` is refused
   there like the text key, because `vncserver` exits when image and
   text are both set — a template image would turn a policy watermark
   into a crash loop. Template syntax: Xvnc runs `strftime` on the text

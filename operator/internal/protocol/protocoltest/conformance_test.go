@@ -45,7 +45,7 @@ func (f fake) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, _ protocol.Polic
 	if f.configErr {
 		return nil, errors.New("no")
 	}
-	return map[string]string{"fake.conf": tpl.Spec.KasmVNCConfig}, nil
+	return map[string]string{"fake.conf": tpl.Spec.Protocols[0].Config}, nil
 }
 
 func (f fake) Contribute(in protocol.BuildInput) protocol.PodContribution {
@@ -90,8 +90,7 @@ func fakeInput() protocol.BuildInput {
 	return protocol.BuildInput{
 		Workspace: &waasv1alpha2.Workspace{},
 		Template: &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
-			Protocols:     []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
-			KasmVNCConfig: "quality: high",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true, Config: "quality: high"}},
 		}},
 		WorkloadName: "ws-dev",
 		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: "/home/waas_user"}},

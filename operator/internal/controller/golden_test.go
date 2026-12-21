@@ -100,7 +100,7 @@ func goldenFixtures() []goldenFixture {
 		{name: "kasmvnc-sidecar-on-policy", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			// Admin config next to the policy: its unmanaged keys survive
 			// the merge, the policy stamps the managed ones.
-			tpl.Spec.KasmVNCConfig = "desktop:\n  resolution:\n    width: 1280\n    height: 720\n" +
+			tpl.Spec.Protocols[0].Config = "desktop:\n  resolution:\n    width: 1280\n    height: 720\n" +
 				"data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n"
 		}), policy: true, sidecar: true},
 		{name: "kasmvnc-sidecar-off", tpl: withKasm(noop)},

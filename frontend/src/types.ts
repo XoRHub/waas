@@ -135,6 +135,11 @@ export interface ProtocolMeta {
   templateDefaultPort?: number;
   /** Port a new remote entry starts with; 0 when remotes cannot declare it. */
   remoteDefaultPort?: number;
+  // Lot-5 fields, optional for the same reason.
+  /** A template entry may carry `config`, the protocol's own config file. */
+  configAllowed?: boolean;
+  /** The viewer options a template entry may set, each a "true"/"false" flag. */
+  optionKeys?: string[];
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough

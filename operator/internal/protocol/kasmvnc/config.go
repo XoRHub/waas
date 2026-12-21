@@ -13,11 +13,12 @@ import (
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
 
-// User-level KasmVNC configuration (WorkspaceTemplate.spec.kasmvncConfig)
-// plus policy-derived enforcement.
+// User-level KasmVNC configuration (the config of the template's kasmvnc
+// protocol entry, spec.protocols[kasmvnc].config) plus policy-derived
+// enforcement.
 //
 // What WaaS writes into ~/.vnc/kasmvnc.yaml is TWO layers merged:
-//   1. the admin's opaque kasmvncConfig (convenience config), then
+//   1. the admin's opaque config (convenience config), then
 //   2. the keys derived from the owner's WorkspacePolicy (the security
 //      authority) — the clipboard DLP and the watermark text — stamped
 //      last so denying clipboard in the policy actually disables
@@ -70,7 +71,11 @@ func ConfigHash(content string) string {
 // admin config that is not valid YAML.
 func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.PolicyDecision) (map[string]string, error) {
 	root := map[string]any{}
-	if rawConfig := tpl.Spec.KasmVNCConfig; strings.TrimSpace(rawConfig) != "" {
+	rawConfig := ""
+	if entry := tpl.Spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); entry != nil {
+		rawConfig = entry.Config
+	}
+	if strings.TrimSpace(rawConfig) != "" {
 		if err := yaml.Unmarshal([]byte(rawConfig), &root); err != nil {
 			return nil, fmt.Errorf("parsing kasmvnc config: %w", err)
 		}

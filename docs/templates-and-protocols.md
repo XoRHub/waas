@@ -181,10 +181,15 @@ section renders (user dialogs whose allow-list has no audio params). Service por
 already-provisioned workspaces without recreating them
 (`docs/adr/0001-template-boundary-convergence.md`, exception note).
 
-### KasmVNC user config (`spec.kasmvncConfig`)
+### Protocol config file (`spec.protocols[].config`)
 
-kasmvnc templates may embed the raw content of the user-level KasmVNC
-YAML. The string is **opaque by design** (every upstream option works;
+A protocol entry may carry `config`, the content of the protocol's own
+config file, when its protocol reads one: today only kasmvnc
+(`configAllowed` in `GET /api/v1/meta/protocols`). The webhook refuses a
+`config` on vnc or rdp entries, whose settings are guacd `params`.
+
+The kasmvnc entry's `config` is the raw content of the user-level
+KasmVNC YAML. The string is **opaque by design** (every upstream option works;
 the operator only checks it parses and rejects the policy-managed
 keys — clipboard DLP, watermark — see below); it materializes as a per-workspace
 ConfigMap mounted read-only at `<homeMountPath>/.vnc/kasmvnc.yaml`
@@ -196,9 +201,10 @@ its own. The clipboard DLP keys derived from `WorkspacePolicy.Clipboard`
 and the watermark text from `WorkspacePolicy.watermark` are stamped
 last over the admin's content (and rejected if set by hand);
 the mount is therefore unconditional for a kasmvnc template, even with
-an empty field. A content change rolls the workload (hash annotation on
-the pod template). The webhook rejects the field on templates without a
-kasmvnc protocol. Trust boundary: templates are admin-managed CRs — the
+an empty field. A content change mid-session converges the ConfigMap
+but does not roll the running workload: the workspace shows
+`TemplateDrifted` and picks the new file up at its next resume (hash
+annotation on the pod template). Trust boundary: templates are admin-managed CRs — the
 config can loosen security-relevant KasmVNC settings (`require_ssl`,
 auth file paths), which is the admin's call. The admin template editor
 edits it as Essentials / Advanced / YAML tabs whose option list and
@@ -207,16 +213,30 @@ writes only the keys set explicitly (an explicit choice equal to the
 default is still written) — the field stays the same opaque string.
 Full detail: [kasmvnc.md](kasmvnc.md).
 
-### KasmVNC native sidebar (`spec.kasmvncShowSidebar`)
+### Viewer options (`spec.protocols[].options`)
 
-kasmvnc templates may opt in to the embedded KasmVNC control bar
-(`spec.kasmvncShowSidebar: true`, or **Show the KasmVNC sidebar** in the
-template editor's Protocols tab). The portal then passes
+A protocol entry may carry `options`, WaaS viewer flags that are not
+settings of the protocol itself. Each protocol declares the keys it
+accepts (`optionKeys` in `GET /api/v1/meta/protocols`) and every value
+is the string `"true"` or `"false"` — quote it: an unquoted YAML
+boolean (`showSidebar: true`) is not a string and is refused. The
+webhook refuses any other key or value, naming the allowed keys. Only
+kasmvnc declares one today:
+
+```yaml
+protocols:
+  - name: kasmvnc
+    port: 6901
+    options:
+      showSidebar: "true"
+```
+
+`showSidebar` opts in to the embedded KasmVNC control bar (or
+**Show the KasmVNC sidebar** in the template editor's Protocols tab). The portal then passes
 `show_control_bar=1` to the viewer and honors its fullscreen button
 (toggling the Fullscreen API on the whole page, like the session menu).
 It is a presentation preference only: it grants no clipboard, file,
 audio or microphone access and does not change policy-owned KasmVNC DLP.
-The webhook rejects the field on templates without a kasmvnc protocol.
 Full detail: [kasmvnc.md](kasmvnc.md).
 
 ### Private registries (`WorkspaceImage.spec.imagePullSecretRef`)
@@ -392,7 +412,7 @@ Keyboard Lock (`navigator.keyboard.lock()`, held by `SessionOverlay`)
 applies only to fullscreen entered through the Fullscreen API
 (`lib/fullscreen.ts`): the session menu's Fullscreen button, or the
 embedded KasmVNC control bar's when the template opts in
-(`spec.kasmvncShowSidebar`). Not F11 browser fullscreen, which the page
+(`options.showSidebar` on its kasmvnc entry). Not F11 browser fullscreen, which the page
 cannot observe. It captures Meta/Win/Super and OS-reserved shortcuts
 such as Alt+Tab and Cmd+Tab (Win+L and Ctrl+Alt+Del stay out of reach,
 lock or not); exit is the same button or a long press on

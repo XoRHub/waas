@@ -283,6 +283,47 @@ type WorkspaceProtocol struct {
 	// browser. Ship the Secret via External Secrets/Vault.
 	// +optional
 	CredentialsSecretRef string `json:"credentialsSecretRef,omitempty"`
+
+	// Config is the content of the protocol's own config file, a YAML
+	// string, for a protocol that reads one (kasmvnc; the admission
+	// webhook refuses it on the guacd protocols, tuned through Params).
+	//
+	// kasmvnc: the admin's user-level KasmVNC configuration, materialized
+	// read-only at <homeMountPath>/.vnc/kasmvnc.yaml (a per-workspace
+	// ConfigMap mounted with subPath — the .vnc directory itself stays
+	// writable for the runtime artifacts KasmVNC generates there). The
+	// string is opaque to the operator EXCEPT for the policy-managed keys
+	// (clipboard DLP, watermark, the client-override flag), which the
+	// operator derives from the owner's WorkspacePolicy and stamps over
+	// it at reconcile; the webhook refuses a config that sets them
+	// (kasmcfg.PolicyManagedKeys). Every other upstream option passes
+	// through unparsed, so no schema churn.
+	//
+	// This is admin-only surface (templates are admin-managed CRs); note
+	// it can loosen security-relevant settings (require_ssl, auth file
+	// paths), which is the admin's call.
+	//
+	// Unspecified keys are NOT lost: KasmVNC deep-merges this user file
+	// over the image's own defaults (/usr/share/kasmvnc/kasmvnc_defaults.yaml
+	// < /etc/kasmvnc/kasmvnc.yaml < ~/.vnc/kasmvnc.yaml), so a value set
+	// here overrides the image default for that key and everything else
+	// falls back to the image default — WaaS does NOT re-bake those
+	// defaults (that would freeze them against future image versions).
+	// Empty still yields a mount for a kasmvnc template (it carries the
+	// policy-managed keys); the mount is unconditional, not gated on
+	// this field. Reference for valid keys:
+	// https://kasmweb.com/kasmvnc/docs/latest/configuration.html
+	// +optional
+	Config string `json:"config,omitempty"`
+
+	// Options are WaaS viewer options for this protocol, not settings of
+	// the protocol itself. Each protocol declares the keys it accepts and
+	// every value is "true" or "false" (admission-enforced). kasmvnc:
+	// showSidebar shows the embedded KasmVNC control bar, including its
+	// fullscreen button when the browser supports fullscreen; it does not
+	// change policy grants.
+	// +optional
+	Options map[string]string `json:"options,omitempty"`
 }
 
 // TemplateOverrides controls what workspace creators may deviate from the
@@ -359,43 +400,6 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	// +kubebuilder:validation:Pattern=`^/[^\0]+[^/\0]$`
 	HomeMountPath string `json:"homeMountPath,omitempty"`
-
-	// KasmVNCConfig is the admin's user-level KasmVNC configuration,
-	// materialized read-only at <homeMountPath>/.vnc/kasmvnc.yaml (a
-	// per-workspace ConfigMap mounted with subPath — the .vnc directory
-	// itself stays writable for the runtime artifacts KasmVNC generates
-	// there). The string is opaque to the operator EXCEPT for the
-	// policy-managed keys (clipboard DLP and watermark), which are derived
-	// from WorkspacePolicy.Clipboard / .Watermark and stamped over it at
-	// reconcile (the webhook rejects an admin who writes those keys
-	// directly — see applyPolicy and kasmcfg.PolicyManagedKeys). Every
-	// other upstream option passes through unparsed, so no schema churn.
-	//
-	// This is admin-only surface (templates are admin-managed CRs); note
-	// it can loosen security-relevant settings (require_ssl, auth file
-	// paths), which is the admin's call.
-	//
-	// Unspecified keys are NOT lost: KasmVNC deep-merges this user file
-	// over the image's own defaults (/usr/share/kasmvnc/kasmvnc_defaults.yaml
-	// < /etc/kasmvnc/kasmvnc.yaml < ~/.vnc/kasmvnc.yaml), so a value set
-	// here overrides the image default for that key and everything else
-	// falls back to the image default — WaaS does NOT re-bake those
-	// defaults (that would freeze them against future image versions).
-	// Empty still yields a mount for a kasmvnc template (it carries the
-	// policy-managed keys); the mount is unconditional, not gated on
-	// this field. Reference for valid keys:
-	// https://kasmweb.com/kasmvnc/docs/latest/configuration.html
-	//
-	// Only meaningful with the kasmvnc protocol; the webhook rejects it
-	// elsewhere.
-	// +optional
-	KasmVNCConfig string `json:"kasmvncConfig,omitempty"`
-
-	// KasmVNCShowSidebar shows the embedded KasmVNC control bar, including
-	// its fullscreen button when the browser supports fullscreen. This
-	// presentation option does not change policy grants.
-	// +optional
-	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
 
 	// StorageClassName selects the storage class for home volumes.
 	// +optional

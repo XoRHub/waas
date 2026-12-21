@@ -48,8 +48,8 @@ func TestDevTemplateSeedsPassTheWebhook(t *testing.T) {
 			t.Errorf("template %q: schedule without timezone", tpl.Name)
 		}
 		for _, pr := range tpl.Spec.Protocols {
-			if pr.Name == "kasmvnc" && !tpl.Spec.KasmVNCShowSidebar {
-				t.Errorf("template %q: dev kasmvnc templates must set kasmvncShowSidebar", tpl.Name)
+			if pr.Name == "kasmvnc" && pr.Options["showSidebar"] != "true" {
+				t.Errorf("template %q: dev kasmvnc templates must set options.showSidebar: \"true\"", tpl.Name)
 			}
 		}
 	}
