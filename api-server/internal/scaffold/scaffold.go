@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // hint tunes one field of the generic skeleton, keyed "<Type>.<jsonName>".
@@ -72,7 +73,7 @@ var hints = map[string]hint{
 	// required by validation, so they carry valid example values.
 	"UpsertImageInput.displayName":   {value: str("Example desktop")},
 	"UpsertImageInput.image":         {value: str("registry.example.com/desktop:1.0.0")},
-	"UpsertImageInput.protocols":     {value: seq(str("vnc")), comment: "vnc | rdp | kasmvnc"},
+	"UpsertImageInput.protocols":     {value: seq(str(protocol.InClusterNames()[0])), comment: strings.Join(protocol.InClusterNames(), " | ")},
 	"UpsertImageInput.architectures": {comment: "e.g. [amd64, arm64]; [] = no scheduling constraint"},
 	"UpsertImageInput.enabled":       {value: boolean(true)},
 	"UpsertImageInput.allowedGroups": {comment: "IdP (OIDC) groups; [] = everyone"},

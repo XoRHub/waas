@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	"github.com/xorhub/waas/api-server/internal/config"
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/handler"
@@ -22,7 +24,19 @@ import (
 
 // newTestServer wires the full stack against SQLite and a fake cluster,
 // exactly as dev mode does, and returns the HTTP handler plus admin creds.
+// It is a thin wrapper over newTestServerWithKube for the (large majority
+// of) callers that never need to seed the fake cluster directly.
 func newTestServer(t *testing.T) (http.Handler, *auth.Signer) {
+	t.Helper()
+	h, signer, _ := newTestServerWithKube(t)
+	return h, signer
+}
+
+// newTestServerWithKube is newTestServer plus the fake kube client it
+// wires the stack against, for tests that need to seed Kubernetes objects
+// (templates, workspaces, ConfigMaps) before issuing requests through the
+// handler.
+func newTestServerWithKube(t *testing.T) (http.Handler, *auth.Signer, client.Client) {
 	t.Helper()
 
 	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -80,7 +94,7 @@ func newTestServer(t *testing.T) (http.Handler, *auth.Signer) {
 		Internal:         handler.NewInternalHandler(workspaceSvc),
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
 		Meta:             handler.NewMetaHandler(),
-	}), signer
+	}), signer, kube
 }
 
 func doJSON(t *testing.T, h http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {

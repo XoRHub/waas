@@ -92,7 +92,8 @@ something the PR hard-coded or got wrong:
 A neutral shared package, `shared/protocol` (lot 1), replaces
 `operator/pkg/params.Protocols()` (removed) as the **single source** of
 protocol names, classes and placement rules: `Info{Name, Class,
-Exclusive, RemoteAllowed, InClusterOS}`. Capabilities join it in lot 2.
+Exclusive, RemoteAllowed, InClusterOS}`. Capabilities joined it in lot
+2a (`Info.Capabilities`, § Capability matrix).
 
 - **`guacd`** — `vnc`, `rdp`, `ssh` (`ssh` exists only for remote
   workspaces). The privileged path: WaaS owns the menus, the parameter
@@ -212,11 +213,14 @@ mismatch in Verified facts (g).
    between WaaS and the protocol. Policy decisions (clipboard,
    file transfer, audio, watermark) stay centralized in the platform
    (`operator/pkg/policy`: `ClipboardOf`, `FileTransferOf`, `AudioOf`,
-   `WatermarkOf`). A shared `Grants` type is passed to every face.
-   There are **two policy subjects**, and `Grants` keeps them apart
-   (Verified facts (h)):
+   `WatermarkOf`). There are **two policy subjects**, deliberately
+   carried by different types so they cannot be mixed up (Verified
+   facts (h), § Lot 2b amendments):
    - **session grants**, for the **connecting user**, resolved live and
-     uncached by the API at `/connect` and stamped into the token;
+     uncached by the API at `/connect` and stamped into the token. They
+     travel to wwt as `auth.ConnectionClaims` (the per-capability grant
+     types of `shared/auth`), and inside the API as `driver.Grants`,
+     which aggregates the same types for the API face;
    - **config-baked enforcement** (kasmvnc DLP, watermark, printing),
      for the **workspace owner**, resolved by the operator at reconcile
      time; it rolls the workload on a policy edit.
@@ -281,9 +285,11 @@ values, which lots 1-4 keep:
   uid/gid must never become a new `runAsUser`/`runAsGroup` on the pod;
   1000/1000 is only the sidecar identity's fallback (`sidecarIdentity`,
   `operator/internal/protocol/kasmvnc/sidecar.go:130-145`).
-- The `kasm_user` fallback lives in two places: the api-server
-  (`api-server/internal/service/workspace_service.go:864-886`) and wwt
-  (`wwt/internal/kasm/kasm.go:320-323`). Both move to the profile.
+- The `kasm_user` fallback lived in two places: the api-server
+  (`api-server/internal/service/workspace_service.go`) and wwt
+  (`wwt/internal/kasm/kasm.go`). Since lot 2b both read
+  `protocol.Info.DefaultUser` (`shared/protocol`), as does the vnc
+  `waas_user` default.
 - A deviation from these values (e.g. a kasmvnc home default of
   `/home/kasm-user`) is a lot-5 item of § Before/after matrix.
 
@@ -400,7 +406,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switch to `/p/kasmvnc/<session>` in the same lot, no alias (list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (`protocol.UnsanitizedEnv`, § Lot 1 amendments) is fixed in its own `fix(operator)` commit, tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carry `/kasm`** (each checked on main):
 
@@ -483,7 +489,9 @@ tests per lot:
   "Every capability declared `unavailable` carries a reason" joins the
   suite in lot 2, with the capabilities.
 - **Lot 2** — a driver unable to enforce a denial is surfaced, not
-  reported as protected (§ 4.2); `Grants` flows to every face; a
+  reported as protected (§ 4.2); the session grants the API face
+  reports (`driver.Grants`, API-internal) are the ones the token
+  carries to wwt (the per-capability `shared/auth` types); a
   `/meta/protocols` schema contract test (shape and protocol list,
   next to `handler/meta_handler_params_test.go`); `RemoteAllowed`
   preserves today's kasmvnc remote refusal
@@ -512,25 +520,92 @@ Taking KasmVNC out of "experimental" (separate task); the Selkies
 driver (PR #343 is reference only); remote workspaces for annex
 protocols (door left open only); the operator-delivered bundle.
 
-## Provisional capability matrix
+## Capability matrix
 
-Target classification per centralizable capability. The detailed
-current-state matrix is `docs/templates-and-protocols.md` § Protocol ×
-feature matrix; this one only adds the handler and state the driver will
-declare. "To confirm" = not verified in code or in a live session.
-Rows marked *non-binding* are capabilities still to classify (Q10).
+Verified in code at lot 2a (main @ `5516f1b`); the data is
+`shared/protocol` (`capability.go`), served by `GET
+/api/v1/meta/protocols` as each protocol's `capabilities`, and pinned by
+its shape and consistency tests and `TestUnenforcedDecisions`. The detailed current-state feature matrix
+stays `docs/templates-and-protocols.md` § Protocol × feature matrix; this
+one adds the state, the default handler and the **enforcement**: how the
+policy decision reaches the session — `gateway` (wwt applies the
+connecting user's grant), `config` (the operator bakes the owner's
+decision into the workload; soft against the occupant), `param` (the
+guacd parameter registry refuses the parameter that would enable it, for
+everyone), `none` (a decision exists and nothing applies it: see
+§ Unenforced decisions), `n/a` (no decision to apply). Cells read
+*state · handler · enforcement*. `enforcement` is the single source of
+truth for whether a denial is applied: `supported` together with `none`
+means "ungoverned on this protocol, a denial is not applied", and the
+per-session capabilities of lot 2b surface such a denial explicitly,
+never as `supported`. The rdp column follows the code paths:
+it is neither exercised by CI nor checked in a live session.
 
-| Capability | guacd (vnc/rdp) | kasmvnc | selkies-only (target, from PR #343) |
-|---|---|---|---|
-| Clipboard | `waas`: WaaS toggle bounded by policy (wwt filter) | `native` container-side DLP in `kasmvnc.yaml` (owner policy, reconcile-time) **plus** `waas` session-menu exchange through the client's messages (`clipboardrx`), gated by the connecting user's grant | unavailable (locked in the Selkies-only profile) |
-| File transfer | unavailable (`enable-sftp`/`enable-drive` platform-blocked) | supported via the `kasmvnc-sidecar` + token, routes gated by wwt (ADR 0003) | unavailable |
-| Audio | supported, vnc only (`enable-audio`); rdp: advanced tier, see the current matrix | supported via PulseAudio in the sidecar (ADR 0004) | unavailable (locked off) |
-| Key remap | `waas`, per key in the guacd client | unavailable today; `waas` feasible through the same-origin iframe (Verified facts (a)) — to verify | unavailable — to verify |
-| Resize (*non-binding*) | supported server-side (vnc in-cluster) | `native` (`resize=remote` in the iframe) | enforced fixed 1920x1080, or dual by cluster mode |
-| Multi-screen (*non-binding*) | unavailable | not integrated: upstream client capability, unverified through the iframe — to confirm | enforced dual mode, Plasma profile only |
-| Watermark (*non-binding*, obligation § 4.5) | unavailable | supported, rendered by Xvnc (soft control), owner policy | unavailable |
-| Printing (*non-binding*) | unavailable | policy-baked: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (soft gate) | to classify |
-| Gamepad (*non-binding*) | to classify | to classify | to classify |
+| Capability | vnc | rdp | ssh | kasmvnc |
+|---|---|---|---|---|
+| Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md:96-106`) |
+| File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:272-297`); KasmVNC's own downloads blocked outright (`:231-234`) |
+| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:283-286`) |
+| Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
+| Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
+| Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
+| Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
+
+Not modeled (Q10, protocol-specific until verified in a live session):
+multi-screen (kasmvnc: an upstream client capability, unverified through
+the iframe) and gamepad. The Selkies-only column of the provisional
+matrix (from PR #343: clipboard, file transfer and audio locked off, key
+remap to verify, resize fixed 1920x1080 or dual, multi-screen dual on
+the Plasma profile, printing to classify) waits for its driver.
+
+### Unenforced decisions (lot 2a)
+
+Cells with enforcement `none`: a policy decision exists and nothing
+applies it on that protocol. Lot 2b surfaces the denied grants among
+them in `/connect`'s `capabilities.unenforcedDenials` (§ 4.2, § Lot 2b
+amendments); this list and `TestUnenforcedDecisions` (`shared/protocol`)
+change together.
+
+- **vnc audio playback.** `/connect` stamps the connecting user's
+  `audio` grant into the token and the capabilities
+  (`api-server/internal/service/workspace_service.go:571`, `:575`), but
+  nothing on the guacd path reads it: `ConnectionInfo` merges the
+  template params and the session's overrides verbatim
+  (`workspace_service.go:821-826`); wwt hands them to guacd
+  (`wwt/internal/proxy/proxy.go:114-126`, `handshake.go:110-111`),
+  always declares `audio/L16` (`handshake.go:66`) and relays every
+  non-clipboard instruction; the portal's `Guacamole.Client` sets no
+  `onaudio` (`DesktopPane.tsx:340`), so guacamole-common-js (1.6.0, per
+  `frontend/package-lock.json`) plays every stream with its default
+  player (`guacamole-common.js:2919-2924` in that version). A
+  template with `enable-audio: "true"` plays sound to a user whose policy
+  denies playback; a user whose template delegates `enable-audio`
+  (`userParams`) can turn it on themselves. On **remote** vnc and rdp
+  workspaces the owner can set `enable-audio`, `disable-audio=false` and
+  `enable-audio-input=true` at every connect
+  (`api-server/internal/service/remote_workspace_service.go:443-448`) and
+  at registration (`:220`), with no template delegation involved; the
+  remote path merges the same way (`mergeParams`, `:470`) and signs the
+  same token (`:471`, grants from the connecting user, as
+  `workspace_service.go:571`). The operator's
+  `exposeAudioPort` is not gated either. The session menu shows no audio
+  control on guacd, so nothing claims protection today.
+- **rdp audio.** Same path; guacd redirects rdp audio by default, so
+  every rdp session plays sound unless `disable-audio` is set, whatever
+  `audio.playback`. `enable-audio-input` is not gated by
+  `audio.microphone` either: the portal opens no microphone stream, but
+  wwt would relay one from a custom client holding the token.
+- **Watermark on vnc, rdp and ssh.** An obligation (§ 4.5): a policy
+  watermark is rendered only on kasmvnc; the same user's guacd sessions
+  carry none.
+
+Weaker than they look, though not `none`: every `config` cell holds
+against the KasmVNC web client, not against the session's own occupant,
+who owns Xvnc and can restart it (`docs/kasmvnc.md`, the bold paragraph "File
+egress is a soft control on kasmvnc"); and kasmvnc's clipboard follows the **owner's** policy, so on
+a workspace shared with a stricter guest the client's seamless clipboard
+is bounded by the owner's policy, not the guest's (`docs/clipboard.md`
+§ Watch point).
 
 ## Verified facts (main @ `36cf0a7`)
 
@@ -755,8 +830,8 @@ at lot 5 and published twice (§ Release notes below).
 | Helm values and env names | `operator.kasmvncSidecar.*`, `operator.webhook.enabled`, `VNC_PW`, `WAAS_DESKTOP_PASSWORD`, Secret prefixes `waas-kasm-` / `waas-desktop-` | **Unchanged.** The ADR decides no rename; `operator.webhook.enabled` keeps its meaning, since there is no conversion webhook | None | none |
 | REST: session capabilities | `SessionCapabilities.kasmvncShowSidebar` and kasmvnc-only fields (`api-server/internal/model/model.go:763`) | A generic capabilities set plus an `extras` map; the sidebar becomes an extra | API clients that read `kasmvncShowSidebar` read the extras map | 2 |
 | REST: template DTO | Template carries `kasmvncConfig` and `kasmvncShowSidebar` (`model.go:360-366`) | The same data under the protocol entry's `config` and `options` | API clients that read or write those fields | 2, 5 |
-| REST: kasmvnc routes | `GET /api/v1/workspaces/{id}/kasmvnc-config` (`workspace_handler.go:247`), `GET /api/v1/meta/kasmvnc-managed-keys` (`meta_handler.go:71`) | Driver-scoped routes (exact paths fixed at lot 2) | API clients that call them | 2 |
-| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each driver's `Schema()`: user parameters and config schema; a contract test pins the shape | API clients that read it (the portal is updated in the same lot) | 2 |
+| REST: kasmvnc routes | `GET /api/v1/workspaces/{id}/kasmvnc-config` (`workspace_handler.go:247`), `GET /api/v1/meta/kasmvnc-managed-keys` (`meta_handler.go:71`) | `GET /api/v1/workspaces/{id}/protocols/{protocol}/config` (404 when the workspace's template does not declare the protocol or it has no config); the managed keys become each entry's `managedConfigKeys` in `GET /api/v1/meta/protocols` | API clients that call them | 2 |
+| REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: today's protocol list | Each entry now carries `class` and `capabilities[{name,state,handler,reason,enforcement}]`, existing fields and their order unchanged (lot 2a), and `managedConfigKeys`, the policy-managed keys of its config, always an array (lot 2c). Later in lot 2: each driver's `Schema()` (user parameters and config schema); a contract test pins the shape | API clients that read it (the portal is updated in the same lot) | 2 |
 | Session menu protocol | Derived from the user's preference (`SessionOverlay.tsx:148`), while the pane follows the server's answer (`DesktopPane.tsx:276`): the two can disagree | Derived from the `/connect` result | None | 4 |
 | Policy, grants, capability states | Policy decisions in `operator/pkg/policy`; kasmvnc silently hides the key remap | Same decisions, same package, same token keys (permissions only, additive; no wire break). Each capability is shown to admin and user as `supported`, `enforced-by-policy` or `unavailable(reason)`; a denial a driver cannot enforce is surfaced, not presented as protected | None; admins see states they did not see before | 2, 4 |
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |
@@ -881,6 +956,74 @@ and why.
   (lot 5 list, § 8): read the sanitized env, then flip the cases pinned
   as "known bug" (`credentialCases` in `credentials_test.go`,
   `env_test.go`, `TestSidecarFollowsThePassword`).
+
+## Lot 2b amendments (2026-12-21)
+
+What the API face is after lot 2b, against the § 3 sketch. No REST
+field is replaced yet (lot 2c).
+
+- **API face** (`api-server/internal/driver`): `For(name) Driver`, with
+  `Capabilities(Grants, params) *SessionCapabilities` and
+  `Extras(tpl, caps)`, the two things `/connect` consumes. One implementation serves every
+  guacd protocol; kasmvnc adds its sidebar extra, still written to
+  `kasmvncShowSidebar`. `RemoteAllowed` and `InClusterAllowed` stay
+  registry data (as class and exclusivity did in lot 1); `Schema`,
+  `ValidateConfig`, `ValidateUserParams`, connection resolution and the
+  heartbeat grace wait for a call site.
+- **`Grants`** lives with that face, not in `shared`: only the API
+  builds it. It carries the connecting user's effective clipboard
+  right (what the token carries), the policy's clipboard right (which
+  names the lock), file transfer and audio. The operator face keeps its
+  own `PolicyDecision` (the owner's), so the two subjects cannot be
+  mixed up.
+- **Unenforced denials are surfaced** in a new `/connect` field,
+  `capabilities.unenforcedDenials`: the capability names whose cell is
+  `none` and on which the grants deny a direction the session has
+  switched on. The driver reads that off the session's merged
+  connection parameters (the ones guacd receives), falling back on the
+  parameter registry's defaults: vnc playback is on with
+  `enable-audio`, rdp playback unless `disable-audio`, the rdp
+  microphone with `enable-audio-input` (the registry offers it for rdp
+  only, so vnc has none). A default vnc session whose policy denies
+  playback is therefore not flagged: its sound is off. A value that
+  does not parse as a boolean, or a template that failed to resolve (no
+  parameters to read), counts as switched on. Not surfaced there: the
+  watermark on guacd (an obligation, not a grant: `/connect` does not
+  resolve it), and the `config` cells for a guest stricter than the owner (kasmvnc
+  clipboard), because `/connect` is strictly owner-only
+  (`WorkspaceService.fetchByID`), so the two subjects are the same user
+  today. The portal does not read the field before lot 4.
+- **Image profile**: only the user name is data so far
+  (`protocol.Info.DefaultUser`), read by the api-server
+  (`profileDefaults`) and by wwt's fallback. Home path, uid/gid and the
+  credential env stay where lot 1 left them until something reads them
+  from a profile. The default is never applied to a remote workspace,
+  whose machine is outside the image contract.
+- **Protocol names left in the api-server**: the two generated-credential
+  lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
+  the connection-resolution method above.
+
+## Lot 2c follow-ups (2026-12-21)
+
+Two review findings on the generic protocol-config route (§ Before/after
+matrix, "REST: kasmvnc routes"), accepted as-is for this api-server/
+frontend-only sub-lot and tracked here rather than fixed in it.
+
+- **Orphaned-template 404**: a workspace whose `WorkspaceTemplate` was
+  deleted out-of-band (`kubectl`/GitOps only — the API's
+  `TemplateService.Delete` refuses while any workspace still references
+  it, `template_service.go:238-246`) now gets the route's ordinary 404
+  instead of the old handler's last-reconciled config. A minor, accepted
+  behavior change for an already-degraded state, not a regression.
+- **`kasmvnc.yaml` key duplicated**: the api-server driver's
+  `ConfigMapKey()` (`api-server/internal/driver/driver.go`) repeats the
+  literal that also lives as `operator/internal/protocol/kasmvnc.ConfigKey`,
+  unreachable from api-server across the module boundary (Go's internal
+  package visibility). A future cleanup could have the operator's
+  constant reference the already-public `operator/pkg/kasmcfg` (which
+  `meta_handler.go` already imports) as the single source, removing the
+  silent-drift risk — out of scope here; tracked for whoever next touches
+  the operator's kasmvnc driver or `kasmcfg`.
 
 ## Assumptions
 

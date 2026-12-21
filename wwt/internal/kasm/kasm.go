@@ -44,6 +44,7 @@ import (
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/protocol"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -319,7 +320,10 @@ func (h *Handler) heartbeat(ctx context.Context, sid string) {
 func (h *Handler) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest string, unreachableStatus int, unreachableMsg string) *httputil.ReverseProxy {
 	username := info.Username
 	if username == "" {
-		username = "kasm_user"
+		// The API fills it; this is the same image-profile default, read
+		// from the same table, should an older API omit it.
+		p, _ := protocol.Lookup(info.Protocol)
+		username = p.DefaultUser
 	}
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {

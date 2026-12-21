@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
+	"github.com/xorhub/waas/api-server/internal/driver"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
@@ -466,9 +467,9 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// params (stored registration overlaid with connect-time tweaks) —
 	// same rule as provisioned workspaces: params restrict, never grant.
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	policyGrant := grants.clipboard
-	clipboard := clampClipboardGrant(policyGrant, mergeParams(entry.Params, in.Params))
-	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, clipboard, grants.files, grants.audio, s.connectionTTL))
+	merged := mergeParams(entry.Params, in.Params)
+	grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
+	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
@@ -479,7 +480,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		SessionID:       session.ID,
 		ConnectionToken: token,
 		Protocol:        entry.Name,
-		Capabilities:    sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio),
+		Capabilities:    driver.For(entry.Name).Capabilities(grants, merged),
 	}, nil
 }
 

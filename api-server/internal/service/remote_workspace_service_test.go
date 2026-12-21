@@ -339,6 +339,45 @@ func TestRemoteKasmvncRejected(t *testing.T) {
 	}
 }
 
+// The image profile's user is an in-cluster default: a remote machine is
+// outside the image contract and resolves with its Secret's username or
+// none, whatever its protocol (a kasmvnc row predates the remote ban).
+func TestRemoteConnectionInfoProfileUser(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
+		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+	now := time.Now().UTC()
+	for _, proto := range protocol.Names() {
+		id := "remote-" + proto
+		if err := f.remotes.Create(ctx, &model.RemoteWorkspace{
+			ID: id, OwnerID: "u1", Name: id, Hostname: "192.168.1.61", SecretName: "waas-" + id,
+			Protocols: []model.RemoteProtocol{{Name: proto, Port: 1234, Default: true}},
+			Protocol:  proto, Port: 1234, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatalf("seeding %s row: %v", proto, err)
+		}
+		if err := f.kube.Create(ctx, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "waas-" + id, Namespace: testNS},
+			Data:       map[string][]byte{"password": []byte("pw")},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.sessionsDB.Create(ctx, &model.Session{
+			ID: "s-" + proto, UserID: "u1", WorkspaceID: id, WorkspaceName: id,
+			Protocol: proto, StartedAt: now, Kind: model.SessionKindRemote,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		info, err := f.workspace.ConnectionInfo(ctx, "s-"+proto)
+		if err != nil {
+			t.Fatalf("%s: connection info: %v", proto, err)
+		}
+		if info.Username != "" {
+			t.Errorf("remote %s: username %q, want none", proto, info.Username)
+		}
+	}
+}
+
 // Multi-protocol remotes: the endpoint list round-trips through the
 // repository, legacy single-protocol inputs and rows keep working, the
 // connect flow honors the chosen protocol, and the connection resolver

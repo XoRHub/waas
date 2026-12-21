@@ -746,7 +746,8 @@ type UserUsage struct {
 // so the overlay can tell an admin policy denial (immutable for the
 // user) from the user's own disable-copy/disable-paste connection setting
 // (undo + reconnect). File transfer and audio have no params to clamp
-// them: the policy alone decides.
+// them: the policy alone decides. Not every protocol applies every
+// denial: UnenforcedDenials says which are not.
 type SessionCapabilities struct {
 	ClipboardCopy  bool `json:"clipboardCopy"`
 	ClipboardPaste bool `json:"clipboardPaste"`
@@ -759,8 +760,31 @@ type SessionCapabilities struct {
 	FileDownload       bool          `json:"fileDownload"`
 	AudioPlayback      bool          `json:"audioPlayback"`
 	Microphone         bool          `json:"microphone"`
-	// KasmVNCShowSidebar is only a viewer preference from the template.
-	KasmVNCShowSidebar bool `json:"kasmvncShowSidebar,omitempty"`
+	// Extras are the session protocol's own viewer preferences, read off
+	// the template: a key is present when set, never carried as "false"
+	// (kasmvnc: showSidebar). Absent when there is none.
+	Extras map[string]string `json:"extras,omitempty"`
+	// UnenforcedDenials names the capabilities (the /meta/protocols
+	// capability names) on which a direction is denied above although
+	// nothing applies that denial on this session's protocol: it is NOT
+	// protected and must not be shown as such (ADR 0005 § 4.2). Absent
+	// when there is none.
+	UnenforcedDenials []string `json:"unenforcedDenials,omitempty"`
+}
+
+// ProtocolCapability is one cell of a protocol's static capability
+// matrix (GET /meta/protocols), copied from shared/protocol: State is
+// supported, enforced-by-policy or unavailable; Handler (native, waas)
+// is empty when unavailable, Reason set only then; Enforcement is how
+// the policy decision is applied (gateway, config, param), "none" for a
+// decision nothing applies, or "not-applicable". Every field is always
+// present.
+type ProtocolCapability struct {
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	Handler     string `json:"handler"`
+	Reason      string `json:"reason"`
+	Enforcement string `json:"enforcement"`
 }
 
 // ClipboardLock names the gate that denied a clipboard direction.

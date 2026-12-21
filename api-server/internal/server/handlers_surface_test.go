@@ -1,10 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/xorhub/waas/shared/auth"
 )
@@ -69,8 +75,9 @@ func TestMetaEndpoints(t *testing.T) {
 		t.Fatalf("protocols: %d %s", rec.Code, rec.Body)
 	}
 	protos := decodeData[[]struct {
-		Name   string            `json:"name"`
-		Params []json.RawMessage `json:"params"`
+		Name              string            `json:"name"`
+		Params            []json.RawMessage `json:"params"`
+		ManagedConfigKeys []string          `json:"managedConfigKeys"`
 	}](t, rec.Body.Bytes())
 	if len(protos) == 0 {
 		t.Fatal("protocols list must not be empty")
@@ -80,6 +87,11 @@ func TestMetaEndpoints(t *testing.T) {
 		// ALWAYS an array, even for kasmvnc (no registry entries).
 		if p.Params == nil {
 			t.Fatalf("protocol %s serialized params as null", p.Name)
+		}
+		// Dotted paths, straight from kasmcfg.ManagedKeyPaths — the
+		// template editor locks exactly what the validation rejects.
+		if p.Name == "kasmvnc" && !slices.Contains(p.ManagedConfigKeys, "runtime_configuration.allow_client_to_override_kasm_server_settings") {
+			t.Fatalf("kasmvnc must list the policy-managed dotted keys, got %v", p.ManagedConfigKeys)
 		}
 	}
 
@@ -93,16 +105,6 @@ func TestMetaEndpoints(t *testing.T) {
 	}
 	if fields := decodeData[[]map[string]string](t, rec.Body.Bytes()); len(fields) == 0 {
 		t.Fatal("override-fields must enumerate the governable fields")
-	}
-
-	rec = doJSON(t, h, http.MethodGet, "/api/v1/meta/kasmvnc-managed-keys", token, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("kasmvnc-managed-keys: %d", rec.Code)
-	}
-	// Dotted paths, straight from kasmcfg.ManagedKeyPaths — the
-	// template editor locks exactly what the validation rejects.
-	if keys := decodeData[[]string](t, rec.Body.Bytes()); !slices.Contains(keys, "runtime_configuration.allow_client_to_override_kasm_server_settings") {
-		t.Fatalf("kasmvnc-managed-keys must list the policy-managed dotted keys, got %v", keys)
 	}
 
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/meta/scaffold/workspacepolicy", token, nil)
@@ -439,6 +441,21 @@ func TestWorkspaceAuxiliaryRoutes(t *testing.T) {
 		t.Fatalf("reload of a non-running workspace: want 409, got %d %s", rec.Code, rec.Body)
 	}
 
+	// A protocol's effective config: this workspace's template ("xfce",
+	// above) declares none of these three protocols, so every case 404s
+	// at the "does the template declare this protocol" check, before any
+	// ConfigMap read — the service's 404, whatever the protocol, never
+	// the router's. The read path itself (a template that DOES declare
+	// the protocol, plus the operator-materialized ConfigMap) is pinned
+	// through the real HTTP handler by
+	// TestProtocolConfigRouteServesEffectiveConfig below.
+	for _, proto := range []string{"vnc", "kasmvnc", "telnet"} {
+		rec := doJSON(t, h, http.MethodGet, "/api/v1/workspaces/"+id+"/protocols/"+proto+"/config", token, nil)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "no configuration for protocol") {
+			t.Fatalf("%s config: want the service's 404, got %d %s", proto, rec.Code, rec.Body)
+		}
+	}
+
 	// Aggregated Kubernetes events: contract is an array plus the poll
 	// hint, even when the fake cluster has recorded nothing.
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/workspaces/"+id+"/events", token, nil)
@@ -460,5 +477,56 @@ func TestWorkspaceAuxiliaryRoutes(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodDelete, "/api/v1/volumes/waas-workspaces/no-such-pvc", token, nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete unknown volume: want 404, got %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestProtocolConfigRouteServesEffectiveConfig pins the route's 200 path
+// end to end, through the real router and handler — the gap
+// TestWorkspaceAuxiliaryRoutes above leaves: its template never declares
+// vnc/kasmvnc/telnet, so none of its three cases gets past the
+// "protocol declared" check to the ConfigMap read. Here the template DOES
+// declare kasmvnc, and the ConfigMap the operator would have materialized
+// is seeded directly into the fake cluster (the one step an HTTP request
+// alone cannot drive) at the workspace's own namespace/workload name —
+// the same addressing TestEffectiveProtocolConfig pins at the service
+// level (workspace_service_test.go).
+func TestProtocolConfigRouteServesEffectiveConfig(t *testing.T) {
+	h, _, kube := newTestServerWithKube(t)
+	token := login(t, h)
+
+	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, map[string]any{
+		"name": "kasm", "displayName": "Kasm", "os": "linux",
+		"image": "ghcr.io/xorhub/waas/desktop-kasmvnc:latest", "homeSize": "10Gi",
+		"protocols": []map[string]any{{"name": "kasmvnc", "port": 6901, "default": true}},
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("create kasmvnc template: %d %s", rec.Code, rec.Body)
+	}
+
+	rec := doJSON(t, h, http.MethodPost, "/api/v1/workspaces", token, map[string]string{"templateRef": "kasm"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create workspace: %d %s", rec.Code, rec.Body)
+	}
+	ws := decodeData[struct {
+		ID           string `json:"id"`
+		Namespace    string `json:"namespace"`
+		WorkloadName string `json:"workloadName"`
+	}](t, rec.Body.Bytes())
+
+	// The ConfigMap the operator would materialize for this workspace.
+	effective := "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: false\n"
+	cm := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: ws.WorkloadName, Namespace: ws.Namespace},
+		Data:       map[string]string{"kasmvnc.yaml": effective},
+	}
+	if err := kube.Create(context.Background(), cm); err != nil {
+		t.Fatalf("seeding the operator-materialized ConfigMap: %v", err)
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/v1/workspaces/"+ws.ID+"/protocols/kasmvnc/config", token, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("protocol config: want 200, got %d %s", rec.Code, rec.Body)
+	}
+	if want := fmt.Sprintf(`{"data":{"config":%q}}`, effective); strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("response envelope: want %s, got %s", want, rec.Body.String())
 	}
 }

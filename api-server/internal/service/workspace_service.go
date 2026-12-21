@@ -24,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
+	"github.com/xorhub/waas/api-server/internal/driver"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
@@ -31,6 +32,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 const ownerLabel = "waas.xorhub.io/owner"
@@ -558,23 +560,28 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // routes that will enforce it.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	policyGrant, clipboard := grants.clipboard, grants.clipboard
+	// The session's merged params stay nil when the template failed to
+	// resolve: the driver then assumes nothing about them.
+	var merged map[string]string
 	if tplErr != nil {
-		grants, policyGrant, clipboard = policyGrants{}, auth.ClipboardGrant{}, auth.ClipboardGrant{}
+		grants = driver.Grants{}
 	} else {
 		var locked map[string]string
 		if entry != nil {
 			locked = entry.Params
 		}
-		clipboard = clampClipboardGrant(clipboard, mergeParams(locked, session.Params))
+		merged = mergeParams(locked, session.Params)
+		grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
 	}
-	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), clipboard, grants.files, grants.audio, s.connectionTTL))
+	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
-	capabilities := sessionCapabilities(policyGrant, clipboard, grants.files, grants.audio)
-	capabilities.KasmVNCShowSidebar = tplErr == nil && entry != nil &&
-		session.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && tpl.Spec.KasmVNCShowSidebar
+	drv := driver.For(session.Protocol)
+	capabilities := drv.Capabilities(grants, merged)
+	if tplErr == nil && entry != nil {
+		drv.Extras(tpl, capabilities)
+	}
 	return &ConnectResult{
 		SessionID:       session.ID,
 		ConnectionToken: token,
@@ -583,34 +590,44 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 	}, nil
 }
 
-// EffectiveKasmVNCConfig returns the kasmvnc.yaml the operator actually
-// materialized for this workspace: the per-workspace ConfigMap built by
-// the operator from its kasmvnc driver's RenderConfig (admin template
-// config + policy clipboard enforcement) and mounted read-only in the
-// pod. This is what a "show me the applied
-// KasmVNC config" view must display — the template's raw field alone
+// EffectiveProtocolConfig returns the config the operator actually
+// materialized for one of this workspace's protocols (kasmvnc's
+// kasmvnc.yaml): the per-workspace ConfigMap built by the operator from
+// the protocol driver's RenderConfig (admin template config + policy
+// enforcement) and mounted read-only in the pod. This is what a "show me
+// the applied config" view must display — the template's raw field alone
 // misses the policy layer. Same authorization scope as Get: strictly
 // the workspace's owner, like every by-ID action. The ConfigMap is
 // addressed with the SAME CRD naming helpers the operator uses
 // (EffectiveWorkloadName/EffectiveTargetNamespace), never a re-derived
-// convention. 404 when no config exists (non-kasmvnc template, or not
-// reconciled yet).
-func (s *WorkspaceService) EffectiveKasmVNCConfig(ctx context.Context, actor Actor, id string) (string, error) {
+// convention. One 404 for every "nothing to show": a protocol the
+// workspace's template does not declare (or a template that is gone), a
+// protocol with no config, a ConfigMap not reconciled yet.
+func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Actor, id, protocolName string) (string, error) {
 	ws, err := s.fetchByID(ctx, actor, id)
 	if err != nil {
 		return "", err
+	}
+	notFound := apierror.NotFound(fmt.Sprintf("this workspace has no configuration for protocol %q", protocolName))
+	_, entry, tplErr := s.templateEntry(ctx, ws, protocolName)
+	if tplErr != nil && !apierrors.IsNotFound(tplErr) {
+		return "", fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, tplErr)
+	}
+	dataKey := driver.For(protocolName).ConfigMapKey()
+	if entry == nil || dataKey == "" {
+		return "", notFound
 	}
 	cm := &corev1.ConfigMap{}
 	key := client.ObjectKey{Namespace: ws.EffectiveTargetNamespace(), Name: ws.EffectiveWorkloadName()}
 	if err := s.kube.Get(ctx, key, cm); err != nil {
 		if apierrors.IsNotFound(err) {
-			return "", apierror.NotFound("this workspace has no KasmVNC configuration")
+			return "", notFound
 		}
-		return "", fmt.Errorf("fetching kasmvnc config %s/%s: %w", key.Namespace, key.Name, err)
+		return "", fmt.Errorf("fetching %s config %s/%s: %w", protocolName, key.Namespace, key.Name, err)
 	}
-	content, ok := cm.Data["kasmvnc.yaml"]
+	content, ok := cm.Data[dataKey]
 	if !ok {
-		return "", apierror.NotFound("this workspace has no KasmVNC configuration")
+		return "", notFound
 	}
 	return content, nil
 }
@@ -650,34 +667,30 @@ func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1
 	return pol
 }
 
-// policyGrants are the connecting user's session rights read off their
-// WorkspacePolicy. The zero value is the fail-closed outcome.
-type policyGrants struct {
-	clipboard auth.ClipboardGrant
-	files     auth.FileTransferGrant
-	audio     auth.AudioGrant
-}
-
-// resolvePolicyGrants is the shared policy resolution used by both
-// workspace and remote-workspace connects. Resolution failure (no user
-// record, no matching policy) fails closed: session yes, rights no.
-func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace string, users repository.UserRepository, actor Actor) policyGrants {
+// resolvePolicyGrants reads the connecting user's session rights off
+// their WorkspacePolicy: the shared policy resolution used by both
+// workspace and remote-workspace connects. The clipboard comes back
+// unclamped (the caller applies the session's params). Resolution failure
+// (no user record, no matching policy) fails closed on the zero value:
+// session yes, rights no.
+func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace string, users repository.UserRepository, actor Actor) driver.Grants {
 	user, err := users.FindByID(ctx, actor.ID)
 	if err != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
 	policies := &waasv1alpha1.WorkspacePolicyList{}
 	if err := kube.List(ctx, policies, client.InNamespace(namespace)); err != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
 	pol, _, denial := policy.Resolve(policies.Items, policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups})
 	if denial != nil {
-		return policyGrants{}
+		return driver.Grants{}
 	}
-	var g policyGrants
-	g.clipboard.Copy, g.clipboard.Paste = policy.ClipboardOf(pol)
-	g.files.Upload, g.files.Download = policy.FileTransferOf(pol)
-	g.audio.Playback, g.audio.Microphone = policy.AudioOf(pol)
+	var g driver.Grants
+	g.PolicyClipboard.Copy, g.PolicyClipboard.Paste = policy.ClipboardOf(pol)
+	g.Clipboard = g.PolicyClipboard
+	g.Files.Upload, g.Files.Download = policy.FileTransferOf(pol)
+	g.Audio.Playback, g.Audio.Microphone = policy.AudioOf(pol)
 	return g
 }
 
@@ -702,37 +715,6 @@ func clipboardParamBlocks(value string) bool {
 	}
 	block, err := strconv.ParseBool(value)
 	return err != nil || block
-}
-
-// sessionCapabilities builds the overlay-facing view of the grants: the
-// effective per-direction clipboard rights plus, on each denied
-// direction, WHICH gate denied it — the policy (admin-imposed, the user
-// cannot undo it) or the disable-* params (the user's own connection
-// setting, undoable + reconnect). Policy wins the label when both deny:
-// removing the param would change nothing. File transfer and audio are
-// reported as resolved — nothing clamps them.
-func sessionCapabilities(policyGrant, effective auth.ClipboardGrant, files auth.FileTransferGrant, audio auth.AudioGrant) *model.SessionCapabilities {
-	return &model.SessionCapabilities{
-		ClipboardCopy:      effective.Copy,
-		ClipboardPaste:     effective.Paste,
-		ClipboardCopyLock:  clipboardLock(policyGrant.Copy, effective.Copy),
-		ClipboardPasteLock: clipboardLock(policyGrant.Paste, effective.Paste),
-		FileUpload:         files.Upload,
-		FileDownload:       files.Download,
-		AudioPlayback:      audio.Playback,
-		Microphone:         audio.Microphone,
-	}
-}
-
-func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
-	switch {
-	case effective:
-		return ""
-	case policyAllows:
-		return model.ClipboardLockParams
-	default:
-		return model.ClipboardLockPolicy
-	}
 }
 
 // mergeParams overlays connect-time overrides on the locked base params
@@ -858,32 +840,20 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 			return nil, err
 		}
 	}
-	kasmDefaults(info)
-	desktopDefaults(info)
+	profileDefaults(info)
 	return info, nil
 }
 
-// kasmDefaults fills what a KasmVNC endpoint implies: the kasmweb images
-// authenticate HTTP Basic as the fixed user "kasm_user" — only the
-// password (VNC_PW) is per-workspace. A credentials Secret with an
-// explicit username still wins.
-func kasmDefaults(info *model.ConnectionInfo) {
-	if info.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && info.Username == "" {
-		info.Username = "kasm_user"
-	}
-}
-
-// desktopDefaults is kasmDefaults' vnc sibling: waas-core-images run the
-// fixed system account "waas_user" — only the credential is
+// profileDefaults fills the image profile's user (protocol.Info.DefaultUser):
+// the in-cluster images run a fixed account — only the credential is
 // per-workspace. A credentials Secret with an explicit username still
-// wins. vnc only: in-cluster rdp is a windows VM with no such account,
-// so its username comes from the credentials Secret or stays empty
-// (guacd then prompts). Cluster workspaces only — never applied to
-// remoteConnectionInfo, whose machines are outside the waas-core-images
+// wins. A protocol without such an account (in-cluster rdp is a windows
+// VM) keeps the Secret's username or none (guacd then prompts). Never
+// applied to a remote workspace, whose machine is outside the image
 // contract.
-func desktopDefaults(info *model.ConnectionInfo) {
-	if info.Protocol == string(waasv1alpha1.ProtocolVNC) && info.Username == "" {
-		info.Username = "waas_user"
+func profileDefaults(info *model.ConnectionInfo) {
+	if p, known := protocol.Lookup(info.Protocol); known && info.Username == "" {
+		info.Username = p.DefaultUser
 	}
 }
 
@@ -919,7 +889,6 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
 		return nil, err
 	}
-	kasmDefaults(info)
 	return info, nil
 }
 

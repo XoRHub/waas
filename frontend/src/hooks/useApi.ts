@@ -315,7 +315,8 @@ export function useAdminDeleteVolume() {
 export function useWorkspaceKasmVNCConfig(workspaceId: string, enabled: boolean) {
   return useQuery({
     queryKey: ['workspace-kasmvnc-config', workspaceId],
-    queryFn: () => api.get<{ config: string }>(`/api/v1/workspaces/${workspaceId}/kasmvnc-config`),
+    queryFn: () =>
+      api.get<{ config: string }>(`/api/v1/workspaces/${workspaceId}/protocols/kasmvnc/config`),
     enabled,
     retry: false,
   });
@@ -367,19 +368,8 @@ export function useOverrideFields() {
   });
 }
 
-// The kasmvnc.yaml keys the operator stamps from the policy — served from
-// the operator's single list (kasmcfg) so the template editor locks
-// exactly what the server rejects, without a copy of its own.
-export function useKasmVNCManagedKeys() {
-  return useQuery({
-    queryKey: ['kasmvnc-managed-keys'],
-    queryFn: () => api.get<string[]>('/api/v1/meta/kasmvnc-managed-keys'),
-    staleTime: Infinity,
-  });
-}
-
-// The guacd parameter registry — cached hard: it only changes with a
-// platform deployment.
+// The protocol registry (guacd parameters, capabilities, policy-managed
+// config keys) — cached hard: it only changes with a platform deployment.
 export function useProtocolMeta() {
   return useQuery({
     queryKey: ['protocol-meta'],

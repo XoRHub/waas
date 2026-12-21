@@ -26,7 +26,7 @@ vi.mock('@/lib/kasmAudio', async (importOriginal) => ({
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
-  '/api/v1/workspaces/w1/kasmvnc-config': {
+  '/api/v1/workspaces/w1/protocols/kasmvnc/config': {
     config: 'desktop:\n  resolution:\n    width: 1280\n',
   },
 });
@@ -336,7 +336,7 @@ describe('SessionOverlay fullscreen', () => {
 describe('SessionOverlay kasmvnc effective config', () => {
   it('shows the operator-materialized config read-only on kasmvnc', async () => {
     // The effective kasmvnc.yaml (template + policy layer) fetched from
-    // the workspace's kasmvnc-config endpoint — informational display,
+    // the workspace's kasmvnc config endpoint — informational display,
     // nothing editable.
     await renderOverlay('kasmvnc');
 
@@ -354,7 +354,9 @@ describe('SessionOverlay kasmvnc effective config', () => {
     await renderOverlay('vnc');
 
     expect(screen.queryByText('KasmVNC configuration (managed by the administrator)')).toBeNull();
-    expect(apiMock.api.get).not.toHaveBeenCalledWith('/api/v1/workspaces/w1/kasmvnc-config');
+    expect(apiMock.api.get).not.toHaveBeenCalledWith(
+      '/api/v1/workspaces/w1/protocols/kasmvnc/config',
+    );
   });
 });
 

@@ -1,0 +1,213 @@
+package driver
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/xorhub/waas/api-server/internal/model"
+	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
+)
+
+// Every protocol, plus a name the registry does not know (a session row
+// may outlive its protocol): a driver always exists.
+func everyProtocol() []string { return append(protocol.Names(), "telnet") }
+
+var allGranted = Grants{
+	Clipboard:       auth.ClipboardGrant{Copy: true, Paste: true},
+	PolicyClipboard: auth.ClipboardGrant{Copy: true, Paste: true},
+	Files:           auth.FileTransferGrant{Upload: true, Download: true},
+	Audio:           auth.AudioGrant{Playback: true, Microphone: true},
+}
+
+// The grants land in the capabilities as they are, on every protocol: a
+// driver applies rights, it never decides them. A denied clipboard
+// direction names its gate; the policy wins the label when both deny.
+func TestCapabilitiesMirrorTheGrants(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		grants              Grants
+		copyLock, pasteLock model.ClipboardLock
+	}{
+		{name: "everything granted", grants: allGranted},
+		{name: "zero value denies everything", copyLock: model.ClipboardLockPolicy, pasteLock: model.ClipboardLockPolicy},
+		{name: "params clamp copy, the policy denies paste",
+			grants: Grants{
+				PolicyClipboard: auth.ClipboardGrant{Copy: true},
+				Files:           auth.FileTransferGrant{Upload: true},
+				Audio:           auth.AudioGrant{Microphone: true},
+			},
+			copyLock: model.ClipboardLockParams, pasteLock: model.ClipboardLockPolicy},
+		{name: "one direction each",
+			grants: Grants{
+				Clipboard:       auth.ClipboardGrant{Paste: true},
+				PolicyClipboard: auth.ClipboardGrant{Paste: true},
+				Files:           auth.FileTransferGrant{Download: true},
+				Audio:           auth.AudioGrant{Playback: true},
+			},
+			copyLock: model.ClipboardLockPolicy},
+	} {
+		for _, proto := range everyProtocol() {
+			got := For(proto).Capabilities(tc.grants, nil)
+			g := tc.grants
+			if got.ClipboardCopy != g.Clipboard.Copy || got.ClipboardPaste != g.Clipboard.Paste ||
+				got.ClipboardCopyLock != tc.copyLock || got.ClipboardPasteLock != tc.pasteLock ||
+				got.FileUpload != g.Files.Upload || got.FileDownload != g.Files.Download ||
+				got.AudioPlayback != g.Audio.Playback || got.Microphone != g.Audio.Microphone ||
+				got.Extras != nil {
+				t.Errorf("%s on %s: got %+v", tc.name, proto, got)
+			}
+		}
+	}
+}
+
+// The sidebar preference is kasmvnc's own extra: no other protocol reads
+// it off the template. The contract is presence: the key is there on an
+// opt-in, and no map at all otherwise (never a "false").
+func TestExtras(t *testing.T) {
+	for _, show := range []bool{true, false} {
+		tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: show}}
+		for _, proto := range everyProtocol() {
+			d := For(proto)
+			caps := d.Capabilities(allGranted, nil)
+			d.Extras(tpl, caps)
+			var want map[string]string
+			if show && proto == "kasmvnc" {
+				want = map[string]string{"showSidebar": "true"}
+			}
+			if !maps.Equal(caps.Extras, want) || (want == nil) != (caps.Extras == nil) {
+				t.Errorf("%s with showSidebar=%t: extras %v, want %v", proto, show, caps.Extras, want)
+			}
+		}
+	}
+}
+
+// Only kasmvnc has an operator-rendered config to show.
+func TestConfigMapKey(t *testing.T) {
+	for _, proto := range everyProtocol() {
+		want := ""
+		if proto == "kasmvnc" {
+			want = "kasmvnc.yaml"
+		}
+		if got := For(proto).ConfigMapKey(); got != want {
+			t.Errorf("%s: config map key %q, want %q", proto, got, want)
+		}
+	}
+}
+
+// A denial nothing applies on the protocol is surfaced, never reported as
+// protected (ADR 0005 § 4.2): the cells with enforcement "none", when the
+// session's params leave the denied direction switched on. A granted
+// right is never flagged, nor a denial a gateway, config or param cell
+// applies.
+func TestUnenforcedDenials(t *testing.T) {
+	playbackOnly := Grants{Audio: auth.AudioGrant{Playback: true}}
+	micOnly := Grants{Audio: auth.AudioGrant{Microphone: true}}
+	audio := []string{"audio"}
+	for _, tc := range []struct {
+		name   string
+		proto  string
+		grants Grants
+		params map[string]string
+		want   []string
+	}{
+		// vnc plays sound only with enable-audio (default false).
+		{"vnc, audio off by default", "vnc", Grants{}, map[string]string{}, nil},
+		{"vnc, enable-audio=false", "vnc", Grants{}, map[string]string{"enable-audio": "false"}, nil},
+		{"vnc, enable-audio=true", "vnc", Grants{}, map[string]string{"enable-audio": "true"}, audio},
+		{"vnc, enable-audio unparseable", "vnc", Grants{}, map[string]string{"enable-audio": "yes"}, audio},
+		// guacd's vnc has no microphone: that denial holds by construction.
+		{"vnc has no microphone to deny", "vnc", playbackOnly, map[string]string{"enable-audio": "true", "enable-audio-input": "true"}, nil},
+		// rdp plays sound unless disable-audio (default false).
+		{"rdp, audio on by default", "rdp", micOnly, map[string]string{}, audio},
+		{"rdp, disable-audio=false", "rdp", micOnly, map[string]string{"disable-audio": "false"}, audio},
+		{"rdp, disable-audio=true", "rdp", micOnly, map[string]string{"disable-audio": "true"}, nil},
+		{"rdp, disable-audio unparseable", "rdp", micOnly, map[string]string{"disable-audio": "yes"}, audio},
+		// rdp's microphone needs enable-audio-input (default false).
+		{"rdp, microphone off by default", "rdp", playbackOnly, map[string]string{}, nil},
+		{"rdp, enable-audio-input=false", "rdp", playbackOnly, map[string]string{"enable-audio-input": "false"}, nil},
+		{"rdp, enable-audio-input=true", "rdp", playbackOnly, map[string]string{"enable-audio-input": "true"}, audio},
+		{"rdp, enable-audio-input unparseable", "rdp", playbackOnly, map[string]string{"enable-audio-input": "yes"}, audio},
+		{"rdp, everything switched off", "rdp", Grants{}, map[string]string{"disable-audio": "true"}, nil},
+		// Unresolved params (nil): every direction counts as switched on.
+		{"vnc, params unresolved", "vnc", Grants{}, nil, audio},
+		{"vnc, params unresolved, no microphone", "vnc", playbackOnly, nil, nil},
+		{"rdp, params unresolved, playback denied", "rdp", micOnly, nil, audio},
+		{"rdp, params unresolved, microphone denied", "rdp", playbackOnly, nil, audio},
+		{"granted on vnc", "vnc", allGranted, map[string]string{"enable-audio": "true"}, nil},
+		{"granted on rdp", "rdp", allGranted, map[string]string{"enable-audio-input": "true"}, nil},
+		{"ssh carries no audio", "ssh", Grants{}, nil, nil},
+		{"kasmvnc applies every denial", "kasmvnc", Grants{}, nil, nil},
+		{"an unknown protocol claims nothing", "telnet", Grants{}, nil, nil},
+	} {
+		if got := For(tc.proto).Capabilities(tc.grants, tc.params).UnenforcedDenials; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The rule follows the registry, cell by cell: with everything denied and
+// the params unresolved, exactly the grant-backed "none" cells are
+// flagged, in catalogue order.
+func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
+	// The capabilities a session grant decides; the watermark is an
+	// obligation, not a grant.
+	grantBacked := map[protocol.CapabilityName]bool{protocol.Clipboard: true, protocol.FileTransfer: true, protocol.Audio: true}
+	for _, p := range protocol.All() {
+		var want []string
+		for _, c := range p.Capabilities {
+			if c.Enforcement == protocol.EnforcementNone && grantBacked[c.Name] {
+				want = append(want, string(c.Name))
+			}
+		}
+		if got := For(p.Name).Capabilities(Grants{}, nil).UnenforcedDenials; !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", p.Name, got, want)
+		}
+		if got := For(p.Name).Capabilities(allGranted, nil).UnenforcedDenials; len(got) != 0 {
+			t.Errorf("%s: a granted right is flagged: %v", p.Name, got)
+		}
+	}
+}
+
+// The wire shape: the pre-existing fields keep their names, and the list
+// is an array or absent, never null (the portal's types promise an array).
+// extras is an object or absent, never null nor {}.
+func TestCapabilitiesJSON(t *testing.T) {
+	const denied = `{"clipboardCopy":false,"clipboardPaste":false,"clipboardCopyLock":"policy","clipboardPasteLock":"policy",` +
+		`"fileUpload":false,"fileDownload":false,"audioPlayback":false,"microphone":false`
+	for proto, want := range map[string]string{
+		"kasmvnc": denied + `}`,
+		"vnc":     denied + `,"unenforcedDenials":["audio"]}`,
+	} {
+		raw, err := json.Marshal(For(proto).Capabilities(Grants{}, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != want {
+			t.Errorf("%s:\n got %s\nwant %s", proto, raw, want)
+		}
+	}
+
+	sidebar := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: true}}
+	for _, tc := range []struct {
+		name string
+		set  func(*model.SessionCapabilities)
+		want string
+	}{
+		{"kasmvnc sidebar", func(c *model.SessionCapabilities) { For("kasmvnc").Extras(sidebar, c) }, denied + `,"extras":{"showSidebar":"true"}}`},
+		{"empty map", func(c *model.SessionCapabilities) { c.Extras = map[string]string{} }, denied + `}`},
+	} {
+		caps := For("kasmvnc").Capabilities(Grants{}, nil)
+		tc.set(caps)
+		raw, err := json.Marshal(caps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", tc.name, raw, tc.want)
+		}
+	}
+}

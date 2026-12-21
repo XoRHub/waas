@@ -551,7 +551,7 @@ place, so the content hash is stamped on the pod template
 (`annotationKasmConfigHash`).
 
 The effective merged file is readable by the workspace owner via
-`GET /api/v1/workspaces/{id}/kasmvnc-config`.
+`GET /api/v1/workspaces/{id}/protocols/kasmvnc/config`.
 
 **The YAML file is what is effective — the image env is not.** The
 kasmweb `vnc_startup.sh` passes its env-derived flags to `vncserver`
@@ -597,9 +597,9 @@ says what was read: *KasmVNC 1.5.1 · N options read from the image*.
   policy-owned.
 - **Advanced**: every key of the file, grouped by top-level section,
   searchable (key or hint); modified rows are highlighted. The
-  policy-managed keys are locked, from `GET
-  /api/v1/meta/kasmvnc-managed-keys` (the dotted form of
-  `kasmcfg.ManagedKeyPaths` — the frontend keeps no copy, same
+  policy-managed keys are locked, from the kasmvnc entry's
+  `managedConfigKeys` in `GET /api/v1/meta/protocols` (the dotted form
+  of `kasmcfg.ManagedKeyPaths` — the frontend keeps no copy, same
   doctrine as `/meta/override-fields`). Needs the image defaults; says
   so otherwise.
 - **YAML**: the raw editor, unchanged.

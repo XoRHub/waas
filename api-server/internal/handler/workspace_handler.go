@@ -244,13 +244,14 @@ func (h *WorkspaceHandler) Resize(w http.ResponseWriter, r *http.Request) {
 	noContent(w)
 }
 
-// KasmVNCConfig handles GET /api/v1/workspaces/{id}/kasmvnc-config: the
-// effective kasmvnc.yaml the operator materialized for this workspace
-// (admin template config + policy clipboard layer), read-only — there is
-// deliberately no write counterpart, editing stays admin-only on the
+// ProtocolConfig handles GET
+// /api/v1/workspaces/{id}/protocols/{protocol}/config: the effective
+// config the operator materialized for one of this workspace's protocols
+// (kasmvnc.yaml: admin template config + policy layer), read-only — there
+// is deliberately no write counterpart, editing stays admin-only on the
 // template.
-func (h *WorkspaceHandler) KasmVNCConfig(w http.ResponseWriter, r *http.Request) {
-	config, err := h.svc.EffectiveKasmVNCConfig(r.Context(), middleware.Actor(r), chi.URLParam(r, "id"))
+func (h *WorkspaceHandler) ProtocolConfig(w http.ResponseWriter, r *http.Request) {
+	config, err := h.svc.EffectiveProtocolConfig(r.Context(), middleware.Actor(r), chi.URLParam(r, "id"), chi.URLParam(r, "protocol"))
 	if err != nil {
 		fail(w, r, err)
 		return

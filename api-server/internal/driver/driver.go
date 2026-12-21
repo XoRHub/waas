@@ -1,0 +1,187 @@
+// Package driver is the API face of the protocol drivers (ADR 0005 § 3):
+// what a session of a given protocol reports to the portal. A driver
+// applies the connecting user's rights, it never decides them (§ 4.1):
+// the policy resolution stays with the service, which hands the result
+// over as Grants. The face only carries what a call site consumes; the
+// rest of the ADR's sketch (connection resolution, validation, schema)
+// lands with the lot that needs it.
+package driver
+
+import (
+	"strconv"
+
+	"github.com/xorhub/waas/api-server/internal/model"
+	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
+)
+
+// Grants are the CONNECTING user's session rights, resolved live from
+// their WorkspacePolicy at /connect (never the workspace owner's
+// reconcile-time decision, which the operator bakes into the workload).
+// They are permissions: the zero value denies everything, the fail-closed
+// outcome of any resolution failure.
+type Grants struct {
+	// Clipboard is the effective right, the one the connection token
+	// carries: PolicyClipboard clamped by the session's
+	// disable-copy/disable-paste params, which only ever restrict.
+	Clipboard auth.ClipboardGrant
+	// PolicyClipboard is what the policy alone grants; set against
+	// Clipboard it names the gate that denied a direction.
+	PolicyClipboard auth.ClipboardGrant
+	Files           auth.FileTransferGrant
+	Audio           auth.AudioGrant
+}
+
+// Driver is one protocol's API face.
+type Driver interface {
+	// Capabilities builds the session's capability view from the grants.
+	// params are the session's merged connection parameters, the ones
+	// guacd receives; nil when they could not be resolved.
+	Capabilities(g Grants, params map[string]string) *model.SessionCapabilities
+	// Extras adds what the protocol alone reads off the session's
+	// template; only called with a template that resolved and declares
+	// the protocol.
+	Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities)
+	// ConfigMapKey is the key of the protocol's operator-rendered config
+	// in the workspace's ConfigMap; empty when the protocol has none.
+	ConfigMapKey() string
+}
+
+// For returns the protocol's driver. An unknown name (a session row may
+// outlive its protocol) gets the common behavior on an empty registry
+// entry: the grants are reported as resolved and nothing
+// protocol-specific is added or claimed.
+func For(name string) Driver {
+	info, _ := protocol.Lookup(name)
+	if name == string(waasv1alpha1.ProtocolKasmVNC) {
+		return kasmvnc{common{info}}
+	}
+	return common{info}
+}
+
+// common is every guacd protocol's driver, and the base of the others.
+type common struct{ info protocol.Info }
+
+// Capabilities reports the effective per-direction rights plus, on each
+// denied clipboard direction, WHICH gate denied it — the policy
+// (admin-imposed, the user cannot undo it) or the disable-* params (the
+// user's own connection setting, undoable + reconnect). File transfer and
+// audio are reported as resolved — nothing clamps them.
+//
+// UnenforcedDenials surfaces what the booleans alone would hide (ADR 0005
+// § 4.2): a right the grants deny on a capability whose registry cell
+// says nothing applies the decision (enforcement "none"), while the
+// session's params leave the denied direction switched on — a denial of
+// something that is off holds without anyone applying it. Only that rule:
+// a "config" cell follows the workspace OWNER's reconcile-time decision,
+// which can only differ from these grants when someone else connects, and
+// /connect is strictly owner-only today.
+func (d common) Capabilities(g Grants, session map[string]string) *model.SessionCapabilities {
+	var unenforced []string
+	for _, c := range d.info.Capabilities {
+		if c.Enforcement == protocol.EnforcementNone && d.denies(g, c.Name, session) {
+			unenforced = append(unenforced, string(c.Name))
+		}
+	}
+	return &model.SessionCapabilities{
+		UnenforcedDenials:  unenforced,
+		ClipboardCopy:      g.Clipboard.Copy,
+		ClipboardPaste:     g.Clipboard.Paste,
+		ClipboardCopyLock:  clipboardLock(g.PolicyClipboard.Copy, g.Clipboard.Copy),
+		ClipboardPasteLock: clipboardLock(g.PolicyClipboard.Paste, g.Clipboard.Paste),
+		FileUpload:         g.Files.Upload,
+		FileDownload:       g.Files.Download,
+		AudioPlayback:      g.Audio.Playback,
+		Microphone:         g.Audio.Microphone,
+	}
+}
+
+// denies reports whether the grants deny a right the session carries on
+// the capability. Capabilities no session grant decides (key remap,
+// resize; the watermark, an obligation) are never a denial.
+func (d common) denies(g Grants, c protocol.CapabilityName, session map[string]string) bool {
+	switch c {
+	case protocol.Clipboard:
+		return !g.Clipboard.Copy || !g.Clipboard.Paste
+	case protocol.FileTransfer:
+		return !g.Files.Upload || !g.Files.Download
+	case protocol.Audio:
+		return !g.Audio.Playback && d.playbackOn(session) || !g.Audio.Microphone && d.microphoneOn(session)
+	}
+	return false
+}
+
+// playbackOn: guacd plays a vnc session's sound only with enable-audio,
+// and an rdp session's unless disable-audio. A protocol with neither
+// switch always plays.
+func (d common) playbackOn(session map[string]string) bool {
+	if d.offers("enable-audio") {
+		return !d.paramIs(session, "enable-audio", false)
+	}
+	return !d.paramIs(session, "disable-audio", true)
+}
+
+// microphoneOn: a guacd protocol only carries a microphone when the
+// parameter registry offers enable-audio-input for it (rdp; not vnc, where
+// a microphone denial therefore holds by construction), and the session
+// switches it on.
+func (d common) microphoneOn(session map[string]string) bool {
+	if d.info.Class != protocol.ClassGuacd {
+		return true
+	}
+	return d.offers("enable-audio-input") && !d.paramIs(session, "enable-audio-input", false)
+}
+
+func (d common) offers(name string) bool { return params.Lookup(d.info.Name, name) != nil }
+
+// paramIs reports whether a boolean parameter certainly resolves to want
+// for the session: its merged value, else the registry default guacd
+// falls back on. Anything short of certain is false, so the callers keep
+// the direction on and the denial flagged: unresolved params (nil), a
+// parameter the protocol is not offered, a malformed value (as the
+// clipboard clamp fails closed on one).
+func (d common) paramIs(session map[string]string, name string, want bool) bool {
+	p := params.Lookup(d.info.Name, name)
+	if session == nil || p == nil {
+		return false
+	}
+	value := session[name]
+	if value == "" {
+		value = p.Default
+	}
+	got, err := strconv.ParseBool(value)
+	return err == nil && got == want
+}
+
+func (common) Extras(*waasv1alpha1.WorkspaceTemplate, *model.SessionCapabilities) {}
+
+func (common) ConfigMapKey() string { return "" }
+
+// clipboardLock: the policy wins the label when both gates deny —
+// removing the param would change nothing.
+func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
+	switch {
+	case effective:
+		return ""
+	case policyAllows:
+		return model.ClipboardLockParams
+	default:
+		return model.ClipboardLockPolicy
+	}
+}
+
+type kasmvnc struct{ common }
+
+// Extras: showSidebar when the template opts in to KasmVNC's native
+// sidebar in the viewer.
+func (kasmvnc) Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities) {
+	if tpl.Spec.KasmVNCShowSidebar {
+		caps.Extras = map[string]string{"showSidebar": "true"}
+	}
+}
+
+// ConfigMapKey repeats the operator's kasmvnc.ConfigKey: that constant is
+// internal to the operator module, which this one cannot import.
+func (kasmvnc) ConfigMapKey() string { return "kasmvnc.yaml" }

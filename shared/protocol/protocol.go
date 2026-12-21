@@ -44,6 +44,14 @@ type Info struct {
 	// over rdp). Empty means the protocol only exists for remote workspaces, so it
 	// is absent from the CRD protocol enums.
 	InClusterOS []string
+	// DefaultUser is the image profile's user (ADR 0005 § 5): the fixed
+	// account the in-cluster images of this protocol run, used when a
+	// workspace's credentials name none. Empty when there is no such
+	// account. Never applied to a remote workspace, whose machine is
+	// outside the image contract.
+	DefaultUser string
+	// Capabilities: one entry per CapabilityNames(), in that order.
+	Capabilities []Capability
 }
 
 // InCluster reports whether a WorkspaceTemplate may declare the protocol,
@@ -53,17 +61,21 @@ func (i Info) InCluster() bool { return len(i.InClusterOS) > 0 }
 // The order is part of the contract: GET /api/v1/meta/protocols and the
 // image catalog's canonical protocol order follow it.
 var registry = []Info{
-	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}},
-	// In-cluster RDP is only served by the KubeVirt Windows VMs.
-	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}},
-	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true},
+	// waas_user is the waas-core-images system account.
+	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", Capabilities: vncCapabilities},
+	// In-cluster RDP is only served by the KubeVirt Windows VMs, which
+	// have no waas_user: the credentials Secret is the only source.
+	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}, Capabilities: rdpCapabilities},
+	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true, Capabilities: sshCapabilities},
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
-	// co-located in the cluster, so there is no remote equivalent.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}},
+	// co-located in the cluster, so there is no remote equivalent. The
+	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", Capabilities: kasmvncCapabilities},
 }
 
 func clone(i Info) Info {
 	i.InClusterOS = slices.Clone(i.InClusterOS)
+	i.Capabilities = slices.Clone(i.Capabilities)
 	return i
 }
 

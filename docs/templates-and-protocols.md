@@ -362,8 +362,8 @@ is exercised by CI.
 
 | Feature | VNC (linux pod) | RDP (windows VM) | KasmVNC |
 |---|---|---|---|
-| Audio playback | ✅ `enable-audio` + `exposeAudioPort` (PulseAudio in waas-core-images) | ⚙️ guacd's RDP audio channel (`disable-audio` in the registry); no `exposeAudioPort`, PulseAudio is a waas-core-images thing | ✅ policy `audio.playback` — session-menu toggle, raw PCM from the `kasmvnc-sidecar` container's own PulseAudio (the images' platform-only audio service stays off; ADR 0004, `docs/kasmvnc.md` § Audio) |
-| Microphone | ❌ | ⚙️ `enable-audio-input` exists but the web client has no capture wiring — inert | ✅ policy `audio.microphone` — session-menu toggle into the sidecar's PulseAudio source (the browser needs HTTPS for the capture) |
+| Audio playback | ✅ `enable-audio` + `exposeAudioPort` (PulseAudio in waas-core-images); policy `audio.playback` is **not** applied (ADR 0005 § Unenforced decisions) | ✅ guacd's RDP audio channel, on unless `disable-audio` is set (registry default `false`), policy `audio.playback` **not** applied; no `exposeAudioPort`, PulseAudio is a waas-core-images thing | ✅ policy `audio.playback` — session-menu toggle, raw PCM from the `kasmvnc-sidecar` container's own PulseAudio (the images' platform-only audio service stays off; ADR 0004, `docs/kasmvnc.md` § Audio) |
+| Microphone | ❌ | ⚙️ `enable-audio-input` exists but the web client has no capture wiring — inert, and not gated by policy `audio.microphone` either | ✅ policy `audio.microphone` — session-menu toggle into the sidecar's PulseAudio source (the browser needs HTTPS for the capture) |
 | Governed clipboard | ✅ live | ✅ by design, text only (same wwt filter; guacd's cliprdr against the VM's RDP server) — not verified in a live session, see `docs/clipboard.md` | ✅ container-side DLP (owner policy, reconcile-time); session-menu manual exchange via the client's messages, gated by the connecting user's capabilities |
 | Persistent home | ✅ | ✅ | ✅ (`/home/kasm-user`) |
 | Concurrent shared volume | ❌ (RWO; `homeVolumeName` = sequential adoption, not sharing) | ❌ | ❌ |
@@ -379,6 +379,14 @@ is exercised by CI.
 | Connection state / reconnect | guac client state; Retry = fresh `/connect` | same | client-reported (`connection_state`), client auto-reconnect (session cookie refreshed on a timer, `docs/kasmvnc.md` § Auth) then Retry = fresh `/connect` + token |
 | Full screen, Ctrl+Alt+M | ✅ session menu, + Keyboard Lock in fullscreen (Chromium only) | ✅ | ✅ (keystrokes replayed from the iframe), + Keyboard Lock |
 | Post-creation overrides | ✅ protocol-independent (`PATCH /overrides` + reload) | ✅ | ✅ |
+
+A policy denial the protocol does not apply (the "**not** applied"
+cells above) is reported per session: `/connect` names the capability
+in `capabilities.unenforcedDenials` (e.g. `["audio"]`), so a client can
+say so instead of presenting the denial as protected (ADR 0005 § 4.2).
+Only what the session has switched on is named: a vnc session without
+`enable-audio`, or an rdp one with `disable-audio`, plays no sound, so
+its playback denial holds and is not reported. The portal does not render it yet.
 
 Keyboard Lock (`navigator.keyboard.lock()`, held by `SessionOverlay`)
 applies only to fullscreen entered through the Fullscreen API

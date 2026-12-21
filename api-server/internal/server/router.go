@@ -119,8 +119,8 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 				// Fresh connection token for an open session (kasmvnc
 				// cookie refresh); owner-only like connect.
 				r.Post("/{id}/sessions/{sid}/token", h.Workspaces.SessionToken)
-				// Effective KasmVNC config, read-only (owner or admin).
-				r.Get("/{id}/kasmvnc-config", h.Workspaces.KasmVNCConfig)
+				// A protocol's effective config, read-only (owner-only).
+				r.Get("/{id}/protocols/{protocol}/config", h.Workspaces.ProtocolConfig)
 				// In-session desktop resize (exec waas-resize in the pod).
 				r.Post("/{id}/resize", h.Workspaces.Resize)
 				r.Get("/{id}/events", h.Workspaces.Events)
@@ -156,7 +156,6 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 			r.Get("/meta/protocols", h.Meta.Protocols)
 			r.Get("/meta/placeholders", h.Meta.Placeholders)
 			r.Get("/meta/override-fields", h.Meta.OverrideFields)
-			r.Get("/meta/kasmvnc-managed-keys", h.Meta.KasmVNCManagedKeys)
 			r.Get("/meta/scaffold/{kind}", h.Meta.Scaffold)
 
 			r.Route("/workspace-templates", func(r chi.Router) {
