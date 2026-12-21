@@ -213,11 +213,14 @@ mismatch in Verified facts (g).
    between WaaS and the protocol. Policy decisions (clipboard,
    file transfer, audio, watermark) stay centralized in the platform
    (`operator/pkg/policy`: `ClipboardOf`, `FileTransferOf`, `AudioOf`,
-   `WatermarkOf`). A shared `Grants` type is passed to every face.
-   There are **two policy subjects**, and `Grants` keeps them apart
-   (Verified facts (h)):
+   `WatermarkOf`). There are **two policy subjects**, deliberately
+   carried by different types so they cannot be mixed up (Verified
+   facts (h), § Lot 2b amendments):
    - **session grants**, for the **connecting user**, resolved live and
-     uncached by the API at `/connect` and stamped into the token;
+     uncached by the API at `/connect` and stamped into the token. They
+     travel to wwt as `auth.ConnectionClaims` (the per-capability grant
+     types of `shared/auth`), and inside the API as `driver.Grants`,
+     which aggregates the same types for the API face;
    - **config-baked enforcement** (kasmvnc DLP, watermark, printing),
      for the **workspace owner**, resolved by the operator at reconcile
      time; it rolls the workload on a policy edit.
@@ -486,7 +489,9 @@ tests per lot:
   "Every capability declared `unavailable` carries a reason" joins the
   suite in lot 2, with the capabilities.
 - **Lot 2** — a driver unable to enforce a denial is surfaced, not
-  reported as protected (§ 4.2); `Grants` flows to every face; a
+  reported as protected (§ 4.2); the session grants the API face
+  reports (`driver.Grants`, API-internal) are the ones the token
+  carries to wwt (the per-capability `shared/auth` types); a
   `/meta/protocols` schema contract test (shape and protocol list,
   next to `handler/meta_handler_params_test.go`); `RemoteAllowed`
   preserves today's kasmvnc remote refusal
