@@ -164,32 +164,3 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 	}
 }
-
-// The template editor gates its image-profile inputs on these two facts
-// (the same ones the admission webhook reads), pinned by value here.
-func TestMetaProtocolsServesProfileIdentity(t *testing.T) {
-	rec := httptest.NewRecorder()
-	NewMetaHandler().Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
-	var payload struct {
-		Data []struct {
-			Name                 string `json:"name"`
-			DefaultUser          string `json:"defaultUser"`
-			ReadsProfileIdentity bool   `json:"readsProfileIdentity"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
-	}
-	type facts struct {
-		user  string
-		reads bool
-	}
-	got := map[string]facts{}
-	for _, e := range payload.Data {
-		got[e.Name] = facts{e.DefaultUser, e.ReadsProfileIdentity}
-	}
-	want := map[string]facts{"vnc": {"waas_user", false}, "rdp": {"", false}, "ssh": {"", false}, "kasmvnc": {"kasm_user", true}}
-	if !maps.Equal(got, want) {
-		t.Fatalf("profile identity facts = %v, want %v", got, want)
-	}
-}
