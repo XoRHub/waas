@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
+import { useLatest } from '@/hooks/useLatest';
 
 // Active surfaces, in opening order: Escape only ever closes the
 // TOP-MOST one, so a dropdown inside a dialog closes without taking
@@ -16,10 +17,7 @@ export function useEscape(active: boolean, onClose: () => void) {
   // Ref'd so the registration effect runs once per active-transition —
   // the stack keeps the true opening order even when callers pass a
   // new closure every render.
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
+  const closeRef = useLatest(onClose);
   useEffect(() => {
     if (!active) return;
     const entry = () => closeRef.current();
@@ -36,5 +34,5 @@ export function useEscape(active: boolean, onClose: () => void) {
       if (i >= 0) stack.splice(i, 1);
       window.removeEventListener('keydown', onKey);
     };
-  }, [active]);
+  }, [active, closeRef]);
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useEffect, useImperativeHandle, type Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -132,7 +132,8 @@ describe('closed/failed session', () => {
 
 describe('remote Wake-on-LAN', () => {
   const wakePath = '/api/v1/remote-workspaces/w1/wake';
-  const open = (unreachable: boolean, macAddress?: string) => {
+  const remotesPath = '/api/v1/remote-workspaces';
+  const route = (macAddress?: string) => {
     const remote: RemoteWorkspace = {
       id: 'w1',
       ownerId: 'u1',
@@ -144,7 +145,10 @@ describe('remote Wake-on-LAN', () => {
       createdAt: '2026-07-10T00:00:00Z',
       updatedAt: '2026-07-10T00:00:00Z',
     };
-    apiMock.route('/api/v1/remote-workspaces', [remote]);
+    apiMock.route(remotesPath, [remote]);
+  };
+  const open = (unreachable: boolean, macAddress?: string) => {
+    route(macAddress);
     pane.initial = 'failed';
     pane.unreachable = unreachable;
     signIn({ username: 'marc' });
@@ -161,6 +165,29 @@ describe('remote Wake-on-LAN', () => {
 
     expect(await screen.findByText(/Wake-on-LAN packet/)).toBeInTheDocument();
     expect(apiMock.api.post).toHaveBeenCalledWith(wakePath);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+  });
+
+  // The cause is an event, not a state: a MAC added later (another tab,
+  // picked up by a refetch) must not wake the machine under a session the
+  // user has since retried into.
+  it('does not wake on a MAC address that arrives after the cause', async () => {
+    open(true);
+    await screen.findByRole('button', { name: 'Retry' });
+    const livePane = screen.getByTestId('desktop-pane');
+    const remotesFetches = () =>
+      apiMock.api.get.mock.calls.filter(([path]) => path === remotesPath).length;
+    const before = remotesFetches();
+
+    route('00:11:22:33:44:55');
+    // TanStack Query refetches on focus, like its 30 s interval would.
+    fireEvent(window, new Event('visibilitychange'));
+    await waitFor(() => expect(remotesFetches()).toBeGreaterThan(before));
+    await act(async () => {});
+
+    expect(apiMock.api.post).not.toHaveBeenCalledWith(wakePath);
+    expect(screen.queryByText(/Wake-on-LAN packet/)).toBeNull();
+    expect(screen.getByTestId('desktop-pane')).toBe(livePane);
   });
 
   // A session that ended (logoff, shutdown, idle timeout) or a dropped

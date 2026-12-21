@@ -13,6 +13,7 @@ import {
   useWorkspaceAction,
   useWorkspaces,
 } from '@/hooks/useApi';
+import { useLatest } from '@/hooks/useLatest';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // How long we wait for a woken workspace to become Running before giving
@@ -212,13 +213,11 @@ function DesktopView({
   );
 
   // Bubble an unreachable host up (drives the remote Wake-on-LAN retry).
-  // Kept as state so the pane gets a stable callback: the parent's handler
-  // changes identity, which would restart the viewer.
-  const [unreachable, setUnreachable] = useState(false);
-  const markUnreachable = useCallback(() => setUnreachable(true), []);
-  useEffect(() => {
-    if (unreachable) onUpstreamUnreachable?.();
-  }, [unreachable, onUpstreamUnreachable]);
+  // Delivered once per cause, never stored: the parent's handler changes
+  // identity on every render, and a remembered cause would fire again
+  // under a session the user has since retried into.
+  const unreachableRef = useLatest(onUpstreamUnreachable);
+  const markUnreachable = useCallback(() => unreachableRef.current?.(), [unreachableRef]);
 
   const leave = () => {
     if (window.opener) {
