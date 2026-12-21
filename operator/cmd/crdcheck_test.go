@@ -65,6 +65,32 @@ func TestCheckCRDsServed(t *testing.T) {
 		}
 	})
 
+	t.Run("half-migrated CRDs: some kinds at v1alpha2, legacy still served", func(t *testing.T) {
+		dc := fakeDiscovery(requiredKinds[0])
+		dc.Resources = append(dc.Resources, &metav1.APIResourceList{GroupVersion: waasv1alpha2.GroupVersion.Group + "/" + legacyVersion})
+		err := checkCRDsServed(dc)
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if !strings.Contains(err.Error(), "old "+legacyVersion+" WaaS CRDs") {
+			t.Errorf("error %q does not name the old CRDs", err)
+		}
+		if strings.Contains(err.Error(), crdApplyHint) {
+			t.Errorf("error %q points at the in-place apply", err)
+		}
+	})
+
+	t.Run("group discovery error falls back to the generic message", func(t *testing.T) {
+		dc := &fakediscovery.FakeDiscovery{Fake: &clienttesting.Fake{}}
+		dc.PrependReactor("get", "group", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errors.New("boom")
+		})
+		err := checkCRDsServed(dc)
+		if err == nil || !strings.Contains(err.Error(), crdApplyHint) || strings.Contains(err.Error(), "old "+legacyVersion) {
+			t.Fatalf("expected the generic message, got %v", err)
+		}
+	})
+
 	for _, missing := range requiredKinds {
 		t.Run("kind "+missing+" missing", func(t *testing.T) {
 			var kinds []string

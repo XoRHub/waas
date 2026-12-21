@@ -23,12 +23,15 @@ var requiredKinds = []string{"Workspace", "WorkspaceTemplate", "WorkspacePolicy"
 // checkCRDsServed fails when the cluster does not serve every WaaS kind at
 // the operator's GroupVersion, instead of letting the manager die later on
 // a cryptic "no matches for kind". Discovery needs no RBAC grant.
-func checkCRDsServed(dc discovery.DiscoveryInterface) error {
+func checkCRDsServed(dc interface {
+	discovery.ServerResourcesInterface
+	discovery.ServerGroupsInterface
+}) error {
 	gv := waasv1alpha2.GroupVersion.String()
 	list, err := dc.ServerResourcesForGroupVersion(gv)
 	if apierrors.IsNotFound(err) {
 		if legacyServed(dc) {
-			return fmt.Errorf("old %s WaaS CRDs are installed: they cannot be upgraded in place; export, convert and delete the CRs, then recreate the CRDs (0.8 migration procedure)", legacyVersion)
+			return errLegacyCRDs()
 		}
 		return fmt.Errorf("API %s is not served: the WaaS CRDs are missing or too old; apply them with: %s", gv, crdApplyHint)
 	}
@@ -46,9 +49,17 @@ func checkCRDsServed(dc discovery.DiscoveryInterface) error {
 		}
 	}
 	if len(missing) > 0 {
+		// Half-migrated: some CRDs recreated at v1alpha2, the others still legacy.
+		if legacyServed(dc) {
+			return errLegacyCRDs()
+		}
 		return fmt.Errorf("API %s does not serve %v: the WaaS CRDs are too old; apply them with: %s", gv, missing, crdApplyHint)
 	}
 	return nil
+}
+
+func errLegacyCRDs() error {
+	return fmt.Errorf("old %s WaaS CRDs are installed: they cannot be upgraded in place; export, convert and delete the CRs, then recreate the CRDs (0.8 migration procedure)", legacyVersion)
 }
 
 // legacyServed reports whether the WaaS group still serves legacyVersion. A
