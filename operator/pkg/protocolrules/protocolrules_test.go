@@ -7,11 +7,11 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
 
-type proto = waasv1alpha1.WorkspaceProtocol
+type proto = waasv1alpha2.WorkspaceProtocol
 
 const (
 	msgRDPOnLinux = "protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc"
@@ -25,25 +25,25 @@ const (
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
 )
 
-func linux(protocols ...proto) *waasv1alpha1.WorkspaceTemplateSpec {
-	return &waasv1alpha1.WorkspaceTemplateSpec{OS: waasv1alpha1.OSLinux, Protocols: protocols}
+func linux(protocols ...proto) *waasv1alpha2.WorkspaceTemplateSpec {
+	return &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: protocols}
 }
 
-func windows(protocols ...proto) *waasv1alpha1.WorkspaceTemplateSpec {
-	return &waasv1alpha1.WorkspaceTemplateSpec{OS: waasv1alpha1.OSWindows, Protocols: protocols}
+func windows(protocols ...proto) *waasv1alpha2.WorkspaceTemplateSpec {
+	return &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSWindows, Protocols: protocols}
 }
 
-func withConfig(spec *waasv1alpha1.WorkspaceTemplateSpec, config string) *waasv1alpha1.WorkspaceTemplateSpec {
+func withConfig(spec *waasv1alpha2.WorkspaceTemplateSpec, config string) *waasv1alpha2.WorkspaceTemplateSpec {
 	spec.KasmVNCConfig = config
 	return spec
 }
 
-func withSidebar(spec *waasv1alpha1.WorkspaceTemplateSpec) *waasv1alpha1.WorkspaceTemplateSpec {
+func withSidebar(spec *waasv1alpha2.WorkspaceTemplateSpec) *waasv1alpha2.WorkspaceTemplateSpec {
 	spec.KasmVNCShowSidebar = true
 	return spec
 }
 
-func withEnv(spec *waasv1alpha1.WorkspaceTemplateSpec, name string) *waasv1alpha1.WorkspaceTemplateSpec {
+func withEnv(spec *waasv1alpha2.WorkspaceTemplateSpec, name string) *waasv1alpha2.WorkspaceTemplateSpec {
 	spec.Env = []corev1.EnvVar{{Name: name, Value: "1"}}
 	return spec
 }
@@ -65,7 +65,7 @@ func TestValidateTemplate(t *testing.T) {
 
 	cases := []struct {
 		name string
-		spec *waasv1alpha1.WorkspaceTemplateSpec
+		spec *waasv1alpha2.WorkspaceTemplateSpec
 		want string
 	}{
 		{"no protocols (legacy synth)", linux(), ""},

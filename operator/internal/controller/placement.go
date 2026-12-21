@@ -25,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -35,7 +35,7 @@ import (
 // workspace is placed outside the platform namespace. Create-only: an
 // existing namespace is never mutated (admins may have tuned quota,
 // network policy or PSA levels — the operator must not fight them).
-func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) error {
+func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) error {
 	name := computeNamespace(ws)
 	if name == ws.Namespace {
 		return nil
@@ -66,7 +66,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		// The cleanup policy is FROZEN here: the janitor reads this label,
 		// never the template, so a template deleted before its workspaces
 		// cannot silently turn DeleteWhenEmpty into Retain.
-		waasv1alpha1.LabelCleanup: string(tpl.Spec.CleanupPolicyOrDefault()),
+		waasv1alpha2.LabelCleanup: string(tpl.Spec.CleanupPolicyOrDefault()),
 		// baseline enforced, restricted warned. NOT because the images
 		// need baseline — measured 2026-07-25, the catalog images run
 		// fine under restricted (see docs/placement.md) — but because
@@ -108,7 +108,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 // depth — the admission webhook stays the primary enforcement) and a
 // default-deny ingress NetworkPolicy that only lets the platform
 // namespace in (guacd must reach the desktops; nothing else should).
-func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, name string) error {
+func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) error {
 	// The quota derives from the OWNER's aggregate caps: meaningful in a
 	// per-user namespace — the nominal case now that the built-in default
 	// isolates per user — wrong in an opt-in shared one (it would cap the
@@ -133,11 +133,11 @@ func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1
 // it the janitor would treat them as Retain forever). Only ever fills a
 // MISSING label — an existing value is frozen, whatever the template
 // says today — and never touches namespaces the operator does not own.
-func (r *WorkspaceReconciler) ensureCleanupLabel(ctx context.Context, tpl *waasv1alpha1.WorkspaceTemplate, ns *corev1.Namespace) error {
-	if ns.Labels[labelManagedBy] != managerName || ns.Labels[waasv1alpha1.LabelCleanup] != "" {
+func (r *WorkspaceReconciler) ensureCleanupLabel(ctx context.Context, tpl *waasv1alpha2.WorkspaceTemplate, ns *corev1.Namespace) error {
+	if ns.Labels[labelManagedBy] != managerName || ns.Labels[waasv1alpha2.LabelCleanup] != "" {
 		return nil
 	}
-	ns.Labels[waasv1alpha1.LabelCleanup] = string(tpl.Spec.CleanupPolicyOrDefault())
+	ns.Labels[waasv1alpha2.LabelCleanup] = string(tpl.Spec.CleanupPolicyOrDefault())
 	if err := r.Update(ctx, ns); err != nil {
 		return fmt.Errorf("stamping cleanup policy on namespace %s: %w", ns.Name, err)
 	}
@@ -163,7 +163,7 @@ const netpolName = "waas-default-ingress"
 // platform namespace, leaving guacd rejected until someone deleted the
 // namespace by hand. A policy that lost the managed-by label is an admin
 // takeover and is left alone.
-func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, name string) error {
+func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) error {
 	// Peers: the CR namespace AND the platform namespace where guacd/wwt
 	// actually run (they may differ — chart release ns vs workspaces ns).
 	peers := []networkingv1.NetworkPolicyPeer{{
@@ -239,7 +239,7 @@ func (r *WorkspaceReconciler) ensureNamespacePolicy(ctx context.Context, ws *waa
 // being per namespace, what the Services of the other workspaces living
 // there expose. Sorted and deduplicated: every workspace of the namespace
 // computes the same list, so they never rewrite each other's policy.
-func (r *WorkspaceReconciler) namespaceIngressPorts(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, namespace string) ([]networkingv1.NetworkPolicyPort, error) {
+func (r *WorkspaceReconciler) namespaceIngressPorts(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, namespace string) ([]networkingv1.NetworkPolicyPort, error) {
 	svcPorts := desiredServicePorts(ws, tpl, r.enabledDrivers(tpl))
 	services := &corev1.ServiceList{}
 	if err := r.List(ctx, services, client.InNamespace(namespace), client.MatchingLabels{labelManagedBy: managerName}); err != nil {
@@ -274,8 +274,8 @@ func (r *WorkspaceReconciler) namespaceIngressPorts(ctx context.Context, ws *waa
 // namespaceQuota derives the ResourceQuota from the owner's resolved
 // policy aggregate caps (per-user namespaces make the two speak the same
 // unit). No policy or no caps = no quota.
-func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alpha1.Workspace) corev1.ResourceList {
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alpha2.Workspace) corev1.ResourceList {
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return nil
 	}
@@ -305,7 +305,7 @@ func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alph
 // workspaceOwnerLabels are the labels for namespace-scoped bootstrap
 // objects: ownership without the per-workspace label (the namespace may
 // host several workspaces of the same owner).
-func workspaceOwnerLabels(ws *waasv1alpha1.Workspace) map[string]string {
+func workspaceOwnerLabels(ws *waasv1alpha2.Workspace) map[string]string {
 	return map[string]string{
 		labelManagedBy: managerName,
 		labelOwner:     ws.Spec.Owner,
@@ -322,8 +322,8 @@ func workspaceOwnerLabels(ws *waasv1alpha1.Workspace) map[string]string {
 // here would drift from what the api-server actually froze into the spec
 // for long usernames, and this workspace's namespace would silently lose
 // its ownership label and its quota.
-func isPersonalNamespace(ws *waasv1alpha1.Workspace) bool {
-	username := ws.Annotations[waasv1alpha1.AnnotationUsername]
+func isPersonalNamespace(ws *waasv1alpha2.Workspace) bool {
+	username := ws.Annotations[waasv1alpha2.AnnotationUsername]
 	if username == "" {
 		return false
 	}
@@ -338,12 +338,12 @@ func isPersonalNamespace(ws *waasv1alpha1.Workspace) bool {
 // asynchronous (pvc-protection, pod grace periods), so reclaiming empty
 // DeleteWhenEmpty namespaces belongs to the namespace janitor, which the
 // deletion events re-trigger once the objects are actually gone.
-func (r *WorkspaceReconciler) teardownPlacement(ctx context.Context, ws *waasv1alpha1.Workspace) error {
+func (r *WorkspaceReconciler) teardownPlacement(ctx context.Context, ws *waasv1alpha2.Workspace) error {
 	if computeNamespace(ws) == ws.Namespace {
 		return nil
 	}
 	key := computeKey(ws)
-	for _, gvk := range waasv1alpha1.WorkspaceContentGVKs() {
+	for _, gvk := range waasv1alpha2.WorkspaceContentGVKs() {
 		if gvk.Kind == "PersistentVolumeClaim" {
 			continue
 		}

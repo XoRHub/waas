@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func dockerSecret(name string, payload string) *corev1.Secret {
@@ -20,7 +20,7 @@ func dockerSecret(name string, payload string) *corev1.Secret {
 	}
 }
 
-func privateCatalogEntry() *waasv1alpha1.WorkspaceImage {
+func privateCatalogEntry() *waasv1alpha2.WorkspaceImage {
 	img := catalogEntry(true)
 	img.Spec.ImagePullSecretRef = "acme-pull"
 	return img
@@ -31,8 +31,8 @@ func TestPullSecretCopiedAndWiredForPlacedWorkspace(t *testing.T) {
 	// The fixture workspace deviates on placement: the template must
 	// delegate that field or governance (rightly) denies it.
 	tpl := linuxTemplate()
-	tpl.Spec.Overrides = &waasv1alpha1.TemplateOverrides{
-		AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldPlacement},
+	tpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldPlacement},
 	}
 	r, c := newFixture(t, tpl, ws, privateCatalogEntry(), openPolicy(nil),
 		dockerSecret("acme-pull", `{"auths":{"reg.acme":{"auth":"djE="}}}`))
@@ -48,7 +48,7 @@ func TestPullSecretCopiedAndWiredForPlacedWorkspace(t *testing.T) {
 	if copySecret.Type != corev1.SecretTypeDockerConfigJson {
 		t.Fatalf("copy must keep the source type, got %s", copySecret.Type)
 	}
-	if copySecret.Labels[waasv1alpha1.LabelPullSecret] != "true" {
+	if copySecret.Labels[waasv1alpha2.LabelPullSecret] != "true" {
 		t.Fatal("copy must carry the pull-secret label (janitor exclusion)")
 	}
 	if copySecret.Labels[labelWorkspace] != "" {
@@ -113,11 +113,11 @@ func TestPullSecretMissingFailsClosed(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, &appsv1.Deployment{}); err == nil {
 		t.Fatal("no compute may be created while the pull secret is unresolvable")
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseFailed {
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
 		t.Fatalf("expected PhaseFailed, got %s", got.Status.Phase)
 	}
 	if len(got.Status.Conditions) == 0 || got.Status.Conditions[0].Reason != string(ReasonPullSecretMissing) {

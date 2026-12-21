@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/database"
@@ -38,7 +38,7 @@ type remoteFixture struct {
 func (f *remoteFixture) sessions() repository.SessionRepository { return f.sessionsDB }
 func (f *remoteFixture) audit() *AuditService                   { return f.auditSvc }
 
-func newRemoteFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha1.WorkspacePolicy) *remoteFixture {
+func newRemoteFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha2.WorkspacePolicy) *remoteFixture {
 	t.Helper()
 	db, err := database.Open(filepath.Join(t.TempDir(), "remote.db"))
 	if err != nil {
@@ -90,10 +90,10 @@ func newRemoteFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha
 	}
 }
 
-func remotePolicy(enabled bool) waasv1alpha1.WorkspacePolicy {
-	return waasv1alpha1.WorkspacePolicy{
+func remotePolicy(enabled bool) waasv1alpha2.WorkspacePolicy {
+	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{RemoteWorkspaces: enabled},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{RemoteWorkspaces: enabled},
 	}
 }
 
@@ -115,7 +115,7 @@ func (f *fakeWoL) Wake(_ context.Context, mac string) error {
 
 func TestRemoteWorkspaceMACAndWake(t *testing.T) {
 	ctx := context.Background()
-	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1", Role: "user"}
 
 	// Invalid MAC is rejected.
@@ -167,7 +167,7 @@ func TestRemoteWorkspacesFailClosed(t *testing.T) {
 	input := RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 22, Protocol: "ssh"}
 
 	// Policy without the flag.
-	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{remotePolicy(false)})
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(false)})
 	if _, err := f.remote.Create(ctx, actor, input); !apierror.IsForbidden(err) {
 		t.Fatalf("policy without remoteWorkspaces must deny, got %v", err)
 	}
@@ -186,7 +186,7 @@ func TestRemoteWorkspacesFailClosed(t *testing.T) {
 func TestRemoteWorkspaceLifecycleAndConnection(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}, {ID: "u2", Username: "u2"}},
-		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1", Role: "user"}
 
 	// Unknown / platform-owned params are rejected by the registry gate.
@@ -283,7 +283,7 @@ func TestRemoteWorkspaceLifecycleAndConnection(t *testing.T) {
 func TestRemoteKasmvncRejected(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1", Role: "user"}
 
 	// Legacy single-protocol input.
@@ -345,7 +345,7 @@ func TestRemoteKasmvncRejected(t *testing.T) {
 func TestRemoteConnectionInfoProfileUser(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
-		[]waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	now := time.Now().UTC()
 	for _, proto := range protocol.Names() {
 		id := "remote-" + proto
@@ -384,7 +384,7 @@ func TestRemoteConnectionInfoProfileUser(t *testing.T) {
 // dials that endpoint's port with its params.
 func TestRemoteWorkspaceMultiProtocol(t *testing.T) {
 	ctx := context.Background()
-	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1"}
 
 	rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{
@@ -454,7 +454,7 @@ func TestRemoteWorkspaceMultiProtocol(t *testing.T) {
 // one synthesized endpoint.
 func TestRemoteWorkspaceLegacyInputCompat(t *testing.T) {
 	ctx := context.Background()
-	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1"}
 
 	rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{

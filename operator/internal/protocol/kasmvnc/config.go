@@ -8,7 +8,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
@@ -68,7 +68,7 @@ func ConfigHash(content string) string {
 // The zero decision is the fail-closed outcome: clipboard off, no
 // watermark (there is no safe text to invent). The only error is an
 // admin config that is not valid YAML.
-func (driver) RenderConfig(tpl *waasv1alpha1.WorkspaceTemplate, p protocol.PolicyDecision) (map[string]string, error) {
+func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.PolicyDecision) (map[string]string, error) {
 	root := map[string]any{}
 	if rawConfig := tpl.Spec.KasmVNCConfig; strings.TrimSpace(rawConfig) != "" {
 		if err := yaml.Unmarshal([]byte(rawConfig), &root); err != nil {

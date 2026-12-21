@@ -24,7 +24,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -34,9 +34,9 @@ import (
 // per-user default) and the trusted username annotation — the governance
 // re-check recomputes the default from BOTH, so they must be consistent
 // or the deviation counts as a "placement" override.
-func placedWorkspace() *waasv1alpha1.Workspace {
+func placedWorkspace() *waasv1alpha2.Workspace {
 	ws := workspace()
-	ws.Annotations = map[string]string{waasv1alpha1.AnnotationUsername: "alice"}
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationUsername: "alice"}
 	ws.Spec.TargetNamespace = "waas-alice"
 	ws.Spec.WorkloadName = "cad-station"
 	return ws
@@ -102,7 +102,7 @@ func TestPlacedWorkspaceProvisionsInTargetNamespace(t *testing.T) {
 	}
 
 	// The CR gained the teardown finalizer and advertises the placed DNS name.
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -439,18 +439,18 @@ func ingressPorts(t *testing.T, c client.Client, namespace string) []int32 {
 // TestNamespacePolicyScopesIngressPorts: the admitted namespaces only
 // reach the ports the workspace's Service exposes, in ascending order.
 func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
-	vnc := func(audio bool) *waasv1alpha1.WorkspaceTemplate {
+	vnc := func(audio bool) *waasv1alpha2.WorkspaceTemplate {
 		tpl := linuxTemplate()
-		tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: audio}}
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: audio}}
 		return tpl
 	}
 	for name, tc := range map[string]struct {
-		tpl     *waasv1alpha1.WorkspaceTemplate
+		tpl     *waasv1alpha2.WorkspaceTemplate
 		sidecar bool
 		want    []int32
 	}{
 		"vnc":                     {tpl: vnc(false), want: []int32{5901}},
-		"vnc with the audio port": {tpl: vnc(true), want: []int32{waasv1alpha1.PulseAudioPort, 5901}},
+		"vnc with the audio port": {tpl: vnc(true), want: []int32{waasv1alpha2.PulseAudioPort, 5901}},
 		"kasmvnc":                 {tpl: kasmTemplate(), want: []int32{6901}},
 		"kasmvnc with sidecar":    {tpl: kasmTemplate(), sidecar: true, want: []int32{kasmvncsidecar.Port, 6901}},
 	} {
@@ -477,13 +477,13 @@ func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
 // whichever workspace reconciles writes the same policy (no ping-pong).
 func TestNamespacePolicyPortsCoverEveryWorkspace(t *testing.T) {
 	vncTpl := linuxTemplate()
-	vncTpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: true}}
+	vncTpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: true}}
 	vncWS := placedWorkspace()
 	kasmWS := placedWorkspace()
 	kasmWS.Name, kasmWS.Spec.WorkloadName, kasmWS.Spec.TemplateRef = "browser", "browser", kasmTemplate().Name
 	r, c := newFixture(t, vncTpl, kasmTemplate(), vncWS, kasmWS)
 	r.PlatformNamespace = "waas-platform"
-	want := []int32{waasv1alpha1.PulseAudioPort, 5901, 6901}
+	want := []int32{waasv1alpha2.PulseAudioPort, 5901, 6901}
 
 	reconcile(t, r, vncWS)
 	reconcile(t, r, kasmWS)
@@ -511,24 +511,24 @@ func TestNamespacePolicyPortsCoverEveryWorkspace(t *testing.T) {
 
 // aggregatePolicy declares aggregate caps so the bootstrap derives a
 // namespace quota from them.
-func aggregatePolicy(cpu, mem resource.Quantity) *waasv1alpha1.WorkspacePolicy {
-	return &waasv1alpha1.WorkspacePolicy{
+func aggregatePolicy(cpu, mem resource.Quantity) *waasv1alpha2.WorkspacePolicy {
+	return &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
-			Limits: waasv1alpha1.PolicyLimits{
-				Aggregate: &waasv1alpha1.AggregateCaps{CPU: &cpu, Memory: &mem},
+		Spec: waasv1alpha2.WorkspacePolicySpec{
+			Limits: waasv1alpha2.PolicyLimits{
+				Aggregate: &waasv1alpha2.AggregateCaps{CPU: &cpu, Memory: &mem},
 			},
 		},
 	}
 }
 
-func xfceCatalogImage() *waasv1alpha1.WorkspaceImage {
-	return &waasv1alpha1.WorkspaceImage{
+func xfceCatalogImage() *waasv1alpha2.WorkspaceImage {
+	return &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			Image:     "ghcr.io/xorhub/waas/desktop-xfce:latest",
 			Enabled:   true,
-			Protocols: []waasv1alpha1.Protocol{"vnc"},
+			Protocols: []waasv1alpha2.Protocol{"vnc"},
 		},
 	}
 }
@@ -571,7 +571,7 @@ func TestPlacedNamespaceQuotaFromPolicy(t *testing.T) {
 // derived from one user's caps would throttle the whole group.
 func TestSharedNamespaceGetsNoOwnershipNorQuota(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Placement = &waasv1alpha1.WorkspacePlacement{Namespace: "waas-workspaces"}
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-workspaces"}
 	// The policy caps compute: the template must declare its sizing or
 	// governance denies before any namespace is bootstrapped.
 	tpl.Spec.Resources = corev1.ResourceRequirements{
@@ -620,7 +620,7 @@ func TestTruncatedPerUserNamespaceStaysPersonal(t *testing.T) {
 		Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("2Gi")},
 	}
 	ws := placedWorkspace()
-	ws.Annotations[waasv1alpha1.AnnotationUsername] = longUser
+	ws.Annotations[waasv1alpha2.AnnotationUsername] = longUser
 	ws.Spec.TargetNamespace = target
 	r, c := newFixture(t, tpl, ws,
 		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")), xfceCatalogImage())
@@ -645,13 +645,13 @@ func TestPlacedWorkspaceTeardownKeepsPVCAndNamespace(t *testing.T) {
 	ctx := context.Background()
 
 	reconcile(t, r, ws)
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws) // finalizer path
 
 	// CR fully gone (finalizer removed), compute and service deleted.
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha1.Workspace{}); !apierrors.IsNotFound(err) {
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, &waasv1alpha2.Workspace{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("workspace must be gone after teardown, got %v", err)
 	}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "waas-alice", Name: "cad-station"}, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
@@ -685,13 +685,13 @@ func reconcileNS(t *testing.T, j *NamespaceJanitor, name string) {
 // PVC synchronously before the CR, which masked exactly that bug.
 func TestPlacedNamespaceDeleteWhenEmpty(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Placement = &waasv1alpha1.WorkspacePlacement{
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
 		Namespace: "waas-{user}",
-		Cleanup:   waasv1alpha1.CleanupDeleteWhenEmpty,
+		Cleanup:   waasv1alpha2.CleanupDeleteWhenEmpty,
 	}
 	ws := placedWorkspace()
 	// The user chose to delete the home volume with the workspace.
-	ws.Annotations[waasv1alpha1.AnnotationDeleteHome] = "true"
+	ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
 	r, c := newFixture(t, tpl, ws)
 	j := &NamespaceJanitor{Client: c}
 	ctx := context.Background()
@@ -703,7 +703,7 @@ func TestPlacedNamespaceDeleteWhenEmpty(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Name: "waas-alice"}, ns); err != nil {
 		t.Fatal(err)
 	}
-	if ns.Labels[waasv1alpha1.LabelCleanup] != string(waasv1alpha1.CleanupDeleteWhenEmpty) {
+	if ns.Labels[waasv1alpha2.LabelCleanup] != string(waasv1alpha2.CleanupDeleteWhenEmpty) {
 		t.Fatalf("namespace must freeze the cleanup policy label, got %v", ns.Labels)
 	}
 
@@ -718,7 +718,7 @@ func TestPlacedNamespaceDeleteWhenEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws) // finalizer path: deletes content, CR goes away
@@ -750,9 +750,9 @@ func TestPlacedNamespaceDeleteWhenEmpty(t *testing.T) {
 // API) must finally reclaim it — without any workspace CR involved.
 func TestDeleteWhenEmptyKeepsNamespaceHoldingUserState(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Placement = &waasv1alpha1.WorkspacePlacement{
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
 		Namespace: "waas-{user}",
-		Cleanup:   waasv1alpha1.CleanupDeleteWhenEmpty,
+		Cleanup:   waasv1alpha2.CleanupDeleteWhenEmpty,
 	}
 	ws := placedWorkspace()
 	r, c := newFixture(t, tpl, ws)
@@ -760,7 +760,7 @@ func TestDeleteWhenEmptyKeepsNamespaceHoldingUserState(t *testing.T) {
 	ctx := context.Background()
 
 	reconcile(t, r, ws)
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws)
@@ -794,14 +794,14 @@ func TestJanitorNeverGuessesPolicy(t *testing.T) {
 	foreign := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name: "team-prod",
 		Labels: map[string]string{
-			waasv1alpha1.LabelCleanup: string(waasv1alpha1.CleanupDeleteWhenEmpty),
+			waasv1alpha2.LabelCleanup: string(waasv1alpha2.CleanupDeleteWhenEmpty),
 		},
 	}}
 	retain := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name: "waas-retain",
 		Labels: map[string]string{
 			labelManagedBy:            managerName,
-			waasv1alpha1.LabelCleanup: string(waasv1alpha1.CleanupRetain),
+			waasv1alpha2.LabelCleanup: string(waasv1alpha2.CleanupRetain),
 		},
 	}}
 	_, c := newFixture(t, legacy, foreign, retain)
@@ -822,7 +822,7 @@ func TestJanitorKeepsNamespaceOfPendingWorkspace(t *testing.T) {
 		Name: "waas-alice",
 		Labels: map[string]string{
 			labelManagedBy:            managerName,
-			waasv1alpha1.LabelCleanup: string(waasv1alpha1.CleanupDeleteWhenEmpty),
+			waasv1alpha2.LabelCleanup: string(waasv1alpha2.CleanupDeleteWhenEmpty),
 		},
 	}}
 	ws := placedWorkspace()
@@ -837,15 +837,15 @@ func TestJanitorKeepsNamespaceOfPendingWorkspace(t *testing.T) {
 
 func TestCustomWorkloadMetadataPlatformWins(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 		Labels:      map[string]string{"team": "cad"},
 		Annotations: map[string]string{"example.com/note": "template"},
 	}
 	ws := workspace()
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 		Labels: map[string]string{
 			"cost-center":               "42",
-			waasv1alpha1.LabelWorkspace: "spoofed", // must never override the selector label
+			waasv1alpha2.LabelWorkspace: "spoofed", // must never override the selector label
 		},
 	}
 	r, c := newFixture(t, tpl, ws)

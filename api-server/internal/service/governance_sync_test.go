@@ -12,7 +12,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/database"
@@ -26,7 +26,7 @@ import (
 // (interval 0 — the ticker is disabled, exactly the configuration
 // where the admin force-sync must still work), seeded with the given
 // WorkspaceImages.
-func newSyncFixture(t *testing.T, images ...*waasv1alpha1.WorkspaceImage) (*GovernanceService, *AuditService) {
+func newSyncFixture(t *testing.T, images ...*waasv1alpha2.WorkspaceImage) (*GovernanceService, *AuditService) {
 	t.Helper()
 	db, err := database.Open(filepath.Join(t.TempDir(), "gov-sync.db"))
 	if err != nil {
@@ -54,13 +54,13 @@ func newSyncFixture(t *testing.T, images ...*waasv1alpha1.WorkspaceImage) (*Gove
 	return svc, audit
 }
 
-func syncRegistryImage(name, url string) *waasv1alpha1.WorkspaceImage {
-	return &waasv1alpha1.WorkspaceImage{
+func syncRegistryImage(name, url string) *waasv1alpha2.WorkspaceImage {
+	return &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XorHub images",
 			Registry:    "ghcr.io/xorhub/waas-workspace-images",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 			Catalog:     workerURLSource(url),
 		},
@@ -383,12 +383,12 @@ func TestAdminUpsertImageResyncsOnlyWhenSourceChanges(t *testing.T) {
 }
 
 func TestAdminSyncImageWithoutCatalogSource(t *testing.T) {
-	exact := &waasv1alpha1.WorkspaceImage{
+	exact := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "exact"},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "Exact entry",
 			Image:       "ghcr.io/xorhub/waas-workspace-images/firefox:1.0.0@sha256:def",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 		},
 	}

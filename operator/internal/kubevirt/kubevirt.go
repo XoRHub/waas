@@ -10,7 +10,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/rest"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // Group is the KubeVirt API group probed at startup.
@@ -19,7 +19,7 @@ const Group = "kubevirt.io"
 // VirtualMachineGVK identifies kubevirt.io/v1 VirtualMachine. The
 // canonical definition lives in the api package (single managed-types
 // inventory); this alias keeps existing call sites unchanged.
-var VirtualMachineGVK = waasv1alpha1.VirtualMachineGVK
+var VirtualMachineGVK = waasv1alpha2.VirtualMachineGVK
 
 // Detect reports whether the KubeVirt API group is served by the cluster.
 func Detect(cfg *rest.Config) (bool, error) {

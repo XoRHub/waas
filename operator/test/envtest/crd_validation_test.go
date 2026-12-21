@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // These tests apply the COMMITTED CRD manifests (config/crd/bases) to a
@@ -35,12 +35,12 @@ func TestWorkspaceImageCELOneOf(t *testing.T) {
 	ns := newNS(t, "crd-cel")
 	ctx := context.Background()
 
-	base := func(name string) *waasv1alpha1.WorkspaceImage {
-		return &waasv1alpha1.WorkspaceImage{
+	base := func(name string) *waasv1alpha2.WorkspaceImage {
+		return &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec: waasv1alpha1.WorkspaceImageSpec{
+			Spec: waasv1alpha2.WorkspaceImageSpec{
 				DisplayName: "Test",
-				Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+				Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			},
 		}
 	}
@@ -74,12 +74,12 @@ func TestWorkspaceImageEnumsAndDefaults(t *testing.T) {
 	ns := newNS(t, "crd-enums")
 	ctx := context.Background()
 
-	img := &waasv1alpha1.WorkspaceImage{
+	img := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "bad-tagpolicy", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "Test",
 			Image:       "docker.io/kasmweb/chrome:1.16.0",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			TagPolicy:   "sometimes",
 		},
 	}
@@ -88,7 +88,7 @@ func TestWorkspaceImageEnumsAndDefaults(t *testing.T) {
 	}
 
 	img.Name, img.Spec.TagPolicy = "bad-protocol", ""
-	img.Spec.Protocols = []waasv1alpha1.Protocol{"telnet"}
+	img.Spec.Protocols = []waasv1alpha2.Protocol{"telnet"}
 	if err := adminCli.Create(ctx, img); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
 		t.Fatalf("invalid protocol must fail the enum, got %v", err)
 	}
@@ -100,7 +100,7 @@ func TestWorkspaceImageEnumsAndDefaults(t *testing.T) {
 	}
 
 	img.Name = "bad-arch"
-	img.Spec.Protocols = []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC}
+	img.Spec.Protocols = []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}
 	img.Spec.Architectures = []string{"mips"}
 	if err := adminCli.Create(ctx, img); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
 		t.Fatalf("invalid architecture must fail the items enum, got %v", err)
@@ -110,7 +110,7 @@ func TestWorkspaceImageEnumsAndDefaults(t *testing.T) {
 	// OMITTED on the wire, which the typed client never does for a
 	// plain bool; go through unstructured.
 	u := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "waas.xorhub.io/v1alpha1",
+		"apiVersion": "waas.xorhub.io/v1alpha2",
 		"kind":       "WorkspaceImage",
 		"metadata":   map[string]any{"name": "defaulted", "namespace": ns},
 		"spec": map[string]any{
@@ -122,7 +122,7 @@ func TestWorkspaceImageEnumsAndDefaults(t *testing.T) {
 	if err := adminCli.Create(ctx, u); err != nil {
 		t.Fatalf("creating without enabled: %v", err)
 	}
-	got := &waasv1alpha1.WorkspaceImage{}
+	got := &waasv1alpha2.WorkspaceImage{}
 	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "defaulted"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -138,16 +138,16 @@ func TestWorkspaceRequiredFields(t *testing.T) {
 
 	// Both identity fields carry MinLength=1: an empty string must be as
 	// invalid as an absent field.
-	noOwner := &waasv1alpha1.Workspace{
+	noOwner := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "no-owner", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce"},
 	}
 	if err := adminCli.Create(ctx, noOwner); err == nil {
 		t.Fatal("empty owner must be rejected by the schema")
 	}
-	noTemplate := &waasv1alpha1.Workspace{
+	noTemplate := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "no-template", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspaceSpec{Owner: "alice"},
+		Spec:       waasv1alpha2.WorkspaceSpec{Owner: "alice"},
 	}
 	if err := adminCli.Create(ctx, noTemplate); err == nil {
 		t.Fatal("empty templateRef must be rejected by the schema")
@@ -159,9 +159,9 @@ func TestWorkspaceTemplateEnums(t *testing.T) {
 	ns := newNS(t, "crd-tpl")
 	ctx := context.Background()
 
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "bad-os", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "Test", OS: "beos",
 			Image: "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
 		},
@@ -170,16 +170,16 @@ func TestWorkspaceTemplateEnums(t *testing.T) {
 		t.Fatalf("invalid os must fail the enum, got %v", err)
 	}
 
-	tpl.Name, tpl.Spec.OS = "bad-workload", waasv1alpha1.OSLinux
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{Kind: "DaemonSet"}
+	tpl.Name, tpl.Spec.OS = "bad-workload", waasv1alpha2.OSLinux
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: "DaemonSet"}
 	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
 		t.Fatalf("invalid workload kind must fail the enum, got %v", err)
 	}
 
 	tpl.Name = "bad-override"
 	tpl.Spec.Workload = nil
-	tpl.Spec.Overrides = &waasv1alpha1.TemplateOverrides{
-		AllowedFields: []waasv1alpha1.OverridableField{"everything"},
+	tpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{"everything"},
 	}
 	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
 		t.Fatalf("invalid overridable field must fail the enum, got %v", err)
@@ -196,17 +196,17 @@ func TestWorkspacePolicyWatermarkPattern(t *testing.T) {
 	ctx := context.Background()
 
 	for i, bad := range []string{"it's", "${EVIL}", "a\nb", "a\x01b", strings.Repeat("x", 201)} {
-		pol := &waasv1alpha1.WorkspacePolicy{
+		pol := &waasv1alpha2.WorkspacePolicy{
 			ObjectMeta: metav1.ObjectMeta{Name: "bad-" + string(rune('a'+i)), Namespace: ns},
-			Spec:       waasv1alpha1.WorkspacePolicySpec{Watermark: bad},
+			Spec:       waasv1alpha2.WorkspacePolicySpec{Watermark: bad},
 		}
 		if err := adminCli.Create(ctx, pol); err == nil {
 			t.Fatalf("watermark %q must be rejected by the schema", bad)
 		}
 	}
-	ok := &waasv1alpha1.WorkspacePolicy{
+	ok := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "ok", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{Watermark: "{user} %H:%M café"},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Watermark: "{user} %H:%M café"},
 	}
 	if err := adminCli.Create(ctx, ok); err != nil {
 		t.Fatalf("a plain watermark must be admitted: %v", err)

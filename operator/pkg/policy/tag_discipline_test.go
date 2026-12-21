@@ -6,25 +6,25 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func exactEntry(name, image string) waasv1alpha1.WorkspaceImage {
-	return waasv1alpha1.WorkspaceImage{
+func exactEntry(name, image string) waasv1alpha2.WorkspaceImage {
+	return waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec:       waasv1alpha1.WorkspaceImageSpec{Image: image, Enabled: true},
+		Spec:       waasv1alpha2.WorkspaceImageSpec{Image: image, Enabled: true},
 	}
 }
 
-func registryEntry(name, registry string, tagPolicy waasv1alpha1.ImageTagPolicy) waasv1alpha1.WorkspaceImage {
-	return waasv1alpha1.WorkspaceImage{
+func registryEntry(name, registry string, tagPolicy waasv1alpha2.ImageTagPolicy) waasv1alpha2.WorkspaceImage {
+	return waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec:       waasv1alpha1.WorkspaceImageSpec{Registry: registry, TagPolicy: tagPolicy, Enabled: true},
+		Spec:       waasv1alpha2.WorkspaceImageSpec{Registry: registry, TagPolicy: tagPolicy, Enabled: true},
 	}
 }
 
 func TestFindImageRegistryMatching(t *testing.T) {
-	catalog := []waasv1alpha1.WorkspaceImage{
+	catalog := []waasv1alpha2.WorkspaceImage{
 		exactEntry("terminal-pinned", "docker.io/kasmweb/terminal:1.19.0"),
 		registryEntry("kasmweb", "docker.io/kasmweb", ""),
 		registryEntry("dockerhub", "docker.io", ""),
@@ -54,7 +54,7 @@ func TestFindImageRegistryMatching(t *testing.T) {
 	}
 
 	// A registry entry with a trailing slash behaves identically.
-	slashed := []waasv1alpha1.WorkspaceImage{registryEntry("k", "docker.io/kasmweb/", "")}
+	slashed := []waasv1alpha2.WorkspaceImage{registryEntry("k", "docker.io/kasmweb/", "")}
 	if got := FindImage(slashed, "docker.io/kasmweb/terminal:1.19.0"); got == nil {
 		t.Error("trailing-slash registry prefix must still match")
 	}
@@ -63,7 +63,7 @@ func TestFindImageRegistryMatching(t *testing.T) {
 func TestCheckTagDiscipline(t *testing.T) {
 	cases := []struct {
 		name    string
-		policy  waasv1alpha1.ImageTagPolicy
+		policy  waasv1alpha2.ImageTagPolicy
 		ref     string
 		wantErr string
 	}{
@@ -78,11 +78,11 @@ func TestCheckTagDiscipline(t *testing.T) {
 		{"port no tag", "", "host:5000/r/x", "moving reference"},
 		{"port with tag", "", "host:5000/r/x:1.0", ""},
 		// digest: only @sha256 passes.
-		{"digest ok", waasv1alpha1.TagPolicyDigest, "r/x:1.2.3@sha256:abc", ""},
-		{"digest missing", waasv1alpha1.TagPolicyDigest, "r/x:1.2.3", "digest-pinned"},
+		{"digest ok", waasv1alpha2.TagPolicyDigest, "r/x:1.2.3@sha256:abc", ""},
+		{"digest missing", waasv1alpha2.TagPolicyDigest, "r/x:1.2.3", "digest-pinned"},
 		// any: everything, latest included.
-		{"any latest", waasv1alpha1.TagPolicyAny, "r/x:latest", ""},
-		{"any tagless", waasv1alpha1.TagPolicyAny, "r/x", ""},
+		{"any latest", waasv1alpha2.TagPolicyAny, "r/x:latest", ""},
+		{"any tagless", waasv1alpha2.TagPolicyAny, "r/x", ""},
 	}
 	// Exact entries default to "any": the approval is verbatim — an
 	// admin who wrote ":latest" in the entry said so explicitly. An
@@ -91,7 +91,7 @@ func TestCheckTagDiscipline(t *testing.T) {
 	if d := CheckTagDiscipline(&exact, "r/x:latest"); d != nil {
 		t.Errorf("exact entry default must be 'any': %s", d.Message)
 	}
-	exact.Spec.TagPolicy = waasv1alpha1.TagPolicyTag
+	exact.Spec.TagPolicy = waasv1alpha2.TagPolicyTag
 	if d := CheckTagDiscipline(&exact, "r/x:latest"); d == nil {
 		t.Error("explicit tagPolicy on an exact entry must be enforced")
 	}

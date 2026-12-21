@@ -18,7 +18,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // updateWithConflictRetry runs one fetch → mutate → Update cycle under
@@ -31,8 +31,8 @@ import (
 // every attempt maps to a client-facing 409 ("send it again"), never
 // the opaque 500 the raw error would otherwise become.
 func (s *WorkspaceService) updateWithConflictRetry(ctx context.Context, actor Actor, id string,
-	mutate func(*waasv1alpha1.Workspace) error) (*waasv1alpha1.Workspace, error) {
-	var ws *waasv1alpha1.Workspace
+	mutate func(*waasv1alpha2.Workspace) error) (*waasv1alpha2.Workspace, error) {
+	var ws *waasv1alpha2.Workspace
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		var err error
 		ws, err = s.fetchByID(ctx, actor, id)
@@ -58,7 +58,7 @@ func (s *WorkspaceService) updateWithConflictRetry(ctx context.Context, actor Ac
 
 // SetPaused pauses or resumes a workspace.
 func (s *WorkspaceService) SetPaused(ctx context.Context, actor Actor, id string, paused bool) (*model.Workspace, error) {
-	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha1.Workspace) error {
+	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
 		ws.Spec.Paused = paused
 		// Stamp the manual-action time so the schedule evaluator can apply
 		// conflict rule B (a manual pause/resume wins until the next opposite
@@ -66,7 +66,7 @@ func (s *WorkspaceService) SetPaused(ctx context.Context, actor Actor, id string
 		if ws.Annotations == nil {
 			ws.Annotations = map[string]string{}
 		}
-		ws.Annotations[waasv1alpha1.AnnotationManualStateAt] = time.Now().UTC().Format(time.RFC3339)
+		ws.Annotations[waasv1alpha2.AnnotationManualStateAt] = time.Now().UTC().Format(time.RFC3339)
 		return nil
 	})
 	if err != nil {
@@ -107,7 +107,7 @@ type UpdateOverridesInput struct {
 	Annotations *map[string]string `json:"annotations,omitempty"`
 	// Schedule replaces the schedule override; a zero struct clears it
 	// (back to the template's schedule).
-	Schedule *waasv1alpha1.WorkspaceSchedule `json:"schedule,omitempty"`
+	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
 }
 
 // UpdateOverrides reconfigures an instantiated workspace's runtime
@@ -137,10 +137,10 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 			return nil, err
 		}
 	}
-	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha1.Workspace) error {
+	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
 		ov := ws.Spec.Overrides
 		if ov == nil {
-			ov = &waasv1alpha1.WorkspaceOverrides{}
+			ov = &waasv1alpha2.WorkspaceOverrides{}
 		}
 		// Empty collections normalize to nil: "cleared" and "never set" must
 		// be the same state on the CR (presence = override).
@@ -178,13 +178,13 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 			ov.Schedule = in.Schedule
 			// A zero struct clears the override, like the empty collections
 			// above: back to the template's schedule.
-			if reflect.DeepEqual(*in.Schedule, waasv1alpha1.WorkspaceSchedule{}) {
+			if reflect.DeepEqual(*in.Schedule, waasv1alpha2.WorkspaceSchedule{}) {
 				ov.Schedule = nil
 			}
 		}
 		// An all-empty overrides block means "no deviation": store nil, as a
 		// creation without overrides would.
-		if reflect.DeepEqual(*ov, waasv1alpha1.WorkspaceOverrides{}) {
+		if reflect.DeepEqual(*ov, waasv1alpha2.WorkspaceOverrides{}) {
 			ov = nil
 		}
 		ws.Spec.Overrides = ov
@@ -267,15 +267,15 @@ func updateOverridesSummary(in UpdateOverridesInput) string {
 // disturb the schedule conflict resolution (rule B) or the pause
 // intent (docs/workspace-lifecycle.md).
 func (s *WorkspaceService) Reload(ctx context.Context, actor Actor, id string) (*model.Workspace, error) {
-	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha1.Workspace) error {
-		if ws.Status.Phase != waasv1alpha1.PhaseRunning {
+	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
+		if ws.Status.Phase != waasv1alpha2.PhaseRunning {
 			return apierror.Conflict(fmt.Sprintf(
 				"workspace is %s, not Running; pending changes apply when it next starts", ws.Status.Phase))
 		}
 		if ws.Annotations == nil {
 			ws.Annotations = map[string]string{}
 		}
-		ws.Annotations[waasv1alpha1.AnnotationReloadRequestedAt] = time.Now().UTC().Format(time.RFC3339)
+		ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt] = time.Now().UTC().Format(time.RFC3339)
 		return nil
 	})
 	if err != nil {

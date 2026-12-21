@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // End-to-end admission: the request travels client → apiserver →
@@ -24,29 +24,29 @@ import (
 func seedGovernance(t *testing.T, ns string) {
 	t.Helper()
 	ctx := context.Background()
-	img := &waasv1alpha1.WorkspaceImage{
+	img := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XFCE",
 			Image:       "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
-			Protocols:   []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC},
+			Protocols:   []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC},
 			Enabled:     true,
 		},
 	}
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "XFCE Desktop",
-			OS:          waasv1alpha1.OSLinux,
+			OS:          waasv1alpha2.OSLinux,
 			Image:       "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
 			// Without protocols the template defaults to vnc, which the
 			// image above does not serve — the webhook (rightly) denies.
-			Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 		},
 	}
-	pol := &waasv1alpha1.WorkspacePolicy{
+	pol := &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{},
 	}
 	if err := adminCli.Create(ctx, img); err != nil {
 		t.Fatalf("seeding image: %v", err)
@@ -67,12 +67,12 @@ func TestTemplateWebhookThroughAPIServer(t *testing.T) {
 	// A windows VM is the one template kind that may declare two guacd
 	// protocols (rdp is windows-only), so it carries the multi-protocol
 	// cases.
-	twoDefaults := &waasv1alpha1.WorkspaceTemplate{
+	twoDefaults := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "two-defaults", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			DisplayName: "Broken", OS: waasv1alpha1.OSWindows,
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "Broken", OS: waasv1alpha2.OSWindows,
 			Image: "ghcr.io/xorhub/waas/windows-11:1.0.0",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "rdp", Port: 3389, Default: true},
 				{Name: "vnc", Port: 5901, Default: true},
 			},
@@ -84,16 +84,16 @@ func TestTemplateWebhookThroughAPIServer(t *testing.T) {
 
 	rdpLinux := twoDefaults.DeepCopy()
 	rdpLinux.Name, rdpLinux.ResourceVersion = "rdp-linux", ""
-	rdpLinux.Spec.OS = waasv1alpha1.OSLinux
+	rdpLinux.Spec.OS = waasv1alpha2.OSLinux
 	rdpLinux.Spec.Image = "ghcr.io/xorhub/waas/desktop-xfce:1.0.0"
-	rdpLinux.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{{Name: "rdp", Port: 3389, Default: true}}
+	rdpLinux.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "rdp", Port: 3389, Default: true}}
 	if err := adminCli.Create(ctx, rdpLinux); err == nil || !strings.Contains(err.Error(), "rdp is only available on windows") {
 		t.Fatalf("rdp on a linux template must be denied by the webhook, got %v", err)
 	}
 
 	mixedKasm := rdpLinux.DeepCopy()
 	mixedKasm.Name, mixedKasm.ResourceVersion = "mixed-kasm", ""
-	mixedKasm.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{
+	mixedKasm.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "kasmvnc", Port: 6901, Default: true},
 		{Name: "vnc", Port: 5901},
 	}
@@ -115,16 +115,16 @@ func TestWorkspaceWebhookIdentityModel(t *testing.T) {
 	seedGovernance(t, ns)
 	ctx := context.Background()
 
-	ws := func(name, owner string) *waasv1alpha1.Workspace {
-		return &waasv1alpha1.Workspace{
+	ws := func(name, owner string) *waasv1alpha2.Workspace {
+		return &waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
 		}
 	}
 
 	// An untrusted caller may not stamp identity annotations …
 	selfGranted := ws("self-granted", "alice")
-	selfGranted.Annotations = map[string]string{waasv1alpha1.AnnotationUsername: "root"}
+	selfGranted.Annotations = map[string]string{waasv1alpha2.AnnotationUsername: "root"}
 	if err := aliceCli.Create(ctx, selfGranted); err == nil || !strings.Contains(err.Error(), "trusted writer") {
 		t.Fatalf("self-granted identity must be denied, got %v", err)
 	}
@@ -145,7 +145,7 @@ func TestWorkspaceWebhookIdentityModel(t *testing.T) {
 	// retry across optimistic-concurrency conflicts until the WEBHOOK
 	// answers.
 	waitFor(t, 10*time.Second, "owner-mutation denial", func() error {
-		got := &waasv1alpha1.Workspace{}
+		got := &waasv1alpha2.Workspace{}
 		if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "honest"}, got); err != nil {
 			return err
 		}
@@ -164,8 +164,8 @@ func TestWorkspaceWebhookIdentityModel(t *testing.T) {
 	// and stamp their identity.
 	brokered := ws("brokered", "bob-uuid")
 	brokered.Annotations = map[string]string{
-		waasv1alpha1.AnnotationUsername: "bob",
-		waasv1alpha1.AnnotationGroups:   "devs",
+		waasv1alpha2.AnnotationUsername: "bob",
+		waasv1alpha2.AnnotationGroups:   "devs",
 	}
 	if err := trustedCli.Create(ctx, brokered); err != nil {
 		t.Fatalf("trusted-writer create must be admitted: %v", err)
@@ -179,17 +179,17 @@ func TestWorkspaceWebhookFailsClosedWithoutPolicy(t *testing.T) {
 
 	// Template and catalog exist, but NO WorkspacePolicy: the platform
 	// denies rather than defaulting open.
-	img := &waasv1alpha1.WorkspaceImage{
+	img := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XFCE", Image: "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
-			Protocols: []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC}, Enabled: true,
+			Protocols: []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}, Enabled: true,
 		},
 	}
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: ns},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			DisplayName: "XFCE", OS: waasv1alpha1.OSLinux,
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "XFCE", OS: waasv1alpha2.OSLinux,
 			Image: "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
 		},
 	}
@@ -200,9 +200,9 @@ func TestWorkspaceWebhookFailsClosedWithoutPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "orphan", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "alice"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "alice"},
 	}
 	if err := aliceCli.Create(ctx, ws); err == nil || !strings.Contains(err.Error(), "no WorkspacePolicy matches") {
 		t.Fatalf("policy-less create must fail closed, got %v", err)

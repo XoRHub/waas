@@ -11,7 +11,9 @@ description: Drive the WaaS portal on the local k3d dev env to verify a change e
 - Cold start: `make dev-bootstrap`. Inner loop after code changes: `make dev-reload`
   (rebuilds operator/api-server/frontend images, reimports into k3d, re-applies
   CRDs + chart, rollout-restarts the four deployments — CRD changes DO reach the
-  cluster, dev-deploy applies `helm/waas/crds/` explicitly).
+  cluster, dev-deploy applies `helm/waas/crds/` explicitly). Exception: a cluster
+  still holding the `v1alpha1` CRDs needs `make dev-reset dev-bootstrap` (stored
+  versions block an in-place CRD replace).
 - Wait for `kubectl -n waas rollout status deploy/waas-operator deploy/waas-api-server deploy/waas-frontend`.
 
 ## URLs & credentials

@@ -12,24 +12,24 @@ package policy
 import (
 	"reflect"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // overrideClaims maps every WorkspaceOverrides JSON field onto the right
 // its use consumes. Two JSON fields may share one right (volumes +
 // volumeMounts, labels + annotations).
-var overrideClaims = map[string]waasv1alpha1.OverridableField{
-	"env":                waasv1alpha1.FieldEnv,
-	"securityContext":    waasv1alpha1.FieldSecurityContext,
-	"podSecurityContext": waasv1alpha1.FieldPodSecurityContext,
-	"volumes":            waasv1alpha1.FieldVolumes,
-	"volumeMounts":       waasv1alpha1.FieldVolumes,
-	"nodeSelector":       waasv1alpha1.FieldNodeSelector,
-	"tolerations":        waasv1alpha1.FieldTolerations,
-	"protocol":           waasv1alpha1.FieldProtocol,
-	"schedule":           waasv1alpha1.FieldSchedule,
-	"labels":             waasv1alpha1.FieldMetadata,
-	"annotations":        waasv1alpha1.FieldMetadata,
+var overrideClaims = map[string]waasv1alpha2.OverridableField{
+	"env":                waasv1alpha2.FieldEnv,
+	"securityContext":    waasv1alpha2.FieldSecurityContext,
+	"podSecurityContext": waasv1alpha2.FieldPodSecurityContext,
+	"volumes":            waasv1alpha2.FieldVolumes,
+	"volumeMounts":       waasv1alpha2.FieldVolumes,
+	"nodeSelector":       waasv1alpha2.FieldNodeSelector,
+	"tolerations":        waasv1alpha2.FieldTolerations,
+	"protocol":           waasv1alpha2.FieldProtocol,
+	"schedule":           waasv1alpha2.FieldSchedule,
+	"labels":             waasv1alpha2.FieldMetadata,
+	"annotations":        waasv1alpha2.FieldMetadata,
 }
 
 // specClaims are the governed inputs living directly on WorkspaceSpec
@@ -37,9 +37,9 @@ var overrideClaims = map[string]waasv1alpha1.OverridableField{
 // CheckOverrides (placement compares against the resolved default;
 // resources is non-nil = override) but the CLAIM is declared here so the
 // exhaustiveness test sees one complete picture.
-var specClaims = map[string]waasv1alpha1.OverridableField{
-	"targetNamespace": waasv1alpha1.FieldPlacement,
-	"resources":       waasv1alpha1.FieldResources,
+var specClaims = map[string]waasv1alpha2.OverridableField{
+	"targetNamespace": waasv1alpha2.FieldPlacement,
+	"resources":       waasv1alpha2.FieldResources,
 }
 
 // specExempt are WorkspaceSpec fields that deliberately consume NO
@@ -57,16 +57,16 @@ var specExempt = map[string]string{
 
 // connectTimeRights are rights consumed outside the Workspace spec, at
 // session time; the api-server enforces them where the input arrives.
-var connectTimeRights = map[waasv1alpha1.OverridableField]string{
-	waasv1alpha1.FieldProtocolParams: "connect-time guacd parameter tweaks, enforced by the api-server on /connect (the template's userParams — names or cat: selectors, resolved against the registry — stays the fine-grained filter)",
+var connectTimeRights = map[waasv1alpha2.OverridableField]string{
+	waasv1alpha2.FieldProtocolParams: "connect-time guacd parameter tweaks, enforced by the api-server on /connect (the template's userParams — names or cat: selectors, resolved against the registry — stays the fine-grained filter)",
 }
 
 // overridesUsage derives, by reflection over the claims table, which
 // rights ws.Spec.Overrides actually consumes. A field counts as used
 // when it is non-empty (nil-or-empty collections and empty strings are
 // "not set" — an explicit empty list does not consume a right).
-func overridesUsage(ov *waasv1alpha1.WorkspaceOverrides) map[waasv1alpha1.OverridableField]bool {
-	used := map[waasv1alpha1.OverridableField]bool{}
+func overridesUsage(ov *waasv1alpha2.WorkspaceOverrides) map[waasv1alpha2.OverridableField]bool {
+	used := map[waasv1alpha2.OverridableField]bool{}
 	if ov == nil {
 		return used
 	}

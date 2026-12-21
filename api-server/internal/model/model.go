@@ -7,7 +7,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -231,7 +231,7 @@ type Workspace struct {
 	Protocols []WorkspaceProtocol `json:"protocols,omitempty"`
 	// Schedule is the effective uptime/downtime schedule (override or
 	// template), so the UI can show and edit it.
-	Schedule *waasv1alpha1.WorkspaceSchedule `json:"schedule,omitempty"`
+	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
 	// NextTransition is the next planned lifecycle change (from status).
 	NextTransition *ScheduledTransition `json:"nextTransition,omitempty"`
 	// TemplateDrifted: the template changed since this workspace's
@@ -266,7 +266,7 @@ type WorkspaceRuntime struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 	// Schedule is the schedule OVERRIDE, nil when the template's applies
 	// (the workspace-level Schedule field carries the effective one).
-	Schedule *waasv1alpha1.WorkspaceSchedule `json:"schedule,omitempty"`
+	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
 }
 
 // HomeVolumeInfo is the display projection of a workspace's home volume.
@@ -376,7 +376,7 @@ type WorkspaceTemplate struct {
 	Workload string `json:"workload,omitempty"`
 	// WorkloadSpec is the CR's workload block verbatim (pod-spec
 	// passthrough), for the template editor's advanced section.
-	WorkloadSpec *waasv1alpha1.WorkspaceWorkload `json:"workloadSpec,omitempty"`
+	WorkloadSpec *waasv1alpha2.WorkspaceWorkload `json:"workloadSpec,omitempty"`
 	// Env is the CR's env verbatim (valueFrom included) so the editor can
 	// round-trip it. Secret VALUES never appear here — only references.
 	Env []corev1.EnvVar `json:"env,omitempty"`
@@ -391,13 +391,13 @@ type WorkspaceTemplate struct {
 	// everything on workspaces stamped from it).
 	OverridesOwner string `json:"overridesOwner,omitempty"`
 	// Schedule is the CR's uptime/downtime schedule verbatim.
-	Schedule *waasv1alpha1.WorkspaceSchedule `json:"schedule,omitempty"`
+	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
 	// Placement is the CR's placement block verbatim (target-namespace
 	// pattern, namespace metadata, cleanup policy).
-	Placement *waasv1alpha1.WorkspacePlacement `json:"placement,omitempty"`
+	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
 	// HomeVolume is the CR's homeVolume block verbatim (home PVC
 	// labels/annotations, e.g. Longhorn recurring-job enrollment).
-	HomeVolume *waasv1alpha1.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 }
 
 // CatalogImage is the API projection of a WorkspaceImage CR, already

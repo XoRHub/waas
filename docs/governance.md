@@ -445,7 +445,7 @@ lists, template owners only the template one.
 
 The list of valid `allowedFields` values lives in ONE place:
 `AllOverridableFields()` + `OverridableFieldDescriptions()`
-(`operator/api/v1alpha1/workspacetemplate_types.go`) and the enforcement
+(`operator/api/v1alpha2/workspacetemplate_types.go`) and the enforcement
 claims in `operator/pkg/policy/overrides.go`. The CRD enum (kubectl and
 GitOps validation), the api-server's policy validation, the admin UI
 (`GET /api/v1/meta/override-fields` feeds the policy and template

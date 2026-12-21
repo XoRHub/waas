@@ -11,7 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
@@ -30,12 +30,12 @@ import (
 
 // evaluateGovernance runs the same decision the webhook runs, from the
 // identity persisted on the CR.
-func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) (*waasv1alpha1.WorkspacePolicy, *policy.Denial) {
-	catalog := &waasv1alpha1.WorkspaceImageList{}
+func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
+	catalog := &waasv1alpha2.WorkspaceImageList{}
 	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", err)}
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing policies: %v", err)}
 	}
@@ -89,12 +89,12 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 // siblings that already HAVE compute or a home volume claim — i.e. it
 // measures granted capacity, so of two admission-raced workspaces the
 // first to reconcile wins and the second is denied here.
-func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha1.Workspace, catalog []waasv1alpha1.WorkspaceImage) ([]policy.Load, error) {
-	all := &waasv1alpha1.WorkspaceList{}
+func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2.Workspace, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := r.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
 	}
-	templates := &waasv1alpha1.WorkspaceTemplateList{}
+	templates := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := r.List(ctx, templates, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
 	}
@@ -104,8 +104,8 @@ func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha1
 	// workspace count): keeping a volume is keeping its quota share.
 	retained := &corev1.PersistentVolumeClaimList{}
 	if err := r.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha1.LabelRetained: "true",
-		waasv1alpha1.LabelOwner:    ws.Spec.Owner,
+		waasv1alpha2.LabelRetained: "true",
+		waasv1alpha2.LabelOwner:    ws.Spec.Owner,
 	}); err != nil {
 		return nil, err
 	}
@@ -118,8 +118,8 @@ func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha1
 // deleted — home volume included, that is the announced contract of a
 // TTL — and live ones get a requeue hint at their expiry instant.
 // Workspaces with no resolvable policy or no maxLifetime never expire.
-func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha1.Workspace) (deleted bool, requeueAfter time.Duration, err error) {
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha2.Workspace) (deleted bool, requeueAfter time.Duration, err error) {
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return false, 0, fmt.Errorf("listing policies: %w", err)
 	}
@@ -156,7 +156,7 @@ func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alp
 }
 
 // recordEvent is nil-safe so tests without a recorder stay simple.
-func (r *WorkspaceReconciler) recordEvent(ws *waasv1alpha1.Workspace, eventType, reason, message string) {
+func (r *WorkspaceReconciler) recordEvent(ws *waasv1alpha2.Workspace, eventType, reason, message string) {
 	if r.Recorder != nil {
 		r.Recorder.Event(ws, eventType, reason, message)
 	}

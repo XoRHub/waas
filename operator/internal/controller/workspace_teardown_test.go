@@ -19,12 +19,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func TestTeardownFailureIsVisible(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Placement = &waasv1alpha1.WorkspacePlacement{Namespace: "waas-{user}"}
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-{user}"}
 	ws := placedWorkspace()
 	ctx := context.Background()
 
@@ -32,7 +32,7 @@ func TestTeardownFailureIsVisible(t *testing.T) {
 	c := fake.NewClientBuilder().
 		WithScheme(newScheme(t)).
 		WithObjects(tpl, ws).
-		WithStatusSubresource(&waasv1alpha1.Workspace{}).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			Delete: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
 				// The teardown deletes through unstructured objects.
@@ -47,7 +47,7 @@ func TestTeardownFailureIsVisible(t *testing.T) {
 	r := &WorkspaceReconciler{Client: c, Recorder: rec}
 
 	reconcile(t, r, ws)
-	if err := c.Delete(ctx, &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
+	if err := c.Delete(ctx, &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "marc"}}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "default", Name: "marc"}})
@@ -55,7 +55,7 @@ func TestTeardownFailureIsVisible(t *testing.T) {
 		t.Fatal("a failing teardown must return an error (backoff retry)")
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("CR must still exist (finalizer kept): %v", err)
 	}
@@ -68,7 +68,7 @@ func TestTeardownFailureIsVisible(t *testing.T) {
 	}
 	var cond *metav1.Condition
 	for i := range got.Status.Conditions {
-		if got.Status.Conditions[i].Type == waasv1alpha1.ConditionReady {
+		if got.Status.Conditions[i].Type == waasv1alpha2.ConditionReady {
 			cond = &got.Status.Conditions[i]
 		}
 	}

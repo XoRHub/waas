@@ -1,7 +1,7 @@
 # Catalog: the only images a Workspace may run. The `image` field must
 # match the WorkspaceTemplate's image VERBATIM — pin digests (published
 # as immutable X.Y.n tags by the waas-workspace-images pipeline).
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: ubuntu-xfce
@@ -19,7 +19,7 @@ spec:
     min:     { cpu: 250m, memory: 512Mi }
     max:     { cpu: "2",  memory: 4Gi }
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: ubuntu-firefox
@@ -34,7 +34,7 @@ spec:
     default: { cpu: 500m, memory: 1536Mi }
     max:     { cpu: "2",  memory: 3Gi }
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: ubuntu-devtools
@@ -71,7 +71,7 @@ spec:
 #     registry: docker.io/kasmweb
 #     tagPolicy: tag           # tag (défaut) | digest | any (:latest)
 #     protocols: [kasmvnc]
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: kasm-terminal
@@ -87,7 +87,7 @@ spec:
     min:     { cpu: 250m, memory: 512Mi }
     max:     { cpu: "2",  memory: 3Gi }
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
   name: kasm-firefox

@@ -1,5 +1,5 @@
-// Package v1alpha1 contains the admission webhooks for the waas API group.
-package v1alpha1
+// Package v1alpha2 contains the admission webhooks for the waas API group.
+package v1alpha2
 
 import (
 	"context"
@@ -16,14 +16,14 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 )
 
-// +kubebuilder:webhook:path=/validate-waas-xorhub-io-v1alpha1-workspace,mutating=false,failurePolicy=Fail,sideEffects=None,groups=waas.xorhub.io,resources=workspaces,verbs=create;update,versions=v1alpha1,name=vworkspace.waas.xorhub.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-waas-xorhub-io-v1alpha2-workspace,mutating=false,failurePolicy=Fail,sideEffects=None,groups=waas.xorhub.io,resources=workspaces,verbs=create;update,versions=v1alpha2,name=vworkspace.waas.xorhub.io,admissionReviewVersions=v1
 // +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspaceimages,verbs=get;list;watch
 // +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspacepolicies,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
@@ -61,11 +61,11 @@ type WorkspaceValidator struct {
 	DefaultNamespacePattern string
 }
 
-var _ admission.Validator[*waasv1alpha1.Workspace] = &WorkspaceValidator{}
+var _ admission.Validator[*waasv1alpha2.Workspace] = &WorkspaceValidator{}
 
 // SetupWorkspaceWebhookWithManager registers the validating webhook.
 func SetupWorkspaceWebhookWithManager(mgr ctrl.Manager, kubeVirtAvailable bool, trustedWriters, bypassSubjects []string, defaultNamespacePattern string) error {
-	return ctrl.NewWebhookManagedBy(mgr, &waasv1alpha1.Workspace{}).
+	return ctrl.NewWebhookManagedBy(mgr, &waasv1alpha2.Workspace{}).
 		WithValidator(&WorkspaceValidator{
 			Client:                  mgr.GetClient(),
 			KubeVirtAvailable:       kubeVirtAvailable,
@@ -77,21 +77,21 @@ func SetupWorkspaceWebhookWithManager(mgr ctrl.Manager, kubeVirtAvailable bool, 
 }
 
 // ValidateCreate implements admission.Validator.
-func (v *WorkspaceValidator) ValidateCreate(ctx context.Context, ws *waasv1alpha1.Workspace) (admission.Warnings, error) {
+func (v *WorkspaceValidator) ValidateCreate(ctx context.Context, ws *waasv1alpha2.Workspace) (admission.Warnings, error) {
 	return v.validate(ctx, nil, ws)
 }
 
 // ValidateUpdate implements admission.Validator.
-func (v *WorkspaceValidator) ValidateUpdate(ctx context.Context, oldWS, newWS *waasv1alpha1.Workspace) (admission.Warnings, error) {
+func (v *WorkspaceValidator) ValidateUpdate(ctx context.Context, oldWS, newWS *waasv1alpha2.Workspace) (admission.Warnings, error) {
 	return v.validate(ctx, oldWS, newWS)
 }
 
 // ValidateDelete implements admission.Validator.
-func (v *WorkspaceValidator) ValidateDelete(context.Context, *waasv1alpha1.Workspace) (admission.Warnings, error) {
+func (v *WorkspaceValidator) ValidateDelete(context.Context, *waasv1alpha2.Workspace) (admission.Warnings, error) {
 	return nil, nil
 }
 
-func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alpha1.Workspace) (admission.Warnings, error) {
+func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alpha2.Workspace) (admission.Warnings, error) {
 	log := logf.FromContext(ctx).WithName("workspace-webhook").WithValues("workspace", ws.Name)
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
@@ -106,7 +106,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			return nil, v.deny(ws, policy.ReasonIdentityViolation,
 				fmt.Sprintf("spec.owner is immutable (was %q); a workspace cannot change hands", oldWS.Spec.Owner))
 		}
-		for _, ann := range []string{waasv1alpha1.AnnotationUsername, waasv1alpha1.AnnotationGroups, waasv1alpha1.AnnotationRole} {
+		for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups, waasv1alpha2.AnnotationRole} {
 			if ws.Annotations[ann] != oldWS.Annotations[ann] {
 				return nil, v.deny(ws, policy.ReasonIdentityViolation,
 					fmt.Sprintf("identity annotation %s is immutable", ann))
@@ -164,7 +164,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 		}
 	}
 
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	err = v.Client.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl)
 	if apierrors.IsNotFound(err) {
 		// GitOps may apply the workspace before its template. Admit with
@@ -179,7 +179,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 	}
 
 	// Cluster capability, not policy: applies to everyone, bypass included.
-	if tpl.Spec.OS == waasv1alpha1.OSWindows && !v.KubeVirtAvailable {
+	if tpl.Spec.OS == waasv1alpha2.OSWindows && !v.KubeVirtAvailable {
 		return nil, v.deny(ws, policy.ReasonProtocolMismatch,
 			fmt.Sprintf("template %q requires a windows VM, but KubeVirt is not installed in this cluster", tpl.Name))
 	}
@@ -203,18 +203,18 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 }
 
 // resolveIdentity produces the trusted identity of the workspace owner.
-func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1alpha1.Workspace) (policy.Identity, *policy.Denial) {
+func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1alpha2.Workspace) (policy.Identity, *policy.Denial) {
 	if slices.Contains(v.TrustedWriters, req.UserInfo.Username) {
 		return policy.Identity{
 			Owner:    ws.Spec.Owner,
-			Username: ws.Annotations[waasv1alpha1.AnnotationUsername],
-			Groups:   splitGroups(ws.Annotations[waasv1alpha1.AnnotationGroups]),
+			Username: ws.Annotations[waasv1alpha2.AnnotationUsername],
+			Groups:   splitGroups(ws.Annotations[waasv1alpha2.AnnotationGroups]),
 		}, nil
 	}
 
 	// Untrusted caller: identity comes from the Kubernetes request, and
 	// the object must not carry self-granted identity claims.
-	for _, ann := range []string{waasv1alpha1.AnnotationUsername, waasv1alpha1.AnnotationGroups} {
+	for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups} {
 		if _, found := ws.Annotations[ann]; found {
 			return policy.Identity{}, &policy.Denial{
 				Reason: policy.ReasonIdentityViolation,
@@ -240,7 +240,7 @@ func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1al
 // validateShape rejects structurally invalid placement, workload naming
 // and reserved metadata keys. These are validity rules, not policy: they
 // hold for every caller.
-func (v *WorkspaceValidator) validateShape(ws *waasv1alpha1.Workspace) *policy.Denial {
+func (v *WorkspaceValidator) validateShape(ws *waasv1alpha2.Workspace) *policy.Denial {
 	if tns := ws.Spec.TargetNamespace; tns != "" {
 		if err := naming.ValidateLabel(tns); err != nil {
 			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf("spec.targetNamespace: %v", err)}
@@ -298,9 +298,9 @@ func (v *WorkspaceValidator) validateShape(ws *waasv1alpha1.Workspace) *policy.D
 //     someone else (the prefix is a name rule, not proof of ownership).
 //
 // Admins may place anywhere.
-func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, id policy.Identity) *policy.Denial {
+func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity) *policy.Denial {
 	tns := ws.Spec.TargetNamespace
-	if tns == "" || ws.Annotations[waasv1alpha1.AnnotationRole] == "admin" {
+	if tns == "" || ws.Annotations[waasv1alpha2.AnnotationRole] == "admin" {
 		return nil
 	}
 	if def, err := policy.ResolvedDefaultNamespace(ws, tpl, id, v.DefaultNamespacePattern); err == nil && tns == def {
@@ -308,7 +308,7 @@ func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *wa
 	}
 	existing := &corev1.Namespace{}
 	nsExists := v.Client.Get(ctx, types.NamespacedName{Name: tns}, existing) == nil
-	if nsExists && existing.Labels[waasv1alpha1.LabelOwner] == ws.Spec.Owner {
+	if nsExists && existing.Labels[waasv1alpha2.LabelOwner] == ws.Spec.Owner {
 		return nil
 	}
 	// Shared resolution (naming): a hand-made "waas-"+Sanitize(user)
@@ -320,7 +320,7 @@ func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *wa
 		// A name rule is not proof of ownership (see the predicate's
 		// doc): an existing namespace owned by someone else is refused,
 		// a free name stays this user's to create.
-		if nsExists && existing.Labels[waasv1alpha1.LabelOwner] != "" {
+		if nsExists && existing.Labels[waasv1alpha2.LabelOwner] != "" {
 			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
 				"spec.targetNamespace %q is the personal namespace of another user", tns)}
 		}
@@ -328,13 +328,13 @@ func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *wa
 	}
 	return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
 		"spec.targetNamespace %q does not belong to you (expected the resolved default, %q, or a namespace labeled %s=%s)",
-		tns, userNS, waasv1alpha1.LabelOwner, ws.Spec.Owner)}
+		tns, userNS, waasv1alpha2.LabelOwner, ws.Spec.Owner)}
 }
 
 // checkHomeVolumeAdoption vets spec.homeVolumeName at creation: the PVC
 // must exist in the target namespace, be waas-managed, RETAINED (a live
 // workspace's home is never adoptable) and belong to the same owner.
-func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *waasv1alpha1.Workspace) *policy.Denial {
+func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *waasv1alpha2.Workspace) *policy.Denial {
 	key := types.NamespacedName{Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName}
 	pvc := &corev1.PersistentVolumeClaim{}
 	if err := v.Client.Get(ctx, key, pvc); err != nil {
@@ -344,12 +344,12 @@ func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *wa
 		}
 		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("fetching volume %s: %v", key.Name, err)}
 	}
-	if pvc.Labels[waasv1alpha1.LabelManagedBy] != waasv1alpha1.ManagerName ||
-		pvc.Labels[waasv1alpha1.LabelRetained] != "true" {
+	if pvc.Labels[waasv1alpha2.LabelManagedBy] != waasv1alpha2.ManagerName ||
+		pvc.Labels[waasv1alpha2.LabelRetained] != "true" {
 		return &policy.Denial{Reason: policy.ReasonVolumeDenied,
 			Message: fmt.Sprintf("volume %q is not a retained WaaS volume; only volumes kept from a deleted workspace can be attached", key.Name)}
 	}
-	if pvc.Labels[waasv1alpha1.LabelOwner] != ws.Spec.Owner {
+	if pvc.Labels[waasv1alpha2.LabelOwner] != ws.Spec.Owner {
 		return &policy.Denial{Reason: policy.ReasonVolumeDenied,
 			Message: fmt.Sprintf("volume %q belongs to another user", key.Name)}
 	}
@@ -359,8 +359,8 @@ func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *wa
 // checkWorkloadNameCollision refuses two workspaces sharing a workload
 // name inside the same target namespace (their Deployment/Service/PVC
 // names would collide). Legacy names ("ws-<CR name>") are covered too.
-func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws *waasv1alpha1.Workspace) *policy.Denial {
-	all := &waasv1alpha1.WorkspaceList{}
+func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws *waasv1alpha2.Workspace) *policy.Denial {
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
 		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspaces: %v", err)}
 	}
@@ -379,18 +379,18 @@ func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws 
 }
 
 // enforce runs the full governance decision for one workspace.
-func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, id policy.Identity) (admission.Warnings, *policy.Denial) {
+func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity) (admission.Warnings, *policy.Denial) {
 	if d := v.checkPlacementOwnership(ctx, ws, tpl, id); d != nil {
 		return nil, d
 	}
 	if d := v.checkWorkloadNameCollision(ctx, ws); d != nil {
 		return nil, d
 	}
-	catalog := &waasv1alpha1.WorkspaceImageList{}
+	catalog := &waasv1alpha2.WorkspaceImageList{}
 	if err := v.Client.List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspace images: %v", err)}
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := v.Client.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspace policies: %v", err)}
 	}
@@ -454,12 +454,12 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha1.Works
 // otherLoads sums the footprint of the owner's OTHER workspaces. A
 // sibling whose template vanished still counts for count and storage
 // (its home PVC exists) with zero compute.
-func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha1.Workspace, owner string, catalog []waasv1alpha1.WorkspaceImage) ([]policy.Load, error) {
-	all := &waasv1alpha1.WorkspaceList{}
+func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha2.Workspace, owner string, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
 	}
-	templates := &waasv1alpha1.WorkspaceTemplateList{}
+	templates := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := v.Client.List(ctx, templates, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
 	}
@@ -471,8 +471,8 @@ func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha1.Wo
 	// workspace count): keeping a volume is keeping its quota share.
 	retained := &corev1.PersistentVolumeClaimList{}
 	if err := v.Client.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha1.LabelRetained: "true",
-		waasv1alpha1.LabelOwner:    owner,
+		waasv1alpha2.LabelRetained: "true",
+		waasv1alpha2.LabelOwner:    owner,
 	}); err != nil {
 		return nil, err
 	}
@@ -496,9 +496,9 @@ func (v *WorkspaceValidator) bypassed(username string, groups []string) bool {
 // deny wraps a policy denial into a Forbidden error whose message —
 // "[Reason] human explanation with numbers" — reaches kubectl verbatim
 // and is parsed by the portal for display.
-func (v *WorkspaceValidator) deny(ws *waasv1alpha1.Workspace, reason policy.Reason, message string) error {
+func (v *WorkspaceValidator) deny(ws *waasv1alpha2.Workspace, reason policy.Reason, message string) error {
 	return apierrors.NewForbidden(
-		waasv1alpha1.GroupVersion.WithResource("workspaces").GroupResource(), ws.Name,
+		waasv1alpha2.GroupVersion.WithResource("workspaces").GroupResource(), ws.Name,
 		fmt.Errorf("[%s] %s", reason, message))
 }
 

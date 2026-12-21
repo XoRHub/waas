@@ -36,7 +36,7 @@ package protocol
 import (
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // Names the workload builder owns; a driver refers to them and never
@@ -61,7 +61,7 @@ type Driver interface {
 	// guacd driver must read Spec.EffectiveProtocols() so that a legacy
 	// template with no protocols block (synthesized vnc or rdp) is
 	// covered.
-	Enabled(tpl *waasv1alpha1.WorkspaceTemplate) bool
+	Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool
 
 	// NeedsPolicy reports whether RenderConfig or Contribute reads the
 	// owner's policy. When no Enabled driver does, the controller skips the
@@ -72,13 +72,13 @@ type Driver interface {
 	// password for this protocol, and where it goes. It is the driver's
 	// own view: a workspace gets at most one generated password, the one
 	// of the first Enabled driver in Registry.All order that asks for it.
-	Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) Credential
+	Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) Credential
 
 	// RenderConfig returns the data of the workspace's ConfigMap (file
 	// name to content) for the owner's policy decision, or nil when the
 	// protocol has no config file. The controller renders it once per
 	// reconcile and hands it to Contribute through BuildInput.Config.
-	RenderConfig(tpl *waasv1alpha1.WorkspaceTemplate, policy PolicyDecision) (map[string]string, error)
+	RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, policy PolicyDecision) (map[string]string, error)
 
 	// Contribute returns what the protocol adds to the pod template. It
 	// must be deterministic and must not modify its input: the pod
@@ -88,7 +88,7 @@ type Driver interface {
 	// ServicePorts returns the Service ports the protocol needs beyond
 	// the one port per declared protocol entry, which the controller
 	// names after the protocol.
-	ServicePorts(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.ServicePort
+	ServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort
 
 	// ManagedEnv lists the env names the driver owns on the desktop
 	// container. When the driver is Enabled, the builder drops EVERY
@@ -111,8 +111,8 @@ type Credential struct {
 	// non-empty SecretName and EnvName.
 	Generated bool
 	// SecretName is the copy next to the Workspace CR, which the
-	// api-server resolves at connect time (v1alpha1.KasmSecretName,
-	// v1alpha1.DesktopSecretName).
+	// api-server resolves at connect time (v1alpha2.KasmSecretName,
+	// v1alpha2.DesktopSecretName).
 	SecretName string
 	// EnvName is the env var the desktop image reads the password from.
 	EnvName string
@@ -150,8 +150,8 @@ type PolicyDecision struct {
 
 // BuildInput is what the workload builder hands a driver.
 type BuildInput struct {
-	Workspace *waasv1alpha1.Workspace
-	Template  *waasv1alpha1.WorkspaceTemplate
+	Workspace *waasv1alpha2.Workspace
+	Template  *waasv1alpha2.WorkspaceTemplate
 	// WorkloadName also names the workspace's ConfigMap and the
 	// pod-namespace copy of its generated password.
 	WorkloadName string

@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // Identity annotations stamped on Workspace objects. They carry the
 // IdP-derived (OIDC) identity used for policy resolution and are part of

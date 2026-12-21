@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // TestManualReloadForcesBoundaryConvergence pins the manual-reload
@@ -42,7 +42,7 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatal(err)
 	}
-	ws.Annotations = map[string]string{waasv1alpha1.AnnotationReloadRequestedAt: "2026-07-10T08:00:00Z"}
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationReloadRequestedAt: "2026-07-10T08:00:00Z"}
 	if err := c.Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ws.Annotations[waasv1alpha1.AnnotationReloadRequestedAt]; ok {
+	if _, ok := ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt]; ok {
 		t.Fatal("a reload request with no pending drift must still be consumed")
 	}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
@@ -72,11 +72,11 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 	if dep.Spec.Template.Annotations[annotationPodTemplateHash] != hash {
 		t.Fatal("a running workload must NOT roll on a template edit (boundary convergence)")
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
+	if cond := findCondition(got, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
 		t.Fatalf("expected TemplateDrifted=True while running, got %+v", cond)
 	}
 
@@ -89,7 +89,7 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 	if ws.Annotations == nil {
 		ws.Annotations = map[string]string{}
 	}
-	ws.Annotations[waasv1alpha1.AnnotationReloadRequestedAt] = "2026-07-10T09:00:00Z"
+	ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt] = "2026-07-10T09:00:00Z"
 	if err := c.Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
@@ -110,16 +110,16 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := got.Annotations[waasv1alpha1.AnnotationReloadRequestedAt]; ok {
+	if _, ok := got.Annotations[waasv1alpha2.AnnotationReloadRequestedAt]; ok {
 		t.Fatal("the reload annotation must be consumed once applied")
 	}
 	if got.Spec.Paused {
 		t.Fatal("a reload must never touch spec.paused")
 	}
-	if _, ok := got.Annotations[waasv1alpha1.AnnotationManualStateAt]; ok {
+	if _, ok := got.Annotations[waasv1alpha2.AnnotationManualStateAt]; ok {
 		t.Fatal("a reload must never stamp the manual-state-at annotation (schedule rule B)")
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionFalse {
+	if cond := findCondition(got, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionFalse {
 		t.Fatalf("expected TemplateDrifted=False after reload, got %+v", cond)
 	}
 }
@@ -129,7 +129,7 @@ func TestManualReloadForcesBoundaryConvergence(t *testing.T) {
 // template edit) as the drift source, since both feed the fingerprint.
 func TestManualReloadRecreatesBarePod(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{Kind: waasv1alpha1.WorkloadPod}
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: waasv1alpha2.WorkloadPod}
 	ws := workspace()
 	r, c := newFixture(t, tpl, ws)
 	ctx := context.Background()
@@ -147,7 +147,7 @@ func TestManualReloadRecreatesBarePod(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatal(err)
 	}
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 		Env: []corev1.EnvVar{{Name: "HTTP_PROXY", Value: "http://proxy:3128"}},
 	}
 	if err := c.Update(ctx, ws); err != nil {
@@ -160,11 +160,11 @@ func TestManualReloadRecreatesBarePod(t *testing.T) {
 	if pod.Annotations[annotationPodTemplateHash] != hash {
 		t.Fatal("an override edit must not touch the running pod (boundary convergence)")
 	}
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
-	if cond := findCondition(got, waasv1alpha1.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
+	if cond := findCondition(got, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Status != metav1.ConditionTrue {
 		t.Fatalf("expected TemplateDrifted=True after an override edit, got %+v", cond)
 	}
 
@@ -173,7 +173,7 @@ func TestManualReloadRecreatesBarePod(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatal(err)
 	}
-	ws.Annotations = map[string]string{waasv1alpha1.AnnotationReloadRequestedAt: "2026-07-10T09:00:00Z"}
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationReloadRequestedAt: "2026-07-10T09:00:00Z"}
 	if err := c.Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestManualReloadRecreatesBarePod(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ws.Annotations[waasv1alpha1.AnnotationReloadRequestedAt]; ok {
+	if _, ok := ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt]; ok {
 		t.Fatal("the reload annotation must be consumed once applied")
 	}
 

@@ -17,15 +17,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // TestOverrideRegistryIsExhaustive pins spec ↔ registry both ways.
 func TestOverrideRegistryIsExhaustive(t *testing.T) {
-	all := waasv1alpha1.AllOverridableFields()
+	all := waasv1alpha2.AllOverridableFields()
 
 	// 1. Every WorkspaceOverrides field is claimed by a right.
-	ovType := reflect.TypeOf(waasv1alpha1.WorkspaceOverrides{})
+	ovType := reflect.TypeOf(waasv1alpha2.WorkspaceOverrides{})
 	for i := 0; i < ovType.NumField(); i++ {
 		name := jsonName(ovType.Field(i))
 		field, ok := overrideClaims[name]
@@ -50,7 +50,7 @@ func TestOverrideRegistryIsExhaustive(t *testing.T) {
 
 	// 2. Every WorkspaceSpec field is either governed (specClaims) or
 	// explicitly exempted with a reason.
-	specType := reflect.TypeOf(waasv1alpha1.WorkspaceSpec{})
+	specType := reflect.TypeOf(waasv1alpha2.WorkspaceSpec{})
 	for i := 0; i < specType.NumField(); i++ {
 		name := jsonName(specType.Field(i))
 		_, governed := specClaims[name]
@@ -83,7 +83,7 @@ func TestOverrideRegistryIsExhaustive(t *testing.T) {
 
 	// 4. Every right documents itself (the meta API serves this to the
 	// admin editors).
-	desc := waasv1alpha1.OverridableFieldDescriptions()
+	desc := waasv1alpha2.OverridableFieldDescriptions()
 	for _, field := range all {
 		if desc[field] == "" {
 			t.Errorf("OverridableField %q has no description (OverridableFieldDescriptions)", field)
@@ -96,7 +96,7 @@ func TestOverrideRegistryIsExhaustive(t *testing.T) {
 // AllOverridableFields: the marker is a comment, nothing else checks it.
 func TestCRDEnumMatchesRegistry(t *testing.T) {
 	want := make([]string, 0)
-	for _, f := range waasv1alpha1.AllOverridableFields() {
+	for _, f := range waasv1alpha2.AllOverridableFields() {
 		want = append(want, string(f))
 	}
 	slices.Sort(want)
@@ -161,48 +161,48 @@ func findOverrideEnums(node any) [][]string {
 // allowed by template+policy → accepted; missing from the policy →
 // denied. protocolParams is connect-time (api-server tests cover it).
 func TestCheckOverridesEnforcementMatrix(t *testing.T) {
-	usages := map[waasv1alpha1.OverridableField]func(ws *waasv1alpha1.Workspace){
-		waasv1alpha1.FieldEnv: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
+	usages := map[waasv1alpha2.OverridableField]func(ws *waasv1alpha2.Workspace){
+		waasv1alpha2.FieldEnv: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "FOO", Value: "1"}}}
 		},
-		waasv1alpha1.FieldSecurityContext: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{SecurityContext: &corev1.SecurityContext{}}
+		waasv1alpha2.FieldSecurityContext: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{SecurityContext: &corev1.SecurityContext{}}
 		},
-		waasv1alpha1.FieldPodSecurityContext: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{PodSecurityContext: &corev1.PodSecurityContext{}}
+		waasv1alpha2.FieldPodSecurityContext: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{PodSecurityContext: &corev1.PodSecurityContext{}}
 		},
-		waasv1alpha1.FieldVolumes: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{VolumeMounts: []corev1.VolumeMount{{Name: "x", MountPath: "/x"}}}
+		waasv1alpha2.FieldVolumes: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{VolumeMounts: []corev1.VolumeMount{{Name: "x", MountPath: "/x"}}}
 		},
-		waasv1alpha1.FieldNodeSelector: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{NodeSelector: map[string]string{"zone": "a"}}
+		waasv1alpha2.FieldNodeSelector: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{NodeSelector: map[string]string{"zone": "a"}}
 		},
-		waasv1alpha1.FieldTolerations: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Tolerations: []corev1.Toleration{{Key: "k"}}}
+		waasv1alpha2.FieldTolerations: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Tolerations: []corev1.Toleration{{Key: "k"}}}
 		},
-		waasv1alpha1.FieldProtocol: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Protocol: "rdp"}
+		waasv1alpha2.FieldProtocol: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Protocol: "rdp"}
 		},
-		waasv1alpha1.FieldSchedule: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Schedule: &waasv1alpha1.WorkspaceSchedule{
+		waasv1alpha2.FieldSchedule: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Schedule: &waasv1alpha2.WorkspaceSchedule{
 				Timezone: "Europe/Paris", Downtime: []string{"0 20 * * *"},
 			}}
 		},
-		waasv1alpha1.FieldMetadata: func(ws *waasv1alpha1.Workspace) {
-			ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Labels: map[string]string{"team": "cad"}}
+		waasv1alpha2.FieldMetadata: func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Labels: map[string]string{"team": "cad"}}
 		},
-		waasv1alpha1.FieldResources: func(ws *waasv1alpha1.Workspace) {
+		waasv1alpha2.FieldResources: func(ws *waasv1alpha2.Workspace) {
 			// Presence is the override — even values copied from the
 			// template consume the right (validated design).
 			ws.Spec.Resources = &corev1.ResourceRequirements{}
 		},
-		waasv1alpha1.FieldPlacement: func(ws *waasv1alpha1.Workspace) {
+		waasv1alpha2.FieldPlacement: func(ws *waasv1alpha2.Workspace) {
 			ws.Spec.TargetNamespace = "waas-bob-custom" // deviates from the built-in default
 		},
 	}
 
 	// Sanity: the matrix covers every spec-borne right.
-	for _, f := range waasv1alpha1.AllOverridableFields() {
+	for _, f := range waasv1alpha2.AllOverridableFields() {
 		if _, connectTime := connectTimeRights[f]; connectTime {
 			continue
 		}
@@ -214,24 +214,24 @@ func TestCheckOverridesEnforcementMatrix(t *testing.T) {
 	bob := Identity{Owner: "u1", Username: "bob"}
 	for field, use := range usages {
 		t.Run(string(field), func(t *testing.T) {
-			tpl := &waasv1alpha1.WorkspaceTemplate{
+			tpl := &waasv1alpha2.WorkspaceTemplate{
 				ObjectMeta: metav1.ObjectMeta{Name: "xfce"},
-				Spec: waasv1alpha1.WorkspaceTemplateSpec{
-					OS: waasv1alpha1.OSLinux,
-					Protocols: []waasv1alpha1.WorkspaceProtocol{
+				Spec: waasv1alpha2.WorkspaceTemplateSpec{
+					OS: waasv1alpha2.OSLinux,
+					Protocols: []waasv1alpha2.WorkspaceProtocol{
 						{Name: "vnc", Port: 5901, Default: true},
 						{Name: "rdp", Port: 3389},
 					},
-					Overrides: &waasv1alpha1.TemplateOverrides{AllowedFields: waasv1alpha1.AllOverridableFields()},
+					Overrides: &waasv1alpha2.TemplateOverrides{AllowedFields: waasv1alpha2.AllOverridableFields()},
 				},
 			}
-			ws := &waasv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+			ws := &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
 			use(ws)
 
-			allowing := &waasv1alpha1.WorkspacePolicy{
+			allowing := &waasv1alpha2.WorkspacePolicy{
 				ObjectMeta: metav1.ObjectMeta{Name: "allowing"},
-				Spec: waasv1alpha1.WorkspacePolicySpec{
-					Overrides: &waasv1alpha1.PolicyOverrides{AllowedFields: []waasv1alpha1.OverridableField{field}},
+				Spec: waasv1alpha2.WorkspacePolicySpec{
+					Overrides: &waasv1alpha2.PolicyOverrides{AllowedFields: []waasv1alpha2.OverridableField{field}},
 				},
 			}
 			if d := CheckOverrides(ws, tpl, allowing, bob, ""); d != nil {
@@ -239,16 +239,16 @@ func TestCheckOverridesEnforcementMatrix(t *testing.T) {
 			}
 
 			// Policy grants every OTHER right: this field must be denied.
-			var others []waasv1alpha1.OverridableField
-			for _, f := range waasv1alpha1.AllOverridableFields() {
+			var others []waasv1alpha2.OverridableField
+			for _, f := range waasv1alpha2.AllOverridableFields() {
 				if f != field {
 					others = append(others, f)
 				}
 			}
-			denying := &waasv1alpha1.WorkspacePolicy{
+			denying := &waasv1alpha2.WorkspacePolicy{
 				ObjectMeta: metav1.ObjectMeta{Name: "denying"},
-				Spec: waasv1alpha1.WorkspacePolicySpec{
-					Overrides: &waasv1alpha1.PolicyOverrides{AllowedFields: others},
+				Spec: waasv1alpha2.WorkspacePolicySpec{
+					Overrides: &waasv1alpha2.PolicyOverrides{AllowedFields: others},
 				},
 			}
 			if d := CheckOverrides(ws, tpl, denying, bob, ""); d == nil || d.Reason != ReasonOverrideNotAllowed {

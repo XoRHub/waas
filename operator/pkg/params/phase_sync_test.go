@@ -12,7 +12,7 @@ import (
 
 // The frontend's WorkspacePhase union (frontend/src/types.ts) is a
 // hand-written copy of the kubebuilder Enum on WorkspacePhase
-// (api/v1alpha1/workspace_types.go): tygo emits the field as a plain
+// (api/v1alpha2/workspace_types.go): tygo emits the field as a plain
 // string, so the generated-types drift check cannot catch a phase
 // renamed or added on the Go side. This test keeps the two in lockstep
 // the same way TestCRDProtocolEnumsMatchTheRegistry does for protocol
@@ -43,7 +43,7 @@ func TestFrontendWorkspacePhaseMatchesCRDEnum(t *testing.T) {
 	got := frontendPhaseUnion(t, "../../../frontend/src/types.ts")
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
-		t.Errorf("frontend WorkspacePhase %v diverges from the CRD phase enum %v — update the union in frontend/src/types.ts (source of truth: the kubebuilder Enum marker on WorkspacePhase in api/v1alpha1/workspace_types.go)",
+		t.Errorf("frontend WorkspacePhase %v diverges from the CRD phase enum %v — update the union in frontend/src/types.ts (source of truth: the kubebuilder Enum marker on WorkspacePhase in api/v1alpha2/workspace_types.go)",
 			got, want)
 	}
 }

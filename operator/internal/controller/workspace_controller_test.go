@@ -16,7 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func newScheme(t *testing.T) *runtime.Scheme {
@@ -25,7 +25,7 @@ func newScheme(t *testing.T) *runtime.Scheme {
 	if err := clientgoscheme.AddToScheme(scheme); err != nil {
 		t.Fatalf("adding core scheme: %v", err)
 	}
-	if err := waasv1alpha1.AddToScheme(scheme); err != nil {
+	if err := waasv1alpha2.AddToScheme(scheme); err != nil {
 		t.Fatalf("adding waas scheme: %v", err)
 	}
 	return scheme
@@ -37,35 +37,35 @@ func newFixture(t *testing.T, objs ...client.Object) (*WorkspaceReconciler, clie
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(objs...).
-		WithStatusSubresource(&waasv1alpha1.Workspace{}, &appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}, &appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}).
 		Build()
 	// Probe succeeds by default: unit tests exercise reconcile logic, not
 	// real TCP reachability (covered by its own test with a failing stub).
 	return &WorkspaceReconciler{Client: c, Probe: func(string) error { return nil }}, c
 }
 
-func linuxTemplate() *waasv1alpha1.WorkspaceTemplate {
-	return &waasv1alpha1.WorkspaceTemplate{
+func linuxTemplate() *waasv1alpha2.WorkspaceTemplate {
+	return &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "default"},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "XFCE Desktop",
-			OS:          waasv1alpha1.OSLinux,
+			OS:          waasv1alpha2.OSLinux,
 			Image:       "ghcr.io/xorhub/waas/desktop-xfce:latest",
 		},
 	}
 }
 
-func workspace() *waasv1alpha1.Workspace {
-	return &waasv1alpha1.Workspace{
+func workspace() *waasv1alpha2.Workspace {
+	return &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "marc", Namespace: "default", Generation: 1},
-		Spec: waasv1alpha1.WorkspaceSpec{
+		Spec: waasv1alpha2.WorkspaceSpec{
 			TemplateRef: "xfce",
 			Owner:       "8f4e1f1a-0000-4000-8000-000000000001",
 		},
 	}
 }
 
-func reconcile(t *testing.T, r *WorkspaceReconciler, ws *waasv1alpha1.Workspace) ctrl.Result {
+func reconcile(t *testing.T, r *WorkspaceReconciler, ws *waasv1alpha2.Workspace) ctrl.Result {
 	t.Helper()
 	res, err := r.Reconcile(context.Background(), ctrl.Request{
 		NamespacedName: types.NamespacedName{Namespace: ws.Namespace, Name: ws.Name},
@@ -118,11 +118,11 @@ func TestReconcileProvisionsLinuxWorkspace(t *testing.T) {
 		t.Fatalf("workspace service must be ClusterIP, got %s", svc.Spec.Type)
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseProvisioning {
+	if got.Status.Phase != waasv1alpha2.PhaseProvisioning {
 		t.Fatalf("expected Provisioning, got %s", got.Status.Phase)
 	}
 	if got.Status.Protocol != "vnc" || got.Status.Port != 5901 {
@@ -150,11 +150,11 @@ func TestReconcileReportsRunningWhenPodReady(t *testing.T) {
 		t.Fatalf("running workspace should not requeue, got %+v", res)
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseRunning {
+	if got.Status.Phase != waasv1alpha2.PhaseRunning {
 		t.Fatalf("expected Running, got %s", got.Status.Phase)
 	}
 }
@@ -168,7 +168,7 @@ func TestReconcilePausedScalesToZeroKeepsWorkloadAndPVC(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestReconcilePausedScalesToZeroKeepsWorkloadAndPVC(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhasePaused {
+	if got.Status.Phase != waasv1alpha2.PhasePaused {
 		t.Fatalf("expected Paused, got %s", got.Status.Phase)
 	}
 	if got.Status.Address != "" || got.Status.Port != 0 {
@@ -218,7 +218,7 @@ func TestReconcilePausedScalesToZeroKeepsWorkloadAndPVC(t *testing.T) {
 
 func TestReconcileLegacyPodWorkloadKind(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{Kind: waasv1alpha1.WorkloadPod}
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: waasv1alpha2.WorkloadPod}
 	ws := workspace()
 	r, c := newFixture(t, tpl, ws)
 
@@ -234,13 +234,13 @@ func TestReconcileLegacyPodWorkloadKind(t *testing.T) {
 // env) and the workspace's override env wins by name.
 func TestReconcileTemplateWorkloadAndOverrideEnv(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 		SecurityContext: &corev1.SecurityContext{RunAsUser: ptrInt64(1000)},
 		NodeSelector:    map[string]string{"zone": "a"},
 	}
 	tpl.Spec.Env = []corev1.EnvVar{{Name: "WAAS_DESKTOP_PASSWORD", Value: "tpl"}, {Name: "KEEP", Value: "yes"}}
 	ws := workspace()
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 		Env: []corev1.EnvVar{{Name: "WAAS_DESKTOP_PASSWORD", Value: "override"}},
 	}
 	r, c := newFixture(t, tpl, ws)
@@ -275,13 +275,13 @@ func TestReconcileTemplateWorkloadAndOverrideEnv(t *testing.T) {
 // coexist on is a windows VM, so that is the fixture.
 func TestReconcileMultiProtocolServiceAndStatus(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.OS = waasv1alpha1.OSWindows
-	tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{
+	tpl.Spec.OS = waasv1alpha2.OSWindows
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "vnc", Port: 5901},
 		{Name: "rdp", Port: 3389, Default: true},
 	}
 	ws := workspace()
-	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Protocol: "vnc"}
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Protocol: "vnc"}
 	r, c := newFixture(t, tpl, ws)
 	r.KubeVirtAvailable = true
 	ctx := context.Background()
@@ -296,7 +296,7 @@ func TestReconcileMultiProtocolServiceAndStatus(t *testing.T) {
 		t.Fatalf("expected one service port per protocol, got %+v", svc.Spec.Ports)
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func ptrInt64(v int64) *int64 { return &v }
 // provisioned before the template enabled audio.
 func TestReconcileAudioPortOnPodAndService(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Protocols = []waasv1alpha1.WorkspaceProtocol{
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "vnc", Port: 5901, Default: true, Params: map[string]string{"enable-audio": "true"}},
 	}
 	ws := workspace()
@@ -335,7 +335,7 @@ func TestReconcileAudioPortOnPodAndService(t *testing.T) {
 	}
 
 	// The template turns audio exposure on AFTER the Service exists.
-	got := &waasv1alpha1.WorkspaceTemplate{}
+	got := &waasv1alpha2.WorkspaceTemplate{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, got); err != nil {
 		t.Fatal(err)
 	}
@@ -352,14 +352,14 @@ func TestReconcileAudioPortOnPodAndService(t *testing.T) {
 		t.Fatalf("existing service must converge to the audio port, got %+v", svc.Spec.Ports)
 	}
 	audio := svc.Spec.Ports[1]
-	if audio.Name != audioPortName || audio.Port != waasv1alpha1.PulseAudioPort || audio.TargetPort.IntValue() != int(waasv1alpha1.PulseAudioPort) {
+	if audio.Name != audioPortName || audio.Port != waasv1alpha2.PulseAudioPort || audio.TargetPort.IntValue() != int(waasv1alpha2.PulseAudioPort) {
 		t.Fatalf("unexpected audio service port: %+v", audio)
 	}
 
 	// The pod template gains the container port too — at the next
 	// scale-up boundary (docs/adr/0001: template edits never land
 	// mid-session), so pause then resume.
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, fresh); err != nil {
 		t.Fatal(err)
 	}
@@ -382,25 +382,25 @@ func TestReconcileAudioPortOnPodAndService(t *testing.T) {
 		t.Fatal(err)
 	}
 	ports := dep.Spec.Template.Spec.Containers[0].Ports
-	if len(ports) != 2 || ports[1].Name != audioPortName || ports[1].ContainerPort != waasv1alpha1.PulseAudioPort {
+	if len(ports) != 2 || ports[1].Name != audioPortName || ports[1].ContainerPort != waasv1alpha2.PulseAudioPort {
 		t.Fatalf("expected vnc + audio container ports, got %+v", ports)
 	}
 }
 
 func TestReconcileWindowsWithoutKubeVirtFailsLoudly(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.OS = waasv1alpha1.OSWindows
+	tpl.Spec.OS = waasv1alpha2.OSWindows
 	ws := workspace()
 	r, c := newFixture(t, tpl, ws)
 	r.KubeVirtAvailable = false
 
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseFailed {
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
 		t.Fatalf("expected Failed, got %s", got.Status.Phase)
 	}
 	if len(got.Status.Conditions) == 0 || got.Status.Conditions[0].Reason != "KubeVirtUnavailable" {
@@ -417,11 +417,11 @@ func TestReconcileMissingTemplateStaysPending(t *testing.T) {
 		t.Fatalf("expected requeue while template is missing, got %+v", res)
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhasePending {
+	if got.Status.Phase != waasv1alpha2.PhasePending {
 		t.Fatalf("expected Pending, got %s", got.Status.Phase)
 	}
 }
@@ -429,7 +429,7 @@ func TestReconcileMissingTemplateStaysPending(t *testing.T) {
 // errorPod builds a labeled desktop pod stuck in the given waiting reason,
 // as the Deployment/StatefulSet controllers would have created it (the
 // fake client runs none, so tests seed the pod themselves).
-func errorPod(ws *waasv1alpha1.Workspace, name, reason string) *corev1.Pod {
+func errorPod(ws *waasv1alpha2.Workspace, name, reason string) *corev1.Pod {
 	return podWithStatus(ws, name, corev1.PodStatus{
 		Phase: corev1.PodPending,
 		ContainerStatuses: []corev1.ContainerStatus{{
@@ -439,7 +439,7 @@ func errorPod(ws *waasv1alpha1.Workspace, name, reason string) *corev1.Pod {
 	})
 }
 
-func podWithStatus(ws *waasv1alpha1.Workspace, name string, status corev1.PodStatus) *corev1.Pod {
+func podWithStatus(ws *waasv1alpha2.Workspace, name string, status corev1.PodStatus) *corev1.Pod {
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: workspaceLabels(ws)},
 		Status:     status,
@@ -462,7 +462,7 @@ func seedPod(t *testing.T, c client.Client, pod *corev1.Pod) {
 
 func TestReconcileReportsFailedOnBarePodCrashLoop(t *testing.T) {
 	tpl := linuxTemplate()
-	tpl.Spec.Workload = &waasv1alpha1.WorkspaceWorkload{Kind: waasv1alpha1.WorkloadPod}
+	tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: waasv1alpha2.WorkloadPod}
 	ws := workspace()
 	r, c := newFixture(t, tpl, ws)
 	rec := record.NewFakeRecorder(8)
@@ -494,14 +494,14 @@ func TestReconcileReportsFailedOnBarePodCrashLoop(t *testing.T) {
 		t.Fatalf("failed workspace must keep polling for recovery, got %+v", res)
 	}
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseFailed {
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
 		t.Fatalf("expected Failed, got %s", got.Status.Phase)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionReady)
 	if cond == nil || cond.Reason != "CrashLoopBackOff" {
 		t.Fatalf("expected Ready condition reason CrashLoopBackOff, got %+v", cond)
 	}
@@ -531,14 +531,14 @@ func TestReconcileReportsFailedOnDeploymentPodImagePullBackOff(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseFailed {
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
 		t.Fatalf("expected Failed, got %s", got.Status.Phase)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionReady)
 	if cond == nil || cond.Reason != "ImagePullBackOff" {
 		t.Fatalf("expected Ready condition reason ImagePullBackOff, got %+v", cond)
 	}
@@ -574,14 +574,14 @@ func TestReconcileRecoversFromWorkloadFailure(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseRunning {
+	if got.Status.Phase != waasv1alpha2.PhaseRunning {
 		t.Fatalf("expected Running after recovery, got %s", got.Status.Phase)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionReady)
 	if cond == nil || cond.Reason != "WorkspaceReady" {
 		t.Fatalf("expected WorkspaceReady after recovery, got %+v", cond)
 	}
@@ -596,14 +596,14 @@ func TestReconcileStaysProvisioningWhileContainerCreating(t *testing.T) {
 	seedPod(t, c, errorPod(ws, "ws-marc-abc12", "ContainerCreating"))
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseProvisioning {
+	if got.Status.Phase != waasv1alpha2.PhaseProvisioning {
 		t.Fatalf("ContainerCreating is normal provisioning, got %s", got.Status.Phase)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionReady)
 	if cond == nil || cond.Reason != "Provisioning" {
 		t.Fatalf("expected Provisioning condition, got %+v", cond)
 	}
@@ -626,14 +626,14 @@ func TestReconcileSurfacesUnschedulableWhileProvisioning(t *testing.T) {
 	}))
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseProvisioning {
+	if got.Status.Phase != waasv1alpha2.PhaseProvisioning {
 		t.Fatalf("Unschedulable must stay Provisioning (the scheduler retries), got %s", got.Status.Phase)
 	}
-	cond := findCondition(got, waasv1alpha1.ConditionReady)
+	cond := findCondition(got, waasv1alpha2.ConditionReady)
 	if cond == nil || !strings.Contains(cond.Message, "insufficient memory") {
 		t.Fatalf("expected the scheduler's explanation in the message, got %+v", cond)
 	}
@@ -651,11 +651,11 @@ func TestReconcileSkipsTerminatingPodFailure(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	got := &waasv1alpha1.Workspace{}
+	got := &waasv1alpha2.Workspace{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
 		t.Fatalf("fetching workspace: %v", err)
 	}
-	if got.Status.Phase != waasv1alpha1.PhaseProvisioning {
+	if got.Status.Phase != waasv1alpha2.PhaseProvisioning {
 		t.Fatalf("a draining pod's crash state must not surface, got %s", got.Status.Phase)
 	}
 }

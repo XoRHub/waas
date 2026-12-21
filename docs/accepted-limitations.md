@@ -17,7 +17,7 @@ two in sync when an entry changes.
 ## 1. Advanced overrides: `securityContext` / `podSecurityContext` / `volumes`
 
 **State.** `WorkspaceOverrides` carries these fields
-(`operator/api/v1alpha1/workspace_types.go`), templates can delegate
+(`operator/api/v1alpha2/workspace_types.go`), templates can delegate
 them (`overrides.allowedFields`), the creation API accepts them verbatim
 (`CreateWorkspaceInput.Overrides`), the webhook judges them. No portal
 editor exists, and they are also absent from the runtime PATCH

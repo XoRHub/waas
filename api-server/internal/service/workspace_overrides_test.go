@@ -17,16 +17,16 @@ import (
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // seedWorkspace creates a Workspace CR straight in the fake cluster (the
 // fake client assigns the UID the API exposes as the workspace ID).
-func seedWorkspace(t *testing.T, f *remoteFixture, name, owner string) *waasv1alpha1.Workspace {
+func seedWorkspace(t *testing.T, f *remoteFixture, name, owner string) *waasv1alpha2.Workspace {
 	t.Helper()
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
 	}
 	if err := f.kube.Create(context.Background(), ws); err != nil {
 		t.Fatalf("seeding workspace %s: %v", name, err)
@@ -64,7 +64,7 @@ func TestUpdateOverridesReplacesProvidedFields(t *testing.T) {
 		t.Fatalf("the projection must echo the applied runtime, got %+v", got.Runtime)
 	}
 
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestUpdateOverridesMetadataAndSchedule(t *testing.T) {
 	id := string(ws.UID)
 
 	env := []corev1.EnvVar{{Name: "X", Value: "y"}}
-	sched := &waasv1alpha1.WorkspaceSchedule{Timezone: "Europe/Paris", Uptime: []string{"0 8 * * 1-5"}}
+	sched := &waasv1alpha2.WorkspaceSchedule{Timezone: "Europe/Paris", Uptime: []string{"0 8 * * 1-5"}}
 	if _, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Env: &env, Schedule: sched}); err != nil {
 		t.Fatalf("seeding env+schedule overrides: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestUpdateOverridesMetadataAndSchedule(t *testing.T) {
 		t.Fatalf("labels must land, env and schedule must survive: %+v", got.Runtime)
 	}
 
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestUpdateOverridesMetadataAndSchedule(t *testing.T) {
 	}
 
 	// A ZERO schedule struct clears the override (absent would leave it).
-	if _, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Schedule: &waasv1alpha1.WorkspaceSchedule{}}); err != nil {
+	if _, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Schedule: &waasv1alpha2.WorkspaceSchedule{}}); err != nil {
 		t.Fatalf("clearing schedule: %v", err)
 	}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
@@ -271,7 +271,7 @@ func TestLifecycleUpdatesRetryTransientConflicts(t *testing.T) {
 	actor := Actor{ID: "u1", Username: "marc", Role: "user"}
 	ws := seedWorkspace(t, f, "marc-box", "u1")
 	id := string(ws.UID)
-	ws.Status.Phase = waasv1alpha1.PhaseRunning
+	ws.Status.Phase = waasv1alpha2.PhaseRunning
 	if err := f.kube.Status().Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestLifecycleUpdatesRetryTransientConflicts(t *testing.T) {
 	if _, err := svc.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{Env: &env}); err != nil {
 		t.Fatalf("a transient conflict must be retried to success, got %v", err)
 	}
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestReloadStampsTheOneShotAnnotation(t *testing.T) {
 		t.Fatalf("reload of a non-running workspace must conflict, got %v", err)
 	}
 
-	ws.Status.Phase = waasv1alpha1.PhaseRunning
+	ws.Status.Phase = waasv1alpha2.PhaseRunning
 	if err := f.kube.Status().Update(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
@@ -372,17 +372,17 @@ func TestReloadStampsTheOneShotAnnotation(t *testing.T) {
 		t.Fatalf("reload: %v", err)
 	}
 
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	if fresh.Annotations[waasv1alpha1.AnnotationReloadRequestedAt] == "" {
+	if fresh.Annotations[waasv1alpha2.AnnotationReloadRequestedAt] == "" {
 		t.Fatal("reload must stamp the one-shot annotation")
 	}
 	if fresh.Spec.Paused {
 		t.Fatal("reload must never touch spec.paused")
 	}
-	if _, ok := fresh.Annotations[waasv1alpha1.AnnotationManualStateAt]; ok {
+	if _, ok := fresh.Annotations[waasv1alpha2.AnnotationManualStateAt]; ok {
 		t.Fatal("reload must never stamp manual-state-at (schedule rule B)")
 	}
 
@@ -419,7 +419,7 @@ func TestOverrideEnvValueFromRejected(t *testing.T) {
 	if !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "valueFrom") {
 		t.Fatalf("valueFrom override env must be a 400 naming valueFrom, got %v", err)
 	}
-	fresh := &waasv1alpha1.Workspace{}
+	fresh := &waasv1alpha2.Workspace{}
 	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func TestOverrideEnvValueFromRejected(t *testing.T) {
 	// Create path: rejected before the template is even fetched.
 	_, err = f.workspace.Create(ctx, actor, CreateWorkspaceInput{
 		TemplateRef: "xfce",
-		Overrides:   &waasv1alpha1.WorkspaceOverrides{Env: steal},
+		Overrides:   &waasv1alpha2.WorkspaceOverrides{Env: steal},
 	})
 	if !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "valueFrom") {
 		t.Fatalf("valueFrom override env at creation must be a 400 naming valueFrom, got %v", err)

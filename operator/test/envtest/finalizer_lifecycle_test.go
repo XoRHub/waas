@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // The teardown finalizer against a real apiserver, with the reconciler
@@ -28,9 +28,9 @@ func TestFinalizerLifecycle(t *testing.T) {
 	seedGovernance(t, ns)
 	ctx := context.Background()
 
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "lifecycle", Namespace: ns},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "alice"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "alice"},
 	}
 	if err := aliceCli.Create(ctx, ws); err != nil {
 		t.Fatalf("creating workspace: %v", err)
@@ -41,7 +41,7 @@ func TestFinalizerLifecycle(t *testing.T) {
 	// compute exists — it is the deletion-time decision point for the
 	// home volume.
 	waitFor(t, 15*time.Second, "teardown finalizer", func() error {
-		got := &waasv1alpha1.Workspace{}
+		got := &waasv1alpha2.Workspace{}
 		if err := adminCli.Get(ctx, key, got); err != nil {
 			return err
 		}
@@ -59,7 +59,7 @@ func TestFinalizerLifecycle(t *testing.T) {
 	waitFor(t, 15*time.Second, "deployment and home PVC", func() error {
 		deps := &appsv1.DeploymentList{}
 		if err := adminCli.List(ctx, deps, client.InNamespace(ns),
-			client.MatchingLabels{waasv1alpha1.LabelWorkspace: ws.Name}); err != nil {
+			client.MatchingLabels{waasv1alpha2.LabelWorkspace: ws.Name}); err != nil {
 			return err
 		}
 		if len(deps.Items) != 1 {
@@ -70,7 +70,7 @@ func TestFinalizerLifecycle(t *testing.T) {
 		}
 		pvcs := &corev1.PersistentVolumeClaimList{}
 		if err := adminCli.List(ctx, pvcs, client.InNamespace(ns),
-			client.MatchingLabels{waasv1alpha1.LabelWorkspace: ws.Name}); err != nil {
+			client.MatchingLabels{waasv1alpha2.LabelWorkspace: ws.Name}); err != nil {
 			return err
 		}
 		if len(pvcs.Items) != 1 {
@@ -88,7 +88,7 @@ func TestFinalizerLifecycle(t *testing.T) {
 	// until the reconciler finishes teardown and clears the finalizer,
 	// then vanishes.
 	waitFor(t, 15*time.Second, "workspace to be finalized away", func() error {
-		got := &waasv1alpha1.Workspace{}
+		got := &waasv1alpha2.Workspace{}
 		err := adminCli.Get(ctx, key, got)
 		if apierrors.IsNotFound(err) {
 			return nil
@@ -106,10 +106,10 @@ func TestFinalizerLifecycle(t *testing.T) {
 	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: pvcName}, pvc); err != nil {
 		t.Fatalf("home PVC must survive workspace deletion: %v", err)
 	}
-	if pvc.Labels[waasv1alpha1.LabelRetained] != "true" {
+	if pvc.Labels[waasv1alpha2.LabelRetained] != "true" {
 		t.Fatalf("detached home PVC must carry the retained label, got %v", pvc.Labels)
 	}
-	if _, still := pvc.Labels[waasv1alpha1.LabelWorkspace]; still {
+	if _, still := pvc.Labels[waasv1alpha2.LabelWorkspace]; still {
 		t.Fatal("detached home PVC must drop the workspace label (provenance moves to annotations)")
 	}
 }

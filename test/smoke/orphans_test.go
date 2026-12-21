@@ -31,7 +31,7 @@ import (
 	k8sclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/config"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 var namespaceGVK = schema.GroupVersionKind{Group: "", Version: "v1", Kind: "Namespace"}
@@ -110,8 +110,8 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 	ns.SetGroupVersionKind(namespaceGVK)
 	if err := kube.Get(ctx, types.NamespacedName{Name: ws.Namespace}, ns); err == nil {
 		labels := ns.GetLabels()
-		nsMustGo = labels[waasv1alpha1.LabelManagedBy] == waasv1alpha1.ManagerName &&
-			labels[waasv1alpha1.LabelCleanup] == string(waasv1alpha1.CleanupDeleteWhenEmpty) &&
+		nsMustGo = labels[waasv1alpha2.LabelManagedBy] == waasv1alpha2.ManagerName &&
+			labels[waasv1alpha2.LabelCleanup] == string(waasv1alpha2.CleanupDeleteWhenEmpty) &&
 			c.aloneInNamespace(ctx, kube, ws.Namespace, crName)
 	}
 
@@ -152,10 +152,10 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 func clusterLeftovers(ctx context.Context, t *testing.T, kube k8sclient.Client, crName string) []string {
 	t.Helper()
 	var out []string
-	for _, gvk := range waasv1alpha1.ManagedNamespacedGVKs() {
+	for _, gvk := range waasv1alpha2.ManagedNamespacedGVKs() {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk)
-		err := kube.List(ctx, list, k8sclient.MatchingLabels{waasv1alpha1.LabelWorkspace: crName})
+		err := kube.List(ctx, list, k8sclient.MatchingLabels{waasv1alpha2.LabelWorkspace: crName})
 		if err != nil {
 			// Optional kinds (KubeVirt) may not be served by this cluster.
 			if strings.Contains(err.Error(), "no matches for kind") {

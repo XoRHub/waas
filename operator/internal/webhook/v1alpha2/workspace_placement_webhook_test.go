@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // Placement enforcement tests: a user can only place workloads in their
 // own namespace (identity-derived prefix or ownership label), placement
@@ -13,21 +13,21 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-func placementTemplate() *waasv1alpha1.WorkspaceTemplate {
+func placementTemplate() *waasv1alpha2.WorkspaceTemplate {
 	t := tpl()
-	t.Spec.Placement = &waasv1alpha1.WorkspacePlacement{Namespace: "waas-{user}"}
-	t.Spec.Overrides = &waasv1alpha1.TemplateOverrides{
-		AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldPlacement, waasv1alpha1.FieldMetadata},
+	t.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-{user}"}
+	t.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldPlacement, waasv1alpha2.FieldMetadata},
 	}
 	return t
 }
 
 func TestPlacementOwnNamespaceAllowed(t *testing.T) {
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice" // matches the resolved pattern for alice
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
@@ -37,7 +37,7 @@ func TestPlacementOwnNamespaceAllowed(t *testing.T) {
 
 func TestPlacementForeignNamespaceDenied(t *testing.T) {
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-bob" // someone else's namespace
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -52,10 +52,10 @@ func TestPlacementExistingOwnedNamespaceAllowed(t *testing.T) {
 	// username changed upstream at the IdP).
 	owned := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name:   "waas-legacy-alias",
-		Labels: map[string]string{waasv1alpha1.LabelOwner: ownerUUID},
+		Labels: map[string]string{waasv1alpha2.LabelOwner: ownerUUID},
 	}}
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy(), owned)
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-legacy-alias"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
@@ -71,10 +71,10 @@ func TestPlacementPrefixDoesNotOpenAnotherUsersNamespace(t *testing.T) {
 	// namespace of the user "alice-lab", already bootstrapped for them.
 	foreign := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name:   "waas-alice-lab",
-		Labels: map[string]string{waasv1alpha1.LabelOwner: "someone-else-uuid"},
+		Labels: map[string]string{waasv1alpha2.LabelOwner: "someone-else-uuid"},
 	}}
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy(), foreign)
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice-lab"
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -92,7 +92,7 @@ func TestPlacementPrefixDoesNotOpenAnotherUsersNamespace(t *testing.T) {
 func TestPlacementSystemNamespaceDeniedForEveryone(t *testing.T) {
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
 	for _, bad := range []string{"kube-system", nsName /* the platform namespace */} {
-		ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+		ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 			w.Spec.TargetNamespace = bad
 		})
 		// system:masters is a bypass subject; shape rules still apply.
@@ -107,7 +107,7 @@ func TestPlacementRequiresOverrideRight(t *testing.T) {
 	// built-in default resolves to "waas-alice", so any OTHER namespace —
 	// even inside the user's own prefix — is a deviation → denied.
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice-lab"
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -118,7 +118,7 @@ func TestPlacementRequiresOverrideRight(t *testing.T) {
 
 func TestPlacementAndWorkloadNameImmutable(t *testing.T) {
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
-	oldWS := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	oldWS := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice"
 		w.Spec.WorkloadName = "cad"
 	})
@@ -137,17 +137,17 @@ func TestPlacementAndWorkloadNameImmutable(t *testing.T) {
 }
 
 func TestWorkloadNameCollisionDenied(t *testing.T) {
-	existing := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	existing := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice"
 		w.Spec.WorkloadName = "cad"
 	})
 	v := newValidator(t, placementTemplate(), catalogImage(),
-		defaultPolicy(func(p *waasv1alpha1.WorkspacePolicy) {
+		defaultPolicy(func(p *waasv1alpha2.WorkspacePolicy) {
 			five := int32(5)
 			p.Spec.Limits.MaxWorkspaces = &five
 		}), existing)
 
-	dup := workspace("w2", func(w *waasv1alpha1.Workspace) {
+	dup := workspace("w2", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice"
 		w.Spec.WorkloadName = "cad"
 	})
@@ -157,7 +157,7 @@ func TestWorkloadNameCollisionDenied(t *testing.T) {
 	}
 
 	// Same name in ANOTHER namespace is fine.
-	elsewhere := workspace("w3", func(w *waasv1alpha1.Workspace) {
+	elsewhere := workspace("w3", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice-lab"
 		w.Spec.WorkloadName = "cad"
 	})
@@ -168,9 +168,9 @@ func TestWorkloadNameCollisionDenied(t *testing.T) {
 
 func TestReservedMetadataKeysDenied(t *testing.T) {
 	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
-		w.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{
-			Labels: map[string]string{waasv1alpha1.LabelWorkspace: "spoof"},
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+		w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
+			Labels: map[string]string{waasv1alpha2.LabelWorkspace: "spoof"},
 		}
 	})
 	_, err := v.ValidateCreate(asCaller(apiSA), ws)
@@ -188,7 +188,7 @@ func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
 	v.DefaultNamespacePattern = "waas-{os}-pool"
 
-	ws := workspace("w1", func(w *waasv1alpha1.Workspace) {
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-linux-pool" // the resolved default
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
@@ -198,7 +198,7 @@ func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
 	// Built-in fallback (no template pattern, no global pattern): the
 	// per-user namespace resolved from the trusted identity.
 	v.DefaultNamespacePattern = ""
-	builtin := workspace("w2", func(w *waasv1alpha1.Workspace) {
+	builtin := workspace("w2", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), builtin); err != nil {
@@ -210,7 +210,7 @@ func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
 	// (branch 1 of checkPlacementOwnership; the shared default is now an
 	// explicit opt-in, not the built-in).
 	v.DefaultNamespacePattern = "waas-workspaces"
-	shared := workspace("w3", func(w *waasv1alpha1.Workspace) {
+	shared := workspace("w3", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-workspaces"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), shared); err != nil {
@@ -219,7 +219,7 @@ func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
 
 	// A DEVIATION from the default still needs the placement right.
 	v.DefaultNamespacePattern = ""
-	deviant := workspace("w4", func(w *waasv1alpha1.Workspace) {
+	deviant := workspace("w4", func(w *waasv1alpha2.Workspace) {
 		w.Spec.TargetNamespace = "waas-alice-lab"
 	})
 	if _, err := v.ValidateCreate(asCaller(apiSA), deviant); err == nil ||

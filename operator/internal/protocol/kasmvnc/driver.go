@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -37,9 +37,9 @@ type driver struct {
 // sidecar off.
 func New(sidecar SidecarConfig) protocol.Driver { return driver{sidecar: sidecar} }
 
-func (driver) Name() string { return string(waasv1alpha1.ProtocolKasmVNC) }
+func (driver) Name() string { return string(waasv1alpha2.ProtocolKasmVNC) }
 
-func (driver) Enabled(tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func (driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return policy.TemplateHasKasmVNC(tpl)
 }
 
@@ -54,14 +54,14 @@ func (driver) ManagedEnv() []string { return kasmcfg.ManagedEnv }
 // deliberately NOT renamed to the WAAS_ contract: VNC_PW is the kasmweb
 // images' vocabulary, a foreign boundary we do not own). The resolver
 // copy is waas-kasm-<workspace>, a name shared with the api-server via
-// v1alpha1.KasmSecretName. Generated when the template serves kasmvnc
+// v1alpha2.KasmSecretName. Generated when the template serves kasmvnc
 // with no explicit password source for THIS workspace.
-func (d driver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
+func (d driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
 	entry := tpl.Spec.ProtocolNamed(d.Name())
 	return protocol.Credential{
-		Generated: tpl.Spec.OS != waasv1alpha1.OSWindows && entry != nil && entry.CredentialsSecretRef == "" &&
+		Generated: tpl.Spec.OS != waasv1alpha2.OSWindows && entry != nil && entry.CredentialsSecretRef == "" &&
 			protocol.FindEnv(protocol.MergedEnv(ws, tpl), kasmvncsidecar.EnvPassword) == nil,
-		SecretName: waasv1alpha1.KasmSecretName(ws.Name),
+		SecretName: waasv1alpha2.KasmSecretName(ws.Name),
 		EnvName:    kasmvncsidecar.EnvPassword,
 		Label:      "kasm",
 	}
@@ -73,13 +73,13 @@ func (d driver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Worksp
 // or override env, or generated). A kasm template whose password reaches
 // the image some other way gets no sidecar rather than one that cannot
 // start and keeps the pod from ever turning Ready.
-func (d driver) sidecarEnabled(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func (d driver) sidecarEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return d.sidecar.Image != "" && d.Enabled(tpl) &&
 		(protocol.FindEnv(protocol.MergedEnv(ws, tpl), kasmvncsidecar.EnvPassword) != nil || d.Credentials(ws, tpl).Generated)
 }
 
 // ServicePorts is the sidecar's port, when the sidecar is injected.
-func (d driver) ServicePorts(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.ServicePort {
+func (d driver) ServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
 	if !d.sidecarEnabled(ws, tpl) {
 		return nil
 	}

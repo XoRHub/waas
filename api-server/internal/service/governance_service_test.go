@@ -13,7 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/k8s"
@@ -29,7 +29,7 @@ const testNS = "test-ns"
 // cluster, seeded with the given users and policies. This is the
 // integration layer the unit tests in operator/pkg/policy cannot cover:
 // identity comes from the DB group mirror, exactly like production.
-func newGovernanceFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha1.WorkspacePolicy) *GovernanceService {
+func newGovernanceFixture(t *testing.T, usersIn []model.User, policies []waasv1alpha2.WorkspacePolicy) *GovernanceService {
 	t.Helper()
 	db, err := database.Open(filepath.Join(t.TempDir(), "gov.db"))
 	if err != nil {
@@ -63,29 +63,29 @@ func newGovernanceFixture(t *testing.T, usersIn []model.User, policies []waasv1a
 	return NewGovernanceService(kube, testNS, users, audit, catalogRepo)
 }
 
-func pol(name string, priority int32, maxWS int32, subjects ...waasv1alpha1.PolicySubject) waasv1alpha1.WorkspacePolicy {
-	return waasv1alpha1.WorkspacePolicy{
+func pol(name string, priority int32, maxWS int32, subjects ...waasv1alpha2.PolicySubject) waasv1alpha2.WorkspacePolicy {
+	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
+		Spec: waasv1alpha2.WorkspacePolicySpec{
 			Priority: priority,
 			Subjects: subjects,
-			Limits:   waasv1alpha1.PolicyLimits{MaxWorkspaces: &maxWS},
+			Limits:   waasv1alpha2.PolicyLimits{MaxWorkspaces: &maxWS},
 		},
 	}
 }
 
-func group(name string) waasv1alpha1.PolicySubject {
-	return waasv1alpha1.PolicySubject{Kind: waasv1alpha1.SubjectGroup, Name: name}
+func group(name string) waasv1alpha2.PolicySubject {
+	return waasv1alpha2.PolicySubject{Kind: waasv1alpha2.SubjectGroup, Name: name}
 }
 
-func userSubject(name string) waasv1alpha1.PolicySubject {
-	return waasv1alpha1.PolicySubject{Kind: waasv1alpha1.SubjectUser, Name: name}
+func userSubject(name string) waasv1alpha2.PolicySubject {
+	return waasv1alpha2.PolicySubject{Kind: waasv1alpha2.SubjectUser, Name: name}
 }
 
 // TestEffectivePolicyResolutionMatrix covers the DB-identity → policy
 // resolution chain for every class of user the platform knows.
 func TestEffectivePolicyResolutionMatrix(t *testing.T) {
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("default", 0, 1),
 		pol("power-user", 100, 5, group("nymphe:dev"), group("nymphe:ops")),
 		pol("data-team", 200, 8, group("nymphe:data")),
@@ -147,27 +147,27 @@ func TestEffectivePolicyResolutionMatrix(t *testing.T) {
 // surface there as long as the policy allows the image — and a policy that
 // omits an image must be the ONLY thing that hides its templates.
 func TestCatalogListsTemplatesOfEveryProtocol(t *testing.T) {
-	openPolicy := waasv1alpha1.WorkspacePolicy{
+	openPolicy := waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default"},
 		// Images empty = whole catalog.
-		Spec: waasv1alpha1.WorkspacePolicySpec{Priority: 0},
+		Spec: waasv1alpha2.WorkspacePolicySpec{Priority: 0},
 	}
-	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{openPolicy})
+	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{openPolicy})
 	ctx := context.Background()
 
 	seed := []struct {
 		name      string
 		image     string
-		protocols []waasv1alpha1.Protocol
+		protocols []waasv1alpha2.Protocol
 	}{
-		{"img-vnc", "reg/xfce:1", []waasv1alpha1.Protocol{waasv1alpha1.ProtocolVNC, waasv1alpha1.ProtocolRDP}},
-		{"img-rdp", "reg/win:1", []waasv1alpha1.Protocol{waasv1alpha1.ProtocolRDP}},
-		{"img-kasm", "reg/kasm-terminal:1", []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC}},
+		{"img-vnc", "reg/xfce:1", []waasv1alpha2.Protocol{waasv1alpha2.ProtocolVNC, waasv1alpha2.ProtocolRDP}},
+		{"img-rdp", "reg/win:1", []waasv1alpha2.Protocol{waasv1alpha2.ProtocolRDP}},
+		{"img-kasm", "reg/kasm-terminal:1", []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}},
 	}
 	for _, s := range seed {
-		img := &waasv1alpha1.WorkspaceImage{
+		img := &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: s.name, Namespace: testNS},
-			Spec: waasv1alpha1.WorkspaceImageSpec{
+			Spec: waasv1alpha2.WorkspaceImageSpec{
 				DisplayName: s.name, Image: s.image, Protocols: s.protocols, Enabled: true,
 			},
 		}
@@ -186,15 +186,15 @@ func TestCatalogListsTemplatesOfEveryProtocol(t *testing.T) {
 		{"tpl-kasm", "reg/kasm-terminal:1", "kasmvnc", 6901},
 	}
 	for _, tc := range templates {
-		os := waasv1alpha1.OSLinux
+		os := waasv1alpha2.OSLinux
 		if tc.protocol == "rdp" {
-			os = waasv1alpha1.OSWindows
+			os = waasv1alpha2.OSWindows
 		}
-		tpl := &waasv1alpha1.WorkspaceTemplate{
+		tpl := &waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: testNS},
-			Spec: waasv1alpha1.WorkspaceTemplateSpec{
+			Spec: waasv1alpha2.WorkspaceTemplateSpec{
 				DisplayName: tc.name, OS: os, Image: tc.image,
-				Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: tc.protocol, Port: tc.port, Default: true}},
+				Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: tc.protocol, Port: tc.port, Default: true}},
 			},
 		}
 		if err := svc.kube.Create(ctx, tpl); err != nil {
@@ -220,7 +220,7 @@ func TestCatalogListsTemplatesOfEveryProtocol(t *testing.T) {
 
 	// The inverse mechanism (how the bug happened): a policy whose images
 	// list omits the kasm image hides its template from the projection.
-	restrictive := &waasv1alpha1.WorkspacePolicy{}
+	restrictive := &waasv1alpha2.WorkspacePolicy{}
 	if err := svc.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "default"}, restrictive); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestCatalogListsTemplatesOfEveryProtocol(t *testing.T) {
 }
 
 func TestEffectivePolicyPriorityTieWarns(t *testing.T) {
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("aaa-team", 100, 3, group("g1")),
 		pol("bbb-team", 100, 4, group("g1")),
 	}
@@ -261,7 +261,7 @@ func TestEffectivePolicyPriorityTieWarns(t *testing.T) {
 func TestEffectivePolicyFailsClosedWithoutAnyMatch(t *testing.T) {
 	// No subjects-less default: a user with no matching group must be
 	// denied, and the report must say so instead of inventing a policy.
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("power-user", 100, 5, group("nymphe:dev")),
 	}
 	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1", Groups: []string{"other"}}}, policies)
@@ -292,7 +292,7 @@ func TestEffectivePolicyFailsClosedWithoutAnyMatch(t *testing.T) {
 // Updating the mirror (as SSO login or the admin editor does) must change
 // the resolved policy immediately.
 func TestQuotaFollowsGroupMirror(t *testing.T) {
-	policies := []waasv1alpha1.WorkspacePolicy{
+	policies := []waasv1alpha2.WorkspacePolicy{
 		pol("default", 0, 1),
 		pol("power-user", 100, 5, group("nymphe:ops")),
 	}
@@ -335,16 +335,16 @@ func TestQuotaCountsRunningWorkspaces(t *testing.T) {
 	p := pol("default", 0, 5)
 	three := int32(3)
 	p.Spec.Limits.MaxRunningWorkspaces = &three
-	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{p})
+	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{p})
 	ctx := context.Background()
 
 	for _, ws := range []struct {
 		name   string
 		paused bool
 	}{{"w-run-1", false}, {"w-run-2", false}, {"w-paused", true}} {
-		obj := &waasv1alpha1.Workspace{
+		obj := &waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: ws.name, Namespace: testNS},
-			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1", Paused: ws.paused},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1", Paused: ws.paused},
 		}
 		if err := svc.kube.Create(ctx, obj); err != nil {
 			t.Fatalf("seeding workspace %s: %v", ws.name, err)
@@ -550,7 +550,7 @@ func TestUpsertImageCatalogRoundTrips(t *testing.T) {
 	if _, err := svc.AdminUpsertImage(ctx, Actor{ID: "admin"}, "xorhub", in); err != nil {
 		t.Fatal(err)
 	}
-	img := &waasv1alpha1.WorkspaceImage{}
+	img := &waasv1alpha2.WorkspaceImage{}
 	if err := svc.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "xorhub"}, img); err != nil {
 		t.Fatal(err)
 	}
@@ -584,21 +584,21 @@ func TestUpsertImageCatalogRoundTrips(t *testing.T) {
 // (policy.AllowedImages) — nested under the image, no separate list,
 // no separate filter.
 func TestCatalogSurfacesDiscoveredEntries(t *testing.T) {
-	openPolicy := waasv1alpha1.WorkspacePolicy{
+	openPolicy := waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default"},
-		Spec:       waasv1alpha1.WorkspacePolicySpec{Priority: 0},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Priority: 0},
 	}
-	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha1.WorkspacePolicy{openPolicy})
+	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{openPolicy})
 	ctx := context.Background()
 
-	visible := &waasv1alpha1.WorkspaceImage{
+	visible := &waasv1alpha2.WorkspaceImage{
 		ObjectMeta: metav1.ObjectMeta{Name: "waas-images", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceImageSpec{
+		Spec: waasv1alpha2.WorkspaceImageSpec{
 			DisplayName: "XorHub images", Registry: "ghcr.io/xorhub/waas-workspace-images",
-			Protocols: []waasv1alpha1.Protocol{waasv1alpha1.ProtocolKasmVNC}, Enabled: true,
+			Protocols: []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}, Enabled: true,
 		},
-		Status: waasv1alpha1.WorkspaceImageStatus{
-			Catalog: &waasv1alpha1.ImageCatalogStatus{Source: "Fetched"},
+		Status: waasv1alpha2.WorkspaceImageStatus{
+			Catalog: &waasv1alpha2.ImageCatalogStatus{Source: "Fetched"},
 		},
 	}
 	// Same catalog data on a group-restricted image the user is NOT in:
@@ -606,7 +606,7 @@ func TestCatalogSurfacesDiscoveredEntries(t *testing.T) {
 	hidden := visible.DeepCopy()
 	hidden.Name = "restricted-images"
 	hidden.Spec.AllowedGroups = []string{"ops-only"}
-	for _, img := range []*waasv1alpha1.WorkspaceImage{visible, hidden} {
+	for _, img := range []*waasv1alpha2.WorkspaceImage{visible, hidden} {
 		if err := svc.kube.Create(ctx, img); err != nil {
 			t.Fatalf("seeding image %s: %v", img.Name, err)
 		}

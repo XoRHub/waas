@@ -14,7 +14,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
@@ -46,9 +46,9 @@ func TestSessionSweeperEndsOrphanedSessions(t *testing.T) {
 	ctx := context.Background()
 
 	// A live workspace CR and a live remote row.
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "alive", Namespace: testNS, UID: types.UID("uid-alive")},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := f.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -86,9 +86,9 @@ func TestSessionSweeperEndsOrphanedSessions(t *testing.T) {
 func TestSessionSweeperEndsStaleHeartbeats(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
 	ctx := context.Background()
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "alive", Namespace: testNS, UID: types.UID("uid-alive")},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := f.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -148,9 +148,9 @@ func (r touchAfterList) ListOpen(ctx context.Context) ([]model.Session, error) {
 func TestSessionSweeperSparesHeartbeatAfterList(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
 	ctx := context.Background()
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "alive", Namespace: testNS, UID: types.UID("uid-alive")},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := f.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -193,9 +193,9 @@ func TestWorkspaceDeleteEndsItsOpenSessions(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
 	ctx := context.Background()
 
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "doomed", Namespace: testNS, UID: types.UID("uid-doomed")},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := f.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestWorkspaceDeleteEndsItsOpenSessions(t *testing.T) {
 }
 
 func TestRemoteWorkspaceDeleteEndsItsOpenSessions(t *testing.T) {
-	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha1.WorkspacePolicy{remotePolicy(true)})
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	ctx := context.Background()
 	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
 

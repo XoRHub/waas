@@ -27,7 +27,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/driver"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -106,7 +106,7 @@ type CreateWorkspaceInput struct {
 	// Overrides are template deviations (env, security contexts, volumes,
 	// protocol...). Passed verbatim to the CR: the admission webhook is
 	// the single judge of what this creator may override.
-	Overrides *waasv1alpha1.WorkspaceOverrides `json:"overrides,omitempty"`
+	Overrides *waasv1alpha2.WorkspaceOverrides `json:"overrides,omitempty"`
 	// TargetNamespace overrides the template's placement pattern (needs
 	// the "placement" override right; ownership is webhook-enforced).
 	// Empty = the template pattern resolved for the owner.
@@ -146,14 +146,14 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 	if !all {
 		opts = append(opts, client.MatchingLabels{ownerLabel: actor.ID})
 	}
-	list := &waasv1alpha1.WorkspaceList{}
+	list := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, list, opts...); err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
 	// One template list feeds the protocol/userParams enrichment of every
 	// workspace row (best-effort: nil template just means no enrichment).
-	templates := map[string]*waasv1alpha1.WorkspaceTemplate{}
-	tplList := &waasv1alpha1.WorkspaceTemplateList{}
+	templates := map[string]*waasv1alpha2.WorkspaceTemplate{}
+	tplList := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := s.kube.List(ctx, tplList, client.InNamespace(s.namespace)); err == nil {
 		for i := range tplList.Items {
 			templates[tplList.Items[i].Name] = &tplList.Items[i]
@@ -246,20 +246,20 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 	// here. The identity annotations below feed its policy resolution:
 	// the webhook only accepts them because this service's SA is a
 	// configured trusted writer, and freezes them afterwards.
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: s.namespace,
 			Labels:    map[string]string{ownerLabel: owner.ID},
 			Annotations: map[string]string{
-				waasv1alpha1.AnnotationUsername: owner.Username,
-				waasv1alpha1.AnnotationGroups:   strings.Join(owner.Groups, ","),
+				waasv1alpha2.AnnotationUsername: owner.Username,
+				waasv1alpha2.AnnotationGroups:   strings.Join(owner.Groups, ","),
 				// The creator's platform role: it lets the webhook grant
 				// admins full override rights on any template.
-				waasv1alpha1.AnnotationRole: actor.Role,
+				waasv1alpha2.AnnotationRole: actor.Role,
 			},
 		},
-		Spec: waasv1alpha1.WorkspaceSpec{
+		Spec: waasv1alpha2.WorkspaceSpec{
 			TemplateRef:     in.TemplateRef,
 			Owner:           owner.ID,
 			DisplayName:     in.DisplayName,
@@ -299,7 +299,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 
 // overridesSummary renders an audit-safe description of template
 // deviations: field names and env var NAMES, never values.
-func overridesSummary(ov *waasv1alpha1.WorkspaceOverrides) string {
+func overridesSummary(ov *waasv1alpha2.WorkspaceOverrides) string {
 	if ov == nil {
 		return ""
 	}
@@ -346,8 +346,8 @@ func (s *WorkspaceService) Get(ctx context.Context, actor Actor, id string) (*mo
 }
 
 // templateOf resolves a workspace's template, best-effort (nil when gone).
-func (s *WorkspaceService) templateOf(ctx context.Context, ws *waasv1alpha1.Workspace) *waasv1alpha1.WorkspaceTemplate {
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
+func (s *WorkspaceService) templateOf(ctx context.Context, ws *waasv1alpha2.Workspace) *waasv1alpha2.WorkspaceTemplate {
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl); err != nil {
 		return nil
 	}
@@ -365,7 +365,7 @@ func (s *WorkspaceService) templateOf(ctx context.Context, ws *waasv1alpha1.Work
 // guarantees the role) and marks the audit line — fleet cleanup of any
 // user's workspace, same contract as DeleteRetainedVolume.
 func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, keepVolume, asAdmin bool) error {
-	var ws *waasv1alpha1.Workspace
+	var ws *waasv1alpha2.Workspace
 	var err error
 	if asAdmin {
 		ws, err = s.findByUID(ctx, id)
@@ -379,7 +379,7 @@ func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, k
 		if ws.Annotations == nil {
 			ws.Annotations = map[string]string{}
 		}
-		ws.Annotations[waasv1alpha1.AnnotationDeleteHome] = "true"
+		ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
 		if err := s.kube.Update(ctx, ws); err != nil {
 			return fmt.Errorf("stamping volume choice on %s: %w", ws.Name, err)
 		}
@@ -416,7 +416,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	if err != nil {
 		return nil, err
 	}
-	if ws.Status.Phase != waasv1alpha1.PhaseRunning {
+	if ws.Status.Phase != waasv1alpha2.PhaseRunning {
 		return nil, apierror.Conflict(fmt.Sprintf("workspace is %s, not Running", ws.Status.Phase))
 	}
 
@@ -454,20 +454,20 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 		// session time, not on the CR.
 		if len(in.Params) > 0 && !isAdmin {
 			if !s.actorIsTemplateOwner(ctx, actor, tpl) &&
-				!tpl.Spec.FieldOverridable(waasv1alpha1.FieldProtocolParams) {
-				var allowed []waasv1alpha1.OverridableField
+				!tpl.Spec.FieldOverridable(waasv1alpha2.FieldProtocolParams) {
+				var allowed []waasv1alpha2.OverridableField
 				if tpl.Spec.Overrides != nil {
 					allowed = tpl.Spec.Overrides.AllowedFields
 				}
 				return nil, apierror.Forbidden(fmt.Sprintf(
 					"template %q does not allow overriding %q (allowed: %v)",
-					tpl.Name, waasv1alpha1.FieldProtocolParams, allowed))
+					tpl.Name, waasv1alpha2.FieldProtocolParams, allowed))
 			}
 			if pol := s.actorPolicy(ctx, actor); pol != nil && pol.Spec.Overrides != nil &&
-				!slices.Contains(pol.Spec.Overrides.AllowedFields, waasv1alpha1.FieldProtocolParams) {
+				!slices.Contains(pol.Spec.Overrides.AllowedFields, waasv1alpha2.FieldProtocolParams) {
 				return nil, apierror.Forbidden(fmt.Sprintf(
 					"policy %q does not allow overriding %q (policy allows: %v)",
-					pol.Name, waasv1alpha1.FieldProtocolParams, pol.Spec.Overrides.AllowedFields))
+					pol.Name, waasv1alpha2.FieldProtocolParams, pol.Spec.Overrides.AllowedFields))
 			}
 		}
 	}
@@ -526,8 +526,8 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 // templateEntry resolves the workspace's template and the protocol entry
 // a session uses on it; tplErr is the template lookup's outcome, which
 // the callers fail closed on (entry is nil then).
-func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.Workspace, protocol string) (tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) {
-	tpl = &waasv1alpha1.WorkspaceTemplate{}
+func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.Workspace, protocol string) (tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) {
+	tpl = &waasv1alpha2.WorkspaceTemplate{}
 	tplErr = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl)
 	if tplErr == nil {
 		entry = tpl.Spec.ProtocolNamed(protocol)
@@ -558,7 +558,7 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha1.W
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
 // routes that will enforce it.
-func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha1.Workspace, session *model.Session, tpl *waasv1alpha1.WorkspaceTemplate, entry *waasv1alpha1.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
+func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	// The session's merged params stay nil when the template failed to
 	// resolve: the driver then assumes nothing about them.
@@ -637,7 +637,7 @@ func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Ac
 // workspaces stamped from it, like an admin (CheckOverrides applies the
 // same bypass at creation time). Resolution failure = not owner, fail
 // closed; same identity chain as actorPolicy (FindByID → Username).
-func (s *WorkspaceService) actorIsTemplateOwner(ctx context.Context, actor Actor, tpl *waasv1alpha1.WorkspaceTemplate) bool {
+func (s *WorkspaceService) actorIsTemplateOwner(ctx context.Context, actor Actor, tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	if tpl.Spec.Overrides == nil || tpl.Spec.Overrides.Owner == "" {
 		return false
 	}
@@ -651,12 +651,12 @@ func (s *WorkspaceService) actorIsTemplateOwner(ctx context.Context, actor Actor
 // actorPolicy resolves the caller's WorkspacePolicy; nil when the user or
 // a matching policy cannot be resolved (callers treat nil as "no policy
 // restriction beyond the template" — the same contract as CheckOverrides).
-func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1alpha1.WorkspacePolicy {
+func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1alpha2.WorkspacePolicy {
 	user, err := s.users.FindByID(ctx, actor.ID)
 	if err != nil {
 		return nil
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
 		return nil
 	}
@@ -678,7 +678,7 @@ func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace stri
 	if err != nil {
 		return driver.Grants{}
 	}
-	policies := &waasv1alpha1.WorkspacePolicyList{}
+	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := kube.List(ctx, policies, client.InNamespace(namespace)); err != nil {
 		return driver.Grants{}
 	}
@@ -773,7 +773,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	if err != nil {
 		return nil, err
 	}
-	if ws.Status.Phase != waasv1alpha1.PhaseRunning || ws.Status.Address == "" {
+	if ws.Status.Phase != waasv1alpha2.PhaseRunning || ws.Status.Address == "" {
 		return nil, apierror.Conflict("workspace is not running")
 	}
 
@@ -796,7 +796,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	// (credentialsSecretRef or the operator-generated fallback) and handed
 	// to guacd by the proxy, never exposed to the browser. Literal env
 	// passwords in the template/overrides are deliberately NOT read.
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl); err == nil {
 		// Template params first (locked), then the session's vetted user
 		// overrides.
@@ -820,23 +820,23 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 	// operator generated one; its resolver copy lives next to the CR.
 	// Resolution failure is a hard error — connecting with a password the
 	// pod does not run with would be worse.
-	if info.Protocol == string(waasv1alpha1.ProtocolKasmVNC) && info.Password == "" {
-		if err := s.applyCredentialsSecret(ctx, waasv1alpha1.KasmSecretName(ws.Name), info); err != nil {
+	if info.Protocol == string(waasv1alpha2.ProtocolKasmVNC) && info.Password == "" {
+		if err := s.applyCredentialsSecret(ctx, waasv1alpha2.KasmSecretName(ws.Name), info); err != nil {
 			return nil, err
 		}
 	}
 	// Generated desktop credentials (vnc/rdp): the sibling mechanism, own
 	// Secret prefix shared with the operator.
-	if (info.Protocol == string(waasv1alpha1.ProtocolVNC) || info.Protocol == string(waasv1alpha1.ProtocolRDP)) && info.Password == "" {
+	if (info.Protocol == string(waasv1alpha2.ProtocolVNC) || info.Protocol == string(waasv1alpha2.ProtocolRDP)) && info.Password == "" {
 		// The operator never generates for a windows VM (it injects
 		// nothing into it — the guacd driver's Credentials reports no
 		// generated password there), so
 		// the Secret lookup below could only fail with a bare NotFound:
 		// name the actual fix instead.
-		if tpl.Spec.OS == waasv1alpha1.OSWindows {
+		if tpl.Spec.OS == waasv1alpha2.OSWindows {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q declares %s on a windows VM without a credentialsSecretRef: the operator injects no credentials into a KubeVirt VM, so the protocol entry must name the Secret holding the VM's own account", tpl.Name, info.Protocol))
 		}
-		if err := s.applyCredentialsSecret(ctx, waasv1alpha1.DesktopSecretName(ws.Name), info); err != nil {
+		if err := s.applyCredentialsSecret(ctx, waasv1alpha2.DesktopSecretName(ws.Name), info); err != nil {
 			return nil, err
 		}
 	}
@@ -921,7 +921,7 @@ func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name stri
 	return nil
 }
 
-func (s *WorkspaceService) fetchByID(ctx context.Context, actor Actor, id string) (*waasv1alpha1.Workspace, error) {
+func (s *WorkspaceService) fetchByID(ctx context.Context, actor Actor, id string) (*waasv1alpha2.Workspace, error) {
 	ws, err := s.findByUID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -937,8 +937,8 @@ func (s *WorkspaceService) fetchByID(ctx context.Context, actor Actor, id string
 	return ws, nil
 }
 
-func (s *WorkspaceService) findByUID(ctx context.Context, uid string) (*waasv1alpha1.Workspace, error) {
-	list := &waasv1alpha1.WorkspaceList{}
+func (s *WorkspaceService) findByUID(ctx context.Context, uid string) (*waasv1alpha2.Workspace, error) {
+	list := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
@@ -950,13 +950,13 @@ func (s *WorkspaceService) findByUID(ctx context.Context, uid string) (*waasv1al
 	return nil, apierror.NotFound("workspace not found")
 }
 
-func workspaceToModel(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) model.Workspace {
+func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) model.Workspace {
 	phase := string(ws.Status.Phase)
 	// A CR being deleted keeps its last phase until the finalizer/GC
 	// finishes: surface the truth so the portal shows "Terminating"
 	// instead of a live-looking card that vanishes seconds later.
 	if !ws.DeletionTimestamp.IsZero() {
-		phase = string(waasv1alpha1.PhaseTerminating)
+		phase = string(waasv1alpha2.PhaseTerminating)
 	}
 	m := model.Workspace{
 		ID:          string(ws.UID),
@@ -972,7 +972,7 @@ func workspaceToModel(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTem
 		TemplateDrifted: func() bool {
 			for i := range ws.Status.Conditions {
 				c := &ws.Status.Conditions[i]
-				if c.Type == waasv1alpha1.ConditionTemplateDrifted {
+				if c.Type == waasv1alpha2.ConditionTemplateDrifted {
 					return c.Status == metav1.ConditionTrue
 				}
 			}
@@ -1049,10 +1049,10 @@ func workspaceToModel(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTem
 		m.Runtime = runtime
 	}
 	if m.Phase == "" {
-		m.Phase = string(waasv1alpha1.PhasePending)
+		m.Phase = string(waasv1alpha2.PhasePending)
 	}
 	for _, cond := range ws.Status.Conditions {
-		if cond.Type == waasv1alpha1.ConditionReady && cond.Status != metav1.ConditionTrue {
+		if cond.Type == waasv1alpha2.ConditionReady && cond.Status != metav1.ConditionTrue {
 			m.Message = cond.Message
 		}
 	}
@@ -1076,7 +1076,7 @@ func policyDenial(err error) (string, bool) {
 
 // resolveDefaultNamespace applies the placement precedence chain for one
 // creation: template pattern > global pattern > built-in.
-func (s *WorkspaceService) resolveDefaultNamespace(tpl *waasv1alpha1.WorkspaceTemplate, username, userID, displayName string) (string, error) {
+func (s *WorkspaceService) resolveDefaultNamespace(tpl *waasv1alpha2.WorkspaceTemplate, username, userID, displayName string) (string, error) {
 	pattern := naming.EffectivePattern(tpl.Spec.PlacementNamespacePattern(), s.defaultNamespacePattern)
 	return naming.ResolveNamespace(pattern, naming.PatternValues{
 		User:         username,
@@ -1117,7 +1117,7 @@ func (s *WorkspaceService) resolveWorkloadName(ctx context.Context, crName, disp
 	// Reserve room for the "-xxxxx" collision suffix.
 	candidate := naming.SanitizeWithLimit(base, naming.MaxLabel-6)
 
-	all := &waasv1alpha1.WorkspaceList{}
+	all := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, all, client.InNamespace(s.namespace)); err != nil {
 		return "", fmt.Errorf("listing workspaces: %w", err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
@@ -86,7 +86,7 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 		// protocol, and the PulseAudio port "audio"; their numbers are
 		// taken too.
 		reserved := append(sharedprotocol.Names(), protocol.AudioPortName)
-		taken := map[int32]bool{waasv1alpha1.PulseAudioPort: true}
+		taken := map[int32]bool{waasv1alpha2.PulseAudioPort: true}
 		for _, e := range in.Template.Spec.EffectiveProtocols() {
 			taken[e.Port] = true
 		}

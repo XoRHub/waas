@@ -17,7 +17,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
@@ -70,21 +70,21 @@ type TemplateInput struct {
 	Env []corev1.EnvVar `json:"env,omitempty"`
 	// Workload is the CR field verbatim (kind, security contexts,
 	// volumes, nodeSelector, tolerations, serviceAccountName).
-	Workload *waasv1alpha1.WorkspaceWorkload `json:"workload,omitempty"`
+	Workload *waasv1alpha2.WorkspaceWorkload `json:"workload,omitempty"`
 
 	Protocols []TemplateProtocolInput `json:"protocols,omitempty"`
 	Overrides *TemplateOverridesInput `json:"overrides,omitempty"`
 
 	// Schedule is the CR field verbatim (timezone + uptime/downtime crons).
-	Schedule *waasv1alpha1.WorkspaceSchedule `json:"schedule,omitempty"`
+	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
 
 	// Placement is the CR field verbatim (target-namespace pattern,
 	// namespace metadata, cleanup policy).
-	Placement *waasv1alpha1.WorkspacePlacement `json:"placement,omitempty"`
+	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
 
 	// HomeVolume is the CR field verbatim (home PVC labels/annotations,
 	// e.g. Longhorn recurring-job enrollment).
-	HomeVolume *waasv1alpha1.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 }
 
 // TemplateProtocolInput mirrors WorkspaceProtocol.
@@ -113,9 +113,9 @@ type TemplateOverridesInput struct {
 // webhook would accept), plus the ones their existing workspaces
 // reference: a workspace outlives a policy change and its card and
 // settings still resolve its template.
-func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alpha1.WorkspaceTemplate, error) {
+func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alpha2.WorkspaceTemplate, error) {
 	if actor.Role == string(auth.RoleAdmin) {
-		list := &waasv1alpha1.WorkspaceTemplateList{}
+		list := &waasv1alpha2.WorkspaceTemplateList{}
 		if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
 			return nil, fmt.Errorf("listing workspace templates: %w", err)
 		}
@@ -131,7 +131,7 @@ func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alp
 			visible[name] = true
 		}
 	}
-	workspaces := &waasv1alpha1.WorkspaceList{}
+	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace),
 		client.MatchingLabels{ownerLabel: actor.ID}); err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
@@ -139,7 +139,7 @@ func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alp
 	for i := range workspaces.Items {
 		visible[workspaces.Items[i].Spec.TemplateRef] = true
 	}
-	return slices.DeleteFunc(templates, func(tpl waasv1alpha1.WorkspaceTemplate) bool {
+	return slices.DeleteFunc(templates, func(tpl waasv1alpha2.WorkspaceTemplate) bool {
 		return !visible[tpl.Name]
 	}), nil
 }
@@ -148,7 +148,7 @@ func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alp
 // actor may not see answers the same 404 as a missing one (no existence
 // leak). Every endpoint resolving a caller-supplied template name goes
 // through here.
-func (s *TemplateService) fetchVisible(ctx context.Context, actor Actor, name string) (*waasv1alpha1.WorkspaceTemplate, error) {
+func (s *TemplateService) fetchVisible(ctx context.Context, actor Actor, name string) (*waasv1alpha2.WorkspaceTemplate, error) {
 	if actor.Role == string(auth.RoleAdmin) {
 		return s.fetch(ctx, name)
 	}
@@ -195,7 +195,7 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 	if err != nil {
 		return nil, err
 	}
-	tpl := &waasv1alpha1.WorkspaceTemplate{
+	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: in.Name, Namespace: s.namespace},
 		Spec:       *spec,
 	}
@@ -236,7 +236,7 @@ func (s *TemplateService) Delete(ctx context.Context, actor Actor, name string) 
 	}
 
 	// Refuse to delete a template still referenced by workspaces.
-	workspaces := &waasv1alpha1.WorkspaceList{}
+	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspaces: %w", err)
 	}
@@ -253,8 +253,8 @@ func (s *TemplateService) Delete(ctx context.Context, actor Actor, name string) 
 	return nil
 }
 
-func (s *TemplateService) fetch(ctx context.Context, name string) (*waasv1alpha1.WorkspaceTemplate, error) {
-	tpl := &waasv1alpha1.WorkspaceTemplate{}
+func (s *TemplateService) fetch(ctx context.Context, name string) (*waasv1alpha2.WorkspaceTemplate, error) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	err := s.kube.Get(ctx, types.NamespacedName{Namespace: s.namespace, Name: name}, tpl)
 	if apierrors.IsNotFound(err) {
 		return nil, templateNotFound(name)
@@ -269,15 +269,15 @@ func templateNotFound(name string) error {
 	return apierror.NotFound(fmt.Sprintf("template %q not found", name))
 }
 
-func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error) {
+func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error) {
 	if in.DisplayName == "" || in.Image == "" {
 		return nil, apierror.BadRequest("displayName and image are required")
 	}
-	os := waasv1alpha1.OSType(in.OS)
-	if os != waasv1alpha1.OSLinux && os != waasv1alpha1.OSWindows {
+	os := waasv1alpha2.OSType(in.OS)
+	if os != waasv1alpha2.OSLinux && os != waasv1alpha2.OSWindows {
 		return nil, apierror.BadRequest("os must be linux or windows")
 	}
-	spec := &waasv1alpha1.WorkspaceTemplateSpec{
+	spec := &waasv1alpha2.WorkspaceTemplateSpec{
 		DisplayName: in.DisplayName,
 		Description: in.Description,
 		Logo:        in.Logo,
@@ -320,7 +320,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 		if p.Name == "" || p.Port <= 0 {
 			return nil, apierror.BadRequest("each protocol needs a name and a port")
 		}
-		spec.Protocols = append(spec.Protocols, waasv1alpha1.WorkspaceProtocol{
+		spec.Protocols = append(spec.Protocols, waasv1alpha2.WorkspaceProtocol{
 			Name:                 p.Name,
 			Port:                 p.Port,
 			Default:              p.Default,
@@ -338,12 +338,12 @@ func specFromInput(in TemplateInput) (*waasv1alpha1.WorkspaceTemplateSpec, error
 	}
 
 	if in.Overrides != nil {
-		ov := &waasv1alpha1.TemplateOverrides{Owner: in.Overrides.Owner}
+		ov := &waasv1alpha2.TemplateOverrides{Owner: in.Overrides.Owner}
 		for _, f := range in.Overrides.AllowedFields {
-			field := waasv1alpha1.OverridableField(f)
-			if !slices.Contains(waasv1alpha1.AllOverridableFields(), field) {
+			field := waasv1alpha2.OverridableField(f)
+			if !slices.Contains(waasv1alpha2.AllOverridableFields(), field) {
 				return nil, apierror.BadRequest(fmt.Sprintf("unknown overridable field %q (known: %v)",
-					f, waasv1alpha1.AllOverridableFields()))
+					f, waasv1alpha2.AllOverridableFields()))
 			}
 			ov.AllowedFields = append(ov.AllowedFields, field)
 		}
@@ -411,7 +411,7 @@ func resourceList(in map[string]string) (corev1.ResourceList, error) {
 	return out, nil
 }
 
-func templateToModel(tpl *waasv1alpha1.WorkspaceTemplate) model.WorkspaceTemplate {
+func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplate {
 	m := model.WorkspaceTemplate{
 		ID:          string(tpl.UID),
 		Name:        tpl.Name,

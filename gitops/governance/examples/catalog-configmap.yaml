@@ -37,7 +37,7 @@ data:
         icon: firefox
 ---
 # The WorkspaceImage consuming it (registry approval + catalog source).
-# apiVersion: waas.xorhub.io/v1alpha1
+# apiVersion: waas.xorhub.io/v1alpha2
 # kind: WorkspaceImage
 # metadata:
 #   name: xorhub-waas-images

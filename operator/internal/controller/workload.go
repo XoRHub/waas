@@ -17,7 +17,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -42,14 +42,14 @@ func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 // workload passthrough, the workspace's admitted overrides and what the
 // template's protocol drivers contribute. The home PVC mount and the
 // protocol ports are platform-managed and always present.
-func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
+func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
 	wl := tpl.Spec.Workload
 	if wl == nil {
-		wl = &waasv1alpha1.WorkspaceWorkload{}
+		wl = &waasv1alpha2.WorkspaceWorkload{}
 	}
 	ov := ws.Spec.Overrides
 	if ov == nil {
-		ov = &waasv1alpha1.WorkspaceOverrides{}
+		ov = &waasv1alpha2.WorkspaceOverrides{}
 	}
 
 	resources := tpl.Spec.Resources
@@ -62,7 +62,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.
 	// constraint (pre-governance).
 	var affinity *corev1.Affinity
 	var pullSecrets []corev1.LocalObjectReference
-	catalog := &waasv1alpha1.WorkspaceImageList{}
+	catalog := &waasv1alpha2.WorkspaceImageList{}
 	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err == nil {
 		if img := policy.FindImage(catalog.Items, tpl.Spec.Image); img != nil {
 			affinity = archAffinity(img.Spec.Architectures)
@@ -81,7 +81,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.
 		ports = append(ports, corev1.ContainerPort{Name: p.Name, ContainerPort: p.Port})
 	}
 	if tpl.Spec.AudioPortExposed() {
-		ports = append(ports, corev1.ContainerPort{Name: audioPortName, ContainerPort: waasv1alpha1.PulseAudioPort})
+		ports = append(ports, corev1.ContainerPort{Name: audioPortName, ContainerPort: waasv1alpha2.PulseAudioPort})
 	}
 	probePort := effectiveProtocol(ws, tpl).Port
 
@@ -220,7 +220,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.
 // workspace's metadata overrides under the platform labels. The webhook
 // already rejected reserved keys; MergeAllowed re-filters here (second
 // line) and guarantees operator labels always win.
-func workloadMeta(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) (labels, annotations map[string]string) {
+func workloadMeta(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (labels, annotations map[string]string) {
 	var userLabels, userAnnotations map[string]string
 	if wl := tpl.Spec.Workload; wl != nil {
 		userLabels, userAnnotations = wl.Labels, wl.Annotations
@@ -235,7 +235,7 @@ func workloadMeta(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplat
 // effectiveProtocol resolves the workspace's default protocol: the
 // creator's choice when it names a declared protocol, else the template
 // default.
-func effectiveProtocol(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) waasv1alpha1.WorkspaceProtocol {
+func effectiveProtocol(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) waasv1alpha2.WorkspaceProtocol {
 	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Protocol != "" {
 		if p := tpl.Spec.ProtocolNamed(ws.Spec.Overrides.Protocol); p != nil {
 			return *p
@@ -256,11 +256,11 @@ func effectiveProtocol(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTe
 // one-shot reload request (AnnotationReloadRequestedAt) forced that
 // boundary NOW: the pending shape was applied and the workload restarts;
 // the caller consumes the annotation and emits the event.
-func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (ready, drifted, reloaded bool, err error) {
+func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (ready, drifted, reloaded bool, err error) {
 	switch tpl.Spec.WorkloadKindOrDefault() {
-	case waasv1alpha1.WorkloadPod:
+	case waasv1alpha2.WorkloadPod:
 		return r.ensurePod(ctx, ws, tpl, pvcName, paused, protocols)
-	case waasv1alpha1.WorkloadStatefulSet:
+	case waasv1alpha2.WorkloadStatefulSet:
 		return r.ensureStatefulSet(ctx, ws, tpl, pvcName, paused, protocols)
 	default:
 		return r.ensureDeployment(ctx, ws, tpl, pvcName, paused, protocols)
@@ -268,8 +268,8 @@ func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alph
 }
 
 // reloadRequested reads the api-server's one-shot manual reload signal.
-func reloadRequested(ws *waasv1alpha1.Workspace) bool {
-	return ws.Annotations[waasv1alpha1.AnnotationReloadRequestedAt] != ""
+func reloadRequested(ws *waasv1alpha2.Workspace) bool {
+	return ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt] != ""
 }
 
 // desiredReplicas is 0 while paused (scale-to-0), 1 otherwise.
@@ -280,7 +280,7 @@ func desiredReplicas(paused bool) int32 {
 	return 1
 }
 
-func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	want := desiredReplicas(paused)
 	existing := &appsv1.Deployment{}
@@ -350,7 +350,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 	return false, false, false, nil
 }
 
-func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	want := desiredReplicas(paused)
 	existing := &appsv1.StatefulSet{}

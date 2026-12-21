@@ -17,34 +17,34 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
 // seedRunningWorkspace seeds the given template plus a Running workspace
 // CR stamped from it (status through the subresource, like the operator
 // writes it). The workspace belongs to "u1", the tests' default actor.
-func seedRunningWorkspace(t *testing.T, f *remoteFixture, uid string, tpl *waasv1alpha1.WorkspaceTemplate) {
+func seedRunningWorkspace(t *testing.T, f *remoteFixture, uid string, tpl *waasv1alpha2.WorkspaceTemplate) {
 	t.Helper()
 	seedRunningWorkspaceOwned(t, f, uid, "u1", tpl)
 }
 
-func seedRunningWorkspaceOwned(t *testing.T, f *remoteFixture, uid, owner string, tpl *waasv1alpha1.WorkspaceTemplate) {
+func seedRunningWorkspaceOwned(t *testing.T, f *remoteFixture, uid, owner string, tpl *waasv1alpha2.WorkspaceTemplate) {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.kube.Create(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}
-	ws := &waasv1alpha1.Workspace{
+	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "w1", Namespace: testNS, UID: types.UID(uid)},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: tpl.Name, Owner: owner},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: tpl.Name, Owner: owner},
 	}
 	if err := f.kube.Create(ctx, ws); err != nil {
 		t.Fatal(err)
 	}
-	ws.Status = waasv1alpha1.WorkspaceStatus{
-		Phase: waasv1alpha1.PhaseRunning, Address: "w1.ns.svc", Port: 5901, Protocol: "vnc",
-		Protocols: []waasv1alpha1.WorkspaceProtocolStatus{{Name: "vnc", Port: 5901, Default: true}},
+	ws.Status = waasv1alpha2.WorkspaceStatus{
+		Phase: waasv1alpha2.PhaseRunning, Address: "w1.ns.svc", Port: 5901, Protocol: "vnc",
+		Protocols: []waasv1alpha2.WorkspaceProtocolStatus{{Name: "vnc", Port: 5901, Default: true}},
 	}
 	if err := f.kube.Status().Update(ctx, ws); err != nil {
 		t.Fatal(err)
@@ -56,33 +56,33 @@ func seedRunningWorkspaceOwned(t *testing.T, f *remoteFixture, uid, owner string
 // plain name, and grants protocolParams in its allowedFields.
 func runningWorkspace(t *testing.T, f *remoteFixture, uid string) {
 	t.Helper()
-	seedRunningWorkspace(t, f, uid, &waasv1alpha1.WorkspaceTemplate{
+	seedRunningWorkspace(t, f, uid, &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux, Image: "reg/xfce:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux, Image: "reg/xfce:1",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true,
 					UserParams: []string{"cat:display", "enable-audio"}},
 			},
-			Overrides: &waasv1alpha1.TemplateOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldProtocolParams},
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
 			},
 		},
 	})
 }
 
-func restrictivePolicy(fields ...waasv1alpha1.OverridableField) waasv1alpha1.WorkspacePolicy {
-	return waasv1alpha1.WorkspacePolicy{
+func restrictivePolicy(fields ...waasv1alpha2.OverridableField) waasv1alpha2.WorkspacePolicy {
+	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "restricted"},
-		Spec: waasv1alpha1.WorkspacePolicySpec{
-			Overrides: &waasv1alpha1.PolicyOverrides{AllowedFields: fields},
+		Spec: waasv1alpha2.WorkspacePolicySpec{
+			Overrides: &waasv1alpha2.PolicyOverrides{AllowedFields: fields},
 		},
 	}
 }
 
 func TestConnectParamsDeniedWithoutPolicyRight(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldEnv)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)})
 	runningWorkspace(t, f, "uid-1")
 	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
 
@@ -102,7 +102,7 @@ func TestConnectParamsDeniedWithoutPolicyRight(t *testing.T) {
 
 func TestConnectParamsAllowedByPolicyOrAdmin(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}, {ID: "a1", Username: "root", Role: auth.RoleAdmin}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldProtocolParams)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldProtocolParams)})
 	runningWorkspace(t, f, "uid-1")
 
 	// Template AND policy grant protocolParams: accepted.
@@ -114,7 +114,7 @@ func TestConnectParamsAllowedByPolicyOrAdmin(t *testing.T) {
 
 func TestConnectParamsCategorySelector(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldProtocolParams)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldProtocolParams)})
 	runningWorkspace(t, f, "uid-1")
 	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
 
@@ -139,18 +139,18 @@ func TestConnectParamsCategorySelector(t *testing.T) {
 func TestConnectParamsAdminBypass(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "a1", Username: "root", Role: auth.RoleAdmin}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldEnv)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)})
 	// The admin's OWN workspace: the rights bypass applies there only.
-	seedRunningWorkspaceOwned(t, f, "uid-1", "a1", &waasv1alpha1.WorkspaceTemplate{
+	seedRunningWorkspaceOwned(t, f, "uid-1", "a1", &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux, Image: "reg/xfce:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux, Image: "reg/xfce:1",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true,
 					UserParams: []string{"cat:display", "enable-audio"}},
 			},
-			Overrides: &waasv1alpha1.TemplateOverrides{
-				AllowedFields: []waasv1alpha1.OverridableField{waasv1alpha1.FieldProtocolParams},
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
 			},
 		},
 	})
@@ -163,9 +163,9 @@ func TestConnectParamsAdminBypass(t *testing.T) {
 
 	// Another user's workspace: ownership is strict, the role opens no
 	// session there — 404, exactly like a plain non-owner.
-	other := &waasv1alpha1.Workspace{
+	other := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "w2", Namespace: testNS, UID: types.UID("uid-2")},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
 	}
 	if err := f.kube.Create(ctx, other); err != nil {
 		t.Fatal(err)
@@ -182,11 +182,11 @@ func TestConnectParamsAdminBypass(t *testing.T) {
 // no policy stands in the way.
 func TestConnectParamsDeniedWithoutTemplateRight(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
-	seedRunningWorkspace(t, f, "uid-1", &waasv1alpha1.WorkspaceTemplate{
+	seedRunningWorkspace(t, f, "uid-1", &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "firefox", Namespace: testNS},
-		Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			OS: waasv1alpha1.OSLinux, Image: "reg/firefox:1",
-			Protocols: []waasv1alpha1.WorkspaceProtocol{
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			OS: waasv1alpha2.OSLinux, Image: "reg/firefox:1",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{
 				{Name: "vnc", Port: 5901, Default: true,
 					UserParams: []string{"enable-audio", "color-depth"}},
 			},
@@ -210,17 +210,17 @@ func TestConnectParamsDeniedWithoutTemplateRight(t *testing.T) {
 // … like an admin") but stays subject to the policy one — the exact
 // CheckOverrides contract, mirrored at connect time.
 func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
-	ownedTemplate := func() *waasv1alpha1.WorkspaceTemplate {
-		return &waasv1alpha1.WorkspaceTemplate{
+	ownedTemplate := func() *waasv1alpha2.WorkspaceTemplate {
+		return &waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "owned", Namespace: testNS},
-			Spec: waasv1alpha1.WorkspaceTemplateSpec{
-				OS: waasv1alpha1.OSLinux, Image: "reg/owned:1",
-				Protocols: []waasv1alpha1.WorkspaceProtocol{
+			Spec: waasv1alpha2.WorkspaceTemplateSpec{
+				OS: waasv1alpha2.OSLinux, Image: "reg/owned:1",
+				Protocols: []waasv1alpha2.WorkspaceProtocol{
 					{Name: "vnc", Port: 5901, Default: true,
 						UserParams: []string{"color-depth"}},
 				},
 				// Owner set, but protocolParams NOT in allowedFields.
-				Overrides: &waasv1alpha1.TemplateOverrides{Owner: "alice"},
+				Overrides: &waasv1alpha2.TemplateOverrides{Owner: "alice"},
 			},
 		}
 	}
@@ -228,7 +228,7 @@ func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
 	// Owner + a policy granting protocolParams: accepted despite the
 	// template's missing right.
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}, {ID: "u2", Username: "bob"}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldProtocolParams)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldProtocolParams)})
 	seedRunningWorkspace(t, f, "uid-1", ownedTemplate())
 	if _, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
 		ConnectInput{Params: map[string]string{"color-depth": "16"}}); err != nil {
@@ -238,7 +238,7 @@ func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
 	// Same workspace ownership but a username that is NOT the template
 	// owner: the template gate holds even with a permissive policy.
 	f2 := newRemoteFixture(t, []model.User{{ID: "u1", Username: "carol"}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldProtocolParams)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldProtocolParams)})
 	seedRunningWorkspace(t, f2, "uid-1", ownedTemplate())
 	_, err := f2.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
 		ConnectInput{Params: map[string]string{"color-depth": "16"}})
@@ -249,7 +249,7 @@ func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
 	// Owner whose policy does NOT grant protocolParams: the policy gate
 	// still applies to the owner.
 	f3 := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
-		[]waasv1alpha1.WorkspacePolicy{restrictivePolicy(waasv1alpha1.FieldEnv)})
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)})
 	seedRunningWorkspace(t, f3, "uid-1", ownedTemplate())
 	_, err = f3.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
 		ConnectInput{Params: map[string]string{"color-depth": "16"}})

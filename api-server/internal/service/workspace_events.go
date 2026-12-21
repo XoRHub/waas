@@ -13,7 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/model"
 )
@@ -36,7 +36,7 @@ func (s *WorkspaceService) Events(ctx context.Context, actor Actor, id string) (
 	// Identity set of the children: (kind, name) in the target namespace.
 	type objKey struct{ kind, name string }
 	children := map[objKey]bool{}
-	gvks := append(waasv1alpha1.WorkspaceContentGVKs(),
+	gvks := append(waasv1alpha2.WorkspaceContentGVKs(),
 		schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "ReplicaSet"})
 	for _, gvk := range gvks {
 		// Secrets/ConfigMaps are inventory (teardown/janitor surface) but
@@ -49,7 +49,7 @@ func (s *WorkspaceService) Events(ctx context.Context, actor Actor, id string) (
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk)
 		err := s.kube.List(ctx, list, client.InNamespace(targetNS),
-			client.MatchingLabels{waasv1alpha1.LabelWorkspace: ws.Name})
+			client.MatchingLabels{waasv1alpha2.LabelWorkspace: ws.Name})
 		if meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err) {
 			continue // optional kind (KubeVirt) not installed
 		}

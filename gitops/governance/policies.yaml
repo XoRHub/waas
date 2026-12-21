@@ -6,7 +6,7 @@
 #   1000+    exceptions nominatives (kind: User)
 # Sans policy applicable, la création est REFUSÉE (fail-closed) : ne
 # supprimez jamais `default` sans remplacement.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspacePolicy
 metadata:
   name: default
@@ -48,7 +48,7 @@ spec:
   #   microphone: false
   # watermark: "{user} %H:%M"
 ---
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspacePolicy
 metadata:
   name: power-user
@@ -93,7 +93,7 @@ spec:
 # policy de plus, visible dans Git et dans l'audit effective-policy.
 # Le chart peut rendre l'équivalent (adminPolicy.* dans values.yaml) —
 # n'activez PAS les deux canaux à la fois pour le même nom.
-apiVersion: waas.xorhub.io/v1alpha1
+apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspacePolicy
 metadata:
   name: admins

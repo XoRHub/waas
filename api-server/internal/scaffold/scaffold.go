@@ -17,7 +17,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -42,8 +42,8 @@ func seq(items ...*yaml.Node) *yaml.Node {
 }
 
 func overridableFields() string {
-	names := make([]string, 0, len(waasv1alpha1.AllOverridableFields()))
-	for _, f := range waasv1alpha1.AllOverridableFields() {
+	names := make([]string, 0, len(waasv1alpha2.AllOverridableFields()))
+	for _, f := range waasv1alpha2.AllOverridableFields() {
 		names = append(names, string(f))
 	}
 	return strings.Join(names, " | ")

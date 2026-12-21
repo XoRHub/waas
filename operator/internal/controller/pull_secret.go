@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
@@ -38,7 +38,7 @@ const ReasonPullSecretMissing = policy.Reason("PullSecretMissing")
 // pullSecretPodName is the name the PodSpec references: the source name
 // itself when the workspace is unplaced (pod next to the source), the
 // copy's stable name otherwise.
-func pullSecretPodName(ws *waasv1alpha1.Workspace, ref string) string {
+func pullSecretPodName(ws *waasv1alpha2.Workspace, ref string) string {
 	if computeNamespace(ws) == ws.Namespace {
 		return ref
 	}
@@ -47,8 +47,8 @@ func pullSecretPodName(ws *waasv1alpha1.Workspace, ref string) string {
 
 // imagePullSecretRef resolves the template's catalog entry and returns
 // its pull-secret reference ("" when none applies).
-func (r *WorkspaceReconciler) imagePullSecretRef(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) string {
-	catalog := &waasv1alpha1.WorkspaceImageList{}
+func (r *WorkspaceReconciler) imagePullSecretRef(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) string {
+	catalog := &waasv1alpha2.WorkspaceImageList{}
 	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
 		return ""
 	}
@@ -62,7 +62,7 @@ func (r *WorkspaceReconciler) imagePullSecretRef(ctx context.Context, ws *waasv1
 // target namespace. A denial (not an error) is returned when the source
 // is missing — same handling as a governance denial: Event + PhaseFailed
 // condition + slow requeue, since the secret may arrive via GitOps.
-func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) (*policy.Denial, error) {
+func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (*policy.Denial, error) {
 	ref := r.imagePullSecretRef(ctx, ws, tpl)
 	if ref == "" {
 		return nil, nil
@@ -90,7 +90,7 @@ func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1al
 	key := client.ObjectKey{Namespace: computeNamespace(ws), Name: pullSecretPodName(ws, ref)}
 	copyLabels := map[string]string{
 		labelManagedBy:               managerName,
-		waasv1alpha1.LabelPullSecret: "true",
+		waasv1alpha2.LabelPullSecret: "true",
 	}
 
 	dest := &corev1.Secret{}

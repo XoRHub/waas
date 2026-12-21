@@ -1,4 +1,4 @@
-package v1alpha1
+package v1alpha2
 
 // Guards the seed manifests: every dev template (hack/dev) must pass the
 // REAL template webhook, and the governance seeds must only use known
@@ -16,7 +16,7 @@ import (
 
 	sigsyaml "sigs.k8s.io/yaml"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 func readDocs(t *testing.T, path string) []string {
@@ -37,7 +37,7 @@ func readDocs(t *testing.T, path string) []string {
 func TestDevTemplateSeedsPassTheWebhook(t *testing.T) {
 	v := &WorkspaceTemplateValidator{}
 	for _, doc := range readDocs(t, "hack/dev/templates-dev.yaml") {
-		tpl := &waasv1alpha1.WorkspaceTemplate{}
+		tpl := &waasv1alpha2.WorkspaceTemplate{}
 		if err := sigsyaml.UnmarshalStrict([]byte(doc), tpl); err != nil {
 			t.Fatalf("hack/dev/templates-dev.yaml: %v\n%s", err, doc)
 		}
@@ -47,12 +47,17 @@ func TestDevTemplateSeedsPassTheWebhook(t *testing.T) {
 		if sched := tpl.Spec.Schedule; sched != nil && sched.Timezone == "" {
 			t.Errorf("template %q: schedule without timezone", tpl.Name)
 		}
+		for _, pr := range tpl.Spec.Protocols {
+			if pr.Name == "kasmvnc" && !tpl.Spec.KasmVNCShowSidebar {
+				t.Errorf("template %q: dev kasmvnc templates must set kasmvncShowSidebar", tpl.Name)
+			}
+		}
 	}
 }
 
 func TestGovernancePolicySeedsUseKnownFields(t *testing.T) {
 	for _, doc := range readDocs(t, "gitops/governance/policies.yaml") {
-		pol := &waasv1alpha1.WorkspacePolicy{}
+		pol := &waasv1alpha2.WorkspacePolicy{}
 		if err := sigsyaml.UnmarshalStrict([]byte(doc), pol); err != nil {
 			t.Fatalf("gitops/governance/policies.yaml: %v\n%s", err, doc)
 		}
@@ -60,7 +65,7 @@ func TestGovernancePolicySeedsUseKnownFields(t *testing.T) {
 			continue
 		}
 		for _, f := range pol.Spec.Overrides.AllowedFields {
-			if !slices.Contains(waasv1alpha1.AllOverridableFields(), f) {
+			if !slices.Contains(waasv1alpha2.AllOverridableFields(), f) {
 				t.Errorf("policy %q: unknown overridable field %q", pol.Name, f)
 			}
 		}

@@ -8,7 +8,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 )
 
@@ -30,18 +30,18 @@ func (f fake) Name() string { return f.name }
 
 // Enabled ignores the name, so that a row breaking a naming rule breaks
 // only that one.
-func (f fake) Enabled(*waasv1alpha1.WorkspaceTemplate) bool { return !f.off }
+func (f fake) Enabled(*waasv1alpha2.WorkspaceTemplate) bool { return !f.off }
 
 func (f fake) NeedsPolicy() bool { return false }
 
-func (f fake) Credentials(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
+func (f fake) Credentials(*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
 	if f.cred != nil {
 		return *f.cred
 	}
 	return protocol.Credential{Generated: true, SecretName: "waas-fake-dev", EnvName: "FAKE_PW", Label: "fake"}
 }
 
-func (f fake) RenderConfig(tpl *waasv1alpha1.WorkspaceTemplate, _ protocol.PolicyDecision) (map[string]string, error) {
+func (f fake) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, _ protocol.PolicyDecision) (map[string]string, error) {
 	if f.configErr {
 		return nil, errors.New("no")
 	}
@@ -70,7 +70,7 @@ func (f fake) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	return out
 }
 
-func (f fake) ServicePorts(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) []corev1.ServicePort {
+func (f fake) ServicePorts(*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
 	if f.ports == nil {
 		return []corev1.ServicePort{{Name: "fake-extra", Port: 9000}}
 	}
@@ -88,9 +88,9 @@ func (f fake) ManagedEnv() []string {
 
 func fakeInput() protocol.BuildInput {
 	return protocol.BuildInput{
-		Workspace: &waasv1alpha1.Workspace{},
-		Template: &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{
-			Protocols:     []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+		Workspace: &waasv1alpha2.Workspace{},
+		Template: &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols:     []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 			KasmVNCConfig: "quality: high",
 		}},
 		WorkloadName: "ws-dev",
@@ -135,7 +135,7 @@ func TestConformanceCatchesEachBreach(t *testing.T) {
 		"Service port named after a protocol":     {fake{name: "kasmvnc", ports: port("vnc", 9000)}, `Service port "vnc" is reserved`},
 		"duplicate Service port number":           {fake{name: "kasmvnc", ports: append(port("x", 9000), port("y", 9000)...)}, "Service port number 9000 is taken"},
 		"Service port on a protocol entry's port": {fake{name: "kasmvnc", ports: port("x", 6901)}, "Service port number 6901 is taken"},
-		"Service port on the PulseAudio port":     {fake{name: "kasmvnc", ports: port("x", waasv1alpha1.PulseAudioPort)}, "Service port number 4713 is taken"},
+		"Service port on the PulseAudio port":     {fake{name: "kasmvnc", ports: port("x", waasv1alpha2.PulseAudioPort)}, "Service port number 4713 is taken"},
 		"ManagedEnv name admission accepts":       {fake{name: "kasmvnc", unrefused: true}, `admission accepts a template setting its managed env "FAKE_MANAGED"`},
 	} {
 		rec := &recorder{}

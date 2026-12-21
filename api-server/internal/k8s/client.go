@@ -18,7 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // Scheme registers the CRD types the API server is allowed to touch, plus
@@ -28,7 +28,7 @@ import (
 var Scheme = runtime.NewScheme()
 
 func init() {
-	utilruntime.Must(waasv1alpha1.AddToScheme(Scheme))
+	utilruntime.Must(waasv1alpha2.AddToScheme(Scheme))
 	utilruntime.Must(corev1.AddToScheme(Scheme))
 }
 
@@ -40,7 +40,7 @@ func NewClient(devMode bool) (client.WithWatch, error) {
 	if devMode {
 		return fake.NewClientBuilder().
 			WithScheme(Scheme).
-			WithStatusSubresource(&waasv1alpha1.Workspace{}, &waasv1alpha1.WorkspaceImage{}).
+			WithStatusSubresource(&waasv1alpha2.Workspace{}, &waasv1alpha2.WorkspaceImage{}).
 			// The real API server assigns UIDs; the fake does not, and the
 			// API exposes UIDs as workspace IDs, so mimic it.
 			WithInterceptorFuncs(interceptor.Funcs{

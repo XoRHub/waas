@@ -18,7 +18,7 @@ triggered it: portal, `kubectl delete`, ArgoCD prune, or a policy TTL.
 | Remote-workspace credentials Secret | api-server, on remote deletion |
 
 The namespaced types the operator manages are inventoried in ONE place —
-`operator/api/v1alpha1/managed.go` — consumed by the teardown, the
+`operator/api/v1alpha2/managed.go` — consumed by the teardown, the
 janitor's emptiness check, the zero-orphan e2e test
 (`test/smoke/orphans_test.go`) and mirrored by `hack/audit-orphans.sh`.
 Adding a resource to the reconciler without registering it there makes

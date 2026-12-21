@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
@@ -61,7 +61,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		}
 		// Same contract as params: an array for every protocol, never null.
 		managed := []string{}
-		if proto.Name == string(waasv1alpha1.ProtocolKasmVNC) {
+		if proto.Name == string(waasv1alpha2.ProtocolKasmVNC) {
 			for _, path := range kasmcfg.ManagedKeyPaths {
 				managed = append(managed, strings.Join(path, "."))
 			}
@@ -97,9 +97,9 @@ type overrideFieldMeta struct {
 // the frontend never carries its own copy of the list (the drift that
 // once made "schedule" un-editable from the UI).
 func (h *MetaHandler) OverrideFields(w http.ResponseWriter, _ *http.Request) {
-	desc := waasv1alpha1.OverridableFieldDescriptions()
-	out := make([]overrideFieldMeta, 0, len(waasv1alpha1.AllOverridableFields()))
-	for _, f := range waasv1alpha1.AllOverridableFields() {
+	desc := waasv1alpha2.OverridableFieldDescriptions()
+	out := make([]overrideFieldMeta, 0, len(waasv1alpha2.AllOverridableFields()))
+	for _, f := range waasv1alpha2.AllOverridableFields() {
 		out = append(out, overrideFieldMeta{Name: string(f), Description: desc[f]})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")

@@ -9,7 +9,7 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
 	"github.com/xorhub/waas/api-server/internal/metrics"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -115,7 +115,7 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 	// One CR list serves the whole orphan pass. Sessions reference
 	// workspaces by UID, so a same-named recreation can never be mistaken
 	// for the original.
-	workspaces := &waasv1alpha1.WorkspaceList{}
+	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspaces: %w", err)
 	}

@@ -179,7 +179,7 @@ re-implemented the webhook's guards in `template_service.go`, sharing
 only the `params.Validate*` calls and `kasmcfg.PolicyManagedKeys` /
 `ManagedEnvNames`; that copy is gone. The webhook's order is the
 reference, pinned by its golden
-(`operator/internal/webhook/v1alpha1/testdata/golden/template-rejections.json`)
+(`operator/internal/webhook/v1alpha2/testdata/golden/template-rejections.json`)
 and documented in the package doc; the API's first reported error
 changed for some doubly-invalid inputs (§ Before/after matrix). The
 exclusivity rule loops over `Info.Exclusive`, but its message keeps the
@@ -285,7 +285,7 @@ values, which lots 1-4 keep:
 | kasmvnc (kasmweb) | `kasm_user` | `/home/waas_user` (today's `EffectiveHomeMountPath()`, for every protocol) | none on the desktop; 1000/1000 **only** as the sidecar's fallback identity | `VNC_PW` |
 
 - `EffectiveHomeMountPath()` returns `/home/waas_user` for every
-  protocol (`operator/api/v1alpha1/workspacetemplate_types.go:444-454`);
+  protocol (`operator/api/v1alpha2/workspacetemplate_types.go:444-454`);
   a kasmvnc template that leaves `homeMountPath` empty mounts there
   today. A kasmvnc driver default of `/home/kasm-user` would re-mount
   the home and roll every such workspace.
@@ -332,9 +332,9 @@ viewer-options map next to `config`,
 
 ### 7. CRD delivery and migration mechanics
 
-Helm installs `crds/` but never upgrades it, and nothing in the repo
-upgrades CRDs today except the dev target `dev-deploy`
-(`kubectl apply -f helm/waas/crds/`, client-side, `Makefile:277`).
+Helm installs `crds/` but never upgrades it. Lot 5 added a
+`crds-apply` Makefile target (server-side apply) that `dev-deploy` now
+uses; nothing else upgrades CRDs.
 Lot 5 delivers:
 
 - a documented `kubectl apply --server-side --force-conflicts -f` step
@@ -371,8 +371,14 @@ up in `XoRHub/website` at lot 5 with a converter script:
 3. Delete the Workspaces while the 0.7.x operator still runs: its
    teardown finalizer **retains** each home PVC (Verified facts (i)).
    No Workspace may carry `waas.xorhub.io/delete-home: "true"`, and the
-   export must not carry it either. Then delete the other CRs.
-4. Delete the four CRDs; this drops `storedVersions` with them.
+   export must not carry it either. Then delete the other CRs, and wait
+   until their dependent objects (Deployments, Services, Secrets,
+   ConfigMaps in the target namespaces) have disappeared.
+4. Delete the four CRDs; this drops `storedVersions` with them. Only
+   do it after step 3 has settled: once `v1alpha1` is no longer served,
+   the garbage collector cannot resolve the `ownerReferences`
+   (`apiVersion` `v1alpha1`) of surviving dependents, which then linger
+   orphaned.
 5. Apply the 0.8.0 CRDs and upgrade the release.
 6. Apply the converted CRs. A Workspace re-created with the same
    `workloadName` (or name), `targetNamespace` and owner re-adopts its
@@ -414,7 +420,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha1/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha1/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (§ Lot 1 amendments) is fixed in its own `fix(operator)` commit (B1), tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). Deliverables: the finalized before/after matrix; the migration page and converter script in `XoRHub/website`; the `feat(scope)!:` commits carrying `BREAKING CHANGE:` footers (§ Before/after matrix, "Release notes"); when the CRD is regenerated, the stale `applyPolicy` reference in the `kasmvncConfig` doc comment (`operator/api/v1alpha2/workspacetemplate_types.go:371`, copied into both CRD YAMLs) goes; the `AudioPolicy` CRD comment (`operator/api/v1alpha2/workspacepolicy_types.go` ~l.155-165) reads as a gate for every protocol while the policy scaffold says kasmvnc only (`api-server/internal/scaffold/scaffold.go` ~l.66-67): the two are aligned when the CRD is regenerated; the latent legacy `valueFrom` password bug (§ Lot 1 amendments) is fixed in its own `fix(operator)` commit (lot 5), tracked outside the matrix. The former lot 6 (removal of old fields) merges into lot 5: with no release in between, no old field has to survive | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
 (branch `feat/gateway-protocol-prefix`; PR number recorded when it
@@ -483,8 +489,8 @@ tests per lot:
   grandfathered template mixing kasmvnc with vnc (kasmvnc's generated
   password wins, now through the registry order, § 3). Contracts lot 1
   must keep: the Secret names shared with the api-server through
-  `v1alpha1.KasmSecretName` / `DesktopSecretName` (`waas-kasm-`,
-  `waas-desktop-`, `operator/api/v1alpha1/credential_secrets.go:15-19`)
+  `v1alpha2.KasmSecretName` / `DesktopSecretName` (`waas-kasm-`,
+  `waas-desktop-`, `operator/api/v1alpha2/credential_secrets.go:15-19`)
   and the env names `VNC_PW` / `WAAS_DESKTOP_PASSWORD`.
 
   Plus a shared driver-conformance suite every driver must pass,
@@ -659,7 +665,7 @@ no key action as far as WaaS uses it). Hence "to verify".
 **(b) Container UID / securityContext.** WaaS sets **no default
 UID, `runAsUser` or `fsGroup`** for the desktop: the operator passes the
 template's `workload.securityContext` / `workload.podSecurityContext`
-(`operator/api/v1alpha1/workspacetemplate_types.go:159-165`) to the pod
+(`operator/api/v1alpha2/workspacetemplate_types.go:159-165`) to the pod
 verbatim, each replaced wholesale by the workspace override when set
 (`operator/internal/controller/workload.go:182-189`, `:208`, `:255`;
 `workspace_types.go:110-116`). Unset, the image's own `USER` applies.
@@ -783,7 +789,7 @@ finalizer (`workspace_controller.go:157-166`); on deletion it runs
 `finalizeHomeVolume` (`:141-145`, `:553-602`). The PVC has no owner
 reference, so it is not garbage-collected; unless the Workspace carries
 `waas.xorhub.io/delete-home: "true"` (`AnnotationDeleteHome`,
-`operator/api/v1alpha1/identity.go:38`; stamped only by a portal
+`operator/api/v1alpha2/identity.go:38`; stamped only by a portal
 deletion that chose "delete", never by kubectl/GitOps,
 `docs/workspace-deletion.md` § Home volume), the PVC is labeled
 `waas.xorhub.io/retained: "true"` and keeps its name, owner label and
@@ -967,7 +973,7 @@ and why.
   `golden_test.go` assigns it; the controller builds the registry from
   it on each reconcile. Follow-up, once that test may change: a
   `Drivers *protocol.Registry` field built in `operator/cmd/main.go`.
-- **Legacy `valueFrom` password override, fixed in lot 5 B1**: the
+- **Legacy `valueFrom` password override, fixed in lot 5**: the
   drivers' `Credentials` decide "explicit password" from the sanitized
   env the pod gets (`protocol.MergedEnv`), so a legacy `valueFrom`
   override of `VNC_PW` / `WAAS_DESKTOP_PASSWORD` counts as absent and the
@@ -1121,6 +1127,16 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   re-runs the connection effect, then `reconnect()` runs it again), and
   a guac tunnel closed client-side without a guacd error leaves the
   pane `connected`.
+
+## Cross-repo follow-ups (lot 5)
+
+The `v1alpha1` to `v1alpha2` rename must also reach other repos:
+`XoRHub/website` `scripts/sync-crd-schemas.mjs` and
+`scripts/generate-crd-docs.mjs` hard-code `_v1alpha1.json` and
+`API_VERSION` `v1alpha1`;
+`waas-workspace-images/examples/workspacetemplate-xfce.yaml` uses
+`apiVersion` `v1alpha1`; and any editor config pointing at
+`crd-schemas/..._v1alpha1.json` needs the new file name.
 
 ## Assumptions
 

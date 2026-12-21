@@ -52,3 +52,8 @@ export interface WorkspacePlacement {
   namespaceAnnotations?: Record<string, string>;
   cleanup?: string;
 }
+
+export interface WorkspaceHomeVolume {
+  labels?: Record<string, string>;
+  annotations?: Record<string, string>;
+}

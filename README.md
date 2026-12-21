@@ -81,7 +81,10 @@ needed — only `LOCAL_IMAGES="<variant>…"` iteration needs one as a sibling
 (`WAAS_WORKSPACE_IMAGES_DIR` overrides the path). After code changes:
 `make dev-reload` (services/frontend) or `make dev-reload-all` (also rebuilds
 `LOCAL_IMAGES`). `make dev-down` tears it down, `make smoke` validates real
-per-protocol sessions.
+per-protocol sessions. A cluster created before the `v1alpha1` → `v1alpha2`
+API change needs `make dev-reset dev-bootstrap`: its CRDs record
+`storedVersions: [v1alpha1]` and cannot be replaced in place, so the CRD apply
+of `dev-deploy` fails on them.
 
 ## CI/CD
 

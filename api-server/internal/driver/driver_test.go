@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/xorhub/waas/api-server/internal/model"
-	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/protocol"
 )
@@ -69,7 +69,7 @@ func TestCapabilitiesMirrorTheGrants(t *testing.T) {
 // opt-in, and no map at all otherwise (never a "false").
 func TestExtras(t *testing.T) {
 	for _, show := range []bool{true, false} {
-		tpl := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: show}}
+		tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{KasmVNCShowSidebar: show}}
 		for _, proto := range everyProtocol() {
 			d := For(proto)
 			caps := d.Capabilities(allGranted, nil)
@@ -191,7 +191,7 @@ func TestCapabilitiesJSON(t *testing.T) {
 		}
 	}
 
-	sidebar := &waasv1alpha1.WorkspaceTemplate{Spec: waasv1alpha1.WorkspaceTemplateSpec{KasmVNCShowSidebar: true}}
+	sidebar := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{KasmVNCShowSidebar: true}}
 	for _, tc := range []struct {
 		name string
 		set  func(*model.SessionCapabilities)
