@@ -150,6 +150,11 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       keyboard.reset();
       keyboard.onkeydown = null;
       keyboard.onkeyup = null;
+      // The Mouse's DOM listeners stay on the long-lived display host:
+      // unbind its handlers so a dead session's clicks go nowhere.
+      mouse.onmousedown = null;
+      mouse.onmouseup = null;
+      mouse.onmousemove = null;
       // A teardown is not a session event: disconnect() reports
       // DISCONNECTED synchronously, which must not reach the pane (dev
       // StrictMode remounts the viewer, a reconnect re-runs the attempt).

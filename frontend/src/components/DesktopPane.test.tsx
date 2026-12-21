@@ -360,6 +360,23 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(document.activeElement).toBe(pane);
   });
 
+  it('leaves no live mouse handlers on the display host after a reconnect or unmount', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const pane = createRef<DesktopPaneHandle>();
+    const { unmount } = render(<DesktopPane ref={pane} workspaceId="w1" />);
+    await waitFor(() => expect(guac.mice).toHaveLength(1));
+    const unbound = (m: (typeof guac.mice)[number]) =>
+      [m.onmousedown, m.onmouseup, m.onmousemove].every((h) => h === null);
+
+    act(() => pane.current!.reconnect());
+    await waitFor(() => expect(guac.mice).toHaveLength(2));
+    expect(unbound(guac.mice[0])).toBe(true);
+    expect(unbound(guac.mice[1])).toBe(false);
+
+    unmount();
+    expect(unbound(guac.mice[1])).toBe(true);
+  });
+
   it('releases the keys, then disconnects, then empties the display host on unmount', async () => {
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     const events: string[] = [];
