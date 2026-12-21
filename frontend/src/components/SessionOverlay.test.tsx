@@ -8,6 +8,7 @@ import { createApiMock } from '@/test/apiMock';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
 import type { SessionCapabilities, Workspace } from '@/types';
 import { CaptureRefused } from '@/lib/kasmAudio';
+import { protocolMeta } from '@/test/protocolMeta';
 import { SessionOverlay } from './SessionOverlay';
 
 const audioMock = {
@@ -25,7 +26,7 @@ vi.mock('@/lib/kasmAudio', async (importOriginal) => ({
 }));
 
 const apiMock = createApiMock({
-  '/api/v1/meta/protocols': [],
+  '/api/v1/meta/protocols': protocolMeta,
   '/api/v1/workspaces/w1/protocols/kasmvnc/config': {
     config: 'desktop:\n  resolution:\n    width: 1280\n',
   },
@@ -71,6 +72,7 @@ const renderOverlay = async (
     <SessionOverlay
       workspace={workspace(protocol)}
       capabilities={capabilities}
+      protocol={protocol}
       pane={createRef<DesktopPaneHandle>()}
     />,
   );
@@ -250,7 +252,7 @@ describe('SessionOverlay protocol quick switch', () => {
 
 describe('SessionOverlay reconnect params', () => {
   afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', []);
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
 
   // The overlay and the connection-settings dialog read the same profile
@@ -262,7 +264,7 @@ describe('SessionOverlay reconnect params', () => {
   it('shows a template-locked value as the inherited default, like the dialog', async () => {
     apiMock.route('/api/v1/meta/protocols', [
       {
-        name: 'vnc',
+        ...protocolMeta.find((p) => p.name === 'vnc'),
         params: [
           {
             name: 'enable-audio',
@@ -417,10 +419,12 @@ describe('SessionOverlay keyboard remap', () => {
     expect(await screen.findByText('at most 64 rules')).toBeInTheDocument();
   });
 
-  it('hides it on kasmvnc (the remap is applied to guac sessions only)', async () => {
+  it('shows it disabled on kasmvnc with the server reason, never silently absent', async () => {
     await renderOverlay('kasmvnc');
 
-    expect(screen.queryByText('Keyboard remapping')).toBeNull();
+    expect(await screen.findByText(/the KasmVNC viewer has no remap hook/)).toBeInTheDocument();
+    expect(screen.getByText('Keyboard remapping')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Source key')).toBeNull();
   });
 });
 
@@ -456,7 +460,7 @@ describe('SessionOverlay kasmvnc files', () => {
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
 
-    expect(screen.getByText('Files')).toBeInTheDocument();
+    expect(await screen.findByText('Files')).toBeInTheDocument();
     expect(await screen.findByText('Empty folder')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith('/p/kasmvnc/s1/waas/files?path=', expect.anything());
   });
@@ -525,7 +529,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     expect(screen.queryByText('Audio')).toBeNull();
     cleanup();
     await renderAudio({ audioPlayback: true });
-    expect(screen.getByText('Audio')).toBeInTheDocument();
+    expect(await screen.findByText('Audio')).toBeInTheDocument();
     expect(screen.getByText('Workspace sound')).toBeInTheDocument();
     expect(screen.queryByText('Microphone')).toBeNull();
   });
@@ -534,7 +538,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     const stop = vi.fn();
     audioMock.startPlayback.mockResolvedValue({ stop });
     await renderAudio({ audioPlayback: true });
-    const toggle = screen.getByLabelText(/workspace sound/i);
+    const toggle = await screen.findByLabelText(/workspace sound/i);
     await userEvent.click(toggle);
     await waitFor(() =>
       expect(audioMock.startPlayback).toHaveBeenCalledWith('w1', 's1', expect.any(Function)),
@@ -553,7 +557,7 @@ describe('SessionOverlay kasmvnc audio', () => {
       },
     );
     await renderAudio({ audioPlayback: true });
-    await userEvent.click(screen.getByLabelText(/workspace sound/i));
+    await userEvent.click(await screen.findByLabelText(/workspace sound/i));
     expect(await screen.findByText(/audio stream stopped/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/workspace sound/i)).not.toBeChecked();
   });
@@ -563,7 +567,7 @@ describe('SessionOverlay kasmvnc audio', () => {
       new CaptureRefused(new DOMException('denied', 'NotAllowedError')),
     );
     await renderAudio({ microphone: true });
-    await userEvent.click(screen.getByLabelText(/microphone/i));
+    await userEvent.click(await screen.findByLabelText(/microphone/i));
     expect(await screen.findByText(/refused microphone access/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/microphone/i)).not.toBeChecked();
   });
@@ -571,7 +575,7 @@ describe('SessionOverlay kasmvnc audio', () => {
   it('does not blame the browser for a microphone setup failure', async () => {
     audioMock.startMicrophone.mockRejectedValue(new DOMException('worklet', 'AbortError'));
     await renderAudio({ microphone: true });
-    await userEvent.click(screen.getByLabelText(/microphone/i));
+    await userEvent.click(await screen.findByLabelText(/microphone/i));
     expect(await screen.findByText(/audio is not available/i)).toBeInTheDocument();
     expect(screen.queryByText(/refused microphone access/i)).toBeNull();
   });
@@ -580,7 +584,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     const stop = vi.fn();
     audioMock.startPlayback.mockResolvedValue({ stop });
     const withCaps = await renderAudio({ audioPlayback: true });
-    await userEvent.click(screen.getByLabelText(/workspace sound/i));
+    await userEvent.click(await screen.findByLabelText(/workspace sound/i));
     await waitFor(() => expect(audioMock.startPlayback).toHaveBeenCalledOnce());
     withCaps({});
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
@@ -599,5 +603,48 @@ describe('SessionOverlay kasmvnc audio', () => {
       microphone: true,
     });
     expect(screen.queryByText('Audio')).toBeNull();
+  });
+
+  it('warns that an unenforced denial is not enforced, with no sidecar toggle', async () => {
+    // rdp plays sound through guacd whatever the policy (ADR 0005,
+    // Unenforced decisions): the denial must read as unenforced, never
+    // as protected nor hidden.
+    await renderOverlay('rdp', {
+      clipboardCopy: true,
+      clipboardPaste: true,
+      ...noGrants,
+      unenforcedDenials: ['audio'],
+    });
+
+    expect(await screen.findByText(/RDP does not enforce this denial/)).toBeInTheDocument();
+    expect(screen.getByText('Audio')).toBeInTheDocument();
+    expect(screen.queryByText('Workspace sound')).toBeNull();
+    expect(screen.queryByText('Microphone')).toBeNull();
+  });
+});
+
+describe('SessionOverlay protocol of the live session', () => {
+  // ADR 0005 (g): the menu follows the protocol /connect answered, not
+  // the user's preference — they disagree when the server did not honor
+  // the preference.
+  it('renders the menu of the connected protocol over the preference', async () => {
+    signIn({ username: 'marc' });
+    const ws: Workspace = {
+      ...workspace('vnc'),
+      protocols: [{ name: 'vnc', default: true }, { name: 'kasmvnc' }],
+    };
+    renderWithProviders(
+      <SessionOverlay
+        workspace={ws}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        protocol="kasmvnc"
+        pane={createRef<DesktopPaneHandle>()}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+
+    expect(screen.getByText('Image quality')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-blue-600');
   });
 });

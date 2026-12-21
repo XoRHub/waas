@@ -27,7 +27,7 @@ import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { ParamField, paramsFor } from '@/components/ParamField';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
-import { ClipboardLockParams } from '@/types';
+import { menu, type ClipboardDirection, type MenuSection } from '@/lib/viewers/menu';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // Placeholder keeping the hook order stable while neither prop is set.
@@ -59,17 +59,22 @@ const EMPTY_TARGET: SessionTarget = {
  *
  * Every control only REFLECTS rights: clipboard toggles are clamped by
  * wwt to the policy grant, params are re-validated server-side at
- * connect time.
+ * connect time. The sections come from the protocol's capability-driven
+ * menu (lib/viewers/menu.ts); this component only gates what needs the
+ * live session (protocol count, reconnect params, kasmvnc session id).
  */
 export function SessionOverlay({
   workspace,
   remote,
   capabilities,
+  protocol: sessionProtocol,
   pane,
 }: {
   workspace?: Workspace;
   remote?: RemoteWorkspace;
   capabilities: SessionCapabilities | null;
+  /** The protocol /connect answered; the preference stands in until then. */
+  protocol?: string;
   pane: React.RefObject<DesktopPaneHandle | null>;
 }) {
   const { t } = useTranslation();
@@ -131,21 +136,22 @@ export function SessionOverlay({
       ? targetFromRemote(remote)
       : null;
   const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, { confirm: true });
+  const protocol = sessionProtocol ?? protoSwitch.active;
+  const isRemote = !!remote;
+  const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator
   // materialized for this workspace (template + policy clipboard layer),
   // shown read-only below. Only fetched while the panel is open on a
-  // kasmvnc workspace; remote machines manage their own config.
+  // menu that has it; remote machines manage their own config.
   const kasmCfg = useWorkspaceKasmVNCConfig(
-    workspace?.id ?? '',
-    open && !!workspace && protoSwitch.active === 'kasmvnc',
+    workspaceId,
+    open && sections.some((s) => s.id === 'config'),
   );
 
   if (!maybeTarget) return null;
   const target = maybeTarget;
-  const isRemote = !!remote;
   const saved = user?.preferences?.workspaceSettings?.[target.id];
-  const entry = target.protocols.find((p) => p.name === protoSwitch.active);
-  const protocol = protoSwitch.active;
+  const entry = target.protocols.find((p) => p.name === protocol);
   const isAdmin = user?.role === 'admin';
   // Remote machines belong to the user: every non-platform parameter is
   // tunable. Workspaces follow the template allow-list — the flat
@@ -170,19 +176,18 @@ export function SessionOverlay({
     allowList,
   ).filter((p) => !p.live);
 
-  const effCopy = copyOn ?? capabilities?.clipboardCopy ?? false;
-  const effPaste = pasteOn ?? capabilities?.clipboardPaste ?? false;
   // A denied direction names its gate: the user's own disable-* connection
   // setting (undoable: re-enable there, reconnect) reads differently from
   // an admin policy denial — mislabeling one as the other was a bug.
-  const copyDeniedReason =
-    capabilities?.clipboardCopyLock === ClipboardLockParams
-      ? t('overlay.disabledBySettings')
-      : t('overlay.deniedByPolicy');
-  const pasteDeniedReason =
-    capabilities?.clipboardPasteLock === ClipboardLockParams
-      ? t('overlay.disabledBySettings')
-      : t('overlay.deniedByPolicy');
+  const deniedText = (d: ClipboardDirection) =>
+    t(d.deniedBy === 'settings' ? 'overlay.disabledBySettings' : 'overlay.deniedByPolicy');
+  // § 4.2: a denial nothing applies on this protocol is never shown as protected.
+  const unenforcedWarning = (s: { unenforced?: true }) =>
+    s.unenforced && (
+      <p className="text-[11px] text-amber-300/90">
+        {t('overlay.unenforcedDenial', { protocol: protocol.toUpperCase() })}
+      </p>
+    );
 
   const toggleClipboard = (direction: 'copy' | 'paste', enabled: boolean) => {
     pane.current?.setClipboard(direction, enabled);
@@ -246,26 +251,11 @@ export function SessionOverlay({
   const pending =
     updateProfile.isPending || updateRemap.isPending || saveRemote.isPending || protoSwitch.pending;
 
-  return (
-    <>
-      {/* Floating toggle: discreet until hovered. */}
-      <button
-        onClick={() => setOpen((o) => !o)}
-        title={`${t('overlay.title')} (Ctrl+Alt+M)`}
-        className="absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/70 text-white opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
-      >
-        ⚙
-      </button>
-
-      {open && (
-        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-slate-900/95 p-4 text-sm text-slate-100 shadow-2xl backdrop-blur">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">{t('overlay.title')}</h3>
-            <span className="text-xs text-slate-400">Ctrl+Alt+M · Esc</span>
-          </div>
-
-          {/* -------- view -------- */}
-          <section className="space-y-2">
+  const renderSection = (s: MenuSection) => {
+    switch (s.id) {
+      case 'view':
+        return (
+          <section key={s.id} className="space-y-2">
             <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.view')}</h4>
             <button
               onClick={() => target.capabilities.splitView && navigate(`/view?ws=${target.id}`)}
@@ -287,134 +277,151 @@ export function SessionOverlay({
               </button>
             )}
           </section>
+        );
 
-          {/* -------- kasmvnc: image quality (client preset, live) -------- */}
-          {protocol === 'kasmvnc' && (
-            <section className="space-y-2">
-              <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                {t('overlay.quality')}
-              </h4>
-              <div className="flex gap-1">
-                {(
-                  [
-                    [1, t('overlay.qualityLow')],
-                    [2, t('overlay.qualityMedium')],
-                    [3, t('overlay.qualityHigh')],
-                    [5, t('overlay.qualityLossless')],
-                  ] as const
-                ).map(([level, label]) => (
-                  <button
-                    key={level}
-                    onClick={() => {
-                      pane.current?.setQuality(level);
-                      setQuality(level);
-                    }}
-                    className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
-                      level === quality
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+      // The viewer's image quality preset (client-side, live).
+      case 'quality':
+        return (
+          <section key={s.id} className="space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">
+              {t('overlay.quality')}
+            </h4>
+            <div className="flex gap-1">
+              {(
+                [
+                  [1, t('overlay.qualityLow')],
+                  [2, t('overlay.qualityMedium')],
+                  [3, t('overlay.qualityHigh')],
+                  [5, t('overlay.qualityLossless')],
+                ] as const
+              ).map(([level, label]) => (
+                <button
+                  key={level}
+                  onClick={() => {
+                    pane.current?.setQuality(level);
+                    setQuality(level);
+                  }}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
+                    level === quality
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+        );
 
-          {/* -------- keyboard remap (guac only: DesktopPane applies it per key) -------- */}
-          {protocol !== 'kasmvnc' && (
-            <section className="relative space-y-2">
-              <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                {t('keyRemap.title')}{' '}
-                <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
-              </h4>
-              <KeyRemapEditor
-                value={user?.preferences?.keyRemap ?? {}}
-                onChange={(keyRemap) =>
-                  updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
-                }
-              />
-              {updateRemap.isError && (
-                <p className="text-xs text-red-500">{updateRemap.error.message}</p>
-              )}
-              <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
-            </section>
-          )}
+      // DesktopPane applies the remap per key where the protocol offers it;
+      // elsewhere the server's reason is shown, never a silent absence.
+      case 'keyRemap':
+        return (
+          <section key={s.id} className="relative space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">
+              {t('keyRemap.title')}{' '}
+              <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
+            </h4>
+            {s.state === 'unavailable' ? (
+              <p className="flex gap-1.5 rounded-md bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-400">
+                <span className="text-xs">🔒</span>
+                <span>{s.reason}</span>
+              </p>
+            ) : (
+              <>
+                <KeyRemapEditor
+                  value={user?.preferences?.keyRemap ?? {}}
+                  onChange={(keyRemap) =>
+                    updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
+                  }
+                />
+                {updateRemap.isError && (
+                  <p className="text-xs text-red-500">{updateRemap.error.message}</p>
+                )}
+                <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
+              </>
+            )}
+          </section>
+        );
 
-          {/* -------- protocol (quick switch, any kind) -------- */}
-          {target.protocols.length > 1 && (
-            <section className="space-y-2">
-              <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                {t('overlay.protocol')}
-              </h4>
-              <div className="flex gap-1">
-                {target.protocols.map((p) => (
-                  <button
-                    key={p.name}
-                    onClick={() => protoSwitch.switchTo(p.name)}
-                    disabled={pending}
-                    className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
-                      p.name === protocol
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-slate-500">{t('overlay.switchHint')}</p>
-            </section>
-          )}
+      // Quick switch, any kind.
+      case 'protocolSwitch':
+        if (target.protocols.length < 2) return null;
+        return (
+          <section key={s.id} className="space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">
+              {t('overlay.protocol')}
+            </h4>
+            <div className="flex gap-1">
+              {target.protocols.map((p) => (
+                <button
+                  key={p.name}
+                  onClick={() => protoSwitch.switchTo(p.name)}
+                  disabled={pending}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
+                    p.name === protocol
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500">{t('overlay.switchHint')}</p>
+          </section>
+        );
 
-          {/* -------- clipboard (live) -------- */}
-          <section className="space-y-2">
+      case 'clipboard': {
+        const effCopy = copyOn ?? s.copy.allowed;
+        const effPaste = pasteOn ?? s.paste.allowed;
+        return (
+          <section key={s.id} className="space-y-2">
             <h4 className="text-xs uppercase tracking-wide text-slate-400">
               {t('overlay.clipboard')}
             </h4>
-            {protocol === 'kasmvnc' ? (
-              /* KasmVNC sessions bypass the guac tunnel: the clipboard
-                 lives inside the KasmVNC container, enforced there from the
-                 policy (data_loss_prevention in kasmvnc.yaml). wwt cannot
-                 flip it live, so we show the enforced state read-only
-                 instead of dead toggles — read straight from capabilities
-                 so it can never drift from what the container enforces. */
-              <div className="space-y-1.5">
-                <ClipboardStatus
-                  label={t('overlay.clipboardCopy')}
-                  allowed={capabilities?.clipboardCopy ?? false}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={copyDeniedReason}
-                />
-                <ClipboardStatus
-                  label={t('overlay.clipboardPaste')}
-                  allowed={capabilities?.clipboardPaste ?? false}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={pasteDeniedReason}
-                />
-                <p className="text-[11px] text-slate-500">{t('overlay.clipboardKasmvnc')}</p>
-              </div>
-            ) : (
+            {s.live ? (
               <>
                 <OverlayToggle
                   label={t('overlay.clipboardCopy')}
                   live
                   checked={effCopy}
-                  allowed={capabilities?.clipboardCopy ?? false}
-                  deniedReason={copyDeniedReason}
+                  allowed={s.copy.allowed}
+                  deniedReason={deniedText(s.copy)}
                   onChange={(v) => toggleClipboard('copy', v)}
                 />
                 <OverlayToggle
                   label={t('overlay.clipboardPaste')}
                   live
                   checked={effPaste}
-                  allowed={capabilities?.clipboardPaste ?? false}
-                  deniedReason={pasteDeniedReason}
+                  allowed={s.paste.allowed}
+                  deniedReason={deniedText(s.paste)}
                   onChange={(v) => toggleClipboard('paste', v)}
                 />
               </>
+            ) : (
+              /* Enforced in the desktop itself (kasmvnc: data_loss_prevention
+                 in kasmvnc.yaml), so wwt cannot flip it live: the enforced
+                 state is shown read-only instead of dead toggles, straight
+                 from the grants so it never drifts from what is enforced. */
+              <div className="space-y-1.5">
+                <ClipboardStatus
+                  label={t('overlay.clipboardCopy')}
+                  allowed={s.copy.allowed}
+                  allowedText={t('overlay.clipboardAllowed')}
+                  deniedText={deniedText(s.copy)}
+                />
+                <ClipboardStatus
+                  label={t('overlay.clipboardPaste')}
+                  allowed={s.paste.allowed}
+                  allowedText={t('overlay.clipboardAllowed')}
+                  deniedText={deniedText(s.paste)}
+                />
+                <p className="text-[11px] text-slate-500">{t('overlay.clipboardKasmvnc')}</p>
+              </div>
             )}
+            {unenforcedWarning(s)}
 
             {/* Manual exchange: the universal fallback, kasmvnc included
                 (through the client's clipboardsnd/clipboardrx messages).
@@ -446,7 +453,7 @@ export function SessionOverlay({
                     />
                   ) : (
                     <p className="text-[11px] text-slate-500">
-                      {effCopy ? t('overlay.clipboardReceivedEmpty') : copyDeniedReason}
+                      {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(s.copy)}
                     </p>
                   )}
                 </div>
@@ -473,35 +480,38 @@ export function SessionOverlay({
               </div>
             </details>
           </section>
+        );
+      }
 
-          {/* -------- kasmvnc: files (policy-gated, kasmvnc-sidecar) -------- */}
-          {!isRemote &&
-            protocol === 'kasmvnc' &&
-            kasmSid &&
-            (capabilities?.fileUpload || capabilities?.fileDownload) && (
-              <section className="space-y-2">
-                <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                  {t('overlay.files')}
-                </h4>
-                <SessionFiles
-                  workspaceId={workspace!.id}
-                  sessionId={kasmSid}
-                  canUpload={capabilities?.fileUpload ?? false}
-                  canDownload={capabilities?.fileDownload ?? false}
-                />
-              </section>
+      // Sidecar transfers (kasmvnc-sidecar) address the live session id.
+      case 'files': {
+        const controls = s.controls && !!kasmSid;
+        if (!controls && !s.unenforced) return null;
+        return (
+          <section key={s.id} className="space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
+            {controls && (
+              <SessionFiles
+                workspaceId={workspaceId}
+                sessionId={kasmSid!}
+                canUpload={s.upload}
+                canDownload={s.download}
+              />
             )}
+            {unenforcedWarning(s)}
+          </section>
+        );
+      }
 
-          {/* -------- kasmvnc: audio (policy-gated, kasmvnc-sidecar) -------- */}
-          {!isRemote &&
-            protocol === 'kasmvnc' &&
-            kasmSid &&
-            (capabilities?.audioPlayback || capabilities?.microphone) && (
-              <section className="space-y-2">
-                <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                  {t('overlay.audio')}
-                </h4>
-                {capabilities?.audioPlayback && (
+      case 'audio': {
+        const controls = s.controls && !!kasmSid;
+        if (!controls && !s.unenforced) return null;
+        return (
+          <section key={s.id} className="space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.audio')}</h4>
+            {controls && (
+              <>
+                {s.playback && (
                   <OverlayToggle
                     label={t('overlay.audioPlayback')}
                     checked={audio.on}
@@ -511,7 +521,7 @@ export function SessionOverlay({
                   />
                 )}
                 {audio.error && <p className="text-[11px] text-amber-300/90">{t(audio.error)}</p>}
-                {capabilities?.microphone && (
+                {s.microphone && (
                   <OverlayToggle
                     label={t('overlay.microphone')}
                     checked={mic.on}
@@ -522,40 +532,68 @@ export function SessionOverlay({
                 )}
                 {mic.error && <p className="text-[11px] text-amber-300/90">{t(mic.error)}</p>}
                 <p className="text-[11px] text-slate-500">{t('overlay.audioHint')}</p>
-              </section>
+              </>
             )}
+            {unenforcedWarning(s)}
+          </section>
+        );
+      }
 
-          {/* -------- kasmvnc: effective admin-managed config -------- */}
-          {!isRemote && protocol === 'kasmvnc' && (
-            <section className="space-y-2">
-              <KasmVNCConfigView config={kasmCfg.data?.data.config ?? ''} variant="effective" />
-            </section>
-          )}
+      // The effective admin-managed config.
+      case 'config':
+        return (
+          <section key={s.id} className="space-y-2">
+            <KasmVNCConfigView config={kasmCfg.data?.data.config ?? ''} variant="effective" />
+          </section>
+        );
 
-          {/* -------- protocol params (reconnect scope) -------- */}
-          {reconnectParams.length > 0 && (
-            <section className="space-y-2">
-              <h4 className="text-xs uppercase tracking-wide text-slate-400">
-                {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
-              </h4>
-              {reconnectParams.map((pm) => (
-                <ParamField
-                  key={pm.name}
-                  meta={lockedParams?.[pm.name] ? { ...pm, default: lockedParams[pm.name] } : pm}
-                  value={paramDraft[pm.name] ?? savedParams[pm.name] ?? ''}
-                  onChange={(value) => setParamDraft((d) => ({ ...d, [pm.name]: value }))}
-                />
-              ))}
-              <button
-                onClick={applyAndReconnect}
-                disabled={Object.keys(paramDraft).length === 0 || pending}
-                className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
-              >
-                {t('overlay.applyReconnect')}
-              </button>
-              <p className="text-[11px] text-slate-500">{t('overlay.reconnectHint')}</p>
-            </section>
-          )}
+      // Reconnect-scoped protocol params.
+      case 'params':
+        if (reconnectParams.length === 0) return null;
+        return (
+          <section key={s.id} className="space-y-2">
+            <h4 className="text-xs uppercase tracking-wide text-slate-400">
+              {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
+            </h4>
+            {reconnectParams.map((pm) => (
+              <ParamField
+                key={pm.name}
+                meta={lockedParams?.[pm.name] ? { ...pm, default: lockedParams[pm.name] } : pm}
+                value={paramDraft[pm.name] ?? savedParams[pm.name] ?? ''}
+                onChange={(value) => setParamDraft((d) => ({ ...d, [pm.name]: value }))}
+              />
+            ))}
+            <button
+              onClick={applyAndReconnect}
+              disabled={Object.keys(paramDraft).length === 0 || pending}
+              className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+            >
+              {t('overlay.applyReconnect')}
+            </button>
+            <p className="text-[11px] text-slate-500">{t('overlay.reconnectHint')}</p>
+          </section>
+        );
+    }
+  };
+
+  return (
+    <>
+      {/* Floating toggle: discreet until hovered. */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        title={`${t('overlay.title')} (Ctrl+Alt+M)`}
+        className="absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/70 text-white opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
+      >
+        ⚙
+      </button>
+
+      {open && (
+        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-slate-900/95 p-4 text-sm text-slate-100 shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold">{t('overlay.title')}</h3>
+            <span className="text-xs text-slate-400">Ctrl+Alt+M · Esc</span>
+          </div>
+          {sections.map(renderSection)}
         </div>
       )}
     </>
