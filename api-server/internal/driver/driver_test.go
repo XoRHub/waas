@@ -85,6 +85,19 @@ func TestExtras(t *testing.T) {
 	}
 }
 
+// Only kasmvnc has an operator-rendered config to show.
+func TestConfigMapKey(t *testing.T) {
+	for _, proto := range everyProtocol() {
+		want := ""
+		if proto == "kasmvnc" {
+			want = "kasmvnc.yaml"
+		}
+		if got := For(proto).ConfigMapKey(); got != want {
+			t.Errorf("%s: config map key %q, want %q", proto, got, want)
+		}
+	}
+}
+
 // A denial nothing applies on the protocol is surfaced, never reported as
 // protected (ADR 0005 § 4.2): the cells with enforcement "none", when the
 // session's params leave the denied direction switched on. A granted

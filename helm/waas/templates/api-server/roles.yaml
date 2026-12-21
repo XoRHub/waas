@@ -81,7 +81,7 @@ rules:
     verbs: [get, list]
   # Effective KasmVNC config: read-only display of the per-workspace
   # kasmvnc.yaml ConfigMap the operator materialized (GET
-  # /workspaces/{id}/kasmvnc-config). Addressed by its exact name in the
+  # /workspaces/{id}/protocols/kasmvnc/config). Addressed by its exact name in the
   # workload namespace — get only, never list/watch and never any write:
   # editing stays admin-only through the template CR.
   - apiGroups: [""]

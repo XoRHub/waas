@@ -315,7 +315,8 @@ export function useAdminDeleteVolume() {
 export function useWorkspaceKasmVNCConfig(workspaceId: string, enabled: boolean) {
   return useQuery({
     queryKey: ['workspace-kasmvnc-config', workspaceId],
-    queryFn: () => api.get<{ config: string }>(`/api/v1/workspaces/${workspaceId}/kasmvnc-config`),
+    queryFn: () =>
+      api.get<{ config: string }>(`/api/v1/workspaces/${workspaceId}/protocols/kasmvnc/config`),
     enabled,
     retry: false,
   });

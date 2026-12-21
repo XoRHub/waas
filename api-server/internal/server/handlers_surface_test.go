@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/xorhub/waas/shared/auth"
@@ -433,6 +434,16 @@ func TestWorkspaceAuxiliaryRoutes(t *testing.T) {
 	// the running-only contract.
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspaces/"+id+"/reload", token, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("reload of a non-running workspace: want 409, got %d %s", rec.Code, rec.Body)
+	}
+
+	// A protocol's effective config: nothing is materialized here (no
+	// operator), so the route answers the service's 404, whatever the
+	// protocol — not the router's.
+	for _, proto := range []string{"vnc", "kasmvnc", "telnet"} {
+		rec := doJSON(t, h, http.MethodGet, "/api/v1/workspaces/"+id+"/protocols/"+proto+"/config", token, nil)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "no configuration for protocol") {
+			t.Fatalf("%s config: want the service's 404, got %d %s", proto, rec.Code, rec.Body)
+		}
 	}
 
 	// Aggregated Kubernetes events: contract is an array plus the poll

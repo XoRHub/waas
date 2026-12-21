@@ -590,34 +590,44 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 	}, nil
 }
 
-// EffectiveKasmVNCConfig returns the kasmvnc.yaml the operator actually
-// materialized for this workspace: the per-workspace ConfigMap built by
-// the operator from its kasmvnc driver's RenderConfig (admin template
-// config + policy clipboard enforcement) and mounted read-only in the
-// pod. This is what a "show me the applied
-// KasmVNC config" view must display — the template's raw field alone
+// EffectiveProtocolConfig returns the config the operator actually
+// materialized for one of this workspace's protocols (kasmvnc's
+// kasmvnc.yaml): the per-workspace ConfigMap built by the operator from
+// the protocol driver's RenderConfig (admin template config + policy
+// enforcement) and mounted read-only in the pod. This is what a "show me
+// the applied config" view must display — the template's raw field alone
 // misses the policy layer. Same authorization scope as Get: strictly
 // the workspace's owner, like every by-ID action. The ConfigMap is
 // addressed with the SAME CRD naming helpers the operator uses
 // (EffectiveWorkloadName/EffectiveTargetNamespace), never a re-derived
-// convention. 404 when no config exists (non-kasmvnc template, or not
-// reconciled yet).
-func (s *WorkspaceService) EffectiveKasmVNCConfig(ctx context.Context, actor Actor, id string) (string, error) {
+// convention. One 404 for every "nothing to show": a protocol the
+// workspace's template does not declare (or a template that is gone), a
+// protocol with no config, a ConfigMap not reconciled yet.
+func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Actor, id, protocolName string) (string, error) {
 	ws, err := s.fetchByID(ctx, actor, id)
 	if err != nil {
 		return "", err
+	}
+	notFound := apierror.NotFound(fmt.Sprintf("this workspace has no configuration for protocol %q", protocolName))
+	_, entry, tplErr := s.templateEntry(ctx, ws, protocolName)
+	if tplErr != nil && !apierrors.IsNotFound(tplErr) {
+		return "", fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, tplErr)
+	}
+	dataKey := driver.For(protocolName).ConfigMapKey()
+	if entry == nil || dataKey == "" {
+		return "", notFound
 	}
 	cm := &corev1.ConfigMap{}
 	key := client.ObjectKey{Namespace: ws.EffectiveTargetNamespace(), Name: ws.EffectiveWorkloadName()}
 	if err := s.kube.Get(ctx, key, cm); err != nil {
 		if apierrors.IsNotFound(err) {
-			return "", apierror.NotFound("this workspace has no KasmVNC configuration")
+			return "", notFound
 		}
-		return "", fmt.Errorf("fetching kasmvnc config %s/%s: %w", key.Namespace, key.Name, err)
+		return "", fmt.Errorf("fetching %s config %s/%s: %w", protocolName, key.Namespace, key.Name, err)
 	}
-	content, ok := cm.Data["kasmvnc.yaml"]
+	content, ok := cm.Data[dataKey]
 	if !ok {
-		return "", apierror.NotFound("this workspace has no KasmVNC configuration")
+		return "", notFound
 	}
 	return content, nil
 }

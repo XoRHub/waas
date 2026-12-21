@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/k8s"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
@@ -81,14 +83,15 @@ func TestOverridesSummaryIsAuditSafe(t *testing.T) {
 	}
 }
 
-// TestEffectiveKasmVNCConfig pins the read path of the operator-
-// materialized kasmvnc.yaml: the ConfigMap is addressed via the CRD's own
-// EffectiveWorkloadName/EffectiveTargetNamespace (never a re-derived
-// naming convention), only the owner may read it — any other actor,
-// admin included, gets the same 404 as Get (no existence leak) — and a
-// workspace without the ConfigMap (non-kasmvnc, or not reconciled yet)
-// is a clean 404.
-func TestEffectiveKasmVNCConfig(t *testing.T) {
+// TestEffectiveProtocolConfig pins the read path of a protocol's
+// operator-materialized config (kasmvnc's kasmvnc.yaml): the ConfigMap is
+// addressed via the CRD's own EffectiveWorkloadName/EffectiveTargetNamespace
+// (never a re-derived naming convention), only the owner may read it — any
+// other actor, admin included, gets the same 404 as Get (no existence
+// leak) — and every "nothing to show" is one clean 404: a protocol the
+// workspace's template does not declare, one with no config, a ConfigMap
+// not reconciled yet.
+func TestEffectiveProtocolConfig(t *testing.T) {
 	kube, err := k8s.NewClient(true)
 	if err != nil {
 		t.Fatalf("building fake kube client: %v", err)
@@ -96,56 +99,93 @@ func TestEffectiveKasmVNCConfig(t *testing.T) {
 	svc := &WorkspaceService{kube: kube, namespace: "waas"}
 	ctx := context.Background()
 
-	ws := &waasv1alpha1.Workspace{
-		ObjectMeta: metav1.ObjectMeta{Name: "cad", Namespace: "waas", UID: "uid-cad"},
-		Spec: waasv1alpha1.WorkspaceSpec{
-			TemplateRef: "kasm", Owner: "u1",
-			TargetNamespace: "waas-alice", WorkloadName: "cad-station",
-		},
-	}
-	if err := kube.Create(ctx, ws); err != nil {
-		t.Fatal(err)
-	}
 	// The ConfigMap the operator would materialize: workload name, target
 	// namespace, kasmvnc.yaml key.
 	effective := "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: false\n"
-	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice"},
-		Data:       map[string]string{"kasmvnc.yaml": effective},
-	}
-	if err := kube.Create(ctx, cm); err != nil {
-		t.Fatal(err)
+	for _, obj := range []client.Object{
+		&waasv1alpha1.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "kasm", Namespace: "waas"},
+			Spec:       waasv1alpha1.WorkspaceTemplateSpec{Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "kasmvnc", Default: true}}},
+		},
+		&waasv1alpha1.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "waas"},
+			Spec:       waasv1alpha1.WorkspaceTemplateSpec{Protocols: []waasv1alpha1.WorkspaceProtocol{{Name: "vnc", Default: true}}},
+		},
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "cad", Namespace: "waas", UID: "uid-cad"},
+			Spec: waasv1alpha1.WorkspaceSpec{
+				TemplateRef: "kasm", Owner: "u1",
+				TargetNamespace: "waas-alice", WorkloadName: "cad-station",
+			},
+		},
+		&corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice"},
+			Data:       map[string]string{"kasmvnc.yaml": effective},
+		},
+		// Not reconciled yet: no ConfigMap.
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "fresh", Namespace: "waas", UID: "uid-fresh"},
+			Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "kasm", Owner: "u1"},
+		},
+		// A guacd workspace whose ConfigMap name carries a kasmvnc.yaml
+		// all the same: it is not this workspace's to show.
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "waas", UID: "uid-xfce"},
+			Spec: waasv1alpha1.WorkspaceSpec{
+				TemplateRef: "xfce", Owner: "u1",
+				TargetNamespace: "waas-alice", WorkloadName: "xfce-station",
+			},
+		},
+		&corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{Name: "xfce-station", Namespace: "waas-alice"},
+			Data:       map[string]string{"kasmvnc.yaml": effective},
+		},
+		// Its template is gone: nothing says which protocols it offers.
+		&waasv1alpha1.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "orphan", Namespace: "waas", UID: "uid-orphan"},
+			Spec: waasv1alpha1.WorkspaceSpec{
+				TemplateRef: "gone", Owner: "u1",
+				TargetNamespace: "waas-alice", WorkloadName: "cad-station",
+			},
+		},
+	} {
+		if err := kube.Create(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	owner := Actor{ID: "u1", Role: "user"}
-	got, err := svc.EffectiveKasmVNCConfig(ctx, owner, "uid-cad")
+	got, err := svc.EffectiveProtocolConfig(ctx, owner, "uid-cad", "kasmvnc")
 	if err != nil || got != effective {
 		t.Fatalf("owner must read the effective config, got %q, %v", got, err)
 	}
 	// Any other actor, admin included: same 404 as Get — ownership is
 	// strict on every by-ID action, and never a 403 leaking existence.
 	admin := Actor{ID: "root", Role: "admin"}
-	if _, err = svc.EffectiveKasmVNCConfig(ctx, admin, "uid-cad"); err == nil ||
-		!strings.Contains(err.Error(), "not found") {
+	if _, err = svc.EffectiveProtocolConfig(ctx, admin, "uid-cad", "kasmvnc"); !apierror.IsNotFound(err) ||
+		!strings.Contains(err.Error(), "workspace not found") {
 		t.Fatalf("non-owner admin must get not-found, got %v", err)
 	}
-	if _, err = svc.EffectiveKasmVNCConfig(ctx, Actor{ID: "u2", Role: "user"}, "uid-cad"); err == nil ||
-		!strings.Contains(err.Error(), "not found") {
+	if _, err = svc.EffectiveProtocolConfig(ctx, Actor{ID: "u2", Role: "user"}, "uid-cad", "kasmvnc"); !apierror.IsNotFound(err) ||
+		!strings.Contains(err.Error(), "workspace not found") {
 		t.Fatalf("non-owner must get not-found, got %v", err)
 	}
 
-	// Workspace without a materialized ConfigMap (guacd template, or the
-	// operator has not reconciled yet): clean 404, not a 500.
-	plain := &waasv1alpha1.Workspace{
-		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: "waas", UID: "uid-xfce"},
-		Spec:       waasv1alpha1.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
-	}
-	if err := kube.Create(ctx, plain); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = svc.EffectiveKasmVNCConfig(ctx, owner, "uid-xfce"); err == nil ||
-		!strings.Contains(err.Error(), "no KasmVNC configuration") {
-		t.Fatalf("workspace without config must get a clean 404, got %v", err)
+	// Nothing to show: one clean 404 naming the requested protocol, never
+	// a 500 nor a hint at which case it is.
+	for _, tc := range []struct{ name, id, protocol string }{
+		{"not reconciled yet", "uid-fresh", "kasmvnc"},
+		{"a protocol the template does not declare", "uid-cad", "vnc"},
+		{"an unknown protocol", "uid-cad", "telnet"},
+		{"a declared protocol with no config", "uid-xfce", "vnc"},
+		{"kasmvnc on a guacd workspace", "uid-xfce", "kasmvnc"},
+		{"template gone", "uid-orphan", "kasmvnc"},
+	} {
+		want := fmt.Sprintf("this workspace has no configuration for protocol %q", tc.protocol)
+		if _, err = svc.EffectiveProtocolConfig(ctx, owner, tc.id, tc.protocol); !apierror.IsNotFound(err) ||
+			!strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want a 404 %q, got %v", tc.name, want, err)
+		}
 	}
 }
 
@@ -292,7 +332,7 @@ func TestListResolvesOwnerUsernamesForAdmins(t *testing.T) {
 // TestByIDActionsAreStrictlyOwnerOnly pins the security core of the fix:
 // every action routed through fetchByID (Get, pause, delete via the user
 // route — and with them connect, overrides, reload, resize, events,
-// kasmvnc-config) answers 404 to ANY non-owner, admin included. Fleet
+// protocol config) answers 404 to ANY non-owner, admin included. Fleet
 // management goes through the dedicated /admin routes, never through an
 // ownership bypass.
 func TestByIDActionsAreStrictlyOwnerOnly(t *testing.T) {

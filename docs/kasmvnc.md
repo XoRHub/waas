@@ -551,7 +551,7 @@ place, so the content hash is stamped on the pod template
 (`annotationKasmConfigHash`).
 
 The effective merged file is readable by the workspace owner via
-`GET /api/v1/workspaces/{id}/kasmvnc-config`.
+`GET /api/v1/workspaces/{id}/protocols/kasmvnc/config`.
 
 **The YAML file is what is effective — the image env is not.** The
 kasmweb `vnc_startup.sh` passes its env-derived flags to `vncserver`

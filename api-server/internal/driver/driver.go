@@ -44,6 +44,9 @@ type Driver interface {
 	// template; only called with a template that resolved and declares
 	// the protocol.
 	Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCapabilities)
+	// ConfigMapKey is the key of the protocol's operator-rendered config
+	// in the workspace's ConfigMap; empty when the protocol has none.
+	ConfigMapKey() string
 }
 
 // For returns the protocol's driver. An unknown name (a session row may
@@ -154,6 +157,8 @@ func (d common) paramIs(session map[string]string, name string, want bool) bool 
 
 func (common) Extras(*waasv1alpha1.WorkspaceTemplate, *model.SessionCapabilities) {}
 
+func (common) ConfigMapKey() string { return "" }
+
 // clipboardLock: the policy wins the label when both gates deny —
 // removing the param would change nothing.
 func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
@@ -176,3 +181,7 @@ func (kasmvnc) Extras(tpl *waasv1alpha1.WorkspaceTemplate, caps *model.SessionCa
 		caps.Extras = map[string]string{"showSidebar": "true"}
 	}
 }
+
+// ConfigMapKey repeats the operator's kasmvnc.ConfigKey: that constant is
+// internal to the operator module, which this one cannot import.
+func (kasmvnc) ConfigMapKey() string { return "kasmvnc.yaml" }
