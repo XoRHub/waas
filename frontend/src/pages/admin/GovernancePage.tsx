@@ -18,6 +18,7 @@ import {
 import { Dialog } from '@/components/Dialog';
 import { YamlEditor, parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { formatDateTime } from '@/lib/datetime';
+import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { CatalogImage, PolicyModel } from '@/types';
 
 type Kind = 'workspacepolicy' | 'workspaceimage';
@@ -511,7 +512,7 @@ function GovernanceEditor({
   }
 
   const onSaveClick = () => {
-    if (isNew && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name)) {
+    if (isNew && !new RegExp(`^${K8S_NAME_PATTERN}$`).test(name)) {
       setParseError(t('governance.invalidName'));
       return;
     }
@@ -557,7 +558,7 @@ function GovernanceEditor({
             className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?"
+            pattern={K8S_NAME_PATTERN}
             placeholder="my-policy"
           />
         </label>
