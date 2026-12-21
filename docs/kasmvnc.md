@@ -60,7 +60,11 @@ which does the authentication below before the handler runs.
   server-side as `Authorization: Basic` for user `kasm_user`, or the
   template's `imageProfile.user` (a credentials Secret's `username`
   wins over both; [templates-and-protocols.md](templates-and-protocols.md#image-profile-specimageprofile))
-  (`kasm.go`, `proxyTo`) — it never reaches the browser. The proxy also
+  (`kasm.go`, `proxyTo`) — it never reaches the browser. WaaS does not
+  create that account: the image must already register the user with the
+  injected `VNC_PW` (kasmweb images run `vncpasswd -u kasm_user`
+  themselves), or every connection gets a 401. `imageProfile.uid`/`gid`
+  only change the sidecar's fallback identity, never the desktop's user. The proxy also
   sets an `Origin` header when absent: KasmVNC's WebSocket handshake
   parser requires one (browsers always send it, health probes don't).
   A WebSocket upgrade whose `Origin` is present but not the request's own

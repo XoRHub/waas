@@ -167,6 +167,11 @@ spec:
   connection resolves to, when that protocol has one (`vnc`:
   `waas_user`; `kasmvnc`: `kasm_user`). For kasmvnc it is KasmVNC's
   HTTP Basic user, which the gateway (wwt) injects, not a unix account.
+  WaaS does not create that account: wwt sends this name with the
+  generated `VNC_PW`, so the image must already register the user with
+  that password (the kasmweb images run `vncpasswd -u kasm_user`
+  themselves). A name the image does not know gives a 401 on every
+  connection.
   A credentials Secret's `username` still wins, `rdp`/`ssh` have no
   default and get none, and a remote workspace is never touched. It
   must be 1 to 64 printable characters without whitespace or `:` (it is
@@ -181,7 +186,8 @@ spec:
   image's own `USER` still decides who the desktop runs as, so the
   profile must state what the image actually does (otherwise uploads
   land under the wrong owner and the sidecar's PulseAudio socket is
-  unreachable). Only the kasmvnc sidecar reads them, so a template
+  unreachable). They only change the sidecar's fallback identity, never
+  the desktop's user. Only the kasmvnc sidecar reads them, so a template
   without a kasmvnc entry that sets them is refused, like any other
   field nothing would read.
 - **Home**: not part of the profile; it is `homeMountPath`.

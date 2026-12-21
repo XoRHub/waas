@@ -1035,9 +1035,11 @@ field is replaced yet (lot 2c).
   today. The portal does not read the field before lot 4.
 - **Image profile**: only the user name is data so far
   (`protocol.Info.DefaultUser`), read by the api-server
-  (`profileDefaults`) and by wwt's fallback. Home path (see Lot 5
-  amendments), uid/gid (idem) and the credential env stay where lot 1 left
-  them until something reads them from a profile. The default is never applied to a remote workspace,
+  (`profileDefaults`) and by wwt's fallback. Since lot 5 the template's
+  profile also carries uid/gid, read by the kasmvnc sidecar
+  (`protocol.Info.ReadsProfileIdentity`); the home path (see Lot 5
+  amendments) and the credential env stay where lot 1 left them until
+  something reads them from a profile. The default is never applied to a remote workspace,
   whose machine is outside the image contract.
 - **Protocol names left in the api-server**: the two generated-credential
   lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
