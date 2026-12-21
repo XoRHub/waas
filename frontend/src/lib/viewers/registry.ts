@@ -39,7 +39,12 @@ export function capabilityOf(
 }
 
 /** WaaS resizes the session server-side (pod-exec waas-resize) where the
- * matrix names WaaS the resize handler. */
-export function serverResize(meta: ProtocolMeta[] | undefined, protocol: string): boolean {
-  return capabilityOf(meta, protocol, 'resize')?.handler === 'waas';
+ * matrix names WaaS the resize handler, on in-cluster workspaces only: a
+ * remote machine has no pod to run it in. */
+export function serverResize(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+  { remote }: { remote: boolean },
+): boolean {
+  return !remote && capabilityOf(meta, protocol, 'resize')?.handler === 'waas';
 }

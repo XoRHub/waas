@@ -16,13 +16,19 @@ describe('viewerFor', () => {
 });
 
 describe('serverResize', () => {
+  const inCluster = { remote: false };
+
   it('is on only where the server matrix says WaaS resizes (vnc)', () => {
-    expect(['vnc', 'rdp', 'ssh', 'kasmvnc'].filter((p) => serverResize(protocolMeta, p))).toEqual([
-      'vnc',
-    ]);
+    expect(
+      ['vnc', 'rdp', 'ssh', 'kasmvnc'].filter((p) => serverResize(protocolMeta, p, inCluster)),
+    ).toEqual(['vnc']);
+  });
+
+  it('is off on a remote machine (no pod to run waas-resize in)', () => {
+    expect(serverResize(protocolMeta, 'vnc', { remote: true })).toBe(false);
   });
 
   it('is off while the metadata is unknown', () => {
-    expect(serverResize(undefined, 'vnc')).toBe(false);
+    expect(serverResize(undefined, 'vnc', inCluster)).toBe(false);
   });
 });
