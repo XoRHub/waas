@@ -371,8 +371,14 @@ up in `XoRHub/website` at lot 5 with a converter script:
 3. Delete the Workspaces while the 0.7.x operator still runs: its
    teardown finalizer **retains** each home PVC (Verified facts (i)).
    No Workspace may carry `waas.xorhub.io/delete-home: "true"`, and the
-   export must not carry it either. Then delete the other CRs.
-4. Delete the four CRDs; this drops `storedVersions` with them.
+   export must not carry it either. Then delete the other CRs, and wait
+   until their dependent objects (Deployments, Services, Secrets,
+   ConfigMaps in the target namespaces) have disappeared.
+4. Delete the four CRDs; this drops `storedVersions` with them. Only
+   do it after step 3 has settled: once `v1alpha1` is no longer served,
+   the garbage collector cannot resolve the `ownerReferences`
+   (`apiVersion` `v1alpha1`) of surviving dependents, which then linger
+   orphaned.
 5. Apply the 0.8.0 CRDs and upgrade the release.
 6. Apply the converted CRs. A Workspace re-created with the same
    `workloadName` (or name), `targetNamespace` and owner re-adopts its
@@ -1121,6 +1127,16 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   re-runs the connection effect, then `reconnect()` runs it again), and
   a guac tunnel closed client-side without a guacd error leaves the
   pane `connected`.
+
+## Cross-repo follow-ups (lot 5)
+
+The `v1alpha1` to `v1alpha2` rename must also reach other repos:
+`XoRHub/website` `scripts/sync-crd-schemas.mjs` and
+`scripts/generate-crd-docs.mjs` hard-code `_v1alpha1.json` and
+`API_VERSION` `v1alpha1`;
+`waas-workspace-images/examples/workspacetemplate-xfce.yaml` uses
+`apiVersion` `v1alpha1`; and any editor config pointing at
+`crd-schemas/..._v1alpha1.json` needs the new file name.
 
 ## Assumptions
 
