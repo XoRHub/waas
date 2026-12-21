@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	fakediscovery "k8s.io/client-go/discovery/fake"
 	clienttesting "k8s.io/client-go/testing"
+	"sigs.k8s.io/yaml"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 )
@@ -77,6 +81,38 @@ func TestCheckCRDsServed(t *testing.T) {
 			t.Errorf("transport error misreported as missing CRDs: %q", err)
 		}
 	})
+}
+
+// TestRequiredKindsMatchShippedCRDs fails when a CRD is added to or removed
+// from the chart without requiredKinds following (the scheme also holds
+// List/meta kinds, so the shipped CRDs are the source of truth).
+func TestRequiredKindsMatchShippedCRDs(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "helm", "waas", "crds", "*.yaml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no CRD files found: %v", err)
+	}
+	var shipped []string
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crd struct {
+			Spec struct {
+				Names struct {
+					Kind string `json:"kind"`
+				} `json:"names"`
+			} `json:"spec"`
+		}
+		if err := yaml.Unmarshal(raw, &crd); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		shipped = append(shipped, crd.Spec.Names.Kind)
+	}
+	want, got := slices.Sorted(slices.Values(shipped)), slices.Sorted(slices.Values(requiredKinds))
+	if !slices.Equal(want, got) {
+		t.Errorf("requiredKinds %v != kinds shipped in helm/waas/crds %v", got, want)
+	}
 }
 
 func TestRequiredKindsAreRegistered(t *testing.T) {

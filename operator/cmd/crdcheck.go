@@ -11,7 +11,7 @@ import (
 
 // crdApplyHint is the documented CRD install/upgrade step: Helm installs
 // crds/ once and never upgrades them.
-const crdApplyHint = "kubectl apply --server-side --force-conflicts -f helm/waas/crds/ (make crds-apply)"
+const crdApplyHint = "kubectl apply --server-side --force-conflicts -f <chart>/crds/"
 
 // requiredKinds are the WaaS kinds the operator watches or reads.
 var requiredKinds = []string{"Workspace", "WorkspaceTemplate", "WorkspacePolicy", "WorkspaceImage"}
