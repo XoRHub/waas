@@ -55,7 +55,7 @@ func (driver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.Workspac
 	})
 	return protocol.Credential{
 		Generated: tpl.Spec.OS != waasv1alpha1.OSWindows && eligible &&
-			protocol.FindEnv(protocol.UnsanitizedEnv(ws, tpl), passwordEnv) == nil,
+			protocol.FindEnv(protocol.MergedEnv(ws, tpl), passwordEnv) == nil,
 		SecretName: waasv1alpha1.DesktopSecretName(ws.Name),
 		EnvName:    passwordEnv,
 		Label:      "desktop",

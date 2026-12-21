@@ -7,8 +7,7 @@ import (
 )
 
 // The desktop container's env, as the workload builder and the drivers
-// both read it. Two variants exist on purpose (MergedEnv, UnsanitizedEnv):
-// each caller keeps the one it has always used.
+// both read it (MergedEnv): a driver decides on the env the pod gets.
 
 // sanitizeOverrideEnv drops any valueFrom-sourced entry from a tenant
 // override: only literal values are allowed there (secret injection is a
@@ -61,20 +60,6 @@ func overrideEnv(ws *waasv1alpha1.Workspace) []corev1.EnvVar {
 // the template's own slice, so a caller must not modify it in place.
 func MergedEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.EnvVar {
 	return mergeEnv(tpl.Spec.Env, sanitizeOverrideEnv(overrideEnv(ws)))
-}
-
-// UnsanitizedEnv is the template env under the workspace's overrides,
-// UNSANITIZED: it deliberately preserves the pre-refactor behaviour
-// (byte-identical), which is a KNOWN BUG. A legacy valueFrom override of
-// VNC_PW / WAAS_DESKTOP_PASSWORD counts as an explicit password source
-// for the drivers' Credentials (so nothing is generated) although
-// MergedEnv strips it from the pod: the workspace ends up with no
-// password env. Reachable only from CRs stored before the valueFrom guard
-// (webhook and api-server now refuse them). Fix, in its own commit: make
-// Credentials read MergedEnv, then flip the two "known bug, pinned" cases
-// of the controller's credentialCases.
-func UnsanitizedEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) []corev1.EnvVar {
-	return mergeEnv(tpl.Spec.Env, overrideEnv(ws))
 }
 
 // FindEnv returns the first entry of that name, or nil.

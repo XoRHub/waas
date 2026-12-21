@@ -34,8 +34,6 @@ type credentialCase struct {
 	tpl      func() *waasv1alpha1.WorkspaceTemplate
 	override []corev1.EnvVar
 	want     protocol.Credential
-	// absent is an env name the desktop container must not carry at all.
-	absent string
 }
 
 func credentialCases() []credentialCase {
@@ -70,10 +68,8 @@ func credentialCases() []credentialCase {
 		{name: "kasmvnc, template VNC_PW", tpl: with(kasmTemplate, env("VNC_PW"))},
 		{name: "kasmvnc, credentialsSecretRef", tpl: with(kasmTemplate, secretRef(0))},
 		{name: "kasmvnc, override VNC_PW", tpl: kasmTemplate, override: literal("VNC_PW")},
-		// Known bug, pinned (flip when fixed, see protocol.UnsanitizedEnv): the
-		// predicate reads the override env UNSANITIZED, so the entry counts
-		// as an explicit source although the pod never gets it.
-		{name: "kasmvnc, override valueFrom VNC_PW (known bug, pinned)", tpl: kasmTemplate, override: valueFrom("VNC_PW"), absent: "VNC_PW"},
+		// The pod never gets a valueFrom override, so it is no password source.
+		{name: "kasmvnc, override valueFrom VNC_PW", tpl: kasmTemplate, override: valueFrom("VNC_PW"), want: kasmCred},
 		{name: "kasmvnc, the other mechanism's env", tpl: with(kasmTemplate, env("WAAS_DESKTOP_PASSWORD")), want: kasmCred},
 		{name: "vnc+rdp", tpl: desktopTemplate, want: desktopCred},
 		{name: "legacy, no protocols block", tpl: linuxTemplate, want: desktopCred},
@@ -81,8 +77,7 @@ func credentialCases() []credentialCase {
 		{name: "vnc+rdp, credentialsSecretRef on both", tpl: with(with(desktopTemplate, secretRef(0)), secretRef(1))},
 		{name: "vnc+rdp, credentialsSecretRef on vnc only", tpl: with(desktopTemplate, secretRef(0)), want: desktopCred},
 		{name: "vnc+rdp, override WAAS_DESKTOP_PASSWORD", tpl: desktopTemplate, override: literal("WAAS_DESKTOP_PASSWORD")},
-		// Known bug, pinned: same as above, flip when fixed.
-		{name: "vnc+rdp, override valueFrom WAAS_DESKTOP_PASSWORD (known bug, pinned)", tpl: desktopTemplate, override: valueFrom("WAAS_DESKTOP_PASSWORD"), absent: "WAAS_DESKTOP_PASSWORD"},
+		{name: "vnc+rdp, override valueFrom WAAS_DESKTOP_PASSWORD", tpl: desktopTemplate, override: valueFrom("WAAS_DESKTOP_PASSWORD"), want: desktopCred},
 		{name: "vnc+rdp, the other mechanism's env", tpl: with(desktopTemplate, env("VNC_PW")), want: desktopCred},
 		// The yield rule: desktop only yields when kasm GENERATES.
 		{name: "kasmvnc+vnc", tpl: mixed, want: kasmCred},
@@ -141,12 +136,13 @@ func TestReconcileGeneratesAtMostOneCredential(t *testing.T) {
 			}
 			env := dep.Spec.Template.Spec.Containers[0].Env
 			var fromPodCopy []corev1.EnvVar
+			named := 0 // a valueFrom override must not reach the pod beside the generated entry
 			for _, e := range env {
 				if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil && e.ValueFrom.SecretKeyRef.Name == "ws-marc" {
 					fromPodCopy = append(fromPodCopy, e)
 				}
-				if e.Name == tc.absent && tc.absent != "" {
-					t.Fatalf("%s must not reach the pod, got %+v", tc.absent, e)
+				if e.Name == tc.want.EnvName {
+					named++
 				}
 			}
 			if !tc.want.Generated {
@@ -156,7 +152,7 @@ func TestReconcileGeneratesAtMostOneCredential(t *testing.T) {
 				return
 			}
 			last := env[len(env)-1]
-			if len(fromPodCopy) != 1 || last.Name != tc.want.EnvName || last.ValueFrom == nil ||
+			if len(fromPodCopy) != 1 || named != 1 || last.Name != tc.want.EnvName || last.ValueFrom == nil ||
 				last.ValueFrom.SecretKeyRef == nil || last.ValueFrom.SecretKeyRef.Name != "ws-marc" || last.ValueFrom.SecretKeyRef.Key != "password" {
 				t.Fatalf("want %s from the pod copy as the last env entry, got %+v", tc.want.EnvName, env)
 			}

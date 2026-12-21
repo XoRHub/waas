@@ -184,9 +184,8 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 		"override literal":     {testSidecar, workspace(corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
 		"credentialsSecretRef": {testSidecar, workspace(), template(secretRef), ""},
 		"no image":             {SidecarConfig{}, workspace(), template(), ""},
-		// Known bug, pinned (protocol.UnsanitizedEnv): nothing is generated
-		// and the pod never gets the override, so there is no VNC_PW.
-		"override valueFrom (known bug, pinned)": {testSidecar, workspace(valueFrom), template(), ""},
+		// The pod never gets a valueFrom override: the password is generated.
+		"override valueFrom": {testSidecar, workspace(valueFrom), template(), "secret:ws-marc"},
 	} {
 		d := New(tc.cfg)
 		sidecars := d.Contribute(input(t, d, tc.ws, tc.tpl, protocol.PolicyDecision{})).Sidecars
