@@ -328,7 +328,7 @@ func TestGeneratedCredential(t *testing.T) {
 	for _, tc := range credentialCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			tpl := tc.tpl()
-			if got := generatedCredential(tc.workspace(tpl), tpl); got != tc.want {
+			if got := generatedCredential((&WorkspaceReconciler{}).enabledDrivers(tpl), tc.workspace(tpl), tpl); got != tc.want {
 				t.Fatalf("generatedCredential = %+v, want %+v", got, tc.want)
 			}
 		})

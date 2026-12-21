@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -35,7 +36,7 @@ func TestDesktopEnvDropsOverrideValueFrom(t *testing.T) {
 			},
 		},
 	}
-	ov := &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{
+	ws.Spec.Overrides = &waasv1alpha1.WorkspaceOverrides{Env: []corev1.EnvVar{
 		// Exfiltration attempts: every valueFrom source is dropped.
 		{Name: "STEAL", ValueFrom: secretRef("waas-postgres", "password")},
 		{Name: "BASE_VAR", ValueFrom: &corev1.EnvVarSource{
@@ -45,7 +46,8 @@ func TestDesktopEnvDropsOverrideValueFrom(t *testing.T) {
 	}}
 
 	byName := map[string]corev1.EnvVar{}
-	for _, e := range desktopEnv(ws, tpl, ov, false, false) {
+	r, _ := newFixture(t)
+	for _, e := range r.buildPodTemplate(context.Background(), ws, tpl, "home").Spec.Containers[0].Env {
 		byName[e.Name] = e
 	}
 

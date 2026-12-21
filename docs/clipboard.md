@@ -70,8 +70,9 @@ putting it in `params` alone fixes the value for everyone.
 
 ### Resolution chain — `kasmvnc`
 
-Code: `ensureKasmConfig`/`kasmPolicyOf`/`applyPolicy`
-(`operator/internal/controller/kasm_config.go`). The same owner-policy
+Code: the controller's `ownerPolicy`/`ensureProtocolConfig`
+(`operator/internal/controller/protocols.go`) and the kasmvnc driver's
+`RenderConfig` (`operator/internal/protocol/kasmvnc/config.go`). The same owner-policy
 resolution also carries the kasmvnc watermark and printer gate
 (`docs/kasmvnc.md` § File transfer, printing, watermark) — one decision
 per reconcile, stamped together.

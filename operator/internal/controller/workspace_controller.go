@@ -29,8 +29,9 @@ import (
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	"github.com/xorhub/waas/operator/internal/metrics"
+	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/schedule"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 const (
@@ -88,8 +89,9 @@ type WorkspaceReconciler struct {
 	// spec.targetNamespace.
 	DefaultNamespacePattern string
 	// KasmVNCSidecar configures the file-transfer sidecar of kasmvnc workloads
-	// (WAAS_KASMVNC_SIDECAR_* envs); an empty image disables it.
-	KasmVNCSidecar KasmVNCSidecarConfig
+	// (WAAS_KASMVNC_SIDECAR_* envs); an empty image disables it. Only
+	// handed to the protocol drivers (enabledDrivers).
+	KasmVNCSidecar kasmvnc.SidecarConfig
 }
 
 func (r *WorkspaceReconciler) now() time.Time {
@@ -234,16 +236,19 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 
-	// The generated credential (KasmVNC or vnc/rdp) must exist before the
-	// workload: its password secretKeyRef (VNC_PW / WAAS_DESKTOP_PASSWORD)
-	// references the pod-namespace copy.
-	if err := r.ensureCredential(ctx, ws, generatedCredential(ws, tpl)); err != nil {
+	// What the template's protocols need, resolved once for the whole
+	// reconcile (workspaceProtocols).
+	protocols := r.resolveProtocols(ctx, ws, tpl)
+
+	// The generated credential must exist before the workload: its
+	// password secretKeyRef references the pod-namespace copy.
+	if err := r.ensureCredential(ctx, ws, protocols.credential); err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 
-	// User-level KasmVNC config: the ConfigMap must exist before the
+	// The protocols' config files: the ConfigMap must exist before the
 	// workload that mounts it.
-	if err := r.ensureKasmConfig(ctx, ws, tpl); err != nil {
+	if err := r.ensureProtocolConfig(ctx, ws, protocols); err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 
@@ -285,7 +290,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		// scope (unstructured VM spec, path still untested end to end).
 		ready, err = r.ensureVirtualMachine(ctx, ws, tpl, pvcName, !down)
 	} else {
-		ready, drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down)
+		ready, drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down, protocols)
 	}
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
@@ -305,7 +310,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	// The Service is kept across pause so the in-cluster DNS name stays
 	// stable and resume needs no endpoint churn.
-	if err := r.ensureService(ctx, ws, tpl); err != nil {
+	if err := r.ensureService(ctx, ws, tpl, protocols); err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 
@@ -707,7 +712,7 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 
 // ensurePod creates a bare desktop pod (workload kind "Pod") if missing and
 // reports readiness. Deployment/StatefulSet variants live in workload.go.
-func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	existing := &corev1.Pod{}
 	err := r.Get(ctx, computeKey(ws), existing)
@@ -723,7 +728,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 		// A bare Pod converges by recreation only (docs/adr/0001): a
 		// template edit while it runs is REPORTED as drift and applies
 		// at the next pause/resume, which rebuilds the pod from scratch.
-		desired := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 		drifted := existing.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
 		// Manual reload: recreation IS a bare Pod's only boundary — delete
 		// now, the workload watch requeues and the next reconcile rebuilds
@@ -744,7 +749,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha1.Wo
 		return false, false, false, nil
 	}
 
-	template := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -857,9 +862,9 @@ func (r *WorkspaceReconciler) ensureVirtualMachine(ctx context.Context, ws *waas
 // can dial regardless of pod restarts. For windows, KubeVirt stamps the
 // workspace labels from the VM template onto the virt-launcher pod, so the
 // same selector matches both cases.
-func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) error {
+func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, protocols workspaceProtocols) error {
 	name := computeName(ws)
-	ports := desiredServicePorts(tpl, r.kasmvncSidecarEnabled(ws, tpl))
+	ports := desiredServicePorts(ws, tpl, protocols.drivers)
 	existing := &corev1.Service{}
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
@@ -904,9 +909,10 @@ func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha
 }
 
 // desiredServicePorts is one ServicePort per declared protocol, plus the
-// PulseAudio port when a protocol exposes it and the kasmvnc-sidecar port when
-// the sidecar is injected — the Service mirrors the container ports 1:1.
-func desiredServicePorts(tpl *waasv1alpha1.WorkspaceTemplate, kasmvncSidecar bool) []corev1.ServicePort {
+// PulseAudio port when a protocol exposes it and the ports the enabled
+// drivers ask for (a sidecar's) — the Service mirrors the container ports
+// 1:1.
+func desiredServicePorts(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, enabled []protocol.Driver) []corev1.ServicePort {
 	protocols := tpl.Spec.EffectiveProtocols()
 	ports := make([]corev1.ServicePort, 0, len(protocols)+2)
 	for _, p := range protocols {
@@ -923,12 +929,8 @@ func desiredServicePorts(tpl *waasv1alpha1.WorkspaceTemplate, kasmvncSidecar boo
 			TargetPort: intstr.FromInt32(waasv1alpha1.PulseAudioPort),
 		})
 	}
-	if kasmvncSidecar {
-		ports = append(ports, corev1.ServicePort{
-			Name:       kasmvncsidecar.PortName,
-			Port:       kasmvncsidecar.Port,
-			TargetPort: intstr.FromInt32(kasmvncsidecar.Port),
-		})
+	for _, d := range enabled {
+		ports = append(ports, d.ServicePorts(ws, tpl)...)
 	}
 	return ports
 }
@@ -1036,8 +1038,8 @@ func (r *WorkspaceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&waasv1alpha1.WorkspaceImage{},
 			handler.EnqueueRequestsFromMapFunc(r.mapNamespaceToWorkspaces),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
-		// Policies feed the kasmvnc container (clipboard DLP, watermark,
-		// printer toggle): same reasoning as the catalog — which policy
+		// Policies feed the protocol drivers (ownerPolicy: clipboard DLP,
+		// watermark, printer toggle): same reasoning as the catalog — which policy
 		// wins for an owner is a namespace-global question (highest
 		// priority among all matches), so any policy spec change
 		// re-enqueues the fleet; otherwise an edit would only land on

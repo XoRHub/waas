@@ -50,7 +50,8 @@ const (
 	AudioPortName = "audio"
 )
 
-// Driver is one protocol's operator-side behavior.
+// Driver is one protocol's operator-side behavior. The controller only
+// calls the methods below Enabled for a template the driver is Enabled on.
 type Driver interface {
 	// Name is the protocol's name in the shared registry.
 	Name() string
@@ -71,7 +72,7 @@ type Driver interface {
 	// Credentials says whether this workspace needs an operator-generated
 	// password for this protocol, and where it goes. It is the driver's
 	// own view: a workspace gets at most one generated password, the one
-	// of the first driver in Registry.All order that asks for it.
+	// of the first Enabled driver in Registry.All order that asks for it.
 	Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) Credential
 
 	// RenderConfig returns the data of the workspace's ConfigMap (file

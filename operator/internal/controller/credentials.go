@@ -20,9 +20,9 @@ import (
 // When a template serves a protocol WITHOUT an explicit password source
 // (template/override env, credentialsSecretRef), the operator generates
 // a random per-workspace password so that no two workspaces share one
-// and nothing secret lands in a CR. Each protocol says whether it wants
-// one and under which names (kasm_credentials.go, desktop_credentials.go);
-// a workspace gets AT MOST ONE, because every mechanism shares the
+// and nothing secret lands in a CR. Each protocol's driver says whether
+// it wants one and under which names (protocol.Driver.Credentials); a
+// workspace gets AT MOST ONE, because every mechanism shares the
 // pod-copy Secret name. It materializes as TWO Secrets:
 //
 //   - Credential.SecretName in the CR namespace: the copy the api-server
@@ -36,45 +36,15 @@ import (
 //     sweep deletes it, and labeled so the namespace janitor counts it
 //     as content.
 
-// credentialDriver stands in for a protocol driver until the real ones
-// exist (ADR 0005 lot 1, sub-lot 1c-3): a temporary bridge, removed then.
-// shortcut: only Name and Credentials are implemented (any other Driver
-// method panics on the nil embedded interface); swap each entry of
-// credentialDrivers for the real driver in 1c-3.
-type credentialDriver struct {
-	protocol.Driver
-	name        string
-	credentials func(*waasv1alpha1.Workspace, *waasv1alpha1.WorkspaceTemplate) protocol.Credential
-}
-
-func (d credentialDriver) Name() string { return d.name }
-
-func (d credentialDriver) Credentials(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
-	return d.credentials(ws, tpl)
-}
-
-// credentialDrivers is a real Registry for its order: the exclusive
-// protocols first, so kasmvnc keeps winning over vnc on a template
-// stored before the exclusivity rule.
-var credentialDrivers = func() *protocol.Registry {
-	r, err := protocol.NewRegistry(
-		credentialDriver{name: string(waasv1alpha1.ProtocolKasmVNC), credentials: kasmCredential},
-		credentialDriver{name: string(waasv1alpha1.ProtocolVNC), credentials: desktopCredential},
-		credentialDriver{name: string(waasv1alpha1.ProtocolRDP), credentials: desktopCredential},
-	)
-	if err != nil {
-		panic(err)
-	}
-	return r
-}()
-
 // generatedCredential is THIS workspace's operator-generated password:
-// the one of the first driver that asks for it, or the zero value when
+// the one of the first enabled driver that asks for it (registry order:
+// the exclusive protocols first, so theirs keeps winning on a template
+// stored before the exclusivity rule), or the zero value when
 // every protocol has an explicit source. Must stay aligned with the
 // api-server's fallback (password still empty after every explicit
 // source → read the generated Secret).
-func generatedCredential(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
-	for _, d := range credentialDrivers.All() {
+func generatedCredential(enabled []protocol.Driver, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate) protocol.Credential {
+	for _, d := range enabled {
 		if cred := d.Credentials(ws, tpl); cred.Generated {
 			return cred
 		}

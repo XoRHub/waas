@@ -129,7 +129,7 @@ func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
 	}
 	// The operator derives the clipboard DLP directives and the watermark
 	// text from the WorkspacePolicy and stamps them over kasmvncConfig at
-	// reconcile (see controller.applyPolicy). Directives an admin writes
+	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
 	// here for those exact keys would be silently overwritten, the same
 	// "silently ignored field" trap, so refuse them and point at the
 	// policy. Other clipboard/watermark sub-keys (size, allow_mimetypes,
@@ -143,8 +143,8 @@ func ValidateTemplate(spec *waasv1alpha1.WorkspaceTemplateSpec) *Violation {
 		}
 	}
 	// Same trap for the env the operator stamps on kasmvnc containers
-	// (controller.desktopEnv): the kasmweb side-service toggles and
-	// PULSE_SERVER.
+	// (the kasmvnc driver's ManagedEnv): the kasmweb side-service toggles
+	// and PULSE_SERVER.
 	if hasKasm {
 		if bad := kasmcfg.ManagedEnvNames(spec.Env); len(bad) > 0 {
 			return violation("env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)",

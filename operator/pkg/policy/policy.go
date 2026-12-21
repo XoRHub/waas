@@ -451,7 +451,7 @@ func LoadOf(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, img
 	load.CPU, load.Memory = cpu, mem
 
 	// The operator injects the kasmvnc-sidecar next to every kasmvnc
-	// desktop (operator/internal/controller.kasmvncSidecarEnabled also checks
+	// desktop (the kasmvnc driver's sidecarEnabled also checks
 	// the operator-wide image toggle and the desktop's resolved VNC_PW,
 	// neither knowable here nor to the api-server's quota view) — add
 	// its footprint, or the aggregate caps and the portal's "used"

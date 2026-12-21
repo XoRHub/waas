@@ -6,13 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"path"
+	"maps"
 	"slices"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
@@ -20,10 +19,8 @@ import (
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
 	"github.com/xorhub/waas/operator/internal/protocol"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/policy"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 // annotationPodTemplateHash fingerprints the desired pod template so
@@ -41,10 +38,11 @@ func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// buildPodTemplate assembles the desktop pod spec from the template's
-// workload passthrough and the workspace's admitted overrides. The home PVC
-// mount and the protocol ports are platform-managed and always present.
-func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string) corev1.PodTemplateSpec {
+// podTemplate assembles the desktop pod spec from the template's
+// workload passthrough, the workspace's admitted overrides and what the
+// template's protocol drivers contribute. The home PVC mount and the
+// protocol ports are platform-managed and always present.
+func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
 	wl := tpl.Spec.Workload
 	if wl == nil {
 		wl = &waasv1alpha1.WorkspaceWorkload{}
@@ -77,9 +75,9 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 		}
 	}
 
-	protocols := tpl.Spec.EffectiveProtocols()
-	ports := make([]corev1.ContainerPort, 0, len(protocols)+1)
-	for _, p := range protocols {
+	entries := tpl.Spec.EffectiveProtocols()
+	ports := make([]corev1.ContainerPort, 0, len(entries)+1)
+	for _, p := range entries {
 		ports = append(ports, corev1.ContainerPort{Name: p.Name, ContainerPort: p.Port})
 	}
 	if tpl.Spec.AudioPortExposed() {
@@ -98,88 +96,6 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 		MountPath: tpl.Spec.EffectiveHomeMountPath(),
 	}}, mergeVolumeMounts(wl.VolumeMounts, ov.VolumeMounts)...)
 
-	// Effective KasmVNC config (admin template + policy enforcement),
-	// mounted as a single-file subPath at <home>/.vnc/kasmvnc.yaml. For a
-	// kasmvnc workspace this is always non-empty (it carries at least the
-	// DLP block); applyPolicy's only error path is invalid admin YAML,
-	// which ensureKasmConfig already rejected earlier this reconcile. The
-	// same policy decision also gates the printer env below.
-	kasmConfig := ""
-	var kasmPol kasmPolicy
-	if policy.TemplateHasKasmVNC(tpl) {
-		kasmPol = r.kasmPolicyOf(ctx, ws)
-		kasmConfig, _ = applyPolicy(tpl.Spec.KasmVNCConfig, kasmPol)
-	}
-	if kasmConfig != "" {
-		volumes = append(volumes,
-			corev1.Volume{
-				Name: kasmConfigVolume,
-				VolumeSource: corev1.VolumeSource{
-					ConfigMap: &corev1.ConfigMapVolumeSource{
-						LocalObjectReference: corev1.LocalObjectReference{Name: computeName(ws)},
-						Items:                []corev1.KeyToPath{{Key: kasmConfigKey, Path: kasmConfigKey}},
-					},
-				},
-			},
-			// .vnc is a dedicated emptyDir, NOT a directory on the home
-			// volume: if the kubelet had to auto-create the subPath parent
-			// on the PVC it would leave it root:root 0755 and the non-root
-			// desktop user could no longer write the runtime artifacts
-			// KasmVNC drops there (self.pem → boot loop; fsGroup does not
-			// cover kubelet-created subPath parents, nor hostPath-backed
-			// PVs at all). emptyDirs are world-writable by design, so any
-			// image uid works, and everything in .vnc is regenerated at
-			// startup — nothing there needs the home's persistence.
-			corev1.Volume{
-				Name:         kasmVncDirVolume,
-				VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}},
-			})
-		mounts = append(mounts,
-			// Nested mounts: the .vnc directory, then the read-only config
-			// file bind-mounted on top of it.
-			corev1.VolumeMount{
-				Name:      kasmVncDirVolume,
-				MountPath: tpl.Spec.EffectiveHomeMountPath() + "/.vnc",
-			},
-			corev1.VolumeMount{
-				Name:      kasmConfigVolume,
-				MountPath: tpl.Spec.EffectiveHomeMountPath() + "/.vnc/" + kasmConfigKey,
-				SubPath:   kasmConfigKey,
-				ReadOnly:  true,
-			})
-	}
-
-	// Browsers in kasmweb images outgrow the container runtime's default
-	// 64Mi /dev/shm. An admin mount there (volumes passthrough) wins: a
-	// second mount on the same path would be rejected by the API server.
-	if policy.TemplateHasKasmVNC(tpl) && !slices.ContainsFunc(mounts, func(m corev1.VolumeMount) bool {
-		return path.Clean(m.MountPath) == kasmShmPath
-	}) {
-		volumes = append(volumes, corev1.Volume{
-			Name: kasmShmVolume,
-			VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
-				Medium:    corev1.StorageMediumMemory,
-				SizeLimit: ptr.To(resource.MustParse(kasmShmSize)),
-			}},
-		})
-		mounts = append(mounts, corev1.VolumeMount{Name: kasmShmVolume, MountPath: kasmShmPath})
-	}
-
-	// The kasmvnc-sidecar (kasmvnc_sidecar.go) shares a small emptyDir with
-	// the desktop: its PulseAudio socket and microphone FIFO live there,
-	// and the desktop's audio clients are pointed at it (desktopEnv).
-	agent := r.kasmvncSidecarEnabled(ws, tpl)
-	if agent {
-		volumes = append(volumes, corev1.Volume{
-			Name: kasmPulseVolume,
-			VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
-				Medium:    corev1.StorageMediumMemory,
-				SizeLimit: ptr.To(resource.MustParse(kasmPulseSize)),
-			}},
-		})
-		mounts = append(mounts, kasmPulseMount)
-	}
-
 	securityContext := wl.SecurityContext
 	if ov.SecurityContext != nil {
 		securityContext = ov.SecurityContext
@@ -188,31 +104,68 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 	if ov.PodSecurityContext != nil {
 		podSecurityContext = ov.PodSecurityContext
 	}
-
 	labels, annotations := workloadMeta(ws, tpl)
-	// The kasmvnc config is content OUTSIDE the pod spec (a ConfigMap):
-	// its hash rides the annotations so the generic fingerprint below
-	// covers config edits AND policy-driven changes (a policy edit changes
-	// the effective content and thus rolls the workload).
-	if kasmConfig != "" {
-		if annotations == nil {
+
+	// The drivers' part, in the contract's order (protocol.BuildInput.Env):
+	// the merged env, minus what an enabled driver manages, then each
+	// driver's contribution in registry order, the generated password last.
+	env := protocol.MergedEnv(ws, tpl)
+	in := protocol.BuildInput{
+		Workspace:          ws,
+		Template:           tpl,
+		WorkloadName:       computeName(ws),
+		Policy:             protocols.policy,
+		Env:                env,
+		Mounts:             mounts,
+		SecurityContext:    securityContext,
+		PodSecurityContext: podSecurityContext,
+	}
+	if protocols.credential.Generated {
+		in.Env = append(slices.Clone(env), protocols.credential.Env(in.WorkloadName))
+	}
+	var managed []string
+	for _, d := range protocols.drivers {
+		managed = append(managed, d.ManagedEnv()...)
+	}
+	if len(managed) > 0 {
+		// MergeEnv only replaces the FIRST entry of a given name, so a
+		// stored template that lists a managed name twice (legacy data
+		// predating the webhook/api-server guard) would keep its second
+		// entry instead of the driver's stamp: drop every entry of these
+		// names. On a copy: the merged env may be the template's own slice.
+		env = slices.DeleteFunc(slices.Clone(env), func(e corev1.EnvVar) bool {
+			return slices.Contains(managed, e.Name)
+		})
+	}
+	var sidecars []corev1.Container
+	for i, d := range protocols.drivers {
+		in.Config = protocols.configs[i]
+		c := d.Contribute(in)
+		volumes = append(volumes, c.Volumes...)
+		mounts = append(mounts, c.Mounts...)
+		env = append(env, c.Env...)
+		sidecars = append(sidecars, c.Sidecars...)
+		if len(c.Annotations) > 0 && annotations == nil {
 			annotations = map[string]string{}
 		}
-		annotations[annotationKasmConfigHash] = kasmConfigHash(kasmConfig)
+		maps.Copy(annotations, c.Annotations)
 	}
+	if protocols.credential.Generated {
+		env = append(env, protocols.credential.Env(in.WorkloadName))
+	}
+
 	desktop := corev1.Container{
 		Name:            "desktop",
 		Image:           tpl.Spec.Image,
-		Env:             desktopEnv(ws, tpl, ov, kasmPol.printing, agent),
+		Env:             env,
 		Resources:       resources,
 		Ports:           ports,
 		SecurityContext: securityContext,
 		VolumeMounts:    mounts,
-		// TCPSocket for every protocol, kasmvnc included: KasmVNC
-		// serves everything behind Basic auth, so an HTTPGet probe
-		// would 401 and the pod would never turn Ready (the empty
-		// connects KasmVNC logs at debug are documented in
-		// docs/kasmvnc.md).
+		// TCPSocket for every protocol, the web ones included: an
+		// endpoint that serves everything behind Basic auth would 401 an
+		// HTTPGet probe and the pod would never turn Ready (the empty
+		// connects it logs at debug are documented in docs/kasmvnc.md).
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(probePort)},
@@ -227,13 +180,6 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 			InitialDelaySeconds: 30,
 			PeriodSeconds:       10,
 		},
-	}
-	containers := []corev1.Container{desktop}
-	// Policy-gated file transfer and audio for kasmvnc: the kasmvnc-sidecar
-	// sidecar (kasmvnc_sidecar.go), sharing the home volume, the Pulse emptyDir
-	// and the VNC_PW credential.
-	if agent {
-		containers = append(containers, kasmvncSidecarContainer(tpl, desktop, podSecurityContext, r.KasmVNCSidecar))
 	}
 	built := corev1.PodTemplateSpec{
 		ObjectMeta: metav1.ObjectMeta{
@@ -254,7 +200,7 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 			AutomountServiceAccountToken: ptr.To(false),
 			ServiceAccountName:           wl.ServiceAccountName,
 			SecurityContext:              podSecurityContext,
-			Containers:                   containers,
+			Containers:                   append([]corev1.Container{desktop}, sidecars...),
 			Volumes:                      volumes,
 		},
 	}
@@ -306,14 +252,14 @@ func effectiveProtocol(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTe
 // one-shot reload request (AnnotationReloadRequestedAt) forced that
 // boundary NOW: the pending shape was applied and the workload restarts;
 // the caller consumes the annotation and emits the event.
-func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool) (ready, drifted, reloaded bool, err error) {
+func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (ready, drifted, reloaded bool, err error) {
 	switch tpl.Spec.WorkloadKindOrDefault() {
 	case waasv1alpha1.WorkloadPod:
-		return r.ensurePod(ctx, ws, tpl, pvcName, paused)
+		return r.ensurePod(ctx, ws, tpl, pvcName, paused, protocols)
 	case waasv1alpha1.WorkloadStatefulSet:
-		return r.ensureStatefulSet(ctx, ws, tpl, pvcName, paused)
+		return r.ensureStatefulSet(ctx, ws, tpl, pvcName, paused, protocols)
 	default:
-		return r.ensureDeployment(ctx, ws, tpl, pvcName, paused)
+		return r.ensureDeployment(ctx, ws, tpl, pvcName, paused, protocols)
 	}
 }
 
@@ -330,7 +276,7 @@ func desiredReplicas(paused bool) int32 {
 	return 1
 }
 
-func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	want := desiredReplicas(paused)
 	existing := &appsv1.Deployment{}
@@ -345,7 +291,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 		// Boundary convergence (docs/adr/0001): template edits reach the
 		// workload only while no session can be killed — scaled to 0 or
 		// about to be. Mid-session, drift is REPORTED, never applied.
-		desired := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 		drifted := existing.Spec.Template.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
 		if drifted && (wasDown || want == 0) {
 			existing.Spec.Template = desired
@@ -374,7 +320,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 		return false, false, false, fmt.Errorf("fetching deployment %s: %w", name, err)
 	}
 
-	template := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 	dep := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -400,7 +346,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 	return false, false, false, nil
 }
 
-func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool) (bool, bool, bool, error) {
+func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	want := desiredReplicas(paused)
 	existing := &appsv1.StatefulSet{}
@@ -414,7 +360,7 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		}
 		// See ensureDeployment: boundary convergence, drift reported
 		// mid-session (docs/adr/0001).
-		desired := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 		drifted := existing.Spec.Template.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
 		if drifted && (wasDown || want == 0) {
 			existing.Spec.Template = desired
@@ -442,7 +388,7 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		return false, false, false, fmt.Errorf("fetching statefulset %s: %w", name, err)
 	}
 
-	template := r.buildPodTemplate(ctx, ws, tpl, pvcName)
+	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
 	sts := &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -464,46 +410,6 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		return false, false, false, fmt.Errorf("creating statefulset %s: %w", name, err)
 	}
 	return false, false, false, nil
-}
-
-// desktopEnv is the container environment: template env with the
-// workspace's admitted overrides on top, plus the generated password
-// (WAAS_DESKTOP_PASSWORD for waas-core-images, kasmweb's VNC_PW for kasm,
-// both from the pod-namespace Secret) when no explicit source
-// provides one — a workspace gets at most one (generatedCredential), so
-// at most one injection fires. kasmvnc containers also get
-// the kasmweb side services stamped — off, except the printer when the
-// owner's policy allows download — and, with the kasmvnc-sidecar,
-// PULSE_SERVER pointing at its PulseAudio; all laid last so no
-// template or override value survives (kasmcfg.ManagedEnv).
-func desktopEnv(ws *waasv1alpha1.Workspace, tpl *waasv1alpha1.WorkspaceTemplate, ov *waasv1alpha1.WorkspaceOverrides, printing, agent bool) []corev1.EnvVar {
-	env := protocol.MergeEnv(tpl.Spec.Env, protocol.SanitizeOverrideEnv(ov.Env))
-	if policy.TemplateHasKasmVNC(tpl) {
-		off := make([]corev1.EnvVar, 0, len(kasmcfg.ManagedEnv))
-		for _, name := range kasmcfg.SideServiceEnv {
-			value := "0"
-			if name == kasmcfg.PrinterEnv && printing {
-				value = "1"
-			}
-			off = append(off, corev1.EnvVar{Name: name, Value: value})
-		}
-		if agent {
-			off = append(off, corev1.EnvVar{Name: kasmvncsidecar.EnvPulseServer, Value: kasmvncsidecar.PulseServer})
-		}
-		// MergeEnv only replaces the FIRST entry of a given name, so a
-		// stored template that lists one of these names twice (legacy
-		// data predating the webhook/api-server guard) would keep its
-		// second entry instead of the stamp. Drop every existing entry
-		// of these names outright before appending the stamps.
-		env = slices.DeleteFunc(env, func(e corev1.EnvVar) bool {
-			return slices.Contains(kasmcfg.ManagedEnv, e.Name)
-		})
-		env = append(env, off...)
-	}
-	if cred := generatedCredential(ws, tpl); cred.Generated {
-		env = append(env, cred.Env(computeName(ws)))
-	}
-	return env
 }
 
 func mergeVolumes(base, over []corev1.Volume) []corev1.Volume {

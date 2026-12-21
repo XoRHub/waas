@@ -12,6 +12,8 @@ import (
 	"sigs.k8s.io/yaml"
 
 	waasv1alpha1 "github.com/xorhub/waas/operator/api/v1alpha1"
+	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
 
@@ -48,84 +50,11 @@ func clipboardEnabled(t *testing.T, content string) (copyEnabled, pasteEnabled, 
 		nestedBool(t, content, "runtime_configuration", "allow_client_to_override_kasm_server_settings")
 }
 
-// TestKasmClipboardPolicyEnforcement is the unit-level contract of the
-// merge: the policy decision lands on the DLP directives regardless of
-// what the admin's opaque config said, the client override is always
-// forced off, and unrelated admin directives survive.
-func TestKasmClipboardPolicyEnforcement(t *testing.T) {
-	// Admin config that (naively) tries to enable clipboard and let the
-	// client override the server — a denying policy must win over both.
-	admin := "" +
-		"desktop:\n  resolution:\n    width: 1024\n" +
-		"data_loss_prevention:\n  clipboard:\n" +
-		"    server_to_client:\n      enabled: true\n" +
-		"    client_to_server:\n      enabled: true\n" +
-		"runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"
-
-	deny, err := applyPolicy(admin, kasmPolicy{})
-	if err != nil {
-		t.Fatalf("applyPolicy(deny): %v", err)
-	}
-	copyE, pasteE, override := clipboardEnabled(t, deny)
-	if copyE || pasteE {
-		t.Fatalf("denying policy must disable clipboard, got copy=%v paste=%v", copyE, pasteE)
-	}
-	if override {
-		t.Fatal("client override must be forced off so the DLP directives take effect")
-	}
-	// Unrelated admin directive preserved.
-	if got := nestedFloat(t, deny, "desktop", "resolution", "width"); got != 1024 {
-		t.Fatalf("admin directive must survive the merge, got width=%v", got)
-	}
-
-	// Asymmetric grant: copy allowed, paste denied.
-	mixed, err := applyPolicy(admin, kasmPolicy{copyAllowed: true})
-	if err != nil {
-		t.Fatalf("applyPolicy(mixed): %v", err)
-	}
-	copyE, pasteE, override = clipboardEnabled(t, mixed)
-	if !copyE || pasteE || override {
-		t.Fatalf("expected copy=true paste=false override=false, got %v/%v/%v", copyE, pasteE, override)
-	}
-
-	// Empty admin config still yields a complete enforcement document.
-	empty, err := applyPolicy("", kasmPolicy{copyAllowed: true, pasteAllowed: true})
-	if err != nil {
-		t.Fatalf("applyPolicy(empty): %v", err)
-	}
-	copyE, pasteE, override = clipboardEnabled(t, empty)
-	if !copyE || !pasteE || override {
-		t.Fatalf("allowing policy over empty config: got copy=%v paste=%v override=%v", copyE, pasteE, override)
-	}
-}
-
-// The watermark text is stamped only when the policy sets one; the admin's
-// other watermark sub-keys survive next to it.
-func TestKasmWatermarkStamped(t *testing.T) {
-	admin := "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n"
-	without, err := applyPolicy(admin, kasmPolicy{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := parseYAML(t, without)["data_loss_prevention"].(map[string]any)["watermark"].(map[string]any)["text"].(map[string]any)["template"]; ok {
-		t.Fatal("no policy watermark must leave the template key absent")
-	}
-	with, err := applyPolicy(admin, kasmPolicy{watermark: "WaaS alice %H:%M"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := parseYAML(t, with)["data_loss_prevention"].(map[string]any)["watermark"].(map[string]any)["text"].(map[string]any)
-	if text["template"] != "WaaS alice %H:%M" {
-		t.Fatalf("watermark text not stamped, got %v", text)
-	}
-	if got := nestedFloat(t, with, "data_loss_prevention", "watermark", "text", "font_size"); got != 24 {
-		t.Fatalf("admin watermark sub-key must survive, got %v", got)
-	}
-}
-
-// The owner's policy decides printing and the watermark text, with the
-// owner's username substituted; no policy fails closed on all of it.
-func TestKasmPolicyOfFollowsOwner(t *testing.T) {
+// The owner's policy decides the clipboard, printing and the watermark,
+// which reaches the kasmvnc config with the owner's username substituted;
+// no policy fails closed on all of it.
+func TestOwnerPolicyFollowsOwner(t *testing.T) {
+	ctx := context.Background()
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
 	ws.Annotations = map[string]string{waasv1alpha1.AnnotationUsername: "o'reilly"}
@@ -137,36 +66,20 @@ func TestKasmPolicyOfFollowsOwner(t *testing.T) {
 		},
 	}
 	r, _ := newFixture(t, kasmTemplate(), ws, pol)
-	got := r.kasmPolicyOf(context.Background(), ws)
-	want := kasmPolicy{copyAllowed: true, pasteAllowed: true, printing: true, watermark: "o_reilly %H:%M"}
+	got := r.ownerPolicy(ctx, ws)
+	want := protocol.PolicyDecision{ClipboardCopy: true, ClipboardPaste: true, Download: true, Watermark: "{user} %H:%M", Username: "o'reilly"}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
+	config := r.resolveProtocols(ctx, ws, kasmTemplate()).configs[0][kasmvnc.ConfigKey]
+	text := parseYAML(t, config)["data_loss_prevention"].(map[string]any)["watermark"].(map[string]any)["text"].(map[string]any)
+	if text["template"] != "o_reilly %H:%M" {
+		t.Fatalf("the rendered watermark must carry the sanitized username, got %v", text)
+	}
 
 	r, _ = newFixture(t, kasmTemplate(), ws)
-	if got := r.kasmPolicyOf(context.Background(), ws); got != (kasmPolicy{}) {
+	if got := r.ownerPolicy(ctx, ws); got != (protocol.PolicyDecision{}) {
 		t.Fatalf("no policy must fail closed, got %+v", got)
-	}
-}
-
-// The printer toggle follows the policy; the other side services stay off.
-func TestKasmPrinterFollowsPolicy(t *testing.T) {
-	ws := workspace()
-	ws.Spec.TemplateRef = "kasm-firefox"
-	for _, printing := range []bool{false, true} {
-		env := map[string]string{}
-		for _, e := range desktopEnv(ws, kasmTemplate(), &waasv1alpha1.WorkspaceOverrides{}, printing, false) {
-			env[e.Name] = e.Value
-		}
-		for _, name := range kasmcfg.SideServiceEnv {
-			want := "0"
-			if name == kasmcfg.PrinterEnv && printing {
-				want = "1"
-			}
-			if env[name] != want {
-				t.Errorf("printing=%v: %s = %q, want %q", printing, name, env[name], want)
-			}
-		}
 	}
 }
 
@@ -203,7 +116,7 @@ func TestKasmConfigDeniesClipboardWithoutPolicy(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatalf("expected the kasmvnc ConfigMap even without admin config: %v", err)
 	}
-	copyE, pasteE, override := clipboardEnabled(t, cm.Data[kasmConfigKey])
+	copyE, pasteE, override := clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey])
 	if copyE || pasteE || override {
 		t.Fatalf("no policy must fail closed: copy=%v paste=%v override=%v", copyE, pasteE, override)
 	}
@@ -217,13 +130,12 @@ func TestKasmConfigDeniesClipboardWithoutPolicy(t *testing.T) {
 	}
 }
 
-// TestKasmConfigHashMatchesConfigMap guards the duplication between the
-// two independent call sites that both compute the effective content:
-// ensureKasmConfig writes it into the ConfigMap, buildPodTemplate hashes
-// it onto the pod. If they ever diverge (different merge order, key
-// sorting, layers), the pod would carry a hash that doesn't match the
-// mounted file and the rollout signal would be wrong. They must agree for
-// the same inputs, with and without an admin override.
+// TestKasmConfigHashMatchesConfigMap guards the two consumers of the
+// effective content: ensureProtocolConfig writes it into the ConfigMap,
+// the kasmvnc driver hashes it onto the pod. If they ever diverge
+// (another render, another policy), the pod would carry a hash that
+// doesn't match the mounted file and the rollout signal would be wrong.
+// They must agree for the same inputs, with and without an admin override.
 func TestKasmConfigHashMatchesConfigMap(t *testing.T) {
 	for _, admin := range []string{"", "desktop:\n  resolution:\n    width: 1600\n"} {
 		tpl := kasmTemplate()
@@ -243,7 +155,7 @@ func TestKasmConfigHashMatchesConfigMap(t *testing.T) {
 		if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
 			t.Fatalf("admin=%q: %v", admin, err)
 		}
-		want := kasmConfigHash(cm.Data[kasmConfigKey])
+		want := kasmvnc.ConfigHash(cm.Data[kasmvnc.ConfigKey])
 		if got := dep.Spec.Template.Annotations[annotationKasmConfigHash]; got != want {
 			t.Fatalf("admin=%q: pod hash %q != hash of mounted config %q — call sites diverged", admin, got, want)
 		}
@@ -268,7 +180,7 @@ func TestKasmConfigAbsentForNonKasmWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range dep.Spec.Template.Spec.Volumes {
-		if v.Name == kasmConfigVolume || v.Name == kasmVncDirVolume || v.Name == kasmShmVolume {
+		if v.Name == kasmvnc.ConfigVolume || v.Name == kasmvnc.VncDirVolume || v.Name == kasmvnc.ShmVolume {
 			t.Fatalf("non-kasmvnc workspace must not mount kasmvnc volumes, found %q", v.Name)
 		}
 	}
@@ -348,16 +260,16 @@ func TestKasmShmMount(t *testing.T) {
 	spec := kasmDeployment(t, kasmTemplate(), ws).Spec.Template.Spec
 	var shm *corev1.Volume
 	for i := range spec.Volumes {
-		if spec.Volumes[i].Name == kasmShmVolume {
+		if spec.Volumes[i].Name == kasmvnc.ShmVolume {
 			shm = &spec.Volumes[i]
 		}
 	}
 	if shm == nil || shm.EmptyDir == nil || shm.EmptyDir.Medium != corev1.StorageMediumMemory ||
-		shm.EmptyDir.SizeLimit == nil || shm.EmptyDir.SizeLimit.String() != kasmShmSize {
-		t.Fatalf("expected a %s Memory emptyDir for /dev/shm, got %+v", kasmShmSize, shm)
+		shm.EmptyDir.SizeLimit == nil || shm.EmptyDir.SizeLimit.String() != kasmvnc.ShmSize {
+		t.Fatalf("expected a %s Memory emptyDir for /dev/shm, got %+v", kasmvnc.ShmSize, shm)
 	}
 	if !slices.ContainsFunc(spec.Containers[0].VolumeMounts, func(m corev1.VolumeMount) bool {
-		return m.Name == kasmShmVolume && m.MountPath == "/dev/shm"
+		return m.Name == kasmvnc.ShmVolume && m.MountPath == "/dev/shm"
 	}) {
 		t.Fatalf("expected the /dev/shm mount, got %+v", spec.Containers[0].VolumeMounts)
 	}
@@ -370,7 +282,7 @@ func TestKasmShmMount(t *testing.T) {
 	}
 	spec = kasmDeployment(t, tpl, ws).Spec.Template.Spec
 	for _, v := range spec.Volumes {
-		if v.Name == kasmShmVolume {
+		if v.Name == kasmvnc.ShmVolume {
 			t.Fatal("an admin /dev/shm mount must not get a duplicate")
 		}
 	}
@@ -397,19 +309,19 @@ func TestKasmVncDirNeverAutoCreatedOnHome(t *testing.T) {
 	}
 	var dir *corev1.Volume
 	for i := range dep.Spec.Template.Spec.Volumes {
-		if dep.Spec.Template.Spec.Volumes[i].Name == kasmVncDirVolume {
+		if dep.Spec.Template.Spec.Volumes[i].Name == kasmvnc.VncDirVolume {
 			dir = &dep.Spec.Template.Spec.Volumes[i]
 		}
 	}
 	if dir == nil || dir.EmptyDir == nil {
-		t.Fatalf("expected an emptyDir volume %q for .vnc, got %+v", kasmVncDirVolume, dir)
+		t.Fatalf("expected an emptyDir volume %q for .vnc, got %+v", kasmvnc.VncDirVolume, dir)
 	}
 
 	mounts := dep.Spec.Template.Spec.Containers[0].VolumeMounts
 	dirIdx, fileIdx := -1, -1
 	for i, m := range mounts {
 		switch m.Name {
-		case kasmVncDirVolume:
+		case kasmvnc.VncDirVolume:
 			dirIdx = i
 			if m.MountPath != "/home/kasm-user/.vnc" {
 				t.Fatalf(".vnc dir must mount at <home>/.vnc, got %q", m.MountPath)
@@ -417,7 +329,7 @@ func TestKasmVncDirNeverAutoCreatedOnHome(t *testing.T) {
 			if m.ReadOnly {
 				t.Fatal(".vnc dir must stay writable for KasmVNC runtime artifacts (self.pem)")
 			}
-		case kasmConfigVolume:
+		case kasmvnc.ConfigVolume:
 			fileIdx = i
 		}
 	}
@@ -447,10 +359,10 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 		t.Fatalf("expected the kasmvnc ConfigMap: %v", err)
 	}
 	// Effective content = admin directive + policy clipboard enforcement.
-	if got := nestedFloat(t, cm.Data[kasmConfigKey], "desktop", "resolution", "width"); got != 1024 {
+	if got := nestedFloat(t, cm.Data[kasmvnc.ConfigKey], "desktop", "resolution", "width"); got != 1024 {
 		t.Fatalf("ConfigMap must carry the admin directive, got width=%v", got)
 	}
-	clipboardEnabled(t, cm.Data[kasmConfigKey]) // asserts the DLP block exists
+	clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey]) // asserts the DLP block exists
 
 	dep := &appsv1.Deployment{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
@@ -459,14 +371,14 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	container := dep.Spec.Template.Spec.Containers[0]
 	var mount *corev1.VolumeMount
 	for i := range container.VolumeMounts {
-		if container.VolumeMounts[i].Name == kasmConfigVolume {
+		if container.VolumeMounts[i].Name == kasmvnc.ConfigVolume {
 			mount = &container.VolumeMounts[i]
 		}
 	}
 	if mount == nil {
 		t.Fatal("expected the kasmvnc config mount")
 	}
-	if mount.MountPath != "/home/kasm-user/.vnc/kasmvnc.yaml" || mount.SubPath != kasmConfigKey || !mount.ReadOnly {
+	if mount.MountPath != "/home/kasm-user/.vnc/kasmvnc.yaml" || mount.SubPath != kasmvnc.ConfigKey || !mount.ReadOnly {
 		t.Fatalf("single-file read-only subPath mount expected, got %+v", mount)
 	}
 	hash := dep.Spec.Template.Annotations[annotationKasmConfigHash]
@@ -495,7 +407,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatal(err)
 	}
-	if got := nestedFloat(t, cm.Data[kasmConfigKey], "desktop", "resolution", "width"); got != 2560 {
+	if got := nestedFloat(t, cm.Data[kasmvnc.ConfigKey], "desktop", "resolution", "width"); got != 2560 {
 		t.Fatalf("ConfigMap must follow the admin directive, got width=%v", got)
 	}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
@@ -546,16 +458,16 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatal("clearing the admin field must NOT delete the enforcement ConfigMap")
 	}
-	if _, ok := parseYAML(t, cm.Data[kasmConfigKey])["desktop"]; ok {
+	if _, ok := parseYAML(t, cm.Data[kasmvnc.ConfigKey])["desktop"]; ok {
 		t.Fatal("cleared admin field must drop the admin directive")
 	}
-	clipboardEnabled(t, cm.Data[kasmConfigKey]) // enforcement still present
+	clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey]) // enforcement still present
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, v := range dep.Spec.Template.Spec.Volumes {
-		if v.Name == kasmConfigVolume {
+		if v.Name == kasmvnc.ConfigVolume {
 			found = true
 		}
 	}

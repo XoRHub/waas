@@ -32,6 +32,13 @@ the operator produces per protocol shape in `testdata/golden/*.json`.
 They are updated deliberately — `UPDATE_GOLDEN=1 go test ./...`, then the
 fixture diff is reviewed as the change itself, one change at a time.
 
+**Driver conformance** (`operator/internal/protocol/protocoltest`): every
+operator protocol driver (`operator/internal/protocol/kasmvnc`,
+`.../guacd`) runs `protocoltest.Conformance` from its own tests — a
+deterministic contribution that leaves its input alone, env within
+`ManagedEnv`, Service port and generated-credential rules, no policy
+read without `NeedsPolicy`. A new driver starts there.
+
 ## Tier 2a — envtest (operator)
 
 `operator/test/envtest/` starts a real kube-apiserver + etcd

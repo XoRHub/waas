@@ -65,7 +65,7 @@ const (
 const DefaultUploadDir = "Uploads"
 
 // Sidecar resource shape: the single source for both the pod spec
-// (operator/internal/controller/kasmvnc_sidecar.go) and the quota math
+// (operator/internal/protocol/kasmvnc/sidecar.go) and the quota math
 // (operator/pkg/policy.LoadOf) so the two can't drift apart. Every
 // container needs an explicit CPU limit once a policy's
 // limits.aggregate renders a namespace ResourceQuota with limits.cpu —
