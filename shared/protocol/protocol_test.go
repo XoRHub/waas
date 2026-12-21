@@ -55,6 +55,17 @@ func TestInClusterNames(t *testing.T) {
 	}
 }
 
+// Today's image-profile users (ADR 0005 § 5), which lots 1-4 keep: rdp
+// (a windows VM) and ssh (remote machines) have no fixed account.
+func TestDefaultUsers(t *testing.T) {
+	want := map[string]string{"vnc": "waas_user", "rdp": "", "ssh": "", "kasmvnc": "kasm_user"}
+	for _, p := range All() {
+		if user, listed := want[p.Name]; !listed || p.DefaultUser != user {
+			t.Errorf("%s: default user %q, want %q (listed: %t)", p.Name, p.DefaultUser, user, listed)
+		}
+	}
+}
+
 func TestLookup(t *testing.T) {
 	if p, ok := Lookup("kasmvnc"); !ok || p.Name != "kasmvnc" || p.Class != ClassAnnex {
 		t.Fatalf("Lookup(kasmvnc) = %+v, %v", p, ok)
