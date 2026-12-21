@@ -237,20 +237,29 @@ func TestTemplateInputValidatesProtocolConfig(t *testing.T) {
 }
 
 // The pre-v1alpha2 top-level KasmVNC fields are refused with their new
-// place, whatever their value, rather than silently dropped.
+// place when they carry data, rather than silently dropped. Their empty
+// values (absent, null, "", false) are accepted: a tab still running the
+// pre-upgrade frontend sends them on every save, even without kasmvnc.
 func TestTemplateInputRefusesTheMovedKasmVNCFields(t *testing.T) {
 	const entry = `"protocols":[{"name":"kasmvnc","port":6901}]`
+	const base = `{"displayName":"T","os":"linux","image":"img:1",`
+	const configMoved = "Bad Request: kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry"
+	const sidebarMoved = `Bad Request: kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`
 	cases := []struct {
 		name, body, wantErr string
 	}{
-		{"neither", `{"displayName":"T","os":"linux","image":"img:1",` + entry + `}`, ""},
-		{"kasmvncConfig", `{"displayName":"T","os":"linux","image":"img:1","kasmvncConfig":"desktop: {}",` + entry + `}`,
-			"Bad Request: kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry"},
-		{"empty kasmvncConfig", `{"displayName":"T","os":"linux","image":"img:1","kasmvncConfig":"",` + entry + `}`, "kasmvncConfig moved"},
-		{"kasmvncShowSidebar", `{"displayName":"T","os":"linux","image":"img:1","kasmvncShowSidebar":true,` + entry + `}`,
-			`Bad Request: kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`},
-		{"false kasmvncShowSidebar", `{"displayName":"T","os":"linux","image":"img:1","kasmvncShowSidebar":false,` + entry + `}`, "kasmvncShowSidebar moved"},
-		{"null kasmvncShowSidebar", `{"displayName":"T","os":"linux","image":"img:1","kasmvncShowSidebar":null,` + entry + `}`, "kasmvncShowSidebar moved"},
+		{"neither", base + entry + `}`, ""},
+		{"kasmvncConfig", base + `"kasmvncConfig":"desktop: {}",` + entry + `}`, configMoved},
+		{"empty kasmvncConfig", base + `"kasmvncConfig":"",` + entry + `}`, ""},
+		{"null kasmvncConfig", base + `"kasmvncConfig":null,` + entry + `}`, ""},
+		{"non-string kasmvncConfig", base + `"kasmvncConfig":{"desktop":{}},` + entry + `}`, configMoved},
+		{"false-valued kasmvncConfig", base + `"kasmvncConfig":false,` + entry + `}`, configMoved},
+		{"kasmvncShowSidebar", base + `"kasmvncShowSidebar":true,` + entry + `}`, sidebarMoved},
+		{"false kasmvncShowSidebar", base + `"kasmvncShowSidebar":false,` + entry + `}`, ""},
+		{"null kasmvncShowSidebar", base + `"kasmvncShowSidebar":null,` + entry + `}`, ""},
+		{"string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"false",` + entry + `}`, sidebarMoved},
+		{"empty-string kasmvncShowSidebar", base + `"kasmvncShowSidebar":"",` + entry + `}`, sidebarMoved},
+		{"vnc-only template with the old empty fields", base + `"kasmvncConfig":"","kasmvncShowSidebar":false,"protocols":[{"name":"vnc","port":5901}]}`, ""},
 	}
 	for _, tc := range cases {
 		var in TemplateInput

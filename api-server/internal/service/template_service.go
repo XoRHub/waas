@@ -59,8 +59,9 @@ type TemplateInput struct {
 	HomeSize      string `json:"homeSize"`
 	HomeMountPath string `json:"homeMountPath,omitempty"`
 	// The pre-v1alpha2 KasmVNC fields, now under the kasmvnc protocol
-	// entry: decoded only so a request still sending them is refused
-	// with their new place rather than silently dropped.
+	// entry: decoded only so a request still setting them is refused
+	// with their new place rather than silently dropped (their empty
+	// values are accepted, see legacyCarriesData).
 	LegacyKasmVNCConfig      json.RawMessage   `json:"kasmvncConfig,omitempty"`
 	LegacyKasmVNCShowSidebar json.RawMessage   `json:"kasmvncShowSidebar,omitempty"`
 	StorageClassName         string            `json:"storageClassName"`
@@ -275,6 +276,13 @@ func templateNotFound(name string) error {
 	return apierror.NotFound(fmt.Sprintf("template %q not found", name))
 }
 
+// legacyCarriesData reports whether a pre-v1alpha2 field holds anything
+// but its empty value: a pre-upgrade frontend sends `zero` (or null) on
+// every save, which is accepted; any other value is refused.
+func legacyCarriesData(raw json.RawMessage, zero string) bool {
+	return raw != nil && string(raw) != "null" && string(raw) != zero
+}
+
 func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error) {
 	if in.DisplayName == "" || in.Image == "" {
 		return nil, apierror.BadRequest("displayName and image are required")
@@ -283,10 +291,10 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if os != waasv1alpha2.OSLinux && os != waasv1alpha2.OSWindows {
 		return nil, apierror.BadRequest("os must be linux or windows")
 	}
-	if in.LegacyKasmVNCConfig != nil {
+	if legacyCarriesData(in.LegacyKasmVNCConfig, `""`) {
 		return nil, apierror.BadRequest("kasmvncConfig moved to protocols[].config: set it as the config of the kasmvnc protocol entry")
 	}
-	if in.LegacyKasmVNCShowSidebar != nil {
+	if legacyCarriesData(in.LegacyKasmVNCShowSidebar, `false`) {
 		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
 	}
 	spec := &waasv1alpha2.WorkspaceTemplateSpec{
