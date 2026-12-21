@@ -991,8 +991,7 @@ field is replaced yet (lot 2c).
   kasmvnc row stored before the remote ban, kept as it was.
 - **Protocol names left in the api-server**: the two generated-credential
   lookups in `ConnectionInfo` (kasmvnc; vnc and rdp), which belong to
-  the connection-resolution method above, and the image scaffold's
-  example comment.
+  the connection-resolution method above.
 
 ## Assumptions
 
