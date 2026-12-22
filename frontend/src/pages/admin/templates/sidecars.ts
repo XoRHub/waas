@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { parseYaml } from '@/components/YamlEditor';
 import type { TemplateEnvVar } from '@/types';
 
@@ -33,6 +34,24 @@ export interface ContainerRow {
   container: WorkloadContainer;
 }
 
+/** i18n key of each container kind's label. */
+export const KIND_LABEL: Record<ContainerKind, string> = {
+  sidecar: 'admin.templatesPage.sidecarKindSidecar',
+  init: 'admin.templatesPage.sidecarKindInit',
+  initRestartable: 'admin.templatesPage.sidecarKindInitRestartable',
+};
+
+/** "cpu 50m · memory 32Mi", or "no limits"; an absent limit stays absent. */
+export function limitsText(container: WorkloadContainer, t: TFunction): string {
+  const l = container.resources?.limits;
+  const str = (v: unknown) => (v != null ? String(v) : '');
+  const parts = [
+    str(l?.cpu) && t('admin.templatesPage.containerCpu', { value: str(l?.cpu) }),
+    str(l?.memory) && t('admin.templatesPage.containerMemory', { value: str(l?.memory) }),
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : t('admin.templatesPage.containerNoLimits');
+}
+
 /** The pod volume of the workspace's home PVC (operator HomePodVolumeName). */
 export const HOME_VOLUME = 'home';
 
@@ -40,6 +59,20 @@ const LISTS = ['sidecars', 'initContainers'];
 
 const isMapping = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The value as a workload whose container lists can be read as rows: a
+ * mapping whose sidecars / initContainers, when present, are lists of
+ * mappings; null otherwise.
+ */
+export function asWorkload(value: unknown): Workload | null {
+  if (!isMapping(value)) return null;
+  for (const key of LISTS) {
+    const list = value[key];
+    if (list != null && !(Array.isArray(list) && list.every(isMapping))) return null;
+  }
+  return value;
+}
 
 /**
  * The workload mapping behind the YAML text ({} for an empty text), or
@@ -50,12 +83,7 @@ export function parseWorkload(text: string): Workload | null {
   const { value, issues } = parseYaml(text);
   if (issues.length > 0) return null;
   if (value == null) return {};
-  if (!isMapping(value)) return null;
-  for (const key of LISTS) {
-    const list = value[key];
-    if (list != null && !(Array.isArray(list) && list.every(isMapping))) return null;
-  }
-  return value;
+  return asWorkload(value);
 }
 
 /** Sidecars first, then init containers, each list in its own order. */

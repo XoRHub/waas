@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
+import i18n from '@/i18n';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplateDialog, TemplatesPage } from './TemplatesPage';
 import { OS_PROTOCOLS } from './templates/TemplateDialog';
@@ -632,13 +633,194 @@ describe('TemplatesPage sidecars footprint badge', () => {
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
 
-    const badge = await screen.findByText('sidecars 150m · 192Mi');
+    const badge = await screen.findByText('always on: 150m · 192Mi');
     expect(badge).toHaveAttribute('title', en.admin.templatesPage.sidecarsFootprint);
     expect(badge.closest('td')).toHaveTextContent('Display both');
-    expect(screen.getByText('sidecars 100m')).toBeInTheDocument();
-    expect(screen.getByText('sidecars 64Mi')).toBeInTheDocument();
-    expect(screen.getAllByText(/^sidecars /)).toHaveLength(3);
+    expect(screen.getByText('always on: 100m')).toBeInTheDocument();
+    expect(screen.getByText('always on: 64Mi')).toBeInTheDocument();
+    expect(screen.getAllByText(/^always on: /)).toHaveLength(3);
     expect(fr.admin.templatesPage.sidecarsFootprint).toBeTruthy();
+  });
+});
+
+describe('TemplatesPage container pills', () => {
+  const tpl = (name: string, workloadSpec?: unknown) => ({
+    id: name,
+    name,
+    displayName: `Display ${name}`,
+    os: 'linux',
+    image: 'img:1',
+    createdAt: '2026-07-10T00:00:00Z',
+    workloadSpec,
+  });
+  const p = en.admin.templatesPage;
+  const render = async (...tpls: ReturnType<typeof tpl>[]) => {
+    apiMock.route('/api/v1/workspace-templates', tpls);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    await screen.findByText(`Display ${tpls[0].name}`);
+  };
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+  });
+
+  it('shows one pill per container, sidecars first, with the kind in the text', async () => {
+    await render(
+      tpl('t', {
+        initContainers: [
+          { name: 'seed', image: 'seed:1' },
+          { name: 'watch', image: 'w:1', restartPolicy: 'Always' },
+        ],
+        sidecars: [
+          { name: 'helper', image: 'h:1', resources: { limits: { cpu: '50m', memory: '32Mi' } } },
+        ],
+      }),
+    );
+    const list = screen.getByRole('list', { name: p.containersList });
+    const pills = within(list).getAllByRole('listitem');
+    expect(pills.map((li) => li.firstElementChild?.textContent)).toEqual([
+      'helper',
+      'seed',
+      'watch',
+    ]);
+    expect(pills.map((li) => li.textContent)).toEqual([
+      expect.stringContaining('helper'),
+      expect.stringContaining('seed · init'),
+      expect.stringContaining('watch · init ↻'),
+    ]);
+    // The title sits on the visible name, not on the listitem (which
+    // would make it the accessible name and read twice).
+    expect(pills[0]).not.toHaveAttribute('title');
+    expect(pills[0]).toHaveClass('bg-blue-100');
+    expect(pills[1]).toHaveClass('bg-slate-100');
+    expect(pills[2]).toHaveClass('bg-emerald-100');
+    expect(pills[0].firstElementChild).toHaveAttribute(
+      'title',
+      `${p.sidecarKindSidecar}\nh:1\ncpu 50m · memory 32Mi`,
+    );
+    expect(pills[1].firstElementChild).toHaveAttribute(
+      'title',
+      `${p.sidecarKindInit}\nseed:1\n${p.containerNoLimits}`,
+    );
+    expect(pills[2].textContent).toContain(p.sidecarKindInitRestartable);
+    // Not tooltip-only: the details are also text for screen readers.
+    expect(pills[0].textContent).toContain('h:1');
+  });
+
+  it('collapses beyond three into a +N pill listing the rest', async () => {
+    await render(
+      tpl('t', {
+        sidecars: ['a', 'b', 'c', 'd', 'e'].map((n) => ({ name: n, image: `${n}:1` })),
+      }),
+    );
+    const pills = within(screen.getByRole('list', { name: p.containersList })).getAllByRole(
+      'listitem',
+    );
+    expect(pills).toHaveLength(4);
+    expect(pills[3].firstElementChild?.textContent).toBe('+2');
+    expect(pills[3].firstElementChild).toHaveAttribute(
+      'title',
+      `2 more containers\n\nd\n${p.sidecarKindSidecar}\nd:1\n\ne\n${p.sidecarKindSidecar}\ne:1`,
+    );
+    expect(pills[3].textContent).toContain('e, Sidecar, e:1');
+  });
+
+  const pillsOf = (name = p.containersList) =>
+    within(screen.getByRole('list', { name })).getAllByRole('listitem');
+  const sidecars = (n: number) => ({
+    sidecars: ['a', 'b', 'c', 'd'].slice(0, n).map((x) => ({ name: x, image: `${x}:1` })),
+  });
+
+  it('shows exactly three containers without a +N pill', async () => {
+    await render(tpl('t', sidecars(3)));
+    expect(pillsOf()).toHaveLength(3);
+    expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
+  });
+
+  it('uses the singular for exactly four containers', async () => {
+    await render(tpl('t', sidecars(4)));
+    const more = pillsOf()[3];
+    expect(more.firstElementChild?.textContent).toBe('+1');
+    expect(more.firstElementChild).toHaveAttribute(
+      'title',
+      expect.stringMatching(/^1 more container\n/),
+    );
+  });
+
+  it('shows only the limit that is set, numbers included', async () => {
+    await render(
+      tpl('t', {
+        sidecars: [
+          { name: 'a', image: 'a:1', resources: { limits: { cpu: '50m' } } },
+          { name: 'b', image: 'b:1', resources: { limits: { memory: '32Mi' } } },
+          { name: 'c', image: 'c:1', resources: { limits: { cpu: 1 } } },
+        ],
+      }),
+    );
+    const titles = pillsOf().map((li) => li.firstElementChild?.getAttribute('title'));
+    expect(titles).toEqual([
+      `${p.sidecarKindSidecar}\na:1\ncpu 50m`,
+      `${p.sidecarKindSidecar}\nb:1\nmemory 32Mi`,
+      `${p.sidecarKindSidecar}\nc:1\ncpu 1`,
+    ]);
+  });
+
+  it('keeps one pill per container when names are duplicated', async () => {
+    await render(
+      tpl('t', {
+        sidecars: [
+          { name: 'x', image: 'a:1' },
+          { name: 'x', image: 'b:1' },
+        ],
+      }),
+    );
+    expect(pillsOf()).toHaveLength(2);
+    expect(screen.getAllByText('x')).toHaveLength(2);
+  });
+
+  it('renders in French', async () => {
+    await i18n.changeLanguage('fr');
+    try {
+      await render(tpl('t', { ...sidecars(4), initContainers: [{ name: 'seed', image: 's:1' }] }));
+      const f = fr.admin.templatesPage;
+      expect(screen.getByRole('list', { name: f.containersList })).toBeVisible();
+      const pills = pillsOf(f.containersList);
+      expect(pills[0].textContent).toContain(
+        `, ${f.sidecarKindSidecar}, a:1, ${f.containerNoLimits}`,
+      );
+      expect(pills[3].firstElementChild?.textContent).toBe('+2');
+      expect(pills[3].firstElementChild).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^2 autres conteneurs\n/),
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('falls back on an unnamed container', async () => {
+    await render(tpl('t', { sidecars: [{ image: 'x:1' }] }));
+    expect(screen.getByText(p.sidecarUnnamed)).toBeInTheDocument();
+  });
+
+  it('shows no pills without containers or with a malformed workloadSpec', async () => {
+    await render(
+      tpl('none'),
+      tpl('empty', { sidecars: [], initContainers: [] }),
+      tpl('bad', { sidecars: 'nope', initContainers: [1, 'x'] }),
+      tpl('badlist', { sidecars: { name: 'x' } }),
+    );
+    await screen.findByText('Display bad');
+    expect(screen.queryByRole('list', { name: p.containersList })).not.toBeInTheDocument();
+  });
+
+  it('has the same keys in both locales', () => {
+    const keys = (loc: typeof en) =>
+      Object.keys(loc.admin.templatesPage)
+        .filter((k) => k.startsWith('container') || k === 'sidecarsFootprintBadge')
+        .sort();
+    expect(keys(fr)).toEqual(keys(en));
+    expect(keys(en)).toContain('containersMore_one');
   });
 });
 

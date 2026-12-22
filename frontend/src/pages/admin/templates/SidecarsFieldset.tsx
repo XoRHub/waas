@@ -6,7 +6,9 @@ import { ResourcesFieldset } from './ResourcesFieldset';
 import { fieldSm } from './fields';
 import {
   HOME_VOLUME,
+  KIND_LABEL,
   duplicateNames,
+  limitsText,
   readRows,
   sidecarsFirst,
   textToTokens,
@@ -29,12 +31,6 @@ const label = 'text-xs font-medium text-slate-600 dark:text-slate-300';
 const caption = 'text-xs text-slate-500 dark:text-slate-400';
 const hint = 'text-xs text-slate-400 dark:text-slate-500';
 const link = 'text-sm text-blue-600 hover:underline dark:text-blue-400';
-
-const KINDS: Record<ContainerKind, string> = {
-  sidecar: 'sidecarKindSidecar',
-  init: 'sidecarKindInit',
-  initRestartable: 'sidecarKindInitRestartable',
-};
 
 type Row = ContainerRow & { open: boolean };
 
@@ -141,7 +137,7 @@ function ContainerFields({
   const { t } = useTranslation();
   const id = useId();
   const c = row.container;
-  const summary = `${c.image ?? ''} · limits ${c.resources?.limits?.cpu ?? '–'} / ${c.resources?.limits?.memory ?? '–'}`;
+  const summary = `${c.image ?? ''} · ${limitsText(c, t)}`;
   const name = c.name || t('admin.templatesPage.sidecarUnnamed');
   // Two unnamed containers must not share a remove label.
   const removeName = c.name || t('admin.templatesPage.sidecarUnnamedN', { index: index + 1 });
@@ -174,7 +170,7 @@ function ContainerFields({
           id={`${id}-kind`}
           className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600 dark:bg-slate-700 dark:text-slate-300"
         >
-          {t(`admin.templatesPage.${KINDS[row.kind]}`)}
+          {t(KIND_LABEL[row.kind])}
         </span>{' '}
         <button
           type="button"
@@ -212,9 +208,9 @@ function ContainerFields({
               value={row.kind}
               onChange={(e) => onKind(e.target.value as ContainerKind)}
             >
-              {(Object.keys(KINDS) as ContainerKind[]).map((kind) => (
+              {(Object.keys(KIND_LABEL) as ContainerKind[]).map((kind) => (
                 <option key={kind} value={kind}>
-                  {t(`admin.templatesPage.${KINDS[kind]}`)}
+                  {t(KIND_LABEL[kind])}
                 </option>
               ))}
             </select>

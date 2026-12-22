@@ -85,11 +85,11 @@ describe('TemplateDialog — Sidecars tab', () => {
     );
     expect(screen.queryByText(tp.sidecarsWindows)).toBeNull();
     // The summary is truncated on a narrow dialog: its title has it whole.
-    expect(screen.getByText('proxy:1 · limits 100m / 64Mi')).toHaveAttribute(
+    expect(screen.getByText('proxy:1 · cpu 100m · memory 64Mi')).toHaveAttribute(
       'title',
-      'proxy:1 · limits 100m / 64Mi',
+      'proxy:1 · cpu 100m · memory 64Mi',
     );
-    expect(screen.getByText('busybox:1 · limits – / –')).toBeVisible();
+    expect(screen.getByText('busybox:1 · no limits')).toBeVisible();
     expect(screen.getByDisplayValue('proxy:1')).not.toBeVisible();
 
     const fields = await unfold('proxy');
