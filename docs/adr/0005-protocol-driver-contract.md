@@ -1141,15 +1141,11 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   it, `template_service.go`) now gets the route's ordinary 404
   instead of the old handler's last-reconciled config. A minor, accepted
   behavior change for an already-degraded state, not a regression.
-- **`kasmvnc.yaml` key duplicated**: the api-server driver's
-  `ConfigMapKey()` (`api-server/internal/driver/driver.go`) repeats the
-  literal that also lives as `operator/internal/protocol/kasmvnc.ConfigKey`,
-  unreachable from api-server across the module boundary (Go's internal
-  package visibility). A future cleanup could have the operator's
-  constant reference the already-public `operator/pkg/kasmcfg` (which
-  `meta_handler.go` already imports) as the single source, removing the
-  silent-drift risk — out of scope here; tracked for whoever next touches
-  the operator's kasmvnc driver or `kasmcfg`.
+- **`kasmvnc.yaml` key duplicated** (resolved): the api-server driver's
+  `ConfigMapKey()` repeated the literal that also lived as
+  `operator/internal/protocol/kasmvnc.ConfigKey`, unreachable from
+  api-server (Go's internal package visibility). The key is now the one
+  constant `operator/pkg/kasmcfg.ConfigKey`, which both use.
 
 ## Lot 4 amendments (2026-12-21)
 

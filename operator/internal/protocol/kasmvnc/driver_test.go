@@ -130,7 +130,7 @@ func TestContributeOrder(t *testing.T) {
 func TestContributeHashesTheGivenConfig(t *testing.T) {
 	d := New(testSidecar)
 	in := input(t, d, workspace(), template(), protocol.PolicyDecision{})
-	in.Config = map[string]string{ConfigKey: "given"}
+	in.Config = map[string]string{kasmcfg.ConfigKey: "given"}
 	if got := d.Contribute(in).Annotations[ConfigHashAnnotation]; got != ConfigHash("given") {
 		t.Fatalf("hash %q is not the hash of the given config", got)
 	}
@@ -309,9 +309,9 @@ func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 		t.Fatalf("RenderConfig: %v", err)
 	}
 	if len(data) != 1 {
-		t.Fatalf("expected the one %s file, got %v", ConfigKey, data)
+		t.Fatalf("expected the one %s file, got %v", kasmcfg.ConfigKey, data)
 	}
-	return data[ConfigKey]
+	return data[kasmcfg.ConfigKey]
 }
 
 // clipboard returns the copy, paste and client-override directives; each
@@ -387,7 +387,7 @@ func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := at(t, data[ConfigKey], "desktop", "resolution", "width"); got != float64(1024) {
+	if got := at(t, data[kasmcfg.ConfigKey], "desktop", "resolution", "width"); got != float64(1024) {
 		t.Fatalf("the kasmvnc entry's config must be rendered, got width=%v", got)
 	}
 }

@@ -17,6 +17,10 @@ import (
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
+// ConfigKey is the key of the kasmvnc.yaml file in the per-workspace
+// ConfigMap: written by the operator, read back by the api-server.
+const ConfigKey = "kasmvnc.yaml"
+
 // The policy-derived kasmvnc.yaml keys, stamped by the controller over the
 // admin's config (the kasmvnc protocol entry's) at reconcile.
 var (

@@ -71,7 +71,7 @@ func TestOwnerPolicyFollowsOwner(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	config := r.resolveProtocols(ctx, ws, kasmTemplate()).configs[0][kasmvnc.ConfigKey]
+	config := r.resolveProtocols(ctx, ws, kasmTemplate()).configs[0][kasmcfg.ConfigKey]
 	text := parseYAML(t, config)["data_loss_prevention"].(map[string]any)["watermark"].(map[string]any)["text"].(map[string]any)
 	if text["template"] != "o_reilly %H:%M" {
 		t.Fatalf("the rendered watermark must carry the sanitized username, got %v", text)
@@ -116,7 +116,7 @@ func TestKasmConfigDeniesClipboardWithoutPolicy(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatalf("expected the kasmvnc ConfigMap even without admin config: %v", err)
 	}
-	copyE, pasteE, override := clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey])
+	copyE, pasteE, override := clipboardEnabled(t, cm.Data[kasmcfg.ConfigKey])
 	if copyE || pasteE || override {
 		t.Fatalf("no policy must fail closed: copy=%v paste=%v override=%v", copyE, pasteE, override)
 	}
@@ -155,7 +155,7 @@ func TestKasmConfigHashMatchesConfigMap(t *testing.T) {
 		if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
 			t.Fatalf("admin=%q: %v", admin, err)
 		}
-		want := kasmvnc.ConfigHash(cm.Data[kasmvnc.ConfigKey])
+		want := kasmvnc.ConfigHash(cm.Data[kasmcfg.ConfigKey])
 		if got := dep.Spec.Template.Annotations[annotationKasmConfigHash]; got != want {
 			t.Fatalf("admin=%q: pod hash %q != hash of mounted config %q — call sites diverged", admin, got, want)
 		}
@@ -359,10 +359,10 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 		t.Fatalf("expected the kasmvnc ConfigMap: %v", err)
 	}
 	// Effective content = admin directive + policy clipboard enforcement.
-	if got := nestedFloat(t, cm.Data[kasmvnc.ConfigKey], "desktop", "resolution", "width"); got != 1024 {
+	if got := nestedFloat(t, cm.Data[kasmcfg.ConfigKey], "desktop", "resolution", "width"); got != 1024 {
 		t.Fatalf("ConfigMap must carry the admin directive, got width=%v", got)
 	}
-	clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey]) // asserts the DLP block exists
+	clipboardEnabled(t, cm.Data[kasmcfg.ConfigKey]) // asserts the DLP block exists
 
 	dep := &appsv1.Deployment{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
@@ -378,7 +378,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if mount == nil {
 		t.Fatal("expected the kasmvnc config mount")
 	}
-	if mount.MountPath != "/home/kasm-user/.vnc/kasmvnc.yaml" || mount.SubPath != kasmvnc.ConfigKey || !mount.ReadOnly {
+	if mount.MountPath != "/home/kasm-user/.vnc/kasmvnc.yaml" || mount.SubPath != kasmcfg.ConfigKey || !mount.ReadOnly {
 		t.Fatalf("single-file read-only subPath mount expected, got %+v", mount)
 	}
 	hash := dep.Spec.Template.Annotations[annotationKasmConfigHash]
@@ -407,7 +407,7 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatal(err)
 	}
-	if got := nestedFloat(t, cm.Data[kasmvnc.ConfigKey], "desktop", "resolution", "width"); got != 2560 {
+	if got := nestedFloat(t, cm.Data[kasmcfg.ConfigKey], "desktop", "resolution", "width"); got != 2560 {
 		t.Fatalf("ConfigMap must follow the admin directive, got width=%v", got)
 	}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
@@ -458,10 +458,10 @@ func TestKasmConfigBoundaryConvergence(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, cm); err != nil {
 		t.Fatal("clearing the admin field must NOT delete the enforcement ConfigMap")
 	}
-	if _, ok := parseYAML(t, cm.Data[kasmvnc.ConfigKey])["desktop"]; ok {
+	if _, ok := parseYAML(t, cm.Data[kasmcfg.ConfigKey])["desktop"]; ok {
 		t.Fatal("cleared admin field must drop the admin directive")
 	}
-	clipboardEnabled(t, cm.Data[kasmvnc.ConfigKey]) // enforcement still present
+	clipboardEnabled(t, cm.Data[kasmcfg.ConfigKey]) // enforcement still present
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, dep); err != nil {
 		t.Fatal(err)
 	}

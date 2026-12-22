@@ -15,6 +15,7 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 )
 
 // The goldens read the config hash by its annotation key.
@@ -97,7 +98,7 @@ func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
 	if protocols.policy != (protocol.PolicyDecision{}) {
 		t.Fatalf("a failed policy list must give the zero decision, got %+v", protocols.policy)
 	}
-	if copyE, pasteE, _ := clipboardEnabled(t, protocols.configs[0][kasmvnc.ConfigKey]); copyE || pasteE {
+	if copyE, pasteE, _ := clipboardEnabled(t, protocols.configs[0][kasmcfg.ConfigKey]); copyE || pasteE {
 		t.Fatalf("a failed policy list must deny the clipboard: copy=%v paste=%v", copyE, pasteE)
 	}
 	built := r.podTemplate(ctx, ws, tpl, "home", protocols)
@@ -132,7 +133,7 @@ func TestProtocolsAreResolvedOncePerReconcile(t *testing.T) {
 	if err := c.Get(ctx, computeKey(ws), cm); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := built.Annotations[annotationKasmConfigHash], kasmvnc.ConfigHash(cm.Data[kasmvnc.ConfigKey]); got != want {
+	if got, want := built.Annotations[annotationKasmConfigHash], kasmvnc.ConfigHash(cm.Data[kasmcfg.ConfigKey]); got != want {
 		t.Fatalf("pod hash %q is not the hash of the ConfigMap (%q)", got, want)
 	}
 	if e := protocol.FindEnv(built.Spec.Containers[0].Env, "KASM_SVC_PRINTER"); e == nil || e.Value != "1" {
