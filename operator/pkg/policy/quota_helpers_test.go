@@ -158,7 +158,7 @@ func TestOwnerLoads(t *testing.T) {
 		t.Fatalf("templated workspace storage: %+v", loads[0])
 	}
 	// The vanished-template fallback still weighs the home volume.
-	if loads[1].Storage.String() != DefaultHomeSize || !loads[1].CPU.IsZero() {
+	if loads[1].Storage.String() != waasv1alpha2.DefaultHomeSize || !loads[1].CPU.IsZero() {
 		t.Fatalf("orphan fallback must be storage-only DefaultHomeSize: %+v", loads[1])
 	}
 }

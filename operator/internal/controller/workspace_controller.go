@@ -44,8 +44,6 @@ const (
 	requeueTransient = 5 * time.Second
 	requeueMissing   = 30 * time.Second
 
-	defaultHomeSize = "10Gi"
-
 	// finalizerTeardown marks workspaces whose workloads live outside the
 	// CR's namespace: owner references are illegal across namespaces, so
 	// the operator deletes those objects explicitly at workspace deletion.
@@ -682,7 +680,7 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		return "", fmt.Errorf("fetching pvc %s: %w", name, err)
 	}
 
-	size := resource.MustParse(defaultHomeSize)
+	size := resource.MustParse(waasv1alpha2.DefaultHomeSize)
 	if tpl.Spec.HomeSize != nil {
 		size = *tpl.Spec.HomeSize
 	}

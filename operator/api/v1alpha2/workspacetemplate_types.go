@@ -482,6 +482,10 @@ type ImageProfile struct {
 	GID *int64 `json:"gid,omitempty"`
 }
 
+// DefaultHomeSize is the size of a home volume whose template sets none:
+// what the reconciler provisions and what the quota math counts.
+const DefaultHomeSize = "10Gi"
+
 // DefaultHomeMountPath is where the home volume lands when the template
 // does not say otherwise (the waas-core-images convention).
 const DefaultHomeMountPath = "/home/waas_user"

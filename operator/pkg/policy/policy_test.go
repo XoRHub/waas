@@ -167,7 +167,7 @@ func TestLoadOfPrecedence(t *testing.T) {
 		Default: &waasv1alpha2.ComputeSize{CPU: qty("1"), Memory: qty("2Gi")},
 	}
 	load, ok = LoadOf(ws, empty, &image)
-	if !ok || load.CPU.String() != "1" || load.Storage.String() != DefaultHomeSize {
+	if !ok || load.CPU.String() != "1" || load.Storage.String() != waasv1alpha2.DefaultHomeSize {
 		t.Fatalf("image default + default home expected: ok=%v %+v", ok, load)
 	}
 

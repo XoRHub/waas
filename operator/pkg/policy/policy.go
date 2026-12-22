@@ -20,11 +20,6 @@ import (
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
-// DefaultHomeSize mirrors the reconciler's default when a template does
-// not set homeSize; quota math must count what will actually be
-// provisioned.
-const DefaultHomeSize = "10Gi"
-
 // Identity is the resolved, trusted identity of a workspace owner.
 type Identity struct {
 	// Owner is the opaque platform UUID stored in spec.owner.
@@ -377,7 +372,7 @@ func OwnerLoads(workspaces []waasv1alpha2.Workspace, owner, excludeName string,
 		}
 		tpl := templates[ws.Spec.TemplateRef]
 		if tpl == nil {
-			loads = append(loads, Load{Storage: resource.MustParse(DefaultHomeSize), Paused: ws.Spec.Paused})
+			loads = append(loads, Load{Storage: resource.MustParse(waasv1alpha2.DefaultHomeSize), Paused: ws.Spec.Paused})
 			continue
 		}
 		load, _ := LoadOf(ws, tpl, FindImage(catalog, tpl.Spec.Image))
@@ -467,7 +462,7 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 		load.Memory.Add(load.SidecarMemory)
 	}
 
-	size := resource.MustParse(DefaultHomeSize)
+	size := resource.MustParse(waasv1alpha2.DefaultHomeSize)
 	if tpl.Spec.HomeSize != nil {
 		size = *tpl.Spec.HomeSize
 	}
