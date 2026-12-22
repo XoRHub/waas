@@ -448,6 +448,17 @@ func TestTemplateInputRefusals(t *testing.T) {
 		}
 	}
 
+	// ... with a reason naming the field, as the portal showed before.
+	for _, size := range []string{"10 GB", "ten"} {
+		err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":{"resources":{"requests":{"storage":"`+size+`"}}}}}}`), &in)
+		if err == nil || err.Error() != "homeVolume.volumeClaimTemplate.spec.resources.requests.storage must be a valid quantity (e.g. 10Gi)" {
+			t.Fatalf("size %q: got %v", size, err)
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":{"resources":{"requests":{"storage":"10Gi"}}}}}}`), &in); err != nil {
+		t.Fatalf("a valid size must decode, got %v", err)
+	}
+
 	// The pre-v1alpha2 homeVolume.labels / .annotations would otherwise
 	// decode into nothing and wipe the block: refused with their new place,
 	// empty values accepted, the new shape unaffected.

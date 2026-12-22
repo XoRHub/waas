@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -105,6 +106,9 @@ type TemplateInput struct {
 func (in *TemplateInput) UnmarshalJSON(b []byte) error {
 	type plain TemplateInput // no methods: no recursion
 	if err := json.Unmarshal(b, (*plain)(in)); err != nil {
+		if errors.Is(err, resource.ErrFormatWrong) {
+			return errors.New("homeVolume.volumeClaimTemplate.spec.resources.requests.storage must be a valid quantity (e.g. 10Gi)")
+		}
 		return err
 	}
 	var legacy struct {
