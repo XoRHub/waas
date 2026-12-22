@@ -98,6 +98,28 @@ func TestHomeClaimViolation(t *testing.T) {
 	if got := HomeClaimViolation(nil, &WorkspaceTemplateSpec{}); got != "" {
 		t.Errorf("no homeVolume: HomeClaimViolation() = %q, want none", got)
 	}
+
+	// An object already stored as Block must stay updatable (a GitOps
+	// finalizer removal), but nothing may move into Block.
+	withMode := func(mode corev1.PersistentVolumeMode) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.VolumeMode = &mode
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec
+		refused   bool
+	}{
+		"update, Block kept":          {withMode(block), withMode(block), false},
+		"update, Filesystem to Block": {withMode(filesystem), withMode(block), true},
+		"update, Block to Filesystem": {withMode(block), withMode(filesystem), false},
+		"update, no home to Block":    {&WorkspaceTemplateSpec{}, withMode(block), true},
+		"create, Block (old nil)":     {nil, withMode(block), true},
+	} {
+		if got := HomeClaimViolation(tc.old, tc.next); tc.refused != strings.Contains(got, "volumeMode") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
 }
 
 // An explicit empty storage class is refused (Kubernetes reads it as "no

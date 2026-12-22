@@ -587,12 +587,15 @@ const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 // through volumeMounts, and a Block claim needs volumeDevices. An
 // explicit empty storage class: Kubernetes reads "" as "no class, bind a
 // pre-provisioned volume", not as the default class, so the home would
-// never be provisioned. An update keeping the empty class its template
-// already stores is admitted: such an object must stay updatable
-// (finalizers, metadata, a deletion in progress). Returns "" when
-// admitted.
+// never be provisioned. An update keeping the Block mode or the empty
+// class its template already stores is admitted: such an object must stay
+// updatable (finalizers, metadata, a deletion in progress). Returns ""
+// when admitted.
 func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
-	if mode := spec.HomeClaimTemplate().Spec.VolumeMode; mode != nil && *mode != corev1.PersistentVolumeFilesystem {
+	// Both rules grandfather what the object already stores: it must stay
+	// updatable (finalizers, metadata, a deletion in progress).
+	if mode := spec.HomeClaimTemplate().Spec.VolumeMode; mode != nil && *mode != corev1.PersistentVolumeFilesystem &&
+		(old == nil || old.HomeClaimTemplate().Spec.VolumeMode == nil || *old.HomeClaimTemplate().Spec.VolumeMode != *mode) {
 		return fmt.Sprintf("%s.volumeMode %q cannot be mounted as a home: only Filesystem is supported", homeClaimSpecPath, *mode)
 	}
 	emptyClass := func(s *WorkspaceTemplateSpec) bool {

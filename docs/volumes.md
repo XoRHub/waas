@@ -103,7 +103,9 @@ Two values are refused on CREATE and UPDATE alike by the webhook:
 
 - `volumeMode: Block` (also a 400 from the API). The workspace mounts
   its home as a filesystem, so only `Filesystem` (or no `volumeMode`) is
-  supported.
+  supported. A template that already stores Block (written while the
+  webhook was off) is not wedged: an update keeping it is admitted
+  (finalizers, metadata), while a change into Block is refused.
 - An explicit empty class, `storageClassName: ""`. On a
   PersistentVolumeClaim, `""` is not the default class: it means "no
   class, bind a pre-provisioned volume", so no home would ever be
