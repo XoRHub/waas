@@ -1222,6 +1222,12 @@ The `v1alpha1` to `v1alpha2` rename must also reach other repos:
 `apiVersion` `v1alpha1`; and any editor config pointing at
 `crd-schemas/..._v1alpha1.json` needs the new file name.
 
+The home volume fields rename (§ Home volume claim amendment) must
+reach the same repos at the 0.8 release, besides the converter:
+`waas-workspace-images/examples/workspacetemplate-xfce.yaml`, and in
+`XoRHub/website` `quickstart.md`, `guides/examples.md`,
+`concepts/volumes.md` and the CRD `_data` JSON.
+
 ## Lot 5 amendments
 
 - **KasmVNC home default.** An empty `homeMountPath` now resolves to

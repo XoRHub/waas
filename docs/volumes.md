@@ -91,7 +91,7 @@ volume is never rewritten from it. What a template edit does:
 |---|---|---|
 | `storageClassName` | **Immutable once set.** Unset to set is allowed (an unset class resolved to the cluster default when each volume was created); any other change is refused at admission | None |
 | `resources.requests.storage` | **May only grow**; a decrease is refused at admission (absent counts as 10Gi) | None today: expanding existing volumes is **not implemented yet**, so a larger size only applies to volumes created afterwards |
-| `accessModes`, `volumeMode`, `selector`, `volumeName`, `dataSource`, `dataSourceRef`, the rest of the spec | Editable | None: Kubernetes forbids changing them on a bound claim, they apply to new volumes only |
+| `accessModes`, `volumeMode`, `selector`, `volumeName`, `dataSource`, `dataSourceRef`, the rest of the spec | Editable | None: WaaS never rewrites existing volumes, they apply to new volumes only |
 
 The refusals come from the validating webhook (and from the API as a
 400), on UPDATE only: a new template may declare any class and size.
