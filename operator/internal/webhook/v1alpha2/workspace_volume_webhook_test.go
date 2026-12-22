@@ -85,14 +85,13 @@ func TestVolumeAdoptionOfMissingVolumeDenied(t *testing.T) {
 
 func TestRetainedVolumesWeighOnStorageQuota(t *testing.T) {
 	// Aggregate storage cap 15Gi; a 10Gi retained volume + a template
-	// wanting 10Gi (tpl homeSize) must exceed it — retention keeps its
+	// wanting 10Gi (the template claim's storage request) must exceed it — retention keeps its
 	// quota share, that is the whole point.
 	cap15 := resource.MustParse("15Gi")
 	pol := defaultPolicy()
 	pol.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{Storage: &cap15}
 	template := tpl()
-	size := resource.MustParse("10Gi")
-	template.Spec.HomeSize = &size
+	template.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")}
 	v := newValidator(t, template, catalogImage(), pol,
 		retainedPVC("kept", "default", ownerUUID, "10Gi"))
 	ws := workspace("w1")

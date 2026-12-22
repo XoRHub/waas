@@ -999,8 +999,10 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 	// from the template (display-only — enforcement reads the PVC).
 	if pvcName := ws.Status.PVCName; pvcName != "" {
 		vol := &model.HomeVolumeInfo{Name: pvcName}
-		if tpl != nil && tpl.Spec.HomeSize != nil {
-			vol.Size = tpl.Spec.HomeSize.String()
+		if tpl != nil {
+			if size, ok := tpl.Spec.HomeClaimTemplate().Spec.Resources.Requests[corev1.ResourceStorage]; ok {
+				vol.Size = size.String()
+			}
 		}
 		m.HomeVolume = vol
 	}

@@ -406,12 +406,6 @@ export interface TemplateInput {
   logo?: string;
   os: string;
   image: string;
-  homeSize?: string;
-  /** Where the home volume mounts in the pod; empty = the platform
-   * default (/home/kasm-user for kasmvnc, /home/waas_user otherwise).
-   * Applies to pods deployed AFTER the save. */
-  homeMountPath?: string;
-  storageClassName?: string;
   requests?: Record<string, string>;
   limits?: Record<string, string>;
   env?: TemplateEnvVar[];
@@ -427,12 +421,11 @@ export interface TemplateInput {
     namespaceAnnotations?: Record<string, string>;
     cleanup?: string;
   };
-  /** Home PVC metadata, e.g. Longhorn recurring-job enrollment; synced
-   * in place by the operator (removals included). */
-  homeVolume?: {
-    labels?: Record<string, string>;
-    annotations?: Record<string, string>;
-  };
+  /** The CR block verbatim: mount path (empty = /home/kasm-user for
+   * kasmvnc, /home/waas_user otherwise; applies to pods deployed AFTER
+   * the save) and the home PVC's claim template. Sent back whole: the
+   * keys the form has no control for must survive an edit. */
+  homeVolume?: WorkspaceTemplate['homeVolume'];
   /** User, uid, gid overriding the protocol drivers' image defaults
    * (ADR 0005 § 5); the CR block verbatim. */
   imageProfile?: WorkspaceTemplate['imageProfile'];

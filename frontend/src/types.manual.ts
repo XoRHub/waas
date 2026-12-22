@@ -62,7 +62,28 @@ export interface ImageProfile {
   gid?: number;
 }
 
-export interface WorkspaceHomeVolume {
+/** k8s corev1.PersistentVolumeClaimSpec passthrough, kept loose on
+ * purpose: the UI edits the size and the class, and carries every other
+ * key (accessModes, volumeName, selector, dataSource, ...) back as
+ * received. */
+export interface PersistentVolumeClaimSpec {
+  storageClassName?: string;
+  resources?: { requests?: Record<string, string>; limits?: Record<string, string> };
+  [key: string]: unknown;
+}
+
+export interface HomeVolumeMetadata {
   labels?: Record<string, string>;
   annotations?: Record<string, string>;
+}
+
+export interface HomeVolumeClaimTemplate {
+  metadata?: HomeVolumeMetadata;
+  spec?: PersistentVolumeClaimSpec;
+}
+
+/** The template's homeVolume block, the CR shape verbatim. */
+export interface WorkspaceHomeVolume {
+  mountPath?: string;
+  volumeClaimTemplate?: HomeVolumeClaimTemplate;
 }

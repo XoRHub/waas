@@ -129,9 +129,9 @@ func TestOwnerLoads(t *testing.T) {
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 			},
-			HomeSize: qty("20Gi"),
 		},
 	}
+	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")}
 	mkWS := func(name, owner, ref string) waasv1alpha2.Workspace {
 		return waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: name},
@@ -158,7 +158,7 @@ func TestOwnerLoads(t *testing.T) {
 		t.Fatalf("templated workspace storage: %+v", loads[0])
 	}
 	// The vanished-template fallback still weighs the home volume.
-	if loads[1].Storage.String() != DefaultHomeSize || !loads[1].CPU.IsZero() {
+	if loads[1].Storage.String() != waasv1alpha2.DefaultHomeSize || !loads[1].CPU.IsZero() {
 		t.Fatalf("orphan fallback must be storage-only DefaultHomeSize: %+v", loads[1])
 	}
 }

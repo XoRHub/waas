@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -392,30 +393,173 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 
 	// The driving use case: Longhorn recurring-job enrollment by labels.
 	good := tplWith()
-	good.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Labels: map[string]string{
-			"recurring-job.longhorn.io/source":             "enabled",
-			"recurring-job-group.longhorn.io/backup-daily": "enabled",
-		},
-	}
+	good.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
+		"recurring-job.longhorn.io/source":             "enabled",
+		"recurring-job-group.longhorn.io/backup-daily": "enabled",
+	}}
 	if _, err := v.ValidateCreate(ctx, good); err != nil {
 		t.Fatalf("Longhorn backup labels must pass: %v", err)
 	}
 
 	badLabel := tplWith()
-	badLabel.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Labels: map[string]string{"waas.xorhub.io/retained": "true"},
-	}
-	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.labels") {
-		t.Fatalf("platform label through homeVolume.labels must be denied, got %v", err)
+	badLabel.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{"waas.xorhub.io/retained": "true"}}
+	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.labels") {
+		t.Fatalf("platform label through the home claim's labels must be denied, got %v", err)
 	}
 
 	badAnnotation := tplWith()
-	badAnnotation.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"},
+	badAnnotation.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}}
+	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.annotations") {
+		t.Fatalf("reserved annotation through the home claim's annotations must be denied, got %v", err)
 	}
-	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
-		t.Fatalf("reserved annotation through homeVolume.annotations must be denied, got %v", err)
+}
+
+// homeClaim returns a template whose home claim pins class and size
+// ("" leaves either unset).
+func homeClaim(class, size string) *waasv1alpha2.WorkspaceTemplate {
+	tpl := tplWith()
+	claim := tpl.Spec.EnsureHomeClaimTemplate()
+	if class != "" {
+		claim.Spec.StorageClassName = &class
+	}
+	if size != "" {
+		claim.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+	}
+	return tpl
+}
+
+// The home claim follows PVC semantics on template UPDATE: the storage
+// class is immutable once set, the size only grows.
+func TestTemplateWebhookHomeClaimUpdateRules(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+
+	for name, tc := range map[string]struct {
+		old, new *waasv1alpha2.WorkspaceTemplate
+		denied   string // substring of the refusal, "" = admitted
+	}{
+		"unchanged":                  {homeClaim("longhorn", "20Gi"), homeClaim("longhorn", "20Gi"), ""},
+		"class unset to set, once":   {homeClaim("", "20Gi"), homeClaim("longhorn", "20Gi"), ""},
+		"class changed":              {homeClaim("longhorn", "20Gi"), homeClaim("ceph", "20Gi"), "storageClassName is immutable"},
+		"class set to unset":         {homeClaim("longhorn", "20Gi"), homeClaim("", "20Gi"), "storageClassName is immutable"},
+		"size grows":                 {homeClaim("", "20Gi"), homeClaim("", "30Gi"), ""},
+		"size shrinks":               {homeClaim("", "20Gi"), homeClaim("", "10Gi"), "may only grow"},
+		"size unset to above 10Gi":   {homeClaim("", ""), homeClaim("", "20Gi"), ""},
+		"size unset to below 10Gi":   {homeClaim("", ""), homeClaim("", "5Gi"), "may only grow"},
+		"size set to unset (= 10Gi)": {homeClaim("", "20Gi"), homeClaim("", ""), "may only grow"},
+		"no homeVolume at all":       {tplWith(), tplWith(), ""},
+		"homeVolume dropped (class)": {homeClaim("longhorn", ""), tplWith(), "storageClassName is immutable"},
+	} {
+		_, err := v.ValidateUpdate(ctx, tc.old, tc.new)
+		switch {
+		case tc.denied == "" && err != nil:
+			t.Errorf("%s: must be admitted, got %v", name, err)
+		case tc.denied != "" && (err == nil || !strings.Contains(err.Error(), tc.denied)):
+			t.Errorf("%s: must be denied with %q, got %v", name, tc.denied, err)
+		}
+	}
+
+	// CREATE has no previous state: any class and size are admitted.
+	if _, err := v.ValidateCreate(ctx, homeClaim("ceph", "1Gi")); err != nil {
+		t.Fatalf("create must not apply the update rules: %v", err)
+	}
+}
+
+// An explicit `storageClassName: ""` is refused at admission, except on a
+// template that already stores one, which must never be wedged.
+func TestTemplateWebhookRefusesAnEmptyHomeStorageClass(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	const refusal = "does not support an empty storage class"
+	// emptyClass is a template whose home claim carries an explicit "".
+	emptyClass := func() *waasv1alpha2.WorkspaceTemplate {
+		tpl := tplWith()
+		tpl.Spec.EnsureHomeClaimTemplate().Spec.StorageClassName = ptr.To("")
+		return tpl
+	}
+
+	if _, err := v.ValidateCreate(ctx, emptyClass()); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("creating with an empty class must be denied, got %v", err)
+	}
+	for name, tpl := range map[string]*waasv1alpha2.WorkspaceTemplate{
+		"no class": homeClaim("", "20Gi"), "a class": homeClaim("longhorn", "20Gi"),
+	} {
+		if _, err := v.ValidateCreate(ctx, tpl); err != nil {
+			t.Fatalf("creating with %s must be admitted, got %v", name, err)
+		}
+	}
+
+	// Grandfathered: the empty class was stored before the rule existed.
+	relabeled := emptyClass()
+	relabeled.Labels = map[string]string{"team": "blue"}
+	deleting, released := emptyClass(), emptyClass()
+	deleting.DeletionTimestamp = ptr.To(metav1.Now())
+	deleting.Finalizers = []string{"example.com/hold"}
+	released.DeletionTimestamp = deleting.DeletionTimestamp
+
+	for name, tc := range map[string]struct {
+		old, new *waasv1alpha2.WorkspaceTemplate
+		denied   string // substring of the refusal, "" = admitted
+	}{
+		"empty kept, metadata edit":      {emptyClass(), relabeled, ""},
+		"empty kept, finalizer removed":  {deleting, released, ""},
+		"unset to empty":                 {homeClaim("", ""), emptyClass(), refusal},
+		"no homeVolume to empty":         {tplWith(), emptyClass(), refusal},
+		"pinned to empty (immutability)": {homeClaim("longhorn", ""), emptyClass(), "storageClassName is immutable"},
+		"empty to pinned (unset to set)": {emptyClass(), homeClaim("longhorn", ""), ""},
+		"empty to absent (still unset)":  {emptyClass(), homeClaim("", ""), ""},
+	} {
+		_, err := v.ValidateUpdate(ctx, tc.old, tc.new)
+		switch {
+		case tc.denied == "" && err != nil:
+			t.Errorf("%s: must be admitted, got %v", name, err)
+		case tc.denied != "" && (err == nil || !strings.Contains(err.Error(), tc.denied)):
+			t.Errorf("%s: must be denied with %q, got %v", name, tc.denied, err)
+		}
+	}
+}
+
+// Fields Kubernetes only honors on a new claim stay editable, and the
+// ones WaaS does not vet (volumeName, selector, dataSource,
+// dataSourceRef) are admitted as written: the cluster controls them.
+func TestTemplateWebhookHomeClaimUnvettedFields(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+
+	edited := homeClaim("longhorn", "20Gi")
+	spec := &edited.Spec.HomeVolume.VolumeClaimTemplate.Spec
+	mode := corev1.PersistentVolumeFilesystem
+	spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+	spec.VolumeMode = &mode
+	spec.VolumeName = "pv-42"
+	spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "gold"}}
+	spec.DataSource = &corev1.TypedLocalObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"}
+	spec.DataSourceRef = &corev1.TypedObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"}
+
+	if _, err := v.ValidateCreate(ctx, edited); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), edited); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+}
+
+// volumeMode: Block is not an unvetted field: the workload mounts the
+// home as a filesystem, so every workspace of such a template would
+// fail to start. Refused on CREATE and UPDATE.
+func TestTemplateWebhookRefusesABlockHomeClaim(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	block := homeClaim("longhorn", "20Gi")
+	mode := corev1.PersistentVolumeBlock
+	block.Spec.HomeVolume.VolumeClaimTemplate.Spec.VolumeMode = &mode
+
+	const want = "only Filesystem is supported"
+	if _, err := v.ValidateCreate(ctx, block); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("create with volumeMode Block must be denied with %q, got %v", want, err)
+	}
+	if _, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), block); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("update to volumeMode Block must be denied with %q, got %v", want, err)
 	}
 }
 

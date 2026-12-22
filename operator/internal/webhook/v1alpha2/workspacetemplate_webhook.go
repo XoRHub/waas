@@ -35,12 +35,16 @@ func SetupWorkspaceTemplateWebhookWithManager(mgr ctrl.Manager) error {
 
 // ValidateCreate implements admission.Validator.
 func (v *WorkspaceTemplateValidator) ValidateCreate(_ context.Context, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
-	return v.validate(tpl)
+	return v.validate(nil, tpl)
 }
 
 // ValidateUpdate implements admission.Validator.
-func (v *WorkspaceTemplateValidator) ValidateUpdate(_ context.Context, _, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
-	return v.validate(tpl)
+func (v *WorkspaceTemplateValidator) ValidateUpdate(_ context.Context, old, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
+	// Shared with the api-server template service, like the protocol rules.
+	if message := waasv1alpha2.HomeClaimUpdateViolation(&old.Spec, &tpl.Spec); message != "" {
+		return nil, v.deny(tpl, message)
+	}
+	return v.validate(old, tpl)
 }
 
 // ValidateDelete implements admission.Validator.
@@ -48,7 +52,9 @@ func (v *WorkspaceTemplateValidator) ValidateDelete(context.Context, *waasv1alph
 	return nil, nil
 }
 
-func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
+// validate judges tpl; old is the stored template on update, nil on
+// create.
+func (v *WorkspaceTemplateValidator) validate(old, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
 	// The protocol rules are shared with the api-server template service.
 	if violation := protocolrules.ValidateTemplate(&tpl.Spec); violation != nil {
 		return nil, v.deny(tpl, violation.Message)
@@ -82,13 +88,20 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha2.WorkspaceTemplat
 			return nil, v.deny(tpl, fmt.Sprintf("workload.annotations: %v", err))
 		}
 	}
-	if hv := tpl.Spec.HomeVolume; hv != nil {
-		if err := metakeys.Check(hv.Labels); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("homeVolume.labels: %v", err))
-		}
-		if err := metakeys.Check(hv.Annotations); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("homeVolume.annotations: %v", err))
-		}
+	// Shared with the api-server template service, like the update rules.
+	var oldSpec *waasv1alpha2.WorkspaceTemplateSpec
+	if old != nil {
+		oldSpec = &old.Spec
+	}
+	if message := waasv1alpha2.HomeClaimViolation(oldSpec, &tpl.Spec); message != "" {
+		return nil, v.deny(tpl, message)
+	}
+	meta := tpl.Spec.HomeClaimTemplate().Meta()
+	if err := metakeys.Check(meta.Labels); err != nil {
+		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
+	}
+	if err := metakeys.Check(meta.Annotations); err != nil {
+		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.annotations: %v", err))
 	}
 	return nil, nil
 }

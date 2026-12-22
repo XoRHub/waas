@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import type { TemplateInput } from '@/hooks/useApi';
+import { setHomeVolumeKey } from './homeVolume';
 
 /**
  * Home PVC metadata (labels/annotations) — typically Longhorn
  * recurring-job enrollment. Size, storage class and mount path stay in
- * IdentityFields; this block only shapes metadata. An entirely empty
- * block leaves the CR (undefined, never a persisted {}).
+ * IdentityFields; this block only shapes the claim template's metadata
+ * (see setHomeVolumeKey for what an edit keeps and drops).
  */
 export function HomeVolumeFieldset({
   homeVolume,
@@ -17,13 +18,15 @@ export function HomeVolumeFieldset({
 }) {
   const { t } = useTranslation();
 
-  const patch = (side: 'labels' | 'annotations', m: Record<string, string>) => {
-    const next = {
-      ...homeVolume,
-      [side]: Object.keys(m).length > 0 ? m : undefined,
-    };
-    onChange(next.labels || next.annotations ? next : undefined);
-  };
+  const metadata = homeVolume?.volumeClaimTemplate?.metadata;
+  const patch = (side: 'labels' | 'annotations', m: Record<string, string>) =>
+    onChange(
+      setHomeVolumeKey(
+        homeVolume,
+        ['volumeClaimTemplate', 'metadata', side],
+        Object.keys(m).length > 0 ? m : undefined,
+      ),
+    );
 
   return (
     <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -36,7 +39,7 @@ export function HomeVolumeFieldset({
         </span>
         <div className="mt-1">
           <KeyValueEditor
-            value={homeVolume?.labels ?? {}}
+            value={metadata?.labels ?? {}}
             onChange={(m) => patch('labels', m)}
             keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
             valuePlaceholder={t('admin.templatesPage.placementMetaValue')}
@@ -50,7 +53,7 @@ export function HomeVolumeFieldset({
         </span>
         <div className="mt-1">
           <KeyValueEditor
-            value={homeVolume?.annotations ?? {}}
+            value={metadata?.annotations ?? {}}
             onChange={(m) => patch('annotations', m)}
             keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
             valuePlaceholder={t('admin.templatesPage.placementMetaValue')}

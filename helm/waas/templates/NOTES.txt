@@ -21,7 +21,12 @@ WaaS {{ .Chart.AppVersion }} installed.
        displayName: "XFCE Desktop"
        os: linux
        image: "your-registry/desktop-xfce:latest"
-       homeSize: 10Gi
+       homeVolume:
+         volumeClaimTemplate:
+           spec:
+             resources:
+               requests:
+                 storage: 10Gi
      EOF
 
 Workspaces are plain Kubernetes resources — kubectl, ArgoCD and Flux all

@@ -18,7 +18,7 @@ const LabelCleanup = "waas.xorhub.io/cleanup"
 const LabelPullSecret = "waas.xorhub.io/pull-secret"
 
 // AnnotationTemplateMeta records, on the home PVC, which label and
-// annotation keys were stamped from the template's homeVolume block —
+// annotation keys were stamped from the template's home claim metadata —
 // the removal ledger: a key present here but gone from the template is
 // removed at reconcile; keys an admin set by hand are never listed and
 // therefore never touched. Value: compact JSON

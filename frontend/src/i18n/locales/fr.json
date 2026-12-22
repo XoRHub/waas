@@ -397,6 +397,7 @@
       "tabWorkspace": "Workspace",
       "tabSchedule": "Planification",
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",
+      "homeVolumeGroup": "Volume home",
       "homeVolume": "Métadonnées du volume home",
       "homeVolumeLabels": "Labels du PVC",
       "homeVolumeAnnotations": "Annotations du PVC",

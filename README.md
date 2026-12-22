@@ -84,7 +84,13 @@ needed — only `LOCAL_IMAGES="<variant>…"` iteration needs one as a sibling
 per-protocol sessions. A cluster created before the `v1alpha1` → `v1alpha2`
 API change needs `make dev-reset dev-bootstrap`: its CRDs record
 `storedVersions: [v1alpha1]` and cannot be replaced in place, so the CRD apply
-of `dev-deploy` fails on them.
+of `dev-deploy` fails on them. The dev templates (`hack/dev/templates-dev.yaml`)
+are re-applied by `make dev-load-images`, as an update on an existing cluster:
+the home-claim update rules ([docs/volumes.md](docs/volumes.md)) apply to them,
+so a seed edit that changes a storage class or shrinks a home size is refused
+until that template is deleted (`kubectl -n waas delete workspacetemplate
+<name>`, workspaces keep their volumes) and the target re-run. The seeds as
+shipped apply as is on a cluster seeded before the `spec.homeVolume` block.
 
 ## CI/CD
 

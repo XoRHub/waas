@@ -39,7 +39,7 @@ func TestCheckKey(t *testing.T) {
 // TestLonghornDomainStaysAllowed freezes the decision that longhorn.io
 // is NOT in deniedDomains: templates enroll home volumes into Longhorn
 // recurring backup jobs through these exact PVC labels
-// (spec.homeVolume.labels). Widening the denylist to longhorn.io would
+// (spec.homeVolume.volumeClaimTemplate.metadata.labels). Widening the denylist to longhorn.io would
 // silently break every existing backup template.
 func TestLonghornDomainStaysAllowed(t *testing.T) {
 	for _, key := range []string{

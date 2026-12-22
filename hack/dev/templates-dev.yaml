@@ -5,6 +5,12 @@
 # change, `make dev-load-images
 # LOCAL_IMAGES="firefox"` builds + imports waas-local/firefox:dev into k3d;
 # point this template's `image:` at that tag yourself to actually run it.
+#
+# Re-applied on every `make dev-load-images`, i.e. as an UPDATE on an
+# existing cluster, so the home-claim update rules apply to the seeds
+# (docs/volumes.md). No seed goes below the 10Gi default: a template
+# seeded with the old flat `homeSize` reads back with no size, which
+# counts as 10Gi, and a size only grows.
 apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceTemplate
 metadata:
@@ -14,7 +20,10 @@ spec:
   description: "Full XFCE desktop over VNC (recommended protocol for Linux)."
   os: linux
   image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.6.1
-  homeSize: 10Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "2", memory: 4Gi }
@@ -86,7 +95,10 @@ spec:
   description: "Firefox durci, session jetable — avec audio (PulseAudio streamé par guacd)."
   os: linux
   image: ghcr.io/xorhub/waas-workspace-images/firefox:0.6.1
-  homeSize: 5Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1536Mi }
     limits: { cpu: "2", memory: 3Gi }
@@ -132,7 +144,10 @@ spec:
   description: "Terminal web (image officielle kasmweb/terminal, KasmVNC)."
   os: linux
   image: docker.io/kasmweb/terminal:1.19.0
-  homeSize: 5Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "2", memory: 3Gi }

@@ -344,6 +344,11 @@ endif
 # build and k3d-import specific waas-local:dev tags on top of that — point
 # the matching WorkspaceTemplate's `image:` at the tag yourself to run it:
 #   make dev-load-images LOCAL_IMAGES="firefox devtools"
+# On an existing cluster the apply is an UPDATE: a seed edit the template
+# webhook refuses on update (storage class change, smaller home size)
+# needs the template deleted first, then this target again (workspaces
+# keep their volumes):
+#   kubectl -n $(DEV_NAMESPACE) delete workspacetemplate <name>
 dev-load-images: dev-build-images
 	kubectl -n $(DEV_NAMESPACE) apply \
 		-f hack/dev/images-dev.yaml \

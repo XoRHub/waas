@@ -412,12 +412,6 @@ export interface WorkspaceTemplate {
   os: string;
   image: string;
   port?: number /* int32 */;
-  homeSize?: string;
-  /**
-   * HomeMountPath is where the home volume is mounted (default
-   * /home/kasm-user for a kasmvnc template, /home/waas_user otherwise).
-   */
-  homeMountPath?: string;
   requests?: { [key: string]: string };
   limits?: { [key: string]: string };
   createdAt: string /* RFC3339 */;
@@ -436,10 +430,6 @@ export interface WorkspaceTemplate {
    * round-trip it. Secret VALUES never appear here — only references.
    */
   env?: EnvVar[];
-  /**
-   * StorageClassName of the home volume, when pinned.
-   */
-  storageClassName?: string;
   /**
    * Protocols the template declares (or the OS-derived legacy one).
    */
@@ -464,8 +454,10 @@ export interface WorkspaceTemplate {
    */
   placement?: WorkspacePlacement;
   /**
-   * HomeVolume is the CR's homeVolume block verbatim (home PVC
-   * labels/annotations, e.g. Longhorn recurring-job enrollment).
+   * HomeVolume is the CR's homeVolume block verbatim: mount path
+   * (empty: /home/kasm-user for a kasmvnc template, /home/waas_user
+   * otherwise) and the home PVC's claim template. An unset size is
+   * 10Gi; an empty storage class is served as unset.
    */
   homeVolume?: WorkspaceHomeVolume;
   /**

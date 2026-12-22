@@ -141,7 +141,7 @@ func goldenFixtures() []goldenFixture {
 			tpl.Spec.ImageProfile = &waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1500), GID: ptr.To[int64](1600)}
 		}), sidecar: true},
 		{name: "kasmvnc-default-home", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
-			tpl.Spec.HomeMountPath = ""
+			tpl.Spec.HomeVolume = nil
 		}), sidecar: true},
 		// Placed: resolver Secret in the CR namespace (owned), everything
 		// else in the target namespace (no cross-namespace owner refs).

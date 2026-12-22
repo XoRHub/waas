@@ -361,17 +361,13 @@ type WorkspaceTemplate struct {
 	// Logo is the template's icon reference (https URL, `file:<path>`,
 	// or dashboard-icons slug); empty falls back to the matching
 	// catalog entry's icon, then the OS icon.
-	Logo     string `json:"logo,omitempty"`
-	OS       string `json:"os"`
-	Image    string `json:"image"`
-	Port     int32  `json:"port,omitempty"`
-	HomeSize string `json:"homeSize,omitempty"`
-	// HomeMountPath is where the home volume is mounted (default
-	// /home/kasm-user for a kasmvnc template, /home/waas_user otherwise).
-	HomeMountPath string            `json:"homeMountPath,omitempty"`
-	Requests      map[string]string `json:"requests,omitempty"`
-	Limits        map[string]string `json:"limits,omitempty"`
-	CreatedAt     time.Time         `json:"createdAt"`
+	Logo      string            `json:"logo,omitempty"`
+	OS        string            `json:"os"`
+	Image     string            `json:"image"`
+	Port      int32             `json:"port,omitempty"`
+	Requests  map[string]string `json:"requests,omitempty"`
+	Limits    map[string]string `json:"limits,omitempty"`
+	CreatedAt time.Time         `json:"createdAt"`
 	// Workload is the workload kind stamping desktops (Deployment,
 	// StatefulSet or Pod).
 	Workload string `json:"workload,omitempty"`
@@ -381,8 +377,6 @@ type WorkspaceTemplate struct {
 	// Env is the CR's env verbatim (valueFrom included) so the editor can
 	// round-trip it. Secret VALUES never appear here — only references.
 	Env []corev1.EnvVar `json:"env,omitempty"`
-	// StorageClassName of the home volume, when pinned.
-	StorageClassName string `json:"storageClassName,omitempty"`
 	// Protocols the template declares (or the OS-derived legacy one).
 	Protocols []WorkspaceProtocol `json:"protocols,omitempty"`
 	// AllowedOverrides are the template fields plain users may override
@@ -396,8 +390,10 @@ type WorkspaceTemplate struct {
 	// Placement is the CR's placement block verbatim (target-namespace
 	// pattern, namespace metadata, cleanup policy).
 	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
-	// HomeVolume is the CR's homeVolume block verbatim (home PVC
-	// labels/annotations, e.g. Longhorn recurring-job enrollment).
+	// HomeVolume is the CR's homeVolume block verbatim: mount path
+	// (empty: /home/kasm-user for a kasmvnc template, /home/waas_user
+	// otherwise) and the home PVC's claim template. An unset size is
+	// 10Gi; an empty storage class is served as unset.
 	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 	// ImageProfile is the CR's imageProfile block verbatim (user, uid,
 	// gid overriding the protocol drivers' image defaults).

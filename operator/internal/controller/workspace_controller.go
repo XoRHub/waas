@@ -13,7 +13,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -43,8 +42,6 @@ const (
 
 	requeueTransient = 5 * time.Second
 	requeueMissing   = 30 * time.Second
-
-	defaultHomeSize = "10Gi"
 
 	// finalizerTeardown marks workspaces whose workloads live outside the
 	// CR's namespace: owner references are illegal across namespaces, so
@@ -676,29 +673,31 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 			r.recordEvent(ws, corev1.EventTypeNormal, "HomeVolumeMetaSynced",
 				fmt.Sprintf("synced template metadata on home volume %q", name))
 		}
+		// The template's size reaches the volume this workspace was
+		// provisioned with: not one it is taking over in this pass (it
+		// carried no label of ours when read), and never one attached
+		// through spec.homeVolumeName, which is not the template's volume.
+		if !adopted && ws.Spec.HomeVolumeName == "" {
+			if err := r.expandHomePVC(ctx, ws, tpl, existing); err != nil {
+				return "", err
+			}
+		}
 		return name, nil
 	}
 	if !apierrors.IsNotFound(err) {
 		return "", fmt.Errorf("fetching pvc %s: %w", name, err)
 	}
 
-	size := resource.MustParse(defaultHomeSize)
-	if tpl.Spec.HomeSize != nil {
-		size = *tpl.Spec.HomeSize
-	}
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: computeNamespace(ws),
 			Labels:    workspaceLabels(ws),
 		},
-		Spec: corev1.PersistentVolumeClaimSpec{
-			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
-			StorageClassName: tpl.Spec.StorageClassName,
-			Resources: corev1.VolumeResourceRequirements{
-				Requests: corev1.ResourceList{corev1.ResourceStorage: size},
-			},
-		},
+		// The template's claim as declared (defaults: ReadWriteOnce,
+		// 10Gi). Read whole only here, at creation: an existing volume
+		// follows its size alone (expandHomePVC).
+		Spec: tpl.Spec.HomeClaimSpec(),
 	}
 	// Same single code path as convergence: stamps the template metadata
 	// under the platform labels above (denied domains can't collide) and
@@ -708,6 +707,43 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		return "", fmt.Errorf("creating pvc %s: %w", name, err)
 	}
 	return name, nil
+}
+
+// expandHomePVC grows an existing home PVC to the template's size when
+// that size is larger than what the claim requests; it never shrinks
+// one. A claim Kubernetes cannot resize yet (not bound) or that already
+// holds the capacity is left alone, so the steady state writes nothing:
+// once the request is raised, the resize is the storage driver's. Only
+// the API server knows whether the storage class allows expansion: its
+// refusal (Forbidden or Invalid) is reported as a Warning event and the
+// reconcile goes on. It is retried at the next reconcile of the workspace
+// (no timer, and PVCs and storage classes are not watched), since the
+// cause can be fixed.
+func (r *WorkspaceReconciler) expandHomePVC(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvc *corev1.PersistentVolumeClaim) error {
+	want := tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
+	have := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
+	capacity := pvc.Status.Capacity[corev1.ResourceStorage]
+	if pvc.Status.Phase != corev1.ClaimBound || want.Cmp(have) <= 0 || want.Cmp(capacity) <= 0 {
+		return nil
+	}
+	if pvc.Spec.Resources.Requests == nil {
+		pvc.Spec.Resources.Requests = corev1.ResourceList{}
+	}
+	pvc.Spec.Resources.Requests[corev1.ResourceStorage] = want
+	// Update, not Patch: the stale-cache read that would request (and
+	// announce) the same expansion twice is a conflict instead.
+	err := r.Update(ctx, pvc)
+	switch {
+	case err == nil:
+		r.recordEvent(ws, corev1.EventTypeNormal, "HomeVolumeExpanded",
+			fmt.Sprintf("home volume %q expanded from %s to %s", pvc.Name, have.String(), want.String()))
+	case apierrors.IsForbidden(err) || apierrors.IsInvalid(err):
+		r.recordEvent(ws, corev1.EventTypeWarning, "HomeVolumeExpansionRefused",
+			fmt.Sprintf("home volume %q not expanded to %s: %v", pvc.Name, want.String(), err))
+	default:
+		return fmt.Errorf("expanding home pvc %s: %w", pvc.Name, err)
+	}
+	return nil
 }
 
 // ensurePod creates a bare desktop pod (workload kind "Pod") if missing and

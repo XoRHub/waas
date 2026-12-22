@@ -381,10 +381,19 @@ separate repository):
 2. Convert the export offline with the converter script
    (`v1alpha1` → `v1alpha2`: `kasmvncConfig` into
    `spec.protocols[].config`, `kasmvncShowSidebar` into
-   `spec.protocols[].options`).
+   `spec.protocols[].options`; the template's `homeSize`,
+   `storageClassName`, `homeMountPath` and `homeVolume` metadata into
+   the `spec.homeVolume` block, § Before/after matrix, "Template home
+   volume").
    A template with `kasmvncConfig` but no kasmvnc protocol entry
    (possible while the webhook is off) cannot be represented in
    `v1alpha2`: the converter drops the field and reports it.
+   A template whose `storageClassName` is an explicit `""` is refused
+   at step 6 (§ Home volume claim amendment): the converter drops the
+   empty value, which leaves the class unset (the cluster's default
+   class), and reports it rather than re-applying it. Under 0.7 such a
+   template only produced homes that bound a pre-provisioned,
+   class-less volume: check the reported templates before re-applying.
    The converter also reports the CRs that admission refuses at step 6
    (stored under 0.7 before a guard, or while the webhook was off): a
    Workspace override env using `valueFrom`; a template combining
@@ -898,8 +907,10 @@ lot 5** (main @ `d9df7ba`): every "After" states what 0.8.0 ships.
 | KasmVNC config | `spec.kasmvncConfig`, a YAML string on the template (`operator/api/v1alpha1/workspacetemplate_types.go:392`) | `spec.protocols[].config` on the kasmvnc entry, a YAML string with the same content (that of `kasmvnc.yaml`); the policy-managed keys stay refused inside it. Admission (webhook and API, `protocolrules`) refuses a `config` on an entry whose protocol reads none, per the registry's `ConfigAllowed`: "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params" | Convert (the converter script moves it verbatim). A template with `kasmvncConfig` but no kasmvnc protocol entry cannot be represented and is reported by the converter (§ 7) | 5 |
 | KasmVNC sidebar | `spec.kasmvncShowSidebar`, a bool on the template (`:398`) | `spec.protocols[].options: {showSidebar: "true"}` on the kasmvnc entry, a per-protocol viewer-options map (Q7). Every option is a string flag, `"true"` or `"false"`: quote it in YAML, since an unquoted `true` is a boolean and the CRD schema refuses it. Unknown keys are refused ("protocols[kasmvnc].options: unknown option … (allowed: showSidebar)"), and so is any option on a protocol that takes none (registry `OptionKeys`) | Convert (converter script); quote the value in hand-written manifests | 5 |
 | Native vs WaaS handler | Fixed per protocol; no admin choice | Unchanged: each capability's handler is served read-only (`capabilities[].handler` in `/meta/protocols`) and no template field stores a choice. **Deferred**: no capability offers two handlers today, so there is nothing to choose; the field (Q8) lands with the first driver that offers both, likely Selkies | None | 2 (served handler); field deferred |
-| `imageProfile` | New. User names `kasm_user` / `waas_user` hard-coded in the api-server and wwt; sidecar identity falls back to 1000/1000 (§ 5) | Optional `spec.imageProfile`, **reduced** to `user`, `uid`, `gid` (§ Lot 5 amendments); templates without it produce byte-identical objects. `user` replaces the default user (vnc `waas_user`, kasmvnc `kasm_user`; rdp and ssh have none) of the protocol a connection resolves to, below a credentials Secret's username, never on a remote workspace; on kasmvnc it is the HTTP Basic user wwt injects. `uid`/`gid` replace only the kasmvnc sidecar's 1000/1000 fallback, below every workspace and template `securityContext` / `podSecurityContext`, and are never set on the desktop container or the pod-level `securityContext` (the kasmvnc sidecar container's own `securityContext` is what they replace). Refused (webhook and API): a `user` that is not 1 to 64 printable characters without whitespace or `:`; a `uid`/`gid` outside `1..2147483647`; `uid`/`gid` without a kasmvnc entry; `user` without a protocol that has a default user. The home path is `homeMountPath`; `credentialEnv` is deferred | None. Set it only when the image's user or uid differs from the driver default; WaaS creates no account, so the image must already register that user (with the injected `VNC_PW` on kasmvnc), or every connection gets a 401 | 2 (driver defaults, today's values), 5 (field) |
-| KasmVNC home default | Empty `homeMountPath` mounts `/home/waas_user` for every protocol (`EffectiveHomeMountPath()`, `operator/api/v1alpha1/workspacetemplate_types.go:450`) | Empty `homeMountPath` mounts `/home/kasm-user` on a template with a kasmvnc entry, `/home/waas_user` otherwise (a grandfathered kasmvnc + vnc template counts as kasmvnc, but admission refuses it at re-apply while the webhook is on, § 7 step 6); an explicit value wins (`EffectiveHomeMountPath`, `operator/api/v1alpha2/workspacetemplate_types.go:496-504`). `/home/kasm-user` is the `HOME` of `kasmweb/terminal:1.19.0` (uid/gid 1000, verified). The pod template changes: such workspaces roll at their next resume (`TemplateDrifted` meanwhile; a migration recreates them anyway). No data is removed: the same PVC appears at the new path, and the Files panel now shows the desktop's real home | Set `homeMountPath: /home/waas_user` explicitly to keep the old mount; otherwise expect the roll and the files under the new path | 5 |
+| `imageProfile` | New. User names `kasm_user` / `waas_user` hard-coded in the api-server and wwt; sidecar identity falls back to 1000/1000 (§ 5) | Optional `spec.imageProfile`, **reduced** to `user`, `uid`, `gid` (§ Lot 5 amendments); templates without it produce byte-identical objects. `user` replaces the default user (vnc `waas_user`, kasmvnc `kasm_user`; rdp and ssh have none) of the protocol a connection resolves to, below a credentials Secret's username, never on a remote workspace; on kasmvnc it is the HTTP Basic user wwt injects. `uid`/`gid` replace only the kasmvnc sidecar's 1000/1000 fallback, below every workspace and template `securityContext` / `podSecurityContext`, and are never set on the desktop container or the pod-level `securityContext` (the kasmvnc sidecar container's own `securityContext` is what they replace). Refused (webhook and API): a `user` that is not 1 to 64 printable characters without whitespace or `:`; a `uid`/`gid` outside `1..2147483647`; `uid`/`gid` without a kasmvnc entry; `user` without a protocol that has a default user. The home path is `homeVolume.mountPath` (row below); `credentialEnv` is deferred | None. Set it only when the image's user or uid differs from the driver default; WaaS creates no account, so the image must already register that user (with the injected `VNC_PW` on kasmvnc), or every connection gets a 401 | 2 (driver defaults, today's values), 5 (field) |
+| KasmVNC home default | Empty `homeMountPath` mounts `/home/waas_user` for every protocol (`EffectiveHomeMountPath()`, `operator/api/v1alpha1/workspacetemplate_types.go:450`) | Empty `homeVolume.mountPath` (the former `homeMountPath`, row below) mounts `/home/kasm-user` on a template with a kasmvnc entry, `/home/waas_user` otherwise (a grandfathered kasmvnc + vnc template counts as kasmvnc, but admission refuses it at re-apply while the webhook is on, § 7 step 6); an explicit value wins (`EffectiveHomeMountPath`, `operator/api/v1alpha2/workspacetemplate_types.go`). `/home/kasm-user` is the `HOME` of `kasmweb/terminal:1.19.0` (uid/gid 1000, verified). The pod template changes: such workspaces roll at their next resume (`TemplateDrifted` meanwhile; a migration recreates them anyway). No data is removed: the same PVC appears at the new path, and the Files panel now shows the desktop's real home | Set `homeVolume.mountPath: /home/waas_user` explicitly to keep the old mount; otherwise expect the roll and the files under the new path | 5 |
+| Template home volume | Four loose fields on `WorkspaceTemplate.spec`: `homeSize`, `storageClassName`, `homeMountPath`, and `homeVolume.labels` / `.annotations`; the PVC is always `ReadWriteOnce`; nothing constrains a later edit of the size or the class (existing PVCs ignore both) | One block, no alias for the old fields: `spec.homeVolume.mountPath` (same defaults and pattern as `homeMountPath`) and `spec.homeVolume.volumeClaimTemplate` with `metadata` (labels and annotations only; same in-place sync, ledger and reserved-key refusals as before, now reported under `homeVolume.volumeClaimTemplate.metadata.labels` / `.annotations`) and `spec`, a Kubernetes `PersistentVolumeClaimSpec` passed as is to a home volume at its creation, defaulted to `accessModes: [ReadWriteOnce]` and a 10Gi storage request. The produced objects are the same for a converted template: the pods are byte-identical (controller goldens unchanged), the PVC has the same spec (unit-tested, no golden covers it). Refused by the template webhook on UPDATE only (and by the API as a 400): a `storageClassName` change once it is set (unset to set is admitted), and a smaller `resources.requests.storage` (absent counts as 10Gi). Refused on CREATE and UPDATE: `volumeMode: Block` (the home is mounted as a filesystem), and an explicit `storageClassName: ""` (Kubernetes reads it as "no class, static binding", not as the default class; an update keeping a `""` the template already stores is admitted, and `""` counts as unset for the immutability rule). Not vetted, the cluster's to control: `volumeName`, `selector`, `dataSource`, `dataSourceRef`. On an existing PVC only a larger size is followed: the workspace's own volume is expanded in place, grow-only, when the storage class allows it, a refusal being a Warning event (`docs/volumes.md`); its other claim fields are not rewritten. The REST template shape follows (row "REST: template home volume") | Move the fields in every template manifest: `homeSize` to `homeVolume.volumeClaimTemplate.spec.resources.requests.storage`, `storageClassName` to `homeVolume.volumeClaimTemplate.spec.storageClassName`, `homeMountPath` to `homeVolume.mountPath`, `homeVolume.labels` / `.annotations` under `homeVolume.volumeClaimTemplate.metadata`. The old fields no longer exist in the CRD: `kubectl`'s default strict field validation refuses a manifest that still sets them, and a client that does not validate has them pruned silently (a 10Gi volume of the default class at the default path). The migration re-apply is a CREATE (§ 7 step 6), so the UPDATE refusals do not apply to it; a re-created Workspace re-adopts its retained PVC, which is then grown to the template's size if the template asks for more. A 0.7 template carrying `storageClassName: ""` would be refused at that re-apply; the converter drops the empty value and reports it (§ 7 step 2) | post-5 (home volume claim) |
+| REST: template home volume | The template view and input carry flat `homeSize`, `storageClassName`, `homeMountPath`, and `homeVolume{labels,annotations}`; the portal's General tab edits the first three, a Workspace sub-tab the metadata | The CR block under the same names, no alias: `homeVolume{mountPath, volumeClaimTemplate{metadata{labels,annotations}, spec}}`, `spec` being the whole `PersistentVolumeClaimSpec`, passed through (`restHomeVolume`, `specFromInput` in `api-server/internal/service/template_service.go`). Same refusals as the webhook, as 400s naming the same paths; a malformed quantity fails the body's decoding (400 `invalid JSON body: homeVolume.volumeClaimTemplate.spec.resources.requests.storage must be a valid quantity (e.g. 10Gi)`; the `invalid JSON body: <reason>` form is new on every endpoint). A create or update still sending `homeSize`, `storageClassName` or `homeMountPath` with a value gets a 400 naming the new place, and so does a non-empty `labels` / `annotations` directly under `homeVolume` (`homeVolume.labels moved to homeVolume.volumeClaimTemplate.metadata.labels`: ignoring them would wipe the block, and the operator would remove those keys from existing volumes); their empty values are ignored. An empty storage class is unset in both directions: never written, and a CR holding `""` is served without it. The portal edits the same three keys in a "Home volume" frame of the General tab and the metadata in its sub-tab, and sends the block back whole, so the claim fields it has no control for survive an edit | API clients that read or write those fields: read and write the nested block | post-5 (home volume claim) |
 | Pod identity | WaaS sets no `runAsUser` / `runAsGroup` / `fsGroup` on the desktop (Verified facts (b)) | Unchanged: `imageProfile.uid`/`gid` are never set on the desktop container or the pod-level `securityContext` (the kasmvnc sidecar container's own `securityContext` is what they replace) | None | none |
 | KasmVNC session URL | `/kasm/<sid>/...`: iframe `vnc.html` (`DesktopPane.tsx:306`), session cookie `Path` `/kasm/<sid>`, Files routes, audio and mic WebSockets, cookie refresh `/waas/session` | `/p/kasmvnc/<sid>/...`: every one of those follows (§ 8, lot 3 list); no `/kasm/` alias, `/kasm/` answers 404; open sessions end at upgrade | None for portal users, who reconnect. Bookmarks, external proxies and WAF or path allow-lists on `/kasm` must be updated | 3 |
 | Ingress / HTTPRoute | A `/kasm` path rule (`ingress.yaml:58-59`, `httproute.yaml:50-53`) routes to wwt | A prefix-match rule on `/p/kasmvnc` (one rule per annex protocol), same backend | None with the chart's Ingress or HTTPRoute. Custom ingress or gateway objects not rendered by the chart: replace the `/kasm` rule | 3 |
@@ -1218,6 +1229,12 @@ The `v1alpha1` to `v1alpha2` rename must also reach other repos:
 `apiVersion` `v1alpha1`; and any editor config pointing at
 `crd-schemas/..._v1alpha1.json` needs the new file name.
 
+The home volume fields rename (§ Home volume claim amendment) must
+reach the same repos at the 0.8 release, besides the converter:
+`waas-workspace-images/examples/workspacetemplate-xfce.yaml`, and in
+`XoRHub/website` `quickstart.md`, `guides/examples.md`,
+`concepts/volumes.md` and the CRD `_data` JSON.
+
 ## Lot 5 amendments
 
 - **KasmVNC home default.** An empty `homeMountPath` now resolves to
@@ -1272,6 +1289,62 @@ The `v1alpha1` to `v1alpha2` rename must also reach other repos:
     knob); the Q5 "not a driver-owned UID" rule (no driver owns a UID
     today, e.g. no separate streamer UID: the rule lands with the first
     driver that owns one); the handler choice.
+
+## Home volume claim amendment
+
+After lot 5, still inside the 0.8 window (no release in between, so no
+alias and no conversion, as for the other `v1alpha2` changes): the
+template's `homeSize`, `storageClassName`, `homeMountPath` and
+`homeVolume.labels` / `.annotations` became the single
+`spec.homeVolume` block (`mountPath` + `volumeClaimTemplate`, § Before/
+after matrix, "Template home volume"). Wherever this ADR says
+`homeMountPath`, read `homeVolume.mountPath`: the lot 5 text is kept as
+written.
+
+- **PVC semantics on update**, in `HomeClaimUpdateViolation`
+  (`operator/api/v1alpha2`, shared by the template webhook and the
+  api-server): the storage class is immutable once set, the size only
+  grows. They hold the template to what a bound claim can follow.
+- **Unvetted fields.** `volumeName`, `selector`, `dataSource` and
+  `dataSourceRef` pass through: templates are admin-managed, and what a
+  claim may bind or clone is the cluster's to control, not a judgment
+  WaaS re-implements.
+- **`volumeMode: Block` is refused**, on create and update, in
+  `HomeClaimViolation` (same package, same two callers). Not a judgment
+  on the cluster: the workload mounts the home through `volumeMounts`,
+  a Block claim needs `volumeDevices`, so every workspace of such a
+  template would fail to start. `Filesystem` and unset are admitted.
+- **Expansion of existing volumes** (follow-up, same window), in
+  `expandHomePVC` (`operator/internal/controller`): when the template's
+  size exceeds what a workspace's own bound home PVC requests, the
+  reconciler raises that request, and nothing else. Grow-only. Not
+  expanded: a volume attached through `spec.homeVolumeName` (the quota
+  counts it at its real size, so growing it would under-count) and a
+  retained one no workspace holds; a volume a workspace reclaims by its
+  derived name is expanded the pass after the takeover. The operator
+  reads no StorageClass (no RBAC added): it asks, and a Forbidden or
+  Invalid answer (storage class, ResourceQuota, LimitRange, RBAC) is a
+  `HomeVolumeExpansionRefused` Warning event, not a failed reconcile,
+  retried at the next reconcile of the workspace (no timer, no watch on
+  PVCs or classes). Quota math is unchanged: it already counts the template's
+  size, which the volume converges to (`docs/volumes.md`).
+- **An explicit empty storage class is refused**, on create and
+  update, in `HomeClaimViolation`: on a PVC `""` means "no class", not
+  the default class: no dynamic provisioning, only a pre-provisioned
+  class-less volume can bind (a `selector` is likewise incompatible with
+  dynamic provisioning), which the home volume does not support.
+  Grandfathered: an update keeping the `""` its
+  template already stores is admitted, so such an object is never
+  wedged (finalizers, metadata, a deletion in progress). For the
+  immutability rule `""` counts as unset, so it can be removed or
+  replaced by a class.
+- **The REST / portal shape follows the CR** (same window, breaking for
+  API clients, no alias): the template view and input carry the
+  `homeVolume` block as is (§ Before/after matrix, "REST: template home
+  volume"). An empty storage class is unset at that boundary, in both
+  directions.
+- The default size (10Gi) is one constant, `DefaultHomeSize`
+  (`operator/api/v1alpha2`), read by the reconciler and the quota math.
 
 ## Assumptions
 

@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -122,11 +124,106 @@ func TestAdoptedRetainedVolumeIsRelabeledLive(t *testing.T) {
 	}
 }
 
+// ---- spec.homeVolume.volumeClaimTemplate.spec: the claim of NEW volumes ----
+
+func TestHomeVolumeCreatedFromTheClaimTemplate(t *testing.T) {
+	class, mode := "longhorn", corev1.PersistentVolumeFilesystem
+	tpl := linuxTemplate()
+	tpl.Spec.EnsureHomeClaimTemplate().Spec = corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &class,
+		VolumeMode:       &mode,
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	ws := workspace()
+	r, c := newFixture(t, tpl, ws)
+
+	reconcile(t, r, ws)
+
+	// A literal, not HomeClaimSpec(): a field it dropped would be dropped
+	// on both sides.
+	wantClass, wantMode := "longhorn", corev1.PersistentVolumeFilesystem
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &wantClass,
+		VolumeMode:       &wantMode,
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, want) {
+		t.Fatalf("home PVC spec = %+v, want the template's claim %+v", got, want)
+	}
+}
+
+// No claim declared: the home volume every template got before the
+// claim block existed (ReadWriteOnce, 10Gi, the cluster's default class,
+// platform labels only, no ledger).
+func TestHomeVolumeDefaultsWithoutAClaimTemplate(t *testing.T) {
+	ws := workspace()
+	r, c := newFixture(t, linuxTemplate(), ws)
+
+	reconcile(t, r, ws)
+
+	pvc := getHomePVC(t, c, "ws-marc-home")
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")},
+		},
+	}
+	if !apiequality.Semantic.DeepEqual(pvc.Spec, want) {
+		t.Fatalf("default home PVC spec = %+v, want %+v", pvc.Spec, want)
+	}
+	wantLabels := map[string]string{
+		labelManagedBy:   managerName,
+		labelWorkspace:   "marc",
+		labelWorkspaceNS: "default",
+		labelOwner:       ws.Spec.Owner,
+	}
+	if !apiequality.Semantic.DeepEqual(pvc.Labels, wantLabels) {
+		t.Fatalf("default home PVC labels = %v, want %v", pvc.Labels, wantLabels)
+	}
+	if ledger, ok := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; ok {
+		t.Fatalf("a template without claim metadata must leave no ledger, got %q", ledger)
+	}
+}
+
+// A bound volume follows its template's size and nothing else: the other
+// claim fields edited in the template are not written on it.
+func TestHomeVolumeOnlyStorageRequestFollowsTemplateEdit(t *testing.T) {
+	pvc := boundHome("ws-marc-home", "5Gi")
+	ws := workspace()
+	r, c, _, _ := expansionFixture(t, nil, sizedTemplate("20Gi"), ws, pvc)
+	ctx := context.Background()
+
+	fresh := &waasv1alpha2.WorkspaceTemplate{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
+		t.Fatal(err)
+	}
+	class := "other-class"
+	claim := &fresh.Spec.EnsureHomeClaimTemplate().Spec
+	claim.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+	claim.StorageClassName = &class
+	if err := c.Update(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r, ws)
+
+	want := pvc.Spec.DeepCopy()
+	want.Resources.Requests[corev1.ResourceStorage] = resource.MustParse("20Gi")
+	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, *want) {
+		t.Fatalf("home PVC spec = %+v, want only the storage request changed: %+v", got, *want)
+	}
+}
+
 // ---- spec.homeVolume: template-driven PVC metadata (backup enrollment) ----
 
 func homeVolumeTemplate(labels, annotations map[string]string) *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: labels, Annotations: annotations}
+	tpl.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: labels, Annotations: annotations}
 	return tpl
 }
 
@@ -194,7 +291,7 @@ func TestHomeVolumeMetaConvergesOnTemplateEdit(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	fresh.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
+	fresh.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":              "disabled",
 		"recurring-job-group.longhorn.io/backup-weekly": "enabled",
 	}}

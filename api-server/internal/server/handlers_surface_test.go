@@ -125,7 +125,7 @@ func TestTemplateCRUD(t *testing.T) {
 
 	create := map[string]any{
 		"name": "xfce", "displayName": "XFCE", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest", "homeSize": "10Gi",
+		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest",
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, create); rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
@@ -377,7 +377,7 @@ func TestWorkspaceAuxiliaryRoutes(t *testing.T) {
 
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, map[string]any{
 		"name": "xfce", "displayName": "XFCE", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest", "homeSize": "10Gi",
+		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest",
 	}); rec.Code != http.StatusCreated {
 		t.Fatalf("create template: %d %s", rec.Code, rec.Body)
 	}
@@ -496,7 +496,7 @@ func TestProtocolConfigRouteServesEffectiveConfig(t *testing.T) {
 
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, map[string]any{
 		"name": "kasm", "displayName": "Kasm", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-kasmvnc:latest", "homeSize": "10Gi",
+		"image":     "ghcr.io/xorhub/waas/desktop-kasmvnc:latest",
 		"protocols": []map[string]any{{"name": "kasmvnc", "port": 6901, "default": true}},
 	}); rec.Code != http.StatusCreated {
 		t.Fatalf("create kasmvnc template: %d %s", rec.Code, rec.Body)

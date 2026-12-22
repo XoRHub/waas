@@ -1,6 +1,14 @@
 package v1alpha2
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 func TestEffectiveHomeMountPath(t *testing.T) {
 	kasm := WorkspaceProtocol{Name: string(ProtocolKasmVNC), Port: 6901, Default: true}
@@ -13,11 +21,166 @@ func TestEffectiveHomeMountPath(t *testing.T) {
 		"vnc":                   {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc}}, "/home/waas_user"},
 		"kasmvnc":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm}}, "/home/kasm-user"},
 		"grandfathered kasmvnc": {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm, vnc}}, "/home/kasm-user"},
-		"explicit on kasmvnc":   {WorkspaceTemplateSpec{OS: OSLinux, HomeMountPath: "/home/waas_user", Protocols: []WorkspaceProtocol{kasm}}, "/home/waas_user"},
-		"explicit on vnc":       {WorkspaceTemplateSpec{OS: OSLinux, HomeMountPath: "/data", Protocols: []WorkspaceProtocol{vnc}}, "/data"},
+		"explicit on kasmvnc":   {WorkspaceTemplateSpec{OS: OSLinux, HomeVolume: &WorkspaceHomeVolume{MountPath: "/home/waas_user"}, Protocols: []WorkspaceProtocol{kasm}}, "/home/waas_user"},
+		"explicit on vnc":       {WorkspaceTemplateSpec{OS: OSLinux, HomeVolume: &WorkspaceHomeVolume{MountPath: "/data"}, Protocols: []WorkspaceProtocol{vnc}}, "/data"},
 	} {
 		if got := tc.spec.EffectiveHomeMountPath(); got != tc.want {
 			t.Errorf("%s: EffectiveHomeMountPath() = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestHomeClaimSpecDefaults(t *testing.T) {
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(DefaultHomeSize)},
+		},
+	}
+	for name, spec := range map[string]WorkspaceTemplateSpec{
+		"no homeVolume":     {},
+		"mount path only":   {HomeVolume: &WorkspaceHomeVolume{MountPath: "/data"}},
+		"empty claim block": {HomeVolume: &WorkspaceHomeVolume{VolumeClaimTemplate: &HomeVolumeClaimTemplate{}}},
+	} {
+		if got := spec.HomeClaimSpec(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: HomeClaimSpec() = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// Everything the template declares reaches the claim untouched, the
+// fields WaaS does not vet included (volumeName, selector, dataSource).
+func TestHomeClaimSpecPassesTheDeclaredSpecThrough(t *testing.T) {
+	class, mode := "longhorn", corev1.PersistentVolumeFilesystem
+	declared := corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &class,
+		VolumeMode:       &mode,
+		VolumeName:       "pv-42",
+		Selector:         &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "gold"}},
+		DataSource:       &corev1.TypedLocalObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	spec := WorkspaceTemplateSpec{}
+	spec.EnsureHomeClaimTemplate().Spec = declared
+
+	got := spec.HomeClaimSpec()
+	if !reflect.DeepEqual(got, declared) {
+		t.Fatalf("HomeClaimSpec() = %+v, want the declared spec %+v", got, declared)
+	}
+	got.AccessModes[0] = corev1.ReadWriteOnce
+	if spec.HomeClaimTemplate().Spec.AccessModes[0] != corev1.ReadWriteMany {
+		t.Fatal("HomeClaimSpec() must return a copy, not alias the template")
+	}
+}
+
+// The workload mounts the home as a filesystem: a Block claim is the one
+// claim field WaaS cannot consume.
+func TestHomeClaimViolation(t *testing.T) {
+	block, filesystem := corev1.PersistentVolumeBlock, corev1.PersistentVolumeFilesystem
+	for name, tc := range map[string]struct {
+		mode    *corev1.PersistentVolumeMode
+		refused bool
+	}{
+		"unset":      {nil, false},
+		"Filesystem": {&filesystem, false},
+		"Block":      {&block, true},
+	} {
+		spec := WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.VolumeMode = tc.mode
+		got := HomeClaimViolation(nil, &spec)
+		if tc.refused != strings.Contains(got, "volumeMode") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+	if got := HomeClaimViolation(nil, &WorkspaceTemplateSpec{}); got != "" {
+		t.Errorf("no homeVolume: HomeClaimViolation() = %q, want none", got)
+	}
+
+	// An object already stored as Block must stay updatable (a GitOps
+	// finalizer removal), but nothing may move into Block.
+	withMode := func(mode corev1.PersistentVolumeMode) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.VolumeMode = &mode
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec
+		refused   bool
+	}{
+		"update, Block kept":          {withMode(block), withMode(block), false},
+		"update, Filesystem to Block": {withMode(filesystem), withMode(block), true},
+		"update, Block to Filesystem": {withMode(block), withMode(filesystem), false},
+		"update, no home to Block":    {&WorkspaceTemplateSpec{}, withMode(block), true},
+		"create, Block (old nil)":     {nil, withMode(block), true},
+	} {
+		if got := HomeClaimViolation(tc.old, tc.next); tc.refused != strings.Contains(got, "volumeMode") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+}
+
+// An explicit empty storage class is refused (Kubernetes reads it as "no
+// class", not as the default), except on an object that already stores
+// one: it must stay updatable (finalizers, metadata, deletion).
+func TestHomeClaimViolationRefusesAnEmptyClass(t *testing.T) {
+	empty, longhorn := "", "longhorn"
+	withClass := func(class *string) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = class
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec // old nil: a create
+		refused   bool
+	}{
+		"create, empty":             {nil, withClass(&empty), true},
+		"create, absent":            {nil, withClass(nil), false},
+		"create, pinned":            {nil, withClass(&longhorn), false},
+		"create, no homeVolume":     {nil, &WorkspaceTemplateSpec{}, false},
+		"update, empty kept":        {withClass(&empty), withClass(&empty), false},
+		"update, absent to empty":   {withClass(nil), withClass(&empty), true},
+		"update, pinned to empty":   {withClass(&longhorn), withClass(&empty), true},
+		"update, no home to empty":  {&WorkspaceTemplateSpec{}, withClass(&empty), true},
+		"update, empty to pinned":   {withClass(&empty), withClass(&longhorn), false},
+		"update, empty to absent":   {withClass(&empty), withClass(nil), false},
+		"update, absent, unchanged": {withClass(nil), withClass(nil), false},
+	} {
+		got := HomeClaimViolation(tc.old, tc.next)
+		if tc.refused != strings.Contains(got, "leave storageClassName unset to use the cluster's default class") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+}
+
+// An empty storage class counts as unset for the immutability rule, like
+// an absent one: moving between the two is no change, and pinning a
+// class from either is the one allowed edit.
+func TestHomeClaimUpdateViolationReadsAnEmptyClassAsUnset(t *testing.T) {
+	empty, longhorn := "", "longhorn"
+	withClass := func(class *string) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = class
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *string
+		refused   bool
+	}{
+		"empty to absent":   {&empty, nil, false},
+		"absent to empty":   {nil, &empty, false},
+		"empty to empty":    {&empty, &empty, false},
+		"empty to pinned":   {&empty, &longhorn, false},
+		"absent to pinned":  {nil, &longhorn, false},
+		"pinned to empty":   {&longhorn, &empty, true},
+		"pinned to absent":  {&longhorn, nil, true},
+		"pinned, unchanged": {&longhorn, &longhorn, false},
+	} {
+		got := HomeClaimUpdateViolation(withClass(tc.old), withClass(tc.next))
+		if tc.refused != strings.Contains(got, "storageClassName is immutable") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimUpdateViolation() = %q, refused want %v", name, got, tc.refused)
 		}
 	}
 }

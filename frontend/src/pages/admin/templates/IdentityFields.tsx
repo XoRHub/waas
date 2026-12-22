@@ -4,6 +4,7 @@ import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { DeploymentRecommendation } from '@/types';
 import { CatalogImageField } from './CatalogImageField';
 import { field } from './fields';
+import { setHomeVolumeKey } from './homeVolume';
 
 /**
  * Name + display name: the always-visible identity header ABOVE the
@@ -52,11 +53,11 @@ export function IdentityHeader({
 }
 
 /**
- * The General section of the template editor: OS/storage in a
- * two-column grid, then the catalog-assisted image field full-width —
- * its picker and search list don't fit a half column — and the
- * free-text description. Grouped in one section because they all edit
- * flat TemplateInput fields with no logic of their own.
+ * The General section of the template editor: the OS, the home volume
+ * (size, storage class, mount path: three keys of the homeVolume block,
+ * whose other keys an edit carries untouched), then the
+ * catalog-assisted image field full-width — its picker and search list
+ * don't fit a half column — and the free-text description.
  */
 export function IdentityFields({
   input,
@@ -75,6 +76,11 @@ export function IdentityFields({
   onIdentity?: (displayName: string, description: string) => void;
 }) {
   const { t } = useTranslation();
+  const claim = input.homeVolume?.volumeClaimTemplate?.spec;
+  // An emptied input unsets its key: no "" reaches the API (an empty
+  // storage class is not the cluster default on a PVC).
+  const setHome = (path: string[], text: string) =>
+    onPatch({ homeVolume: setHomeVolumeKey(input.homeVolume, path, text || undefined) });
 
   return (
     <>
@@ -92,14 +98,25 @@ export function IdentityFields({
             <option value="windows">Windows</option>
           </select>
         </label>
+      </div>
+
+      <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+          {t('admin.templatesPage.homeVolumeGroup')}
+        </legend>
         <label className="block">
           <span className="text-sm text-slate-600 dark:text-slate-300">
             {t('admin.templatesPage.homeSize')}
           </span>
           <input
             className={field}
-            value={input.homeSize}
-            onChange={(e) => onPatch({ homeSize: e.target.value })}
+            value={claim?.resources?.requests?.storage ?? ''}
+            onChange={(e) =>
+              setHome(
+                ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
+                e.target.value,
+              )
+            }
           />
         </label>
         <label className="block">
@@ -108,8 +125,10 @@ export function IdentityFields({
           </span>
           <input
             className={field}
-            value={input.storageClassName ?? ''}
-            onChange={(e) => onPatch({ storageClassName: e.target.value })}
+            value={claim?.storageClassName ?? ''}
+            onChange={(e) =>
+              setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
+            }
             placeholder={t('admin.templatesPage.storageClassDefault')}
           />
         </label>
@@ -119,8 +138,8 @@ export function IdentityFields({
           </span>
           <input
             className={`${field} font-mono`}
-            value={input.homeMountPath ?? ''}
-            onChange={(e) => onPatch({ homeMountPath: e.target.value || undefined })}
+            value={input.homeVolume?.mountPath ?? ''}
+            onChange={(e) => setHome(['mountPath'], e.target.value)}
             placeholder={
               input.protocols?.some((p) => p.name === 'kasmvnc')
                 ? '/home/kasm-user'
@@ -131,7 +150,7 @@ export function IdentityFields({
             {t('admin.templatesPage.homeMountPathHint')}
           </span>
         </label>
-      </div>
+      </fieldset>
 
       <CatalogImageField
         image={input.image}
