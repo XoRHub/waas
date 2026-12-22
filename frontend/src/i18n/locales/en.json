@@ -354,7 +354,7 @@
       "deleteConfirm": "Delete this template?",
       "edit": "Edit {{name}}",
       "protocols": "Protocols",
-      "protocolsHint": "Each protocol maps to guacd; parameters come from the platform registry. Use the locked / user toggle to delegate a parameter to workspace users, or allow a whole category at once (cat: selector — future parameters of the category are delegated automatically). Protocols follow the OS: a Linux template serves vnc or kasmvnc, a Windows template rdp (enforced at admission). kasmvnc is exclusive: it bypasses guacd entirely and cannot be combined with vnc (rejected at admission).",
+      "protocolsHint": "Each protocol maps to guacd; parameters come from the platform registry. Use the locked / user toggle to delegate a parameter to workspace users, or allow a whole category at once (cat: selector — future parameters of the category are delegated automatically). Protocols depend on the OS: a Linux template serves vnc or kasmvnc, a Windows template rdp (the portal only offers rdp there, but vnc is also accepted on Windows). rdp is rejected at admission on a Linux template, and kasmvnc on a Windows one. kasmvnc is exclusive: it bypasses guacd entirely and cannot be combined with vnc (rejected at admission).",
       "protocolsOsMismatch": "{{protocols}}: not supported by the portal on a {{os}} template — remove it, or switch the OS back.",
       "port": "Port",
       "credentialsSecret": "Credentials Secret",
