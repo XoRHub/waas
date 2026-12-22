@@ -65,7 +65,8 @@ spec:
 Which protocols a template may declare follows its `os`: a **linux**
 template (a waas-workspace-images or kasmweb/* pod) declares `vnc` or
 `kasmvnc`; a **windows** template (a KubeVirt VM) is reached over
-`rdp`. The admission webhook denies `rdp` on a linux template and
+`rdp` (the portal only offers `rdp` there, but `vnc` is also admitted
+on windows). The admission webhook denies `rdp` on a linux template and
 `kasmvnc` on a windows one. `kasmvnc` is additionally exclusive: it
 bypasses guacd entirely, so a template declaring it may declare no other
 protocol.
