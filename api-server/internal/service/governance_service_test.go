@@ -15,12 +15,12 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/k8s"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/shared/auth"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
 const testNS = "test-ns"
@@ -364,8 +364,113 @@ func TestQuotaCountsRunningWorkspaces(t *testing.T) {
 	if quota.RunningWorkspaces != 2 {
 		t.Fatalf("paused workspaces must not count as running: got %d", quota.RunningWorkspaces)
 	}
-	if quota.SidecarOverhead["cpu"] != kasmvncsidecar.SidecarCPULimit || quota.SidecarOverhead["memory"] != kasmvncsidecar.SidecarMemoryLimit {
-		t.Fatalf("sidecarOverhead must mirror the sidecar limits, got %v", quota.SidecarOverhead)
+	// Moved to each template's own sidecarOverhead (it depends on the
+	// template's sidecars): the quota view no longer carries one.
+	if raw, err := json.Marshal(quota); err != nil || strings.Contains(string(raw), "sidecarOverhead") {
+		t.Fatalf("the quota view must not carry sidecarOverhead, got %s (%v)", raw, err)
+	}
+}
+
+// limits.perWorkspace follows the CR: the three desktop keys with the same
+// names and values as before it became a typed block (the JSON key order
+// differs: cpu, memory, home), plus the nested sidecars cap.
+func TestUpsertPolicyPerWorkspace(t *testing.T) {
+	svc := newGovernanceFixture(t, nil, nil)
+	ctx := context.Background()
+	upsert := func(body string) (*model.PolicyModel, error) {
+		var in UpsertPolicyInput
+		if err := json.Unmarshal([]byte(body), &in); err != nil {
+			t.Fatalf("decoding %s: %v", body, err)
+		}
+		return svc.AdminUpsertPolicy(ctx, Actor{ID: "admin"}, "p1", in)
+	}
+	wire := func(m *model.PolicyModel) string {
+		raw, err := json.Marshal(m.Limits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	stored := func() *waasv1alpha2.PerWorkspaceCaps {
+		pol := &waasv1alpha2.WorkspacePolicy{}
+		if err := svc.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "p1"}, pol); err != nil {
+			t.Fatal(err)
+		}
+		return pol.Spec.Limits.PerWorkspace
+	}
+
+	// The struct's key order, not the former map's sorted one.
+	const desktopOnly = `{"perWorkspace":{"cpu":"2","memory":"4Gi","home":"10Gi"}}`
+	m, err := upsert(`{"limits":` + desktopOnly + `}`)
+	if err != nil || wire(m) != desktopOnly {
+		t.Fatalf("the existing keys must keep their names and values, got %s, %v", wire(m), err)
+	}
+	if pw := stored(); pw == nil || pw.CPU.String() != "2" || pw.Home.String() != "10Gi" || pw.Sidecars != nil {
+		t.Fatalf("stored caps = %+v", pw)
+	}
+
+	const withSidecars = `{"perWorkspace":{"cpu":"2","sidecars":{"cpu":"500m","memory":"256Mi"}}}`
+	m, err = upsert(`{"limits":` + withSidecars + `}`)
+	if err != nil || wire(m) != withSidecars {
+		t.Fatalf("sidecars must round-trip nested, got %s, %v", wire(m), err)
+	}
+	if pw := stored(); pw.Sidecars == nil || pw.Sidecars.CPU.String() != "500m" || pw.Sidecars.Memory.String() != "256Mi" || pw.Memory != nil {
+		t.Fatalf("stored caps = %+v", pw)
+	}
+	// A cpu-only sidecars cap leaves memory open.
+	if _, err = upsert(`{"limits":{"perWorkspace":{"sidecars":{"cpu":"1"}}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if pw := stored(); pw.Sidecars == nil || pw.Sidecars.CPU == nil || pw.Sidecars.Memory != nil || pw.CPU != nil {
+		t.Fatalf("stored caps = %+v", pw)
+	}
+
+	// A zero cap is a cap (no template sidecar with cpu > 0), not "unset".
+	if _, err = upsert(`{"limits":{"perWorkspace":{"sidecars":{"cpu":"0"}}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if pw := stored(); pw == nil || pw.Sidecars == nil || pw.Sidecars.CPU == nil || !pw.Sidecars.CPU.IsZero() {
+		t.Fatalf("a zero sidecars cap must be stored, got %+v", pw)
+	}
+
+	// The editor scaffold's untouched block caps nothing: stored absent,
+	// and omitted from the response like the CR's empty block always was.
+	for _, body := range []string{
+		`{"limits":{"perWorkspace":{"cpu":"","memory":"","home":""}}}`,
+		`{"limits":{"perWorkspace":{"cpu":"","memory":"","home":"","sidecars":{"cpu":"","memory":""}}}}`,
+	} {
+		if m, err = upsert(body); err != nil || stored() != nil || wire(m) != `{}` {
+			t.Fatalf("%s: an empty block must be stored absent, got %+v, %v", body, stored(), err)
+		}
+	}
+	// An empty value next to a real one is just that cap left unset.
+	if _, err = upsert(`{"limits":{"perWorkspace":{"cpu":"","memory":"4Gi","home":""}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if pw := stored(); pw == nil || pw.CPU != nil || pw.Home != nil || pw.Memory.String() != "4Gi" {
+		t.Fatalf("stored caps = %+v", pw)
+	}
+	// A CR block holding only an empty sidecars one reads back as no block.
+	if got := policyToModel(&waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{Limits: waasv1alpha2.PolicyLimits{
+		PerWorkspace: &waasv1alpha2.PerWorkspaceCaps{Sidecars: &waasv1alpha2.ComputeSize{}},
+	}}}); got.Limits.PerWorkspace != nil {
+		t.Fatalf("an empty CR block must be omitted, got %+v", got.Limits.PerWorkspace)
+	}
+
+	for body, want := range map[string]string{
+		`{"limits":{"perWorkspace":{"sidecars":{"cpu":"lots"}}}}`: "limits.perWorkspace.sidecars.cpu",
+		`{"limits":{"perWorkspace":{"sidecars":{"home":"1Gi"}}}}`: "limits.perWorkspace.sidecars: unknown key",
+		`{"limits":{"perWorkspace":{"memory":"lots"}}}`:           "limits.perWorkspace.memory",
+		// A negative sidecars cap would deny every template.
+		`{"limits":{"perWorkspace":{"sidecars":{"cpu":"-1"}}}}`:       "limits.perWorkspace.sidecars.cpu: must not be negative",
+		`{"limits":{"perWorkspace":{"sidecars":{"memory":"-64Mi"}}}}`: "limits.perWorkspace.sidecars.memory: must not be negative",
+		// The aggregate stays strict: an empty cap (YAML `cpu:`) is not
+		// silently dropped.
+		`{"limits":{"aggregate":{"cpu":""}}}`: `limits.aggregate.cpu: invalid quantity ""`,
+	} {
+		if _, err := upsert(body); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want a 400 naming %q, got %v", body, want, err)
+		}
 	}
 }
 

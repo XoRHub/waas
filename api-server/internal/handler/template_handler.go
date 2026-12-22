@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/xorhub/waas/api-server/internal/middleware"
+	"github.com/xorhub/waas/api-server/internal/response"
 	"github.com/xorhub/waas/api-server/internal/service"
 )
 
@@ -50,7 +51,7 @@ func (h *TemplateHandler) Create(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	created(w, tpl)
+	response.JSONWithWarnings(w, http.StatusCreated, tpl, service.TemplateWarnings(tpl))
 }
 
 // Update handles PUT /api/v1/workspace-templates/{name}.
@@ -65,7 +66,7 @@ func (h *TemplateHandler) Update(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	ok(w, tpl)
+	response.JSONWithWarnings(w, http.StatusOK, tpl, service.TemplateWarnings(tpl))
 }
 
 // Delete handles DELETE /api/v1/workspace-templates/{name}.

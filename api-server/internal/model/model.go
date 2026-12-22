@@ -397,6 +397,12 @@ type WorkspaceTemplate struct {
 	// ImageProfile is the CR's imageProfile block verbatim (user, uid,
 	// gid overriding the protocol drivers' image defaults).
 	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`
+	// SidecarOverhead (cpu/memory) is what runs next to this template's
+	// desktop for a workspace's whole life — the kasmvnc-sidecar, the
+	// template's sidecars and restartable init containers: the aggregate
+	// counts it on top of the desktop sizing, so the create slider
+	// subtracts it from the remaining room. Absent when nothing runs along.
+	SidecarOverhead map[string]string `json:"sidecarOverhead,omitempty"`
 }
 
 // CatalogImage is the API projection of a WorkspaceImage CR, already
@@ -608,15 +614,11 @@ type QuotaStatus struct {
 	// and retained volumes do not count (unlike maxWorkspaces).
 	MaxRunningWorkspaces *int32            `json:"maxRunningWorkspaces,omitempty"`
 	RunningWorkspaces    int               `json:"runningWorkspaces"`
-	Limits               map[string]string `json:"limits,omitempty"` // aggregate caps (cpu/memory/storage)
-	Used                 map[string]string `json:"used,omitempty"`   // current aggregates
-	PerWorkspace         map[string]string `json:"perWorkspace,omitempty"`
-	// SidecarOverhead (cpu/memory) is what a kasmvnc workspace's
-	// kasmvnc-sidecar adds to the aggregate on top of the desktop
-	// sizing; the create slider subtracts it from the remaining room.
-	SidecarOverhead map[string]string `json:"sidecarOverhead,omitempty"`
-	Defaults        map[string]string `json:"defaults,omitempty"`  // policy-proposed sizing (image defaults win)
-	Lifecycle       map[string]string `json:"lifecycle,omitempty"` // idleSuspendAfter / maxLifetime
+	Limits               map[string]string `json:"limits,omitempty"`       // aggregate caps (cpu/memory/storage)
+	Used                 map[string]string `json:"used,omitempty"`         // current aggregates
+	PerWorkspace         map[string]string `json:"perWorkspace,omitempty"` // desktop caps the sliders clamp to (cpu/memory/home)
+	Defaults             map[string]string `json:"defaults,omitempty"`     // policy-proposed sizing (image defaults win)
+	Lifecycle            map[string]string `json:"lifecycle,omitempty"`    // idleSuspendAfter / maxLifetime
 	// Features flags what the resolved policy opts the user into (e.g.
 	// "remoteWorkspaces"); the UI hides gated tabs from it.
 	Features map[string]bool `json:"features,omitempty"`
@@ -691,11 +693,24 @@ type PolicySubject struct {
 
 // PolicyLimitsModel mirrors the CRD limits in string form.
 type PolicyLimitsModel struct {
-	MaxWorkspaces        *int32            `json:"maxWorkspaces,omitempty"`
-	MaxRunningWorkspaces *int32            `json:"maxRunningWorkspaces,omitempty"`
-	PerWorkspace         map[string]string `json:"perWorkspace,omitempty"`
-	Aggregate            map[string]string `json:"aggregate,omitempty"`
-	Defaults             map[string]string `json:"defaults,omitempty"`
+	MaxWorkspaces        *int32             `json:"maxWorkspaces,omitempty"`
+	MaxRunningWorkspaces *int32             `json:"maxRunningWorkspaces,omitempty"`
+	PerWorkspace         *PerWorkspaceModel `json:"perWorkspace,omitempty"`
+	Aggregate            map[string]string  `json:"aggregate,omitempty"`
+	Defaults             map[string]string  `json:"defaults,omitempty"`
+}
+
+// PerWorkspaceModel mirrors the CRD limits.perWorkspace block in string
+// form ("" = no cap): the desktop's own caps, then one nested block per
+// other kind of bound. The desktop caps keep the keys and values of the
+// former flat map; only the JSON key order differs (cpu, memory, home).
+type PerWorkspaceModel struct {
+	CPU    string `json:"cpu,omitempty"`
+	Memory string `json:"memory,omitempty"`
+	Home   string `json:"home,omitempty"`
+	// Sidecars (cpu/memory) caps the template's own sidecars and init
+	// containers, whatever the desktop's size.
+	Sidecars map[string]string `json:"sidecars,omitempty"`
 }
 
 // EffectivePolicy is the admin debug view answering "which policy governs

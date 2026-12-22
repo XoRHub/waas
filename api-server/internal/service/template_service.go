@@ -24,6 +24,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 	"github.com/xorhub/waas/shared/auth"
@@ -489,6 +490,9 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		if err := metakeys.Check(in.Workload.Annotations); err != nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("workload.annotations: %v", err))
 		}
+		if violation := waasv1alpha2.WorkloadContainersViolation(spec); violation != "" {
+			return nil, apierror.BadRequest(violation)
+		}
 	}
 	return spec, nil
 }
@@ -506,6 +510,16 @@ func resourceList(in map[string]string) (corev1.ResourceList, error) {
 		out[corev1.ResourceName(name)] = qty
 	}
 	return out, nil
+}
+
+// TemplateWarnings is what a saved template's author should know although
+// the save succeeded: the admission webhook's own warnings, for the REST
+// caller who never sees those.
+func TemplateWarnings(tpl *model.WorkspaceTemplate) []string {
+	if warning := tpl.WorkloadSpec.UnboundedContainersWarning(); warning != "" {
+		return []string{warning}
+	}
+	return nil
 }
 
 func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplate {
@@ -533,6 +547,10 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	}
 	m.Workload = string(tpl.Spec.WorkloadKindOrDefault())
 	m.WorkloadSpec = tpl.Spec.Workload
+	// The quota math's own figure (policy.Load adds the same one).
+	if cpu, mem := policy.SidecarFootprintOf(tpl).Overhead(); !cpu.IsZero() || !mem.IsZero() {
+		m.SidecarOverhead = map[string]string{"cpu": cpu.String(), "memory": mem.String()}
+	}
 	m.Env = tpl.Spec.Env
 	def := tpl.Spec.DefaultProtocol()
 	for _, p := range tpl.Spec.Protocols {

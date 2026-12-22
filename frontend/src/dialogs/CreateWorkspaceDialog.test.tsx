@@ -127,14 +127,33 @@ describe('CreateWorkspaceDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('keeps room for the kasmvnc-sidecar in the aggregate slider cap', async () => {
+  // The overhead is the template's own (kasmvnc-sidecar, its sidecars):
+  // the server computes it, the dialog only subtracts it.
+  it.each([
+    // 3 cap - 1 used - 0.5 kasmvnc-sidecar: the desktop can take 1.5 vCPU.
+    ['the kasmvnc-sidecar', { cpu: '500m', memory: '128Mi' }, '1500'],
+    // ... - 0.5 kasmvnc-sidecar - 0.25 template sidecar.
+    ['a template with sidecars', { cpu: '750m', memory: '192Mi' }, '1250'],
+    ['a template running nothing along', undefined, '2000'],
+  ])('keeps room for %s in the aggregate slider cap', async (_what, sidecarOverhead, max) => {
+    const templates = [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['resources'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+        sidecarOverhead,
+      },
+    ];
     const quota = {
       policy: 'default',
       perWorkspace: { cpu: '4', memory: '4Gi' },
       limits: { cpu: '3' },
       used: { cpu: '1' },
-      sidecarOverhead: { cpu: '500m', memory: '128Mi' },
     };
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', templates);
     apiMock.route('/api/v1/me/quota', quota);
     try {
       signIn({ username: 'marc' });
@@ -142,10 +161,10 @@ describe('CreateWorkspaceDialog', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
       await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
       await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
-      // 3 cap - 1 used - 0.5 sidecar: the desktop can take 1.5 vCPU.
       const [cpuSlider] = await screen.findAllByRole('slider');
-      expect(cpuSlider).toHaveAttribute('max', '1500');
+      expect(cpuSlider).toHaveAttribute('max', max);
     } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
       apiMock.route('/api/v1/me/quota', {
         policy: 'default',
         perWorkspace: { cpu: '2', memory: '4Gi' },

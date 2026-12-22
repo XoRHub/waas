@@ -966,3 +966,111 @@ func TestTemplateUpdateKeepsAnAbsentClaimMetadataAbsent(t *testing.T) {
 		t.Fatalf("an empty metadata block must be stored absent, got %+v", after.Spec.HomeVolume.VolumeClaimTemplate.Metadata)
 	}
 }
+
+// workload.sidecars / initContainers: the webhook's own rules
+// (waasv1alpha2.WorkloadContainersViolation) as 400s.
+func TestTemplateInputValidatesWorkloadContainers(t *testing.T) {
+	input := func(os string, w waasv1alpha2.WorkspaceWorkload) TemplateInput {
+		in := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly, Workload: &w}
+		if os == "windows" {
+			in = onWindows(in)
+			in.Protocols = []TemplateProtocolInput{{Name: "rdp", Port: 3389}}
+		}
+		return in
+	}
+	box := corev1.Container{Name: "proxy", Image: "busybox:1"}
+
+	spec, err := specFromInput(input("linux", waasv1alpha2.WorkspaceWorkload{
+		Sidecars: []corev1.Container{box}, InitContainers: []corev1.Container{{Name: "seed", Image: "busybox:1"}},
+	}))
+	if err != nil || len(spec.Workload.Sidecars) != 1 || len(spec.Workload.InitContainers) != 1 {
+		t.Fatalf("valid containers must reach the spec, got %+v, %v", spec, err)
+	}
+
+	clash := box
+	clash.Ports = []corev1.ContainerPort{{ContainerPort: 5901}}
+	stray := box
+	stray.VolumeMounts = []corev1.VolumeMount{{Name: "nope", MountPath: "/mnt"}}
+	for name, tc := range map[string]struct {
+		in   TemplateInput
+		want string
+	}{
+		"reserved name":   {input("linux", waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "desktop", Image: "busybox:1"}}}), "workload.sidecars[0].name"},
+		"duplicate name":  {input("linux", waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{box}, InitContainers: []corev1.Container{box}}), "workload.initContainers[0].name"},
+		"port collision":  {input("linux", waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{clash}}), "workload.sidecars[0].ports"},
+		"unknown volume":  {input("linux", waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{stray}}), "workload.sidecars[0].volumeMounts"},
+		"windows sidecar": {input("windows", waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{box}}), "os: windows"},
+	} {
+		if _, err := specFromInput(tc.in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want a 400 naming %q, got %v", name, tc.want, err)
+		}
+	}
+}
+
+// sidecarOverhead is the quota math's own steady-state figure: the
+// kasmvnc-sidecar (500m / 128Mi) plus the template's sidecars and
+// restartable init containers; an init container run to completion is
+// not in it.
+func TestTemplateSidecarOverhead(t *testing.T) {
+	limits := func(cpu, mem string) corev1.ResourceRequirements {
+		return corev1.ResourceRequirements{Limits: corev1.ResourceList{
+			corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(mem)}}
+	}
+	always := corev1.ContainerRestartPolicyAlways
+	kasm := []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901}}
+	workload := &waasv1alpha2.WorkspaceWorkload{
+		Sidecars: []corev1.Container{{Name: "proxy", Resources: limits("250m", "64Mi")}},
+		InitContainers: []corev1.Container{
+			{Name: "seed", Resources: limits("4", "1Gi")},
+			{Name: "agent", RestartPolicy: &always, Resources: limits("250m", "64Mi")},
+		},
+	}
+	for name, tc := range map[string]struct {
+		spec waasv1alpha2.WorkspaceTemplateSpec
+		want map[string]string
+	}{
+		"plain vnc":          {waasv1alpha2.WorkspaceTemplateSpec{Protocols: vncProtocols}, nil},
+		"kasmvnc":            {waasv1alpha2.WorkspaceTemplateSpec{Protocols: kasm}, map[string]string{"cpu": "500m", "memory": "128Mi"}},
+		"vnc with sidecars":  {waasv1alpha2.WorkspaceTemplateSpec{Protocols: vncProtocols, Workload: workload}, map[string]string{"cpu": "500m", "memory": "128Mi"}},
+		"kasm with sidecars": {waasv1alpha2.WorkspaceTemplateSpec{Protocols: kasm, Workload: workload}, map[string]string{"cpu": "1", "memory": "256Mi"}},
+	} {
+		got := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: tc.spec}).SidecarOverhead
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("%s: sidecarOverhead = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A template saved with a container lacking limits is saved, and says
+// so: the webhook's own warning text, on create and on update.
+func TestTemplateSaveWarnsOnUnboundedContainers(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	bounded := corev1.ResourceRequirements{Limits: corev1.ResourceList{
+		corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("64Mi")}}
+	input := func(rr corev1.ResourceRequirements) TemplateInput {
+		return TemplateInput{Name: "warned", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly,
+			Workload: &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "proxy", Image: "busybox:1", Resources: rr}}}}
+	}
+
+	view, err := svc.Create(ctx, admin, input(corev1.ResourceRequirements{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := TemplateWarnings(view)
+	if len(warnings) != 1 || warnings[0] != view.WorkloadSpec.UnboundedContainersWarning() || !strings.Contains(warnings[0], ": proxy;") {
+		t.Fatalf("create must return the shared warning naming proxy, got %v", warnings)
+	}
+	if view, err = svc.Update(ctx, admin, "warned", input(bounded)); err != nil || TemplateWarnings(view) != nil {
+		t.Fatalf("a bounded sidecar must save without a warning, got %v, %v", TemplateWarnings(view), err)
+	}
+	if view, err = svc.Update(ctx, admin, "warned", input(corev1.ResourceRequirements{})); err != nil || len(TemplateWarnings(view)) != 1 {
+		t.Fatalf("update must warn too, got %v, %v", TemplateWarnings(view), err)
+	}
+	// No workload block at all: nothing to warn about.
+	if w := TemplateWarnings(&model.WorkspaceTemplate{}); w != nil {
+		t.Fatalf("no workload, no warning, got %v", w)
+	}
+}
