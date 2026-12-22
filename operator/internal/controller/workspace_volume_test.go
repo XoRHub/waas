@@ -191,30 +191,31 @@ func TestHomeVolumeDefaultsWithoutAClaimTemplate(t *testing.T) {
 	}
 }
 
-// A provisioned volume that is not bound yet (no status here) is not
-// rewritten from the claim template: only a bound one follows its size
-// (home_volume_expand_test.go).
-func TestHomeVolumeSpecNotRewrittenOnTemplateEdit(t *testing.T) {
+// A bound volume follows its template's size and nothing else: the other
+// claim fields edited in the template are not written on it.
+func TestHomeVolumeOnlyStorageRequestFollowsTemplateEdit(t *testing.T) {
+	pvc := boundHome("ws-marc-home", "5Gi")
 	ws := workspace()
-	r, c := newFixture(t, linuxTemplate(), ws)
+	r, c, _, _ := expansionFixture(t, nil, sizedTemplate("20Gi"), ws, pvc)
 	ctx := context.Background()
-	reconcile(t, r, ws)
-	before := getHomePVC(t, c, "ws-marc-home").Spec
 
 	fresh := &waasv1alpha2.WorkspaceTemplate{}
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	fresh.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{
-		corev1.ResourceStorage: resource.MustParse("50Gi"),
-	}
+	class := "other-class"
+	claim := &fresh.Spec.EnsureHomeClaimTemplate().Spec
+	claim.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+	claim.StorageClassName = &class
 	if err := c.Update(ctx, fresh); err != nil {
 		t.Fatal(err)
 	}
 	reconcile(t, r, ws)
 
-	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, before) {
-		t.Fatalf("existing home PVC spec changed: %+v, was %+v", got, before)
+	want := pvc.Spec.DeepCopy()
+	want.Resources.Requests[corev1.ResourceStorage] = resource.MustParse("20Gi")
+	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, *want) {
+		t.Fatalf("home PVC spec = %+v, want only the storage request changed: %+v", got, *want)
 	}
 }
 

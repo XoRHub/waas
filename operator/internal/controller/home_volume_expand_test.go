@@ -217,10 +217,10 @@ func TestAdoptedHomeVolumeNotExpanded(t *testing.T) {
 	}
 }
 
-// A volume that carries another workspace's label when the reconciler
-// reads it is not expanded: the only write of that pass is the takeover
-// relabel that already existed.
-func TestHomeVolumeOfAnotherWorkspaceNotExpanded(t *testing.T) {
+// A volume carrying another workspace's label (same owner) is taken over
+// by the first pass, which only relabels it; the second finds it the
+// workspace's own and grows it.
+func TestHomeVolumeOfAnotherWorkspaceExpandedOnlyOnceTakenOver(t *testing.T) {
 	pvc := boundHome("ws-marc-home", "5Gi")
 	pvc.Labels[labelWorkspace] = "someone-else"
 	ws := workspace()
@@ -229,10 +229,31 @@ func TestHomeVolumeOfAnotherWorkspaceNotExpanded(t *testing.T) {
 	reconcile(t, r, ws)
 
 	if got := homeSize(t, c, "ws-marc-home"); got != "5Gi" {
-		t.Fatalf("another workspace's volume size = %s, want it left at 5Gi", got)
+		t.Fatalf("first pass left the taken-over volume at %s, want 5Gi", got)
 	}
 	if eventSeen(rec, "HomeVolumeExpan") {
-		t.Fatal("no expansion may be attempted on another workspace's volume")
+		t.Fatal("no expansion may be attempted in the pass that takes the volume over")
+	}
+
+	reconcile(t, r, ws)
+
+	if got := homeSize(t, c, "ws-marc-home"); got != "20Gi" {
+		t.Fatalf("second pass left the taken-over volume at %s, want 20Gi", got)
+	}
+}
+
+// A volume of a DIFFERENT owner is refused, never expanded.
+func TestHomeVolumeOfAnotherOwnerRefusedNotExpanded(t *testing.T) {
+	pvc := boundHome("ws-marc-home", "5Gi")
+	pvc.Labels[waasv1alpha2.LabelOwner] = "someone-else"
+	ws := workspace()
+	r, c, _, writes := expansionFixture(t, nil, sizedTemplate("20Gi"), ws, pvc)
+
+	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ws.Namespace, Name: ws.Name}}); err == nil {
+		t.Fatal("expected a refusal to adopt another owner's volume")
+	}
+	if *writes != 0 || homeSize(t, c, "ws-marc-home") != "5Gi" {
+		t.Fatalf("another owner's volume must not be written (writes=%d)", *writes)
 	}
 }
 
