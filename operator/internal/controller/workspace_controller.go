@@ -186,6 +186,18 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, nil
 	}
 
+	// Admission requires a protocol, but never re-checks a template
+	// stored before it did: nothing can be built from none (port-0
+	// probes, a Service without ports), so no object is touched. The
+	// template watch re-queues the workspace once one is declared.
+	if len(tpl.Spec.Protocols) == 0 {
+		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "TemplateInvalid",
+			fmt.Sprintf("template %q declares no protocol", tpl.Name)); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, nil
+	}
+
 	// Lifecycle TTL first: an expired workspace is deleted whatever its
 	// state (paused included — its storage is exactly what TTLs reclaim).
 	deleted, lifetimeRequeue, err := r.enforceLifetime(ctx, ws)

@@ -1382,11 +1382,19 @@ kept as written.
   `rdp` 3389.
 - **A template stored without protocols** (admission never re-checks a
   stored object; the 0.8 migration re-applies every CR, so none
-  survives it): `DefaultProtocol()` returns the zero entry instead of
-  panicking, no guacd driver is enabled, the REST view lists no
-  protocol, and its workspaces are not expected to reconcile (the
-  workload's probe port is 0) until the template declares one. Read in
-  code, not exercised live.
+  survives it, but a cluster that applied the new CRD over an earlier
+  unreleased `v1alpha2` can hold one): `DefaultProtocol()` returns the
+  zero entry instead of panicking, no guacd driver is enabled and the
+  REST view lists no protocol. The workspace reconcile stops right
+  after fetching the template, before any object is built: the
+  workspace is `Failed` with the `Ready` condition's reason
+  `TemplateInvalid` (`template "<name>" declares no protocol`), a
+  running one included, and its Deployment and Service are left as they
+  are; the template watch reconciles it again once a protocol is
+  declared (`TestReconcileTemplateWithoutProtocolsFailsLoudly`). The
+  template webhook does not ratchet: it refuses every update of such a
+  template, a metadata-only one included, until a protocol is added,
+  where the CRD schema's own ratcheting would let an unchanged spec through.
 - **Portal.** The editor used to start a new template with an empty
   list and rely on the fallback. It now starts with `vnc` 5901 and
   holds a save while the list is empty. Applying a catalog

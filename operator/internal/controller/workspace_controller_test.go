@@ -409,6 +409,40 @@ func TestReconcileWindowsWithoutKubeVirtFailsLoudly(t *testing.T) {
 	}
 }
 
+// A template stored before spec.protocols became required: no workload
+// can be built from it (port-0 probes, a Service without ports).
+func TestReconcileTemplateWithoutProtocolsFailsLoudly(t *testing.T) {
+	tpl := linuxTemplate()
+	tpl.Spec.Protocols = nil
+	ws := workspace()
+	r, c := newFixture(t, tpl, ws)
+	ctx := context.Background()
+
+	reconcile(t, r, ws)
+
+	got := &waasv1alpha2.Workspace{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
+		t.Fatalf("fetching workspace: %v", err)
+	}
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
+		t.Fatalf("expected Failed, got %s", got.Status.Phase)
+	}
+	if len(got.Status.Conditions) == 0 || got.Status.Conditions[0].Reason != "TemplateInvalid" {
+		t.Fatalf("expected TemplateInvalid condition, got %+v", got.Status.Conditions)
+	}
+	deps := &appsv1.DeploymentList{}
+	if err := c.List(ctx, deps); err != nil {
+		t.Fatal(err)
+	}
+	svcs := &corev1.ServiceList{}
+	if err := c.List(ctx, svcs); err != nil {
+		t.Fatal(err)
+	}
+	if len(deps.Items) != 0 || len(svcs.Items) != 0 {
+		t.Fatalf("expected no Deployment and no Service, got %d and %d", len(deps.Items), len(svcs.Items))
+	}
+}
+
 func TestReconcileMissingTemplateStaysPending(t *testing.T) {
 	ws := workspace()
 	r, c := newFixture(t, ws)
