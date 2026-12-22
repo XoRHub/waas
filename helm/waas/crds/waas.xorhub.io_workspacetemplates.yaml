@@ -283,7 +283,9 @@ spec:
                           volumes created afterwards. volumeName, selector, dataSource and
                           dataSourceRef are not vetted by WaaS: what they may point at is
                           the cluster's to control, and the template author's
-                          responsibility. volumeMode Block is refused at admission: the home
+                          responsibility. An explicit empty storageClassName is refused at
+                          admission (Kubernetes reads it as no class, not as the default):
+                          leave it unset for the default class. volumeMode Block is refused at admission: the home
                           is mounted as a filesystem.
                         properties:
                           accessModes:

@@ -362,7 +362,9 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !strings.HasPrefix(spec.HomeVolume.MountPath, "/") {
 		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path")
 	}
-	if violation := waasv1alpha2.HomeClaimViolation(spec); violation != "" {
+	// No previous spec to pass: it only grandfathers a stored empty
+	// storage class, which restHomeVolume has just unset.
+	if violation := waasv1alpha2.HomeClaimViolation(nil, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}
 	claimMeta := spec.HomeClaimTemplate().Metadata

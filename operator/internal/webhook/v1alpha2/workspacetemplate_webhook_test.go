@@ -465,6 +465,60 @@ func TestTemplateWebhookHomeClaimUpdateRules(t *testing.T) {
 	}
 }
 
+// An explicit `storageClassName: ""` is refused at admission, except on a
+// template that already stores one, which must never be wedged.
+func TestTemplateWebhookRefusesAnEmptyHomeStorageClass(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	const refusal = "does not support an empty storage class"
+	// emptyClass is a template whose home claim carries an explicit "".
+	emptyClass := func() *waasv1alpha2.WorkspaceTemplate {
+		tpl := tplWith()
+		tpl.Spec.EnsureHomeClaimTemplate().Spec.StorageClassName = ptr.To("")
+		return tpl
+	}
+
+	if _, err := v.ValidateCreate(ctx, emptyClass()); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("creating with an empty class must be denied, got %v", err)
+	}
+	for name, tpl := range map[string]*waasv1alpha2.WorkspaceTemplate{
+		"no class": homeClaim("", "20Gi"), "a class": homeClaim("longhorn", "20Gi"),
+	} {
+		if _, err := v.ValidateCreate(ctx, tpl); err != nil {
+			t.Fatalf("creating with %s must be admitted, got %v", name, err)
+		}
+	}
+
+	// Grandfathered: the empty class was stored before the rule existed.
+	relabeled := emptyClass()
+	relabeled.Labels = map[string]string{"team": "blue"}
+	deleting, released := emptyClass(), emptyClass()
+	deleting.DeletionTimestamp = ptr.To(metav1.Now())
+	deleting.Finalizers = []string{"example.com/hold"}
+	released.DeletionTimestamp = deleting.DeletionTimestamp
+
+	for name, tc := range map[string]struct {
+		old, new *waasv1alpha2.WorkspaceTemplate
+		denied   string // substring of the refusal, "" = admitted
+	}{
+		"empty kept, metadata edit":      {emptyClass(), relabeled, ""},
+		"empty kept, finalizer removed":  {deleting, released, ""},
+		"unset to empty":                 {homeClaim("", ""), emptyClass(), refusal},
+		"no homeVolume to empty":         {tplWith(), emptyClass(), refusal},
+		"pinned to empty (immutability)": {homeClaim("longhorn", ""), emptyClass(), "storageClassName is immutable"},
+		"empty to pinned (unset to set)": {emptyClass(), homeClaim("longhorn", ""), ""},
+		"empty to absent (still unset)":  {emptyClass(), homeClaim("", ""), ""},
+	} {
+		_, err := v.ValidateUpdate(ctx, tc.old, tc.new)
+		switch {
+		case tc.denied == "" && err != nil:
+			t.Errorf("%s: must be admitted, got %v", name, err)
+		case tc.denied != "" && (err == nil || !strings.Contains(err.Error(), tc.denied)):
+			t.Errorf("%s: must be denied with %q, got %v", name, tc.denied, err)
+		}
+	}
+}
+
 // Fields Kubernetes only honors on a new claim stay editable, and the
 // ones WaaS does not vet (volumeName, selector, dataSource,
 // dataSourceRef) are admitted as written: the cluster controls them.

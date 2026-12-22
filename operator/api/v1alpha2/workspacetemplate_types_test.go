@@ -90,13 +90,46 @@ func TestHomeClaimViolation(t *testing.T) {
 	} {
 		spec := WorkspaceTemplateSpec{}
 		spec.EnsureHomeClaimTemplate().Spec.VolumeMode = tc.mode
-		got := HomeClaimViolation(&spec)
+		got := HomeClaimViolation(nil, &spec)
 		if tc.refused != strings.Contains(got, "volumeMode") || (!tc.refused && got != "") {
 			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
 		}
 	}
-	if got := HomeClaimViolation(&WorkspaceTemplateSpec{}); got != "" {
+	if got := HomeClaimViolation(nil, &WorkspaceTemplateSpec{}); got != "" {
 		t.Errorf("no homeVolume: HomeClaimViolation() = %q, want none", got)
+	}
+}
+
+// An explicit empty storage class is refused (Kubernetes reads it as "no
+// class", not as the default), except on an object that already stores
+// one: it must stay updatable (finalizers, metadata, deletion).
+func TestHomeClaimViolationRefusesAnEmptyClass(t *testing.T) {
+	empty, longhorn := "", "longhorn"
+	withClass := func(class *string) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = class
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec // old nil: a create
+		refused   bool
+	}{
+		"create, empty":             {nil, withClass(&empty), true},
+		"create, absent":            {nil, withClass(nil), false},
+		"create, pinned":            {nil, withClass(&longhorn), false},
+		"create, no homeVolume":     {nil, &WorkspaceTemplateSpec{}, false},
+		"update, empty kept":        {withClass(&empty), withClass(&empty), false},
+		"update, absent to empty":   {withClass(nil), withClass(&empty), true},
+		"update, pinned to empty":   {withClass(&longhorn), withClass(&empty), true},
+		"update, no home to empty":  {&WorkspaceTemplateSpec{}, withClass(&empty), true},
+		"update, empty to pinned":   {withClass(&empty), withClass(&longhorn), false},
+		"update, empty to absent":   {withClass(&empty), withClass(nil), false},
+		"update, absent, unchanged": {withClass(nil), withClass(nil), false},
+	} {
+		got := HomeClaimViolation(tc.old, tc.next)
+		if tc.refused != strings.Contains(got, "leave storageClassName unset to use the cluster's default class") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
 	}
 }
 

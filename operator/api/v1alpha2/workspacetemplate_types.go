@@ -240,7 +240,9 @@ type HomeVolumeClaimTemplate struct {
 	// volumes created afterwards. volumeName, selector, dataSource and
 	// dataSourceRef are not vetted by WaaS: what they may point at is
 	// the cluster's to control, and the template author's
-	// responsibility. volumeMode Block is refused at admission: the home
+	// responsibility. An explicit empty storageClassName is refused at
+	// admission (Kubernetes reads it as no class, not as the default):
+	// leave it unset for the default class. volumeMode Block is refused at admission: the home
 	// is mounted as a filesystem.
 	// +optional
 	Spec corev1.PersistentVolumeClaimSpec `json:"spec,omitempty"`
@@ -578,14 +580,27 @@ func (s *WorkspaceTemplateSpec) HomeClaimSpec() corev1.PersistentVolumeClaimSpec
 
 const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 
-// HomeClaimViolation refuses, on create and update alike, the one claim
-// field WaaS cannot consume: the workload mounts the home through
-// volumeMounts, and a Block claim needs volumeDevices. Unlike the
-// unvetted fields this is no judgment on the cluster: every workspace of
-// such a template would fail to start. Returns "" when admitted.
-func HomeClaimViolation(spec *WorkspaceTemplateSpec) string {
+// HomeClaimViolation refuses, on create (old is nil) and update alike,
+// the claim values WaaS cannot consume. Unlike the unvetted fields this
+// is no judgment on the cluster: no workspace of such a template would
+// get a usable home. A Block volumeMode: the workload mounts the home
+// through volumeMounts, and a Block claim needs volumeDevices. An
+// explicit empty storage class: Kubernetes reads "" as "no class, bind a
+// pre-provisioned volume", not as the default class, so the home would
+// never be provisioned. An update keeping the empty class its template
+// already stores is admitted: such an object must stay updatable
+// (finalizers, metadata, a deletion in progress). Returns "" when
+// admitted.
+func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	if mode := spec.HomeClaimTemplate().Spec.VolumeMode; mode != nil && *mode != corev1.PersistentVolumeFilesystem {
 		return fmt.Sprintf("%s.volumeMode %q cannot be mounted as a home: only Filesystem is supported", homeClaimSpecPath, *mode)
+	}
+	emptyClass := func(s *WorkspaceTemplateSpec) bool {
+		class := s.HomeClaimTemplate().Spec.StorageClassName
+		return class != nil && *class == ""
+	}
+	if emptyClass(spec) && (old == nil || !emptyClass(old)) {
+		return fmt.Sprintf(`%s.storageClassName "": the home volume does not support an empty storage class (Kubernetes reads it as no class with static binding, not as the default); leave storageClassName unset to use the cluster's default class`, homeClaimSpecPath)
 	}
 	return ""
 }
