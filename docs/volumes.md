@@ -108,8 +108,9 @@ Two values are refused on CREATE and UPDATE alike by the webhook:
   (finalizers, metadata), while a change into Block is refused.
 - An explicit empty class, `storageClassName: ""`. On a
   PersistentVolumeClaim, `""` is not the default class: it means "no
-  class, bind a pre-provisioned volume", so no home would ever be
-  provisioned. Leave `storageClassName` unset to use the cluster's
+  class": no dynamic provisioning, only a pre-provisioned class-less
+  volume can bind (a `selector` is likewise incompatible with dynamic
+  provisioning), which the home volume does not support. Leave `storageClassName` unset to use the cluster's
   default class. A template that already stores `""` (written while
   the webhook was off, or before this rule) is not wedged: an update
   that keeps the `""` is admitted (labels, finalizers, a deletion in
@@ -190,11 +191,13 @@ homeVolume.volumeClaimTemplate.spec.resources.requests.storage`,
 homeVolume.volumeClaimTemplate.metadata.labels`). Their empty values
 are accepted and ignored.
 
-Two differences from the CR, both about the storage class and the same
-in both directions: an empty class is unset. The API stores a `""` it
-receives as an absent class, and serves a CR holding `""` without the
-field, so saving such a template from the portal stores it without the
-`""`. A block with nothing in it is treated as absent.
+Two differences from the CR, the same in both directions: an empty
+storage class is unset, and a block with nothing in it is absent. The
+API stores a `""` class it receives as an absent class, and serves a CR
+holding `""` without the field, so saving such a template from the
+portal stores it without the `""`: new claims then use the cluster's
+default class, and a template that relied on a static `selector` pool
+would see its new PVCs stay Pending.
 
 The portal's template editor has a control for three of these keys, in
 the General tab's "Home volume" frame (size, storage class, mount

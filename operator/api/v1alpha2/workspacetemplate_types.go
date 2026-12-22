@@ -585,9 +585,9 @@ const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 // is no judgment on the cluster: no workspace of such a template would
 // get a usable home. A Block volumeMode: the workload mounts the home
 // through volumeMounts, and a Block claim needs volumeDevices. An
-// explicit empty storage class: Kubernetes reads "" as "no class, bind a
-// pre-provisioned volume", not as the default class, so the home would
-// never be provisioned. An update keeping the Block mode or the empty
+// explicit empty storage class: Kubernetes reads "" as "no class", not as
+// the default class: no dynamic provisioning, only a pre-provisioned
+// class-less volume can bind, which the home volume does not support. An update keeping the Block mode or the empty
 // class its template already stores is admitted: such an object must stay
 // updatable (finalizers, metadata, a deletion in progress). Returns ""
 // when admitted.
