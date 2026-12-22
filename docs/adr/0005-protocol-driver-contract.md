@@ -1391,9 +1391,12 @@ kept as written.
   list and rely on the fallback. It now starts with `vnc` 5901 and
   holds a save while the list is empty. Applying a catalog
   recommendation still sets the image's protocols on a new template
-  whose starting entry was not edited. Switching such a template to
-  windows keeps the existing flow: the `vnc` entry is named as not
-  available, the admin removes it and adds `rdp`.
+  whose starting entry was not edited. Changing the OS of such a
+  template swaps that entry for the new OS's own (`rdp` 3389 on
+  windows, `vnc` 5901 back on linux): the server admits `vnc` on a
+  windows template, so a kept entry would be saved. A list the admin
+  edited is never swapped: an entry the editor does not offer for the
+  OS is named in a warning, and the admin removes it.
 - **Out of scope: remote workspaces.**
   `RemoteWorkspace.EffectiveProtocols()`
   (`api-server/internal/model/model.go`) is a different legacy:
