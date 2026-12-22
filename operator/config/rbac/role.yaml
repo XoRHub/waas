@@ -27,6 +27,7 @@ rules:
   resources:
   - namespaces
   - persistentvolumeclaims
+  - resourcequotas
   verbs:
   - create
   - delete
@@ -42,15 +43,6 @@ rules:
   verbs:
   - create
   - delete
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - resourcequotas
-  verbs:
-  - create
   - get
   - list
   - watch
