@@ -87,6 +87,10 @@ func (v *WorkspaceTemplateValidator) validate(old, tpl *waasv1alpha2.WorkspaceTe
 		if err := metakeys.Check(w.Annotations); err != nil {
 			return nil, v.deny(tpl, fmt.Sprintf("workload.annotations: %v", err))
 		}
+		// Shared with the api-server template service.
+		if message := waasv1alpha2.WorkloadContainersViolation(&tpl.Spec); message != "" {
+			return nil, v.deny(tpl, message)
+		}
 	}
 	// Shared with the api-server template service, like the update rules.
 	var oldSpec *waasv1alpha2.WorkspaceTemplateSpec
@@ -102,6 +106,11 @@ func (v *WorkspaceTemplateValidator) validate(old, tpl *waasv1alpha2.WorkspaceTe
 	}
 	if err := metakeys.Check(meta.Annotations); err != nil {
 		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.annotations: %v", err))
+	}
+	// Admitted, but which policy applies depends on each workspace's
+	// owner: say now what an aggregate cap will refuse later.
+	if warning := tpl.Spec.Workload.UnboundedContainersWarning(); warning != "" {
+		return admission.Warnings{warning}, nil
 	}
 	return nil, nil
 }

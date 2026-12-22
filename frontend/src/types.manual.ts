@@ -44,6 +44,8 @@ export interface WorkspaceWorkload {
   podSecurityContext?: unknown;
   volumes?: unknown[];
   volumeMounts?: unknown[];
+  sidecars?: unknown[];
+  initContainers?: unknown[];
 }
 
 export interface WorkspacePlacement {

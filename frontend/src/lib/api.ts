@@ -21,6 +21,9 @@ export class ApiError extends Error {
 interface Envelope<T> {
   data: T;
   meta?: ListMeta;
+  /** The write succeeded, but the server has something to say about it
+   * (the REST counterpart of Kubernetes admission warnings). */
+  warnings?: string[];
   /**
    * Set when the server ended this browser's session in the very
    * response being read — see SESSION_ENDED_HEADER. The sign-out already

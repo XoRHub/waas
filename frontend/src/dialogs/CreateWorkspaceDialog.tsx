@@ -21,7 +21,7 @@ import {
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { useAuthStore } from '@/stores/authStore';
 import { canOverrideField } from '@/lib/overrides';
-import { hasNativeConfig, viewerFor } from '@/lib/viewers/registry';
+import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
@@ -122,12 +122,15 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     if (!limit) return undefined;
     return parse(limit) - parse(q?.used?.[kind] ?? '0');
   };
-  // Room for the slider: a kasmvnc workspace also brings its kasmvnc-sidecar
-  // container, which the aggregate counts but the slider does not size.
-  const isKasm = template?.protocols?.some((p) => viewerFor(p.name).kind === 'kasmvnc') ?? false;
+  // Room for the slider: the template's pod also runs containers beside
+  // the desktop (kasmvnc-sidecar, template sidecars), which the aggregate
+  // counts but the slider does not size.
+  // shortcut: an init container run to completion that outweighs
+  // desktop + sidecars is not subtracted (it depends on the slider value);
+  // admission stays authoritative — upgrade if such templates appear.
   const room = (kind: 'cpu' | 'memory', parse: (s: string) => number) => {
     const left = remaining(kind, parse);
-    const sidecar = isKasm ? q?.sidecarOverhead?.[kind] : undefined;
+    const sidecar = template?.sidecarOverhead?.[kind];
     return left === undefined || !sidecar ? left : left - parse(sidecar);
   };
 

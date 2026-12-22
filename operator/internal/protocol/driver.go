@@ -15,9 +15,9 @@
 //     operator/pkg, because the api-server cannot import
 //     operator/internal/...), which also documents the admission order. A
 //     driver method wrapping it would have no caller.
-//   - policy.TemplateHasKasmVNC stays in operator/pkg/policy as the one
-//     kasmvnc predicate (policy.LoadOf uses it for the sidecar quota
-//     math); the kasmvnc driver's Enabled delegates to it.
+//   - policy.TemplateHasKasmVNC (a wrapper of the spec's HasKasmVNC) is
+//     the one kasmvnc predicate (policy.LoadOf uses it for the sidecar
+//     quota math); the kasmvnc driver's Enabled delegates to it.
 //   - guacd is ONE driver type instantiated per in-cluster protocol name
 //     (vnc, rdp). Both instances report the same generated
 //     WAAS_DESKTOP_PASSWORD credential, so "first driver wins" yields
@@ -39,15 +39,9 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
-// Names the workload builder owns; a driver refers to them and never
-// redefines them.
-const (
-	// HomeVolumeName is the pod volume of the workspace's home PVC.
-	HomeVolumeName = "home"
-	// AudioPortName names the PulseAudio port on the desktop container
-	// and the Service. Reserved: no driver port may take it.
-	AudioPortName = "audio"
-)
+// AudioPortName names the PulseAudio port on the desktop container and
+// the Service. Reserved: no driver port may take it.
+const AudioPortName = waasv1alpha2.AudioPortName
 
 // Driver is one protocol's operator-side behavior. The controller only
 // calls the methods below Enabled for a template the driver is Enabled on.

@@ -23,9 +23,12 @@ helm install waas ./helm/waas
 
 Helm installs the chart's `crds/` on first install only and never
 upgrades them: apply the new CRDs before every `helm upgrade`. Apply them
-server-side (the larger CRDs come close to the 256 KiB annotation limit
+server-side (the larger CRDs exceed the 256 KiB annotation limit
 of a client-side apply), forcing conflicts with the field manager of the
 first install. From a source checkout, `make crds-apply` does the same.
+A GitOps tool that applies client-side hits the same limit: Argo CD
+needs the `ServerSideApply=true` sync option on the application (or on
+the CRDs).
 
 ```sh
 helm pull oci://ghcr.io/xorhub/waas/charts/waas --version <chart-version> --untar

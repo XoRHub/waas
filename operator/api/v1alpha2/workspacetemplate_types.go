@@ -177,6 +177,19 @@ type WorkspaceWorkload struct {
 	// +optional
 	VolumeMounts []corev1.VolumeMount `json:"volumeMounts,omitempty"`
 
+	// Sidecars are extra containers running next to the desktop, passed
+	// to the pod as written. Admin-only: no workspace override reaches
+	// them. Their images are not checked against the image catalog, and
+	// their limits count in the owner's policy aggregate (which requires
+	// cpu and memory limits on each). Linux only.
+	// +optional
+	Sidecars []corev1.Container `json:"sidecars,omitempty"`
+
+	// InitContainers run to completion before the desktop starts, under
+	// the same rules as Sidecars.
+	// +optional
+	InitContainers []corev1.Container `json:"initContainers,omitempty"`
+
 	// NodeSelector constrains scheduling of the desktop pod.
 	// +optional
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
@@ -540,7 +553,7 @@ func (s *WorkspaceTemplateSpec) EffectiveHomeMountPath() string {
 	if s.HomeVolume != nil && s.HomeVolume.MountPath != "" {
 		return s.HomeVolume.MountPath
 	}
-	if s.ProtocolNamed(string(ProtocolKasmVNC)) != nil {
+	if s.HasKasmVNC() {
 		return KasmVNCHomeMountPath
 	}
 	return DefaultHomeMountPath
@@ -691,6 +704,12 @@ func (s *WorkspaceTemplateSpec) ProtocolNamed(name string) *WorkspaceProtocol {
 		}
 	}
 	return nil
+}
+
+// HasKasmVNC reports whether the template serves the web-native KasmVNC
+// endpoint: the one kasmvnc predicate (policy.TemplateHasKasmVNC wraps it).
+func (s *WorkspaceTemplateSpec) HasKasmVNC() bool {
+	return s.ProtocolNamed(string(ProtocolKasmVNC)) != nil
 }
 
 // WorkloadKindOrDefault returns the workload kind, defaulting to Deployment.

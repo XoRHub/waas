@@ -14,6 +14,13 @@ import (
 
 func qty(s string) *resource.Quantity { q := resource.MustParse(s); return &q }
 
+// limits is a container's resources with both limits set.
+func limits(cpu, mem string) corev1.ResourceRequirements {
+	return corev1.ResourceRequirements{Limits: corev1.ResourceList{
+		corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(mem),
+	}}
+}
+
 func pol(name string, prio int32, subjects ...waasv1alpha2.PolicySubject) waasv1alpha2.WorkspacePolicy {
 	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
@@ -489,5 +496,209 @@ func TestCheckOverridesPolicyRestriction(t *testing.T) {
 	adminAnn := map[string]string{waasv1alpha2.AnnotationRole: "admin"}
 	if d := CheckOverrides(ws(volumes, adminAnn), tpl, polWith(), bob, ""); d != nil {
 		t.Fatalf("admin must bypass the policy list: %v", d)
+	}
+}
+
+// Template sidecars and init containers weigh in the pod total the way
+// Kubernetes sizes a pod, and never in the desktop sizing.
+func TestLoadOfCountsTemplateContainers(t *testing.T) {
+	always := corev1.ContainerRestartPolicyAlways
+	tpl := func(sidecars, inits []corev1.Container) *waasv1alpha2.WorkspaceTemplate {
+		return &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+			Resources: limits("1", "1Gi"),
+			Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: sidecars, InitContainers: inits},
+		}}
+	}
+	// The kasmvnc-sidecar (500m / 128Mi) is part of every case's sum.
+	cases := []struct {
+		name             string
+		sidecars, inits  []corev1.Container
+		cpu, mem         string
+		sideCPU, sideMem string
+		unbounded        string
+	}{
+		{name: "sidecars are summed",
+			sidecars: []corev1.Container{{Name: "a", Resources: limits("250m", "64Mi")}, {Name: "b", Resources: limits("250m", "64Mi")}},
+			cpu:      "2", mem: "1280Mi", sideCPU: "1", sideMem: "256Mi"},
+		{name: "a small init container is free",
+			inits: []corev1.Container{{Name: "i", Resources: limits("1", "512Mi")}},
+			cpu:   "1500m", mem: "1152Mi", sideCPU: "500m", sideMem: "128Mi"},
+		{name: "the largest init container wins over the running sum, per resource",
+			inits: []corev1.Container{{Name: "i", Resources: limits("4", "512Mi")}, {Name: "j", Resources: limits("2", "256Mi")}},
+			cpu:   "4", mem: "1152Mi", sideCPU: "3", sideMem: "128Mi"},
+		{name: "a restartable init container runs along",
+			inits: []corev1.Container{{Name: "i", RestartPolicy: &always, Resources: limits("500m", "128Mi")}},
+			cpu:   "2", mem: "1280Mi", sideCPU: "1", sideMem: "256Mi"},
+		{name: "a container without both limits is named",
+			sidecars: []corev1.Container{{Name: "a", Resources: limits("250m", "64Mi")}},
+			inits: []corev1.Container{{Name: "nolimit", Resources: corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}}}},
+			cpu: "1750m", mem: "1216Mi", sideCPU: "750m", sideMem: "192Mi", unbounded: "nolimit"},
+	}
+	for _, tc := range cases {
+		load, ok := LoadOf(&waasv1alpha2.Workspace{}, tpl(tc.sidecars, tc.inits), nil)
+		if !ok {
+			t.Fatalf("%s: compute must be known", tc.name)
+		}
+		for what, pair := range map[string][2]resource.Quantity{
+			"cpu": {load.CPU, resource.MustParse(tc.cpu)}, "memory": {load.Memory, resource.MustParse(tc.mem)},
+			"sidecar cpu": {load.SidecarCPU, resource.MustParse(tc.sideCPU)}, "sidecar memory": {load.SidecarMemory, resource.MustParse(tc.sideMem)},
+		} {
+			if pair[0].Cmp(pair[1]) != 0 {
+				t.Errorf("%s: %s = %s, want %s", tc.name, what, &pair[0], &pair[1])
+			}
+		}
+		if load.UnboundedContainer != tc.unbounded {
+			t.Errorf("%s: unbounded container = %q, want %q", tc.name, load.UnboundedContainer, tc.unbounded)
+		}
+	}
+}
+
+func TestCheckLimitsTemplateContainers(t *testing.T) {
+	image := img("x", "r/x:1", true)
+	image.Spec.Resources = &waasv1alpha2.ImageResources{Max: &waasv1alpha2.ComputeSize{CPU: qty("2"), Memory: qty("4Gi")}}
+	p := pol("quota", 0)
+	p.Spec.Limits = waasv1alpha2.PolicyLimits{
+		PerWorkspace: &waasv1alpha2.PerWorkspaceCaps{CPU: qty("2"), Memory: qty("4Gi")},
+		Aggregate:    &waasv1alpha2.AggregateCaps{CPU: qty("3")},
+	}
+	load := func(sidecar corev1.ResourceRequirements) Load {
+		l, _ := LoadOf(&waasv1alpha2.Workspace{}, &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Resources: limits("2", "4Gi"),
+			Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "proxy", Resources: sidecar}}},
+		}}, &image)
+		return l
+	}
+	bounded := func(cpu string) corev1.ResourceRequirements { return limits(cpu, "64Mi") }
+
+	// The desktop sits at image.max / perWorkspace: the sidecar is not
+	// held against them, only against the aggregate.
+	if d := CheckLimits(load(bounded("1")), true, &image, &p, nil); d != nil {
+		t.Fatalf("a sidecar must not count in the desktop sizing: %v", d)
+	}
+	if d := CheckLimits(load(bounded("1500m")), true, &image, &p, nil); d == nil || d.Reason != ReasonQuotaExceeded {
+		t.Fatalf("the aggregate must count the sidecar, got %v", d)
+	}
+
+	// Limits are required under an aggregate compute cap only.
+	d := CheckLimits(load(corev1.ResourceRequirements{}), true, &image, &p, nil)
+	if d == nil || d.Reason != ReasonResourcesInvalid || !strings.Contains(d.Message, `"proxy"`) {
+		t.Fatalf("a sidecar without limits must be denied by name under an aggregate, got %v", d)
+	}
+	// A paused workspace has no pod: nothing to refuse until it resumes.
+	paused := load(corev1.ResourceRequirements{})
+	paused.Paused = true
+	if d := CheckLimits(paused, true, &image, &p, nil); d != nil {
+		t.Fatalf("a paused workspace must not be denied for a sidecar without limits: %v", d)
+	}
+	// A memory cap alone requires both limits too (cpu here is missing).
+	p.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{Memory: qty("64Gi")}
+	memOnly := corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("64Mi")}}
+	if d := CheckLimits(load(memOnly), true, &image, &p, nil); d == nil || d.Reason != ReasonResourcesInvalid {
+		t.Fatalf("a memory-only aggregate must still require both limits, got %v", d)
+	}
+	if d := CheckLimits(load(bounded("1")), true, &image, &p, nil); d != nil {
+		t.Fatalf("a bounded sidecar must pass a memory-only aggregate: %v", d)
+	}
+	p.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{Storage: qty("50Gi")}
+	if d := CheckLimits(load(corev1.ResourceRequirements{}), true, &image, &p, nil); d != nil {
+		t.Fatalf("no aggregate compute cap, no limits requirement: %v", d)
+	}
+}
+
+// limits.perWorkspace.sidecars bounds max(Steady, PeakInit) of the
+// template's own containers: no desktop, no kasmvnc-sidecar in it.
+func TestCheckLimitsSidecarsBound(t *testing.T) {
+	image := img("x", "r/x:1", true)
+	always := corev1.ContainerRestartPolicyAlways
+	sidecar := corev1.Container{Name: "proxy", Resources: limits("400m", "64Mi")}
+	initOf := func(cpu, mem string) corev1.Container {
+		return corev1.Container{Name: "seed", Resources: limits(cpu, mem)}
+	}
+	check := func(bound *waasv1alpha2.ComputeSize, desktopCPU string, paused bool, sidecars, inits []corev1.Container) *Denial {
+		p := pol("quota", 0)
+		p.Spec.Limits.PerWorkspace = &waasv1alpha2.PerWorkspaceCaps{Sidecars: bound}
+		load, ok := LoadOf(&waasv1alpha2.Workspace{Spec: waasv1alpha2.WorkspaceSpec{Paused: paused}},
+			&waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+				// kasmvnc: its 500m / 128Mi sidecar must never count here.
+				Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+				Resources: limits(desktopCPU, "1Gi"),
+				Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: sidecars, InitContainers: inits},
+			}}, &image)
+		return CheckLimits(load, ok, &image, &p, nil)
+	}
+	both := &waasv1alpha2.ComputeSize{CPU: qty("500m"), Memory: qty("128Mi")}
+	one := []corev1.Container{sidecar}
+
+	cases := []struct {
+		name            string
+		bound           *waasv1alpha2.ComputeSize
+		desktop         string
+		paused          bool
+		sidecars, inits []corev1.Container
+		deny            string // "" = admitted
+	}{
+		{name: "within the bound, kasmvnc sidecar not counted", bound: both, desktop: "1", sidecars: one},
+		{name: "the desktop's size does not matter", bound: both, desktop: "16", sidecars: one},
+		{name: "sidecars are summed", bound: both, desktop: "1", sidecars: []corev1.Container{sidecar, {Name: "b", Resources: limits("200m", "16Mi")}},
+			deny: `policy "quota" caps sidecars cpu at 500m per workspace (got 600m)`},
+		{name: "memory is bound too", bound: both, desktop: "1", sidecars: []corev1.Container{{Name: "b", Resources: limits("100m", "256Mi")}},
+			deny: `policy "quota" caps sidecars memory at 128Mi per workspace (got 256Mi)`},
+		{name: "a larger init container dominates", bound: both, desktop: "1", sidecars: one, inits: []corev1.Container{initOf("800m", "64Mi")},
+			deny: `policy "quota" caps sidecars cpu at 500m per workspace (got 800m)`},
+		{name: "a smaller init container is free (never summed)", bound: both, desktop: "1", sidecars: one, inits: []corev1.Container{initOf("300m", "64Mi")}},
+		{name: "a restartable init container runs along", bound: both, desktop: "1", sidecars: one,
+			inits: []corev1.Container{{Name: "seed", RestartPolicy: &always, Resources: limits("300m", "16Mi")}},
+			deny:  `policy "quota" caps sidecars cpu at 500m per workspace (got 700m)`},
+		{name: "absent bound: no cap", bound: nil, desktop: "1", sidecars: []corev1.Container{{Name: "b", Resources: limits("64", "512Gi")}}},
+		{name: "cpu-only bound leaves memory open", bound: &waasv1alpha2.ComputeSize{CPU: qty("500m")}, desktop: "1",
+			sidecars: []corev1.Container{{Name: "b", Resources: limits("100m", "512Gi")}}},
+		{name: "a paused workspace has no pod", bound: both, desktop: "1", paused: true, sidecars: one, inits: []corev1.Container{initOf("800m", "64Mi")}},
+		{name: "a container of unknown weight cannot be held", bound: both, desktop: "1", sidecars: []corev1.Container{{Name: "nolimit"}},
+			deny: `policy "quota" caps sidecars compute but the template's container "nolimit" does not set both cpu and memory limits`},
+		// Both limits are required whichever resource the bound caps.
+		{name: "cpu-only bound still requires the memory limit", bound: &waasv1alpha2.ComputeSize{CPU: qty("500m")}, desktop: "1",
+			sidecars: []corev1.Container{{Name: "cpuonly", Resources: corev1.ResourceRequirements{
+				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}}}},
+			deny: `policy "quota" caps sidecars compute but the template's container "cpuonly" does not set both cpu and memory limits`},
+		// A zero cap is a cap: no template container with cpu > 0.
+		{name: "zero cap denies any sidecar cpu", bound: &waasv1alpha2.ComputeSize{CPU: qty("0")}, desktop: "1", sidecars: one,
+			deny: `policy "quota" caps sidecars cpu at 0 per workspace (got 400m)`},
+		{name: "zero cap admits a template without sidecars", bound: &waasv1alpha2.ComputeSize{CPU: qty("0")}, desktop: "1"},
+	}
+	for _, tc := range cases {
+		d := check(tc.bound, tc.desktop, tc.paused, tc.sidecars, tc.inits)
+		switch {
+		case tc.deny == "" && d != nil:
+			t.Errorf("%s: must be admitted, got %v", tc.name, d)
+		case tc.deny != "" && (d == nil || d.Reason != ReasonResourcesInvalid || !strings.HasPrefix(d.Message, tc.deny)):
+			t.Errorf("%s: want ResourcesInvalid %q, got %v", tc.name, tc.deny, d)
+		}
+	}
+
+	// The bound holds even when the desktop's own compute is unknown.
+	p := pol("quota", 0)
+	p.Spec.Limits.PerWorkspace = &waasv1alpha2.PerWorkspaceCaps{Sidecars: both}
+	load, ok := LoadOf(&waasv1alpha2.Workspace{}, &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		Workload: &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "big", Resources: limits("2", "64Mi")}}},
+	}}, &image)
+	if d := CheckLimits(load, ok, &image, &p, nil); ok || d == nil || !strings.Contains(d.Message, "caps sidecars cpu") {
+		t.Fatalf("a size-less desktop must not evade the sidecars bound, got ok=%v %v", ok, d)
+	}
+}
+
+func TestSidecarFootprintOverheadIncludesKasmVNC(t *testing.T) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
+		Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "a", Resources: limits("250m", "64Mi")}}},
+	}}
+	f := SidecarFootprintOf(tpl)
+	cpu, mem := f.Overhead()
+	if cpu.String() != "750m" || mem.String() != "192Mi" {
+		t.Fatalf("overhead = kasmvnc sidecar + template sidecars, got %s / %s", &cpu, &mem)
+	}
+	if cpu, mem := f.Declared(); cpu.String() != "250m" || mem.String() != "64Mi" {
+		t.Fatalf("declared leaves the kasmvnc sidecar out, got %s / %s", &cpu, &mem)
 	}
 }

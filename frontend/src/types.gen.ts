@@ -464,6 +464,14 @@ export interface WorkspaceTemplate {
    * gid overriding the protocol drivers' image defaults).
    */
   imageProfile?: ImageProfile;
+  /**
+   * SidecarOverhead (cpu/memory) is what runs next to this template's
+   * desktop for a workspace's whole life — the kasmvnc-sidecar, the
+   * template's sidecars and restartable init containers: the aggregate
+   * counts it on top of the desktop sizing, so the create slider
+   * subtracts it from the remaining room. Absent when nothing runs along.
+   */
+  sidecarOverhead?: { [key: string]: string };
 }
 /**
  * CatalogImage is the API projection of a WorkspaceImage CR, already
@@ -741,13 +749,7 @@ export interface QuotaStatus {
   runningWorkspaces: number /* int */;
   limits?: { [key: string]: string }; // aggregate caps (cpu/memory/storage)
   used?: { [key: string]: string }; // current aggregates
-  perWorkspace?: { [key: string]: string };
-  /**
-   * SidecarOverhead (cpu/memory) is what a kasmvnc workspace's
-   * kasmvnc-sidecar adds to the aggregate on top of the desktop
-   * sizing; the create slider subtracts it from the remaining room.
-   */
-  sidecarOverhead?: { [key: string]: string };
+  perWorkspace?: { [key: string]: string }; // desktop caps the sliders clamp to (cpu/memory/home)
   defaults?: { [key: string]: string }; // policy-proposed sizing (image defaults win)
   lifecycle?: { [key: string]: string }; // idleSuspendAfter / maxLifetime
   /**
@@ -851,9 +853,25 @@ export interface PolicySubject {
 export interface PolicyLimitsModel {
   maxWorkspaces?: number /* int32 */;
   maxRunningWorkspaces?: number /* int32 */;
-  perWorkspace?: { [key: string]: string };
+  perWorkspace?: PerWorkspaceModel;
   aggregate?: { [key: string]: string };
   defaults?: { [key: string]: string };
+}
+/**
+ * PerWorkspaceModel mirrors the CRD limits.perWorkspace block in string
+ * form ("" = no cap): the desktop's own caps, then one nested block per
+ * other kind of bound. The desktop caps keep the keys and values of the
+ * former flat map; only the JSON key order differs (cpu, memory, home).
+ */
+export interface PerWorkspaceModel {
+  cpu?: string;
+  memory?: string;
+  home?: string;
+  /**
+   * Sidecars (cpu/memory) caps the template's own sidecars and init
+   * containers, whatever the desktop's size.
+   */
+  sidecars?: { [key: string]: string };
 }
 /**
  * EffectivePolicy is the admin debug view answering "which policy governs

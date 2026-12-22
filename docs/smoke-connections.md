@@ -62,6 +62,25 @@ is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
 the smoke test, this subtest needs `kubectl` in the PATH (skipped
 otherwise, same as when no template exposes the port).
 
+## `vnc-sidecars` subtest: sidecars and init containers
+
+A template may declare `workload.sidecars` and `workload.initContainers`
+(`docs/templates-and-protocols.md`). The `vnc-sidecars` subtest picks the
+first VNC template declaring both (seeded in dev by `ubuntu-sidecars`,
+`hack/dev/templates-dev.yaml`), establishes the real VNC session through
+guacd, then runs `kubectl exec` in the pod: the `desktop` container must
+read `/shared/init-ran` (the init container ran and the shared volume is
+mounted in the desktop) and the `helper` sidecar must read
+`/shared/sidecar-saw-init` (it runs, mounts the volume and saw the init
+marker; the check is retried for ~10 s since pod Ready does not wait for
+the sidecar's copy). So a pod carrying a sidecar still serves a real
+session. The seeded template runs its busybox containers as uid 65534
+(the pod is `runAsNonRoot`) and keeps the desktop limits at 1.5 CPU / 3Gi
+so desktop + sidecar + init fit the default user policy's aggregate
+(2 CPU / 4Gi), letting plain users create it. Like
+`vnc-audio` it needs `kubectl` in the PATH; it is skipped without it or
+when no template has both sidecars and init containers.
+
 ## Delivery criterion
 
 An iteration is not shippable if `make smoke` doesn't pass on

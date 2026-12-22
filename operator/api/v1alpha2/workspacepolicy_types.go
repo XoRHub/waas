@@ -212,6 +212,18 @@ type PerWorkspaceCaps struct {
 	// Home caps the persistent home volume size.
 	// +optional
 	Home *resource.Quantity `json:"home,omitempty"`
+	// Sidecars caps what a template's own workload.sidecars and
+	// workload.initContainers weigh, whatever the desktop's size: per
+	// resource, the larger of the containers running along (sidecars and
+	// restartable init containers, summed) and the largest init container
+	// running to completion. The kasmvnc sidecar the operator injects is
+	// not counted. Absent = no cap; an unset cpu or memory leaves that
+	// resource uncapped, and 0 allows no such container with that resource.
+	// Whichever of the two is capped, every one of those containers must
+	// then set both a cpu and a memory limit (as under an aggregate cpu or
+	// memory cap), or the workspace is denied.
+	// +optional
+	Sidecars *ComputeSize `json:"sidecars,omitempty"`
 }
 
 // AggregateCaps bounds the per-user sum.

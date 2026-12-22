@@ -608,3 +608,130 @@ func TestTemplateWebhookFollowsTheSharedRegistry(t *testing.T) {
 		}
 	}
 }
+
+// One case per rule of workload.sidecars / workload.initContainers
+// (waasv1alpha2.WorkloadContainersViolation, shared with the api-server).
+func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	box := func(name string, mut ...func(*corev1.Container)) corev1.Container {
+		c := corev1.Container{Name: name, Image: "busybox:1"}
+		for _, m := range mut {
+			m(&c)
+		}
+		return c
+	}
+	port := func(n int32) func(*corev1.Container) {
+		return func(c *corev1.Container) { c.Ports = []corev1.ContainerPort{{ContainerPort: n}} }
+	}
+	ports := func(p ...corev1.ContainerPort) func(*corev1.Container) {
+		return func(c *corev1.Container) { c.Ports = p }
+	}
+	restart := func(policy corev1.ContainerRestartPolicy) func(*corev1.Container) {
+		return func(c *corev1.Container) { c.RestartPolicy = &policy }
+	}
+	mount := func(volume string) func(*corev1.Container) {
+		return func(c *corev1.Container) {
+			c.VolumeMounts = []corev1.VolumeMount{{Name: volume, MountPath: "/mnt"}}
+		}
+	}
+	with := func(tpl *waasv1alpha2.WorkspaceTemplate, sidecars, inits []corev1.Container) *waasv1alpha2.WorkspaceTemplate {
+		tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
+			Sidecars: sidecars, InitContainers: inits,
+			Volumes: []corev1.Volume{{Name: "shared", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
+		}
+		return tpl
+	}
+	audio := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, ExposeAudioPort: true})
+	kasm := tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901})
+	const always = corev1.ContainerRestartPolicyAlways
+	bounded := func(c *corev1.Container) {
+		c.Resources.Limits = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("64Mi")}
+	}
+
+	// Admitted without limits, with a warning naming the containers an
+	// aggregate cap will refuse (a cpu limit alone is not enough).
+	unbounded := with(plainTpl(), []corev1.Container{box("ok", bounded), box("nolimit")},
+		[]corev1.Container{box("cpuonly", func(c *corev1.Container) {
+			c.Resources.Limits = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}
+		})})
+	warnings, err := v.ValidateCreate(ctx, unbounded)
+	// The text is the shared builder's: the api-server returns the same one.
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], ": nolimit, cpuonly;") ||
+		warnings[0] != unbounded.Spec.Workload.UnboundedContainersWarning() {
+		t.Fatalf("want one warning naming nolimit and cpuonly, got %v, %v", warnings, err)
+	}
+	if warnings, err := v.ValidateCreate(ctx, with(plainTpl(), []corev1.Container{box("ok", bounded)}, []corev1.Container{box("seed", bounded)})); err != nil || len(warnings) != 0 {
+		t.Fatalf("bounded containers must pass without a warning, got %v, %v", warnings, err)
+	}
+
+	good := with(plainTpl(),
+		[]corev1.Container{box("proxy", port(8080), mount("shared")), box("agent", mount("home"), func(c *corev1.Container) {
+			c.Ports = []corev1.ContainerPort{{ContainerPort: 5901, Protocol: corev1.ProtocolUDP}}
+		})},
+		// A run-to-completion init container is gone before the desktop
+		// listens: it may use the protocol port.
+		[]corev1.Container{box("seed", port(5901), mount("shared"))})
+	if _, err := v.ValidateCreate(ctx, good); err != nil {
+		t.Fatalf("valid sidecars and init containers must pass: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		tpl  *waasv1alpha2.WorkspaceTemplate
+		want string
+	}{
+		{"invalid name", with(plainTpl(), []corev1.Container{box("Not_A_Label")}, nil), `workload.sidecars[0].name "Not_A_Label"`},
+		{"duplicate across lists", with(plainTpl(), []corev1.Container{box("a")}, []corev1.Container{box("a")}), `workload.initContainers[0].name "a" is already used`},
+		{"reserved desktop", with(plainTpl(), []corev1.Container{box("desktop")}, nil), `workload.sidecars[0].name "desktop" is reserved`},
+		{"reserved kasmvnc sidecar", with(plainTpl(), nil, []corev1.Container{box("kasmvnc-sidecar")}), `workload.initContainers[0].name "kasmvnc-sidecar" is reserved`},
+		{"no image", with(plainTpl(), []corev1.Container{{Name: "a"}}, nil), "workload.sidecars[0].image is required"},
+		{"undeclared volume", with(plainTpl(), []corev1.Container{box("a", mount("nope"))}, nil), `workload.sidecars[0].volumeMounts: volume "nope"`},
+		{"undeclared volume on init", with(plainTpl(), nil, []corev1.Container{box("a", mount("nope"))}), `workload.initContainers[0].volumeMounts: volume "nope"`},
+		{"protocol port", with(plainTpl(), []corev1.Container{box("a", port(5901))}, nil), "containerPort 5901 collides with the desktop's vnc port"},
+		// The protocol port's L4 protocol is unset, hence TCP: an explicit TCP is the same port.
+		{"explicit TCP", with(plainTpl(), []corev1.Container{box("a", func(c *corev1.Container) {
+			c.Ports = []corev1.ContainerPort{{ContainerPort: 5901, Protocol: corev1.ProtocolTCP}}
+		})}, nil), "containerPort 5901 collides with the desktop's vnc port"},
+		{"audio port", with(audio, []corev1.Container{box("a", port(waasv1alpha2.PulseAudioPort))}, nil), "collides with the desktop's audio port"},
+		{"kasmvnc sidecar port", with(kasm, []corev1.Container{box("a", port(4800))}, nil), "collides with the kasmvnc sidecar port"},
+		{"between sidecars", with(plainTpl(), []corev1.Container{box("a", port(8080)), box("b", port(8080))}, nil), `workload.sidecars[1].ports: containerPort 8080 collides with container "a"`},
+		{"restartable init", with(plainTpl(), nil, []corev1.Container{box("a", port(5901), restart(always))}), "workload.initContainers[0].ports: containerPort 5901"},
+		{"restartable init against a sidecar", with(plainTpl(), []corev1.Container{box("a", port(8080))}, []corev1.Container{box("b", port(8080), restart(always))}),
+			`workload.initContainers[0].ports: containerPort 8080 collides with container "a"`},
+		// What Kubernetes would reject at the workload update.
+		{"restartPolicy on a sidecar", with(plainTpl(), []corev1.Container{box("a", restart(always))}, nil), "workload.sidecars[0].restartPolicy is not supported on a sidecar"},
+		{"init restartPolicy other than Always", with(plainTpl(), nil, []corev1.Container{box("a", restart("OnFailure"))}), `workload.initContainers[0].restartPolicy "OnFailure"`},
+		{"probe on a run-to-completion init", with(plainTpl(), nil, []corev1.Container{box("a", func(c *corev1.Container) { c.ReadinessProbe = &corev1.Probe{} })}), "workload.initContainers[0]: probes and lifecycle hooks need restartPolicy: Always"},
+		{"lifecycle on a run-to-completion init", with(plainTpl(), nil, []corev1.Container{box("a", func(c *corev1.Container) { c.Lifecycle = &corev1.Lifecycle{} })}), "workload.initContainers[0]: probes and lifecycle hooks need restartPolicy: Always"},
+		{"port out of range", with(plainTpl(), []corev1.Container{box("a", port(0))}, nil), "workload.sidecars[0].ports: containerPort 0"},
+		{"invalid port name", with(plainTpl(), []corev1.Container{box("a", ports(corev1.ContainerPort{Name: "Not_Valid", ContainerPort: 8080}))}, nil), `workload.sidecars[0].ports: name "Not_Valid"`},
+		{"duplicate port name", with(plainTpl(), nil, []corev1.Container{box("a", ports(corev1.ContainerPort{Name: "web", ContainerPort: 8080}, corev1.ContainerPort{Name: "web", ContainerPort: 8081}))}), `workload.initContainers[0].ports: name "web" is used twice`},
+		{"duplicate mountPath", with(plainTpl(), []corev1.Container{box("a", mount("shared"), func(c *corev1.Container) {
+			c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: "home", MountPath: "/mnt"})
+		})}, nil), `workload.sidecars[0].volumeMounts: mountPath "/mnt" is used twice`},
+		{"undeclared volume device", with(plainTpl(), []corev1.Container{box("a", func(c *corev1.Container) {
+			c.VolumeDevices = []corev1.VolumeDevice{{Name: "nope", DevicePath: "/dev/x"}}
+		})}, nil), `workload.sidecars[0].volumeDevices: volume "nope"`},
+		{"request above limit", with(plainTpl(), []corev1.Container{box("a", func(c *corev1.Container) {
+			c.Resources = corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")},
+				Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+			}
+		})}, nil), "workload.sidecars[0].resources: the cpu request 2 exceeds its limit 1"},
+		{"hostPort collision", with(plainTpl(), []corev1.Container{box("a", ports(corev1.ContainerPort{ContainerPort: 8080, HostPort: 9000}))},
+			[]corev1.Container{box("b", restart(always), ports(corev1.ContainerPort{ContainerPort: 8081, HostPort: 9000}))}),
+			`workload.initContainers[0].ports: hostPort 9000 collides with container "a"`},
+		{"windows", with(windowsTplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389}), []corev1.Container{box("a")}, nil), "not supported on os: windows"},
+	}
+	for _, tc := range cases {
+		if _, err := v.ValidateCreate(ctx, tc.tpl); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want a denial containing %q, got %v", tc.name, tc.want, err)
+		}
+	}
+
+	// The audio port is only held when a protocol exposes it.
+	if _, err := v.ValidateCreate(ctx, with(plainTpl(), []corev1.Container{box("a", port(waasv1alpha2.PulseAudioPort))}, nil)); err != nil {
+		t.Fatalf("port 4713 is free without exposeAudioPort: %v", err)
+	}
+}

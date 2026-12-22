@@ -62,7 +62,11 @@ const apiMock = createApiMock({
       priority: 10,
       subjects: [{ kind: 'Group', name: 'devs' }],
       images: ['ubuntu'],
-      limits: { maxWorkspaces: 3, defaults: { cpu: '2' } },
+      limits: {
+        maxWorkspaces: 3,
+        defaults: { cpu: '2' },
+        perWorkspace: { cpu: '4', sidecars: { cpu: '500m', memory: '256Mi' } },
+      },
     },
   ],
   '/api/v1/admin/usage': [
@@ -114,6 +118,9 @@ describe('GovernancePage sections', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Group:devs')).toBeInTheDocument();
     expect(screen.getByText('cpu=2')).toBeInTheDocument();
+    // The sidecars cap sits next to the other limits.
+    expect(screen.getByText(`${en.governance.sidecarsCap}:`)).toBeInTheDocument();
+    expect(screen.getByText('cpu=500m, memory=256Mi')).toBeInTheDocument();
     // Usage row.
     expect(await screen.findByText('alice')).toBeInTheDocument();
     expect(screen.getByText('4Gi')).toBeInTheDocument();
@@ -304,6 +311,58 @@ describe('policy editor', () => {
       await screen.findByText(/fileTransfer.download: must be true or false/),
     ).toBeInTheDocument();
     expect(await screen.findByText(/audio.microphone: must be true or false/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
+  it('accepts a sidecars cap and submits it nested under limits.perWorkspace', async () => {
+    const editor = await openEditor();
+    expect(editor.value).toContain('sidecars:');
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, body] = apiMock.api.put.mock.calls[0] as unknown as [
+      string,
+      { limits: { perWorkspace: unknown } },
+    ];
+    expect(body.limits.perWorkspace).toEqual({
+      cpu: '4',
+      sidecars: { cpu: '500m', memory: '256Mi' },
+    });
+  });
+
+  it('flags a malformed sidecars cap live before submit', async () => {
+    const editor = await openEditor();
+    await userEvent.clear(editor);
+    await userEvent.type(
+      editor,
+      'limits:{enter}  perWorkspace:{enter}    sidecars:{enter}      cpu: 1{enter}      memory: lots{enter}      home: 1Gi',
+    );
+    expect(
+      await screen.findByText(/limits.perWorkspace.sidecars.cpu: must be a quoted quantity/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/limits.perWorkspace.sidecars.memory: must be a quoted quantity/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(/limits.perWorkspace.sidecars: unknown key "home"/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
+  it('rejects a negative sidecars cap and accepts a zero one', async () => {
+    const editor = await openEditor();
+    await userEvent.clear(editor);
+    await userEvent.type(
+      editor,
+      'limits:{enter}  perWorkspace:{enter}    sidecars:{enter}      cpu: "0"{enter}      memory: -64Mi',
+    );
+    expect(
+      await screen.findByText(/limits.perWorkspace.sidecars.memory: must not be negative/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/limits.perWorkspace.sidecars.cpu/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     expect(apiMock.api.put).not.toHaveBeenCalled();

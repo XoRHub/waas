@@ -21,6 +21,10 @@ const Port int32 = 4800
 // port is the same, renaming it would only churn every Service.
 const PortName = "waas-files"
 
+// ContainerName names the sidecar in the workspace pod. Reserved: no
+// template container may take it.
+const ContainerName = "kasmvnc-sidecar"
+
 // EnvPassword is the kasmweb images' own password variable. The sidecar
 // accepts the exact Basic pair wwt already injects for KasmVNC
 // (kasm_user:$VNC_PW), so the existing per-workspace Secret is the only

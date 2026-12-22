@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -256,5 +257,71 @@ func TestWorkspacePolicyWatermarkPattern(t *testing.T) {
 	}
 	if err := adminCli.Create(ctx, ok); err != nil {
 		t.Fatalf("a plain watermark must be admitted: %v", err)
+	}
+}
+
+// limits.perWorkspace.sidecars is in the served schema (a field missing
+// from the CRD would be pruned silently), each side optional.
+func TestWorkspacePolicySidecarsCap(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-pol-sidecars")
+	ctx := context.Background()
+
+	cpu := resource.MustParse("500m")
+	pol := &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "sidecars", Namespace: ns},
+		Spec: waasv1alpha2.WorkspacePolicySpec{Limits: waasv1alpha2.PolicyLimits{
+			PerWorkspace: &waasv1alpha2.PerWorkspaceCaps{Sidecars: &waasv1alpha2.ComputeSize{CPU: &cpu}},
+		}},
+	}
+	if err := adminCli.Create(ctx, pol); err != nil {
+		t.Fatalf("a cpu-only sidecars cap must be admitted: %v", err)
+	}
+	stored := &waasv1alpha2.WorkspacePolicy{}
+	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "sidecars"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	pw := stored.Spec.Limits.PerWorkspace
+	if pw == nil || pw.Sidecars == nil || pw.Sidecars.CPU == nil || pw.Sidecars.CPU.String() != "500m" || pw.Sidecars.Memory != nil {
+		t.Fatalf("the sidecars cap must be stored as written, got %+v", pw)
+	}
+}
+
+// The workload containers are corev1.Container in the schema: stored as
+// written, and a nameless one is refused before any webhook.
+func TestWorkspaceTemplateWorkloadContainers(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-tpl-containers")
+	ctx := context.Background()
+
+	tpl := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "sidecars", Namespace: ns},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "Test", OS: waasv1alpha2.OSLinux,
+			Image:     "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}},
+			Workload: &waasv1alpha2.WorkspaceWorkload{
+				Sidecars:       []corev1.Container{{Name: "proxy", Image: "busybox:1", Args: []string{"sleep", "inf"}}},
+				InitContainers: []corev1.Container{{Name: "seed", Image: "busybox:1"}},
+			},
+		},
+	}
+	if err := adminCli.Create(ctx, tpl); err != nil {
+		t.Fatalf("a template with a sidecar and an init container must be admitted: %v", err)
+	}
+	stored := &waasv1alpha2.WorkspaceTemplate{}
+	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "sidecars"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	if w := stored.Spec.Workload; w == nil || len(w.Sidecars) != 1 || w.Sidecars[0].Args[1] != "inf" ||
+		len(w.InitContainers) != 1 || w.InitContainers[0].Name != "seed" {
+		t.Fatalf("the containers must be stored as written, got %+v", stored.Spec.Workload)
+	}
+
+	tpl = tpl.DeepCopy()
+	tpl.ObjectMeta = metav1.ObjectMeta{Name: "nameless", Namespace: ns}
+	tpl.Spec.Workload.Sidecars[0].Name = ""
+	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "sidecars[0].name") {
+		t.Fatalf("a nameless sidecar must be refused by the schema, got %v", err)
 	}
 }

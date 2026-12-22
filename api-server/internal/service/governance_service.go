@@ -22,7 +22,6 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/policy"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
 	"github.com/xorhub/waas/shared/protocol"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
@@ -187,9 +186,6 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 		RetainedVolumes:      use.retainedVolumes,
 		RetainedStorage:      use.retainedStorage,
 		Features:             featureFlags(pol, isAdmin),
-		SidecarOverhead: map[string]string{
-			"cpu": kasmvncsidecar.SidecarCPULimit, "memory": kasmvncsidecar.SidecarMemoryLimit,
-		},
 	}
 	if pol.Spec.Overrides != nil {
 		status.AllowedOverrides = []string{}
@@ -210,16 +206,8 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 		}
 	}
 	if pw := pol.Spec.Limits.PerWorkspace; pw != nil {
-		status.PerWorkspace = map[string]string{}
-		if pw.CPU != nil {
-			status.PerWorkspace["cpu"] = pw.CPU.String()
-		}
-		if pw.Memory != nil {
-			status.PerWorkspace["memory"] = pw.Memory.String()
-		}
-		if pw.Home != nil {
-			status.PerWorkspace["home"] = pw.Home.String()
-		}
+		desktop := perWorkspaceToModel(pw)
+		status.PerWorkspace = nonEmpty(map[string]string{"cpu": desktop.CPU, "memory": desktop.Memory, "home": desktop.Home})
 	}
 	status.Defaults = sizeToMap(pol.Spec.Limits.Defaults)
 	if lc := pol.Spec.Lifecycle; lc != nil {
@@ -678,13 +666,11 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	}
 	spec.Limits.MaxWorkspaces = in.Limits.MaxWorkspaces
 	spec.Limits.MaxRunningWorkspaces = in.Limits.MaxRunningWorkspaces
-	pw, err := parseCaps(in.Limits.PerWorkspace, "perWorkspace")
+	pw, err := parsePerWorkspace(in.Limits.PerWorkspace)
 	if err != nil {
 		return nil, err
 	}
-	if pw != nil {
-		spec.Limits.PerWorkspace = &waasv1alpha2.PerWorkspaceCaps{CPU: pw["cpu"], Memory: pw["memory"], Home: pw["home"]}
-	}
+	spec.Limits.PerWorkspace = pw
 	agg, err := parseCaps(in.Limits.Aggregate, "aggregate")
 	if err != nil {
 		return nil, err
@@ -1068,17 +1054,9 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	for _, sub := range pol.Spec.Subjects {
 		m.Subjects = append(m.Subjects, model.PolicySubject{Kind: string(sub.Kind), Name: sub.Name})
 	}
-	if pw := pol.Spec.Limits.PerWorkspace; pw != nil {
-		m.Limits.PerWorkspace = map[string]string{}
-		if pw.CPU != nil {
-			m.Limits.PerWorkspace["cpu"] = pw.CPU.String()
-		}
-		if pw.Memory != nil {
-			m.Limits.PerWorkspace["memory"] = pw.Memory.String()
-		}
-		if pw.Home != nil {
-			m.Limits.PerWorkspace["home"] = pw.Home.String()
-		}
+	// A block capping nothing is omitted, as the CR's empty one always was.
+	if pw := perWorkspaceToModel(pol.Spec.Limits.PerWorkspace); pw.CPU+pw.Memory+pw.Home != "" || len(pw.Sidecars) > 0 {
+		m.Limits.PerWorkspace = &pw
 	}
 	if agg := pol.Spec.Limits.Aggregate; agg != nil {
 		m.Limits.Aggregate = map[string]string{}
@@ -1123,6 +1101,18 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	}
 	m.RemoteWorkspaces = pol.Spec.RemoteWorkspaces
 	return m
+}
+
+// perWorkspaceToModel is the one CR → REST mapping of limits.perWorkspace
+// (the policy view, and the quota view's flat desktop caps); zero for nil.
+func perWorkspaceToModel(pw *waasv1alpha2.PerWorkspaceCaps) model.PerWorkspaceModel {
+	if pw == nil {
+		return model.PerWorkspaceModel{}
+	}
+	return model.PerWorkspaceModel{
+		CPU: qtyString(pw.CPU), Memory: qtyString(pw.Memory), Home: qtyString(pw.Home),
+		Sidecars: sizeToMap(pw.Sidecars),
+	}
 }
 
 func sizeToMap(cs *waasv1alpha2.ComputeSize) map[string]string {

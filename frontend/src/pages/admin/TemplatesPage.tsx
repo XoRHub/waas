@@ -26,6 +26,9 @@ export function TemplatesPage() {
   const templates = useTemplates();
   const remove = useDeleteTemplate();
   const [editing, setEditing] = useState<{ isNew: boolean; input: TemplateInput } | null>(null);
+  // The portal has no toast: what the server says about the last save
+  // stays above the list until dismissed or the next save.
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   return (
     <div className="space-y-4">
@@ -37,6 +40,25 @@ export function TemplatesPage() {
           {t('admin.templatesPage.new')}
         </button>
       </div>
+
+      {warnings.length > 0 && (
+        <div
+          role="status"
+          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-medium">{t('admin.templatesPage.savedWithWarnings')}</p>
+            <button type="button" onClick={() => setWarnings([])} className="text-xs underline">
+              {t('app.close')}
+            </button>
+          </div>
+          <ul className="mt-1 list-disc pl-5">
+            {warnings.map((warning, i) => (
+              <li key={`${i}-${warning}`}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {templates.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
       {templates.isError && <p className="text-red-600">{t('app.error')}</p>}
@@ -65,7 +87,10 @@ export function TemplatesPage() {
                   className="border-b border-slate-100 last:border-0 dark:border-slate-700"
                 >
                   <td className="px-4 py-3 font-mono text-xs">{tpl.name}</td>
-                  <td className="px-4 py-3 font-medium">{tpl.displayName}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {tpl.displayName}
+                    <SidecarsBadge overhead={tpl.sidecarOverhead} />
+                  </td>
                   <td className="px-4 py-3">{tpl.os}</td>
                   <td className="px-4 py-3">
                     <span className="flex gap-1">
@@ -119,9 +144,27 @@ export function TemplatesPage() {
           isNew={editing.isNew}
           initial={editing.input}
           onClose={() => setEditing(null)}
+          onSaved={setWarnings}
         />
       )}
     </div>
+  );
+}
+
+// The weight of what runs next to the template's desktop, as the server
+// computed it (never recomputed here, nor compared to a policy cap). It
+// sends both resources, "0" for one nothing declares: a zero is left out.
+function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverhead'] }) {
+  const { t } = useTranslation();
+  const parts = [overhead?.cpu, overhead?.memory].filter((q) => parseFloat(q ?? '') > 0);
+  if (parts.length === 0) return null;
+  return (
+    <span
+      title={t('admin.templatesPage.sidecarsFootprint')}
+      className="ml-2 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-normal text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+    >
+      sidecars {parts.join(' · ')}
+    </span>
   );
 }
 

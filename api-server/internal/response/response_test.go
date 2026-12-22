@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,30 @@ func TestJSONWrapsInDataEnvelopeWithoutMeta(t *testing.T) {
 	}
 	if _, ok := body["meta"]; ok {
 		t.Fatal("single-resource responses must not carry meta")
+	}
+	if _, ok := body["warnings"]; ok {
+		t.Fatal("a response without warnings must not carry the key")
+	}
+}
+
+func TestJSONWithWarnings(t *testing.T) {
+	rec := httptest.NewRecorder()
+	JSONWithWarnings(rec, http.StatusOK, map[string]string{"id": "w1"}, []string{"careful"})
+	var body struct {
+		Data     map[string]string `json:"data"`
+		Warnings []string          `json:"warnings"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v", err)
+	}
+	if body.Data["id"] != "w1" || len(body.Warnings) != 1 || body.Warnings[0] != "careful" {
+		t.Fatalf("body = %+v", body)
+	}
+
+	rec = httptest.NewRecorder()
+	JSONWithWarnings(rec, http.StatusOK, 1, nil)
+	if strings.Contains(rec.Body.String(), "warnings") {
+		t.Fatalf("no warnings, no key: %s", rec.Body)
 	}
 }
 

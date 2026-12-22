@@ -92,6 +92,27 @@ func goldenFixtures() []goldenFixture {
 		p := placedWorkspace()
 		ws.Annotations, ws.Spec.TargetNamespace, ws.Spec.WorkloadName = p.Annotations, p.Spec.TargetNamespace, p.Spec.WorkloadName
 	}
+	// The template's own containers: an init container seeding a volume a
+	// sidecar and the desktop share.
+	containers := func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		limits := corev1.ResourceRequirements{Limits: corev1.ResourceList{
+			corev1.ResourceCPU: resource.MustParse("100m"), corev1.ResourceMemory: resource.MustParse("64Mi"),
+		}}
+		shared := []corev1.VolumeMount{{Name: "shared", MountPath: "/shared"}}
+		tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
+			Volumes:      []corev1.Volume{{Name: "shared", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
+			VolumeMounts: shared,
+			InitContainers: []corev1.Container{{
+				Name: "seed", Image: "busybox:1.37", Command: []string{"sh", "-c", "echo ready > /shared/seed"},
+				Resources: limits, VolumeMounts: shared,
+			}},
+			Sidecars: []corev1.Container{{
+				Name: "proxy", Image: "ghcr.io/example/proxy:1", Ports: []corev1.ContainerPort{{Name: "proxy", ContainerPort: 3128}},
+				Resources:    limits,
+				VolumeMounts: append([]corev1.VolumeMount{{Name: "home", MountPath: "/home/waas_user", ReadOnly: true}}, shared...),
+			}},
+		}
+	}
 	return []goldenFixture{
 		{name: "kasmvnc-sidecar-on", tpl: withKasm(noop), sidecar: true},
 		{name: "kasmvnc-sidecar-on-policy", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
@@ -177,6 +198,14 @@ func goldenFixtures() []goldenFixture {
 				Annotations: map[string]string{"example.com/ws": "yes"},
 			}
 		}},
+		{name: "vnc-workload-sidecars", tpl: func() *waasv1alpha2.WorkspaceTemplate {
+			tpl := vnc()
+			containers(tpl)
+			return tpl
+		}},
+		// Pins the container order: desktop, kasmvnc-sidecar, then the
+		// template's sidecars.
+		{name: "kasmvnc-workload-sidecars", tpl: withKasm(containers), sidecar: true},
 		{name: "grandfathered-kasmvnc-vnc", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 		}), sidecar: true},
