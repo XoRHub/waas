@@ -19,7 +19,8 @@ rules:
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
     # update: volume retention — detaching (retained labels) and adopting
-    # (relabel live) home volumes mutate PVC metadata in place.
+    # (relabel live) home volumes mutate PVC metadata in place; expanding
+    # a home volume raises its storage request.
     verbs: [create, delete, get, list, update, watch]
   - apiGroups: [""]
     resources: [pods, services]
