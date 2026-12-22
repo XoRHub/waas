@@ -522,15 +522,24 @@ jobs:
             docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
             printf '| %s | `%s@%s` |\n' "$c" "$IMAGE" "$DIGEST" >> release-images.md
           done
-      - name: Append digest table to the Release notes
+      - name: Add the upgrade notice and the digest table to the Release notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           gh release view "$TAG" --json body -q .body > notes.md
-          # A replay of an already-promoted release must not append twice.
+          # A replay of an already-promoted release must not edit twice.
           if grep -q '^## Images' notes.md; then
             echo "Release notes already carry the digest table — unchanged"; exit 0
+          fi
+          # One-off upgrade notice, put in front of the release its first
+          # line names (<!-- release-notice: vX.Y.Z -->, read from the tag's
+          # checkout). Same single edit as the digest table, so the guard
+          # above also keeps a replay from prepending it twice.
+          NOTICE=.github/release-notice.md
+          if [ -f "$NOTICE" ] && [ "$(head -n 1 "$NOTICE")" = "<!-- release-notice: ${TAG} -->" ]; then
+            { tail -n +2 "$NOTICE"; printf '\n'; cat notes.md; } > notes.new
+            mv notes.new notes.md
           fi
           cat release-images.md >> notes.md
           gh release edit "$TAG" --notes-file notes.md
