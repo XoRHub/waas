@@ -4,6 +4,7 @@ import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { DeploymentRecommendation } from '@/types';
 import { CatalogImageField } from './CatalogImageField';
 import { field } from './fields';
+import { setHomeVolumeKey } from './homeVolume';
 
 /**
  * Name + display name: the always-visible identity header ABOVE the
@@ -75,6 +76,11 @@ export function IdentityFields({
   onIdentity?: (displayName: string, description: string) => void;
 }) {
   const { t } = useTranslation();
+  const claim = input.homeVolume?.volumeClaimTemplate?.spec;
+  // An emptied input unsets its key: no "" reaches the API (an empty
+  // storage class is not the cluster default on a PVC).
+  const setHome = (path: string[], text: string) =>
+    onPatch({ homeVolume: setHomeVolumeKey(input.homeVolume, path, text || undefined) });
 
   return (
     <>
@@ -98,8 +104,13 @@ export function IdentityFields({
           </span>
           <input
             className={field}
-            value={input.homeSize}
-            onChange={(e) => onPatch({ homeSize: e.target.value })}
+            value={claim?.resources?.requests?.storage ?? ''}
+            onChange={(e) =>
+              setHome(
+                ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
+                e.target.value,
+              )
+            }
           />
         </label>
         <label className="block">
@@ -108,8 +119,10 @@ export function IdentityFields({
           </span>
           <input
             className={field}
-            value={input.storageClassName ?? ''}
-            onChange={(e) => onPatch({ storageClassName: e.target.value })}
+            value={claim?.storageClassName ?? ''}
+            onChange={(e) =>
+              setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
+            }
             placeholder={t('admin.templatesPage.storageClassDefault')}
           />
         </label>
@@ -119,8 +132,8 @@ export function IdentityFields({
           </span>
           <input
             className={`${field} font-mono`}
-            value={input.homeMountPath ?? ''}
-            onChange={(e) => onPatch({ homeMountPath: e.target.value || undefined })}
+            value={input.homeVolume?.mountPath ?? ''}
+            onChange={(e) => setHome(['mountPath'], e.target.value)}
             placeholder={
               input.protocols?.some((p) => p.name === 'kasmvnc')
                 ? '/home/kasm-user'

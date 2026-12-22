@@ -53,19 +53,19 @@ type TemplateInput struct {
 	Description string `json:"description"`
 	// Logo is the CR field verbatim (https URL, `file:<path>`, or
 	// dashboard-icons slug) — unvalidated here, like on the CR.
-	Logo          string `json:"logo,omitempty"`
-	OS            string `json:"os"`
-	Image         string `json:"image"`
-	Port          int32  `json:"port"`
-	HomeSize      string `json:"homeSize"`
-	HomeMountPath string `json:"homeMountPath,omitempty"`
-	// The pre-v1alpha2 KasmVNC fields, now under the kasmvnc protocol
-	// entry: decoded only so a request still setting them is refused
-	// with their new place rather than silently dropped (their empty
-	// values are accepted, see legacyCarriesData).
+	Logo  string `json:"logo,omitempty"`
+	OS    string `json:"os"`
+	Image string `json:"image"`
+	Port  int32  `json:"port"`
+	// The pre-v1alpha2 fields, now under the kasmvnc protocol entry and
+	// the homeVolume block: decoded only so a request still setting them
+	// is refused with their new place rather than silently dropped
+	// (their empty values are accepted, see legacyCarriesData).
 	LegacyKasmVNCConfig      json.RawMessage   `json:"kasmvncConfig,omitempty"`
 	LegacyKasmVNCShowSidebar json.RawMessage   `json:"kasmvncShowSidebar,omitempty"`
-	StorageClassName         string            `json:"storageClassName"`
+	LegacyHomeSize           json.RawMessage   `json:"homeSize,omitempty"`
+	LegacyStorageClassName   json.RawMessage   `json:"storageClassName,omitempty"`
+	LegacyHomeMountPath      json.RawMessage   `json:"homeMountPath,omitempty"`
 	Requests                 map[string]string `json:"requests"`
 	Limits                   map[string]string `json:"limits"`
 
@@ -86,9 +86,10 @@ type TemplateInput struct {
 	// namespace metadata, cleanup policy).
 	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
 
-	// HomeVolume is the CR's home claim metadata verbatim (home PVC
-	// labels/annotations, e.g. Longhorn recurring-job enrollment).
-	HomeVolume *waasv1alpha2.HomeVolumeMetadata `json:"homeVolume,omitempty"`
+	// HomeVolume is the CR field verbatim (mount path and the home PVC's
+	// claim template: metadata and the whole PersistentVolumeClaimSpec),
+	// except an empty storage class, read as unset (see restHomeVolume).
+	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 
 	// ImageProfile is the CR field verbatim (user, uid, gid); judged by
 	// protocolrules.ValidateTemplate like on the CR.
@@ -232,12 +233,7 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	if err != nil {
 		return nil, err
 	}
-	keepUnexpressedClaimFields(spec, &tpl.Spec)
-	// The webhook's home-claim rules, as 400s. Only an update can carry a
-	// volumeMode: the flat input cannot express one, the stored claim can.
-	if violation := waasv1alpha2.HomeClaimViolation(spec); violation != "" {
-		return nil, apierror.BadRequest(violation)
-	}
+	// The webhook's home-claim update rules, as a 400.
 	if violation := waasv1alpha2.HomeClaimUpdateViolation(&tpl.Spec, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}
@@ -250,30 +246,28 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	return &m, nil
 }
 
-// keepUnexpressedClaimFields carries the stored home claim spec into an
-// edited one, under the flat fields the REST shape expresses (size and
-// storage class): a portal edit must not drop what only kubectl/GitOps
-// can set (accessModes, volumeMode, ...).
-func keepUnexpressedClaimFields(edited, stored *waasv1alpha2.WorkspaceTemplateSpec) {
-	storedClaim, flat := stored.HomeClaimTemplate().Spec, edited.HomeClaimTemplate().Spec
-	kept := storedClaim.DeepCopy()
-	// An empty flat class is "not expressed", never "unset": the view
-	// renders an explicit empty class (and none) as "", and set to unset
-	// is refused anyway, so the stored class stays.
-	if flat.StorageClassName != nil {
-		kept.StorageClassName = flat.StorageClassName
+// restHomeVolume is a template's homeVolume as the REST carries it, in
+// both directions: the CR block, where an empty storage class is unset
+// (on a PVC "" is not the cluster default but "no class, no dynamic
+// provisioning", which a home volume cannot use and the portal never
+// means) and a block left with nothing in it is absent.
+func restHomeVolume(home *waasv1alpha2.WorkspaceHomeVolume) *waasv1alpha2.WorkspaceHomeVolume {
+	if home == nil {
+		return nil
 	}
-	if size, ok := flat.Resources.Requests[corev1.ResourceStorage]; ok {
-		if kept.Resources.Requests == nil {
-			kept.Resources.Requests = corev1.ResourceList{}
+	out := home.DeepCopy()
+	if claim := out.VolumeClaimTemplate; claim != nil {
+		if claim.Spec.StorageClassName != nil && *claim.Spec.StorageClassName == "" {
+			claim.Spec.StorageClassName = nil
 		}
-		kept.Resources.Requests[corev1.ResourceStorage] = size
-	} else {
-		delete(kept.Resources.Requests, corev1.ResourceStorage)
+		if apiequality.Semantic.DeepEqual(*claim, waasv1alpha2.HomeVolumeClaimTemplate{}) {
+			out.VolumeClaimTemplate = nil
+		}
 	}
-	if !apiequality.Semantic.DeepEqual(*kept, corev1.PersistentVolumeClaimSpec{}) {
-		edited.EnsureHomeClaimTemplate().Spec = *kept
+	if *out == (waasv1alpha2.WorkspaceHomeVolume{}) {
+		return nil
 	}
+	return out
 }
 
 func (s *TemplateService) Delete(ctx context.Context, actor Actor, name string) error {
@@ -331,6 +325,18 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if legacyCarriesData(in.LegacyKasmVNCShowSidebar, `false`) {
 		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
 	}
+	for _, moved := range []struct {
+		raw       json.RawMessage
+		from, now string
+	}{
+		{in.LegacyHomeSize, "homeSize", "homeVolume.volumeClaimTemplate.spec.resources.requests.storage"},
+		{in.LegacyStorageClassName, "storageClassName", "homeVolume.volumeClaimTemplate.spec.storageClassName"},
+		{in.LegacyHomeMountPath, "homeMountPath", "homeVolume.mountPath"},
+	} {
+		if legacyCarriesData(moved.raw, `""`) {
+			return nil, apierror.BadRequest(moved.from + " moved to " + moved.now)
+		}
+	}
 	if in.DisplayName == "" || in.Image == "" {
 		return nil, apierror.BadRequest("displayName and image are required")
 	}
@@ -349,22 +355,22 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		Workload:     in.Workload,
 		ImageProfile: in.ImageProfile,
 	}
-	if in.HomeMountPath != "" {
-		if !strings.HasPrefix(in.HomeMountPath, "/") {
-			return nil, apierror.BadRequest("homeMountPath must be an absolute path")
-		}
-		spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{MountPath: in.HomeMountPath}
+	// The home volume: the admission webhook's refusals, as 400s. Every
+	// claim field is passed through; what volumeName, selector and
+	// dataSource may point at is the cluster's to control.
+	spec.HomeVolume = restHomeVolume(in.HomeVolume)
+	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !strings.HasPrefix(spec.HomeVolume.MountPath, "/") {
+		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path")
 	}
-	if in.HomeSize != "" {
-		qty, err := resource.ParseQuantity(in.HomeSize)
-		if err != nil {
-			return nil, apierror.BadRequest("homeSize must be a valid quantity (e.g. 10Gi)")
-		}
-		spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: qty}
+	if violation := waasv1alpha2.HomeClaimViolation(spec); violation != "" {
+		return nil, apierror.BadRequest(violation)
 	}
-	if in.StorageClassName != "" {
-		sc := in.StorageClassName
-		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = &sc
+	claimMeta := spec.HomeClaimTemplate().Metadata
+	if err := metakeys.Check(claimMeta.Labels); err != nil {
+		return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
+	}
+	if err := metakeys.Check(claimMeta.Annotations); err != nil {
+		return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.annotations: %v", err))
 	}
 	requests, err := resourceList(in.Requests)
 	if err != nil {
@@ -446,15 +452,6 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 			return nil, apierror.BadRequest(fmt.Sprintf("workload.annotations: %v", err))
 		}
 	}
-	if in.HomeVolume != nil {
-		if err := metakeys.Check(in.HomeVolume.Labels); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.labels: %v", err))
-		}
-		if err := metakeys.Check(in.HomeVolume.Annotations); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.annotations: %v", err))
-		}
-		spec.EnsureHomeClaimTemplate().Metadata = *in.HomeVolume
-	}
 	return spec, nil
 }
 
@@ -485,13 +482,6 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 		Port:        tpl.Spec.DesktopPort(),
 		CreatedAt:   tpl.CreationTimestamp.Time,
 	}
-	claim := tpl.Spec.HomeClaimTemplate()
-	if size, ok := claim.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
-		m.HomeSize = size.String()
-	}
-	if tpl.Spec.HomeVolume != nil {
-		m.HomeMountPath = tpl.Spec.HomeVolume.MountPath
-	}
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}
 		for name, qty := range tpl.Spec.Resources.Requests {
@@ -507,9 +497,6 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	m.Workload = string(tpl.Spec.WorkloadKindOrDefault())
 	m.WorkloadSpec = tpl.Spec.Workload
 	m.Env = tpl.Spec.Env
-	if claim.Spec.StorageClassName != nil {
-		m.StorageClassName = *claim.Spec.StorageClassName
-	}
 	def := tpl.Spec.DefaultProtocol()
 	for _, p := range tpl.Spec.EffectiveProtocols() {
 		m.Protocols = append(m.Protocols, model.WorkspaceProtocol{
@@ -535,9 +522,7 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	}
 	m.Schedule = tpl.Spec.Schedule
 	m.Placement = tpl.Spec.Placement
-	if len(claim.Metadata.Labels) > 0 || len(claim.Metadata.Annotations) > 0 {
-		m.HomeVolume = &claim.Metadata
-	}
+	m.HomeVolume = restHomeVolume(tpl.Spec.HomeVolume)
 	m.ImageProfile = tpl.Spec.ImageProfile
 	return m
 }

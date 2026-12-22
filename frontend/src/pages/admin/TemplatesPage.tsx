@@ -15,7 +15,7 @@ const EMPTY: TemplateInput = {
   description: '',
   os: 'linux',
   image: '',
-  homeSize: '10Gi',
+  homeVolume: { volumeClaimTemplate: { spec: { resources: { requests: { storage: '10Gi' } } } } },
   protocols: [],
 };
 
@@ -82,7 +82,9 @@ export function TemplatesPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">{tpl.image}</td>
-                  <td className="px-4 py-3">{tpl.homeSize}</td>
+                  <td className="px-4 py-3">
+                    {tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-3">
                       <button
@@ -131,9 +133,6 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     logo: tpl.logo ?? '',
     os: tpl.os,
     image: tpl.image,
-    homeSize: tpl.homeSize ?? '',
-    homeMountPath: tpl.homeMountPath,
-    storageClassName: tpl.storageClassName ?? '',
     requests: tpl.requests,
     limits: tpl.limits,
     env: tpl.env,

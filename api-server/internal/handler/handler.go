@@ -35,7 +35,9 @@ func pagination(r *http.Request) (page, pageSize int) {
 
 func decode(r *http.Request, into any) error {
 	if err := json.NewDecoder(r.Body).Decode(into); err != nil {
-		return apierror.BadRequest("invalid JSON body")
+		// The decoder's reason: a typed field (a Kubernetes quantity, say)
+		// refuses a malformed value here, before any service validation.
+		return apierror.BadRequest("invalid JSON body: " + err.Error())
 	}
 	return nil
 }

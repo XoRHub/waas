@@ -27,7 +27,6 @@ const base = (protocol: string, config?: string): TemplateInput => ({
   displayName: 'Tpl 1',
   os: 'linux',
   image: 'img:1',
-  homeSize: '10Gi',
   protocols: [
     { name: protocol, port: protocol === 'kasmvnc' ? 6901 : 5901, default: true, config },
   ],
@@ -188,7 +187,6 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     displayName: 'Tpl 1',
     os: 'linux',
     image: 'img:1',
-    homeSize: '10Gi',
     protocols: names.map((name, i) => ({
       name,
       port: name === 'kasmvnc' ? 6901 : 5901 + i,
@@ -244,7 +242,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
-    expect(calls[calls.length - 1][1].homeMountPath).toBeUndefined();
+    expect(calls[calls.length - 1][1].homeVolume).toBeUndefined();
   });
 
   it.each([
@@ -258,13 +256,13 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   });
 
   it('keeps an admin-set home when kasmvnc is added', async () => {
-    await renderDialog({ ...withProtocols(), homeMountPath: '/home/custom' });
+    await renderDialog({ ...withProtocols(), homeVolume: { mountPath: '/home/custom' } });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'kasmvnc' }));
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
-    expect(calls[calls.length - 1][1].homeMountPath).toBe('/home/custom');
+    expect(calls[calls.length - 1][1].homeVolume).toEqual({ mountPath: '/home/custom' });
   });
 
   it('offers no other protocol once kasmvnc is configured', async () => {
@@ -423,7 +421,6 @@ describe('TemplatesPage edit round-trip', () => {
         displayName: 'Tpl 1',
         os: 'linux',
         image: 'img:1',
-        homeSize: '10Gi',
         protocols: [
           { name: 'kasmvnc', port: 6901, default: true, options: { showSidebar: 'true' } },
         ],
@@ -435,7 +432,6 @@ describe('TemplatesPage edit round-trip', () => {
         displayName: 'Tpl 2',
         os: 'linux',
         image: 'img:1',
-        homeSize: '10Gi',
         protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
         createdAt: '2026-07-10T00:00:00Z',
       },

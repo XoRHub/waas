@@ -5,12 +5,20 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 
+const blue = { volumeClaimTemplate: { metadata: { labels: { team: 'blue' } } } };
+
 describe('HomeVolumeFieldset', () => {
-  it('shows existing metadata and reports the full block on edit', async () => {
+  it('shows existing metadata and reports the whole homeVolume on edit', async () => {
     const onChange = vi.fn();
     renderWithProviders(
       <HomeVolumeFieldset
-        homeVolume={{ labels: { 'recurring-job.longhorn.io/source': 'enabled' } }}
+        homeVolume={{
+          mountPath: '/data',
+          volumeClaimTemplate: {
+            metadata: { labels: { 'recurring-job.longhorn.io/source': 'enabled' } },
+            spec: { accessModes: ['ReadWriteMany'] },
+          },
+        }}
         onChange={onChange}
       />,
     );
@@ -19,15 +27,17 @@ describe('HomeVolumeFieldset', () => {
     await userEvent.clear(value);
     await userEvent.type(value, 'x');
     expect(onChange).toHaveBeenLastCalledWith({
-      labels: { 'recurring-job.longhorn.io/source': 'x' },
+      mountPath: '/data',
+      volumeClaimTemplate: {
+        metadata: { labels: { 'recurring-job.longhorn.io/source': 'x' } },
+        spec: { accessModes: ['ReadWriteMany'] },
+      },
     });
   });
 
   it('an emptied block leaves the payload (undefined, never {})', async () => {
     const onChange = vi.fn();
-    renderWithProviders(
-      <HomeVolumeFieldset homeVolume={{ labels: { team: 'blue' } }} onChange={onChange} />,
-    );
+    renderWithProviders(<HomeVolumeFieldset homeVolume={blue} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -35,16 +45,18 @@ describe('HomeVolumeFieldset', () => {
 
   it('adding an annotation keeps the labels side intact', async () => {
     const onChange = vi.fn();
-    renderWithProviders(
-      <HomeVolumeFieldset homeVolume={{ labels: { team: 'blue' } }} onChange={onChange} />,
-    );
+    renderWithProviders(<HomeVolumeFieldset homeVolume={blue} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole('button', { name: '+ Add annotation' }));
     await userEvent.type(screen.getAllByPlaceholderText('key')[1], 'backup.example.com/tier');
     await userEvent.type(screen.getAllByPlaceholderText('value')[1], 'gold');
     expect(onChange).toHaveBeenLastCalledWith({
-      labels: { team: 'blue' },
-      annotations: { 'backup.example.com/tier': 'gold' },
+      volumeClaimTemplate: {
+        metadata: {
+          labels: { team: 'blue' },
+          annotations: { 'backup.example.com/tier': 'gold' },
+        },
+      },
     });
   });
 });
