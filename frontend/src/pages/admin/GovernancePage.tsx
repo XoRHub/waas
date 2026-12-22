@@ -19,6 +19,7 @@ import { Dialog } from '@/components/Dialog';
 import { YamlEditor, parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { formatDateTime } from '@/lib/datetime';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
+import { parseCpu, parseMemory } from '@/lib/quantity';
 import type { CatalogImage, PolicyModel } from '@/types';
 
 type Kind = 'workspacepolicy' | 'workspaceimage';
@@ -288,6 +289,16 @@ function PoliciesSection() {
                       {pol.images?.join(', ') || t('governance.allCatalog')}
                     </dd>
                   </div>
+                  {pol.limits.perWorkspace?.sidecars && (
+                    <div>
+                      <dt className="inline font-medium">{t('governance.sidecarsCap')}: </dt>
+                      <dd className="inline">
+                        {Object.entries(pol.limits.perWorkspace.sidecars)
+                          .map(([k, v]) => `${k}=${v}`)
+                          .join(', ')}
+                      </dd>
+                    </div>
+                  )}
                   {pol.limits.defaults && (
                     <div>
                       <dt className="inline font-medium">{t('governance.defaults')}: </dt>
@@ -409,6 +420,34 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
     for (const dir of dirs) {
       if (grants?.[dir] !== undefined && typeof grants[dir] !== 'boolean') {
         issues.push({ line: 0, message: `${block}.${dir}: must be true or false` });
+      }
+    }
+  }
+  // limits.perWorkspace.sidecars: {cpu, memory}, each optional. The API
+  // takes quantities as strings: an unquoted `cpu: 1` would be a number.
+  const limits = pol.limits as Record<string, unknown> | undefined | null;
+  const sidecars = (limits?.perWorkspace as Record<string, unknown> | undefined | null)?.sidecars;
+  if (sidecars != null) {
+    const field = 'limits.perWorkspace.sidecars';
+    if (typeof sidecars !== 'object' || Array.isArray(sidecars)) {
+      issues.push({ line: 0, message: `${field}: must be a mapping {cpu, memory}` });
+    } else {
+      for (const [key, qty] of Object.entries(sidecars)) {
+        if (key !== 'cpu' && key !== 'memory') {
+          issues.push({ line: 0, message: `${field}: unknown key "${key}" (cpu, memory)` });
+        } else if (typeof qty === 'string' && qty.trim().startsWith('-')) {
+          // A negative bound would deny every template; 0 is the way to forbid sidecars.
+          issues.push({ line: 0, message: `${field}.${key}: must not be negative` });
+        } else if (
+          typeof qty !== 'string' ||
+          qty.trim() === '' ||
+          Number.isNaN(key === 'cpu' ? parseCpu(qty) : parseMemory(qty))
+        ) {
+          issues.push({
+            line: 0,
+            message: `${field}.${key}: must be a quoted quantity (e.g. ${key === 'cpu' ? '"500m"' : '256Mi'})`,
+          });
+        }
       }
     }
   }

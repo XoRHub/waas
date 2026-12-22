@@ -9,6 +9,7 @@ export function EnvFieldset({
   suggestions,
   onAdopt,
   valuePlaceholders,
+  bare = false,
 }: {
   env: TemplateEnvVar[] | undefined;
   onChange: (env: TemplateEnvVar[]) => void;
@@ -18,6 +19,8 @@ export function EnvFieldset({
   onAdopt?: (name: string) => void;
   /** Per-name placeholder for the value input (hint descriptions). */
   valuePlaceholders?: Record<string, string>;
+  /** No border, small label, no hint (the caller's own): for a block nested in another bordered one. */
+  bare?: boolean;
 }) {
   const { t } = useTranslation();
   const vars = env ?? [];
@@ -27,13 +30,23 @@ export function EnvFieldset({
     // min-content — the nowrap (truncate) suggestion text would
     // otherwise widen the whole fieldset to the untruncated line and
     // push the dialog into horizontal scroll.
-    <fieldset className="min-w-0 space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset
+      className={`min-w-0 space-y-2 ${bare ? '' : 'rounded-lg border border-slate-200 p-3 dark:border-slate-700'}`}
+    >
+      <legend
+        className={
+          bare
+            ? 'text-xs font-medium text-slate-600 dark:text-slate-300'
+            : 'px-1 text-sm font-medium text-slate-700 dark:text-slate-200'
+        }
+      >
         {t('admin.templatesPage.env')}
       </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.envHint')}
-      </p>
+      {!bare && (
+        <p className="text-xs text-slate-400 dark:text-slate-500">
+          {t('admin.templatesPage.envHint')}
+        </p>
+      )}
       {vars.map((v, i) => (
         <EnvRow
           key={i}

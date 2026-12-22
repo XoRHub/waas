@@ -608,6 +608,97 @@ describe('TemplatesPage imageProfile round-trip', () => {
   });
 });
 
+describe('TemplatesPage sidecars footprint badge', () => {
+  const tpl = (name: string, sidecarOverhead?: Record<string, string>) => ({
+    id: name,
+    name,
+    displayName: `Display ${name}`,
+    os: 'linux',
+    image: 'img:1',
+    createdAt: '2026-07-10T00:00:00Z',
+    sidecarOverhead,
+  });
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+  });
+
+  it('shows the server figure next to the display name, only where there is one', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      tpl('both', { cpu: '150m', memory: '192Mi' }),
+      // The server always sends both keys: a zero resource is left out.
+      tpl('cpu-only', { cpu: '100m', memory: '0' }),
+      tpl('memory-only', { cpu: '0', memory: '64Mi' }),
+      tpl('none'),
+      tpl('zero', { cpu: '0', memory: '0Mi' }),
+      tpl('empty', {}),
+    ]);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+
+    const badge = await screen.findByText('sidecars 150m · 192Mi');
+    expect(badge).toHaveAttribute('title', en.admin.templatesPage.sidecarsFootprint);
+    expect(badge.closest('td')).toHaveTextContent('Display both');
+    expect(screen.getByText('sidecars 100m')).toBeInTheDocument();
+    expect(screen.getByText('sidecars 64Mi')).toBeInTheDocument();
+    expect(screen.getAllByText(/^sidecars /)).toHaveLength(3);
+    expect(fr.admin.templatesPage.sidecarsFootprint).toBeTruthy();
+  });
+});
+
+describe('TemplatesPage save warnings', () => {
+  const stored = {
+    id: 't1',
+    name: 'tpl1',
+    displayName: 'Tpl 1',
+    os: 'linux',
+    image: 'img:1',
+    protocols: [{ name: 'vnc', port: 5901, default: true }],
+    createdAt: '2026-07-10T00:00:00Z',
+  };
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+    apiMock.route('/api/v1/workspace-templates', [stored]);
+  });
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+    apiMock.route('/api/v1/meta/protocols', []);
+  });
+  const save = async () => {
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+  };
+
+  it('shows the warnings the server returned, until dismissed', async () => {
+    const warning = 'workload containers without both resources.limits.cpu and .memory: proxy';
+    apiMock.api.put.mockResolvedValueOnce({ data: stored, warnings: [warning] } as never);
+    await save();
+    const alert = await screen.findByRole('status');
+    expect(alert).toHaveTextContent(en.admin.templatesPage.savedWithWarnings);
+    expect(alert).toHaveTextContent(warning);
+    // The dialog closed: the save went through.
+    expect(screen.queryByRole('button', { name: en.app.save })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: en.app.close }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('shows nothing after a save without warnings', async () => {
+    const before = apiMock.api.put.mock.calls.length;
+    await save();
+    await waitFor(() => expect(apiMock.api.put.mock.calls.length).toBe(before + 1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: en.app.save })).toBeNull());
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('has the key in both locales', () => {
+    for (const loc of [en, fr]) {
+      expect(loc.admin.templatesPage.savedWithWarnings).toBeTruthy();
+      expect(loc.governance.sidecarsCap).toBeTruthy();
+    }
+  });
+});
+
 describe('kasmvnc config i18n', () => {
   it('has the keys in both locales', () => {
     for (const loc of [en, fr]) {

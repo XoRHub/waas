@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stringify as yamlStringify } from 'yaml';
 import {
@@ -24,7 +24,9 @@ import { PlacementFieldset } from './PlacementFieldset';
 import { ProtocolsFieldset } from './ProtocolsFieldset';
 import { ResourcesFieldset } from './ResourcesFieldset';
 import { ScheduleFieldset } from './ScheduleFieldset';
+import { SidecarsFieldset } from './SidecarsFieldset';
 import { WorkloadSection } from './WorkloadSection';
+import { parseWorkload } from './sidecars';
 import { validateWorkload } from './validate';
 
 /**
@@ -49,10 +51,13 @@ export function TemplateDialog({
   isNew,
   initial,
   onClose,
+  onSaved,
 }: {
   isNew: boolean;
   initial: TemplateInput;
   onClose: () => void;
+  /** Called on a successful save with the server's warnings (may be empty). */
+  onSaved?: (warnings: string[]) => void;
 }) {
   const { t } = useTranslation();
   const save = useSaveTemplate();
@@ -72,6 +77,9 @@ export function TemplateDialog({
     initial.workload ? yamlStringify(initial.workload) : '',
   );
   const [workloadError, setWorkloadError] = useState('');
+  // The Sidecars tab reads and rewrites this same text: no second copy
+  // of the containers to keep in step with the YAML.
+  const parsedWorkload = useMemo(() => parseWorkload(workloadText), [workloadText]);
   // Controlled sections so the submit path can JUMP to the workload
   // editor when its YAML fails to parse — an error in a hidden tab
   // would otherwise block the save invisibly.
@@ -369,7 +377,15 @@ export function TemplateDialog({
       workload = value as Record<string, unknown>;
     }
     setWorkloadError('');
-    save.mutate({ isNew, input: { ...input, workload } }, { onSuccess: onClose });
+    save.mutate(
+      { isNew, input: { ...input, workload } },
+      {
+        onSuccess: (res) => {
+          onSaved?.(res.warnings ?? []);
+          onClose();
+        },
+      },
+    );
   };
 
   return (
@@ -575,6 +591,19 @@ export function TemplateDialog({
                         text={workloadText}
                         onChange={setWorkloadText}
                         error={workloadError}
+                      />
+                    ),
+                  },
+                  {
+                    id: 'sidecars',
+                    label: t('admin.templatesPage.sidecars'),
+                    content: (
+                      <SidecarsFieldset
+                        workload={parsedWorkload}
+                        windows={input.os === 'windows'}
+                        onChange={(next) =>
+                          setWorkloadText(Object.keys(next).length > 0 ? yamlStringify(next) : '')
+                        }
                       />
                     ),
                   },

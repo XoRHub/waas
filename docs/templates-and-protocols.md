@@ -175,6 +175,16 @@ What the admin takes on:
   desktop can really take. A run-to-completion init container larger
   than desktop + sidecars is not subtracted; admission then refuses with
   the numbers.
+- **Portal.** The template dialog's "Sidecars" sub-tab is a view over
+  the Workload YAML: it edits only `sidecars` and `initContainers`,
+  keeping the block's other keys and unknown container fields. Command
+  and args take one token per line, env reuses the Secret references,
+  volume mounts pick from `workload.volumes` plus `home`; the tab is
+  disabled on Windows templates. The templates list shows a footprint
+  badge: what runs next to the desktop for the workspace's whole life
+  (sidecars, restartable init containers, the `kasmvnc-sidecar`), from
+  their limits as computed by the server. Run-to-completion init
+  containers are not counted, and no policy bound is compared.
 - Like any pod-spec change, an edit reaches a running workspace at its
   next boundary (resume or reload,
   [ADR 0001](adr/0001-template-boundary-convergence.md)).
