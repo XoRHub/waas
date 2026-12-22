@@ -447,6 +447,37 @@ func TestTemplateInputRefusals(t *testing.T) {
 			}
 		}
 	}
+
+	// The pre-v1alpha2 homeVolume.labels / .annotations would otherwise
+	// decode into nothing and wipe the block: refused with their new place,
+	// empty values accepted, the new shape unaffected.
+	for key, want := range map[string]string{
+		"labels":      "homeVolume.volumeClaimTemplate.metadata.labels",
+		"annotations": "homeVolume.volumeClaimTemplate.metadata.annotations",
+	} {
+		for value, refused := range map[string]bool{`{"a":"b"}`: true, `{}`: false, `null`: false} {
+			var in TemplateInput
+			body := `{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"` + key + `":` + value + `}}`
+			if err := json.Unmarshal([]byte(body), &in); err != nil {
+				t.Fatal(err)
+			}
+			_, err := specFromInput(in)
+			if refused && (!apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "homeVolume."+key+" moved to "+want)) {
+				t.Fatalf("homeVolume.%s=%s must be a 400 naming %s, got %v", key, value, want, err)
+			}
+			if !refused && err != nil {
+				t.Fatalf("an empty homeVolume.%s must be accepted, got %v", key, err)
+			}
+		}
+	}
+	var current TemplateInput
+	if err := json.Unmarshal([]byte(`{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"mountPath":"/data","volumeClaimTemplate":{"metadata":{"labels":{"a.example.com/b":"c"}}}}}`), &current); err != nil {
+		t.Fatal(err)
+	}
+	if spec, err := specFromInput(current); err != nil || spec.HomeVolume.MountPath != "/data" ||
+		spec.HomeClaimTemplate().Metadata.Labels["a.example.com/b"] != "c" {
+		t.Fatalf("the new shape must be unaffected, got %+v, %v", spec, err)
+	}
 }
 
 // storeHomeVolume sets tpl-a's homeVolume straight on the CR (as kubectl

@@ -90,10 +90,36 @@ type TemplateInput struct {
 	// claim template: metadata and the whole PersistentVolumeClaimSpec),
 	// except an empty storage class, read as unset (see restHomeVolume).
 	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	// The pre-v1alpha2 homeVolume.labels/.annotations (see UnmarshalJSON).
+	legacyHomeLabels, legacyHomeAnnotations json.RawMessage
 
 	// ImageProfile is the CR field verbatim (user, uid, gid); judged by
 	// protocolrules.ValidateTemplate like on the CR.
 	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`
+}
+
+// UnmarshalJSON also reads the pre-v1alpha2 homeVolume.labels/.annotations,
+// which the CR type would drop and so wipe the whole block on a stale
+// payload; specFromInput refuses them. The legacy keys stay out of
+// HomeVolume and of the read model.
+func (in *TemplateInput) UnmarshalJSON(b []byte) error {
+	type plain TemplateInput // no methods: no recursion
+	if err := json.Unmarshal(b, (*plain)(in)); err != nil {
+		return err
+	}
+	var legacy struct {
+		HomeVolume *struct {
+			Labels      json.RawMessage `json:"labels"`
+			Annotations json.RawMessage `json:"annotations"`
+		} `json:"homeVolume"`
+	}
+	if err := json.Unmarshal(b, &legacy); err != nil {
+		return err
+	}
+	if legacy.HomeVolume != nil {
+		in.legacyHomeLabels, in.legacyHomeAnnotations = legacy.HomeVolume.Labels, legacy.HomeVolume.Annotations
+	}
+	return nil
 }
 
 // TemplateProtocolInput mirrors WorkspaceProtocol.
@@ -326,14 +352,16 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		return nil, apierror.BadRequest(`kasmvncShowSidebar moved to protocols[].options: set options.showSidebar ("true" or "false") on the kasmvnc protocol entry`)
 	}
 	for _, moved := range []struct {
-		raw       json.RawMessage
-		from, now string
+		raw             json.RawMessage
+		zero, from, now string
 	}{
-		{in.LegacyHomeSize, "homeSize", "homeVolume.volumeClaimTemplate.spec.resources.requests.storage"},
-		{in.LegacyStorageClassName, "storageClassName", "homeVolume.volumeClaimTemplate.spec.storageClassName"},
-		{in.LegacyHomeMountPath, "homeMountPath", "homeVolume.mountPath"},
+		{in.LegacyHomeSize, `""`, "homeSize", "homeVolume.volumeClaimTemplate.spec.resources.requests.storage"},
+		{in.LegacyStorageClassName, `""`, "storageClassName", "homeVolume.volumeClaimTemplate.spec.storageClassName"},
+		{in.LegacyHomeMountPath, `""`, "homeMountPath", "homeVolume.mountPath"},
+		{in.legacyHomeLabels, `{}`, "homeVolume.labels", "homeVolume.volumeClaimTemplate.metadata.labels"},
+		{in.legacyHomeAnnotations, `{}`, "homeVolume.annotations", "homeVolume.volumeClaimTemplate.metadata.annotations"},
 	} {
-		if legacyCarriesData(moved.raw, `""`) {
+		if legacyCarriesData(moved.raw, moved.zero) {
 			return nil, apierror.BadRequest(moved.from + " moved to " + moved.now)
 		}
 	}

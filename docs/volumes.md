@@ -180,13 +180,13 @@ carries the same block under the same names, `homeVolume.mountPath` and
 claim field through. **Breaking for API clients**: the former flat
 `homeSize`, `storageClassName` and `homeMountPath`, and `labels` /
 `annotations` directly under `homeVolume`, are gone, with no alias. A
-create or update still sending one of the three flat fields with a
-value gets a 400 naming its new place (`homeSize moved to
-homeVolume.volumeClaimTemplate.spec.resources.requests.storage`);
-`labels` / `annotations` directly under `homeVolume` are ignored like
-any unknown key, so a client still sending them there saves the
-template without them, and the operator then removes those keys from
-the existing volumes.
+create or update still sending one of the three flat fields, or a
+non-empty `labels` / `annotations` directly under `homeVolume`, gets a
+400 naming its new place (`homeSize moved to
+homeVolume.volumeClaimTemplate.spec.resources.requests.storage`,
+`homeVolume.labels moved to
+homeVolume.volumeClaimTemplate.metadata.labels`). Their empty values
+are accepted and ignored.
 
 Two differences from the CR, both about the storage class and the same
 in both directions: an empty class is unset. The API stores a `""` it
