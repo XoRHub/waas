@@ -616,19 +616,11 @@ spec:
                       labels always win.
                     type: object
                 type: object
-              port:
-                description: |-
-                  Port is the port the in-workspace desktop server listens on.
-                  Defaults to 5901 (VNC) for linux and 3389 (RDP) for windows.
-                format: int32
-                maximum: 65535
-                minimum: 1
-                type: integer
               protocols:
                 description: |-
-                  Protocols are the connection protocols this workspace serves. When
-                  empty, one protocol is synthesized from OS and Port (linux → vnc,
-                  windows → rdp) to keep older templates working unchanged.
+                  Protocols are the connection protocols this workspace serves: at
+                  least one, none is synthesized (a linux desktop usually declares vnc
+                  on 5901, a windows VM rdp on 3389).
                 items:
                   description: |-
                     WorkspaceProtocol declares one way to reach the desktop, described in
@@ -753,6 +745,7 @@ spec:
                   - name
                   - port
                   type: object
+                minItems: 1
                 type: array
               resources:
                 description: Resources are the compute resources of the workspace
@@ -3431,6 +3424,7 @@ spec:
             - displayName
             - image
             - os
+            - protocols
             type: object
         required:
         - spec

@@ -125,7 +125,8 @@ func TestTemplateCRUD(t *testing.T) {
 
 	create := map[string]any{
 		"name": "xfce", "displayName": "XFCE", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"image":     "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"protocols": []map[string]any{{"name": "vnc", "port": 5901}},
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, create); rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
@@ -377,7 +378,8 @@ func TestWorkspaceAuxiliaryRoutes(t *testing.T) {
 
 	if rec := doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, map[string]any{
 		"name": "xfce", "displayName": "XFCE", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"image":     "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"protocols": []map[string]any{{"name": "vnc", "port": 5901}},
 	}); rec.Code != http.StatusCreated {
 		t.Fatalf("create template: %d %s", rec.Code, rec.Body)
 	}

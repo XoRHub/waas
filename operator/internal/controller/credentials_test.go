@@ -72,7 +72,7 @@ func credentialCases() []credentialCase {
 		{name: "kasmvnc, override valueFrom VNC_PW", tpl: kasmTemplate, override: valueFrom("VNC_PW"), want: kasmCred},
 		{name: "kasmvnc, the other mechanism's env", tpl: with(kasmTemplate, env("WAAS_DESKTOP_PASSWORD")), want: kasmCred},
 		{name: "vnc+rdp", tpl: desktopTemplate, want: desktopCred},
-		{name: "legacy, no protocols block", tpl: linuxTemplate, want: desktopCred},
+		{name: "vnc", tpl: linuxTemplate, want: desktopCred},
 		{name: "vnc+rdp, template WAAS_DESKTOP_PASSWORD", tpl: with(desktopTemplate, env("WAAS_DESKTOP_PASSWORD"))},
 		{name: "vnc+rdp, credentialsSecretRef on both", tpl: with(with(desktopTemplate, secretRef(0)), secretRef(1))},
 		{name: "vnc+rdp, credentialsSecretRef on vnc only", tpl: with(desktopTemplate, secretRef(0)), want: desktopCred},
@@ -86,7 +86,6 @@ func credentialCases() []credentialCase {
 		{name: "kasmvnc+vnc, kasmvnc credentialsSecretRef", tpl: with(mixed, secretRef(0)), want: desktopCred},
 		{name: "kasmvnc+vnc, vnc credentialsSecretRef", tpl: with(mixed, secretRef(1)), want: kasmCred},
 		{name: "windows rdp", tpl: windows},
-		{name: "windows legacy", tpl: with(windows, func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols = nil })},
 	}
 }
 

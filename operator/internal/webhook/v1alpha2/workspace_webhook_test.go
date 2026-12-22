@@ -59,6 +59,7 @@ func tpl() *waasv1alpha2.WorkspaceTemplate {
 			DisplayName: "XFCE",
 			OS:          waasv1alpha2.OSLinux,
 			Image:       imageRef,
+			Protocols:   []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}},
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{
 					corev1.ResourceCPU:    resource.MustParse("1"),

@@ -51,6 +51,7 @@ func linuxTemplate() *waasv1alpha2.WorkspaceTemplate {
 			DisplayName: "XFCE Desktop",
 			OS:          waasv1alpha2.OSLinux,
 			Image:       "ghcr.io/xorhub/waas/desktop-xfce:latest",
+			Protocols:   []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true}},
 		},
 	}
 }

@@ -357,12 +357,14 @@ func TestCheckProtocol(t *testing.T) {
 	image := img("x", "r/x:1", true) // vnc only
 	rdpTpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "win"},
-		Spec:       waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSWindows},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSWindows,
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "rdp", Port: 3389}}},
 	}
 	if d := CheckProtocol(rdpTpl, &image); d == nil || d.Reason != ReasonProtocolMismatch {
 		t.Fatalf("want protocol mismatch, got %v", d)
 	}
-	vncTpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux}}
+	vncTpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux,
+		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}}}}
 	if d := CheckProtocol(vncTpl, &image); d != nil {
 		t.Fatalf("vnc should pass: %v", d)
 	}

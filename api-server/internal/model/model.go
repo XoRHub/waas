@@ -364,7 +364,6 @@ type WorkspaceTemplate struct {
 	Logo      string            `json:"logo,omitempty"`
 	OS        string            `json:"os"`
 	Image     string            `json:"image"`
-	Port      int32             `json:"port,omitempty"`
 	Requests  map[string]string `json:"requests,omitempty"`
 	Limits    map[string]string `json:"limits,omitempty"`
 	CreatedAt time.Time         `json:"createdAt"`

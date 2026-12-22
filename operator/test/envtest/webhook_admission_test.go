@@ -190,7 +190,8 @@ func TestWorkspaceWebhookFailsClosedWithoutPolicy(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: ns},
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "XFCE", OS: waasv1alpha2.OSLinux,
-			Image: "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+			Image:     "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 		},
 	}
 	if err := adminCli.Create(ctx, img); err != nil {

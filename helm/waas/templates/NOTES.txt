@@ -21,6 +21,10 @@ WaaS {{ .Chart.AppVersion }} installed.
        displayName: "XFCE Desktop"
        os: linux
        image: "your-registry/desktop-xfce:latest"
+       protocols:
+         - name: vnc
+           port: 5901
+           default: true
        homeVolume:
          volumeClaimTemplate:
            spec:

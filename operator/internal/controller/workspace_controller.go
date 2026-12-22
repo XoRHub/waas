@@ -405,7 +405,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		def := effectiveProtocol(ws, tpl)
 		st.Port = def.Port
 		st.Protocol = def.Name
-		protocols := tpl.Spec.EffectiveProtocols()
+		protocols := tpl.Spec.Protocols
 		st.Protocols = make([]waasv1alpha2.WorkspaceProtocolStatus, 0, len(protocols))
 		for _, p := range protocols {
 			st.Protocols = append(st.Protocols, waasv1alpha2.WorkspaceProtocolStatus{
@@ -949,7 +949,7 @@ func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha
 // drivers ask for (a sidecar's) — the Service mirrors the container ports
 // 1:1.
 func desiredServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, enabled []protocol.Driver) []corev1.ServicePort {
-	protocols := tpl.Spec.EffectiveProtocols()
+	protocols := tpl.Spec.Protocols
 	ports := make([]corev1.ServicePort, 0, len(protocols)+2)
 	for _, p := range protocols {
 		ports = append(ports, corev1.ServicePort{

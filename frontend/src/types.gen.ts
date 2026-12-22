@@ -411,7 +411,6 @@ export interface WorkspaceTemplate {
   logo?: string;
   os: string;
   image: string;
-  port?: number /* int32 */;
   requests?: { [key: string]: string };
   limits?: { [key: string]: string };
   createdAt: string /* RFC3339 */;

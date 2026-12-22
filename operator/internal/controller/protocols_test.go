@@ -59,9 +59,9 @@ func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 		tpl  *waasv1alpha2.WorkspaceTemplate
 		want int
 	}{
-		"vnc+rdp":               {desktopTemplate(), 0},
-		"legacy (no protocols)": {linuxTemplate(), 0},
-		"kasmvnc":               {kasmTemplate(), 1},
+		"vnc+rdp": {desktopTemplate(), 0},
+		"vnc":     {linuxTemplate(), 0},
+		"kasmvnc": {kasmTemplate(), 1},
 	} {
 		ws := workspace()
 		ws.Spec.TemplateRef = tc.tpl.Name

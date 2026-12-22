@@ -37,14 +37,13 @@ func input(tpl *waasv1alpha2.WorkspaceTemplate) protocol.BuildInput {
 }
 
 func TestConformance(t *testing.T) {
-	legacy := template(waasv1alpha2.OSLinux) // no protocols block: vnc is synthesized
-	protocoltest.Conformance(t, New("vnc"), input(template(waasv1alpha2.OSLinux, vnc)), input(template(waasv1alpha2.OSLinux, vnc, rdp)), input(legacy))
-	protocoltest.Conformance(t, New("rdp"), input(template(waasv1alpha2.OSLinux, vnc, rdp)), input(template(waasv1alpha2.OSWindows)))
+	protocoltest.Conformance(t, New("vnc"), input(template(waasv1alpha2.OSLinux, vnc)), input(template(waasv1alpha2.OSLinux, vnc, rdp)))
+	protocoltest.Conformance(t, New("rdp"), input(template(waasv1alpha2.OSLinux, vnc, rdp)), input(template(waasv1alpha2.OSWindows, rdp)))
 }
 
-// Each instance serves its own name, read from the EFFECTIVE protocols:
-// a legacy template with no protocols block is a vnc (linux) or an rdp
-// (windows) one.
+// Each instance serves its own name and nothing is synthesized: a template
+// declaring no protocol (stored before admission required one) enables
+// neither.
 func TestEnabled(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tpl      *waasv1alpha2.WorkspaceTemplate
@@ -52,8 +51,8 @@ func TestEnabled(t *testing.T) {
 	}{
 		"vnc":            {template(waasv1alpha2.OSLinux, vnc), true, false},
 		"vnc+rdp":        {template(waasv1alpha2.OSLinux, vnc, rdp), true, true},
-		"legacy linux":   {template(waasv1alpha2.OSLinux), true, false},
-		"legacy windows": {template(waasv1alpha2.OSWindows), false, true},
+		"rdp on windows": {template(waasv1alpha2.OSWindows, rdp), false, true},
+		"no protocols":   {template(waasv1alpha2.OSWindows), false, false},
 		"kasmvnc":        {template(waasv1alpha2.OSLinux, kasm), false, false},
 	} {
 		if got := New("vnc").Enabled(tc.tpl); got != tc.vnc {

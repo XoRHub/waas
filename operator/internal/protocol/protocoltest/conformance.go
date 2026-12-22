@@ -87,7 +87,7 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 		// taken too.
 		reserved := append(sharedprotocol.Names(), protocol.AudioPortName)
 		taken := map[int32]bool{waasv1alpha2.PulseAudioPort: true}
-		for _, e := range in.Template.Spec.EffectiveProtocols() {
+		for _, e := range in.Template.Spec.Protocols {
 			taken[e.Port] = true
 		}
 		seen := map[string]bool{}

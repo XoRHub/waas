@@ -75,7 +75,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 		}
 	}
 
-	entries := tpl.Spec.EffectiveProtocols()
+	entries := tpl.Spec.Protocols
 	ports := make([]corev1.ContainerPort, 0, len(entries)+1)
 	for _, p := range entries {
 		ports = append(ports, corev1.ContainerPort{Name: p.Name, ContainerPort: p.Port})
