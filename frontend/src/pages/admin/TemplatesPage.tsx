@@ -16,7 +16,9 @@ const EMPTY: TemplateInput = {
   os: 'linux',
   image: '',
   homeVolume: { volumeClaimTemplate: { spec: { resources: { requests: { storage: '10Gi' } } } } },
-  protocols: [],
+  // A template must declare a protocol (none is derived from the OS):
+  // a new one starts with the usual linux entry.
+  protocols: [{ name: 'vnc', port: 5901, default: true }],
 };
 
 export function TemplatesPage() {

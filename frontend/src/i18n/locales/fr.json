@@ -411,7 +411,7 @@
       "imageProfileDefaultUsers": "Utilisateurs par défaut des protocoles de ce template : {{list}}.",
       "imageProfileDefaultUserEntry": "{{protocol}} : {{user}}",
       "placeholdersTitle": "Placeholders disponibles (chaque valeur est sanitizée en DNS-1123) :",
-      "noProtocolsYet": "Aucun protocole configuré : ajoutez ceux que ce template doit servir (sans bloc protocols, l’entrée héritée dérivée de l’OS s’applique)."
+      "noProtocolsYet": "Aucun protocole configuré : un template doit en déclarer au moins un pour être enregistré. Ajoutez ceux qu’il doit servir."
     },
     "usersPage": {
       "new": "Nouvel utilisateur",

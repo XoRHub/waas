@@ -128,8 +128,9 @@ export function TemplateDialog({
   // surprise, so podSecurityContext/securityContext/volumes are set
   // unconditionally; env is merged by name so an already-configured
   // var is never clobbered (see EnvFieldset/mergeEnv doctrine).
-  // Protocol-aware: on a template with no protocols yet, the image's
-  // supported protocols are added first (cut down to the OS-bound rule,
+  // Protocol-aware: on a template with no protocols yet (or a new one
+  // still on the entry it started with), the image's supported
+  // protocols are set first (cut down to the OS-bound rule,
   // like the "+" menu — an image approved for rdp still gets vnc only
   // on a linux template); env hints are then filtered to the protocols
   // the template actually uses.
@@ -161,7 +162,8 @@ export function TemplateDialog({
     const usable = imageProtocols.filter(
       (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
     );
-    if (protocols.length === 0 && usable.length > 0) {
+    const untouchedDefault = isNew && protocols === initial.protocols;
+    if ((protocols.length === 0 || untouchedDefault) && usable.length > 0) {
       // Exclusivity (webhook-enforced): a mixed supported list keeps the
       // shareable protocols; an exclusive-only one adds its first.
       const shared = usable.filter((p) => !exclusive(p));
@@ -329,6 +331,12 @@ export function TemplateDialog({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    // The server refuses a template without a protocol: hold the save
+    // and show the Protocols tab, whose empty-state hint says so.
+    if (protocols.length === 0) {
+      setSection('protocols');
+      return;
+    }
     let workload: Record<string, unknown> | undefined;
     if (workloadText.trim() !== '') {
       const { value, issues } = parseYaml(workloadText, validateWorkload);

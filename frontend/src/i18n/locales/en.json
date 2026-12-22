@@ -411,7 +411,7 @@
       "imageProfileDefaultUsers": "Default users of this template's protocols: {{list}}.",
       "imageProfileDefaultUserEntry": "{{protocol}}: {{user}}",
       "placeholdersTitle": "Available placeholders (each value is sanitized to DNS-1123):",
-      "noProtocolsYet": "No protocol configured yet: add the ones this template must serve (without a protocols block, the legacy OS-derived entry applies)."
+      "noProtocolsYet": "No protocol configured: a template must declare at least one before it can be saved. Add the ones it must serve."
     },
     "usersPage": {
       "new": "New user",
