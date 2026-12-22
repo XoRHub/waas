@@ -128,8 +128,9 @@ export function TemplateDialog({
   // surprise, so podSecurityContext/securityContext/volumes are set
   // unconditionally; env is merged by name so an already-configured
   // var is never clobbered (see EnvFieldset/mergeEnv doctrine).
-  // Protocol-aware: on a template with no protocols yet, the image's
-  // supported protocols are added first (cut down to the OS-bound rule,
+  // Protocol-aware: on a template with no protocols yet (or a new one
+  // still on the entry it started with), the image's supported
+  // protocols are set first (cut down to the OS-bound rule,
   // like the "+" menu — an image approved for rdp still gets vnc only
   // on a linux template); env hints are then filtered to the protocols
   // the template actually uses.
@@ -161,7 +162,7 @@ export function TemplateDialog({
     const usable = imageProtocols.filter(
       (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
     );
-    if (protocols.length === 0 && usable.length > 0) {
+    if ((protocols.length === 0 || untouchedStart) && usable.length > 0) {
       // Exclusivity (webhook-enforced): a mixed supported list keeps the
       // shareable protocols; an exclusive-only one adds its first.
       const shared = usable.filter((p) => !exclusive(p));
@@ -276,6 +277,11 @@ export function TemplateDialog({
   };
   const protocols = input.protocols ?? [];
   const [activeProto, setActiveProto] = useState(protocols[0]?.name ?? '');
+  // The entry a new template started with, for as long as the admin has
+  // not touched the list: only then may the OS select or a catalog
+  // recommendation replace it.
+  const [startProtocols, setStartProtocols] = useState(initial.protocols);
+  const untouchedStart = isNew && protocols.length > 0 && protocols === startProtocols;
   const activeEntry = protocols.find((p) => p.name === activeProto);
   const patchActive = (patch: Partial<TemplateProtocolInput>) => {
     set({ protocols: protocols.map((p) => (p.name === activeProto ? { ...p, ...patch } : p)) });
@@ -327,8 +333,28 @@ export function TemplateDialog({
     setActiveProto(next[0]?.name ?? '');
   };
 
+  // General-tab edits. An OS change on a new template still on its
+  // starting entry swaps that entry for the new OS's own (vnc 5901 <->
+  // rdp 3389): the server admits vnc on windows, so a kept entry would
+  // be saved as is. Without the served port, nothing is swapped.
+  const patchGeneral = (patch: Partial<TemplateInput>) => {
+    const name = patch.os !== undefined && patch.os !== input.os && OS_PROTOCOLS[patch.os]?.[0];
+    const port = name ? defaultPort(metaData, name, { remote: false }) : 0;
+    if (!name || !untouchedStart || port === 0) return set(patch);
+    const next = [{ name, port, default: true }];
+    setStartProtocols(next);
+    setActiveProto(name);
+    set({ ...patch, protocols: next });
+  };
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    // The server refuses a template without a protocol: hold the save
+    // and show the Protocols tab, whose empty-state hint says so.
+    if (protocols.length === 0) {
+      setSection('protocols');
+      return;
+    }
     let workload: Record<string, unknown> | undefined;
     if (workloadText.trim() !== '') {
       const { value, issues } = parseYaml(workloadText, validateWorkload);
@@ -386,7 +412,7 @@ export function TemplateDialog({
             content: (
               <IdentityFields
                 input={input}
-                onPatch={set}
+                onPatch={patchGeneral}
                 onApplyRecommendation={applyRecommendation}
                 onArchitectures={applyArchitectures}
                 onIdentity={prefillIdentity}

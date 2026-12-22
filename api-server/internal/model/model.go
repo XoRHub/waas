@@ -364,7 +364,6 @@ type WorkspaceTemplate struct {
 	Logo      string            `json:"logo,omitempty"`
 	OS        string            `json:"os"`
 	Image     string            `json:"image"`
-	Port      int32             `json:"port,omitempty"`
 	Requests  map[string]string `json:"requests,omitempty"`
 	Limits    map[string]string `json:"limits,omitempty"`
 	CreatedAt time.Time         `json:"createdAt"`
@@ -377,7 +376,7 @@ type WorkspaceTemplate struct {
 	// Env is the CR's env verbatim (valueFrom included) so the editor can
 	// round-trip it. Secret VALUES never appear here — only references.
 	Env []corev1.EnvVar `json:"env,omitempty"`
-	// Protocols the template declares (or the OS-derived legacy one).
+	// Protocols the template declares.
 	Protocols []WorkspaceProtocol `json:"protocols,omitempty"`
 	// AllowedOverrides are the template fields plain users may override
 	// at instantiation.

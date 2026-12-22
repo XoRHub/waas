@@ -86,11 +86,8 @@ func goldenFixtures() []goldenFixture {
 			return tpl
 		}
 	}
-	vnc := func() *waasv1alpha2.WorkspaceTemplate {
-		tpl := linuxTemplate()
-		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true}}
-		return tpl
-	}
+	vnc := linuxTemplate
+	rdp := waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true}
 	placed := func(ws *waasv1alpha2.Workspace) {
 		p := placedWorkspace()
 		ws.Annotations, ws.Spec.TargetNamespace, ws.Spec.WorkloadName = p.Annotations, p.Spec.TargetNamespace, p.Spec.WorkloadName
@@ -180,8 +177,6 @@ func goldenFixtures() []goldenFixture {
 				Annotations: map[string]string{"example.com/ws": "yes"},
 			}
 		}},
-		// No protocols block: EffectiveProtocols synthesizes the legacy entry.
-		{name: "legacy-linux", tpl: linuxTemplate, sidecar: true},
 		{name: "grandfathered-kasmvnc-vnc", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 		}), sidecar: true},
@@ -191,9 +186,9 @@ func goldenFixtures() []goldenFixture {
 		}), ws: func(ws *waasv1alpha2.Workspace) {
 			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Protocol: "vnc"}
 		}, sidecar: true},
-		{name: "rdp-windows", tpl: windows(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true})},
-		{name: "legacy-windows-resources", tpl: func() *waasv1alpha2.WorkspaceTemplate {
-			tpl := windows()()
+		{name: "rdp-windows", tpl: windows(rdp)},
+		{name: "rdp-windows-resources", tpl: func() *waasv1alpha2.WorkspaceTemplate {
+			tpl := windows(rdp)()
 			tpl.Spec.Resources = corev1.ResourceRequirements{Requests: corev1.ResourceList{
 				corev1.ResourceCPU: resource.MustParse("4"), corev1.ResourceMemory: resource.MustParse("8Gi"),
 			}}
@@ -219,7 +214,7 @@ func TestGoldenProducedObjects(t *testing.T) {
 				img := catalogEntry(true)
 				img.Spec.Image = tpl.Spec.Image
 				img.Spec.Protocols = nil
-				for _, p := range tpl.Spec.EffectiveProtocols() {
+				for _, p := range tpl.Spec.Protocols {
 					img.Spec.Protocols = append(img.Spec.Protocols, waasv1alpha2.Protocol(p.Name))
 				}
 				objs = append(objs, goldenPolicy(), img)

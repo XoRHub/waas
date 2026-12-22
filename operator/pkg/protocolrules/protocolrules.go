@@ -6,6 +6,7 @@
 //
 // Admission order. The caller denies on the FIRST rule a template breaks,
 // so the order is part of the contract:
+//  0. no protocol declared;
 //  1. per protocol entry, in declaration order: duplicate name, params,
 //     userParams, the OS rule (kasmvnc not on windows, rdp only on
 //     windows), then exposeAudioPort only on vnc, then config only on a
@@ -63,7 +64,12 @@ var osRuleHint = map[string]string{
 // admission order, package doc): a template breaking several rules
 // always reports the same one.
 func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
-	// Anything but windows is a linux pod, as in EffectiveProtocols.
+	// The CRD schema requires the list too; this is the same refusal for
+	// the api-server's 400, with the name the REST input uses.
+	if len(spec.Protocols) == 0 {
+		return violation("protocols: a template must declare at least one protocol")
+	}
+	// Anything but windows is a linux pod.
 	os := protocol.OSLinux
 	if spec.OS == waasv1alpha2.OSWindows {
 		os = protocol.OSWindows
@@ -193,7 +199,7 @@ func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 			return violation("imageProfile.uid/gid: only the %s sidecar reads them, and this template serves no %s", names, names)
 		}
 	}
-	if p.User != "" && !slices.ContainsFunc(spec.EffectiveProtocols(), func(e waasv1alpha2.WorkspaceProtocol) bool {
+	if p.User != "" && !slices.ContainsFunc(spec.Protocols, func(e waasv1alpha2.WorkspaceProtocol) bool {
 		info, _ := protocol.Lookup(e.Name)
 		return info.DefaultUser != ""
 	}) {

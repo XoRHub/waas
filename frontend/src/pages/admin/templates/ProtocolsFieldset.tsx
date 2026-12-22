@@ -69,13 +69,13 @@ export function ProtocolsFieldset({
         addable={addable}
         onAdd={onAdd}
         onRemove={onRemove}
-        // Zero protocols is a valid template (legacy OS-derived
-        // fallback) — also the only way out of a kasmvnc-only
-        // template, whose exclusivity blocks any addition.
+        // Zero protocols cannot be saved (TemplateDialog holds it back),
+        // but the state must be reachable: it is the only way out of a
+        // kasmvnc-only template, whose exclusivity blocks any addition.
         allowEmpty
       />
       {protocols.length === 0 && (
-        <p className="text-xs text-slate-400 dark:text-slate-500">
+        <p className="text-xs text-amber-600 dark:text-amber-400">
           {t('admin.templatesPage.noProtocolsYet')}
         </p>
       )}

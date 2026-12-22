@@ -9,6 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
@@ -154,6 +155,50 @@ func TestWorkspaceRequiredFields(t *testing.T) {
 	}
 }
 
+// spec.protocols is required with at least one entry (no protocol is
+// synthesized any more), and spec.port is gone: the apiserver prunes it.
+func TestWorkspaceTemplateProtocolsRequired(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-tpl-protocols")
+	ctx := context.Background()
+
+	tpl := func(name string, protocols ...any) *unstructured.Unstructured {
+		spec := map[string]any{
+			"displayName": "Test", "os": "linux",
+			"image": "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+		}
+		if protocols != nil {
+			spec["protocols"] = protocols
+		}
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": waasv1alpha2.GroupVersion.String(), "kind": "WorkspaceTemplate",
+			"metadata": map[string]any{"name": name, "namespace": ns},
+			"spec":     spec,
+		}}
+	}
+	if err := adminCli.Create(ctx, tpl("absent")); err == nil || !strings.Contains(err.Error(), "spec.protocols: Required value") {
+		t.Fatalf("a template without protocols must be refused as a missing required field, got %v", err)
+	}
+	empty := tpl("empty")
+	empty.Object["spec"].(map[string]any)["protocols"] = []any{}
+	if err := adminCli.Create(ctx, empty); err == nil || !strings.Contains(err.Error(), "should have at least 1 items") {
+		t.Fatalf("an empty protocols list must be refused, got %v", err)
+	}
+
+	vnc := map[string]any{"name": "vnc", "port": int64(5901)}
+	if err := adminCli.Create(ctx, tpl("one", vnc)); err != nil {
+		t.Fatalf("a template declaring one protocol must be admitted: %v", err)
+	}
+
+	// spec.port left the schema: an unknown field, pruned on write (and
+	// refused under strict field validation, what kubectl apply uses).
+	withPort := tpl("with-port", vnc)
+	withPort.Object["spec"].(map[string]any)["port"] = int64(5999)
+	if err := adminCli.Create(ctx, withPort, client.FieldValidation("Strict")); err == nil || !strings.Contains(err.Error(), `unknown field "spec.port"`) {
+		t.Fatalf("spec.port must be an unknown field, got %v", err)
+	}
+}
+
 func TestWorkspaceTemplateEnums(t *testing.T) {
 	requireEnv(t)
 	ns := newNS(t, "crd-tpl")
@@ -163,7 +208,8 @@ func TestWorkspaceTemplateEnums(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "bad-os", Namespace: ns},
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "Test", OS: "beos",
-			Image: "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+			Image:     "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}},
 		},
 	}
 	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Unsupported value") {

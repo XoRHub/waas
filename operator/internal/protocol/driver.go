@@ -55,12 +55,8 @@ type Driver interface {
 	// Name is the protocol's name in the shared registry.
 	Name() string
 
-	// Enabled reports whether the template serves this protocol. Which
-	// protocol list it reads is part of each driver's contract: kasmvnc
-	// reads the raw Spec.Protocols (policy.TemplateHasKasmVNC), while a
-	// guacd driver must read Spec.EffectiveProtocols() so that a legacy
-	// template with no protocols block (synthesized vnc or rdp) is
-	// covered.
+	// Enabled reports whether the template declares this protocol (an
+	// entry of Spec.Protocols).
 	Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool
 
 	// NeedsPolicy reports whether RenderConfig or Contribute reads the

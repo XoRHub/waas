@@ -27,8 +27,7 @@ func New(name string) protocol.Driver { return driver{name: name} }
 
 func (d driver) Name() string { return d.name }
 
-// Enabled reads the EFFECTIVE protocols: a legacy template with no
-// protocols block serves a synthesized vnc or rdp entry.
+// Enabled: the template declares this instance's protocol.
 func (d driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return tpl.Spec.ProtocolNamed(d.name) != nil
 }
@@ -49,7 +48,7 @@ func (driver) NeedsPolicy() bool { return false }
 // generates one, by the registry order: both mechanisms share the
 // pod-copy Secret name, so only one may generate.
 func (driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
-	eligible := slices.ContainsFunc(tpl.Spec.EffectiveProtocols(), func(p waasv1alpha2.WorkspaceProtocol) bool {
+	eligible := slices.ContainsFunc(tpl.Spec.Protocols, func(p waasv1alpha2.WorkspaceProtocol) bool {
 		info, _ := sharedprotocol.Lookup(p.Name)
 		return info.Class == sharedprotocol.ClassGuacd && p.CredentialsSecretRef == ""
 	})

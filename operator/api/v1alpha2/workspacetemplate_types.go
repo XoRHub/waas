@@ -441,13 +441,6 @@ type WorkspaceTemplateSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	Image string `json:"image"`
 
-	// Port is the port the in-workspace desktop server listens on.
-	// Defaults to 5901 (VNC) for linux and 3389 (RDP) for windows.
-	// +optional
-	// +kubebuilder:validation:Minimum=1
-	// +kubebuilder:validation:Maximum=65535
-	Port int32 `json:"port,omitempty"`
-
 	// Resources are the compute resources of the workspace pod/VM.
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
@@ -467,11 +460,11 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	HomeVolume *WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 
-	// Protocols are the connection protocols this workspace serves. When
-	// empty, one protocol is synthesized from OS and Port (linux → vnc,
-	// windows → rdp) to keep older templates working unchanged.
-	// +optional
-	Protocols []WorkspaceProtocol `json:"protocols,omitempty"`
+	// Protocols are the connection protocols this workspace serves: at
+	// least one, none is synthesized (a linux desktop usually declares vnc
+	// on 5901, a windows VM rdp on 3389).
+	// +kubebuilder:validation:MinItems=1
+	Protocols []WorkspaceProtocol `json:"protocols"`
 
 	// Overrides declares which fields workspace creators may override.
 	// Absent means nothing is overridable except by admins.
@@ -663,40 +656,10 @@ func (s *WorkspaceTemplateSpec) CleanupPolicyOrDefault() NamespaceCleanupPolicy 
 	return s.Placement.Cleanup
 }
 
-// DesktopPort returns the effective default desktop port for this template.
-func (s *WorkspaceTemplateSpec) DesktopPort() int32 {
-	return s.DefaultProtocol().Port
-}
-
-// Protocol returns the default guacamole protocol of this template.
-func (s *WorkspaceTemplateSpec) Protocol() string {
-	return s.DefaultProtocol().Name
-}
-
-// EffectiveProtocols returns the declared protocols, or the single
-// OS-derived legacy protocol when the template declares none.
-func (s *WorkspaceTemplateSpec) EffectiveProtocols() []WorkspaceProtocol {
-	if len(s.Protocols) > 0 {
-		return s.Protocols
-	}
-	port := s.Port
-	name := "vnc"
-	if s.OS == OSWindows {
-		name = "rdp"
-	}
-	if port == 0 {
-		port = 5901
-		if s.OS == OSWindows {
-			port = 3389
-		}
-	}
-	return []WorkspaceProtocol{{Name: name, Port: port, Default: true}}
-}
-
 // AudioPortExposed reports whether any declared protocol asks for the
 // PulseAudio port (4713) to be opened on the pod and the Service.
 func (s *WorkspaceTemplateSpec) AudioPortExposed() bool {
-	for _, p := range s.EffectiveProtocols() {
+	for _, p := range s.Protocols {
 		if p.ExposeAudioPort {
 			return true
 		}
@@ -707,21 +670,24 @@ func (s *WorkspaceTemplateSpec) AudioPortExposed() bool {
 // DefaultProtocol returns the protocol used when the user picks none:
 // the first entry marked default, else the first entry.
 func (s *WorkspaceTemplateSpec) DefaultProtocol() WorkspaceProtocol {
-	protos := s.EffectiveProtocols()
-	for _, p := range protos {
+	for _, p := range s.Protocols {
 		if p.Default {
 			return p
 		}
 	}
-	return protos[0]
+	// Admission requires one entry, but never re-checks a template stored
+	// before it did: the zero entry, not a panic.
+	if len(s.Protocols) == 0 {
+		return WorkspaceProtocol{}
+	}
+	return s.Protocols[0]
 }
 
 // ProtocolNamed returns the protocol entry with the given name, or nil.
 func (s *WorkspaceTemplateSpec) ProtocolNamed(name string) *WorkspaceProtocol {
-	protos := s.EffectiveProtocols()
-	for i := range protos {
-		if protos[i].Name == name {
-			return &protos[i]
+	for i := range s.Protocols {
+		if s.Protocols[i].Name == name {
+			return &s.Protocols[i]
 		}
 	}
 	return nil

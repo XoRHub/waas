@@ -20,6 +20,15 @@ import (
 	"github.com/xorhub/waas/shared/auth"
 )
 
+// The protocols of a template whose test is not about them: as a REST
+// input, as the leading fields of a JSON body, and on the CR.
+var (
+	vncOnly      = []TemplateProtocolInput{{Name: "vnc", Port: 5901}}
+	vncProtocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}}
+)
+
+const plainJSON = `{"name":"t","displayName":"T","os":"linux","image":"img:1","protocols":[{"name":"vnc","port":5901}],`
+
 // onWindows turns a linux input into a KubeVirt VM one — the only OS
 // where rdp is admitted, so every multi-guacd-protocol case lives there.
 func onWindows(in TemplateInput) TemplateInput {
@@ -298,7 +307,7 @@ func TestTemplateProtocolConfigRoundTrip(t *testing.T) {
 // homeClaimInput is a template input whose homeVolume carries only a
 // claim template.
 func homeClaimInput(claim waasv1alpha2.HomeVolumeClaimTemplate) TemplateInput {
-	return TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+	return TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly,
 		HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{VolumeClaimTemplate: &claim}}
 }
 
@@ -336,7 +345,7 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 // verbatim and the template view carries it back.
 func TestTemplateHomeVolumeFollowsTheCRShape(t *testing.T) {
 	var in TemplateInput
-	body := `{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{
+	body := plainJSON + `"homeVolume":{
 		"mountPath":"/data",
 		"volumeClaimTemplate":{
 			"metadata":{"labels":{"a.example.com/b":"c"}},
@@ -367,7 +376,7 @@ func TestTemplateHomeVolumeFollowsTheCRShape(t *testing.T) {
 		{},
 		{VolumeClaimTemplate: &waasv1alpha2.HomeVolumeClaimTemplate{}},
 	} {
-		bare, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", HomeVolume: empty})
+		bare, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly, HomeVolume: empty})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -393,7 +402,7 @@ func TestTemplateHomeVolumeFollowsTheCRShape(t *testing.T) {
 	}
 
 	// Only the mount path: no claim template is materialized.
-	mountOnly, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+	mountOnly, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly,
 		HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{MountPath: "/data", VolumeClaimTemplate: &waasv1alpha2.HomeVolumeClaimTemplate{}}})
 	if err != nil {
 		t.Fatal(err)
@@ -403,9 +412,43 @@ func TestTemplateHomeVolumeFollowsTheCRShape(t *testing.T) {
 	}
 }
 
+// No protocol is synthesized any more: a create or an update declaring
+// none is a 400 naming the field, the webhook's words, and writes nothing.
+func TestTemplateWithoutProtocolsIsRefused(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	const want = "protocols: a template must declare at least one protocol"
+
+	for _, protocols := range [][]TemplateProtocolInput{nil, {}} {
+		in := TemplateInput{Name: "no-protocols", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: protocols}
+		if _, err := svc.Create(ctx, admin, in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("create without protocols: want a 400 saying %q, got %v", want, err)
+		}
+		if _, err := svc.Update(ctx, admin, "tpl-a", in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("update without protocols: want a 400 saying %q, got %v", want, err)
+		}
+	}
+	after := &waasv1alpha2.WorkspaceTemplate{}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "tpl-a"}, after); err != nil {
+		t.Fatal(err)
+	}
+	if after.Spec.DisplayName == "T" || len(after.Spec.Protocols) == 0 {
+		t.Fatalf("a refused update must write nothing, got %+v", after.Spec)
+	}
+
+	// A windows template declares rdp itself.
+	in := TemplateInput{Name: "win", DisplayName: "W", OS: "windows", Image: "img:1",
+		Protocols: []TemplateProtocolInput{{Name: "rdp", Port: 3389}}}
+	if view, err := svc.Create(ctx, admin, in); err != nil || len(view.Protocols) != 1 || !view.Protocols[0].Default {
+		t.Fatalf("an explicit rdp entry must be admitted and served as the default, got %+v, %v", view, err)
+	}
+}
+
 // The refusals of the homeVolume input, as 400s naming the REST field.
 func TestTemplateInputRefusals(t *testing.T) {
-	relative := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+	relative := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly,
 		HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{MountPath: "data"}}
 	if _, err := specFromInput(relative); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "homeVolume.mountPath") {
 		t.Fatalf("a relative mount path must be a 400 naming the field, got %v", err)
@@ -434,7 +477,7 @@ func TestTemplateInputRefusals(t *testing.T) {
 	} {
 		for value, refused := range map[string]bool{`"x"`: true, `""`: false} {
 			var in TemplateInput
-			body := `{"name":"t","displayName":"T","os":"linux","image":"img:1","` + field + `":` + value + `}`
+			body := plainJSON + `"` + field + `":` + value + `}`
 			if err := json.Unmarshal([]byte(body), &in); err != nil {
 				t.Fatal(err)
 			}
@@ -468,7 +511,7 @@ func TestTemplateInputRefusals(t *testing.T) {
 	} {
 		for value, refused := range map[string]bool{`{"a":"b"}`: true, `{}`: false, `null`: false} {
 			var in TemplateInput
-			body := `{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"` + key + `":` + value + `}}`
+			body := plainJSON + `"homeVolume":{"` + key + `":` + value + `}}`
 			if err := json.Unmarshal([]byte(body), &in); err != nil {
 				t.Fatal(err)
 			}
@@ -482,7 +525,7 @@ func TestTemplateInputRefusals(t *testing.T) {
 		}
 	}
 	var current TemplateInput
-	if err := json.Unmarshal([]byte(`{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"mountPath":"/data","volumeClaimTemplate":{"metadata":{"labels":{"a.example.com/b":"c"}}}}}`), &current); err != nil {
+	if err := json.Unmarshal([]byte(plainJSON+`"homeVolume":{"mountPath":"/data","volumeClaimTemplate":{"metadata":{"labels":{"a.example.com/b":"c"}}}}}`), &current); err != nil {
 		t.Fatal(err)
 	}
 	if spec, err := specFromInput(current); err != nil || spec.HomeVolume.MountPath != "/data" ||
@@ -515,7 +558,7 @@ func storeHomeVolume(t *testing.T, kube client.Client, home *waasv1alpha2.Worksp
 // view's homeVolume through JSON, as the browser carries it.
 func viewAsInput(t *testing.T, view *model.WorkspaceTemplate) TemplateInput {
 	t.Helper()
-	in := TemplateInput{DisplayName: view.DisplayName, OS: "linux", Image: view.Image}
+	in := TemplateInput{DisplayName: view.DisplayName, OS: "linux", Image: view.Image, Protocols: vncOnly}
 	if view.HomeVolume != nil {
 		raw, err := json.Marshal(view.HomeVolume)
 		if err != nil {
@@ -609,7 +652,7 @@ func TestTemplateUpdateHoldsTheHomeClaimRules(t *testing.T) {
 		}}
 	}
 	stored := storeHomeVolume(t, gov.kube, claimOf("20Gi", class))
-	in := TemplateInput{DisplayName: "Rejected", OS: "linux", Image: stored.Spec.Image}
+	in := TemplateInput{DisplayName: "Rejected", OS: "linux", Image: stored.Spec.Image, Protocols: vncOnly}
 
 	for want, home := range map[string]*waasv1alpha2.WorkspaceHomeVolume{
 		"homeVolume.volumeClaimTemplate.spec.resources.requests.storage may only grow":  claimOf("10Gi", class),
@@ -705,15 +748,15 @@ func templateVisibilityFixture(t *testing.T) *GovernanceService {
 		},
 		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-a"},
-			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "A", Image: "reg/a/xfce:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "A", Image: "reg/a/xfce:1", Protocols: vncProtocols},
 		},
 		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-b"},
-			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "B", Image: "reg/b:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "B", Image: "reg/b:1", Protocols: vncProtocols},
 		},
 		&waasv1alpha2.WorkspaceTemplate{
 			ObjectMeta: metav1.ObjectMeta{Name: "tpl-old"},
-			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1", Protocols: vncProtocols},
 		},
 		&waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: "ws-alice", Labels: map[string]string{ownerLabel: "u-alice"}},
@@ -874,7 +917,7 @@ func TestTemplateHomeClaimMetadataSerialisation(t *testing.T) {
 		}
 		return obj.Spec.HomeVolume.VolumeClaimTemplate
 	}
-	const head = `{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"volumeClaimTemplate":{`
+	const head = plainJSON + `"homeVolume":{"volumeClaimTemplate":{`
 	const spec = `"spec":{"storageClassName":"longhorn"}}}}`
 
 	for name, meta := range map[string]string{

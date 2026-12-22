@@ -204,7 +204,8 @@ func TestWorkspaceLifecycleThroughAPI(t *testing.T) {
 
 	rec = doJSON(t, h, http.MethodPost, "/api/v1/workspace-templates", token, map[string]any{
 		"name": "xfce", "displayName": "XFCE Desktop", "os": "linux",
-		"image": "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"image":     "ghcr.io/xorhub/waas/desktop-xfce:latest",
+		"protocols": []map[string]any{{"name": "vnc", "port": 5901}},
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("creating template: expected 201, got %d: %s", rec.Code, rec.Body)

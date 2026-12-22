@@ -109,19 +109,6 @@ func TestDesktopCredentialsGeneratedAndInjected(t *testing.T) {
 	}
 }
 
-// A legacy template without a protocols block synthesizes a vnc entry and
-// must get the generated password too.
-func TestDesktopCredentialsGeneratedForSynthesizedVNC(t *testing.T) {
-	ws := workspace()
-	r, c := newFixture(t, linuxTemplate(), ws)
-
-	reconcile(t, r, ws)
-
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "waas-desktop-marc"}, &corev1.Secret{}); err != nil {
-		t.Fatalf("expected a generated secret for the synthesized vnc protocol: %v", err)
-	}
-}
-
 func TestDesktopCredentialsSkippedWhenExplicit(t *testing.T) {
 	for name, mutate := range map[string]func(*waasv1alpha2.WorkspaceTemplate){
 		"literal WAAS_DESKTOP_PASSWORD": func(tpl *waasv1alpha2.WorkspaceTemplate) {

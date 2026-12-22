@@ -62,7 +62,7 @@ func seedDesktopWorkspace(t *testing.T, kube client.WithWatch, sessions reposito
 	if err := kube.Create(ctx, ws); err != nil {
 		t.Fatalf("seeding workspace: %v", err)
 	}
-	protocols := tpl.Spec.EffectiveProtocols()
+	protocols := tpl.Spec.Protocols
 	ws.Status = waasv1alpha2.WorkspaceStatus{
 		Phase:    waasv1alpha2.PhaseRunning,
 		Address:  "10.0.0.10",

@@ -74,6 +74,11 @@ const initial: TemplateInput = {
   image: '',
 };
 
+const withVnc: TemplateInput = {
+  ...initial,
+  protocols: [{ name: 'vnc', port: 5901, default: true }],
+};
+
 beforeEach(() => {
   apiMock.route('/api/v1/admin/images', catalogs);
   apiMock.route('/api/v1/meta/placeholders', []);
@@ -200,12 +205,29 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
   });
 
-  it('keeps configured protocols untouched and filters hints to them', async () => {
-    const withVnc: TemplateInput = {
-      ...initial,
-      protocols: [{ name: 'vnc', port: 5901, default: true }],
-    };
+  it('replaces the untouched default entry of a new template with the image protocols', async () => {
+    // A kasmvnc-only catalog: the vnc entry a new template starts with
+    // is not what this image serves.
+    apiMock.route('/api/v1/admin/images', [{ ...catalogs[0], protocols: ['kasmvnc'] }]);
     renderWithProviders(<TemplateDialog isNew initial={withVnc} onClose={() => {}} />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    await openProtocolsTab();
+    expect(screen.getByRole('button', { name: /kasmvnc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^vnc/ })).toBeNull();
+    expect(screen.getByDisplayValue('6901')).toBeInTheDocument();
+  });
+
+  it('keeps configured protocols untouched and filters hints to them', async () => {
+    renderWithProviders(<TemplateDialog isNew={false} initial={withVnc} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -382,7 +404,7 @@ describe('TemplateDialog — sectioned form', () => {
 
   it('a submit with invalid workload YAML jumps to Workspace › Workload', async () => {
     renderWithProviders(
-      <TemplateDialog isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
+      <TemplateDialog isNew initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
     );
 
     // Type broken YAML into the (hidden) workload editor, then submit

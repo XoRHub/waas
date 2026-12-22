@@ -43,7 +43,14 @@ const renderGeneral = (homeVolume?: TemplateInput['homeVolume']) => {
   renderWithProviders(
     <TemplateDialog
       isNew
-      initial={{ name: 'tpl1', displayName: 'Tpl 1', os: 'linux', image: 'img:1', homeVolume }}
+      initial={{
+        name: 'tpl1',
+        displayName: 'Tpl 1',
+        os: 'linux',
+        image: 'img:1',
+        protocols: [{ name: 'vnc', port: 5901, default: true }],
+        homeVolume,
+      }}
       onClose={() => {}}
     />,
   );

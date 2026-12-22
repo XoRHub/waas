@@ -1011,7 +1011,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 			// Not provisioned yet: surface the template's declared
 			// protocols so the UI can already offer the choice.
 			def := tpl.Spec.DefaultProtocol()
-			for _, p := range tpl.Spec.EffectiveProtocols() {
+			for _, p := range tpl.Spec.Protocols {
 				m.Protocols = append(m.Protocols, model.WorkspaceProtocol{
 					Name: p.Name, Port: p.Port, Default: p.Name == def.Name,
 				})

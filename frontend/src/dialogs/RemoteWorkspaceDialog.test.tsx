@@ -164,8 +164,8 @@ describe('RemoteWorkspaceDialog', () => {
     signIn({ username: 'marc' });
     renderWithProviders(<RemoteWorkspaceDialog remote={null} onClose={() => {}} />);
 
-    // Unlike the template editor (where zero protocols falls back to
-    // the legacy OS-derived entry), a remote machine needs at least
+    // Unlike the template editor (where the list may be emptied while
+    // editing, the save being held), a remote machine needs at least
     // one endpoint: the ✕ of the only tab stays disabled.
     const remove = screen.getByTitle('The last protocol cannot be removed');
     expect(remove).toBeDisabled();

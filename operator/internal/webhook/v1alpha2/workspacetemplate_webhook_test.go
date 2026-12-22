@@ -28,6 +28,11 @@ func tplWith(protocols ...waasv1alpha2.WorkspaceProtocol) *waasv1alpha2.Workspac
 	}
 }
 
+// plainTpl is a valid template for the cases that are not about protocols.
+func plainTpl() *waasv1alpha2.WorkspaceTemplate {
+	return tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
+}
+
 // windowsTplWith is tplWith for a KubeVirt VM template — the only OS
 // where rdp is admitted.
 func withProfile(tpl *waasv1alpha2.WorkspaceTemplate, profile waasv1alpha2.ImageProfile) *waasv1alpha2.WorkspaceTemplate {
@@ -56,9 +61,9 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"",
 		},
 		{
-			"no protocols (legacy synth)",
+			"no protocols",
 			tplWith(),
-			"",
+			"must declare at least one protocol",
 		},
 		{
 			"unknown param",
@@ -357,19 +362,19 @@ func TestTemplateWebhookValidatesPlacement(t *testing.T) {
 	v := &WorkspaceTemplateValidator{}
 	ctx := context.Background()
 
-	good := tplWith()
+	good := plainTpl()
 	good.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-{user}"}
 	if _, err := v.ValidateCreate(ctx, good); err != nil {
 		t.Fatalf("valid placement pattern must pass: %v", err)
 	}
 
-	badPattern := tplWith()
+	badPattern := plainTpl()
 	badPattern.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "WAAS-{user}"}
 	if _, err := v.ValidateCreate(ctx, badPattern); err == nil || !strings.Contains(err.Error(), "placement.namespace") {
 		t.Fatalf("invalid literal in pattern must be denied, got %v", err)
 	}
 
-	badLabel := tplWith()
+	badLabel := plainTpl()
 	badLabel.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
 		Namespace:       "waas-{user}",
 		NamespaceLabels: map[string]string{"pod-security.kubernetes.io/enforce": "privileged"},
@@ -378,7 +383,7 @@ func TestTemplateWebhookValidatesPlacement(t *testing.T) {
 		t.Fatalf("PSA escalation through namespaceLabels must be denied, got %v", err)
 	}
 
-	badWorkload := tplWith()
+	badWorkload := plainTpl()
 	badWorkload.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 		Annotations: map[string]string{"sidecar.istio.io/inject": "true"},
 	}
@@ -392,7 +397,7 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 	ctx := context.Background()
 
 	// The driving use case: Longhorn recurring-job enrollment by labels.
-	good := tplWith()
+	good := plainTpl()
 	good.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":             "enabled",
 		"recurring-job-group.longhorn.io/backup-daily": "enabled",
@@ -401,13 +406,13 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 		t.Fatalf("Longhorn backup labels must pass: %v", err)
 	}
 
-	badLabel := tplWith()
+	badLabel := plainTpl()
 	badLabel.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{"waas.xorhub.io/retained": "true"}}
 	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.labels") {
 		t.Fatalf("platform label through the home claim's labels must be denied, got %v", err)
 	}
 
-	badAnnotation := tplWith()
+	badAnnotation := plainTpl()
 	badAnnotation.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}}
 	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.annotations") {
 		t.Fatalf("reserved annotation through the home claim's annotations must be denied, got %v", err)
@@ -417,7 +422,7 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 // homeClaim returns a template whose home claim pins class and size
 // ("" leaves either unset).
 func homeClaim(class, size string) *waasv1alpha2.WorkspaceTemplate {
-	tpl := tplWith()
+	tpl := plainTpl()
 	claim := tpl.Spec.EnsureHomeClaimTemplate()
 	if class != "" {
 		claim.Spec.StorageClassName = &class
@@ -447,8 +452,8 @@ func TestTemplateWebhookHomeClaimUpdateRules(t *testing.T) {
 		"size unset to above 10Gi":   {homeClaim("", ""), homeClaim("", "20Gi"), ""},
 		"size unset to below 10Gi":   {homeClaim("", ""), homeClaim("", "5Gi"), "may only grow"},
 		"size set to unset (= 10Gi)": {homeClaim("", "20Gi"), homeClaim("", ""), "may only grow"},
-		"no homeVolume at all":       {tplWith(), tplWith(), ""},
-		"homeVolume dropped (class)": {homeClaim("longhorn", ""), tplWith(), "storageClassName is immutable"},
+		"no homeVolume at all":       {plainTpl(), plainTpl(), ""},
+		"homeVolume dropped (class)": {homeClaim("longhorn", ""), plainTpl(), "storageClassName is immutable"},
 	} {
 		_, err := v.ValidateUpdate(ctx, tc.old, tc.new)
 		switch {
@@ -473,7 +478,7 @@ func TestTemplateWebhookRefusesAnEmptyHomeStorageClass(t *testing.T) {
 	const refusal = "does not support an empty storage class"
 	// emptyClass is a template whose home claim carries an explicit "".
 	emptyClass := func() *waasv1alpha2.WorkspaceTemplate {
-		tpl := tplWith()
+		tpl := plainTpl()
 		tpl.Spec.EnsureHomeClaimTemplate().Spec.StorageClassName = ptr.To("")
 		return tpl
 	}
@@ -504,7 +509,7 @@ func TestTemplateWebhookRefusesAnEmptyHomeStorageClass(t *testing.T) {
 		"empty kept, metadata edit":      {emptyClass(), relabeled, ""},
 		"empty kept, finalizer removed":  {deleting, released, ""},
 		"unset to empty":                 {homeClaim("", ""), emptyClass(), refusal},
-		"no homeVolume to empty":         {tplWith(), emptyClass(), refusal},
+		"no homeVolume to empty":         {plainTpl(), emptyClass(), refusal},
 		"pinned to empty (immutability)": {homeClaim("longhorn", ""), emptyClass(), "storageClassName is immutable"},
 		"empty to pinned (unset to set)": {emptyClass(), homeClaim("longhorn", ""), ""},
 		"empty to absent (still unset)":  {emptyClass(), homeClaim("", ""), ""},

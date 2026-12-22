@@ -32,9 +32,9 @@ const base = (protocol: string, config?: string): TemplateInput => ({
   ],
 });
 
-const renderDialog = async (input: TemplateInput) => {
+const renderDialog = async (input: TemplateInput, isNew = true) => {
   signIn({ username: 'admin', role: 'admin' });
-  renderWithProviders(<TemplateDialog isNew initial={input} onClose={() => {}} />);
+  renderWithProviders(<TemplateDialog isNew={isNew} initial={input} onClose={() => {}} />);
   // Sectioned dialog: everything these tests exercise (protocol picker,
   // kasmvnc config editor) lives in the Protocols section.
   await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
@@ -213,8 +213,56 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     }
   });
 
-  it('names a configured protocol the OS flip makes invalid instead of dropping it', async () => {
+  const selectOs = async (os: string) => {
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: en.admin.templatesPage.os }),
+      os,
+    );
+  };
+  const savedProtocols = async () => {
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    return calls[calls.length - 1][1].protocols;
+  };
+
+  it('swaps the untouched starting entry of a new template for the new OS own, both ways', async () => {
     await renderDialog(withProtocols('vnc'));
+    // The swap needs the served ports.
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    await selectOs('windows');
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    expect(screen.getByRole('button', { name: /^rdp/i })).toBeInTheDocument();
+    expect(screen.queryByText(/not supported by the portal/)).toBeNull();
+    await selectOs('linux');
+    expect(await savedProtocols()).toEqual([{ name: 'vnc', port: 5901, default: true }]);
+  });
+
+  it('saves a new template switched to windows with rdp 3389, not the vnc it started with', async () => {
+    await renderDialog(withProtocols('vnc'));
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    await selectOs('windows');
+    expect(await savedProtocols()).toEqual([{ name: 'rdp', port: 3389, default: true }]);
+  });
+
+  it('never swaps a starting entry the admin touched', async () => {
+    await renderDialog(withProtocols('vnc'));
+    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+    const port = screen.getByDisplayValue('5901');
+    await userEvent.clear(port);
+    await userEvent.type(port, '5902');
+    await selectOs('windows');
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    expect(
+      screen.getByText(/vnc: not supported by the portal on a windows template/),
+    ).toBeInTheDocument();
+    expect(await savedProtocols()).toEqual([{ name: 'vnc', port: 5902, default: true }]);
+  });
+
+  it('names a configured protocol the OS flip makes invalid instead of dropping it', async () => {
+    // An existing template: its protocols are the admin's, never swapped.
+    await renderDialog(withProtocols('vnc'), false);
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: en.admin.templatesPage.os }),
@@ -224,7 +272,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // The vnc tab survives with its params — the admin removes it
     // knowingly, guided by the warning that names it.
     expect(screen.getByRole('button', { name: /vnc/ })).toBeInTheDocument();
-    expect(screen.getByText(/vnc: not available on a windows template/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/vnc: not supported by the portal on a windows template/),
+    ).toBeInTheDocument();
     // The "+" menu already follows the new OS.
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     expect(screen.getByRole('button', { name: 'rdp' })).toBeInTheDocument();
@@ -344,7 +394,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(null);
   });
 
-  it('removes the last protocol back to the empty (legacy fallback) state', async () => {
+  it('removes the last protocol, then refuses to save until one is declared', async () => {
     // kasmvnc-only is the worst case: exclusivity blocks any addition,
     // so removing the last protocol is the ONLY way to change course.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -358,6 +408,14 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(confirm).toHaveBeenCalled();
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
 
+    // A template must declare a protocol (the server refuses it without):
+    // the save is held back, from any tab, and lands on the Protocols one.
+    const saves = apiMock.api.post.mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    expect(apiMock.api.post.mock.calls).toHaveLength(saves);
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeVisible();
+
     // The empty template is fully editable again: every protocol the
     // OS rule allows on linux is addable, kasmvnc included — rdp/ssh
     // stay remote-only.
@@ -368,15 +426,15 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     for (const p of ['rdp', 'ssh']) {
       expect(screen.queryByRole('button', { name: p })).toBeNull();
     }
-    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
 
-    // Saving the empty state must not smuggle the config along, nor the
+    // The save must not smuggle the removed entry's config along, nor the
     // pre-v1alpha2 top-level field (the server refuses it).
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
-    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    await waitFor(() => expect(apiMock.api.post.mock.calls).toHaveLength(saves + 1));
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     const payload = calls[calls.length - 1][1];
-    expect(payload.protocols).toEqual([]);
+    expect(payload.protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
     expect(payload).not.toHaveProperty('kasmvncConfig');
     confirm.mockRestore();
   });
@@ -411,6 +469,16 @@ describe('TemplatesPage edit round-trip', () => {
   afterEach(() => {
     apiMock.route('/api/v1/workspace-templates', []);
     apiMock.route('/api/v1/meta/protocols', []);
+  });
+
+  it('starts a new template with the vnc entry, so the minimal flow saves', async () => {
+    apiMock.route('/api/v1/workspace-templates', []);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(<TemplatesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: en.admin.templatesPage.new }));
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(5901);
+    expect(screen.queryByText(en.admin.templatesPage.noProtocolsYet)).toBeNull();
   });
 
   it('carries the sidebar opt-in from the API projection into the editor', async () => {
@@ -550,6 +618,12 @@ describe('kasmvnc config i18n', () => {
       expect(p.kasmvncConfigPlaceholder).toBeTruthy();
       expect(p.kasmvncConfigMustBeMapping).toBeTruthy();
       expect(p.protocolOptions.kasmvnc.showSidebar).toBeTruthy();
+      // No protocol is synthesized any more: the hint may not promise one.
+      expect(p.noProtocolsYet).toBeTruthy();
+      expect(p.noProtocolsYet).not.toMatch(/OS/);
+      // The server admits vnc on windows: the warning may not claim a refusal.
+      expect(p.protocolsOsMismatch).toBeTruthy();
+      expect(p.protocolsOsMismatch).not.toMatch(/admission/);
     }
   });
 });

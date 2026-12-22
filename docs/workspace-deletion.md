@@ -137,7 +137,7 @@ went away with the mechanism, and nothing replaces it:
   (Same-namespace copies are owner-referenced and go with the CR.)
 - A grandfathered linux template still declaring `ssh` is only rejected
   on its next write. Until then it keeps advertising port 2222
-  (`EffectiveProtocols()`, `status.protocols`, the Service) and a
+  (`spec.protocols`, `status.protocols`, the Service) and a
   connection on it fails at guacd instead of being refused up front.
   Drop the entry from the template; admission rejects any other edit
   while it is there.

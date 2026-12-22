@@ -57,7 +57,6 @@ type TemplateInput struct {
 	Logo  string `json:"logo,omitempty"`
 	OS    string `json:"os"`
 	Image string `json:"image"`
-	Port  int32  `json:"port"`
 	// The pre-v1alpha2 fields, now under the kasmvnc protocol entry and
 	// the homeVolume block: decoded only so a request still setting them
 	// is refused with their new place rather than silently dropped
@@ -77,7 +76,8 @@ type TemplateInput struct {
 	// volumes, nodeSelector, tolerations, serviceAccountName).
 	Workload *waasv1alpha2.WorkspaceWorkload `json:"workload,omitempty"`
 
-	Protocols []TemplateProtocolInput `json:"protocols,omitempty"`
+	// Protocols is required: at least one entry.
+	Protocols []TemplateProtocolInput `json:"protocols"`
 	Overrides *TemplateOverridesInput `json:"overrides,omitempty"`
 
 	// Schedule is the CR field verbatim (timezone + uptime/downtime crons).
@@ -387,7 +387,6 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		Logo:         in.Logo,
 		OS:           os,
 		Image:        in.Image,
-		Port:         in.Port,
 		Env:          in.Env,
 		Workload:     in.Workload,
 		ImageProfile: in.ImageProfile,
@@ -518,7 +517,6 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 		Logo:        tpl.Spec.Logo,
 		OS:          string(tpl.Spec.OS),
 		Image:       tpl.Spec.Image,
-		Port:        tpl.Spec.DesktopPort(),
 		CreatedAt:   tpl.CreationTimestamp.Time,
 	}
 	if len(tpl.Spec.Resources.Requests) > 0 {
@@ -537,7 +535,7 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	m.WorkloadSpec = tpl.Spec.Workload
 	m.Env = tpl.Spec.Env
 	def := tpl.Spec.DefaultProtocol()
-	for _, p := range tpl.Spec.EffectiveProtocols() {
+	for _, p := range tpl.Spec.Protocols {
 		m.Protocols = append(m.Protocols, model.WorkspaceProtocol{
 			Name:    p.Name,
 			Port:    p.Port,

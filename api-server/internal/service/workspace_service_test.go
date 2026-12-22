@@ -20,39 +20,6 @@ import (
 	"github.com/xorhub/waas/shared/auth"
 )
 
-// TestLegacyTemplateAlwaysExposesAConnection is the non-regression test
-// for "dev firefox template shows an empty connection field": a template
-// with no protocols block (legacy, OS-derived) must still surface exactly
-// one default protocol in its API projection — the UI always has a
-// connection to display, never a silent empty box.
-func TestLegacyTemplateAlwaysExposesAConnection(t *testing.T) {
-	tpl := &waasv1alpha2.WorkspaceTemplate{
-		Spec: waasv1alpha2.WorkspaceTemplateSpec{
-			DisplayName: "Firefox (isolated browsing)",
-			OS:          waasv1alpha2.OSLinux,
-			Image:       "reg/firefox:1",
-			Port:        5901,
-			// No Protocols: the legacy shape that triggered the bug.
-		},
-	}
-	m := templateToModel(tpl)
-	if len(m.Protocols) != 1 {
-		t.Fatalf("legacy template must synthesize exactly one protocol, got %+v", m.Protocols)
-	}
-	p := m.Protocols[0]
-	if p.Name != "vnc" || p.Port != 5901 || !p.Default {
-		t.Fatalf("expected default vnc:5901, got %+v", p)
-	}
-
-	// Windows legacy templates derive rdp:3389 the same way.
-	tpl.Spec.OS = waasv1alpha2.OSWindows
-	tpl.Spec.Port = 0
-	m = templateToModel(tpl)
-	if len(m.Protocols) != 1 || m.Protocols[0].Name != "rdp" || m.Protocols[0].Port != 3389 {
-		t.Fatalf("expected default rdp:3389 for windows, got %+v", m.Protocols)
-	}
-}
-
 // The connect-time forms label a param's "Default" with the value the
 // session inherits (ConnectionInfo merges the template's locked params
 // under the user's overrides): a workspace view must carry those params,

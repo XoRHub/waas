@@ -589,7 +589,7 @@ func CheckLimits(load Load, computeKnown bool, img *waasv1alpha2.WorkspaceImage,
 // CheckProtocol ensures every protocol the template declares is one the
 // catalog entry actually serves.
 func CheckProtocol(tpl *waasv1alpha2.WorkspaceTemplate, img *waasv1alpha2.WorkspaceImage) *Denial {
-	for _, p := range tpl.Spec.EffectiveProtocols() {
+	for _, p := range tpl.Spec.Protocols {
 		if !slices.Contains(img.Spec.Protocols, waasv1alpha2.Protocol(p.Name)) {
 			return denyf(ReasonProtocolMismatch,
 				"template %q uses protocol %q but image %q only serves %v", tpl.Name, p.Name, img.Name, img.Spec.Protocols)

@@ -167,7 +167,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	// bob must stay silent regardless).
 	sentinel := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "watch-sentinel", Namespace: testNS},
-		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "S", OS: waasv1alpha2.OSLinux, Image: "img:s"},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "S", OS: waasv1alpha2.OSLinux, Image: "img:s", Protocols: vncProtocols},
 	}
 	if err := kube.Create(ctx, sentinel); err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 
 	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "t1", Namespace: testNS},
-		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "T", OS: waasv1alpha2.OSLinux, Image: "img:1"},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "T", OS: waasv1alpha2.OSLinux, Image: "img:1", Protocols: vncProtocols},
 	}
 	if err := kube.Create(ctx, tpl); err != nil {
 		t.Fatal(err)

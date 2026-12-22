@@ -17,7 +17,6 @@ func TestEffectiveHomeMountPath(t *testing.T) {
 		spec WorkspaceTemplateSpec
 		want string
 	}{
-		"legacy linux":          {WorkspaceTemplateSpec{OS: OSLinux}, "/home/waas_user"},
 		"vnc":                   {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc}}, "/home/waas_user"},
 		"kasmvnc":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm}}, "/home/kasm-user"},
 		"grandfathered kasmvnc": {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm, vnc}}, "/home/kasm-user"},
@@ -26,6 +25,26 @@ func TestEffectiveHomeMountPath(t *testing.T) {
 	} {
 		if got := tc.spec.EffectiveHomeMountPath(); got != tc.want {
 			t.Errorf("%s: EffectiveHomeMountPath() = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// Nothing is synthesized: a template storing no protocol (admitted before
+// the field was required) has no default, and reading it must not panic.
+func TestDefaultProtocol(t *testing.T) {
+	vnc := WorkspaceProtocol{Name: "vnc", Port: 5901}
+	rdp := WorkspaceProtocol{Name: "rdp", Port: 3389, Default: true}
+	for name, tc := range map[string]struct {
+		protocols []WorkspaceProtocol
+		want      string
+	}{
+		"the entry marked default": {[]WorkspaceProtocol{vnc, rdp}, "rdp"},
+		"else the first":           {[]WorkspaceProtocol{vnc}, "vnc"},
+		"none declared":            {nil, ""},
+	} {
+		spec := WorkspaceTemplateSpec{OS: OSWindows, Protocols: tc.protocols}
+		if got := spec.DefaultProtocol().Name; got != tc.want {
+			t.Errorf("%s: DefaultProtocol() = %q, want %q", name, got, tc.want)
 		}
 	}
 }

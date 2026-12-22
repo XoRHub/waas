@@ -47,7 +47,8 @@ image (the pre-existing deduction, unchanged), else the OS icon.
 
 ## Protocols
 
-A template declares its protocols in guacd terms:
+A template declares its protocols in guacd terms. `spec.protocols` is
+required, with at least one entry:
 
 ```yaml
 spec:
@@ -64,7 +65,8 @@ spec:
 Which protocols a template may declare follows its `os`: a **linux**
 template (a waas-workspace-images or kasmweb/* pod) declares `vnc` or
 `kasmvnc`; a **windows** template (a KubeVirt VM) is reached over
-`rdp`. The admission webhook denies `rdp` on a linux template and
+`rdp` (the portal only offers `rdp` there, but `vnc` is also admitted
+on windows). The admission webhook denies `rdp` on a linux template and
 `kasmvnc` on a windows one. `kasmvnc` is additionally exclusive: it
 bypasses guacd entirely, so a template declaring it may declare no other
 protocol.
@@ -72,8 +74,16 @@ protocol.
 [remote workspaces](remote-workspaces.md), whose off-cluster machines
 speak every guacd protocol.
 
-When `protocols` is empty, one protocol is synthesized from `os`/`port`
-(linux → vnc:5901, windows → rdp:3389) so older templates keep working.
+Nothing is derived from the OS: a template with no `protocols` entry is
+refused, by the CRD schema (`spec.protocols: Required value`), by the
+admission webhook and by the REST API (400 `protocols: a template must
+declare at least one protocol`). A linux desktop usually declares `vnc`
+on 5901, a windows VM `rdp` on 3389. There is no template-level
+`spec.port`: each entry carries its own. The template editor starts a
+new template with the `vnc` 5901 entry and holds a save while the list
+is empty. A template stored without protocols before 0.8 does not
+survive the 0.8 migration as is: the converter adds the entry (ADR 0005
+§ 7).
 
 Every `params` key is a guacd wire name, validated by the template
 admission webhook against the platform registry (`operator/pkg/params`):

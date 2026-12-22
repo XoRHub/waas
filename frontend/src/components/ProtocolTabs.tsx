@@ -13,9 +13,10 @@ import type { ParamMeta, ProtocolMeta } from '@/types';
  * edge-case behavior — a locked protocol (imposed by the template) is
  * never removable, and the LAST protocol of a set is only removable
  * when the consumer declares an empty set valid (`allowEmpty`): the
- * template editor does (no protocols block = the legacy OS-derived
- * entry applies), a remote machine does not (zero endpoints is not a
- * reachable machine, and the API rejects it).
+ * template editor does (emptying the list is the way out of an
+ * exclusive-protocol template such as a kasmvnc-only one; its save is
+ * held until a protocol is added), a remote machine does not (zero
+ * endpoints is not a reachable machine, and the API rejects it).
  */
 export function protocolRemovalBlock(opts: {
   count: number;

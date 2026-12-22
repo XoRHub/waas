@@ -16,6 +16,7 @@ import (
 type proto = waasv1alpha2.WorkspaceProtocol
 
 const (
+	msgNoProtocol = "protocols: a template must declare at least one protocol"
 	msgRDPOnLinux = "protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc"
 	msgKasmOnWin  = "protocol kasmvnc is not available on windows templates"
 	msgExclusive  = "protocol kasmvnc cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol"
@@ -79,7 +80,8 @@ func TestValidateTemplate(t *testing.T) {
 		spec *waasv1alpha2.WorkspaceTemplateSpec
 		want string
 	}{
-		{"no protocols (legacy synth)", linux(), ""},
+		{"no protocols on linux", linux(), msgNoProtocol},
+		{"no protocols on windows", windows(), msgNoProtocol},
 		{"valid vnc params", linux(user(params(vnc, "color-depth", "16"), "read-only")), ""},
 		{"unknown param", linux(params(vnc, "bogus", "1")),
 			`protocols[vnc].params: parameter "bogus": not a registered vnc parameter (see operator/docs/guacd-parameters.md to add one)`},
@@ -151,7 +153,6 @@ func TestValidateTemplate(t *testing.T) {
 
 		{"image profile user on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{User: "alice"}), ""},
 		{"image profile on kasmvnc", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1001), GID: ptr.To[int64](2147483647)}), ""},
-		{"image profile user on the legacy synthesized vnc", withProfile(linux(), waasv1alpha2.ImageProfile{User: "alice"}), ""},
 		{"image profile user with a colon", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a:b"}), fmt.Sprintf(msgUserForm, "a:b")},
 		{"image profile user with a space", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a b"}), fmt.Sprintf(msgUserForm, "a b")},
 		{"image profile user with a control char", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a\x7fb"}), fmt.Sprintf(msgUserForm, "a\x7fb")},
@@ -162,11 +163,11 @@ func TestValidateTemplate(t *testing.T) {
 		{"image profile uid on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{UID: ptr.To[int64](1001)}), msgIDsNoKasm},
 		{"image profile gid on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{GID: ptr.To[int64](1001)}), msgIDsNoKasm},
 		{"image profile user on rdp only", withProfile(windows(rdp), waasv1alpha2.ImageProfile{User: "alice"}), msgUserNoDef},
-		{"image profile user on the legacy synthesized rdp", withProfile(windows(), waasv1alpha2.ImageProfile{User: "alice"}), msgUserNoDef},
 		{"image profile user on vnc + rdp", withProfile(windows(def(rdp), vnc), waasv1alpha2.ImageProfile{User: "alice"}), ""},
 		{"empty image profile", withProfile(windows(rdp), waasv1alpha2.ImageProfile{}), ""},
 
 		// Two rules broken: the first of the admission order is reported.
+		{"order: no protocols before the image profile", withProfile(linux(), waasv1alpha2.ImageProfile{User: "a b"}), msgNoProtocol},
 		{"order: duplicate before params", linux(vnc, params(vnc, "bogus", "1")), `protocol "vnc" is declared twice`},
 		{"order: params before the OS rule", linux(params(rdp, "bogus", "1")),
 			`protocols[rdp].params: parameter "bogus": not a registered rdp parameter (see operator/docs/guacd-parameters.md to add one)`},
