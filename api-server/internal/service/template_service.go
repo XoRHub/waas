@@ -253,7 +253,12 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 func keepUnexpressedClaimFields(edited, stored *waasv1alpha2.WorkspaceTemplateSpec) {
 	storedClaim, flat := stored.HomeClaimTemplate().Spec, edited.HomeClaimTemplate().Spec
 	kept := storedClaim.DeepCopy()
-	kept.StorageClassName = flat.StorageClassName
+	// An empty flat class is "not expressed", never "unset": the view
+	// renders an explicit empty class (and none) as "", and set to unset
+	// is refused anyway, so the stored class stays.
+	if flat.StorageClassName != nil {
+		kept.StorageClassName = flat.StorageClassName
+	}
 	if size, ok := flat.Resources.Requests[corev1.ResourceStorage]; ok {
 		if kept.Resources.Requests == nil {
 			kept.Resources.Requests = corev1.ResourceList{}

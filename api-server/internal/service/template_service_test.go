@@ -420,6 +420,51 @@ func TestTemplateUpdateKeepsUnexpressedClaimFields(t *testing.T) {
 	}
 }
 
+// The flat view cannot tell an explicit `storageClassName: ""` (set
+// through kubectl: no dynamic provisioning) from no class at all: saving
+// the view back unchanged must pass and leave the stored class as is.
+func TestTemplateUpdateKeepsAnExplicitEmptyStorageClass(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	key := client.ObjectKey{Namespace: testNS, Name: "tpl-a"}
+
+	stored := &waasv1alpha2.WorkspaceTemplate{}
+	if err := gov.kube.Get(ctx, key, stored); err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	stored.Spec.EnsureHomeClaimTemplate().Spec.StorageClassName = &empty
+	if err := gov.kube.Update(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+
+	// What the portal sends for a rename: the view's own fields back.
+	view := templateToModel(stored)
+	in := TemplateInput{
+		DisplayName: "Renamed", OS: "linux", Image: view.Image,
+		HomeSize: view.HomeSize, StorageClassName: view.StorageClassName,
+	}
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); err != nil {
+		t.Fatalf("an unchanged edit of a template with an explicit empty class must pass: %v", err)
+	}
+	if err := gov.kube.Get(ctx, key, stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.Spec.HomeClaimTemplate().Spec.StorageClassName; got == nil || *got != "" {
+		t.Fatalf("the explicit empty class must survive the edit, got %v", got)
+	}
+	if stored.Spec.DisplayName != "Renamed" {
+		t.Fatalf("the edit itself must land, got %q", stored.Spec.DisplayName)
+	}
+
+	in.StorageClassName = "longhorn"
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "immutable") {
+		t.Fatalf("a real class change from the portal must stay a 400, got %v", err)
+	}
+}
+
 // The image profile round-trips verbatim (input -> CR spec -> template
 // view) and gets the admission webhook's refusals as 400s.
 func TestTemplateInputImageProfile(t *testing.T) {

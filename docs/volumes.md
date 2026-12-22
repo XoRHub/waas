@@ -109,7 +109,9 @@ The portal's template editor and the REST API still carry the flat
 `homeSize`, `storageClassName`, `homeMountPath` and `homeVolume`
 (labels/annotations) fields, mapped onto this block; the claim fields
 they cannot express are set through `kubectl`/GitOps and survive a
-portal edit.
+portal edit. An empty storage class in a portal save leaves the stored
+class as it is, an explicit `storageClassName: ""` included: the flat
+shape cannot tell the two apart, and a set class can never be unset.
 
 ### Claim metadata (`volumeClaimTemplate.metadata`)
 
