@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDeleteTemplate, useTemplates, type TemplateInput } from '@/hooks/useApi';
 import { TemplateDialog } from './templates/TemplateDialog';
+import { ContainerPills } from './templates/ContainerPills';
 import type { WorkspaceTemplate } from '@/types';
 
 // Re-exported for focused dialog tests (the kasmvnc config field's
@@ -89,7 +90,10 @@ export function TemplatesPage() {
                   <td className="px-4 py-3 font-mono text-xs">{tpl.name}</td>
                   <td className="px-4 py-3 font-medium">
                     {tpl.displayName}
-                    <SidecarsBadge overhead={tpl.sidecarOverhead} />
+                    <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
+                      <ContainerPills workload={tpl.workloadSpec} />
+                      <SidecarsBadge overhead={tpl.sidecarOverhead} />
+                    </div>
                   </td>
                   <td className="px-4 py-3">{tpl.os}</td>
                   <td className="px-4 py-3">
@@ -161,9 +165,9 @@ function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverh
   return (
     <span
       title={t('admin.templatesPage.sidecarsFootprint')}
-      className="ml-2 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-normal text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+      className="whitespace-nowrap rounded border border-slate-300 px-1.5 py-0.5 font-mono text-xs font-normal text-slate-600 dark:border-slate-600 dark:text-slate-300"
     >
-      sidecars {parts.join(' · ')}
+      {t('admin.templatesPage.sidecarsFootprintBadge', { value: parts.join(' · ') })}
     </span>
   );
 }
