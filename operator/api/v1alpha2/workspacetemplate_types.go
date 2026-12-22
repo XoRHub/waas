@@ -226,19 +226,21 @@ type HomeVolumeClaimTemplate struct {
 	// +optional
 	Metadata HomeVolumeMetadata `json:"metadata,omitempty"`
 
-	// Spec is the PersistentVolumeClaim spec of NEW home volumes, passed
-	// to Kubernetes as is with two defaults: accessModes [ReadWriteOnce]
-	// and a 10Gi storage request. Admission, on template update:
-	// storageClassName is immutable once set (unset to set is allowed:
-	// an unset class resolved to the cluster default when each volume was
-	// created) and the storage request may only grow. Existing volumes
-	// are never rewritten from this spec (Kubernetes forbids it on a
-	// bound claim, and expanding them is not implemented): every field
-	// here, a larger size included, applies to volumes created
-	// afterwards. volumeName, selector, dataSource and dataSourceRef are
-	// not vetted by WaaS: what they may point at is the cluster's to
-	// control, and the template author's responsibility. volumeMode
-	// Block is refused at admission: the home is mounted as a filesystem.
+	// Spec is the PersistentVolumeClaim spec a home volume is created
+	// with, passed to Kubernetes as is with two defaults: accessModes
+	// [ReadWriteOnce] and a 10Gi storage request. Admission, on template
+	// update: storageClassName is immutable once set (unset to set is
+	// allowed: an unset class resolved to the cluster default when each
+	// volume was created) and the storage request may only grow. A
+	// larger storage request is also applied to the existing volumes of
+	// the template's workspaces: expanded in place, never shrunk, and
+	// only when the storage class allows volume expansion. WaaS does not
+	// rewrite the other fields of an existing volume: they apply to
+	// volumes created afterwards. volumeName, selector, dataSource and
+	// dataSourceRef are not vetted by WaaS: what they may point at is
+	// the cluster's to control, and the template author's
+	// responsibility. volumeMode Block is refused at admission: the home
+	// is mounted as a filesystem.
 	// +optional
 	Spec corev1.PersistentVolumeClaimSpec `json:"spec,omitempty"`
 }

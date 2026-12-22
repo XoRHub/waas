@@ -84,14 +84,16 @@ only affects pods rolled out afterwards, the volume is path-agnostic.
 
 ### Claim spec (`volumeClaimTemplate.spec`)
 
-The spec is read **once, when a home volume is created**. An existing
-volume is never rewritten from it. What a template edit does:
+The spec is applied **when a home volume is created**. On an existing
+volume WaaS follows one field only, a larger size (see
+[Expanding existing volumes](#expanding-existing-volumes)). What a
+template edit does:
 
 | Field | On template update | Effect on existing volumes |
 |---|---|---|
 | `storageClassName` | **Immutable once set.** Unset to set is allowed (an unset class resolved to the cluster default when each volume was created); any other change is refused at admission | None |
-| `resources.requests.storage` | **May only grow**; a decrease is refused at admission (absent counts as 10Gi) | None today: expanding existing volumes is **not implemented yet**, so a larger size only applies to volumes created afterwards |
-| `accessModes`, `volumeMode`, `selector`, `volumeName`, `dataSource`, `dataSourceRef`, the rest of the spec | Editable | None: WaaS never rewrites existing volumes, they apply to new volumes only |
+| `resources.requests.storage` | **May only grow**; a decrease is refused at admission (absent counts as 10Gi) | **Expanded in place** to the new size, when the storage class allows it (below) |
+| `accessModes`, `volumeMode`, `selector`, `volumeName`, `dataSource`, `dataSourceRef`, the rest of the spec | Editable | None: WaaS does not rewrite these fields on an existing volume, they apply to new volumes only |
 
 The refusals come from the validating webhook (and from the API as a
 400), on UPDATE only: a new template may declare any class and size.
@@ -108,6 +110,38 @@ bind or clone is the cluster's to control (RBAC on templates, storage
 class configuration, admission policies), not something WaaS
 re-implements. A template that pins `volumeName` can only ever provision
 one workspace.
+
+### Expanding existing volumes
+
+When the template's size (absent counts as 10Gi) is larger than what an
+existing home PVC requests, the operator raises that PVC's
+`spec.resources.requests.storage` to the template's size at the next
+reconcile of its workspace, running or paused. Nothing else in the claim
+is touched.
+
+- **Grow-only.** A volume at or above the template's size is left as it
+  is, whatever the reason it is larger: it is never shrunk.
+- **The storage class must allow it** (`allowVolumeExpansion: true`, on
+  a dynamically provisioned volume). WaaS does not read storage classes:
+  it asks, and when the API server refuses, the workspace gets a
+  `HomeVolumeExpansionRefused` Warning event carrying the API server's
+  reason, and keeps running on its current volume. The request is made
+  again at each reconcile of the workspace, so allowing expansion on the
+  class is enough to unblock it.
+- **Which volumes.** The volume a workspace was provisioned with (the
+  one named after it, carrying its `waas.xorhub.io/workspace` label). Not
+  expanded: a volume attached through `spec.homeVolumeName`, which keeps
+  the size it was adopted with for as long as that workspace lives (it
+  is not the template's volume), a retained volume (no workspace
+  reconciles it), and a claim that is not `Bound` yet (Kubernetes only
+  resizes bound claims; it is expanded once bound).
+- **The resize itself is the storage driver's.** Kubernetes and the CSI
+  driver grow the volume, then the filesystem; depending on the driver
+  the filesystem only grows while the volume is mounted, so a paused
+  workspace may see the new size at its next start. A
+  `HomeVolumeExpanded` event records the request (old and new size), not
+  the completion: follow the PVC's `status.capacity` and conditions for
+  that.
 
 The portal's template editor and the REST API still carry the flat
 `homeSize`, `storageClassName`, `homeMountPath` and `homeVolume`
@@ -172,7 +206,9 @@ re-check and `GET /me/quota` all go through `policy.RetainedVolumeLoads`
 `maxWorkspaces` nor in compute). The home page shows `used.storage /
 limits.storage` from the server, with a "of which X retained" breakdown. A
 volume adopted at creation is counted at its actual size (that of the
-PVC, not the template's claim size).
+PVC, not the template's claim size). A workspace's own volume is counted
+at the template's size, the size it is expanded to: while an expansion
+is refused the volume is smaller than what is counted, never larger.
 
 ## API
 
@@ -181,7 +217,7 @@ PVC, not the template's claim size).
 - `GET /api/v1/admin/volumes` / `DELETE /api/v1/admin/volumes/{ns}/{name}`
 - `POST /api/v1/workspaces` accepts `homeVolumeName`
 
-RBAC: the operator detaches/adopts (updates the PVC); the api-server
+RBAC: the operator detaches/adopts and expands (updates the PVC); the api-server
 lists and deletes (ClusterRole `…-api-server-volumes`, get/list/delete only).
 
 ## Migrating older volumes
