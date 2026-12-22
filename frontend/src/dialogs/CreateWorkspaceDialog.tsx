@@ -315,9 +315,8 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           </label>
         </>
       ) : tplProtocols.length === 1 ? (
-        // Single protocol (typically a legacy template with the
-        // OS-derived synthesized entry): show it instead of an
-        // empty box — the connection is never a mystery.
+        // Single protocol: show it instead of an empty box — the
+        // connection is never a mystery.
         <p className="text-sm text-slate-600 dark:text-slate-300">
           {t('portal.protocol')}:{' '}
           <span className="font-medium">{tplProtocols[0].name.toUpperCase()}</span>
