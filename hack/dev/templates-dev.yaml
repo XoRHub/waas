@@ -19,7 +19,7 @@ spec:
   displayName: "Ubuntu 24.04 — XFCE"
   description: "Full XFCE desktop over VNC (recommended protocol for Linux)."
   os: linux
-  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.6.1
+  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.6.2
   homeVolume:
     volumeClaimTemplate:
       spec:
@@ -94,7 +94,7 @@ spec:
   displayName: "Firefox (navigation isolée)"
   description: "Firefox durci, session jetable — avec audio (PulseAudio streamé par guacd)."
   os: linux
-  image: ghcr.io/xorhub/waas-workspace-images/firefox:0.6.1
+  image: ghcr.io/xorhub/waas-workspace-images/firefox:0.6.2
   homeVolume:
     volumeClaimTemplate:
       spec:
