@@ -95,6 +95,50 @@ func TestProtocolConnections(t *testing.T) {
 		sub.t = t
 		sub.connectOnce(t, tpl, "vnc", verifyAudioPort)
 	})
+
+	// Sidecars + init containers (workload.sidecars/initContainers): the
+	// pod must still serve a real VNC session, the init container must
+	// have run and the shared volume be mounted in desktop and sidecar.
+	t.Run("vnc-sidecars", func(t *testing.T) {
+		tpl := c.sidecarsTemplate()
+		if tpl == "" {
+			t.Skip("no template has sidecars and initContainers — seed ubuntu-sidecars (hack/dev/templates-dev.yaml) to cover it")
+		}
+		if _, err := exec.LookPath("kubectl"); err != nil {
+			t.Skip("kubectl not in PATH — the sidecar check needs kubectl exec")
+		}
+		sub := *c
+		sub.t = t
+		sub.connectOnce(t, tpl, "vnc", verifySidecars)
+	})
+}
+
+// verifySidecars reads the markers the init container and the sidecar
+// leave on the shared volume, from each container of the Deployment's pod.
+func verifySidecars(t *testing.T, ws workspaceInfo) {
+	namespace := workloadNamespace(ws)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for _, c := range []struct{ container, file string }{
+		{"desktop", "/shared/init-ran"},        // init ran + volume mounted in desktop
+		{"helper", "/shared/sidecar-saw-init"}, // sidecar runs and saw the init marker
+	} {
+		// Pod Ready only needs the desktop up: the sidecar's cp may lag.
+		var out []byte
+		var err error
+		for attempt := 0; attempt < 10; attempt++ {
+			out, err = exec.CommandContext(ctx, "kubectl", "exec", "-n", namespace,
+				"deploy/"+ws.WorkloadName, "-c", c.container, "--", "cat", c.file).CombinedOutput()
+			if err == nil && strings.TrimSpace(string(out)) == "ok" {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if err != nil || strings.TrimSpace(string(out)) != "ok" {
+			t.Fatalf("container %s: cat %s = %q, want \"ok\": %v", c.container, c.file, out, err)
+		}
+		t.Logf("container %s: %s = ok", c.container, c.file)
+	}
 }
 
 // verifyAudioPort proves the PulseAudio port end-to-end with a one-shot
@@ -102,10 +146,7 @@ func TestProtocolConnections(t *testing.T) {
 // namespace's default-deny ingress policy only admits platform peers).
 func verifyAudioPort(t *testing.T, ws workspaceInfo) {
 	platformNS := env("WAAS_SMOKE_PLATFORM_NAMESPACE", "waas")
-	namespace := ws.Namespace
-	if namespace == "" {
-		namespace = platformNS
-	}
+	namespace := workloadNamespace(ws)
 	host := fmt.Sprintf("%s.%s.svc.cluster.local", ws.WorkloadName, namespace)
 	probe := fmt.Sprintf("waas-smoke-audio-%d", time.Now().UnixNano()%100000)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -120,25 +161,68 @@ func verifyAudioPort(t *testing.T, ws workspaceInfo) {
 	t.Logf("audio port %s:4713 reachable from the platform namespace", host)
 }
 
-// audioTemplate returns the first template whose vnc protocol exposes the
-// PulseAudio port, or "".
-func (c *client) audioTemplate() string {
-	var templates []struct {
-		Name      string `json:"name"`
-		Protocols []struct {
-			Name            string `json:"name"`
-			ExposeAudioPort bool   `json:"exposeAudioPort"`
-		} `json:"protocols"`
-	}
+// smokeTemplate is the slice of a workspace template the smoke flow
+// selects on.
+type smokeTemplate struct {
+	Name      string `json:"name"`
+	Protocols []struct {
+		Name            string `json:"name"`
+		Default         bool   `json:"default"`
+		ExposeAudioPort bool   `json:"exposeAudioPort"`
+	} `json:"protocols"`
+	WorkloadSpec struct {
+		Sidecars       []json.RawMessage `json:"sidecars"`
+		InitContainers []json.RawMessage `json:"initContainers"`
+	} `json:"workloadSpec"`
+}
+
+func (c *client) listTemplates() []smokeTemplate {
+	var templates []smokeTemplate
 	c.do("GET", "/api/v1/workspace-templates", nil, &templates)
-	for _, tpl := range templates {
+	return templates
+}
+
+// firstVNCTemplate returns the first template with a vnc protocol for which
+// match holds, or "".
+func (c *client) firstVNCTemplate(match func(smokeTemplate) bool) string {
+	for _, tpl := range c.listTemplates() {
 		for _, p := range tpl.Protocols {
-			if p.Name == "vnc" && p.ExposeAudioPort {
+			if p.Name == "vnc" && match(tpl) {
 				return tpl.Name
 			}
 		}
 	}
 	return ""
+}
+
+// audioTemplate returns the first vnc template exposing the PulseAudio
+// port, or "".
+func (c *client) audioTemplate() string {
+	return c.firstVNCTemplate(func(tpl smokeTemplate) bool {
+		for _, p := range tpl.Protocols {
+			if p.Name == "vnc" && p.ExposeAudioPort {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// sidecarsTemplate returns the first vnc template declaring both sidecars
+// and init containers, or "".
+func (c *client) sidecarsTemplate() string {
+	return c.firstVNCTemplate(func(tpl smokeTemplate) bool {
+		return len(tpl.WorkloadSpec.Sidecars) > 0 && len(tpl.WorkloadSpec.InitContainers) > 0
+	})
+}
+
+// workloadNamespace is where the workspace's workloads landed, falling back
+// to the platform namespace when the projection carries none.
+func workloadNamespace(ws workspaceInfo) string {
+	if ws.Namespace != "" {
+		return ws.Namespace
+	}
+	return env("WAAS_SMOKE_PLATFORM_NAMESPACE", "waas")
 }
 
 // workspaceInfo is the slice of the workspace projection the smoke flow
@@ -333,17 +417,9 @@ func (c *client) login(user, password string) {
 // declaring it, preferring templates whose DEFAULT protocol matches (a
 // template listing vnc as a fallback should not shadow the vnc-first one).
 func (c *client) templatesByProtocol() map[string]string {
-	var templates []struct {
-		Name      string `json:"name"`
-		Protocols []struct {
-			Name    string `json:"name"`
-			Default bool   `json:"default"`
-		} `json:"protocols"`
-	}
-	c.do("GET", "/api/v1/workspace-templates", nil, &templates)
 	out := map[string]string{}
 	preferred := map[string]bool{}
-	for _, tpl := range templates {
+	for _, tpl := range c.listTemplates() {
 		for _, p := range tpl.Protocols {
 			if _, taken := out[p.Name]; !taken || (p.Default && !preferred[p.Name]) {
 				out[p.Name] = tpl.Name
