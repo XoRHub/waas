@@ -93,7 +93,7 @@ func fakeInput() protocol.BuildInput {
 			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true, Config: "quality: high"}},
 		}},
 		WorkloadName: "ws-dev",
-		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: "/home/waas_user"}},
+		Mounts:       []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: "/home/waas_user"}},
 	}
 }
 

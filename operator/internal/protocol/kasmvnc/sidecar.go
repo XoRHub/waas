@@ -21,7 +21,6 @@ import (
 	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
@@ -54,7 +53,7 @@ func SidecarFromEnv() (SidecarConfig, error) {
 	return cfg, nil
 }
 
-const SidecarContainerName = "kasmvnc-sidecar"
+const SidecarContainerName = kasmvncsidecar.ContainerName
 
 // The emptyDir the sidecar's PulseAudio shares with the desktop (socket
 // and microphone FIFO, kasmvncsidecar.PulseDir): Memory-backed and tiny — it
@@ -105,7 +104,7 @@ func sidecarContainer(home string, password corev1.EnvVar, sc *corev1.SecurityCo
 		// Kubernetes rejects any container missing a limit once that scope
 		// exists, so the CPU limit here is load-bearing, not just hardening.
 		Resources:    sidecarResources,
-		VolumeMounts: []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: home}, pulseMount},
+		VolumeMounts: []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: home}, pulseMount},
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler:        corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(kasmvncsidecar.Port)}},
 			InitialDelaySeconds: 2,

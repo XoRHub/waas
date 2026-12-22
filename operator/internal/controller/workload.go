@@ -75,24 +75,17 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 		}
 	}
 
-	entries := tpl.Spec.Protocols
-	ports := make([]corev1.ContainerPort, 0, len(entries)+1)
-	for _, p := range entries {
-		ports = append(ports, corev1.ContainerPort{Name: p.Name, ContainerPort: p.Port})
-	}
-	if tpl.Spec.AudioPortExposed() {
-		ports = append(ports, corev1.ContainerPort{Name: audioPortName, ContainerPort: waasv1alpha2.PulseAudioPort})
-	}
+	ports := tpl.Spec.DesktopPorts()
 	probePort := effectiveProtocol(ws, tpl).Port
 
 	volumes := append([]corev1.Volume{{
-		Name: protocol.HomeVolumeName,
+		Name: waasv1alpha2.HomePodVolumeName,
 		VolumeSource: corev1.VolumeSource{
 			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcName},
 		},
 	}}, mergeVolumes(wl.Volumes, ov.Volumes)...)
 	mounts := append([]corev1.VolumeMount{{
-		Name:      protocol.HomeVolumeName,
+		Name:      waasv1alpha2.HomePodVolumeName,
 		MountPath: tpl.Spec.EffectiveHomeMountPath(),
 	}}, mergeVolumeMounts(wl.VolumeMounts, ov.VolumeMounts)...)
 
@@ -157,9 +150,12 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	if protocols.credential.Generated {
 		env = append(env, protocols.credential.Env(in.WorkloadName))
 	}
+	// The template's own containers, after the drivers'. Template-only:
+	// no workspace override reaches them.
+	sidecars = append(sidecars, copyContainers(wl.Sidecars)...)
 
 	desktop := corev1.Container{
-		Name:            "desktop",
+		Name:            waasv1alpha2.DesktopContainerName,
 		Image:           tpl.Spec.Image,
 		Env:             env,
 		Resources:       resources,
@@ -204,6 +200,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 			AutomountServiceAccountToken: ptr.To(false),
 			ServiceAccountName:           wl.ServiceAccountName,
 			SecurityContext:              podSecurityContext,
+			InitContainers:               copyContainers(wl.InitContainers),
 			Containers:                   append([]corev1.Container{desktop}, sidecars...),
 			Volumes:                      volumes,
 		},
@@ -414,6 +411,17 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		return false, false, false, fmt.Errorf("creating statefulset %s: %w", name, err)
 	}
 	return false, false, false, nil
+}
+
+// copyContainers deep-copies template containers: the built pod must
+// never alias the template's slice. nil for none, so a template without
+// any keeps its pod template hash.
+func copyContainers(in []corev1.Container) []corev1.Container {
+	var out []corev1.Container
+	for i := range in {
+		out = append(out, *in[i].DeepCopy())
+	}
+	return out
 }
 
 func mergeVolumes(base, over []corev1.Volume) []corev1.Volume {

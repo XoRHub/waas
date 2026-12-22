@@ -328,13 +328,27 @@ type Load struct {
 	CPU     resource.Quantity
 	Memory  resource.Quantity
 	Storage resource.Quantity
-	// SidecarCPU/SidecarMemory: the kasmvnc-sidecar part already inside
-	// CPU/Memory (zero off kasmvnc). Per-workspace bounds (image min/max,
-	// perWorkspace) size the desktop container — what the portal slider
-	// sets — so CheckLimits subtracts it there; aggregates keep the pod total.
+	// SidecarCPU/SidecarMemory: the part of CPU/Memory that is not the
+	// desktop container — the kasmvnc-sidecar and the template's
+	// workload.sidecars/initContainers (zero without any). Per-workspace
+	// bounds (image min/max, perWorkspace) size the desktop container —
+	// what the portal slider sets — so CheckLimits subtracts it there;
+	// aggregates keep the pod total.
 	SidecarCPU    resource.Quantity
 	SidecarMemory resource.Quantity
-	Paused        bool
+	// DeclaredSidecarCPU/Memory: SidecarFootprint.Declared, the weight of
+	// the template's own sidecars and init containers that
+	// limits.perWorkspace.sidecars bounds. Unlike SidecarCPU/SidecarMemory
+	// it leaves out the kasmvnc-sidecar and does not depend on the
+	// desktop's size.
+	DeclaredSidecarCPU    resource.Quantity
+	DeclaredSidecarMemory resource.Quantity
+	// UnboundedContainer names a template sidecar or init container
+	// lacking a cpu or memory limit ("" when all are bounded): its weight
+	// is unknown, so CheckLimits denies it under an aggregate or a
+	// sidecars compute cap.
+	UnboundedContainer string
+	Paused             bool
 	// Detached marks a retained volume (a home PVC surviving its deleted
 	// workspace): storage-only weight — it counts in the aggregate storage
 	// cap but never toward the workspace count nor compute.
@@ -411,12 +425,7 @@ func RetainedVolumeLoads(pvcs []corev1.PersistentVolumeClaim, exclude types.Name
 // (pod template, config) and this package's quota math, so they can't
 // disagree about which workloads carry the extra kasmvnc-sidecar footprint.
 func TemplateHasKasmVNC(tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	for _, p := range tpl.Spec.Protocols {
-		if p.Name == string(waasv1alpha2.ProtocolKasmVNC) {
-			return true
-		}
-	}
-	return false
+	return tpl.Spec.HasKasmVNC()
 }
 
 // LoadOf computes the footprint the cluster will actually grant a
@@ -445,25 +454,114 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 	}
 	load.CPU, load.Memory = cpu, mem
 
-	// The operator injects the kasmvnc-sidecar next to every kasmvnc
-	// desktop (the kasmvnc driver's sidecarEnabled also checks
-	// the operator-wide image toggle and the desktop's resolved VNC_PW,
-	// neither knowable here nor to the api-server's quota view) — add
-	// its footprint, or the aggregate caps and the portal's "used"
-	// numbers undercount what the cluster actually grants (a
-	// ResourceQuota sums every container of every pod). Counting it on
-	// the rare template that ends up without a sidecar (feature off
-	// fleet-wide, or no VNC_PW) only makes this pre-check a little more
-	// conservative, never wrong in the unsafe direction.
-	if cpuOK && memOK && TemplateHasKasmVNC(tpl) {
-		load.SidecarCPU = resource.MustParse(kasmvncsidecar.SidecarCPULimit)
-		load.SidecarMemory = resource.MustParse(kasmvncsidecar.SidecarMemoryLimit)
-		load.CPU.Add(load.SidecarCPU)
-		load.Memory.Add(load.SidecarMemory)
+	// Add what runs beside the desktop, or the aggregate caps and the
+	// portal's "used" numbers undercount what the cluster actually grants
+	// (a ResourceQuota sums every container of every pod).
+	footprint := SidecarFootprintOf(tpl)
+	if cpuOK && memOK {
+		load.addSidecars(footprint)
+	}
+	// Known without the desktop's size: the sidecars bound holds either way.
+	load.DeclaredSidecarCPU, load.DeclaredSidecarMemory = footprint.Declared()
+	if unbounded := tpl.Spec.Workload.UnboundedContainers(); len(unbounded) > 0 {
+		load.UnboundedContainer = unbounded[0]
 	}
 
 	load.Storage = tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
 	return load, cpuOK && memOK
+}
+
+// SidecarFootprint is what a template's pod carries beside its desktop
+// container, split the way Kubernetes (and so a ResourceQuota) sizes a
+// pod: the containers running together are summed, and an init container
+// that runs to completion only counts when it alone exceeds that sum.
+// The single computation behind the pod total (Load), the
+// limits.perWorkspace.sidecars bound and the api-server's per-template
+// sidecarOverhead.
+// shortcut: a run-to-completion init container declared after a
+// restartable one is not added to it as Kubernetes does; upgrade if
+// templates start mixing the two.
+type SidecarFootprint struct {
+	// Platform is the kasmvnc-sidecar the operator injects (zero off
+	// kasmvnc): it runs along like Steady, but no template declares it.
+	PlatformCPU, PlatformMemory resource.Quantity
+	// Steady sums the limits of the template's sidecars and restartable
+	// init containers.
+	SteadyCPU, SteadyMemory resource.Quantity
+	// PeakInit is the largest limit among the template's init containers
+	// running to completion (they run one at a time: never their sum).
+	PeakInitCPU, PeakInitMemory resource.Quantity
+}
+
+// SidecarFootprintOf reads a template's footprint. The kasmvnc-sidecar is
+// counted on every kasmvnc template: the kasmvnc driver's sidecarEnabled
+// also checks the operator-wide image toggle and the desktop's resolved
+// VNC_PW, neither knowable here nor to the api-server, so the rare
+// template that ends up without it only makes the quota math a little
+// more conservative, never wrong in the unsafe direction.
+func SidecarFootprintOf(tpl *waasv1alpha2.WorkspaceTemplate) SidecarFootprint {
+	var f SidecarFootprint
+	if TemplateHasKasmVNC(tpl) {
+		f.PlatformCPU = resource.MustParse(kasmvncsidecar.SidecarCPULimit)
+		f.PlatformMemory = resource.MustParse(kasmvncsidecar.SidecarMemoryLimit)
+	}
+	wl := tpl.Spec.Workload
+	if wl == nil {
+		return f
+	}
+	for i, c := range append(slices.Clone(wl.Sidecars), wl.InitContainers...) {
+		cpu, mem := c.Resources.Limits[corev1.ResourceCPU], c.Resources.Limits[corev1.ResourceMemory]
+		if i < len(wl.Sidecars) || waasv1alpha2.RestartableInit(&c) {
+			f.SteadyCPU.Add(cpu)
+			f.SteadyMemory.Add(mem)
+			continue
+		}
+		f.PeakInitCPU, f.PeakInitMemory = larger(f.PeakInitCPU, cpu), larger(f.PeakInitMemory, mem)
+	}
+	return f
+}
+
+// Declared is what the template's own containers weigh, the value
+// limits.perWorkspace.sidecars bounds: max(Steady, PeakInit) per
+// resource. The platform's kasmvnc-sidecar is not the template author's
+// to size, so it stays out.
+func (f SidecarFootprint) Declared() (cpu, memory resource.Quantity) {
+	return larger(f.SteadyCPU, f.PeakInitCPU), larger(f.SteadyMemory, f.PeakInitMemory)
+}
+
+// Overhead is what runs next to the desktop for the workspace's whole
+// life, kasmvnc-sidecar included: what a pod weighs beyond its desktop
+// container unless a run-to-completion init container outweighs them all.
+func (f SidecarFootprint) Overhead() (cpu, memory resource.Quantity) {
+	cpu, memory = f.PlatformCPU.DeepCopy(), f.PlatformMemory.DeepCopy()
+	cpu.Add(f.SteadyCPU)
+	memory.Add(f.SteadyMemory)
+	return cpu, memory
+}
+
+func larger(a, b resource.Quantity) resource.Quantity {
+	if b.Cmp(a) > 0 {
+		return b
+	}
+	return a
+}
+
+// addSidecars grows a desktop-only load to the pod total: the desktop
+// plus the footprint's Overhead, or its largest run-to-completion init
+// container when that alone is larger.
+func (l *Load) addSidecars(f SidecarFootprint) {
+	cpu, mem := f.Overhead()
+	l.SidecarCPU, l.SidecarMemory = extra(l.CPU, cpu, f.PeakInitCPU), extra(l.Memory, mem, f.PeakInitMemory)
+	l.CPU.Add(l.SidecarCPU)
+	l.Memory.Add(l.SidecarMemory)
+}
+
+// extra is what the pod weighs beyond its desktop container:
+// max(desktop+sidecars, largest init) - desktop.
+func extra(desktop, sidecars, largestInit resource.Quantity) resource.Quantity {
+	largestInit = largestInit.DeepCopy()
+	largestInit.Sub(desktop)
+	return larger(sidecars, largestInit)
 }
 
 func pick(rr corev1.ResourceRequirements, name corev1.ResourceName) (resource.Quantity, bool) {
@@ -520,6 +618,25 @@ func CheckLimits(load Load, computeKnown bool, img *waasv1alpha2.WorkspaceImage,
 			pol.Name, img.Name)
 	}
 
+	// The namespace ResourceQuota rendered from the aggregate refuses a pod
+	// with a container lacking limits, and a sidecars cap cannot hold a
+	// container of unknown weight; deny here with the reason instead.
+	// Like the aggregate itself, only on a transition into compute: a
+	// paused workspace has no pod.
+	if load.UnboundedContainer != "" && !load.Paused {
+		capped := ""
+		if agg := lim.Aggregate; agg != nil && (agg.CPU != nil || agg.Memory != nil) {
+			capped = "aggregate"
+		} else if sc := sidecarsCap(lim); sc != nil && (sc.CPU != nil || sc.Memory != nil) {
+			capped = "sidecars"
+		}
+		if capped != "" {
+			return denyf(ReasonResourcesInvalid,
+				"policy %q caps %s compute but the template's container %q does not set both cpu and memory limits (workload.sidecars and workload.initContainers need resources.limits.cpu and .memory)",
+				pol.Name, capped, load.UnboundedContainer)
+		}
+	}
+
 	// Per-workspace: effective cap = min(image.max, policy.perWorkspace);
 	// image.min guards against undersizing. Both bound the desktop
 	// container alone (the sidecar is not the user's to size).
@@ -555,6 +672,17 @@ func CheckLimits(load Load, computeKnown bool, img *waasv1alpha2.WorkspaceImage,
 			return denyf(ReasonResourcesInvalid, "policy %q caps home volume at %s (got %s)", pol.Name, pw.Home, &load.Storage)
 		}
 	}
+	// The template's own sidecars and init containers, whatever the
+	// desktop's size. Like the limits requirement above, only on a
+	// transition into compute.
+	if sc := sidecarsCap(lim); sc != nil && !load.Paused {
+		if sc.CPU != nil && load.DeclaredSidecarCPU.Cmp(*sc.CPU) > 0 {
+			return denyf(ReasonResourcesInvalid, "policy %q caps sidecars cpu at %s per workspace (got %s)", pol.Name, sc.CPU, &load.DeclaredSidecarCPU)
+		}
+		if sc.Memory != nil && load.DeclaredSidecarMemory.Cmp(*sc.Memory) > 0 {
+			return denyf(ReasonResourcesInvalid, "policy %q caps sidecars memory at %s per workspace (got %s)", pol.Name, sc.Memory, &load.DeclaredSidecarMemory)
+		}
+	}
 
 	// Aggregates: paused workspaces free their compute but keep storage.
 	if agg := lim.Aggregate; agg != nil {
@@ -584,6 +712,14 @@ func CheckLimits(load Load, computeKnown bool, img *waasv1alpha2.WorkspaceImage,
 		}
 	}
 	return nil
+}
+
+// sidecarsCap is limits.perWorkspace.sidecars, nil when absent (no cap).
+func sidecarsCap(lim waasv1alpha2.PolicyLimits) *waasv1alpha2.ComputeSize {
+	if lim.PerWorkspace == nil {
+		return nil
+	}
+	return lim.PerWorkspace.Sidecars
 }
 
 // CheckProtocol ensures every protocol the template declares is one the

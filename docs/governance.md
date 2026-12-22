@@ -41,7 +41,13 @@ WorkspacePolicy ── images[] ───────────►  WorkspaceI
   shape). The sidecar is counted even where the operator won't inject
   it (`operator.kasmvncSidecar.enabled: false`, or no `VNC_PW`): neither is
   knowable from the quota math, so it stays conservative and identical
-  in the api-server and the operator.
+  in the api-server and the operator. A template's own
+  `workload.sidecars`/`initContainers` count the same way, and must set
+  cpu and memory limits under an aggregate or a sidecars compute cap
+  (`templates-and-protocols.md` § Sidecars and init containers).
+  `perWorkspace.sidecars: {cpu, memory}` caps what those template
+  containers weigh, whatever the desktop's size — see
+  [Sidecars cap](#sidecars-cap-limitsperworkspacesidecars) below.
   `limits.defaults` is the sizing the portal pre-selects on the creation
   sliders when the image declares no `resources.default` (image wins);
   it is display-only and never enforced.
@@ -49,6 +55,68 @@ WorkspacePolicy ── images[] ───────────►  WorkspaceI
   ∩ `allowedGroups` match. The same function
   (`operator/pkg/policy.AllowedImages`) feeds the webhook, the reconciler
   and the portal — they cannot disagree.
+
+### Sidecars cap (`limits.perWorkspace.sidecars`)
+
+```yaml
+spec:
+  limits:
+    perWorkspace:
+      cpu: "2"            # the desktop container
+      memory: 4Gi
+      sidecars:           # the template's own sidecars + init containers
+        cpu: 500m
+        memory: 256Mi
+```
+
+One bound for a template's `workload.sidecars` **and**
+`workload.initContainers`, independent of the desktop's size. The value
+compared is computed the way Kubernetes sizes a pod, per resource:
+
+```
+max( Steady , PeakInit )
+  Steady   = sum of the limits of the sidecars and of the restartable
+             init containers (restartPolicy: Always)
+  PeakInit = the largest limit among the init containers that run to
+             completion (they run one at a time: never their sum)
+```
+
+So sidecars at 400m with an 800m init container weigh 800m (denied under
+a 500m cap), and 400m with a 300m init container (allowed).
+
+- **Absent = no cap** (open): a policy without the block behaves as
+  before, and an unset `cpu` or `memory` leaves that resource uncapped.
+- **Zero is a cap**: `sidecars: {cpu: "0"}` admits no template whose
+  sidecars or init containers have a cpu limit above 0; a template
+  without any still passes. A negative value is refused by the REST API
+  and the portal editor.
+- The `kasmvnc-sidecar` the operator injects is **not counted**: it is
+  the platform's, not the template author's. (It still counts in
+  `aggregate`.)
+- Exceeding it denies the workspace `[ResourcesOutOfBounds]`:
+  `policy "p" caps sidecars cpu at 500m per workspace (got 800m)` (or
+  `sidecars memory`). Like the limits requirement, it is checked on a
+  transition into compute: a workspace created paused is denied at
+  resume.
+- A cap cannot hold a container of unknown weight: under it, as under an
+  aggregate compute cap, every template sidecar and init container must
+  set both `resources.limits.cpu` and `.memory` — both, even when the
+  bound caps only one of them (the uncapped resource stays unbounded in
+  value, but must be declared). Otherwise the workspace is denied
+  `[ResourcesOutOfBounds]`: `policy "p" caps sidecars compute but the
+  template's container "c" does not set both cpu and memory limits`.
+- Computed by `operator/pkg/policy.SidecarFootprintOf` — the same
+  function behind the aggregate's pod total and the template's
+  `sidecarOverhead` in the REST API.
+- **When it is checked.** Like the other per-workspace caps, when the
+  workspace spec changes (create, resume, edits). A template edited
+  after a workspace runs reaches that workspace at its next reload
+  without a governance check (the same grandfathering as the template's
+  `resources` today); its next resume is checked.
+- **Known undercount.** A run-to-completion init container declared
+  after a restartable one is not added to it as Kubernetes does
+  (`shortcut:` on `SidecarFootprint`), so the pod total can be
+  undercounted for a template mixing the two in that order.
 
 ## Policy resolution (validated decision)
 
@@ -518,7 +586,7 @@ Users page (edit dialog).
 | 9 | image enabled | `ImageDisabled` |
 | 10 | image allowed (groups + policy subset) | `ImageNotAllowed` |
 | 11 | template protocol served by image | `ProtocolMismatch` |
-| 12 | sizing within image min/max and policy perWorkspace | `ResourcesOutOfBounds` |
+| 12 | sizing within image min/max and policy perWorkspace (desktop, then template sidecars against `perWorkspace.sidecars`) | `ResourcesOutOfBounds` |
 | 13 | count + aggregates within policy | `QuotaExceeded` |
 
 Denials read `[ReasonCode] human message with the numbers` — surfaced
@@ -601,6 +669,30 @@ model is deliberately simple: the api-server **writes the CR directly**
 `GET /api/v1/meta/scaffold/{kind}`.
 Request/response shapes are the Go models (`api-server/internal/model`),
 mirrored to the frontend via tygo (`frontend/src/types.gen.ts`).
+
+A policy's `limits.perWorkspace` follows the CR: the flat `cpu`,
+`memory`, `home` keys (same names and values as before; the JSON key
+order may differ) plus the nested `sidecars: {cpu, memory}`; quantities
+are strings, and in this block an empty one is "no cap" (elsewhere, e.g.
+`aggregate`, an empty quantity is a 400). `GET /api/v1/me/quota` keeps its flat `perWorkspace` map (the
+desktop caps the sliders clamp to).
+
+**Breaking (0.8.0, #386): `quota.sidecarOverhead` moved to
+`template.sidecarOverhead`**, no alias. The overhead a workspace adds to
+the aggregate on top of its desktop depends on its template (the
+`kasmvnc-sidecar`, plus the template's own sidecars and restartable init
+containers), so `GET /api/v1/me/quota` no longer carries it and each
+template of `GET /api/v1/workspace-templates[/{name}]` does:
+`sidecarOverhead: {cpu, memory}`, absent when nothing runs beside the
+desktop. The create dialog subtracts it from the remaining aggregate
+room. An init container run to completion that outweighs desktop +
+sidecars is not in it (it depends on the chosen size); admission stays
+authoritative.
+
+A response to a successful write may carry top-level `warnings:
+[string]` next to `data` (omitted when empty) — today on
+`POST`/`PUT /api/v1/workspace-templates`, see
+`templates-and-protocols.md` § Sidecars and init containers.
 
 `GET /api/v1/workspace-templates[/{name}]` is **policy-scoped** (breaking
 change, #342 — it used to return every template to any authenticated

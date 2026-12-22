@@ -21,6 +21,8 @@ spec:
     nodeSelector: {...}
     tolerations: [...]
     serviceAccountName: ...
+    sidecars: [...]            # extra containers, see below
+    initContainers: [...]
 ```
 
 - **Deployment** (default): replicas=1, `Recreate` strategy — the home PVC
@@ -34,6 +36,148 @@ cannot be overridden. Windows/KubeVirt is unchanged.
 Changing the workload kind of a template does not touch running
 workspaces (grandfathering counts any existing kind); the new kind applies
 on the next provisioning (resume after pause, or recreate).
+
+### Sidecars and init containers (`workload.sidecars`, `workload.initContainers`)
+
+A template may add its own containers to the desktop pod: `sidecars` run
+next to the desktop (after the operator's own, e.g. the
+`kasmvnc-sidecar`), `initContainers` run before it. Both are plain
+Kubernetes containers, passed to the pod as written:
+
+```yaml
+spec:
+  workload:
+    volumes:
+      - name: shared
+        emptyDir: {}
+    volumeMounts:               # the desktop's mount of the same volume
+      - {name: shared, mountPath: /shared}
+    initContainers:
+      - name: seed
+        image: busybox:1.37
+        command: [sh, -c, "echo ready > /shared/seed"]
+        resources: {limits: {cpu: 100m, memory: 64Mi}}
+        volumeMounts: [{name: shared, mountPath: /shared}]
+    sidecars:
+      - name: proxy
+        image: registry.example.com/proxy:1
+        ports: [{containerPort: 3128}]
+        resources: {limits: {cpu: 100m, memory: 64Mi}}
+        volumeMounts: [{name: home, mountPath: /home/waas_user, readOnly: true}]
+```
+
+Admission (the webhook, and the REST API with the same rules as 400s)
+refuses:
+
+- a name that is not a DNS label, is used twice across both lists, or is
+  reserved (`desktop`, `kasmvnc-sidecar`); a container without an image;
+- a `volumeMounts` or `volumeDevices` entry naming a volume that is
+  neither in `workload.volumes` nor `home` (the workspace's home
+  volume); the same `mountPath` twice in one container;
+- a `containerPort` the pod already holds (one network namespace): a
+  `spec.protocols[].port`, the audio port 4713 when `exposeAudioPort` is
+  set, the kasmvnc sidecar's 4800 on a kasmvnc template, or a port of
+  another sidecar; a `hostPort` used twice (it is held on the node). An
+  init container's ports are only checked for collisions when it is
+  restartable (`restartPolicy: Always`). Only declared ports are known:
+  a port an image listens on without declaring it cannot be checked;
+- a `containerPort` out of range, an invalid port name, or the same port
+  name twice in one container;
+- `restartPolicy` on a sidecar, or other than `Always` on an init
+  container (a restartable container goes under `initContainers` with
+  `restartPolicy: Always`); probes or `lifecycle` on an init container
+  that runs to completion;
+- a resource request above its limit;
+- any of them on `os: windows`: not supported, a KubeVirt VM takes no
+  extra containers.
+
+The last rules mirror the common cases Kubernetes itself refuses, not
+all of them. A container Kubernetes rejects makes the workload update
+fail, which also blocks the pause of the template's existing workspaces
+until the template is fixed.
+
+The webhook also answers with a warning (shown by `kubectl apply`)
+naming the containers that lack a cpu or a memory limit: see Quota below.
+
+What the admin takes on:
+
+- **Admin-only, never overridable.** There is no overridable field for
+  them and nothing in `Workspace.spec.overrides` reaches them: env,
+  security-context and mount overrides apply to the desktop container
+  only. (A creator granted `volumes` can still replace the source of a
+  template volume by name, as for the desktop.)
+- **A template volume is never private to a sidecar.** A creator granted
+  the `volumes` override can mount any `workload.volumes` entry in the
+  desktop through `overrides.volumeMounts`, including one meant for a
+  sidecar alone (a Secret volume, for instance).
+- **Literal env values are readable by every user.**
+  `GET /api/v1/workspace-templates` returns the workload block verbatim
+  (`workloadSpec`) to any authenticated user, sidecar `env` included.
+  Never write a token as a literal `value`: use `valueFrom`
+  (`secretKeyRef`).
+- **Images are not validated by the image catalog.** Only the desktop
+  image is checked against `WorkspaceImage` entries and policy image
+  rules; a sidecar or init image is not gated by any policy. As for
+  `workload.securityContext` and `workload.volumes`, there is no
+  `privileged`/`hostPath` denylist. The template author is responsible.
+- **Architecture.** The pod's node affinity comes from the desktop
+  image's catalog entry alone. A single-arch sidecar image on a
+  mixed-arch cluster can be scheduled on a node it cannot run on.
+- **Private registries are unsupported in this version.** The pod's
+  `imagePullSecrets` only come from the desktop image's catalog entry,
+  so a sidecar or init image in another private registry gets no pull
+  secret. Attaching pull secrets to a ServiceAccount set through
+  `workload.serviceAccountName` is not a supported path either. From
+  Kubernetes' documented behavior (not run on a cluster): the
+  ServiceAccount's `imagePullSecrets` are only copied into a pod that
+  declares none, and the desktop pod declares one whenever its catalog
+  image has an `imagePullSecretRef`, so they are ignored exactly when
+  the desktop image is private too; and the ServiceAccount, with its
+  secrets, would have to exist in every compute namespace (one per user
+  under a placement pattern).
+- **Failure is the workspace's, when a pod exists.** An image that
+  cannot be pulled, a failing init container or a crash-looping sidecar
+  fails the whole workspace, with the container's reason in the
+  workspace status (the same detection as for the desktop, init
+  containers included). A pod the cluster refuses to create is not
+  detected: the namespaces the operator creates enforce the `baseline`
+  Pod Security Standard, so a `privileged`, `hostPath` or `hostPort`
+  sidecar there yields a `FailedCreate` event on the ReplicaSet (or
+  StatefulSet) and no pod, and the workspace stays `Provisioning` with
+  no reason shown.
+- **Quota.** Their `resources.limits` count in the owner's policy
+  `limits.aggregate` like the rest of the pod: sidecars are summed, and
+  a run-to-completion init container counts only when it alone exceeds
+  the running containers (Kubernetes' own pod sizing). They never count
+  in the desktop sizing bounds (image min/max, `limits.perWorkspace`
+  cpu/memory). A policy may cap them on their own with
+  `limits.perWorkspace.sidecars: {cpu, memory}`: one bound for sidecars
+  and init containers together, `max(sum of the running ones, largest
+  run-to-completion init)` per resource, the operator's `kasmvnc-sidecar`
+  left out (`governance.md` § Sidecars cap).
+  When the owner's policy sets an aggregate or a sidecars cpu or memory
+  cap, every sidecar and init container must set both
+  `resources.limits.cpu` and `.memory` (both, even when the policy caps
+  only one of them), or the workspace is denied `[ResourcesOutOfBounds]`
+  naming the container, unless it is created paused: the denial then
+  comes at resume. This is checked when a workspace is admitted, not on
+  the template: which policy applies depends on the workspace's owner.
+  The template is only warned about: the webhook returns an admission
+  warning naming the containers (shown by `kubectl apply`), and the REST
+  API returns the same text in the response's top-level `warnings` on
+  `POST`/`PUT /api/v1/workspace-templates`, which the portal shows above
+  the template list after the save.
+- **Overhead in the portal.** The template's REST view carries
+  `sidecarOverhead: {cpu, memory}`: what runs next to the desktop for the
+  workspace's whole life (the `kasmvnc-sidecar`, the sidecars, the
+  restartable init containers). The create dialog subtracts it from the
+  room left under the aggregate, so the slider's maximum is what the
+  desktop can really take. A run-to-completion init container larger
+  than desktop + sidecars is not subtracted; admission then refuses with
+  the numbers.
+- Like any pod-spec change, an edit reaches a running workspace at its
+  next boundary (resume or reload,
+  [ADR 0001](adr/0001-template-boundary-convergence.md)).
 
 ## Logo
 

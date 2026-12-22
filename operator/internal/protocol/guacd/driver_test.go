@@ -32,7 +32,7 @@ func input(tpl *waasv1alpha2.WorkspaceTemplate) protocol.BuildInput {
 		Workspace:    workspace(),
 		Template:     tpl,
 		WorkloadName: "ws-marc",
-		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: "/home/waas_user"}},
+		Mounts:       []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: "/home/waas_user"}},
 	}
 }
 

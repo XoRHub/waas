@@ -59,7 +59,7 @@ func input(t *testing.T, d protocol.Driver, ws *waasv1alpha2.Workspace, tpl *waa
 		WorkloadName: "ws-marc",
 		Policy:       pol,
 		Env:          protocol.MergedEnv(ws, tpl),
-		Mounts:       []corev1.VolumeMount{{Name: protocol.HomeVolumeName, MountPath: tpl.Spec.EffectiveHomeMountPath()}},
+		Mounts:       []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: tpl.Spec.EffectiveHomeMountPath()}},
 	}
 	if cred := d.Credentials(ws, tpl); cred.Generated {
 		in.Env = append(slices.Clone(in.Env), cred.Env(in.WorkloadName))
