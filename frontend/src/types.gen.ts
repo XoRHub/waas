@@ -430,7 +430,7 @@ export interface WorkspaceTemplate {
    */
   env?: EnvVar[];
   /**
-   * Protocols the template declares (or the OS-derived legacy one).
+   * Protocols the template declares.
    */
   protocols?: WorkspaceProtocol[];
   /**
