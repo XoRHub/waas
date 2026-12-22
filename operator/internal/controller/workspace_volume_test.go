@@ -142,9 +142,52 @@ func TestHomeVolumeCreatedFromTheClaimTemplate(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	got := getHomePVC(t, c, "ws-marc-home").Spec
-	if want := tpl.Spec.HomeClaimSpec(); !apiequality.Semantic.DeepEqual(got, want) {
+	// A literal, not HomeClaimSpec(): a field it dropped would be dropped
+	// on both sides.
+	wantClass, wantMode := "longhorn", corev1.PersistentVolumeFilesystem
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &wantClass,
+		VolumeMode:       &wantMode,
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, want) {
 		t.Fatalf("home PVC spec = %+v, want the template's claim %+v", got, want)
+	}
+}
+
+// No claim declared: the home volume every template got before the
+// claim block existed (ReadWriteOnce, 10Gi, the cluster's default class,
+// platform labels only, no ledger).
+func TestHomeVolumeDefaultsWithoutAClaimTemplate(t *testing.T) {
+	ws := workspace()
+	r, c := newFixture(t, linuxTemplate(), ws)
+
+	reconcile(t, r, ws)
+
+	pvc := getHomePVC(t, c, "ws-marc-home")
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")},
+		},
+	}
+	if !apiequality.Semantic.DeepEqual(pvc.Spec, want) {
+		t.Fatalf("default home PVC spec = %+v, want %+v", pvc.Spec, want)
+	}
+	wantLabels := map[string]string{
+		labelManagedBy:   managerName,
+		labelWorkspace:   "marc",
+		labelWorkspaceNS: "default",
+		labelOwner:       ws.Spec.Owner,
+	}
+	if !apiequality.Semantic.DeepEqual(pvc.Labels, wantLabels) {
+		t.Fatalf("default home PVC labels = %v, want %v", pvc.Labels, wantLabels)
+	}
+	if ledger, ok := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; ok {
+		t.Fatalf("a template without claim metadata must leave no ledger, got %q", ledger)
 	}
 }
 
