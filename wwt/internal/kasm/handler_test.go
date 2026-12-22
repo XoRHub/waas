@@ -14,7 +14,7 @@ import (
 
 // cookieName is the gateway's session cookie as the browser sees it,
 // spelled out: these tests pin the wire contract, not a Go constant.
-const cookieName = "waas_kasm"
+const cookieName = "waas_annex"
 
 type Handler struct {
 	*Annex
