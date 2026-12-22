@@ -85,10 +85,17 @@ only affects pods rolled out afterwards, the volume is path-agnostic.
 ### Claim spec (`volumeClaimTemplate.spec`)
 
 The spec is read **once, when a home volume is created**. An existing
-volume is never rewritten from it: Kubernetes forbids most changes on a
-bound claim, and expanding existing volumes is **not implemented yet**.
-Every field, a larger size included, applies to volumes created
-afterwards.
+volume is never rewritten from it. What a template edit does:
+
+| Field | On template update | Effect on existing volumes |
+|---|---|---|
+| `storageClassName` | **Immutable once set.** Unset to set is allowed (an unset class resolved to the cluster default when each volume was created); any other change is refused at admission | None |
+| `resources.requests.storage` | **May only grow**; a decrease is refused at admission (absent counts as 10Gi) | None today: expanding existing volumes is **not implemented yet**, so a larger size only applies to volumes created afterwards |
+| `accessModes`, `volumeMode`, `selector`, `volumeName`, `dataSource`, `dataSourceRef`, the rest of the spec | Editable | None: Kubernetes forbids changing them on a bound claim, they apply to new volumes only |
+
+The refusals come from the validating webhook (and from the API as a
+400), on UPDATE only: a new template may declare any class and size.
+To change the class or shrink the size, create another template.
 
 WaaS does not vet `volumeName`, `selector`, `dataSource` or
 `dataSourceRef`: they are passed to Kubernetes as written. Templates

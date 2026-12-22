@@ -428,6 +428,43 @@ func homeClaim(class, size string) *waasv1alpha2.WorkspaceTemplate {
 	return tpl
 }
 
+// The home claim follows PVC semantics on template UPDATE: the storage
+// class is immutable once set, the size only grows.
+func TestTemplateWebhookHomeClaimUpdateRules(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+
+	for name, tc := range map[string]struct {
+		old, new *waasv1alpha2.WorkspaceTemplate
+		denied   string // substring of the refusal, "" = admitted
+	}{
+		"unchanged":                  {homeClaim("longhorn", "20Gi"), homeClaim("longhorn", "20Gi"), ""},
+		"class unset to set, once":   {homeClaim("", "20Gi"), homeClaim("longhorn", "20Gi"), ""},
+		"class changed":              {homeClaim("longhorn", "20Gi"), homeClaim("ceph", "20Gi"), "storageClassName is immutable"},
+		"class set to unset":         {homeClaim("longhorn", "20Gi"), homeClaim("", "20Gi"), "storageClassName is immutable"},
+		"size grows":                 {homeClaim("", "20Gi"), homeClaim("", "30Gi"), ""},
+		"size shrinks":               {homeClaim("", "20Gi"), homeClaim("", "10Gi"), "may only grow"},
+		"size unset to above 10Gi":   {homeClaim("", ""), homeClaim("", "20Gi"), ""},
+		"size unset to below 10Gi":   {homeClaim("", ""), homeClaim("", "5Gi"), "may only grow"},
+		"size set to unset (= 10Gi)": {homeClaim("", "20Gi"), homeClaim("", ""), "may only grow"},
+		"no homeVolume at all":       {tplWith(), tplWith(), ""},
+		"homeVolume dropped (class)": {homeClaim("longhorn", ""), tplWith(), "storageClassName is immutable"},
+	} {
+		_, err := v.ValidateUpdate(ctx, tc.old, tc.new)
+		switch {
+		case tc.denied == "" && err != nil:
+			t.Errorf("%s: must be admitted, got %v", name, err)
+		case tc.denied != "" && (err == nil || !strings.Contains(err.Error(), tc.denied)):
+			t.Errorf("%s: must be denied with %q, got %v", name, tc.denied, err)
+		}
+	}
+
+	// CREATE has no previous state: any class and size are admitted.
+	if _, err := v.ValidateCreate(ctx, homeClaim("ceph", "1Gi")); err != nil {
+		t.Fatalf("create must not apply the update rules: %v", err)
+	}
+}
+
 // Fields Kubernetes only honors on a new claim stay editable, and the
 // ones WaaS does not vet (volumeName, selector, dataSource,
 // dataSourceRef) are admitted as written: the cluster controls them.

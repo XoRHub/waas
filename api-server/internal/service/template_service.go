@@ -233,6 +233,10 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 		return nil, err
 	}
 	keepUnexpressedClaimFields(spec, &tpl.Spec)
+	// The webhook's home-claim update rules, as a 400.
+	if violation := waasv1alpha2.HomeClaimUpdateViolation(&tpl.Spec, spec); violation != "" {
+		return nil, apierror.BadRequest(violation)
+	}
 	tpl.Spec = *spec
 	if err := s.kube.Update(ctx, tpl); err != nil {
 		return nil, fmt.Errorf("updating template %s: %w", name, err)

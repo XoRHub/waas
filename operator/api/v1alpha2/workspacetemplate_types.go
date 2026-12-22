@@ -1,6 +1,8 @@
 package v1alpha2
 
 import (
+	"fmt"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -226,7 +228,10 @@ type HomeVolumeClaimTemplate struct {
 
 	// Spec is the PersistentVolumeClaim spec of NEW home volumes, passed
 	// to Kubernetes as is with two defaults: accessModes [ReadWriteOnce]
-	// and a 10Gi storage request. Existing volumes
+	// and a 10Gi storage request. Admission, on template update:
+	// storageClassName is immutable once set (unset to set is allowed:
+	// an unset class resolved to the cluster default when each volume was
+	// created) and the storage request may only grow. Existing volumes
 	// are never rewritten from this spec (Kubernetes forbids it on a
 	// bound claim, and expanding them is not implemented): every field
 	// here, a larger size included, applies to volumes created
@@ -565,6 +570,28 @@ func (s *WorkspaceTemplateSpec) HomeClaimSpec() corev1.PersistentVolumeClaimSpec
 		spec.Resources.Requests[corev1.ResourceStorage] = resource.MustParse(DefaultHomeSize)
 	}
 	return spec
+}
+
+// HomeClaimUpdateViolation holds the home claim to PVC semantics across
+// a template update, so a template never promises what its existing
+// volumes cannot follow: the storage class is immutable once set (unset
+// to set is allowed: an unset class resolved to the cluster default when
+// each volume was created) and the storage request only grows (unset
+// counts as DefaultHomeSize). Every other claim field stays editable and
+// is not vetted: Kubernetes honors it on new claims only, and what
+// volumeName, selector, dataSource and dataSourceRef may point at is the
+// cluster's to control. Returns "" when the update is admitted.
+func HomeClaimUpdateViolation(old, next *WorkspaceTemplateSpec) string {
+	const path = "homeVolume.volumeClaimTemplate.spec"
+	was, now := old.HomeClaimSpec(), next.HomeClaimSpec()
+	if was.StorageClassName != nil && (now.StorageClassName == nil || *now.StorageClassName != *was.StorageClassName) {
+		return fmt.Sprintf("%s.storageClassName is immutable once set (was %q)", path, *was.StorageClassName)
+	}
+	wasSize, nowSize := was.Resources.Requests[corev1.ResourceStorage], now.Resources.Requests[corev1.ResourceStorage]
+	if nowSize.Cmp(wasSize) < 0 {
+		return fmt.Sprintf("%s.resources.requests.storage may only grow (was %s, got %s)", path, wasSize.String(), nowSize.String())
+	}
+	return ""
 }
 
 // PlacementNamespacePattern returns the placement pattern, or "".

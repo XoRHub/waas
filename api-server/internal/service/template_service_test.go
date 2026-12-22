@@ -374,7 +374,8 @@ func TestTemplateHomeVolumeFlatRoundTrip(t *testing.T) {
 }
 
 // A portal edit must not drop the claim fields the flat REST shape
-// cannot express (set through kubectl/GitOps).
+// cannot express (set through kubectl/GitOps), and gets the webhook's
+// home-claim update refusals as 400s.
 func TestTemplateUpdateKeepsUnexpressedClaimFields(t *testing.T) {
 	gov := templateVisibilityFixture(t)
 	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
@@ -407,6 +408,15 @@ func TestTemplateUpdateKeepsUnexpressedClaimFields(t *testing.T) {
 	}
 	if size.String() != "30Gi" || got.StorageClassName == nil || *got.StorageClassName != "longhorn" {
 		t.Fatalf("the flat fields must overlay the stored claim: %+v", got)
+	}
+
+	in.HomeSize = "10Gi"
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "may only grow") {
+		t.Fatalf("shrinking the home size must be a 400, got %v", err)
+	}
+	in.HomeSize, in.StorageClassName = "30Gi", "ceph"
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "immutable") {
+		t.Fatalf("changing the storage class must be a 400, got %v", err)
 	}
 }
 

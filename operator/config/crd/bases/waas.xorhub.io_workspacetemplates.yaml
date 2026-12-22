@@ -272,7 +272,10 @@ spec:
                         description: |-
                           Spec is the PersistentVolumeClaim spec of NEW home volumes, passed
                           to Kubernetes as is with two defaults: accessModes [ReadWriteOnce]
-                          and a 10Gi storage request. Existing volumes
+                          and a 10Gi storage request. Admission, on template update:
+                          storageClassName is immutable once set (unset to set is allowed:
+                          an unset class resolved to the cluster default when each volume was
+                          created) and the storage request may only grow. Existing volumes
                           are never rewritten from this spec (Kubernetes forbids it on a
                           bound claim, and expanding them is not implemented): every field
                           here, a larger size included, applies to volumes created

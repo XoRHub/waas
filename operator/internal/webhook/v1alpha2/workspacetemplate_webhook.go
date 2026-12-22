@@ -39,7 +39,11 @@ func (v *WorkspaceTemplateValidator) ValidateCreate(_ context.Context, tpl *waas
 }
 
 // ValidateUpdate implements admission.Validator.
-func (v *WorkspaceTemplateValidator) ValidateUpdate(_ context.Context, _, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
+func (v *WorkspaceTemplateValidator) ValidateUpdate(_ context.Context, old, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
+	// Shared with the api-server template service, like the protocol rules.
+	if message := waasv1alpha2.HomeClaimUpdateViolation(&old.Spec, &tpl.Spec); message != "" {
+		return nil, v.deny(tpl, message)
+	}
 	return v.validate(tpl)
 }
 
