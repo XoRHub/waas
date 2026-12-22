@@ -144,7 +144,7 @@ PodContribution{Volumes, Mounts, Env, Sidecars, Annotations}`;
   the one kasmvnc predicate (`policy.LoadOf` uses it for the sidecar
   quota math) and reads the raw `spec.protocols`. The guacd driver reads
   `EffectiveProtocols()`, so a legacy template with no `protocols` block
-  is covered.
+  is covered (superseded by the Explicit protocols amendment).
 - **Registry order** (`Registry.All`): exclusive protocols first, then
   the shared registry's order (`operator/internal/protocol/drivers`
   builds it). It orders every contribution and sets the credential
@@ -551,7 +551,8 @@ tests per lot:
   `VNC_PW` (no generated password, sidecar kept: it copies that entry);
   `credentialsSecretRef` (no generated password, no sidecar);
   `securityContext` / `podSecurityContext` overrides (sidecar identity
-  follows); a legacy template with no `protocols` block; a
+  follows); a legacy template with no `protocols` block (superseded by
+  the Explicit protocols amendment); a
   grandfathered template mixing kasmvnc with vnc (kasmvnc's generated
   password wins, now through the registry order, § 3). Contracts lot 1
   must keep: the Secret names shared with the api-server through
@@ -603,7 +604,8 @@ tests per lot:
   is too old; the converter script's tests (in `XoRHub/website`) on the
   fixture templates (a template with `kasmvncConfig` and no kasmvnc
   entry, the grandfathered kasmvnc+vnc template, a legacy template with
-  no `protocols` block).
+  no `protocols` block, superseded by the Explicit protocols
+  amendment).
 
 ### 10. Out of scope (not prerequisites)
 
