@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -392,30 +393,63 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 
 	// The driving use case: Longhorn recurring-job enrollment by labels.
 	good := tplWith()
-	good.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Labels: map[string]string{
-			"recurring-job.longhorn.io/source":             "enabled",
-			"recurring-job-group.longhorn.io/backup-daily": "enabled",
-		},
+	good.Spec.EnsureHomeClaimTemplate().Metadata.Labels = map[string]string{
+		"recurring-job.longhorn.io/source":             "enabled",
+		"recurring-job-group.longhorn.io/backup-daily": "enabled",
 	}
 	if _, err := v.ValidateCreate(ctx, good); err != nil {
 		t.Fatalf("Longhorn backup labels must pass: %v", err)
 	}
 
 	badLabel := tplWith()
-	badLabel.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Labels: map[string]string{"waas.xorhub.io/retained": "true"},
-	}
-	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.labels") {
-		t.Fatalf("platform label through homeVolume.labels must be denied, got %v", err)
+	badLabel.Spec.EnsureHomeClaimTemplate().Metadata.Labels = map[string]string{"waas.xorhub.io/retained": "true"}
+	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.labels") {
+		t.Fatalf("platform label through the home claim's labels must be denied, got %v", err)
 	}
 
 	badAnnotation := tplWith()
-	badAnnotation.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{
-		Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"},
+	badAnnotation.Spec.EnsureHomeClaimTemplate().Metadata.Annotations = map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}
+	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.annotations") {
+		t.Fatalf("reserved annotation through the home claim's annotations must be denied, got %v", err)
 	}
-	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
-		t.Fatalf("reserved annotation through homeVolume.annotations must be denied, got %v", err)
+}
+
+// homeClaim returns a template whose home claim pins class and size
+// ("" leaves either unset).
+func homeClaim(class, size string) *waasv1alpha2.WorkspaceTemplate {
+	tpl := tplWith()
+	claim := tpl.Spec.EnsureHomeClaimTemplate()
+	if class != "" {
+		claim.Spec.StorageClassName = &class
+	}
+	if size != "" {
+		claim.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+	}
+	return tpl
+}
+
+// Fields Kubernetes only honors on a new claim stay editable, and the
+// ones WaaS does not vet (volumeName, selector, dataSource,
+// dataSourceRef) are admitted as written: the cluster controls them.
+func TestTemplateWebhookHomeClaimUnvettedFields(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+
+	edited := homeClaim("longhorn", "20Gi")
+	spec := &edited.Spec.HomeVolume.VolumeClaimTemplate.Spec
+	mode := corev1.PersistentVolumeBlock
+	spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+	spec.VolumeMode = &mode
+	spec.VolumeName = "pv-42"
+	spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "gold"}}
+	spec.DataSource = &corev1.TypedLocalObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"}
+	spec.DataSourceRef = &corev1.TypedObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"}
+
+	if _, err := v.ValidateCreate(ctx, edited); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), edited); err != nil {
+		t.Fatalf("update: %v", err)
 	}
 }
 

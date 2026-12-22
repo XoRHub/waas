@@ -396,9 +396,9 @@ type WorkspaceTemplate struct {
 	// Placement is the CR's placement block verbatim (target-namespace
 	// pattern, namespace metadata, cleanup policy).
 	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
-	// HomeVolume is the CR's homeVolume block verbatim (home PVC
+	// HomeVolume is the CR's home claim metadata verbatim (home PVC
 	// labels/annotations, e.g. Longhorn recurring-job enrollment).
-	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	HomeVolume *waasv1alpha2.HomeVolumeMetadata `json:"homeVolume,omitempty"`
 	// ImageProfile is the CR's imageProfile block verbatim (user, uid,
 	// gid overriding the protocol drivers' image defaults).
 	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`

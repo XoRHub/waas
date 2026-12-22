@@ -14,7 +14,10 @@ spec:
   description: "Full XFCE desktop over VNC (recommended protocol for Linux)."
   os: linux
   image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.6.1
-  homeSize: 10Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "2", memory: 4Gi }
@@ -86,7 +89,10 @@ spec:
   description: "Firefox durci, session jetable — avec audio (PulseAudio streamé par guacd)."
   os: linux
   image: ghcr.io/xorhub/waas-workspace-images/firefox:0.6.1
-  homeSize: 5Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 5Gi } }
   resources:
     requests: { cpu: 500m, memory: 1536Mi }
     limits: { cpu: "2", memory: 3Gi }
@@ -132,7 +138,10 @@ spec:
   description: "Terminal web (image officielle kasmweb/terminal, KasmVNC)."
   os: linux
   image: docker.io/kasmweb/terminal:1.19.0
-  homeSize: 5Gi
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 5Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "2", memory: 3Gi }

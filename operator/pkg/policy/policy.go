@@ -462,11 +462,7 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 		load.Memory.Add(load.SidecarMemory)
 	}
 
-	size := resource.MustParse(waasv1alpha2.DefaultHomeSize)
-	if tpl.Spec.HomeSize != nil {
-		size = *tpl.Spec.HomeSize
-	}
-	load.Storage = size
+	load.Storage = tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
 	return load, cpuOK && memOK
 }
 

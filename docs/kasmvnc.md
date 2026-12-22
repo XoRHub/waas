@@ -800,9 +800,9 @@ the portal's "update pending" badge.
   `terminal`), some amd64-only (`desktop`, `chrome`) — the existing
   `Architectures` → nodeAffinity placement covers this.
 - Home lives at `/home/kasm-user`, the kasmweb images' `HOME`: the
-  operator's default `homeMountPath` for a template serving kasmvnc
-  (`/home/waas_user` for every other template); an explicit
-  `homeMountPath` still wins. `KASMVNC_AUTO_RECOVER=true` comes from the
+  operator's default `homeVolume.mountPath` for a template serving
+  kasmvnc (`/home/waas_user` for every other template); an explicit
+  `homeVolume.mountPath` still wins. `KASMVNC_AUTO_RECOVER=true` comes from the
   image's own env (not from WaaS): `vnc_startup.sh` then restarts a
   crashed Xvnc in place instead of exiting the container.
 - **`/dev/shm` is operator-managed**: browsers in kasmweb images outgrow

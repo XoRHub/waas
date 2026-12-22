@@ -147,9 +147,9 @@ func TestLoadOfPrecedence(t *testing.T) {
 				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("500m"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 				Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("4Gi")},
 			},
-			HomeSize: qty("20Gi"),
 		},
 	}
+	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")}
 	ws := &waasv1alpha2.Workspace{}
 
 	load, ok := LoadOf(ws, tpl, nil)

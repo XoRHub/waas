@@ -20,7 +20,7 @@ var testSidecar = SidecarConfig{Image: "ghcr.io/xorhub/waas/kasmvnc-sidecar:test
 
 func template(mut ...func(*waasv1alpha2.WorkspaceTemplate)) *waasv1alpha2.WorkspaceTemplate {
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
-		// No homeMountPath: the kasmvnc default (/home/kasm-user) applies.
+		// No homeVolume.mountPath: the kasmvnc default (/home/kasm-user) applies.
 		OS:        waasv1alpha2.OSLinux,
 		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 	}}

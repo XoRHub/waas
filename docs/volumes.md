@@ -58,18 +58,66 @@ deleted — the PVC deletion event re-triggers it, there's no
 need for a workspace to still exist (see
 `docs/workspace-deletion.md`).
 
-## Template metadata on home volumes (`spec.homeVolume`)
+## The template's home volume (`spec.homeVolume`)
 
-`WorkspaceTemplate.spec.homeVolume.labels/annotations` are stamped on
-the home PVC — the driving use case is enrolling home volumes into
-Longhorn recurring backup jobs, which are driven by labels on the PVC:
+One block of `WorkspaceTemplate.spec` describes the home volume: where
+the pod mounts it, and the claim new volumes are created from.
 
 ```yaml
 spec:
   homeVolume:
-    labels:
-      recurring-job.longhorn.io/source: enabled
-      recurring-job-group.longhorn.io/backup-daily: enabled
+    mountPath: /home/waas_user        # default: /home/kasm-user on a kasmvnc template, /home/waas_user otherwise
+    volumeClaimTemplate:
+      metadata:                       # labels and annotations only
+        labels:
+          recurring-job.longhorn.io/source: enabled
+      spec:                           # a PersistentVolumeClaim spec, passed to Kubernetes as is
+        storageClassName: longhorn    # absent = the cluster's default class
+        accessModes: [ReadWriteOnce]  # absent = ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi             # absent = 10Gi
+```
+
+`mountPath` is a pod-side setting, not part of the claim: changing it
+only affects pods rolled out afterwards, the volume is path-agnostic.
+
+### Claim spec (`volumeClaimTemplate.spec`)
+
+The spec is read **once, when a home volume is created**. An existing
+volume is never rewritten from it: Kubernetes forbids most changes on a
+bound claim, and expanding existing volumes is **not implemented yet**.
+Every field, a larger size included, applies to volumes created
+afterwards.
+
+WaaS does not vet `volumeName`, `selector`, `dataSource` or
+`dataSourceRef`: they are passed to Kubernetes as written. Templates
+are admin-managed objects, and which volume or snapshot a claim may
+bind or clone is the cluster's to control (RBAC on templates, storage
+class configuration, admission policies), not something WaaS
+re-implements. A template that pins `volumeName` can only ever provision
+one workspace.
+
+The portal's template editor and the REST API still carry the flat
+`homeSize`, `storageClassName`, `homeMountPath` and `homeVolume`
+(labels/annotations) fields, mapped onto this block; the claim fields
+they cannot express are set through `kubectl`/GitOps and survive a
+portal edit.
+
+### Claim metadata (`volumeClaimTemplate.metadata`)
+
+Its labels and annotations are stamped on the home PVC — the driving
+use case is enrolling home volumes into Longhorn recurring backup jobs,
+which are driven by labels on the PVC:
+
+```yaml
+spec:
+  homeVolume:
+    volumeClaimTemplate:
+      metadata:
+        labels:
+          recurring-job.longhorn.io/source: enabled
+          recurring-job-group.longhorn.io/backup-daily: enabled
 ```
 
 Semantics — deliberately different from the namespace metadata
@@ -111,7 +159,7 @@ re-check and `GET /me/quota` all go through `policy.RetainedVolumeLoads`
 `maxWorkspaces` nor in compute). The home page shows `used.storage /
 limits.storage` from the server, with a "of which X retained" breakdown. A
 volume adopted at creation is counted at its actual size (that of the
-PVC, not the template's homeSize).
+PVC, not the template's claim size).
 
 ## API
 

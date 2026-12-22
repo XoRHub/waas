@@ -430,7 +430,7 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 
 	load, known := policy.LoadOf(ws, tpl, img)
 	// An adopted volume already has its size: the quota must weigh the
-	// real claim, not the template's homeSize.
+	// real claim, not the template's claim size.
 	if ws.Spec.HomeVolumeName != "" {
 		pvc := &corev1.PersistentVolumeClaim{}
 		if err := v.Client.Get(ctx, types.NamespacedName{

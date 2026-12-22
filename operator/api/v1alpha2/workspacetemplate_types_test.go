@@ -1,6 +1,13 @@
 package v1alpha2
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 func TestEffectiveHomeMountPath(t *testing.T) {
 	kasm := WorkspaceProtocol{Name: string(ProtocolKasmVNC), Port: 6901, Default: true}
@@ -13,11 +20,57 @@ func TestEffectiveHomeMountPath(t *testing.T) {
 		"vnc":                   {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc}}, "/home/waas_user"},
 		"kasmvnc":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm}}, "/home/kasm-user"},
 		"grandfathered kasmvnc": {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm, vnc}}, "/home/kasm-user"},
-		"explicit on kasmvnc":   {WorkspaceTemplateSpec{OS: OSLinux, HomeMountPath: "/home/waas_user", Protocols: []WorkspaceProtocol{kasm}}, "/home/waas_user"},
-		"explicit on vnc":       {WorkspaceTemplateSpec{OS: OSLinux, HomeMountPath: "/data", Protocols: []WorkspaceProtocol{vnc}}, "/data"},
+		"explicit on kasmvnc":   {WorkspaceTemplateSpec{OS: OSLinux, HomeVolume: &WorkspaceHomeVolume{MountPath: "/home/waas_user"}, Protocols: []WorkspaceProtocol{kasm}}, "/home/waas_user"},
+		"explicit on vnc":       {WorkspaceTemplateSpec{OS: OSLinux, HomeVolume: &WorkspaceHomeVolume{MountPath: "/data"}, Protocols: []WorkspaceProtocol{vnc}}, "/data"},
 	} {
 		if got := tc.spec.EffectiveHomeMountPath(); got != tc.want {
 			t.Errorf("%s: EffectiveHomeMountPath() = %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+func TestHomeClaimSpecDefaults(t *testing.T) {
+	want := corev1.PersistentVolumeClaimSpec{
+		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(DefaultHomeSize)},
+		},
+	}
+	for name, spec := range map[string]WorkspaceTemplateSpec{
+		"no homeVolume":     {},
+		"mount path only":   {HomeVolume: &WorkspaceHomeVolume{MountPath: "/data"}},
+		"empty claim block": {HomeVolume: &WorkspaceHomeVolume{VolumeClaimTemplate: &HomeVolumeClaimTemplate{}}},
+	} {
+		if got := spec.HomeClaimSpec(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: HomeClaimSpec() = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// Everything the template declares reaches the claim untouched, the
+// fields WaaS does not vet included (volumeName, selector, dataSource).
+func TestHomeClaimSpecPassesTheDeclaredSpecThrough(t *testing.T) {
+	class, mode := "longhorn", corev1.PersistentVolumeBlock
+	declared := corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &class,
+		VolumeMode:       &mode,
+		VolumeName:       "pv-42",
+		Selector:         &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "gold"}},
+		DataSource:       &corev1.TypedLocalObjectReference{Kind: "PersistentVolumeClaim", Name: "seed"},
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	spec := WorkspaceTemplateSpec{}
+	spec.EnsureHomeClaimTemplate().Spec = declared
+
+	got := spec.HomeClaimSpec()
+	if !reflect.DeepEqual(got, declared) {
+		t.Fatalf("HomeClaimSpec() = %+v, want the declared spec %+v", got, declared)
+	}
+	got.AccessModes[0] = corev1.ReadWriteOnce
+	if spec.HomeClaimTemplate().Spec.AccessModes[0] != corev1.ReadWriteMany {
+		t.Fatal("HomeClaimSpec() must return a copy, not alias the template")
 	}
 }

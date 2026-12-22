@@ -31,5 +31,7 @@ packages:
       waasv1alpha2.WorkspaceSchedule: "WorkspaceSchedule"
       waasv1alpha2.WorkspaceWorkload: "WorkspaceWorkload"
       waasv1alpha2.WorkspacePlacement: "WorkspacePlacement"
-      waasv1alpha2.WorkspaceHomeVolume: "WorkspaceHomeVolume"
+      # The REST homeVolume stays {labels, annotations}: the CR's home
+      # claim metadata, under the frontend's existing type name.
+      waasv1alpha2.HomeVolumeMetadata: "WorkspaceHomeVolume"
       waasv1alpha2.ImageProfile: "ImageProfile"

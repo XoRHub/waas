@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -45,9 +46,9 @@ func TestQuotaDoesOneTemplateListNotNGets(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			DisplayName: "X", OS: waasv1alpha2.OSLinux, Image: "img:1",
-			HomeSize: func() *resource.Quantity { q := resource.MustParse("5Gi"); return &q }(),
 		},
 	}
+	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("5Gi")}
 	if err := svc.kube.Create(ctx, tpl); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package controller
 
-// Template-driven metadata on the home PVC (spec.homeVolume): stamped at
+// Template-driven metadata on the home PVC
+// (spec.homeVolume.volumeClaimTemplate.metadata): stamped at
 // creation, re-synced on every reconcile so template edits — including
 // key REMOVALS — propagate to already-provisioned volumes. The driving
 // use case is Longhorn recurring-job enrollment, which is driven by
@@ -33,10 +34,9 @@ type templateMetaLedger struct {
 // keys, never in the ledger, are left alone. Returns true when the PVC
 // changed and needs an Update.
 func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	var desiredLabels, desiredAnnotations map[string]string
-	if tpl != nil && tpl.Spec.HomeVolume != nil {
-		desiredLabels = tpl.Spec.HomeVolume.Labels
-		desiredAnnotations = tpl.Spec.HomeVolume.Annotations
+	var desired waasv1alpha2.HomeVolumeMetadata
+	if tpl != nil {
+		desired = tpl.Spec.HomeClaimTemplate().Metadata
 	}
 	// Absent or invalid JSON = empty ledger: a corrupted ledger must
 	// never fail the reconcile — it repairs itself when rewritten below.
@@ -46,8 +46,8 @@ func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha2.Wor
 	}
 
 	changed := false
-	pvc.Labels, ledger.Labels, changed = syncMetaSide(pvc.Labels, desiredLabels, ledger.Labels, changed)
-	pvc.Annotations, ledger.Annotations, changed = syncMetaSide(pvc.Annotations, desiredAnnotations, ledger.Annotations, changed)
+	pvc.Labels, ledger.Labels, changed = syncMetaSide(pvc.Labels, desired.Labels, ledger.Labels, changed)
+	pvc.Annotations, ledger.Annotations, changed = syncMetaSide(pvc.Annotations, desired.Annotations, ledger.Annotations, changed)
 
 	prev, hadLedger := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]
 	if len(ledger.Labels) == 0 && len(ledger.Annotations) == 0 {

@@ -13,7 +13,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -680,23 +679,16 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		return "", fmt.Errorf("fetching pvc %s: %w", name, err)
 	}
 
-	size := resource.MustParse(waasv1alpha2.DefaultHomeSize)
-	if tpl.Spec.HomeSize != nil {
-		size = *tpl.Spec.HomeSize
-	}
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: computeNamespace(ws),
 			Labels:    workspaceLabels(ws),
 		},
-		Spec: corev1.PersistentVolumeClaimSpec{
-			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
-			StorageClassName: tpl.Spec.StorageClassName,
-			Resources: corev1.VolumeResourceRequirements{
-				Requests: corev1.ResourceList{corev1.ResourceStorage: size},
-			},
-		},
+		// The template's claim as declared (defaults: ReadWriteOnce,
+		// 10Gi). Only read here, at creation: an existing volume is never
+		// rewritten from it.
+		Spec: tpl.Spec.HomeClaimSpec(),
 	}
 	// Same single code path as convergence: stamps the template metadata
 	// under the platform labels above (denied domains can't collide) and

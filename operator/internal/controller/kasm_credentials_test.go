@@ -15,7 +15,7 @@ func kasmTemplate() *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
 	tpl.Name = "kasm-firefox"
 	tpl.Spec.Image = "docker.io/kasmweb/firefox:1.19.0"
-	tpl.Spec.HomeMountPath = "/home/kasm-user"
+	tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{MountPath: "/home/kasm-user"}
 	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
 		{Name: "kasmvnc", Port: 6901, Default: true},
 	}
@@ -74,7 +74,7 @@ func TestKasmCredentialsGeneratedAndInjected(t *testing.T) {
 		t.Fatalf("VNC_PW must read the pod-namespace copy, got %+v", vncPW.ValueFrom.SecretKeyRef)
 	}
 	if got := container.VolumeMounts[0].MountPath; got != "/home/kasm-user" {
-		t.Fatalf("expected the template's homeMountPath, got %q", got)
+		t.Fatalf("expected the template's homeVolume.mountPath, got %q", got)
 	}
 	if container.Ports[0].ContainerPort != 6901 {
 		t.Fatalf("expected the kasmvnc port, got %d", container.Ports[0].ContainerPort)

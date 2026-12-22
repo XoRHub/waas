@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -85,9 +86,9 @@ type TemplateInput struct {
 	// namespace metadata, cleanup policy).
 	Placement *waasv1alpha2.WorkspacePlacement `json:"placement,omitempty"`
 
-	// HomeVolume is the CR field verbatim (home PVC labels/annotations,
-	// e.g. Longhorn recurring-job enrollment).
-	HomeVolume *waasv1alpha2.WorkspaceHomeVolume `json:"homeVolume,omitempty"`
+	// HomeVolume is the CR's home claim metadata verbatim (home PVC
+	// labels/annotations, e.g. Longhorn recurring-job enrollment).
+	HomeVolume *waasv1alpha2.HomeVolumeMetadata `json:"homeVolume,omitempty"`
 
 	// ImageProfile is the CR field verbatim (user, uid, gid); judged by
 	// protocolrules.ValidateTemplate like on the CR.
@@ -231,6 +232,7 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	if err != nil {
 		return nil, err
 	}
+	keepUnexpressedClaimFields(spec, &tpl.Spec)
 	tpl.Spec = *spec
 	if err := s.kube.Update(ctx, tpl); err != nil {
 		return nil, fmt.Errorf("updating template %s: %w", name, err)
@@ -238,6 +240,27 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	s.audit.Record(ctx, actor, "workspace_template.updated", "workspace_template", name, "")
 	m := templateToModel(tpl)
 	return &m, nil
+}
+
+// keepUnexpressedClaimFields carries the stored home claim spec into an
+// edited one, under the flat fields the REST shape expresses (size and
+// storage class): a portal edit must not drop what only kubectl/GitOps
+// can set (accessModes, volumeMode, ...).
+func keepUnexpressedClaimFields(edited, stored *waasv1alpha2.WorkspaceTemplateSpec) {
+	storedClaim, flat := stored.HomeClaimTemplate().Spec, edited.HomeClaimTemplate().Spec
+	kept := storedClaim.DeepCopy()
+	kept.StorageClassName = flat.StorageClassName
+	if size, ok := flat.Resources.Requests[corev1.ResourceStorage]; ok {
+		if kept.Resources.Requests == nil {
+			kept.Resources.Requests = corev1.ResourceList{}
+		}
+		kept.Resources.Requests[corev1.ResourceStorage] = size
+	} else {
+		delete(kept.Resources.Requests, corev1.ResourceStorage)
+	}
+	if !apiequality.Semantic.DeepEqual(*kept, corev1.PersistentVolumeClaimSpec{}) {
+		edited.EnsureHomeClaimTemplate().Spec = *kept
+	}
 }
 
 func (s *TemplateService) Delete(ctx context.Context, actor Actor, name string) error {
@@ -317,18 +340,18 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		if !strings.HasPrefix(in.HomeMountPath, "/") {
 			return nil, apierror.BadRequest("homeMountPath must be an absolute path")
 		}
-		spec.HomeMountPath = in.HomeMountPath
+		spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{MountPath: in.HomeMountPath}
 	}
 	if in.HomeSize != "" {
 		qty, err := resource.ParseQuantity(in.HomeSize)
 		if err != nil {
 			return nil, apierror.BadRequest("homeSize must be a valid quantity (e.g. 10Gi)")
 		}
-		spec.HomeSize = &qty
+		spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: qty}
 	}
 	if in.StorageClassName != "" {
 		sc := in.StorageClassName
-		spec.StorageClassName = &sc
+		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = &sc
 	}
 	requests, err := resourceList(in.Requests)
 	if err != nil {
@@ -417,7 +440,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		if err := metakeys.Check(in.HomeVolume.Annotations); err != nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.annotations: %v", err))
 		}
-		spec.HomeVolume = in.HomeVolume
+		spec.EnsureHomeClaimTemplate().Metadata = *in.HomeVolume
 	}
 	return spec, nil
 }
@@ -449,10 +472,13 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 		Port:        tpl.Spec.DesktopPort(),
 		CreatedAt:   tpl.CreationTimestamp.Time,
 	}
-	if tpl.Spec.HomeSize != nil {
-		m.HomeSize = tpl.Spec.HomeSize.String()
+	claim := tpl.Spec.HomeClaimTemplate()
+	if size, ok := claim.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
+		m.HomeSize = size.String()
 	}
-	m.HomeMountPath = tpl.Spec.HomeMountPath
+	if tpl.Spec.HomeVolume != nil {
+		m.HomeMountPath = tpl.Spec.HomeVolume.MountPath
+	}
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}
 		for name, qty := range tpl.Spec.Resources.Requests {
@@ -468,8 +494,8 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	m.Workload = string(tpl.Spec.WorkloadKindOrDefault())
 	m.WorkloadSpec = tpl.Spec.Workload
 	m.Env = tpl.Spec.Env
-	if tpl.Spec.StorageClassName != nil {
-		m.StorageClassName = *tpl.Spec.StorageClassName
+	if claim.Spec.StorageClassName != nil {
+		m.StorageClassName = *claim.Spec.StorageClassName
 	}
 	def := tpl.Spec.DefaultProtocol()
 	for _, p := range tpl.Spec.EffectiveProtocols() {
@@ -496,7 +522,9 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 	}
 	m.Schedule = tpl.Spec.Schedule
 	m.Placement = tpl.Spec.Placement
-	m.HomeVolume = tpl.Spec.HomeVolume
+	if len(claim.Metadata.Labels) > 0 || len(claim.Metadata.Annotations) > 0 {
+		m.HomeVolume = &claim.Metadata
+	}
 	m.ImageProfile = tpl.Spec.ImageProfile
 	return m
 }

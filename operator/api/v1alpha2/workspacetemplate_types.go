@@ -195,11 +195,51 @@ type WorkspaceWorkload struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
-// WorkspaceHomeVolume shapes the home PVC beyond size and storage
-// class: metadata stamped on it, typically to enroll it into
-// storage-side machinery (Longhorn recurring backup jobs, monitoring,
-// DR tooling).
+// WorkspaceHomeVolume describes the persistent home volume: where the
+// pod mounts it and the claim new volumes are created from. The home PVC
+// is decoupled from the pod lifecycle: destroying a workspace keeps it.
 type WorkspaceHomeVolume struct {
+	// MountPath is where the home volume is mounted in the pod.
+	// Defaults to /home/kasm-user (the kasmweb/* images' home) when the
+	// template serves kasmvnc, /home/waas_user (the waas-core-images
+	// convention) otherwise. Changing it on a template only
+	// affects pods rolled out afterwards — the volume itself is
+	// path-agnostic.
+	// +optional
+	// +kubebuilder:validation:Pattern=`^/[^\0]+[^/\0]$`
+	MountPath string `json:"mountPath,omitempty"`
+
+	// VolumeClaimTemplate is the PVC a workspace's home volume is
+	// created from.
+	// +optional
+	VolumeClaimTemplate *HomeVolumeClaimTemplate `json:"volumeClaimTemplate,omitempty"`
+}
+
+// HomeVolumeClaimTemplate is the home PVC as the template declares it.
+// The operator owns the claim's name, namespace and owner labels.
+type HomeVolumeClaimTemplate struct {
+	// Metadata is stamped on the home PVC, typically to enroll it into
+	// storage-side machinery (Longhorn recurring backup jobs, monitoring,
+	// DR tooling).
+	// +optional
+	Metadata HomeVolumeMetadata `json:"metadata,omitempty"`
+
+	// Spec is the PersistentVolumeClaim spec of NEW home volumes, passed
+	// to Kubernetes as is with two defaults: accessModes [ReadWriteOnce]
+	// and a 10Gi storage request. Existing volumes
+	// are never rewritten from this spec (Kubernetes forbids it on a
+	// bound claim, and expanding them is not implemented): every field
+	// here, a larger size included, applies to volumes created
+	// afterwards. volumeName, selector, dataSource and dataSourceRef are
+	// not vetted by WaaS: what they may point at is the cluster's to
+	// control, and the template author's responsibility.
+	// +optional
+	Spec corev1.PersistentVolumeClaimSpec `json:"spec,omitempty"`
+}
+
+// HomeVolumeMetadata is the metadata a template may set on the home
+// PVC: labels and annotations only.
+type HomeVolumeMetadata struct {
 	// Labels/Annotations are stamped on the home PVC and kept in sync
 	// on every reconcile: template edits propagate to existing volumes
 	// and removed keys are removed (tracked via the template-meta
@@ -289,7 +329,7 @@ type WorkspaceProtocol struct {
 	// webhook refuses it on the guacd protocols, tuned through Params).
 	//
 	// kasmvnc: the admin's user-level KasmVNC configuration, materialized
-	// read-only at <homeMountPath>/.vnc/kasmvnc.yaml (a per-workspace
+	// read-only at <homeVolume.mountPath>/.vnc/kasmvnc.yaml (a per-workspace
 	// ConfigMap mounted with subPath — the .vnc directory itself stays
 	// writable for the runtime artifacts KasmVNC generates there). The
 	// string is opaque to the operator EXCEPT for the policy-managed keys
@@ -387,25 +427,6 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 
-	// HomeSize is the size of the persistent home volume. The home PVC is
-	// decoupled from the pod lifecycle: destroying a workspace keeps it.
-	// +optional
-	HomeSize *resource.Quantity `json:"homeSize,omitempty"`
-
-	// HomeMountPath is where the home volume is mounted in the pod.
-	// Defaults to /home/kasm-user (the kasmweb/* images' home) when the
-	// template serves kasmvnc, /home/waas_user (the waas-core-images
-	// convention) otherwise. Changing it on a template only
-	// affects pods rolled out afterwards — the volume itself is
-	// path-agnostic.
-	// +optional
-	// +kubebuilder:validation:Pattern=`^/[^\0]+[^/\0]$`
-	HomeMountPath string `json:"homeMountPath,omitempty"`
-
-	// StorageClassName selects the storage class for home volumes.
-	// +optional
-	StorageClassName *string `json:"storageClassName,omitempty"`
-
 	// Env is extra environment injected into linux workspace pods.
 	// +optional
 	Env []corev1.EnvVar `json:"env,omitempty"`
@@ -415,9 +436,9 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	Workload *WorkspaceWorkload `json:"workload,omitempty"`
 
-	// HomeVolume shapes the home PVC's metadata (labels/annotations),
-	// e.g. Longhorn recurring-job enrollment. Size, class and mount
-	// path remain the top-level homeSize/storageClassName/homeMountPath.
+	// HomeVolume is the persistent home volume: its mount path in the
+	// pod and the claim (metadata, size, storage class, ...) it is
+	// created from.
 	// +optional
 	HomeVolume *WorkspaceHomeVolume `json:"homeVolume,omitempty"`
 
@@ -446,7 +467,7 @@ type WorkspaceTemplateSpec struct {
 
 	// ImageProfile overrides the protocol drivers' image defaults (ADR
 	// 0005 § 5; resolution order: driver default, then this block).
-	// The home path is homeMountPath, not a field here.
+	// The home path is homeVolume.mountPath, not a field here.
 	// +optional
 	ImageProfile *ImageProfile `json:"imageProfile,omitempty"`
 }
@@ -498,13 +519,52 @@ const KasmVNCHomeMountPath = "/home/kasm-user"
 // default: /home/kasm-user when the template serves kasmvnc (also next
 // to a grandfathered vnc entry), /home/waas_user otherwise.
 func (s *WorkspaceTemplateSpec) EffectiveHomeMountPath() string {
-	if s.HomeMountPath != "" {
-		return s.HomeMountPath
+	if s.HomeVolume != nil && s.HomeVolume.MountPath != "" {
+		return s.HomeVolume.MountPath
 	}
 	if s.ProtocolNamed(string(ProtocolKasmVNC)) != nil {
 		return KasmVNCHomeMountPath
 	}
 	return DefaultHomeMountPath
+}
+
+// HomeClaimTemplate returns the declared home claim, zero when absent:
+// a read-only view, without the defaults HomeClaimSpec applies.
+func (s *WorkspaceTemplateSpec) HomeClaimTemplate() HomeVolumeClaimTemplate {
+	if s.HomeVolume == nil || s.HomeVolume.VolumeClaimTemplate == nil {
+		return HomeVolumeClaimTemplate{}
+	}
+	return *s.HomeVolume.VolumeClaimTemplate
+}
+
+// EnsureHomeClaimTemplate returns the template's home claim for writing,
+// creating the homeVolume block as needed.
+func (s *WorkspaceTemplateSpec) EnsureHomeClaimTemplate() *HomeVolumeClaimTemplate {
+	if s.HomeVolume == nil {
+		s.HomeVolume = &WorkspaceHomeVolume{}
+	}
+	if s.HomeVolume.VolumeClaimTemplate == nil {
+		s.HomeVolume.VolumeClaimTemplate = &HomeVolumeClaimTemplate{}
+	}
+	return s.HomeVolume.VolumeClaimTemplate
+}
+
+// HomeClaimSpec returns the PVC spec a new home volume is created with:
+// a copy of the declared one, defaulted to ReadWriteOnce and
+// DefaultHomeSize.
+func (s *WorkspaceTemplateSpec) HomeClaimSpec() corev1.PersistentVolumeClaimSpec {
+	declared := s.HomeClaimTemplate().Spec
+	spec := *declared.DeepCopy()
+	if len(spec.AccessModes) == 0 {
+		spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}
+	}
+	if _, ok := spec.Resources.Requests[corev1.ResourceStorage]; !ok {
+		if spec.Resources.Requests == nil {
+			spec.Resources.Requests = corev1.ResourceList{}
+		}
+		spec.Resources.Requests[corev1.ResourceStorage] = resource.MustParse(DefaultHomeSize)
+	}
+	return spec
 }
 
 // PlacementNamespacePattern returns the placement pattern, or "".

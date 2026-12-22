@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -303,19 +304,19 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	good := base()
-	good.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
+	good.HomeVolume = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source": "enabled",
 	}}
 	spec, err := specFromInput(good)
 	if err != nil {
 		t.Fatalf("Longhorn backup label must pass: %v", err)
 	}
-	if spec.HomeVolume == nil || spec.HomeVolume.Labels["recurring-job.longhorn.io/source"] != "enabled" {
-		t.Fatalf("homeVolume must reach the CR spec verbatim, got %+v", spec.HomeVolume)
+	if got := spec.HomeClaimTemplate().Metadata.Labels["recurring-job.longhorn.io/source"]; got != "enabled" {
+		t.Fatalf("homeVolume must reach the CR's claim metadata verbatim, got %+v", spec.HomeVolume)
 	}
 
 	badLabel := base()
-	badLabel.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
+	badLabel.HomeVolume = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"waas.xorhub.io/retained": "true",
 	}}
 	if _, err := specFromInput(badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.labels") {
@@ -323,11 +324,89 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	}
 
 	badAnnotation := base()
-	badAnnotation.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Annotations: map[string]string{
+	badAnnotation.HomeVolume = &waasv1alpha2.HomeVolumeMetadata{Annotations: map[string]string{
 		"kubernetes.io/change-cause": "x",
 	}}
 	if _, err := specFromInput(badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.annotations") {
 		t.Fatalf("reserved annotation must be a 400 naming the field, got %v", err)
+	}
+}
+
+// The REST shape stays flat (homeSize, homeMountPath, storageClassName,
+// homeVolume{labels,annotations}) over the CR's nested homeVolume block:
+// input -> CR spec -> template view round-trips.
+func TestTemplateHomeVolumeFlatRoundTrip(t *testing.T) {
+	in := TemplateInput{
+		Name: "t", DisplayName: "T", OS: "linux", Image: "img:1",
+		HomeSize: "20Gi", HomeMountPath: "/data", StorageClassName: "longhorn",
+		HomeVolume: &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{"a.example.com/b": "c"}},
+	}
+	spec, err := specFromInput(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim := spec.HomeClaimTemplate()
+	size := claim.Spec.Resources.Requests[corev1.ResourceStorage]
+	if spec.HomeVolume.MountPath != "/data" || size.String() != "20Gi" ||
+		claim.Spec.StorageClassName == nil || *claim.Spec.StorageClassName != "longhorn" ||
+		claim.Metadata.Labels["a.example.com/b"] != "c" {
+		t.Fatalf("flat input must land in the CR's homeVolume block, got %+v", spec.HomeVolume)
+	}
+	m := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *spec})
+	if m.HomeSize != in.HomeSize || m.HomeMountPath != in.HomeMountPath || m.StorageClassName != in.StorageClassName ||
+		m.HomeVolume == nil || !maps.Equal(m.HomeVolume.Labels, in.HomeVolume.Labels) {
+		t.Fatalf("template view must carry the flat fields back, got %+v", m)
+	}
+
+	// Nothing set: no homeVolume block on the CR, nothing in the view
+	// (defaults are the operator's, never written back).
+	bare, err := specFromInput(TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bare.HomeVolume != nil {
+		t.Fatalf("an input without home settings must leave homeVolume unset, got %+v", bare.HomeVolume)
+	}
+	m = templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *bare})
+	if m.HomeSize != "" || m.HomeMountPath != "" || m.StorageClassName != "" || m.HomeVolume != nil {
+		t.Fatalf("the view must not invent home settings, got %+v", m)
+	}
+}
+
+// A portal edit must not drop the claim fields the flat REST shape
+// cannot express (set through kubectl/GitOps).
+func TestTemplateUpdateKeepsUnexpressedClaimFields(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+
+	stored := &waasv1alpha2.WorkspaceTemplate{}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "tpl-a"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	claim := stored.Spec.EnsureHomeClaimTemplate()
+	claim.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+	claim.Spec.VolumeName = "pv-42"
+	claim.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")}
+	if err := gov.kube.Update(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+
+	in := TemplateInput{DisplayName: "A", OS: "linux", Image: stored.Spec.Image, HomeSize: "30Gi", StorageClassName: "longhorn"}
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); err != nil {
+		t.Fatalf("growing the size and pinning the class must pass: %v", err)
+	}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "tpl-a"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	got := stored.Spec.HomeClaimTemplate().Spec
+	size := got.Resources.Requests[corev1.ResourceStorage]
+	if len(got.AccessModes) != 1 || got.AccessModes[0] != corev1.ReadWriteMany || got.VolumeName != "pv-42" {
+		t.Fatalf("the edit dropped claim fields REST cannot express: %+v", got)
+	}
+	if size.String() != "30Gi" || got.StorageClassName == nil || *got.StorageClassName != "longhorn" {
+		t.Fatalf("the flat fields must overlay the stored claim: %+v", got)
 	}
 }
 

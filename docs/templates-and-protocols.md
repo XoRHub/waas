@@ -190,7 +190,7 @@ spec:
   the desktop's user. Only the kasmvnc sidecar reads them, so a template
   without a kasmvnc entry that sets them is refused, like any other
   field nothing would read.
-- **Home**: not part of the profile; it is `homeMountPath`.
+- **Home**: not part of the profile; it is `homeVolume.mountPath`.
 
 Like every template edit, a changed `uid`/`gid` rolls kasmvnc
 workspaces at their next resume (the sidecar is part of the pod
@@ -242,7 +242,7 @@ The kasmvnc entry's `config` is the raw content of the user-level
 KasmVNC YAML. The string is **opaque by design** (every upstream option works;
 the operator only checks it parses and rejects the policy-managed
 keys — clipboard DLP, watermark — see below); it materializes as a per-workspace
-ConfigMap mounted read-only at `<homeMountPath>/.vnc/kasmvnc.yaml`
+ConfigMap mounted read-only at `<homeVolume.mountPath>/.vnc/kasmvnc.yaml`
 (single-file subPath; the `.vnc` directory is an operator-managed
 emptyDir so it stays writable for KasmVNC's runtime artifacts). KasmVNC
 deep-merges this file over the image's own defaults, so a partial
@@ -435,8 +435,8 @@ is exercised by CI.
 | Audio playback | ✅ `enable-audio` + `exposeAudioPort` (PulseAudio in waas-core-images); policy `audio.playback` is **not** applied (ADR 0005 § Unenforced decisions) | ✅ guacd's RDP audio channel, on unless `disable-audio` is set (registry default `false`), policy `audio.playback` **not** applied; no `exposeAudioPort`, PulseAudio is a waas-core-images thing | ✅ policy `audio.playback` — session-menu toggle, raw PCM from the `kasmvnc-sidecar` container's own PulseAudio (the images' platform-only audio service stays off; ADR 0004, `docs/kasmvnc.md` § Audio) |
 | Microphone | ❌ | ⚙️ `enable-audio-input` exists but the web client has no capture wiring — inert, and not gated by policy `audio.microphone` either | ✅ policy `audio.microphone` — session-menu toggle into the sidecar's PulseAudio source (the browser needs HTTPS for the capture) |
 | Governed clipboard | ✅ live | ✅ by design, text only (same wwt filter; guacd's cliprdr against the VM's RDP server) — not verified in a live session, see `docs/clipboard.md` | ✅ container-side DLP (owner policy, reconcile-time); session-menu manual exchange via the client's messages, gated by the connecting user's capabilities |
-| Persistent home | ✅ (empty `homeMountPath` = `/home/waas_user`) | ✅ | ✅ (empty `homeMountPath` = `/home/kasm-user`) |
-| Concurrent shared volume | ❌ (RWO; `homeVolumeName` = sequential adoption, not sharing) | ❌ | ❌ |
+| Persistent home | ✅ (empty `homeVolume.mountPath` = `/home/waas_user`) | ✅ | ✅ (empty `homeVolume.mountPath` = `/home/kasm-user`) |
+| Concurrent shared volume | ❌ (RWO by default; `homeVolumeName` = sequential adoption, not sharing) | ❌ | ❌ |
 | File transfer | 🚫 `enable-sftp`/`enable-drive` platform-blocked (policy `fileTransfer` carried in the token, no guacd route reads it) | 🚫 | ✅ policy `fileTransfer` — session-menu Files section (list / download / upload into `~/Uploads`) through the `kasmvnc-sidecar` container, gated by wwt on the connecting user's grant (ADR 0003, `docs/kasmvnc.md` § Files); KasmVNC's own `/api/downloads` and `/Downloads/…` stay blocked. Governed path for normal use, not a hard guarantee against the occupant (print over RFB, own Xvnc, the screen) |
 | Printing | ❌ | ❌ | ⚙️ `KASM_SVC_PRINTER` on when the owner's policy allows `download` — soft gate (container env), `docs/kasmvnc.md` |
 | Watermark | ❌ | ❌ | ✅ policy `watermark` text (`{user}`, strftime), stamped into `kasmvnc.yaml` — soft (Xvnc-rendered) |

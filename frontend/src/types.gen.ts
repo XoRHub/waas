@@ -464,7 +464,7 @@ export interface WorkspaceTemplate {
    */
   placement?: WorkspacePlacement;
   /**
-   * HomeVolume is the CR's homeVolume block verbatim (home PVC
+   * HomeVolume is the CR's home claim metadata verbatim (home PVC
    * labels/annotations, e.g. Longhorn recurring-job enrollment).
    */
   homeVolume?: WorkspaceHomeVolume;

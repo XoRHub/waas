@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -122,11 +124,61 @@ func TestAdoptedRetainedVolumeIsRelabeledLive(t *testing.T) {
 	}
 }
 
+// ---- spec.homeVolume.volumeClaimTemplate.spec: the claim of NEW volumes ----
+
+func TestHomeVolumeCreatedFromTheClaimTemplate(t *testing.T) {
+	class, mode := "longhorn", corev1.PersistentVolumeFilesystem
+	tpl := linuxTemplate()
+	tpl.Spec.EnsureHomeClaimTemplate().Spec = corev1.PersistentVolumeClaimSpec{
+		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
+		StorageClassName: &class,
+		VolumeMode:       &mode,
+		Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")},
+		},
+	}
+	ws := workspace()
+	r, c := newFixture(t, tpl, ws)
+
+	reconcile(t, r, ws)
+
+	got := getHomePVC(t, c, "ws-marc-home").Spec
+	if want := tpl.Spec.HomeClaimSpec(); !apiequality.Semantic.DeepEqual(got, want) {
+		t.Fatalf("home PVC spec = %+v, want the template's claim %+v", got, want)
+	}
+}
+
+// An existing volume is never rewritten from the claim template: only
+// its metadata converges (expansion is not implemented).
+func TestHomeVolumeSpecNotRewrittenOnTemplateEdit(t *testing.T) {
+	ws := workspace()
+	r, c := newFixture(t, linuxTemplate(), ws)
+	ctx := context.Background()
+	reconcile(t, r, ws)
+	before := getHomePVC(t, c, "ws-marc-home").Spec
+
+	fresh := &waasv1alpha2.WorkspaceTemplate{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
+		t.Fatal(err)
+	}
+	fresh.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{
+		corev1.ResourceStorage: resource.MustParse("50Gi"),
+	}
+	if err := c.Update(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r, ws)
+
+	if got := getHomePVC(t, c, "ws-marc-home").Spec; !apiequality.Semantic.DeepEqual(got, before) {
+		t.Fatalf("existing home PVC spec changed: %+v, was %+v", got, before)
+	}
+}
+
 // ---- spec.homeVolume: template-driven PVC metadata (backup enrollment) ----
 
 func homeVolumeTemplate(labels, annotations map[string]string) *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: labels, Annotations: annotations}
+	tpl.Spec.EnsureHomeClaimTemplate().Metadata = waasv1alpha2.HomeVolumeMetadata{Labels: labels, Annotations: annotations}
 	return tpl
 }
 
@@ -194,7 +246,7 @@ func TestHomeVolumeMetaConvergesOnTemplateEdit(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	fresh.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Labels: map[string]string{
+	fresh.Spec.EnsureHomeClaimTemplate().Metadata = waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":              "disabled",
 		"recurring-job-group.longhorn.io/backup-weekly": "enabled",
 	}}

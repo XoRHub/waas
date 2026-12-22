@@ -129,9 +129,9 @@ func TestOwnerLoads(t *testing.T) {
 			Resources: corev1.ResourceRequirements{
 				Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 			},
-			HomeSize: qty("20Gi"),
 		},
 	}
+	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")}
 	mkWS := func(name, owner, ref string) waasv1alpha2.Workspace {
 		return waasv1alpha2.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: name},
