@@ -215,7 +215,7 @@ func TestQueryTokenServesAndSetsTheScopedCookie(t *testing.T) {
 		t.Fatalf("expected exactly the session cookie, got %v", cookies)
 	}
 	c := cookies[0]
-	if c.Name != "waas_kasm" || c.Value != token || c.Path != "/fake/sess-1" || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Secure {
+	if c.Name != "waas_annex" || c.Value != token || c.Path != "/fake/sess-1" || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Secure {
 		t.Fatalf("unexpected session cookie: %+v", c)
 	}
 

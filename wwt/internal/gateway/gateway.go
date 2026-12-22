@@ -29,10 +29,10 @@ import (
 )
 
 const (
-	// cookieName is shared by every annex: the cookie's Path (the annex's
-	// prefix + session) already keeps protocols and sessions apart. The
-	// name predates the mux and stays, browsers hold it.
-	cookieName = "waas_kasm"
+	// cookieName is the gateway's session cookie, shared by every annex:
+	// the cookie's Path (the annex's prefix + session) already keeps
+	// protocols and sessions apart.
+	cookieName = "waas_annex"
 	// infoTTL bounds how long a resolved ConnectionInfo is reused. Asset
 	// bursts (one page load ≈ dozens of requests) must not hammer the
 	// internal API, but a paused/deleted workspace must stop resolving
