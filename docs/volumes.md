@@ -72,7 +72,7 @@ spec:
         labels:
           recurring-job.longhorn.io/source: enabled
       spec:                           # a PersistentVolumeClaim spec, passed to Kubernetes as is
-        storageClassName: longhorn    # absent = the cluster's default class
+        storageClassName: longhorn    # absent = the cluster's default class; "" is refused
         accessModes: [ReadWriteOnce]  # absent = ReadWriteOnce
         resources:
           requests:
@@ -99,9 +99,22 @@ The refusals come from the validating webhook (and from the API as a
 400), on UPDATE only: a new template may declare any class and size.
 To change the class or shrink the size, create another template.
 
-One value is refused on CREATE and UPDATE alike (webhook, and the API
-as a 400): `volumeMode: Block`. The workspace mounts its home as a
-filesystem, so only `Filesystem` (or no `volumeMode`) is supported.
+Two values are refused on CREATE and UPDATE alike by the webhook:
+
+- `volumeMode: Block` (also a 400 from the API). The workspace mounts
+  its home as a filesystem, so only `Filesystem` (or no `volumeMode`) is
+  supported.
+- An explicit empty class, `storageClassName: ""`. On a
+  PersistentVolumeClaim, `""` is not the default class: it means "no
+  class, bind a pre-provisioned volume", so no home would ever be
+  provisioned. Leave `storageClassName` unset to use the cluster's
+  default class. A template that already stores `""` (written while
+  the webhook was off, or before this rule) is not wedged: an update
+  that keeps the `""` is admitted (labels, finalizers, a deletion in
+  progress), and so is one that removes it or pins a class (for the
+  immutability rule above, `""` counts as unset). The portal and the
+  REST API never write `""`: an empty class is unset, in both
+  directions (below).
 
 WaaS does not vet `volumeName`, `selector`, `dataSource` or
 `dataSourceRef`: they are passed to Kubernetes as written. Templates
@@ -159,13 +172,38 @@ is touched.
   the completion: follow the PVC's `status.capacity` and conditions for
   that.
 
-The portal's template editor and the REST API still carry the flat
-`homeSize`, `storageClassName`, `homeMountPath` and `homeVolume`
-(labels/annotations) fields, mapped onto this block; the claim fields
-they cannot express are set through `kubectl`/GitOps and survive a
-portal edit. An empty storage class in a portal save leaves the stored
-class as it is, an explicit `storageClassName: ""` included: the flat
-shape cannot tell the two apart, and a set class can never be unset.
+### In the REST API and the portal
+
+The REST template (`/api/v1/workspace-templates`, read and written)
+carries the same block under the same names, `homeVolume.mountPath` and
+`homeVolume.volumeClaimTemplate.{metadata,spec}`, and passes every
+claim field through. **Breaking for API clients**: the former flat
+`homeSize`, `storageClassName` and `homeMountPath`, and `labels` /
+`annotations` directly under `homeVolume`, are gone, with no alias. A
+create or update still sending one of the three flat fields with a
+value gets a 400 naming its new place (`homeSize moved to
+homeVolume.volumeClaimTemplate.spec.resources.requests.storage`);
+`labels` / `annotations` directly under `homeVolume` are ignored like
+any unknown key, so a client still sending them there saves the
+template without them, and the operator then removes those keys from
+the existing volumes.
+
+Two differences from the CR, both about the storage class and the same
+in both directions: an empty class is unset. The API stores a `""` it
+receives as an absent class, and serves a CR holding `""` without the
+field, so saving such a template from the portal stores it without the
+`""`. A block with nothing in it is treated as absent.
+
+The portal's template editor has a control for three of these keys, in
+the General tab's "Home volume" frame (size, storage class, mount
+path), and one for the claim's labels and annotations; an emptied input
+removes its key. The other claim fields (`accessModes`, `volumeName`,
+`selector`, `dataSource`, ...) have no control: set them through
+`kubectl`/GitOps or the API. The editor sends the block back whole, so
+they survive a portal edit.
+
+A malformed quantity fails the request's decoding: the 400 says
+`invalid JSON body:` followed by the decoder's reason.
 
 ### Claim metadata (`volumeClaimTemplate.metadata`)
 
