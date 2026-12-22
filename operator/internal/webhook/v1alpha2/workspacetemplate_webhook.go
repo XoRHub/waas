@@ -96,7 +96,7 @@ func (v *WorkspaceTemplateValidator) validate(old, tpl *waasv1alpha2.WorkspaceTe
 	if message := waasv1alpha2.HomeClaimViolation(oldSpec, &tpl.Spec); message != "" {
 		return nil, v.deny(tpl, message)
 	}
-	meta := tpl.Spec.HomeClaimTemplate().Metadata
+	meta := tpl.Spec.HomeClaimTemplate().Meta()
 	if err := metakeys.Check(meta.Labels); err != nil {
 		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
 	}

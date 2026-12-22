@@ -225,7 +225,7 @@ type HomeVolumeClaimTemplate struct {
 	// storage-side machinery (Longhorn recurring backup jobs, monitoring,
 	// DR tooling).
 	// +optional
-	Metadata HomeVolumeMetadata `json:"metadata,omitempty"`
+	Metadata *HomeVolumeMetadata `json:"metadata,omitempty"`
 
 	// Spec is the PersistentVolumeClaim spec a home volume is created
 	// with, passed to Kubernetes as is with two defaults: accessModes
@@ -246,6 +246,20 @@ type HomeVolumeClaimTemplate struct {
 	// is mounted as a filesystem.
 	// +optional
 	Spec corev1.PersistentVolumeClaimSpec `json:"spec,omitempty"`
+}
+
+// Meta is the claim metadata, zero when absent: nil and an empty block
+// are the same thing.
+func (c HomeVolumeClaimTemplate) Meta() HomeVolumeMetadata {
+	if c.Metadata == nil {
+		return HomeVolumeMetadata{}
+	}
+	return *c.Metadata
+}
+
+// Empty reports no label and no annotation.
+func (m HomeVolumeMetadata) Empty() bool {
+	return len(m.Labels) == 0 && len(m.Annotations) == 0
 }
 
 // HomeVolumeMetadata is the metadata a template may set on the home

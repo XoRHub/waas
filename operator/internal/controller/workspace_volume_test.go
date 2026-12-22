@@ -223,7 +223,7 @@ func TestHomeVolumeOnlyStorageRequestFollowsTemplateEdit(t *testing.T) {
 
 func homeVolumeTemplate(labels, annotations map[string]string) *waasv1alpha2.WorkspaceTemplate {
 	tpl := linuxTemplate()
-	tpl.Spec.EnsureHomeClaimTemplate().Metadata = waasv1alpha2.HomeVolumeMetadata{Labels: labels, Annotations: annotations}
+	tpl.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: labels, Annotations: annotations}
 	return tpl
 }
 
@@ -291,7 +291,7 @@ func TestHomeVolumeMetaConvergesOnTemplateEdit(t *testing.T) {
 	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "xfce"}, fresh); err != nil {
 		t.Fatal(err)
 	}
-	fresh.Spec.EnsureHomeClaimTemplate().Metadata = waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
+	fresh.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":              "disabled",
 		"recurring-job-group.longhorn.io/backup-weekly": "enabled",
 	}}

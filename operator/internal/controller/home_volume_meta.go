@@ -36,7 +36,7 @@ type templateMetaLedger struct {
 func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	var desired waasv1alpha2.HomeVolumeMetadata
 	if tpl != nil {
-		desired = tpl.Spec.HomeClaimTemplate().Metadata
+		desired = tpl.Spec.HomeClaimTemplate().Meta()
 	}
 	// Absent or invalid JSON = empty ledger: a corrupted ledger must
 	// never fail the reconcile — it repairs itself when rewritten below.

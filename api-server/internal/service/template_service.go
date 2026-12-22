@@ -290,6 +290,11 @@ func restHomeVolume(home *waasv1alpha2.WorkspaceHomeVolume) *waasv1alpha2.Worksp
 		if claim.Spec.StorageClassName != nil && *claim.Spec.StorageClassName == "" {
 			claim.Spec.StorageClassName = nil
 		}
+		// A block with no label and no annotation is absent, never a non-nil
+		// empty one: encoding/json would write it as {}.
+		if claim.Metadata != nil && claim.Metadata.Empty() {
+			claim.Metadata = nil
+		}
 		if apiequality.Semantic.DeepEqual(*claim, waasv1alpha2.HomeVolumeClaimTemplate{}) {
 			out.VolumeClaimTemplate = nil
 		}
@@ -399,7 +404,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if violation := waasv1alpha2.HomeClaimViolation(nil, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}
-	claimMeta := spec.HomeClaimTemplate().Metadata
+	claimMeta := spec.HomeClaimTemplate().Meta()
 	if err := metakeys.Check(claimMeta.Labels); err != nil {
 		return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
 	}

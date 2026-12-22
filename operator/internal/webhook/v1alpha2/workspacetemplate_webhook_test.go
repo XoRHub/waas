@@ -393,22 +393,22 @@ func TestTemplateWebhookValidatesHomeVolumeMetadata(t *testing.T) {
 
 	// The driving use case: Longhorn recurring-job enrollment by labels.
 	good := tplWith()
-	good.Spec.EnsureHomeClaimTemplate().Metadata.Labels = map[string]string{
+	good.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{
 		"recurring-job.longhorn.io/source":             "enabled",
 		"recurring-job-group.longhorn.io/backup-daily": "enabled",
-	}
+	}}
 	if _, err := v.ValidateCreate(ctx, good); err != nil {
 		t.Fatalf("Longhorn backup labels must pass: %v", err)
 	}
 
 	badLabel := tplWith()
-	badLabel.Spec.EnsureHomeClaimTemplate().Metadata.Labels = map[string]string{"waas.xorhub.io/retained": "true"}
+	badLabel.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{"waas.xorhub.io/retained": "true"}}
 	if _, err := v.ValidateCreate(ctx, badLabel); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.labels") {
 		t.Fatalf("platform label through the home claim's labels must be denied, got %v", err)
 	}
 
 	badAnnotation := tplWith()
-	badAnnotation.Spec.EnsureHomeClaimTemplate().Metadata.Annotations = map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}
+	badAnnotation.Spec.EnsureHomeClaimTemplate().Metadata = &waasv1alpha2.HomeVolumeMetadata{Annotations: map[string]string{"kubectl.kubernetes.io/last-applied-configuration": "{}"}}
 	if _, err := v.ValidateCreate(ctx, badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.annotations") {
 		t.Fatalf("reserved annotation through the home claim's annotations must be denied, got %v", err)
 	}

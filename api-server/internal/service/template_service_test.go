@@ -308,14 +308,14 @@ func homeClaimInput(claim waasv1alpha2.HomeVolumeClaimTemplate) TemplateInput {
 // covers template creation AND edition through the API.
 func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 	withLabels := func(labels map[string]string) TemplateInput {
-		return homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: waasv1alpha2.HomeVolumeMetadata{Labels: labels}})
+		return homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: &waasv1alpha2.HomeVolumeMetadata{Labels: labels}})
 	}
 
 	spec, err := specFromInput(withLabels(map[string]string{"recurring-job.longhorn.io/source": "enabled"}))
 	if err != nil {
 		t.Fatalf("Longhorn backup label must pass: %v", err)
 	}
-	if got := spec.HomeClaimTemplate().Metadata.Labels["recurring-job.longhorn.io/source"]; got != "enabled" {
+	if got := spec.HomeClaimTemplate().Meta().Labels["recurring-job.longhorn.io/source"]; got != "enabled" {
 		t.Fatalf("homeVolume must reach the CR's claim metadata verbatim, got %+v", spec.HomeVolume)
 	}
 
@@ -324,7 +324,7 @@ func TestTemplateInputValidatesHomeVolumeMetadata(t *testing.T) {
 		t.Fatalf("reserved label must be a 400 naming the field, got %v", err)
 	}
 
-	badAnnotation := homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: waasv1alpha2.HomeVolumeMetadata{
+	badAnnotation := homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: &waasv1alpha2.HomeVolumeMetadata{
 		Annotations: map[string]string{"kubernetes.io/change-cause": "x"},
 	}})
 	if _, err := specFromInput(badAnnotation); err == nil || !strings.Contains(err.Error(), "homeVolume.volumeClaimTemplate.metadata.annotations") {
@@ -353,7 +353,7 @@ func TestTemplateHomeVolumeFollowsTheCRShape(t *testing.T) {
 	if spec.HomeVolume.MountPath != "/data" || size.String() != "20Gi" ||
 		claim.Spec.StorageClassName == nil || *claim.Spec.StorageClassName != "longhorn" ||
 		len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != corev1.ReadWriteMany ||
-		claim.Metadata.Labels["a.example.com/b"] != "c" {
+		claim.Meta().Labels["a.example.com/b"] != "c" {
 		t.Fatalf("the homeVolume input must land in the CR as is, got %+v", spec.HomeVolume)
 	}
 	if m := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *spec}); !apiequality.Semantic.DeepEqual(m.HomeVolume, spec.HomeVolume) {
@@ -486,7 +486,7 @@ func TestTemplateInputRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	if spec, err := specFromInput(current); err != nil || spec.HomeVolume.MountPath != "/data" ||
-		spec.HomeClaimTemplate().Metadata.Labels["a.example.com/b"] != "c" {
+		spec.HomeClaimTemplate().Meta().Labels["a.example.com/b"] != "c" {
 		t.Fatalf("the new shape must be unaffected, got %+v, %v", spec, err)
 	}
 }
@@ -545,7 +545,7 @@ func TestTemplateUpdateRoundTripsTheStoredHomeClaim(t *testing.T) {
 			before := storeHomeVolume(t, gov.kube, &waasv1alpha2.WorkspaceHomeVolume{
 				MountPath: "/data",
 				VolumeClaimTemplate: &waasv1alpha2.HomeVolumeClaimTemplate{
-					Metadata: waasv1alpha2.HomeVolumeMetadata{
+					Metadata: &waasv1alpha2.HomeVolumeMetadata{
 						Labels:      map[string]string{"recurring-job.longhorn.io/source": "enabled"},
 						Annotations: map[string]string{"backup.example.com/tier": "gold"},
 					},
@@ -840,5 +840,86 @@ func TestWorkspaceEndpointsHideTemplates(t *testing.T) {
 	// admission webhook (absent here), which keeps its own policy denial.
 	if _, err := svc.Create(ctx, alice, CreateWorkspaceInput{TemplateRef: "tpl-old"}); err != nil {
 		t.Errorf("create from a referenced template must reach the webhook: %v", err)
+	}
+}
+
+// An entirely empty claim metadata block stays absent from what the
+// api-server hands the Kubernetes client (encoding/json writes a struct
+// value as {} whatever omitempty says), so a portal save never makes the
+// stored CR drift from a GitOps manifest; set labels are kept.
+func TestTemplateHomeClaimMetadataSerialisation(t *testing.T) {
+	claimOf := func(t *testing.T, body string) map[string]any {
+		t.Helper()
+		var in TemplateInput
+		if err := json.Unmarshal([]byte(body), &in); err != nil {
+			t.Fatal(err)
+		}
+		spec, err := specFromInput(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(&waasv1alpha2.WorkspaceTemplate{Spec: *spec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var obj struct {
+			Spec struct {
+				HomeVolume struct {
+					VolumeClaimTemplate map[string]any `json:"volumeClaimTemplate"`
+				} `json:"homeVolume"`
+			} `json:"spec"`
+		}
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			t.Fatal(err)
+		}
+		return obj.Spec.HomeVolume.VolumeClaimTemplate
+	}
+	const head = `{"name":"t","displayName":"T","os":"linux","image":"img:1","homeVolume":{"volumeClaimTemplate":{`
+	const spec = `"spec":{"storageClassName":"longhorn"}}}}`
+
+	for name, meta := range map[string]string{
+		"no metadata":      ``,
+		"empty metadata":   `"metadata":{},`,
+		"empty label maps": `"metadata":{"labels":{},"annotations":{}},`,
+		"null label sets":  `"metadata":{"labels":null},`,
+	} {
+		if claim := claimOf(t, head+meta+spec); claim == nil {
+			t.Fatalf("%s: the claim must be stored", name)
+		} else if _, present := claim["metadata"]; present {
+			t.Errorf("%s: metadata must be absent from the stored claim, got %v", name, claim["metadata"])
+		}
+	}
+
+	claim := claimOf(t, head+`"metadata":{"labels":{"a.example.com/b":"c"}},`+spec)
+	if got, _ := json.Marshal(claim["metadata"]); string(got) != `{"labels":{"a.example.com/b":"c"}}` {
+		t.Errorf("set labels must be kept, got %s", got)
+	}
+}
+
+// A stored claim without metadata is saved back without it, even when the
+// client echoes an empty block.
+func TestTemplateUpdateKeepsAnAbsentClaimMetadataAbsent(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	storeHomeVolume(t, gov.kube, &waasv1alpha2.WorkspaceHomeVolume{VolumeClaimTemplate: &waasv1alpha2.HomeVolumeClaimTemplate{
+		Spec: corev1.PersistentVolumeClaimSpec{VolumeName: "pv-42"},
+	}})
+	view, err := svc.Get(ctx, admin, "tpl-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := viewAsInput(t, view)
+	in.HomeVolume.VolumeClaimTemplate.Metadata = &waasv1alpha2.HomeVolumeMetadata{Labels: map[string]string{}}
+	if _, err := svc.Update(ctx, admin, "tpl-a", in); err != nil {
+		t.Fatal(err)
+	}
+	after := &waasv1alpha2.WorkspaceTemplate{}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "tpl-a"}, after); err != nil {
+		t.Fatal(err)
+	}
+	if after.Spec.HomeVolume.VolumeClaimTemplate.Metadata != nil {
+		t.Fatalf("an empty metadata block must be stored absent, got %+v", after.Spec.HomeVolume.VolumeClaimTemplate.Metadata)
 	}
 }
