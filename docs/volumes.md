@@ -121,20 +121,36 @@ is touched.
 
 - **Grow-only.** A volume at or above the template's size is left as it
   is, whatever the reason it is larger: it is never shrunk.
-- **The storage class must allow it** (`allowVolumeExpansion: true`, on
-  a dynamically provisioned volume). WaaS does not read storage classes:
-  it asks, and when the API server refuses, the workspace gets a
-  `HomeVolumeExpansionRefused` Warning event carrying the API server's
-  reason, and keeps running on its current volume. The request is made
-  again at each reconcile of the workspace, so allowing expansion on the
-  class is enough to unblock it.
+- **The API server must accept it.** The usual cause is the storage
+  class: it needs `allowVolumeExpansion: true`, on a dynamically
+  provisioned volume (WaaS does not read storage classes: it asks). A
+  namespace ResourceQuota on `requests.storage`, a LimitRange maximum or
+  a missing RBAC verb is refused the same way. Any such refusal
+  (Forbidden or Invalid) becomes a `HomeVolumeExpansionRefused` Warning
+  event carrying the API server's reason, and the workspace keeps
+  running on its current volume. The request is retried at the NEXT
+  reconcile of the workspace, not on a timer, and PVCs and storage
+  classes are not watched: after fixing the cause, nothing happens until
+  something triggers a reconcile (a pod change, an edit of the
+  workspace or of its template, a pause/resume, an operator restart).
 - **Which volumes.** The volume a workspace was provisioned with (the
-  one named after it, carrying its `waas.xorhub.io/workspace` label). Not
+  one named after it, carrying its `waas.xorhub.io/workspace` label), and
+  one it reclaims by that derived name (a retained volume, or one
+  relabelled from another workspace of the same owner): the pass that
+  takes it over only relabels it, the next one expands it, so a workspace
+  re-created over a kept volume grows it to its template's size. Not
   expanded: a volume attached through `spec.homeVolumeName`, which keeps
-  the size it was adopted with for as long as that workspace lives (it
-  is not the template's volume), a retained volume (no workspace
-  reconciles it), and a claim that is not `Bound` yet (Kubernetes only
-  resizes bound claims; it is expanded once bound).
+  the size it was adopted with for as long as that workspace lives. The
+  quota counts such a volume at the PVC's real size but a workspace's own
+  one at the template's size, so expanding it would leave the quota
+  counting too little. Nor a claim that is not `Bound` yet (Kubernetes
+  only resizes bound claims; it is expanded once bound), nor a retained
+  volume that no workspace holds at the moment.
+- **Fleet cost.** Growing a template's size grows every one of its
+  workspaces' volumes. The template webhook does no quota re-check: an
+  owner whose counted usage (already at the template's size) passes
+  their aggregate cap at that edit now really holds that storage, and is
+  refused new workspaces.
 - **The resize itself is the storage driver's.** Kubernetes and the CSI
   driver grow the volume, then the filesystem; depending on the driver
   the filesystem only grows while the volume is mounted, so a paused

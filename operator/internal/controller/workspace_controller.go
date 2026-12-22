@@ -716,7 +716,9 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 // once the request is raised, the resize is the storage driver's. Only
 // the API server knows whether the storage class allows expansion: its
 // refusal (Forbidden or Invalid) is reported as a Warning event and the
-// reconcile goes on, retried at each pass since a class can be fixed.
+// reconcile goes on. It is retried at the next reconcile of the workspace
+// (no timer, and PVCs and storage classes are not watched), since the
+// cause can be fixed.
 func (r *WorkspaceReconciler) expandHomePVC(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvc *corev1.PersistentVolumeClaim) error {
 	want := tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
 	have := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
