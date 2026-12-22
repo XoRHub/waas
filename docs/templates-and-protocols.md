@@ -175,7 +175,7 @@ What the admin takes on:
   desktop can really take. A run-to-completion init container larger
   than desktop + sidecars is not subtracted; admission then refuses with
   the numbers.
-- **Portal.** The template dialog's "Sidecars" sub-tab is a view over
+- **Portal.** The template dialog's "Sidecars" section is a view over
   the Workload YAML: it edits only `sidecars` and `initContainers`,
   keeping the block's other keys and unknown container fields. Command
   and args take one token per line, env reuses the Secret references,

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
-import { TabbedPanels } from '@/components/TabbedPanels';
 import {
   useProtocolMeta,
   useUpdateProfile,
@@ -16,12 +15,13 @@ import type { Workspace } from '@/types';
 
 const RUNTIME_FORM_ID = 'workspace-runtime-form';
 
-// ConnectionSettingsDialog: two top-level tabs. "Connection" tunes the
-// guacd parameters per protocol (VNC/RDP/SSH) and the connection choice,
-// saved in the profile and re-validated server-side at connect time.
-// "Workspace" reconfigures the instantiated workspace itself (env, node
-// placement, sizing) through PATCH /workspaces/{id}/overrides — applied
-// at the next stop/start boundary or via the drift badge reload.
+// ConnectionSettingsDialog: one navigation, two kinds of sections.
+// "Connection" tunes the guacd parameters per protocol (VNC/RDP/SSH) and
+// the connection choice, saved in the profile and re-validated
+// server-side at connect time. The runtime sections (WorkspaceRuntimeForm)
+// reconfigure the instantiated workspace itself (env, node placement,
+// sizing) through PATCH /workspaces/{id}/overrides — applied at the next
+// stop/start boundary or via the drift badge reload.
 export function ConnectionSettingsDialog({
   workspace,
   onClose,
@@ -34,7 +34,8 @@ export function ConnectionSettingsDialog({
   const updateProfile = useUpdateProfile();
   const updateOverrides = useUpdateWorkspaceOverrides();
   const meta = useProtocolMeta();
-  const [topTab, setTopTab] = useState<'connection' | 'workspace'>('connection');
+  const [section, setSection] = useState('connection');
+  const onConnection = section === 'connection';
   const saved = user?.preferences?.workspaceSettings?.[workspace.id];
   const protocols = workspace.protocols ?? [];
   const names = protocols.map((p) => p.name);
@@ -97,8 +98,10 @@ export function ConnectionSettingsDialog({
     <Dialog
       title={t('portal.connectionSettings')}
       onClose={onClose}
+      maxWidth="max-w-3xl"
+      tall
       footer={
-        topTab === 'connection' ? (
+        onConnection ? (
           <>
             {updateProfile.isError && (
               <p className="mr-auto text-sm text-red-600">{updateProfile.error.message}</p>
@@ -132,14 +135,32 @@ export function ConnectionSettingsDialog({
       }
     >
       {/* Controlled: the dialog footer depends on the active section
-          (Save profile vs Apply overrides). */}
-      <TabbedPanels
-        active={topTab}
-        onSelect={(id) => setTopTab(id as 'connection' | 'workspace')}
-        tabs={[
+          (Save profile vs Apply overrides). The runtime form hosts the
+          whole navigation, the Connection section included. */}
+      <WorkspaceRuntimeForm
+        workspace={workspace}
+        formId={RUNTIME_FORM_ID}
+        active={section}
+        onSelect={setSection}
+        onApply={(input) => {
+          // Enter in a Connection field submits the hosting form too:
+          // there it means what the visible button says — disabled
+          // while a save is in flight, like the button.
+          if (onConnection) {
+            if (!updateProfile.isPending) onSave();
+            return;
+          }
+          if (!input) {
+            onClose();
+            return;
+          }
+          updateOverrides.mutate({ id: workspace.id, input }, { onSuccess: onClose });
+        }}
+        leadingTabs={[
           {
             id: 'connection',
             label: t('portal.settingsTabConnection'),
+            group: t('tabs.groups.general'),
             content:
               names.length > 0 ? (
                 <>
@@ -194,23 +215,6 @@ export function ConnectionSettingsDialog({
                   {t('portal.protocol')}: {(workspace.protocol || 'vnc').toUpperCase()}
                 </p>
               ),
-          },
-          {
-            id: 'workspace',
-            label: t('portal.settingsTabWorkspace'),
-            content: (
-              <WorkspaceRuntimeForm
-                workspace={workspace}
-                formId={RUNTIME_FORM_ID}
-                onApply={(input) => {
-                  if (!input) {
-                    onClose();
-                    return;
-                  }
-                  updateOverrides.mutate({ id: workspace.id, input }, { onSuccess: onClose });
-                }}
-              />
-            ),
           },
         ]}
       />

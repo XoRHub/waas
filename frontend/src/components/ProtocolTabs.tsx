@@ -216,13 +216,13 @@ export function KasmVNCConfigView({
       </p>
       {config.trim() !== '' ? (
         // Same YAML rendering as the admin editor, typing blocked. Frame
-        // sized to the content, capped at 7 lines (≈ the old max-h-48)
-        // with the textarea's native scroll past that.
+        // sized to the content, between 10 lines (never an empty-looking
+        // box) and 20, with the textarea's native scroll past that.
         <YamlEditor
           value={config}
           onChange={() => {}}
           readOnly
-          rows={Math.min(7, config.trimEnd().split('\n').length)}
+          rows={Math.max(8, Math.min(20, config.trimEnd().split('\n').length + 1))}
         />
       ) : (
         <p className="text-xs italic opacity-60">{t('portal.kasmvncManagedConfigEmpty')}</p>

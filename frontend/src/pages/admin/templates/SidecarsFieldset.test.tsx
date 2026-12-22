@@ -53,11 +53,10 @@ beforeEach(() => {
   apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
 
-/** The dialog on its Workspace › Sidecars tab. */
+/** The dialog on its Sidecars section (regex: the count joins the name). */
 const openSidecars = async (input = template()) => {
   renderWithProviders(<TemplateDialog isNew={false} initial={input} onClose={() => {}} />);
-  await userEvent.click(screen.getByRole('button', { name: new RegExp(tp.tabWorkspace) }));
-  await userEvent.click(screen.getByRole('button', { name: tp.sidecars }));
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${tp.sidecars}`) }));
 };
 const workloadYaml = () =>
   (document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement).value;

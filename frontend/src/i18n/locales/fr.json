@@ -141,7 +141,6 @@
       "reloadConfirm": "Redémarrer le bureau maintenant pour appliquer les changements en attente ? Le travail non sauvegardé de la session en cours sera perdu."
     },
     "settingsTabConnection": "Connexion",
-    "settingsTabWorkspace": "Workspace",
     "runtime": {
       "hint": "Les modifications de ce workspace s'appliquent à son prochain arrêt/redémarrage ; d'ici là, la card affiche un badge « mise à jour en attente » sur lequel cliquer pour redémarrer immédiatement.",
       "locked": "non autorisé par ce modèle ou votre politique",
@@ -425,7 +424,6 @@
       "placementAddAnnotation": "Ajouter une annotation",
       "placementMetaHint": "Posés uniquement sur les namespaces que l'operator CRÉE — un namespace existant n'est jamais re-stampé. Les domaines réservés sont refusés côté serveur.",
       "tabGeneral": "Général",
-      "tabWorkspace": "Workspace",
       "tabSchedule": "Planification",
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",
       "homeVolumeGroup": "Volume home",
@@ -611,7 +609,16 @@
   },
   "tabs": {
     "scrollLeft": "Plus d'onglets à gauche",
-    "scrollRight": "Plus d'onglets à droite"
+    "scrollRight": "Plus d'onglets à droite",
+    "section": "Section",
+    "sections": "Sections",
+    "groups": {
+      "general": "Général",
+      "compute": "Calcul",
+      "containers": "Conteneurs",
+      "access": "Accès",
+      "placement": "Placement"
+    }
   },
   "protocolTabs": {
     "add": "Ajouter un protocole",

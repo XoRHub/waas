@@ -45,9 +45,15 @@ describe('KasmVNCConfigView', () => {
     expect(area.value).toBe(config);
   });
 
-  it('sizes the frame to the content, capped at 7 rows', () => {
-    renderWithProviders(<KasmVNCConfigView config={'a: 1\nb: 2'} variant="template" />);
-    expect(screen.getByRole('textbox')).toHaveAttribute('rows', '2');
+  it('sizes the frame to the content, between 8 and 20 rows', () => {
+    const { unmount } = renderWithProviders(
+      <KasmVNCConfigView config={'a: 1\nb: 2'} variant="template" />,
+    );
+    expect(screen.getByRole('textbox')).toHaveAttribute('rows', '8');
+    unmount();
+    const long = Array.from({ length: 30 }, (_, i) => `k${i}: ${i}`).join('\n');
+    renderWithProviders(<KasmVNCConfigView config={long} variant="template" />);
+    expect(screen.getByRole('textbox')).toHaveAttribute('rows', '20');
   });
 
   it('keeps the italic message, not an editor, for an empty config', () => {

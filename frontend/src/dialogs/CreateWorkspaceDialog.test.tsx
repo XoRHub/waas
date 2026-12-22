@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -91,6 +91,19 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
+  it('takes the fixed (tall) frame only once a template brings sections', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+    const frame = () => screen.getByRole('heading', { name: 'New workspace' }).parentElement!;
+    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+    await screen.findByRole('option', { name: /XFCE Desktop/ });
+    expect(frame().className).not.toContain('h-[80vh]');
+
+    await userEvent.click(screen.getByRole('option', { name: /XFCE Desktop/ }));
+    await screen.findByRole('navigation', { name: 'Sections' });
+    expect(frame().className).toContain('h-[80vh]');
+  });
+
   it('a template with a description gets the "?" tooltip affordance on its card', async () => {
     signIn({ username: 'marc' });
     renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
@@ -160,7 +173,7 @@ describe('CreateWorkspaceDialog', () => {
       renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
       await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
       await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
       const [cpuSlider] = await screen.findAllByRole('slider');
       expect(cpuSlider).toHaveAttribute('max', max);
     } finally {
@@ -178,9 +191,7 @@ describe('CreateWorkspaceDialog', () => {
     renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
     await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    // 'resources' only: a Workspace section exists (Resources tab) but
-    // no Metadata tab inside it.
-    await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
+    // 'resources' only: a Resources entry exists but no Metadata one.
     expect(screen.getByRole('button', { name: 'Resources' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Metadata' })).toBeNull();
 
@@ -198,9 +209,8 @@ describe('CreateWorkspaceDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
     await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
 
-    // metadata only: the Workspace section opens straight on its single
-    // Metadata tab.
-    await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
+    // metadata only: Metadata is the single override entry.
+    await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
     await userEvent.type(screen.getByPlaceholderText('key'), 'team');
     await userEvent.type(screen.getByPlaceholderText('value'), 'blue');
@@ -212,6 +222,61 @@ describe('CreateWorkspaceDialog', () => {
       { overrides?: { labels?: Record<string, string> } },
     ];
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
+  });
+
+  it('lists one grouped navigation: sections the policy forbids are absent, their group with them', async () => {
+    const restoreTemplates = await apiMock.api.get('/api/v1/workspace-templates');
+    const quota = {
+      policy: 'default',
+      perWorkspace: { cpu: '2', memory: '4Gi' },
+      defaults: { cpu: '1', memory: '2Gi' },
+    };
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['resources', 'env', 'metadata', 'schedule'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+
+      const entries = () =>
+        within(screen.getByRole('navigation', { name: 'Sections' }))
+          .getAllByRole('button')
+          .map((button) => button.textContent);
+      // The template delegates everything and the policy restricts
+      // nothing: one level, Connection first.
+      expect(entries()).toEqual(['Connection', 'Resources', 'Schedule', 'Environment', 'Metadata']);
+      const nav = screen.getByRole('navigation', { name: 'Sections' });
+      expect(within(nav).getByText('Compute')).toBeInTheDocument();
+      expect(within(nav).getByText('Containers')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+
+      // The policy narrows the template's list down to env: the other
+      // entries are ABSENT (never greyed: nothing is stored yet at
+      // creation), and the emptied Compute group goes with them.
+      cleanup();
+      apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: ['env'] });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await waitFor(() => expect(entries()).toEqual(['Connection', 'Environment']));
+      expect(
+        within(screen.getByRole('navigation', { name: 'Sections' })).queryByText('Compute'),
+      ).toBeNull();
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restoreTemplates.data);
+      apiMock.route('/api/v1/me/quota', quota);
+    }
   });
 
   it('shows the template config read-only on the kasmvnc tab only', async () => {

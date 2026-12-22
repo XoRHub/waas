@@ -588,9 +588,6 @@ describe('TemplatesPage imageProfile round-trip', () => {
     renderWithProviders(<TemplatesPage />);
     await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
     await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.tabWorkspace }),
-    );
-    await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageProfile }),
     );
     expect(

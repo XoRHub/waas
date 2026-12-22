@@ -20,11 +20,11 @@ export function WorkloadSection({
   const { t } = useTranslation();
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-1 flex-col gap-2">
       <p className="text-xs text-slate-400 dark:text-slate-500">
         {t('admin.templatesPage.workloadHint')}
       </p>
-      <YamlEditor value={text} onChange={onChange} rows={8} validate={validateWorkload} />
+      <YamlEditor value={text} onChange={onChange} rows={14} fill validate={validateWorkload} />
       {error && <p className="text-sm text-red-600">{error}</p>}
     </div>
   );

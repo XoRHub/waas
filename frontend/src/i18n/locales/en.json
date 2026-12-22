@@ -141,7 +141,6 @@
       "reloadConfirm": "Restart the desktop now to apply the pending changes? Unsaved work in the current session will be lost."
     },
     "settingsTabConnection": "Connection",
-    "settingsTabWorkspace": "Workspace",
     "runtime": {
       "hint": "Changes to this workspace apply at its next stop/start; until then the card shows an \"update pending\" badge you can click to restart immediately.",
       "locked": "not allowed by this template or your policy",
@@ -425,7 +424,6 @@
       "placementAddAnnotation": "Add annotation",
       "placementMetaHint": "Stamped only on namespaces the operator CREATES — existing namespaces are never re-stamped. Reserved domains are rejected server-side.",
       "tabGeneral": "General",
-      "tabWorkspace": "Workspace",
       "tabSchedule": "Schedule",
       "prefillBadge": "Prefilled by the catalog — review before saving",
       "homeVolumeGroup": "Home volume",
@@ -611,7 +609,16 @@
   },
   "tabs": {
     "scrollLeft": "More tabs to the left",
-    "scrollRight": "More tabs to the right"
+    "scrollRight": "More tabs to the right",
+    "section": "Section",
+    "sections": "Sections",
+    "groups": {
+      "general": "General",
+      "compute": "Compute",
+      "containers": "Containers",
+      "access": "Access",
+      "placement": "Placement"
+    }
   },
   "protocolTabs": {
     "add": "Add a protocol",

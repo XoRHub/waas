@@ -179,3 +179,20 @@ describe('YamlEditor readOnly', () => {
     expect(screen.queryByRole('list')).toBeNull();
   });
 });
+
+describe('YamlEditor fill', () => {
+  const frame = () => screen.getByRole('textbox').parentElement as HTMLElement;
+
+  it('defaults to a fixed height from rows', () => {
+    render(<YamlEditor value="a: 1" onChange={() => {}} rows={8} />);
+    expect(frame().style.height).toBe('11.5rem');
+    expect(frame().className).not.toContain('flex-1');
+  });
+
+  it('fill turns rows into a minimum and grows with the parent', () => {
+    render(<YamlEditor value="a: 1" onChange={() => {}} rows={14} fill />);
+    expect(frame().style.height).toBe('');
+    expect(frame().style.minHeight).toBe('19rem');
+    expect(frame().className).toContain('flex-1');
+  });
+});

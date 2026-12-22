@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -12,7 +12,7 @@ const apiMock = createApiMock({
     { name: 'vnc', params: [] },
     { name: 'ssh', params: [] },
   ],
-  // The Workspace tab resolves the template (rights + sizing) exactly
+  // The runtime sections resolve the template (rights + sizing) exactly
   // like the creation dialog: template ∩ policy, webhook-mirrored.
   '/api/v1/workspace-templates': [
     { name: 'xfce', displayName: 'XFCE', os: 'linux', allowedOverrides: ['env'] },
@@ -107,17 +107,16 @@ describe('ConnectionSettingsDialog', () => {
   });
 });
 
-describe('ConnectionSettingsDialog — Workspace tab', () => {
+describe('ConnectionSettingsDialog — runtime sections', () => {
   it('gates each group on the template ∩ policy rights and PATCHes only the changed fields', async () => {
     apiMock.api.patch.mockClear();
     signIn({ username: 'marc' });
     renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={() => {}} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
-
-    // env is allowed by the template: its tab exists and is editable,
+    // env is allowed by the template: its entry exists and is editable,
     // seeded with the current override. The right-less groups with
-    // nothing stored get NO tab at all.
+    // nothing stored get NO entry at all.
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
     const addVar = await screen.findByRole('button', { name: /Add variable/ });
     expect(screen.getByDisplayValue('HTTP_PROXY')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Node placement' })).toBeNull();
@@ -155,11 +154,184 @@ describe('ConnectionSettingsDialog — Workspace tab', () => {
     const onClose = vi.fn();
     renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={onClose} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Workspace' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
     await screen.findByRole('button', { name: /Add variable/ });
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(onClose).toHaveBeenCalled();
     expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
+
+  it('one navigation: Connection, the allowed section, a stored-but-forbidden one greyed, the rest absent', async () => {
+    apiMock.api.patch.mockClear();
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        // labels are stored but the template only delegates env.
+        workspace={
+          { ...workspace, runtime: { ...workspace.runtime, labels: { team: 'blue' } } } as Workspace
+        }
+        onClose={() => {}}
+      />,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    await within(nav).findByRole('button', { name: 'Environment' });
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Connection', 'Environment', 'Metadata 🔒']);
+    // No Compute/Placement entry survives the rights: no such heading.
+    expect(within(nav).queryByText('Compute')).toBeNull();
+    expect(within(nav).queryByText('Placement')).toBeNull();
+
+    // The footer follows the single active section.
+    expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+
+    const locked = screen.getByRole('button', { name: /^Metadata/ });
+    expect(locked).toHaveAccessibleName('Metadata not allowed by this template or your policy');
+    expect(locked.className).toContain('text-slate-400');
+    await userEvent.click(locked);
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    // Read-only content, as stored.
+    expect(screen.getByDisplayValue('team')).toBeDisabled();
+  });
+
+  it('an out-of-range connection param never blocks Apply from a runtime section', async () => {
+    apiMock.api.patch.mockClear();
+    // The Connection controls sit in the runtime <form>: a bounded
+    // number field there must not veto the overrides submit.
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'vnc',
+        params: [
+          {
+            name: 'color-depth',
+            protocols: ['vnc'],
+            kind: 'int',
+            min: 8,
+            max: 32,
+            tier: 'ui',
+            category: 'display',
+            live: false,
+            description: '',
+          },
+        ],
+      },
+      { name: 'ssh', params: [] },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      const onClose = vi.fn();
+      renderWithProviders(
+        <ConnectionSettingsDialog
+          workspace={
+            {
+              ...workspace,
+              protocols: [
+                { name: 'vnc', port: 5901, default: true, resolvedUserParams: ['color-depth'] },
+              ],
+            } as Workspace
+          }
+          onClose={onClose}
+        />,
+      );
+      const depth = await screen.findByRole('spinbutton');
+      await userEvent.type(depth, '99');
+      expect(depth).toBeInvalid();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      // Submitted (nothing changed: plain close), still on Environment.
+      expect(onClose).toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Environment' })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      expect(apiMock.api.patch).not.toHaveBeenCalled();
+    } finally {
+      apiMock.route('/api/v1/meta/protocols', [
+        { name: 'vnc', params: [] },
+        { name: 'ssh', params: [] },
+      ]);
+    }
+  });
+
+  it('the footer follows the section really shown when the active one disappears', async () => {
+    signIn({ username: 'marc' });
+    const stored = {
+      ...workspace,
+      runtime: { labels: { team: 'blue' } },
+    } as Workspace;
+    const { rerender } = renderWithProviders(
+      <ConnectionSettingsDialog workspace={stored} onClose={() => {}} />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^Metadata/ }));
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+
+    // A refetch drops the stored override the entry only existed for:
+    // Connection is shown again, so Save — never Apply — is offered.
+    rerender(
+      <ConnectionSettingsDialog workspace={{ ...stored, runtime: undefined }} onClose={() => {}} />,
+    );
+    expect(screen.queryByRole('button', { name: /^Metadata/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+
+  it('Enter in a Connection control saves the profile once, never the overrides', async () => {
+    apiMock.api.patch.mockClear();
+    // A save that stays in flight: a second Enter must not send another.
+    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={() => {}} />);
+    await screen.findByRole('button', { name: 'Environment' });
+
+    // What Enter does in a field of the hosting form (implicit submit).
+    const form = document.getElementById('workspace-runtime-form') as HTMLFormElement;
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    fireEvent.submit(form);
+
+    expect(apiMock.api.patch).toHaveBeenCalledTimes(1);
+    expect(apiMock.api.patch.mock.calls[0][0]).toBe('/api/v1/me');
+  });
+
+  it('the section <select> (narrow screens) switches the panel and the footer', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={() => {}} />);
+    await screen.findByRole('button', { name: 'Environment' });
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Section' }), 'env');
+    expect(screen.getByDisplayValue('HTTP_PROXY')).toBeVisible();
+    expect(
+      screen.getByRole('radio', { name: /Connect with this protocol/, hidden: true }),
+    ).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+  });
+
+  it('says so in the Connection section when the workspace has no runtime section', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        // Nothing stored and a template the mock does not serve: no
+        // right at all, hence no runtime section.
+        workspace={{ ...workspace, templateRef: 'locked', runtime: undefined } as Workspace}
+        onClose={() => {}}
+      />,
+    );
+    const note = await screen.findByText(/delegates no runtime setting/);
+    expect(note.closest('[data-panel]')).toHaveAttribute('data-panel', 'connection');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 });
