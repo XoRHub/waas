@@ -191,8 +191,9 @@ func TestHomeVolumeDefaultsWithoutAClaimTemplate(t *testing.T) {
 	}
 }
 
-// An existing volume is never rewritten from the claim template: only
-// its metadata converges (expansion is not implemented).
+// A provisioned volume that is not bound yet (no status here) is not
+// rewritten from the claim template: only a bound one follows its size
+// (home_volume_expand_test.go).
 func TestHomeVolumeSpecNotRewrittenOnTemplateEdit(t *testing.T) {
 	ws := workspace()
 	r, c := newFixture(t, linuxTemplate(), ws)
