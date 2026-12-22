@@ -10,9 +10,11 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -21,8 +23,11 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
@@ -148,9 +153,10 @@ func TestStaleIngressPolicyIsHealed(t *testing.T) {
 
 	reconcile(t, r, ws)
 
-	// The bootstrap is create-only for admin tunables (quota, PSA), but
-	// the operator-owned ingress policy must converge even when the
-	// namespace pre-exists: create-only left guacd locked out forever.
+	// The bootstrap is create-only for admin tunables (PSA labels), but the
+	// operator-owned ingress policy (and quota, see the quota tests) must
+	// converge even when the namespace pre-exists: create-only left guacd
+	// locked out forever.
 	netpol := &networkingv1.NetworkPolicy{}
 	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "waas-alice", Name: netpolName}, netpol); err != nil {
 		t.Fatal(err)
@@ -867,4 +873,344 @@ func TestCustomWorkloadMetadataPlatformWins(t *testing.T) {
 	if dep.Annotations["example.com/note"] != "template" {
 		t.Fatalf("template annotations must reach the workload, got %v", dep.Annotations)
 	}
+}
+
+// quotaTemplate declares its sizing so governance admits the workspace
+// under the aggregate caps used below.
+func quotaTemplate() *waasv1alpha2.WorkspaceTemplate {
+	tpl := linuxTemplate()
+	tpl.Spec.Resources = corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("2Gi")},
+		Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("2Gi")},
+	}
+	return tpl
+}
+
+// quotaFixture counts quota Updates and can make the policy List fail.
+func quotaFixture(t *testing.T, objs ...client.Object) (r *WorkspaceReconciler, c client.Client, rec *record.FakeRecorder, updates *int, failPolicyList *bool) {
+	t.Helper()
+	updates, failPolicyList = new(int), new(bool)
+	c = fake.NewClientBuilder().
+		WithScheme(newScheme(t)).
+		WithObjects(objs...).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}, &appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Update: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+				if _, ok := obj.(*corev1.ResourceQuota); ok {
+					*updates++
+				}
+				return cl.Update(ctx, obj, opts...)
+			},
+			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+				if _, ok := list.(*waasv1alpha2.WorkspacePolicyList); ok && *failPolicyList {
+					return errors.New("policy list unavailable")
+				}
+				return cl.List(ctx, list, opts...)
+			},
+		}).
+		Build()
+	rec = record.NewFakeRecorder(64)
+	return &WorkspaceReconciler{Client: c, Recorder: rec, Probe: func(string) error { return nil }}, c, rec, updates, failPolicyList
+}
+
+func getQuota(t *testing.T, c client.Client) (*corev1.ResourceQuota, error) {
+	t.Helper()
+	q := &corev1.ResourceQuota{}
+	err := c.Get(context.Background(), types.NamespacedName{Namespace: "waas-alice", Name: "waas-quota"}, q)
+	return q, err
+}
+
+// setAggregate rewrites the caps of the policy created by aggregatePolicy
+// (nil = the policy drops its aggregate block).
+func setAggregate(t *testing.T, c client.Client, cpu, mem *resource.Quantity) {
+	t.Helper()
+	pol := &waasv1alpha2.WorkspacePolicy{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "default"}, pol); err != nil {
+		t.Fatal(err)
+	}
+	pol.Spec.Limits.Aggregate = nil
+	if cpu != nil || mem != nil {
+		pol.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{CPU: cpu, Memory: mem}
+	}
+	if err := c.Update(context.Background(), pol); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantHard(t *testing.T, c client.Client, cpu, mem string) {
+	t.Helper()
+	q, err := getQuota(t, c)
+	if err != nil {
+		t.Fatalf("expected quota: %v", err)
+	}
+	if got := q.Spec.Hard["limits.cpu"]; got.Cmp(resource.MustParse(cpu)) != 0 {
+		t.Fatalf("limits.cpu = %s, want %s", got.String(), cpu)
+	}
+	if got := q.Spec.Hard["requests.memory"]; got.Cmp(resource.MustParse(mem)) != 0 {
+		t.Fatalf("requests.memory = %s, want %s", got.String(), mem)
+	}
+}
+
+// ownedQuota is a quota as the operator would have stamped it earlier.
+func ownedQuota(labels map[string]string, cpu, mem string) *corev1.ResourceQuota {
+	return &corev1.ResourceQuota{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-quota", Namespace: "waas-alice", Labels: labels},
+		Spec: corev1.ResourceQuotaSpec{Hard: corev1.ResourceList{
+			"limits.cpu": resource.MustParse(cpu), "requests.cpu": resource.MustParse(cpu),
+			"limits.memory": resource.MustParse(mem), "requests.memory": resource.MustParse(mem),
+		}},
+	}
+}
+
+func aliceNamespace() *corev1.Namespace {
+	return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
+		Name:   "waas-alice",
+		Labels: map[string]string{labelManagedBy: managerName},
+	}}
+}
+
+func TestQuotaFollowsAnIncreasedPolicy(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, _, _, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+	reconcile(t, r, ws)
+	wantHard(t, c, "8", "32Gi")
+
+	cpu, mem := resource.MustParse("16"), resource.MustParse("64Gi")
+	setAggregate(t, c, &cpu, &mem)
+	reconcile(t, r, ws)
+
+	wantHard(t, c, "16", "64Gi")
+}
+
+func TestQuotaFollowsADecreasedPolicy(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, rec, _, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+	reconcile(t, r, ws)
+
+	cpu, mem := resource.MustParse("4"), resource.MustParse("16Gi")
+	setAggregate(t, c, &cpu, &mem)
+	reconcile(t, r, ws)
+
+	wantHard(t, c, "4", "16Gi")
+	events := drainEvents(rec)
+	if !strings.Contains(events, "NamespaceQuotaSynced") ||
+		!strings.Contains(events, "limits.cpu=4, limits.memory=16Gi, requests.cpu=4, requests.memory=16Gi") {
+		t.Fatalf("expected a NamespaceQuotaSynced event naming the sorted new limits, got %q", events)
+	}
+	if strings.Contains(events, "NamespaceQuotaBelowUsage") {
+		t.Fatalf("no usage is recorded, so no below-usage warning is due, got %q", events)
+	}
+}
+
+func TestQuotaRemovedWhenPolicyDropsItsAggregateCaps(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, rec, _, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+	reconcile(t, r, ws)
+
+	setAggregate(t, c, nil, nil)
+	reconcile(t, r, ws)
+
+	if _, err := getQuota(t, c); !apierrors.IsNotFound(err) {
+		t.Fatalf("quota must be deleted once the policy has no caps, got %v", err)
+	}
+	if !eventSeen(rec, "NamespaceQuotaRemoved") {
+		t.Fatal("expected a NamespaceQuotaRemoved event")
+	}
+}
+
+func TestAdminOwnedQuotaIsLeftAlone(t *testing.T) {
+	ws := placedWorkspace()
+	// No managed-by label: an admin (or GitOps) took the quota over.
+	r, c, _, updates, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(), aliceNamespace(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")), ownedQuota(nil, "2", "4Gi"))
+
+	reconcile(t, r, ws)
+	setAggregate(t, c, nil, nil)
+	reconcile(t, r, ws)
+
+	wantHard(t, c, "2", "4Gi")
+	if *updates != 0 {
+		t.Fatalf("an unlabeled quota must never be written, got %d updates", *updates)
+	}
+}
+
+func TestQuotaUntouchedWhenPolicyLookupFails(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, _, updates, failPolicyList := quotaFixture(t, quotaTemplate(), ws, aliceNamespace(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")),
+		ownedQuota(workspaceOwnerLabels(ws), "2", "4Gi"))
+	*failPolicyList = true
+
+	if err := r.ensureNamespaceQuota(context.Background(), ws, "waas-alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	wantHard(t, c, "2", "4Gi")
+	if *updates != 0 {
+		t.Fatalf("an unknown policy must not rewrite the quota, got %d updates", *updates)
+	}
+}
+
+func TestQuotaUntouchedOnPolicyDenial(t *testing.T) {
+	ws := placedWorkspace()
+	pol := aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi"))
+	pol.Spec.Subjects = []waasv1alpha2.PolicySubject{{Kind: waasv1alpha2.SubjectUser, Name: "someone-else"}}
+	r, c, _, updates, _ := quotaFixture(t, quotaTemplate(), ws, aliceNamespace(), pol,
+		ownedQuota(workspaceOwnerLabels(ws), "2", "4Gi"))
+
+	if err := r.ensureNamespaceQuota(context.Background(), ws, "waas-alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	wantHard(t, c, "2", "4Gi")
+	if *updates != 0 {
+		t.Fatalf("a denied owner must not rewrite or delete the quota, got %d updates", *updates)
+	}
+}
+
+func TestSettledQuotaIsNotRewritten(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, _, updates, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+	reconcile(t, r, ws)
+	settled, err := getQuota(t, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reconcile(t, r, ws)
+
+	again, err := getQuota(t, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *updates != 0 || again.ResourceVersion != settled.ResourceVersion {
+		t.Fatalf("a settled quota must not be rewritten, %d updates, resourceVersion %s -> %s",
+			*updates, settled.ResourceVersion, again.ResourceVersion)
+	}
+}
+
+// Lowering below current usage is applied (Kubernetes keeps the running
+// pods and refuses new ones); the owner just gets warned.
+func TestQuotaLoweredBelowUsageIsAppliedAndWarned(t *testing.T) {
+	ws := placedWorkspace()
+	q := ownedQuota(workspaceOwnerLabels(ws), "16", "64Gi")
+	q.Status.Used = corev1.ResourceList{"limits.memory": resource.MustParse("40Gi"), "limits.cpu": resource.MustParse("2")}
+	r, c, rec, _, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(), aliceNamespace(), q,
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+
+	reconcile(t, r, ws)
+
+	wantHard(t, c, "8", "32Gi")
+	// Only limits.memory is over: limits.cpu (used 2) is under the new 8.
+	events := drainEvents(rec)
+	want := "limits.memory 32Gi is below current usage 40Gi; running workloads are kept, new ones are refused until usage drops"
+	if !strings.Contains(events, "NamespaceQuotaBelowUsage") || !strings.Contains(events, want) || strings.Contains(events, "limits.cpu 8") {
+		t.Fatalf("expected a below-usage warning naming only limits.memory, got %q", events)
+	}
+}
+
+func TestQuotaCreatedInAnExistingNamespaceWithoutOne(t *testing.T) {
+	ws := placedWorkspace()
+	r, c, _, _, _ := quotaFixture(t, quotaTemplate(), ws, xfceCatalogImage(), aliceNamespace(),
+		aggregatePolicy(resource.MustParse("8"), resource.MustParse("32Gi")))
+
+	reconcile(t, r, ws)
+
+	wantHard(t, c, "8", "32Gi")
+}
+
+// twinWorkspace is a second workspace of alice in her personal namespace
+// whose frozen groups differ, so it resolves another policy.
+func twinWorkspace(name, groups string, created time.Time) *waasv1alpha2.Workspace {
+	ws := placedWorkspace()
+	ws.Name = name
+	ws.Annotations[waasv1alpha2.AnnotationGroups] = groups
+	ws.CreationTimestamp = metav1.NewTime(created)
+	return ws
+}
+
+func groupPolicy(group string, cpu, mem string) *waasv1alpha2.WorkspacePolicy {
+	pol := aggregatePolicy(resource.MustParse(cpu), resource.MustParse(mem))
+	pol.Name = group
+	pol.Spec.Subjects = []waasv1alpha2.PolicySubject{{Kind: waasv1alpha2.SubjectGroup, Name: group}}
+	return pol
+}
+
+func ensureQuota(t *testing.T, r *WorkspaceReconciler, ws *waasv1alpha2.Workspace) {
+	t.Helper()
+	if err := r.ensureNamespaceQuota(context.Background(), ws, "waas-alice"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Frozen groups differ per workspace, so each resolves its own policy: only
+// the oldest workspace may drive the quota or it would flap forever.
+func TestOnlyTheOldestWorkspaceDrivesTheQuota(t *testing.T) {
+	now := time.Now()
+	older, newer := twinWorkspace("older", "dev", now.Add(-time.Hour)), twinWorkspace("newer", "ops", now)
+	r, c, _, updates, _ := quotaFixture(t, older, newer, aliceNamespace(),
+		groupPolicy("dev", "8", "32Gi"), groupPolicy("ops", "4", "16Gi"))
+
+	for _, ws := range []*waasv1alpha2.Workspace{older, newer, older, newer} {
+		ensureQuota(t, r, ws)
+	}
+
+	wantHard(t, c, "8", "32Gi")
+	if *updates != 0 {
+		t.Fatalf("the quota must not flap between workspaces, got %d updates", *updates)
+	}
+}
+
+func TestNextWorkspaceTakesOverWhenTheOldestIsDeleting(t *testing.T) {
+	now := time.Now()
+	older, newer := twinWorkspace("older", "dev", now.Add(-time.Hour)), twinWorkspace("newer", "ops", now)
+	older.Finalizers = []string{"test/hold"}
+	r, c, _, _, _ := quotaFixture(t, older, newer, aliceNamespace(),
+		groupPolicy("dev", "8", "32Gi"), groupPolicy("ops", "4", "16Gi"),
+		ownedQuota(workspaceOwnerLabels(older), "8", "32Gi"))
+	if err := c.Delete(context.Background(), older); err != nil {
+		t.Fatal(err)
+	}
+
+	ensureQuota(t, r, newer)
+
+	wantHard(t, c, "4", "16Gi")
+}
+
+func TestNewerWorkspaceNeverCreatesNorDeletesTheQuota(t *testing.T) {
+	now := time.Now()
+	older, newer := twinWorkspace("older", "dev", now.Add(-time.Hour)), twinWorkspace("newer", "ops", now)
+	r, c, _, _, _ := quotaFixture(t, older, newer, aliceNamespace(), groupPolicy("dev", "8", "32Gi"),
+		groupPolicy("ops", "4", "16Gi"))
+
+	ensureQuota(t, r, newer)
+	if _, err := getQuota(t, c); !apierrors.IsNotFound(err) {
+		t.Fatalf("a non-oldest workspace must not create the quota, got %v", err)
+	}
+
+	if err := c.Create(context.Background(), ownedQuota(workspaceOwnerLabels(newer), "8", "32Gi")); err != nil {
+		t.Fatal(err)
+	}
+	pol := &waasv1alpha2.WorkspacePolicy{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ops"}, pol); err != nil {
+		t.Fatal(err)
+	}
+	pol.Spec.Limits.Aggregate = nil
+	if err := c.Update(context.Background(), pol); err != nil {
+		t.Fatal(err)
+	}
+	ensureQuota(t, r, newer)
+	wantHard(t, c, "8", "32Gi")
+}
+
+func drainEvents(rec *record.FakeRecorder) string {
+	var events []string
+	for len(rec.Events) > 0 {
+		events = append(events, <-rec.Events)
+	}
+	return strings.Join(events, "\n")
 }

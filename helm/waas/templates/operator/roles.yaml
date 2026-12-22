@@ -44,12 +44,15 @@ rules:
   # delete only fires from the namespace janitor for the opt-in
   # DeleteWhenEmpty cleanup policy; update back-fills the frozen
   # cleanup-policy label on namespaces created before it existed.
+  # resourcequotas: update re-syncs the quota with the owner's policy and
+  # delete removes it when the policy drops its aggregate caps, both only
+  # for quotas carrying the managed-by label.
   - apiGroups: [""]
     resources: [namespaces]
     verbs: [create, delete, get, list, update, watch]
   - apiGroups: [""]
     resources: [resourcequotas]
-    verbs: [create, get, list, watch]
+    verbs: [create, delete, get, list, update, watch]
   # update: the operator's default ingress policy is desired-state (it
   # heals policies stamped before the platform namespace was known —
   # without the platform peer, guacd is locked out of placed desktops).

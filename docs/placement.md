@@ -173,10 +173,13 @@ detected at creation, then frozen in the spec.
 - Second line: the reconciler re-checks via `policy.CheckOverrides`
   before creating any compute (workspaces applied via GitOps).
 
-### Namespace bootstrap (operator, create-only)
+### Namespace bootstrap (operator)
 
-Created on first workload if it doesn't exist — never modified
-afterward (admin settings are not overwritten):
+The namespace is created on first workload if it doesn't exist; it, its
+labels/annotations and its Pod Security levels are never modified
+afterward (admin settings are not overwritten). The `waas-quota`
+ResourceQuota and the default NetworkPolicy are kept in sync on every
+reconcile (see below):
 
 - **Labels**: `app.kubernetes.io/managed-by=waas-operator`,
   `waas.xorhub.io/owner=<owner>` (personal namespaces only — the
@@ -188,7 +191,20 @@ afterward (admin settings are not overwritten):
 - **`waas-quota` ResourceQuota** derived from the owner policy's
   aggregate caps (`limits.aggregate` → requests/limits cpu/memory,
   requests.storage), personal namespaces only. Defense in depth: the
-  webhook remains the primary enforcement.
+  webhook remains the primary enforcement. It is reconciled on every
+  reconcile, so a policy edit is followed in both directions
+  (increase and decrease), and the quota is removed when the policy
+  drops its aggregate caps. A quota without the
+  `app.kubernetes.io/managed-by=waas-operator` label is left alone —
+  remove the label to take it over (admin/GitOps). When several
+  workspaces of one owner share the namespace, the oldest one drives
+  the quota, so differences in their frozen groups never make it flap.
+  A labelled quota hand-edited under the former create-only contract is
+  reverted on the first reconcile after the upgrade. Nothing is created,
+  changed or deleted when the policy cannot be established (API error
+  or denial). Lowering below the current usage is applied anyway and
+  warned about (`NamespaceQuotaBelowUsage` event): Kubernetes keeps the
+  running pods and refuses new ones until usage drops.
 - **`waas-default-ingress` NetworkPolicy**: ingress denied except from
   the CR namespace **and** the release namespace (`WAAS_PLATFORM_NAMESPACE`,
   injected by the chart via the downward API) — that's where
@@ -208,8 +224,8 @@ afterward (admin settings are not overwritten):
   reachable**) plus any
   `extraAllowedCIDRs`. Set `operator.desktopEgress.enabled=false` to fall
   back to the historical ingress-only policy — the escape hatch for CNIs
-  that do not enforce NetworkPolicy egress. Unlike the rest of the
-  bootstrap this policy IS reconciled: the operator heals drift on it.
+  that do not enforce NetworkPolicy egress. Like the quota, this policy
+  is reconciled: the operator heals drift on it.
 - **No user RBAC**: users never talk directly to the Kubernetes
   API (everything goes through the portal); creating any would be
   gratuitous attack surface.
@@ -327,6 +343,6 @@ moved or recreated.
 
 ## Added RBAC (operator)
 
-`namespaces` create/delete, `resourcequotas` create,
+`namespaces` create/delete, `resourcequotas` create/update/delete,
 `networkpolicies` create, `workspaces` update (finalizer) — Helm
 mirror verified by `internal/controller/rbac_test.go`.

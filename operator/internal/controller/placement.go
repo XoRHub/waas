@@ -32,9 +32,10 @@ import (
 )
 
 // ensureNamespace creates the target namespace and its bootstrap when the
-// workspace is placed outside the platform namespace. Create-only: an
-// existing namespace is never mutated (admins may have tuned quota,
-// network policy or PSA levels — the operator must not fight them).
+// workspace is placed outside the platform namespace. The namespace itself
+// is create-only: an existing one is never mutated (admins may have tuned
+// PSA levels — the operator must not fight them). Its operator-labeled
+// quota and network policy are re-synced, see below.
 func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) error {
 	name := computeNamespace(ws)
 	if name == ws.Namespace {
@@ -49,6 +50,9 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		// namespace), and a policy stamped by a misconfigured operator
 		// would otherwise lock guacd out of the namespace forever.
 		if err := r.ensureCleanupLabel(ctx, tpl, existing); err != nil {
+			return err
+		}
+		if err := r.ensureNamespaceQuota(ctx, ws, name); err != nil {
 			return err
 		}
 		return r.ensureNamespacePolicy(ctx, ws, tpl, name)
@@ -104,27 +108,13 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 }
 
 // bootstrapNamespace installs the accompanying objects of a fresh
-// namespace: a ResourceQuota derived from the owner's policy (defense in
-// depth — the admission webhook stays the primary enforcement) and a
+// namespace: the policy-derived ResourceQuota (ensureNamespaceQuota) and a
 // default-deny ingress NetworkPolicy that only lets the platform
 // namespace in (guacd must reach the desktops; nothing else should).
 func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) error {
-	// The quota derives from the OWNER's aggregate caps: meaningful in a
-	// per-user namespace — the nominal case now that the built-in default
-	// isolates per user — wrong in an opt-in shared one (it would cap the
-	// whole group at one user's budget). Shared namespaces get no
-	// auto-quota; the admission webhook stays the per-user enforcement
-	// everywhere.
-	if hard := r.namespaceQuota(ctx, ws); hard != nil && isPersonalNamespace(ws) {
-		quota := &corev1.ResourceQuota{
-			ObjectMeta: metav1.ObjectMeta{Name: "waas-quota", Namespace: name, Labels: workspaceOwnerLabels(ws)},
-			Spec:       corev1.ResourceQuotaSpec{Hard: hard},
-		}
-		if err := r.Create(ctx, quota); err != nil && !apierrors.IsAlreadyExists(err) {
-			return fmt.Errorf("creating resourcequota in %s: %w", name, err)
-		}
+	if err := r.ensureNamespaceQuota(ctx, ws, name); err != nil {
+		return err
 	}
-
 	return r.ensureNamespacePolicy(ctx, ws, tpl, name)
 }
 
@@ -271,20 +261,117 @@ func (r *WorkspaceReconciler) namespaceIngressPorts(ctx context.Context, ws *waa
 	return ports, nil
 }
 
-// namespaceQuota derives the ResourceQuota from the owner's resolved
-// policy aggregate caps (per-user namespaces make the two speak the same
-// unit). No policy or no caps = no quota.
-func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alpha2.Workspace) corev1.ResourceList {
+// ensureNamespaceQuota keeps the personal namespace's ResourceQuota in step
+// with the owner's resolved policy aggregate caps (defense in depth — the
+// admission webhook stays the primary enforcement). Synced on EVERY
+// reconcile, like the network policy: a policy edit re-enqueues the fleet.
+// The quota derives from the OWNER's caps: meaningful in a per-user
+// namespace, wrong in a shared one (it would cap the whole group at one
+// user's budget), so shared namespaces are never touched. A quota that lost
+// the managed-by label is an admin takeover and is left alone.
+// Only the OLDEST live workspace of the owner writes: the frozen groups
+// differ per workspace, so each would resolve another policy and the quota
+// would flap between them.
+func (r *WorkspaceReconciler) ensureNamespaceQuota(ctx context.Context, ws *waasv1alpha2.Workspace, name string) error {
+	if !isPersonalNamespace(ws) {
+		return nil
+	}
+	siblings := &waasv1alpha2.WorkspaceList{}
+	if err := r.List(ctx, siblings, client.InNamespace(ws.Namespace)); err != nil {
+		return nil
+	}
+	for _, other := range siblings.Items {
+		if other.Name == ws.Name || other.Spec.Owner != ws.Spec.Owner || !other.DeletionTimestamp.IsZero() || computeNamespace(&other) != name {
+			continue
+		}
+		if c := other.CreationTimestamp.Compare(ws.CreationTimestamp.Time); c < 0 || (c == 0 && other.Name < ws.Name) {
+			return nil
+		}
+	}
+	hard, known := r.namespaceQuota(ctx, ws)
+	if !known {
+		return nil
+	}
+	existing := &corev1.ResourceQuota{}
+	err := r.Get(ctx, types.NamespacedName{Namespace: name, Name: "waas-quota"}, existing)
+	if apierrors.IsNotFound(err) {
+		if len(hard) == 0 {
+			return nil
+		}
+		quota := &corev1.ResourceQuota{
+			ObjectMeta: metav1.ObjectMeta{Name: "waas-quota", Namespace: name, Labels: workspaceOwnerLabels(ws)},
+			Spec:       corev1.ResourceQuotaSpec{Hard: hard},
+		}
+		if err := r.Create(ctx, quota); err != nil && !apierrors.IsAlreadyExists(err) {
+			return fmt.Errorf("creating resourcequota in %s: %w", name, err)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("fetching resourcequota in %s: %w", name, err)
+	}
+	if existing.Labels[labelManagedBy] != managerName {
+		return nil
+	}
+	if len(hard) == 0 {
+		// Preconditions: never delete a quota an admin just swapped or relabeled.
+		err := r.Delete(ctx, existing, client.Preconditions{UID: &existing.UID, ResourceVersion: &existing.ResourceVersion})
+		if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
+			return nil // changed under us: the next reconcile re-evaluates
+		}
+		if err != nil {
+			return fmt.Errorf("removing resourcequota in %s: %w", name, err)
+		}
+		r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceQuotaRemoved",
+			fmt.Sprintf("removed quota of namespace %q: the policy no longer sets aggregate caps", name))
+		return nil
+	}
+	if equality.Semantic.DeepEqual(existing.Spec.Hard, hard) {
+		return nil
+	}
+	// Lowering below usage is applied anyway: Kubernetes keeps the running
+	// pods and refuses new ones until usage drops. Warn once, at update time.
+	var set, below []string
+	for res, limit := range hard {
+		set = append(set, res.String()+"="+limit.String())
+		if used, ok := existing.Status.Used[res]; ok && used.Cmp(limit) > 0 {
+			below = append(below, fmt.Sprintf("%s %s is below current usage %s", res, limit.String(), used.String()))
+		}
+	}
+	slices.Sort(set)
+	slices.Sort(below)
+	existing.Spec.Hard = hard
+	if err := r.Update(ctx, existing); err != nil {
+		return fmt.Errorf("syncing resourcequota in %s: %w", name, err)
+	}
+	r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceQuotaSynced",
+		fmt.Sprintf("synced quota of namespace %q with the owner's policy: %s", name, strings.Join(set, ", ")))
+	if len(below) > 0 {
+		r.recordEvent(ws, corev1.EventTypeWarning, "NamespaceQuotaBelowUsage",
+			strings.Join(below, "; ")+"; running workloads are kept, new ones are refused until usage drops")
+	}
+	return nil
+}
+
+// namespaceQuota derives the ResourceQuota hard limits from the owner's
+// resolved policy aggregate caps (per-user namespaces make the two speak the
+// same unit). known=false means the policy could not be established (List
+// error or denial): the caller must change nothing. known=true with no
+// limits means the owner has no aggregate caps (no quota wanted).
+func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alpha2.Workspace) (hard corev1.ResourceList, known bool) {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
-		return nil
+		return nil, false
 	}
 	pol, _, denial := policy.Resolve(policies.Items, policy.IdentityOf(ws))
-	if denial != nil || pol == nil || pol.Spec.Limits.Aggregate == nil {
-		return nil
+	if denial != nil {
+		return nil, false
+	}
+	if pol.Spec.Limits.Aggregate == nil {
+		return nil, true
 	}
 	agg := pol.Spec.Limits.Aggregate
-	hard := corev1.ResourceList{}
+	hard = corev1.ResourceList{}
 	if agg.CPU != nil {
 		hard["requests.cpu"] = *agg.CPU
 		hard["limits.cpu"] = *agg.CPU
@@ -296,10 +383,7 @@ func (r *WorkspaceReconciler) namespaceQuota(ctx context.Context, ws *waasv1alph
 	if agg.Storage != nil {
 		hard["requests.storage"] = *agg.Storage
 	}
-	if len(hard) == 0 {
-		return nil
-	}
-	return hard
+	return hard, true
 }
 
 // workspaceOwnerLabels are the labels for namespace-scoped bootstrap
