@@ -45,7 +45,7 @@ func TestQuotaDoesOneTemplateListNotNGets(t *testing.T) {
 	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
-			DisplayName: "X", OS: waasv1alpha2.OSLinux, Image: "img:1",
+			DisplayName: "X", OS: waasv1alpha2.OSLinux, Image: "img:1", Protocols: vncProtocols,
 		},
 	}
 	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("5Gi")}

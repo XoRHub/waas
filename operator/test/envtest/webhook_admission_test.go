@@ -39,8 +39,8 @@ func seedGovernance(t *testing.T, ns string) {
 			DisplayName: "XFCE Desktop",
 			OS:          waasv1alpha2.OSLinux,
 			Image:       "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
-			// Without protocols the template defaults to vnc, which the
-			// image above does not serve — the webhook (rightly) denies.
+			// The one protocol the image above serves: the webhook
+			// (rightly) denies any other.
 			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 		},
 	}
