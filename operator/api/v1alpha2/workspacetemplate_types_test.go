@@ -99,3 +99,33 @@ func TestHomeClaimViolation(t *testing.T) {
 		t.Errorf("no homeVolume: HomeClaimViolation() = %q, want none", got)
 	}
 }
+
+// An empty storage class counts as unset for the immutability rule, like
+// an absent one: moving between the two is no change, and pinning a
+// class from either is the one allowed edit.
+func TestHomeClaimUpdateViolationReadsAnEmptyClassAsUnset(t *testing.T) {
+	empty, longhorn := "", "longhorn"
+	withClass := func(class *string) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.StorageClassName = class
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *string
+		refused   bool
+	}{
+		"empty to absent":   {&empty, nil, false},
+		"absent to empty":   {nil, &empty, false},
+		"empty to empty":    {&empty, &empty, false},
+		"empty to pinned":   {&empty, &longhorn, false},
+		"absent to pinned":  {nil, &longhorn, false},
+		"pinned to empty":   {&longhorn, &empty, true},
+		"pinned to absent":  {&longhorn, nil, true},
+		"pinned, unchanged": {&longhorn, &longhorn, false},
+	} {
+		got := HomeClaimUpdateViolation(withClass(tc.old), withClass(tc.next))
+		if tc.refused != strings.Contains(got, "storageClassName is immutable") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimUpdateViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+}

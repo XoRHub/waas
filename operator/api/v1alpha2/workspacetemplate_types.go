@@ -6,6 +6,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 // OSType is the operating-system family of a workspace.
@@ -593,16 +594,17 @@ func HomeClaimViolation(spec *WorkspaceTemplateSpec) string {
 // a template update, so a template never promises what its existing
 // volumes cannot follow: the storage class is immutable once set (unset
 // to set is allowed: an unset class resolved to the cluster default when
-// each volume was created) and the storage request only grows (unset
-// counts as DefaultHomeSize). Every other claim field stays editable and
+// each volume was created; an empty class counts as unset, the portal
+// and the REST API never write one) and the storage request only grows
+// (unset counts as DefaultHomeSize). Every other claim field stays editable and
 // is not vetted: Kubernetes honors it on new claims only, and what
 // volumeName, selector, dataSource and dataSourceRef may point at is the
 // cluster's to control. Returns "" when the update is admitted.
 func HomeClaimUpdateViolation(old, next *WorkspaceTemplateSpec) string {
 	const path = homeClaimSpecPath
 	was, now := old.HomeClaimSpec(), next.HomeClaimSpec()
-	if was.StorageClassName != nil && (now.StorageClassName == nil || *now.StorageClassName != *was.StorageClassName) {
-		return fmt.Sprintf("%s.storageClassName is immutable once set (was %q)", path, *was.StorageClassName)
+	if wasClass := ptr.Deref(was.StorageClassName, ""); wasClass != "" && ptr.Deref(now.StorageClassName, "") != wasClass {
+		return fmt.Sprintf("%s.storageClassName is immutable once set (was %q)", path, wasClass)
 	}
 	wasSize, nowSize := was.Resources.Requests[corev1.ResourceStorage], now.Resources.Requests[corev1.ResourceStorage]
 	if nowSize.Cmp(wasSize) < 0 {
