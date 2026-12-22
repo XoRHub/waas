@@ -187,7 +187,7 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 		RetainedVolumes:      use.retainedVolumes,
 		RetainedStorage:      use.retainedStorage,
 		Features:             featureFlags(pol, isAdmin),
-		KasmVNCSidecarOverhead: map[string]string{
+		SidecarOverhead: map[string]string{
 			"cpu": kasmvncsidecar.SidecarCPULimit, "memory": kasmvncsidecar.SidecarMemoryLimit,
 		},
 	}

@@ -364,8 +364,8 @@ func TestQuotaCountsRunningWorkspaces(t *testing.T) {
 	if quota.RunningWorkspaces != 2 {
 		t.Fatalf("paused workspaces must not count as running: got %d", quota.RunningWorkspaces)
 	}
-	if quota.KasmVNCSidecarOverhead["cpu"] != kasmvncsidecar.SidecarCPULimit || quota.KasmVNCSidecarOverhead["memory"] != kasmvncsidecar.SidecarMemoryLimit {
-		t.Fatalf("kasmvncSidecarOverhead must mirror the sidecar limits, got %v", quota.KasmVNCSidecarOverhead)
+	if quota.SidecarOverhead["cpu"] != kasmvncsidecar.SidecarCPULimit || quota.SidecarOverhead["memory"] != kasmvncsidecar.SidecarMemoryLimit {
+		t.Fatalf("sidecarOverhead must mirror the sidecar limits, got %v", quota.SidecarOverhead)
 	}
 }
 

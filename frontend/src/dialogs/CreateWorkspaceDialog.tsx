@@ -127,7 +127,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const isKasm = template?.protocols?.some((p) => viewerFor(p.name).kind === 'kasmvnc') ?? false;
   const room = (kind: 'cpu' | 'memory', parse: (s: string) => number) => {
     const left = remaining(kind, parse);
-    const sidecar = isKasm ? q?.kasmvncSidecarOverhead?.[kind] : undefined;
+    const sidecar = isKasm ? q?.sidecarOverhead?.[kind] : undefined;
     return left === undefined || !sidecar ? left : left - parse(sidecar);
   };
 

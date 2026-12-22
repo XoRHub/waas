@@ -133,7 +133,7 @@ describe('CreateWorkspaceDialog', () => {
       perWorkspace: { cpu: '4', memory: '4Gi' },
       limits: { cpu: '3' },
       used: { cpu: '1' },
-      kasmvncSidecarOverhead: { cpu: '500m', memory: '128Mi' },
+      sidecarOverhead: { cpu: '500m', memory: '128Mi' },
     };
     apiMock.route('/api/v1/me/quota', quota);
     try {
