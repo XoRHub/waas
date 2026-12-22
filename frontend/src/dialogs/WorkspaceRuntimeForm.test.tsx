@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -82,13 +82,82 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenCalledWith(null);
   });
 
-  it('shows the empty hint when nothing is delegated nor stored', async () => {
-    apiMock.route('/api/v1/workspace-templates', [template([])]);
-    const onApply = renderForm(workspace(undefined));
+  it('groups the sections; a forbidden one is absent, a stored-but-forbidden one greyed', async () => {
+    // Everything delegated: one navigation, grouped.
+    const { unmount } = renderWithProviders(
+      <WorkspaceRuntimeForm workspace={workspace(undefined)} formId="rt" onApply={() => {}} />,
+    );
+    const entries = () =>
+      within(screen.getByRole('navigation', { name: 'Sections' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+    await waitFor(() =>
+      expect(entries()).toEqual([
+        'Resources',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]),
+    );
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    for (const group of ['Compute', 'Containers', 'Placement']) {
+      expect(within(nav).getByText(group)).toBeInTheDocument();
+    }
+    unmount();
 
-    expect(await screen.findByText(/delegates no runtime setting/)).toBeInTheDocument();
-    await submit();
-    expect(onApply).toHaveBeenCalledWith(null);
+    // Only env delegated, a nodeSelector stored: Environment editable,
+    // Node placement greyed + 🔒, every other entry (and the Compute
+    // group) gone.
+    apiMock.route('/api/v1/workspace-templates', [template(['env'])]);
+    renderWithProviders(
+      <WorkspaceRuntimeForm
+        workspace={workspace({ nodeSelector: { zone: 'a' } })}
+        formId="rt"
+        onApply={() => {}}
+      />,
+    );
+    await waitFor(() => expect(entries()).toEqual(['Environment', 'Node placement 🔒']));
+    expect(
+      within(screen.getByRole('navigation', { name: 'Sections' })).queryByText('Compute'),
+    ).toBeNull();
+    // (The stored section was alone, hence active, until the rights
+    // loaded: move off it to see its resting look.)
+    await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+    const locked = screen.getByRole('button', { name: /^Node placement/ });
+    expect(locked.className).toContain('text-slate-400');
+    await userEvent.click(locked);
+    expect(screen.getByDisplayValue('zone')).toBeDisabled();
+  });
+
+  it('says so inside the host section when no runtime section exists, and only then', async () => {
+    const host = [{ id: 'connection', label: 'Connection', content: <p>host content</p> }];
+    apiMock.route('/api/v1/workspace-templates', [template([])]);
+    const { unmount } = renderWithProviders(
+      <WorkspaceRuntimeForm
+        workspace={workspace(undefined)}
+        formId="rt"
+        onApply={() => {}}
+        leadingTabs={host}
+      />,
+    );
+    const note = await screen.findByText(/delegates no runtime setting/);
+    expect(note).toBeVisible();
+    expect(note.closest('[data-panel]')).toHaveAttribute('data-panel', 'connection');
+    unmount();
+
+    // A delegated right brings its section: nothing to explain.
+    apiMock.route('/api/v1/workspace-templates', [template(['env'])]);
+    renderWithProviders(
+      <WorkspaceRuntimeForm
+        workspace={workspace(undefined)}
+        formId="rt"
+        onApply={() => {}}
+        leadingTabs={host}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Environment' });
+    expect(screen.queryByText(/delegates no runtime setting/)).toBeNull();
   });
 
   it('untouched form sends nothing (null payload)', async () => {

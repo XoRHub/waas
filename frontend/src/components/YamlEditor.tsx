@@ -145,6 +145,7 @@ export function YamlEditor({
   value,
   onChange,
   rows = 16,
+  fill = false,
   validate,
   readOnly = false,
   placeholder,
@@ -152,6 +153,9 @@ export function YamlEditor({
   value: string;
   onChange: (text: string) => void;
   rows?: number;
+  /** Grow into the free height of a flex-column parent (min `rows`),
+   *  instead of the fixed `rows` height. */
+  fill?: boolean;
   validate?: (value: unknown) => YamlIssue[];
   /** Keeps native selection/scroll/copy; only blocks typing. */
   readOnly?: boolean;
@@ -197,10 +201,10 @@ export function YamlEditor({
   };
 
   return (
-    <div>
+    <div className={fill ? 'flex flex-1 flex-col' : undefined}>
       <div
-        className="relative overflow-hidden rounded-md border border-slate-300 bg-white font-mono text-xs leading-5 dark:border-slate-600 dark:bg-slate-900"
-        style={{ height: `${rows * 1.25 + 1.5}rem` }}
+        className={`relative overflow-hidden rounded-md border border-slate-300 bg-white font-mono text-xs leading-5 dark:border-slate-600 dark:bg-slate-900 ${fill ? 'flex-1' : ''}`}
+        style={{ [fill ? 'minHeight' : 'height']: `${rows * 1.25 + 1.5}rem` }}
       >
         {/* Highlighted mirror (behind the transparent textarea). */}
         <div

@@ -19,6 +19,7 @@ import {
   useWorkspaces,
 } from '@/hooks/useApi';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
+import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
 import { useAuthStore } from '@/stores/authStore';
 import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
@@ -365,11 +366,11 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     </>
   );
 
-  const workspaceTabs: PanelTab[] = [
+  const workspaceTabs: RuntimeSection[] = [
     ...(canOverride('resources')
       ? [
           {
-            id: 'resources',
+            id: 'resources' as const,
             label: t('portal.runtime.resources'),
             content: (
               <div className="space-y-4">
@@ -405,7 +406,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     ...(canOverride('env')
       ? [
           {
-            id: 'env',
+            id: 'env' as const,
             label: t('portal.runtime.environment'),
             content: (
               <div className="space-y-2">
@@ -456,7 +457,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     ...(canOverride('metadata')
       ? [
           {
-            id: 'metadata',
+            id: 'metadata' as const,
             label: t('portal.runtime.metadata'),
             content: (
               <div className="space-y-2">
@@ -495,7 +496,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     ...(canOverride('schedule')
       ? [
           {
-            id: 'schedule',
+            id: 'schedule' as const,
             label: t('portal.runtime.schedule'),
             content: (
               <ScheduleEditor
@@ -514,27 +515,14 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           {
             id: 'connection',
             label: t('portal.settingsTabConnection'),
+            group: t('tabs.groups.general'),
             content: connectionContent,
           },
         ]
       : []),
-    ...(workspaceTabs.length > 0
-      ? [
-          {
-            id: 'workspace',
-            label: t('portal.settingsTabWorkspace'),
-            content: (
-              <>
-                <p className="text-xs text-slate-400 dark:text-slate-500">
-                  {t('portal.advancedModeHint')}
-                </p>
-                <TabbedPanels tabs={workspaceTabs} />
-              </>
-            ),
-          },
-        ]
-      : []),
+    ...runtimeSections(workspaceTabs, t('portal.advancedModeHint'), t),
   ];
+  const sectioned = Boolean(template) && sections.length > 0;
 
   return (
     <>
@@ -542,6 +530,10 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         title={t('portal.newWorkspace')}
         onClose={onClose}
         onSubmit={onSubmit}
+        maxWidth="max-w-3xl"
+        // Only once there is a navigation to fill it: a fixed-height
+        // frame around three fields is mostly empty.
+        tall={sectioned}
         footer={
           <>
             {create.isError && (
@@ -653,7 +645,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             })}
           </p>
         )}
-        {template && sections.length > 0 && <TabbedPanels tabs={sections} />}
+        {sectioned && <TabbedPanels tabs={sections} />}
       </Dialog>
       {/* Sibling, never a child: the base Dialog is a <form> and forms
           cannot nest. */}

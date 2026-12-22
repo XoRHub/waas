@@ -86,13 +86,15 @@ beforeEach(() => {
   apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
 
-/** Navigate the sectioned dialog: Workspace section, then one inner tab.
- * Regex names: the ● injection badge joins the tab's accessible name. */
-const openWorkspaceTab = async (inner: string) => {
-  await userEvent.click(
-    screen.getByRole('button', { name: new RegExp(en.admin.templatesPage.tabWorkspace) }),
-  );
-  await userEvent.click(screen.getByRole('button', { name: new RegExp(inner) }));
+/** The navigation entry of one section. Regex names: the ● injection
+ * badge and the count pill join the entry's accessible name (the label
+ * is escaped: "Workload (advanced)" carries parentheses). */
+const entry = (label: string) =>
+  screen.getByRole('button', {
+    name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+  });
+const openSection = async (label: string) => {
+  await userEvent.click(entry(label));
 };
 
 const openProtocolsTab = async () => {
@@ -120,7 +122,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(workloadYaml).toContain('mountPath: /tmp');
     // env goes to EnvFieldset's input.env, not the workload YAML.
     expect(workloadYaml).not.toContain('WAAS_VNC_RESOLUTION');
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
     // A hint without a default never becomes a real row — it shows up
     // as a greyed suggestion instead (adoption tested separately).
@@ -149,7 +151,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
 
     // rdp never made it onto the template: its hint never lands anywhere.
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
 
@@ -176,7 +178,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
     // No protocol added: hints follow what the editor offers on linux
     // (vnc/kasmvnc), so an rdp-only one never lands on a linux template.
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
@@ -244,7 +246,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /rdp/ })).toBeNull();
 
     // rdp-only hints are filtered out entirely (row or suggestion).
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
 
@@ -264,7 +266,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
 
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     await userEvent.click(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ }));
 
     // Suggestion became a real (empty) row and left the suggestion list.
@@ -297,7 +299,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     );
 
     // No duplicate row was appended for the colliding name.
-    await openWorkspaceTab(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.env);
     expect(screen.getAllByDisplayValue('WAAS_VNC_RESOLUTION')).toHaveLength(1);
 
     // The pre-existing value survives untouched (not clobbered to the
@@ -367,57 +369,133 @@ describe('TemplateDialog — identity prefill on catalog selection', () => {
 });
 
 describe('TemplateDialog — sectioned form', () => {
-  it('a catalog prefill marks the Workspace/Workload tabs with ●, cleared on visit', async () => {
+  const tp = en.admin.templatesPage;
+
+  it('lists every section once, under its group', () => {
     renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
 
-    const workspaceTab = () =>
-      screen.getByRole('button', { name: new RegExp(en.admin.templatesPage.tabWorkspace) });
-    expect(workspaceTab().textContent).not.toContain('●');
-
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
-    );
-    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
-    );
-
-    // YAML and env rows/suggestions landed in hidden tabs: the section
-    // and BOTH receiving tabs signal it.
-    expect(workspaceTab().textContent).toContain('●');
-    await userEvent.click(workspaceTab());
-    const workloadTab = screen.getByRole('button', { name: /Workload \(advanced\)/ });
-    const envTab = screen.getByRole('button', { name: /Environment/ });
-    expect(workloadTab.textContent).toContain('●');
-    expect(envTab.textContent).toContain('●');
-
-    // Visiting acknowledges tab by tab; the section badge holds until
-    // every touched tab was seen.
-    await userEvent.click(workloadTab);
-    expect(workloadTab.textContent).not.toContain('●');
-    expect(workspaceTab().textContent).toContain('●');
-    await userEvent.click(envTab);
-    expect(envTab.textContent).not.toContain('●');
-    expect(workspaceTab().textContent).not.toContain('●');
+    const nav = screen.getByRole('navigation', { name: en.tabs.sections });
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      tp.tabGeneral,
+      tp.protocols,
+      tp.resources,
+      tp.tabSchedule,
+      tp.env,
+      tp.sidecars,
+      tp.workload,
+      tp.overrides,
+      tp.placement,
+      tp.homeVolume,
+      tp.imageProfile,
+    ]);
+    for (const group of Object.values(en.tabs.groups)) {
+      // "General" and "Placement" also name an entry / a breadcrumb.
+      expect(within(nav).getAllByText(group, { selector: 'p' })).toHaveLength(1);
+    }
+    expect(entry(tp.tabGeneral)).toHaveAttribute('aria-current', 'true');
   });
 
-  it('a submit with invalid workload YAML jumps to Workspace › Workload', async () => {
+  it('a catalog prefill marks the Workload and Environment entries with ●, cleared on visit', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+
+    const workloadEntry = () => entry(tp.workload);
+    const envEntry = () => entry(tp.env);
+    expect(workloadEntry().textContent).not.toContain('●');
+    expect(envEntry().textContent).not.toContain('●');
+
+    await userEvent.click(screen.getByRole('button', { name: tp.imageCatalog }));
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(screen.getByRole('button', { name: tp.applyRecommendation }));
+
+    // YAML and env rows/suggestions landed in hidden sections: BOTH
+    // receiving entries signal it.
+    expect(workloadEntry().textContent).toContain('●');
+    expect(envEntry().textContent).toContain('●');
+
+    // Visiting acknowledges entry by entry.
+    await userEvent.click(workloadEntry());
+    expect(workloadEntry().textContent).not.toContain('●');
+    expect(envEntry().textContent).toContain('●');
+    await userEvent.click(envEntry());
+    expect(envEntry().textContent).not.toContain('●');
+  });
+
+  it('counts the env vars and the sidecar + init containers on their entries, nothing at 0', async () => {
+    renderWithProviders(
+      <TemplateDialog
+        isNew={false}
+        initial={{
+          ...withVnc,
+          env: [
+            { name: 'A', value: '1' },
+            { name: 'B', value: '2' },
+          ],
+          workload: {
+            sidecars: [{ name: 'helper', image: 'busybox' }],
+            initContainers: [
+              { name: 'seed', image: 'busybox' },
+              { name: 'warm', image: 'busybox' },
+            ],
+          },
+        }}
+        onClose={() => {}}
+      />,
+    );
+    expect(entry(tp.env).textContent).toBe(`${tp.env} 2`);
+    expect(entry(tp.sidecars).textContent).toBe(`${tp.sidecars} 3`);
+
+    // The counter follows the workload YAML the Sidecars section reads;
+    // an empty list (or YAML the form cannot read) shows no pill.
+    const textarea = document.querySelector(
+      '[data-panel="workload"] textarea',
+    ) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'sidecars:\n  - name: helper\n' } });
+    expect(entry(tp.sidecars).textContent).toBe(`${tp.sidecars} 1`);
+    fireEvent.change(textarea, { target: { value: '' } });
+    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
+    fireEvent.change(textarea, { target: { value: '{bad' } });
+    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
+  });
+
+  it('shows no counter on a template without env nor containers', () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    expect(entry(tp.env).textContent).toBe(tp.env);
+    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
+  });
+
+  it('a submit with invalid workload YAML jumps to the Workload entry, acknowledging its ●', async () => {
     renderWithProviders(
       <TemplateDialog isNew initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
     );
 
     // Type broken YAML into the (hidden) workload editor, then submit
     // from the default General section: the error must not stay burrowed
-    // in an inactive tab.
+    // in an inactive panel.
     const textarea = document.querySelector(
       '[data-panel="workload"] textarea',
     ) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: '{bad' } });
+    expect(textarea).not.toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(screen.getByText(en.admin.templatesPage.workloadInvalid)).toBeVisible();
+    expect(screen.getByText(tp.workloadInvalid)).toBeVisible();
     expect(textarea).toBeVisible();
+    expect(entry(tp.workload)).toHaveAttribute('aria-current', 'true');
+    expect(entry(tp.tabGeneral)).not.toHaveAttribute('aria-current');
+  });
+
+  it('a submit without any protocol jumps to the Protocols entry', async () => {
+    renderWithProviders(
+      <TemplateDialog isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(entry(tp.protocols)).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText(tp.noProtocolsYet)).toBeVisible();
   });
 });
 

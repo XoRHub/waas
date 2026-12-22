@@ -76,7 +76,7 @@ enforcement to the client.
 |---|---|---|
 | Creation | tabs + params/protocol + "connect with" radio (locked if not overridable) | tabs + port/endpoint + default + "add protocol" |
 | Card | switch chips (if >1 protocol served) + clickable drift badge (confirmed reload, if Running) | switch chips (if >1 endpoint); no drift badge |
-| Connection settings | two levels: "Connection" tab (protocol tabs + params, userParams allow-list, admin bypass) + "Workspace" tab (env / placement / metadata / schedule / resources, template ∩ policy gating via `lib/overrides`) | via the edit dialog (same protocol tabs); no Workspace tab (nothing instantiated) |
+| Connection settings | one grouped side navigation: "Connection" section (protocol tabs + params, userParams allow-list, admin bypass) + the runtime sections (resources / schedule / env / metadata / placement, template ∩ policy gating via `lib/overrides`) | via the edit dialog (same protocol tabs); no runtime section (nothing instantiated) |
 | Session (overlay) | confirmed switch + reconnect params (prefs) | confirmed switch + reconnect params (server endpoint) |
 | Admin template | tabs + params + user-overridable checkbox | n/a (no template) |
 
@@ -85,7 +85,7 @@ capabilities), `lib/lifecycle.test.ts` (derived states),
 `lib/overrides.test.ts` (template ∩ policy gating),
 `components/SessionCard.test.tsx` (drift badge: confirmed reload,
 capability/phase gating), `dialogs/ConnectionSettingsDialog.test.tsx`
-(Workspace tab: per-group gating, PATCH of only changed fields),
+(runtime sections: per-group gating, PATCH of only changed fields),
 `remote_workspace_service_test.go` (multi-protocol: round-trip,
 connect on a non-default endpoint, port/param resolution, rejection of
 undeclared ones, legacy entry compat), `event_hub_test.go` (fan-out by

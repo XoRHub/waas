@@ -26,7 +26,7 @@ import { ResourcesFieldset } from './ResourcesFieldset';
 import { ScheduleFieldset } from './ScheduleFieldset';
 import { SidecarsFieldset } from './SidecarsFieldset';
 import { WorkloadSection } from './WorkloadSection';
-import { parseWorkload } from './sidecars';
+import { parseWorkload, readRows } from './sidecars';
 import { validateWorkload } from './validate';
 
 /**
@@ -80,30 +80,22 @@ export function TemplateDialog({
   // The Sidecars tab reads and rewrites this same text: no second copy
   // of the containers to keep in step with the YAML.
   const parsedWorkload = useMemo(() => parseWorkload(workloadText), [workloadText]);
-  // Controlled sections so the submit path can JUMP to the workload
-  // editor when its YAML fails to parse — an error in a hidden tab
+  // Controlled section so the submit path can JUMP to the workload
+  // editor when its YAML fails to parse — an error in a hidden panel
   // would otherwise block the save invisibly.
   const [section, setSection] = useState('general');
-  const [workspaceTab, setWorkspaceTab] = useState('resources');
-  // ● on the tabs where a catalog prefill landed content out of sight
-  // (workload YAML, env rows/suggestions) — cleared once the tab is
-  // visited. The clearing lives in the navigation handlers (not an
-  // effect): every path to a tab goes through selectSection or
-  // selectWorkspaceTab.
+  // ● on the entries where a catalog prefill landed content out of
+  // sight (workload YAML, env rows/suggestions) — cleared once the
+  // entry is visited. The clearing lives in the navigation handler (not
+  // an effect): every path to a section goes through selectSection.
   const [touched, setTouched] = useState({ workload: false, environment: false });
   const markTouched = (key: keyof typeof touched) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
-  const clearTouched = (id: string) =>
+  const selectSection = (id: string) => {
+    setSection(id);
     setTouched((prev) =>
       id in prev && prev[id as keyof typeof prev] ? { ...prev, [id]: false } : prev,
     );
-  const selectSection = (id: string) => {
-    setSection(id);
-    if (id === 'workspace') clearTouched(workspaceTab);
-  };
-  const selectWorkspaceTab = (id: string) => {
-    setWorkspaceTab(id);
-    clearTouched(id);
   };
   const badge = (
     <span
@@ -360,7 +352,7 @@ export function TemplateDialog({
     // The server refuses a template without a protocol: hold the save
     // and show the Protocols tab, whose empty-state hint says so.
     if (protocols.length === 0) {
-      setSection('protocols');
+      selectSection('protocols');
       return;
     }
     let workload: Record<string, unknown> | undefined;
@@ -370,8 +362,7 @@ export function TemplateDialog({
         setWorkloadError(t('admin.templatesPage.workloadInvalid'));
         // Jump to the failing editor: an error left in a hidden panel
         // would block the save invisibly.
-        setSection('workspace');
-        selectWorkspaceTab('workload');
+        selectSection('workload');
         return;
       }
       workload = value as Record<string, unknown>;
@@ -395,7 +386,8 @@ export function TemplateDialog({
       }
       onClose={onClose}
       onSubmit={onSubmit}
-      maxWidth="max-w-2xl"
+      maxWidth="max-w-4xl"
+      tall
       footer={
         <>
           {save.isError && <p className="mr-auto text-sm text-red-600">{save.error.message}</p>}
@@ -425,6 +417,7 @@ export function TemplateDialog({
           {
             id: 'general',
             label: t('admin.templatesPage.tabGeneral'),
+            group: t('tabs.groups.general'),
             content: (
               <IdentityFields
                 input={input}
@@ -438,6 +431,7 @@ export function TemplateDialog({
           {
             id: 'protocols',
             label: t('admin.templatesPage.protocols'),
+            group: t('tabs.groups.general'),
             content: (
               <>
                 <ProtocolsFieldset
@@ -492,122 +486,111 @@ export function TemplateDialog({
             ),
           },
           {
-            id: 'workspace',
-            label: t('admin.templatesPage.tabWorkspace'),
-            badge: touched.workload || touched.environment ? badge : undefined,
+            id: 'resources',
+            label: t('admin.templatesPage.resources'),
+            group: t('tabs.groups.compute'),
             content: (
-              <TabbedPanels
-                active={workspaceTab}
-                onSelect={selectWorkspaceTab}
-                tabs={[
-                  {
-                    id: 'resources',
-                    label: t('admin.templatesPage.resources'),
-                    content: (
-                      <ResourcesFieldset
-                        requests={input.requests}
-                        limits={input.limits}
-                        onPatch={set}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'environment',
-                    label: t('admin.templatesPage.env'),
-                    badge: prefillBadge('environment'),
-                    content: (
-                      <EnvFieldset
-                        env={input.env}
-                        onChange={(env) => set({ env })}
-                        suggestions={envSuggestions.filter((s) => !s.adopted)}
-                        onAdopt={adoptSuggestion}
-                        valuePlaceholders={Object.fromEntries(
-                          envSuggestions
-                            .filter((s) => s.description)
-                            .map((s) => [s.name, s.description!]),
-                        )}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'overrides',
-                    label: t('admin.templatesPage.overrides'),
-                    content: (
-                      <OverridesFieldset
-                        overrides={input.overrides}
-                        fields={overrideFields.data?.data ?? []}
-                        onChange={(overrides) => set({ overrides })}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'placement',
-                    label: t('admin.templatesPage.placement'),
-                    content: (
-                      <PlacementFieldset
-                        placement={input.placement}
-                        placeholders={placeholders.data?.data ?? []}
-                        onChange={(placement) => set({ placement })}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'homeVolume',
-                    label: t('admin.templatesPage.homeVolume'),
-                    content: (
-                      <HomeVolumeFieldset
-                        homeVolume={input.homeVolume}
-                        onChange={(homeVolume) => set({ homeVolume })}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'imageProfile',
-                    label: t('admin.templatesPage.imageProfile'),
-                    content: (
-                      <ImageProfileFieldset
-                        imageProfile={input.imageProfile}
-                        protocols={protocols.flatMap((p) => protocolMetaOf(metaData, p.name) ?? [])}
-                        onChange={(imageProfile) => set({ imageProfile })}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'schedule',
-                    label: t('admin.templatesPage.tabSchedule'),
-                    content: (
-                      <ScheduleFieldset
-                        value={input.schedule}
-                        onChange={(schedule) => set({ schedule })}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'workload',
-                    label: t('admin.templatesPage.workload'),
-                    badge: prefillBadge('workload'),
-                    content: (
-                      <WorkloadSection
-                        text={workloadText}
-                        onChange={setWorkloadText}
-                        error={workloadError}
-                      />
-                    ),
-                  },
-                  {
-                    id: 'sidecars',
-                    label: t('admin.templatesPage.sidecars'),
-                    content: (
-                      <SidecarsFieldset
-                        workload={parsedWorkload}
-                        windows={input.os === 'windows'}
-                        onChange={(next) =>
-                          setWorkloadText(Object.keys(next).length > 0 ? yamlStringify(next) : '')
-                        }
-                      />
-                    ),
-                  },
-                ]}
+              <ResourcesFieldset requests={input.requests} limits={input.limits} onPatch={set} />
+            ),
+          },
+          {
+            id: 'schedule',
+            label: t('admin.templatesPage.tabSchedule'),
+            group: t('tabs.groups.compute'),
+            content: (
+              <ScheduleFieldset value={input.schedule} onChange={(schedule) => set({ schedule })} />
+            ),
+          },
+          {
+            id: 'environment',
+            label: t('admin.templatesPage.env'),
+            group: t('tabs.groups.containers'),
+            count: input.env?.length,
+            badge: prefillBadge('environment'),
+            content: (
+              <EnvFieldset
+                env={input.env}
+                onChange={(env) => set({ env })}
+                suggestions={envSuggestions.filter((s) => !s.adopted)}
+                onAdopt={adoptSuggestion}
+                valuePlaceholders={Object.fromEntries(
+                  envSuggestions.filter((s) => s.description).map((s) => [s.name, s.description!]),
+                )}
+              />
+            ),
+          },
+          {
+            id: 'sidecars',
+            label: t('admin.templatesPage.sidecars'),
+            group: t('tabs.groups.containers'),
+            count: parsedWorkload ? readRows(parsedWorkload).length : 0,
+            content: (
+              <SidecarsFieldset
+                workload={parsedWorkload}
+                windows={input.os === 'windows'}
+                onChange={(next) =>
+                  setWorkloadText(Object.keys(next).length > 0 ? yamlStringify(next) : '')
+                }
+              />
+            ),
+          },
+          {
+            id: 'workload',
+            label: t('admin.templatesPage.workload'),
+            group: t('tabs.groups.containers'),
+            badge: prefillBadge('workload'),
+            content: (
+              <WorkloadSection
+                text={workloadText}
+                onChange={setWorkloadText}
+                error={workloadError}
+              />
+            ),
+          },
+          {
+            id: 'overrides',
+            label: t('admin.templatesPage.overrides'),
+            group: t('tabs.groups.access'),
+            content: (
+              <OverridesFieldset
+                overrides={input.overrides}
+                fields={overrideFields.data?.data ?? []}
+                onChange={(overrides) => set({ overrides })}
+              />
+            ),
+          },
+          {
+            id: 'placement',
+            label: t('admin.templatesPage.placement'),
+            group: t('tabs.groups.placement'),
+            content: (
+              <PlacementFieldset
+                placement={input.placement}
+                placeholders={placeholders.data?.data ?? []}
+                onChange={(placement) => set({ placement })}
+              />
+            ),
+          },
+          {
+            id: 'homeVolume',
+            label: t('admin.templatesPage.homeVolume'),
+            group: t('tabs.groups.placement'),
+            content: (
+              <HomeVolumeFieldset
+                homeVolume={input.homeVolume}
+                onChange={(homeVolume) => set({ homeVolume })}
+              />
+            ),
+          },
+          {
+            id: 'imageProfile',
+            label: t('admin.templatesPage.imageProfile'),
+            group: t('tabs.groups.placement'),
+            content: (
+              <ImageProfileFieldset
+                imageProfile={input.imageProfile}
+                protocols={protocols.flatMap((p) => protocolMetaOf(metaData, p.name) ?? [])}
+                onChange={(imageProfile) => set({ imageProfile })}
               />
             ),
           },

@@ -413,6 +413,7 @@ export function KasmVNCConfigFieldset({
         </div>
       ))}
       <TabbedPanels
+        variant="inline"
         tabs={[
           {
             id: 'kasm-essentials',
@@ -431,7 +432,7 @@ export function KasmVNCConfigFieldset({
               <YamlEditor
                 value={value}
                 onChange={onChange}
-                rows={8}
+                rows={12}
                 validate={validateKasmVNCConfig}
                 placeholder={t('admin.templatesPage.kasmvncConfigPlaceholder')}
               />

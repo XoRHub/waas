@@ -11,6 +11,7 @@ import {
   ResourceSlider,
   clampRange,
 } from '@/dialogs/CreateWorkspaceDialog';
+import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { canOverrideField } from '@/lib/overrides';
 import {
@@ -48,7 +49,7 @@ const fromEnvRows = (rows: EnvRow[]): EnvVar[] =>
     );
 
 /**
- * The "Workspace" tab of the connection-settings dialog: runtime
+ * The runtime sections of the connection-settings dialog: runtime
  * reconfiguration of an INSTANTIATED workspace — env, node placement
  * (nodeSelector + tolerations) and sizing. Each group is editable only
  * when the template ∩ policy rights allow it (admins bypass), exactly
@@ -61,6 +62,9 @@ export function WorkspaceRuntimeForm({
   workspace,
   formId,
   onApply,
+  leadingTabs = [],
+  active,
+  onSelect,
 }: {
   workspace: Workspace;
   /** The dialog footer's Apply button targets this form id. */
@@ -68,6 +72,14 @@ export function WorkspaceRuntimeForm({
   /** Called on submit with the changed fields, or null when nothing
    *  editable changed (the caller just closes). */
   onApply: (input: UpdateOverridesInput | null) => void;
+  /** Sections of the hosting dialog (Connection), listed before the
+   *  runtime ones in the SAME navigation: one level for the whole
+   *  dialog. Their controls sit inside this form — the host decides
+   *  what a submit means while one of them is active. */
+  leadingTabs?: PanelTab[];
+  /** Controlled navigation, passed through to TabbedPanels. */
+  active?: string;
+  onSelect?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
@@ -476,71 +488,95 @@ export function WorkspaceRuntimeForm({
     </div>
   );
 
-  const tabs: PanelTab[] = [
-    ...(envEditable || stored.env
-      ? [
-          {
-            id: 'env',
-            label: t('portal.runtime.environment'),
-            locked: !envEditable,
-            content: envContent,
-          },
-        ]
-      : []),
-    ...(placementEditable || stored.placement
-      ? [
-          {
-            id: 'placement',
-            label: t('portal.runtime.placement'),
-            locked: !placementEditable,
-            content: placementContent,
-          },
-        ]
-      : []),
-    ...(metaEditable || stored.metadata
-      ? [
-          {
-            id: 'metadata',
-            label: t('portal.runtime.metadata'),
-            locked: !metaEditable,
-            content: metadataContent,
-          },
-        ]
-      : []),
-    ...(schedEditable || stored.schedule
-      ? [
-          {
-            id: 'schedule',
-            label: t('portal.runtime.schedule'),
-            locked: !schedEditable,
-            content: (
-              <ScheduleEditor value={schedule} onChange={setSchedule} disabled={!schedEditable} />
-            ),
-          },
-        ]
-      : []),
-    ...(resEditable || stored.resources
-      ? [
-          {
-            id: 'resources',
-            label: t('portal.runtime.resources'),
-            locked: !resEditable,
-            content: resourcesContent,
-          },
-        ]
-      : []),
+  // The reminder is stated once per runtime section (they share the
+  // navigation with the host's own sections, which it does not concern).
+  const tabs = runtimeSections(
+    [
+      ...(resEditable || stored.resources
+        ? [
+            {
+              id: 'resources' as const,
+              label: t('portal.runtime.resources'),
+              locked: !resEditable,
+              content: resourcesContent,
+            },
+          ]
+        : []),
+      ...(schedEditable || stored.schedule
+        ? [
+            {
+              id: 'schedule' as const,
+              label: t('portal.runtime.schedule'),
+              locked: !schedEditable,
+              content: (
+                <ScheduleEditor value={schedule} onChange={setSchedule} disabled={!schedEditable} />
+              ),
+            },
+          ]
+        : []),
+      ...(envEditable || stored.env
+        ? [
+            {
+              id: 'env' as const,
+              label: t('portal.runtime.environment'),
+              locked: !envEditable,
+              content: envContent,
+            },
+          ]
+        : []),
+      ...(metaEditable || stored.metadata
+        ? [
+            {
+              id: 'metadata' as const,
+              label: t('portal.runtime.metadata'),
+              locked: !metaEditable,
+              content: metadataContent,
+            },
+          ]
+        : []),
+      ...(placementEditable || stored.placement
+        ? [
+            {
+              id: 'placement' as const,
+              label: t('portal.runtime.placement'),
+              locked: !placementEditable,
+              content: placementContent,
+            },
+          ]
+        : []),
+    ],
+    t('portal.runtime.hint'),
+    t,
+  );
+  // No runtime section at all: say so in the host's sections rather
+  // than leave the user wondering where the settings went. Not while the
+  // rights are still loading (they would flash the note).
+  const nothingEditable = tabs.length === 0 && templates.isSuccess;
+  const allTabs = [
+    ...(nothingEditable
+      ? leadingTabs.map((tab) => ({
+          ...tab,
+          content: (
+            <>
+              {tab.content}
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                {t('portal.runtime.nothingEditable')}
+              </p>
+            </>
+          ),
+        }))
+      : leadingTabs),
+    ...tabs,
   ];
 
   return (
-    <form id={formId} onSubmit={onSubmit} className="space-y-4">
-      <p className="text-xs text-slate-400 dark:text-slate-500">{t('portal.runtime.hint')}</p>
-      {tabs.length > 0 ? (
-        <TabbedPanels tabs={tabs} />
-      ) : (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          {t('portal.runtime.nothingEditable')}
-        </p>
-      )}
+    // flex: inside the tall dialog the navigation fills the height left
+    // (same floor as the navigation itself, below which the dialog scrolls).
+    // noValidate: the host's controls (Connection) share this form only
+    // for the footer's `form=` target and its Save path never validated
+    // them; no runtime control relies on native validation.
+    <form id={formId} onSubmit={onSubmit} noValidate className="flex min-h-64 flex-1 flex-col">
+      <TabbedPanels tabs={allTabs} active={active} onSelect={onSelect} />
     </form>
   );
 }
