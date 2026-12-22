@@ -397,6 +397,7 @@
       "tabWorkspace": "Workspace",
       "tabSchedule": "Schedule",
       "prefillBadge": "Prefilled by the catalog — review before saving",
+      "homeVolumeGroup": "Home volume",
       "homeVolume": "Home volume metadata",
       "homeVolumeLabels": "PVC labels",
       "homeVolumeAnnotations": "PVC annotations",

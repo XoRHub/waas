@@ -53,11 +53,11 @@ export function IdentityHeader({
 }
 
 /**
- * The General section of the template editor: OS/storage in a
- * two-column grid, then the catalog-assisted image field full-width —
- * its picker and search list don't fit a half column — and the
- * free-text description. Grouped in one section because they all edit
- * flat TemplateInput fields with no logic of their own.
+ * The General section of the template editor: the OS, the home volume
+ * (size, storage class, mount path: three keys of the homeVolume block,
+ * whose other keys an edit carries untouched), then the
+ * catalog-assisted image field full-width — its picker and search list
+ * don't fit a half column — and the free-text description.
  */
 export function IdentityFields({
   input,
@@ -98,6 +98,12 @@ export function IdentityFields({
             <option value="windows">Windows</option>
           </select>
         </label>
+      </div>
+
+      <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+          {t('admin.templatesPage.homeVolumeGroup')}
+        </legend>
         <label className="block">
           <span className="text-sm text-slate-600 dark:text-slate-300">
             {t('admin.templatesPage.homeSize')}
@@ -144,7 +150,7 @@ export function IdentityFields({
             {t('admin.templatesPage.homeMountPathHint')}
           </span>
         </label>
-      </div>
+      </fieldset>
 
       <CatalogImageField
         image={input.image}
