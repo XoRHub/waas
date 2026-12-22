@@ -86,6 +86,10 @@ func (v *WorkspaceTemplateValidator) validate(tpl *waasv1alpha2.WorkspaceTemplat
 			return nil, v.deny(tpl, fmt.Sprintf("workload.annotations: %v", err))
 		}
 	}
+	// Shared with the api-server template service, like the update rules.
+	if message := waasv1alpha2.HomeClaimViolation(&tpl.Spec); message != "" {
+		return nil, v.deny(tpl, message)
+	}
 	meta := tpl.Spec.HomeClaimTemplate().Metadata
 	if err := metakeys.Check(meta.Labels); err != nil {
 		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))

@@ -97,6 +97,10 @@ The refusals come from the validating webhook (and from the API as a
 400), on UPDATE only: a new template may declare any class and size.
 To change the class or shrink the size, create another template.
 
+One value is refused on CREATE and UPDATE alike (webhook, and the API
+as a 400): `volumeMode: Block`. The workspace mounts its home as a
+filesystem, so only `Filesystem` (or no `volumeMode`) is supported.
+
 WaaS does not vet `volumeName`, `selector`, `dataSource` or
 `dataSourceRef`: they are passed to Kubernetes as written. Templates
 are admin-managed objects, and which volume or snapshot a claim may

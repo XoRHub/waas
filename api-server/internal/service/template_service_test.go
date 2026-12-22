@@ -465,6 +465,30 @@ func TestTemplateUpdateKeepsAnExplicitEmptyStorageClass(t *testing.T) {
 	}
 }
 
+// A stored Block claim (applied with the webhook off) is carried into a
+// portal save as an unexpressed field: the webhook's refusal, as a 400.
+func TestTemplateUpdateRefusesAStoredBlockHomeClaim(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+
+	stored := &waasv1alpha2.WorkspaceTemplate{}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "tpl-a"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	mode := corev1.PersistentVolumeBlock
+	stored.Spec.EnsureHomeClaimTemplate().Spec.VolumeMode = &mode
+	if err := gov.kube.Update(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+
+	in := TemplateInput{DisplayName: "A", OS: "linux", Image: stored.Spec.Image}
+	_, err := svc.Update(ctx, Actor{ID: "admin1", Role: string(auth.RoleAdmin)}, "tpl-a", in)
+	if !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "only Filesystem is supported") {
+		t.Fatalf("saving a template whose home claim is Block must be a 400, got %v", err)
+	}
+}
+
 // The image profile round-trips verbatim (input -> CR spec -> template
 // view) and gets the admission webhook's refusals as 400s.
 func TestTemplateInputImageProfile(t *testing.T) {

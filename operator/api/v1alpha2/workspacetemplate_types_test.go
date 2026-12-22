@@ -2,6 +2,7 @@ package v1alpha2
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -50,7 +51,7 @@ func TestHomeClaimSpecDefaults(t *testing.T) {
 // Everything the template declares reaches the claim untouched, the
 // fields WaaS does not vet included (volumeName, selector, dataSource).
 func TestHomeClaimSpecPassesTheDeclaredSpecThrough(t *testing.T) {
-	class, mode := "longhorn", corev1.PersistentVolumeBlock
+	class, mode := "longhorn", corev1.PersistentVolumeFilesystem
 	declared := corev1.PersistentVolumeClaimSpec{
 		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
 		StorageClassName: &class,
@@ -72,5 +73,29 @@ func TestHomeClaimSpecPassesTheDeclaredSpecThrough(t *testing.T) {
 	got.AccessModes[0] = corev1.ReadWriteOnce
 	if spec.HomeClaimTemplate().Spec.AccessModes[0] != corev1.ReadWriteMany {
 		t.Fatal("HomeClaimSpec() must return a copy, not alias the template")
+	}
+}
+
+// The workload mounts the home as a filesystem: a Block claim is the one
+// claim field WaaS cannot consume.
+func TestHomeClaimViolation(t *testing.T) {
+	block, filesystem := corev1.PersistentVolumeBlock, corev1.PersistentVolumeFilesystem
+	for name, tc := range map[string]struct {
+		mode    *corev1.PersistentVolumeMode
+		refused bool
+	}{
+		"unset":      {nil, false},
+		"Filesystem": {&filesystem, false},
+		"Block":      {&block, true},
+	} {
+		spec := WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.VolumeMode = tc.mode
+		got := HomeClaimViolation(&spec)
+		if tc.refused != strings.Contains(got, "volumeMode") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+	if got := HomeClaimViolation(&WorkspaceTemplateSpec{}); got != "" {
+		t.Errorf("no homeVolume: HomeClaimViolation() = %q, want none", got)
 	}
 }

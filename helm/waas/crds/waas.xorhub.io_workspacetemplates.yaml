@@ -281,7 +281,8 @@ spec:
                           here, a larger size included, applies to volumes created
                           afterwards. volumeName, selector, dataSource and dataSourceRef are
                           not vetted by WaaS: what they may point at is the cluster's to
-                          control, and the template author's responsibility.
+                          control, and the template author's responsibility. volumeMode
+                          Block is refused at admission: the home is mounted as a filesystem.
                         properties:
                           accessModes:
                             description: |-

@@ -233,7 +233,11 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 		return nil, err
 	}
 	keepUnexpressedClaimFields(spec, &tpl.Spec)
-	// The webhook's home-claim update rules, as a 400.
+	// The webhook's home-claim rules, as 400s. Only an update can carry a
+	// volumeMode: the flat input cannot express one, the stored claim can.
+	if violation := waasv1alpha2.HomeClaimViolation(spec); violation != "" {
+		return nil, apierror.BadRequest(violation)
+	}
 	if violation := waasv1alpha2.HomeClaimUpdateViolation(&tpl.Spec, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}

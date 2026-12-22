@@ -474,7 +474,7 @@ func TestTemplateWebhookHomeClaimUnvettedFields(t *testing.T) {
 
 	edited := homeClaim("longhorn", "20Gi")
 	spec := &edited.Spec.HomeVolume.VolumeClaimTemplate.Spec
-	mode := corev1.PersistentVolumeBlock
+	mode := corev1.PersistentVolumeFilesystem
 	spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 	spec.VolumeMode = &mode
 	spec.VolumeName = "pv-42"
@@ -487,6 +487,25 @@ func TestTemplateWebhookHomeClaimUnvettedFields(t *testing.T) {
 	}
 	if _, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), edited); err != nil {
 		t.Fatalf("update: %v", err)
+	}
+}
+
+// volumeMode: Block is not an unvetted field: the workload mounts the
+// home as a filesystem, so every workspace of such a template would
+// fail to start. Refused on CREATE and UPDATE.
+func TestTemplateWebhookRefusesABlockHomeClaim(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	block := homeClaim("longhorn", "20Gi")
+	mode := corev1.PersistentVolumeBlock
+	block.Spec.HomeVolume.VolumeClaimTemplate.Spec.VolumeMode = &mode
+
+	const want = "only Filesystem is supported"
+	if _, err := v.ValidateCreate(ctx, block); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("create with volumeMode Block must be denied with %q, got %v", want, err)
+	}
+	if _, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), block); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("update to volumeMode Block must be denied with %q, got %v", want, err)
 	}
 }
 
