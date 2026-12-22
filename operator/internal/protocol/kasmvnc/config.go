@@ -45,7 +45,6 @@ import (
 // (ConfigHashAnnotation) — a policy or template change rolls the workload.
 
 const (
-	ConfigKey            = "kasmvnc.yaml"
 	ConfigVolume         = "kasmvnc-config"
 	VncDirVolume         = "kasmvnc-dir"
 	ConfigHashAnnotation = "waas.xorhub.io/kasmvnc-config-hash"
@@ -94,7 +93,7 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 	if err != nil {
 		return nil, fmt.Errorf("serializing kasmvnc config: %w", err)
 	}
-	return map[string]string{ConfigKey: string(out)}, nil
+	return map[string]string{kasmcfg.ConfigKey: string(out)}, nil
 }
 
 // setNested assigns value at the nested map path, creating intermediate

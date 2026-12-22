@@ -109,5 +109,5 @@ func (v *WorkspaceTemplateValidator) validate(old, tpl *waasv1alpha2.WorkspaceTe
 func (v *WorkspaceTemplateValidator) deny(tpl *waasv1alpha2.WorkspaceTemplate, message string) error {
 	return apierrors.NewForbidden(
 		waasv1alpha2.GroupVersion.WithResource("workspacetemplates").GroupResource(), tpl.Name,
-		fmt.Errorf("[InvalidProtocolParams] %s", message))
+		fmt.Errorf("[InvalidTemplate] %s", message))
 }

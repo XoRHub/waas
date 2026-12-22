@@ -939,6 +939,7 @@ lot 5** (main @ `d9df7ba`): every "After" states what 0.8.0 ships.
 | No change: image catalog | Schema and coupling `v1`, closed `protocols` enum | Unchanged (a future annex image needs a schema evolution) | None | none |
 | No change: guacd (`vnc`, `rdp`, `ssh`) | One guacd path with the parameter registry | Same behavior, behind one guacd driver type; pods, ConfigMaps, Secrets and Services stay byte-identical (lot 1 goldens), rdp KubeVirt `VirtualMachine`s too, except for the owner references' `apiVersion` (`v1alpha2`) and the legacy `valueFrom` row above | None | 1 |
 | Template protocols | `spec.protocols` is optional. A template declaring none gets one synthesized entry (`EffectiveProtocols()`): `vnc` on 5901 for linux, `rdp` on 3389 for windows, marked default; `spec.port` overrides only that port and is ignored once `protocols` is set. The REST template view and input carry a top-level `port`, and the portal's editor saves a template with no protocol | `spec.protocols` is required with at least one entry and nothing is synthesized: the operator, the api-server and the portal read the declared list only (§ Explicit protocols amendment). `spec.port` is removed, no alias. A template without protocols is refused by the CRD schema (`spec.protocols: Required value`; an empty list: `should have at least 1 items`), then by the template webhook and the REST API with the same words, `protocols: a template must declare at least one protocol` (a 400 on create and update). A manifest still setting `spec.port` is refused by `kubectl`'s default strict field validation (`unknown field "spec.port"`), or has it pruned silently by a client that does not validate. The REST template view and input lose the top-level `port`: each entry of `protocols` carries its own; a body still sending it has it ignored. A template that declares its protocols produces the same objects (controller goldens unchanged). The portal's editor starts a new template with a `vnc` 5901 entry and holds a save while the list is empty | Declare the protocol in every template manifest that has none (`vnc` 5901 on linux, `rdp` 3389 on windows, or the port `spec.port` gave) and drop `spec.port`; the converter does both and reports the templates it completed (§ 7 step 2). API clients that create or update templates: always send `protocols` (a body without it now gets a 400), and read the port from its entries | post-5 (explicit protocols) |
+| Template webhook refusal reason | Every refusal of a WorkspaceTemplate carried the reason `[InvalidProtocolParams]`, whatever the rule (a schedule or a storage class refusal included) | One reason for every template refusal, `[InvalidTemplate]` (`deny` in `operator/internal/webhook/v1alpha2/workspacetemplate_webhook.go`); the messages after it are unchanged | Scripts or alerts that match the old `[InvalidProtocolParams]` text: match `[InvalidTemplate]` | none |
 | No change: `vnc` / `rdp` templates that declare their protocols | Template fields unchanged | Same fields, minus `spec.port` (row "Template protocols"); the `apiVersion` moves (converter) | Convert | 5 |
 | No change: connection token | `clipboard`, `fileTransfer`, `audio` claims, fail-closed on the zero value | Same JSON keys; new keys, if any, are optional permissions | None | none |
 
@@ -1140,15 +1141,11 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   it, `template_service.go`) now gets the route's ordinary 404
   instead of the old handler's last-reconciled config. A minor, accepted
   behavior change for an already-degraded state, not a regression.
-- **`kasmvnc.yaml` key duplicated**: the api-server driver's
-  `ConfigMapKey()` (`api-server/internal/driver/driver.go`) repeats the
-  literal that also lives as `operator/internal/protocol/kasmvnc.ConfigKey`,
-  unreachable from api-server across the module boundary (Go's internal
-  package visibility). A future cleanup could have the operator's
-  constant reference the already-public `operator/pkg/kasmcfg` (which
-  `meta_handler.go` already imports) as the single source, removing the
-  silent-drift risk — out of scope here; tracked for whoever next touches
-  the operator's kasmvnc driver or `kasmcfg`.
+- **`kasmvnc.yaml` key duplicated** (resolved): the api-server driver's
+  `ConfigMapKey()` repeated the literal that also lived as
+  `operator/internal/protocol/kasmvnc.ConfigKey`, unreachable from
+  api-server (Go's internal package visibility). The key is now the one
+  constant `operator/pkg/kasmcfg.ConfigKey`, which both use.
 
 ## Lot 4 amendments (2026-12-21)
 

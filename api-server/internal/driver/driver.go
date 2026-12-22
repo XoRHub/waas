@@ -12,6 +12,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/protocol"
@@ -182,6 +183,4 @@ func (d kasmvnc) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.Session
 	}
 }
 
-// ConfigMapKey repeats the operator's kasmvnc.ConfigKey: that constant is
-// internal to the operator module, which this one cannot import.
-func (kasmvnc) ConfigMapKey() string { return "kasmvnc.yaml" }
+func (kasmvnc) ConfigMapKey() string { return kasmcfg.ConfigKey }

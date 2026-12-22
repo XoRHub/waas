@@ -99,14 +99,14 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	// The effective config (admin template + policy enforcement), mounted
 	// as a single-file subPath at <home>/.vnc/kasmvnc.yaml. Absent only
 	// when the admin's YAML did not parse, which the reconcile reports.
-	if content := in.Config[ConfigKey]; content != "" {
+	if content := in.Config[kasmcfg.ConfigKey]; content != "" {
 		out.Volumes = append(out.Volumes,
 			corev1.Volume{
 				Name: ConfigVolume,
 				VolumeSource: corev1.VolumeSource{
 					ConfigMap: &corev1.ConfigMapVolumeSource{
 						LocalObjectReference: corev1.LocalObjectReference{Name: in.WorkloadName},
-						Items:                []corev1.KeyToPath{{Key: ConfigKey, Path: ConfigKey}},
+						Items:                []corev1.KeyToPath{{Key: kasmcfg.ConfigKey, Path: kasmcfg.ConfigKey}},
 					},
 				},
 			},
@@ -127,7 +127,7 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 			// Nested mounts: the .vnc directory, then the read-only config
 			// file bind-mounted on top of it.
 			corev1.VolumeMount{Name: VncDirVolume, MountPath: home + "/.vnc"},
-			corev1.VolumeMount{Name: ConfigVolume, MountPath: home + "/.vnc/" + ConfigKey, SubPath: ConfigKey, ReadOnly: true})
+			corev1.VolumeMount{Name: ConfigVolume, MountPath: home + "/.vnc/" + kasmcfg.ConfigKey, SubPath: kasmcfg.ConfigKey, ReadOnly: true})
 		// The config is content OUTSIDE the pod spec (a ConfigMap): its
 		// hash rides the annotations so the pod template fingerprint
 		// covers config edits AND policy-driven changes (a policy edit
