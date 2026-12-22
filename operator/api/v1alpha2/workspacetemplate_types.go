@@ -549,7 +549,8 @@ func (s *WorkspaceTemplateSpec) HomeClaimTemplate() HomeVolumeClaimTemplate {
 }
 
 // EnsureHomeClaimTemplate returns the template's home claim for writing,
-// creating the homeVolume block as needed.
+// creating the homeVolume block as needed. For tests: no production code
+// calls it (the CR is written whole), and they span several packages.
 func (s *WorkspaceTemplateSpec) EnsureHomeClaimTemplate() *HomeVolumeClaimTemplate {
 	if s.HomeVolume == nil {
 		s.HomeVolume = &WorkspaceHomeVolume{}
