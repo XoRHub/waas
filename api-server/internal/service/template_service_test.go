@@ -843,6 +843,51 @@ func TestTemplateVisibility(t *testing.T) {
 	}
 }
 
+// A template restricted to groups the user is not in disappears from List,
+// Get and the catalog's per-image template list, while admins keep it.
+func TestTemplateAllowedGroupsHideFromUsers(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	ctx := context.Background()
+	restricted := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "tpl-ops", Namespace: testNS},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "Ops", Image: "reg/a/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"},
+		},
+	}
+	if err := gov.kube.Create(ctx, restricted); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	alice := Actor{ID: "u-alice", Role: string(auth.RoleUser)}
+
+	got, err := svc.List(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := templateNames(got); !slices.Equal(names, []string{"tpl-a", "tpl-old"}) {
+		t.Errorf("user list: got %v", names)
+	}
+	if _, err := svc.Get(ctx, alice, "tpl-ops"); !apierror.IsNotFound(err) {
+		t.Errorf("user get: want 404, got %v", err)
+	}
+	catalog, err := gov.Catalog(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) != 1 || !slices.Equal(catalog[0].Templates, []string{"tpl-a"}) {
+		t.Errorf("catalog templates: got %+v", catalog)
+	}
+
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	all, err := svc.List(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(templateNames(all), "tpl-ops") {
+		t.Errorf("admin must still see tpl-ops, got %v", templateNames(all))
+	}
+}
+
 // Every endpoint taking a template name answers a hidden template exactly
 // like a missing one: the namespace preview and workspace creation must
 // not turn into an existence oracle for the templates List/Get hide.

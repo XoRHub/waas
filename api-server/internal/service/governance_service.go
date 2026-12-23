@@ -112,6 +112,10 @@ func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]
 	templatesByEntry := map[string][]string{}
 	for i := range templates.Items {
 		t := &templates.Items[i]
+		// Same AND the admission webhook applies after the image check.
+		if policy.TemplateAllowed(t, id) != nil {
+			continue
+		}
 		if entry := policy.FindImage(images.Items, t.Spec.Image); entry != nil {
 			templatesByEntry[entry.Name] = append(templatesByEntry[entry.Name], t.Name)
 		}

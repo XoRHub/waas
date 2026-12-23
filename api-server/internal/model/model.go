@@ -361,12 +361,14 @@ type WorkspaceTemplate struct {
 	// Logo is the template's icon reference (https URL, `file:<path>`,
 	// or dashboard-icons slug); empty falls back to the matching
 	// catalog entry's icon, then the OS icon.
-	Logo      string            `json:"logo,omitempty"`
-	OS        string            `json:"os"`
-	Image     string            `json:"image"`
-	Requests  map[string]string `json:"requests,omitempty"`
-	Limits    map[string]string `json:"limits,omitempty"`
-	CreatedAt time.Time         `json:"createdAt"`
+	Logo string `json:"logo,omitempty"`
+	// AllowedGroups is the CR field verbatim (empty = no extra restriction).
+	AllowedGroups []string          `json:"allowedGroups,omitempty"`
+	OS            string            `json:"os"`
+	Image         string            `json:"image"`
+	Requests      map[string]string `json:"requests,omitempty"`
+	Limits        map[string]string `json:"limits,omitempty"`
+	CreatedAt     time.Time         `json:"createdAt"`
 	// Workload is the workload kind stamping desktops (Deployment,
 	// StatefulSet or Pod).
 	Workload string `json:"workload,omitempty"`
