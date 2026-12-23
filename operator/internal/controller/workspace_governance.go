@@ -40,13 +40,14 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing policies: %v", err)}
 	}
 
+	id := policy.IdentityOf(ws)
 	// No governance objects at all: the platform predates this feature or
-	// runs without it — do not strand every workspace.
+	// runs without it — do not strand every workspace. Template groups are
+	// independent of both, so they are still enforced (deferred templates).
 	if len(policies.Items) == 0 && len(catalog.Items) == 0 {
-		return nil, nil
+		return nil, policy.TemplateAllowed(tpl, id)
 	}
 
-	id := policy.IdentityOf(ws)
 	pol, _, denial := policy.Resolve(policies.Items, id)
 	if denial != nil {
 		return nil, denial
