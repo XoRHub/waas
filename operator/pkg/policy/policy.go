@@ -198,26 +198,37 @@ func WatermarkOf(pol *waasv1alpha2.WorkspacePolicy) string {
 	return pol.Spec.Watermark
 }
 
+// groupsDenial enforces an allowedGroups list (image or template): empty =
+// no restriction, otherwise ONE matching IdP group suffices (OR).
+func groupsDenial(kind, name string, allowed []string, id Identity) *Denial {
+	if len(allowed) == 0 {
+		return nil
+	}
+	for _, g := range allowed {
+		if slices.Contains(id.Groups, g) {
+			return nil
+		}
+	}
+	return denyf(ReasonImageNotAllowed,
+		"%s %q is restricted to groups [%s]; user %q is in [%s]",
+		kind, name, strings.Join(allowed, ", "),
+		nonEmpty(id.Username, id.Owner), strings.Join(id.Groups, ", "))
+}
+
+// TemplateAllowed gates a template by its allowedGroups. It is ANDed with
+// ImageAllowed by the callers: the image stays the ceiling.
+func TemplateAllowed(tpl *waasv1alpha2.WorkspaceTemplate, id Identity) *Denial {
+	return groupsDenial("template", tpl.Name, tpl.Spec.AllowedGroups, id)
+}
+
 // ImageAllowed says whether one catalog entry is usable by the identity
 // under the given policy, with the denial explaining which gate failed.
 func ImageAllowed(img *waasv1alpha2.WorkspaceImage, pol *waasv1alpha2.WorkspacePolicy, id Identity) *Denial {
 	if !img.Spec.Enabled {
 		return denyf(ReasonImageDisabled, "image %q is disabled by the administrator", img.Name)
 	}
-	if len(img.Spec.AllowedGroups) > 0 {
-		ok := false
-		for _, g := range img.Spec.AllowedGroups {
-			if slices.Contains(id.Groups, g) {
-				ok = true
-				break
-			}
-		}
-		if !ok {
-			return denyf(ReasonImageNotAllowed,
-				"image %q is restricted to groups [%s]; user %q is in [%s]",
-				img.Name, strings.Join(img.Spec.AllowedGroups, ", "),
-				nonEmpty(id.Username, id.Owner), strings.Join(id.Groups, ", "))
-		}
+	if d := groupsDenial("image", img.Name, img.Spec.AllowedGroups, id); d != nil {
+		return d
 	}
 	if len(pol.Spec.Images) > 0 && !slices.Contains(pol.Spec.Images, img.Name) {
 		return denyf(ReasonImageNotAllowed,

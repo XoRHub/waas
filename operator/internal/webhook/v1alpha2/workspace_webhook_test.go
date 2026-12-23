@@ -168,6 +168,35 @@ func TestCreateDeniedImageRestrictedToOtherGroup(t *testing.T) {
 	}
 }
 
+func TestCreateTemplateAllowedGroups(t *testing.T) {
+	withGroups := func(g ...string) *waasv1alpha2.WorkspaceTemplate {
+		out := tpl()
+		out.Spec.AllowedGroups = g
+		return out
+	}
+	// alice is in nymphe:users only.
+	cases := []struct {
+		name    string
+		tpl     *waasv1alpha2.WorkspaceTemplate
+		img     *waasv1alpha2.WorkspaceImage
+		wantErr bool
+	}{
+		{"template restricted to other group", withGroups("nymphe:dev"), catalogImage(), true},
+		{"template group matches", withGroups("nymphe:dev", "nymphe:users"), catalogImage(), false},
+		{"image ok but template denies (AND)", withGroups("nymphe:dev"),
+			catalogImage(func(i *waasv1alpha2.WorkspaceImage) { i.Spec.AllowedGroups = []string{"nymphe:users"} }), true},
+		{"template ok but image denies (AND)", withGroups("nymphe:users"),
+			catalogImage(func(i *waasv1alpha2.WorkspaceImage) { i.Spec.AllowedGroups = []string{"nymphe:dev"} }), true},
+	}
+	for _, tc := range cases {
+		v := newValidator(t, tc.tpl, tc.img, defaultPolicy())
+		_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1"))
+		if tc.wantErr != (err != nil) || (tc.wantErr && !strings.Contains(err.Error(), "ImageNotAllowed")) {
+			t.Errorf("%s: wantErr=%v, got: %v", tc.name, tc.wantErr, err)
+		}
+	}
+}
+
 func TestMultiGroupHighestPriorityPolicyWins(t *testing.T) {
 	// alice is in users+dev; dev policy (higher prio) allows 5, default 1.
 	one, five := int32(1), int32(5)

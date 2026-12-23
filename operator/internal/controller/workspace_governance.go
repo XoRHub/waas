@@ -62,6 +62,9 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	if d := policy.ImageAllowed(img, pol, id); d != nil {
 		return pol, d
 	}
+	if d := policy.TemplateAllowed(tpl, id); d != nil {
+		return pol, d
+	}
 	if d := policy.CheckTagDiscipline(img, tpl.Spec.Image); d != nil {
 		return pol, d
 	}
