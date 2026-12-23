@@ -78,12 +78,12 @@ excludes.
   Workspace is refused too), not just hidden in the portal; denials carry
   the `ImageNotAllowed` reason.
 - Group names are exact and case-sensitive.
-- Groups are mirrored on the user at SSO login and stamped on the
-  Workspace (annotation `waas.xorhub.io/groups`) when it is created, so a
-  group change affects NEW workspaces only (after the user's next login);
-  existing workspaces keep the groups they were created with, including
-  when they resume. Local (non-SSO) accounts have no groups and only pass
-  empty lists.
+- A user's groups are stamped on the Workspace (annotation
+  `waas.xorhub.io/groups`) when it is created, so a group change affects
+  NEW workspaces only; existing workspaces keep the groups they were
+  created with, including when they resume. Local accounts have the
+  groups an admin assigns (user creation or edit); SSO accounts get theirs
+  overwritten from the IdP groups claim at each login.
 - Admins still see and edit every template; a user's list hides the
   templates they may not deploy (except those their existing workspaces
   reference).
