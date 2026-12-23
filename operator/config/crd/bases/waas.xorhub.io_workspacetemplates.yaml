@@ -58,6 +58,15 @@ spec:
               code"): admins manage them via kubectl/GitOps or through the API server,
               which itself only manipulates this CRD.
             properties:
+              allowedGroups:
+                description: |-
+                  AllowedGroups restricts this template to members of at least one of
+                  these IdP (OIDC) groups. Empty = no extra restriction. Combined with
+                  the image's own AllowedGroups by AND: the image stays the ceiling, a
+                  template can only narrow it further.
+                items:
+                  type: string
+                type: array
               description:
                 description: Description is shown to admins when picking a template.
                 type: string

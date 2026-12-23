@@ -444,6 +444,13 @@ type WorkspaceTemplateSpec struct {
 	// +optional
 	Logo string `json:"logo,omitempty"`
 
+	// AllowedGroups restricts this template to members of at least one of
+	// these IdP (OIDC) groups. Empty = no extra restriction. Combined with
+	// the image's own AllowedGroups by AND: the image stays the ceiling, a
+	// template can only narrow it further.
+	// +optional
+	AllowedGroups []string `json:"allowedGroups,omitempty"`
+
 	// OS selects the workspace kind: linux (pod + VNC) or windows
 	// (KubeVirt VM + RDP). Windows requires KubeVirt in the cluster and is
 	// rejected by the validating webhook otherwise.

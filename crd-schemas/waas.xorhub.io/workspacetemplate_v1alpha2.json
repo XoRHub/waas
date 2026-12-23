@@ -15,6 +15,13 @@
     "spec": {
       "description": "WorkspaceTemplateSpec defines the desired shape of workspaces stamped from\nthis template. Templates are cluster-side configuration (\"workspaces as\ncode\"): admins manage them via kubectl/GitOps or through the API server,\nwhich itself only manipulates this CRD.",
       "properties": {
+        "allowedGroups": {
+          "description": "AllowedGroups restricts this template to members of at least one of\nthese IdP (OIDC) groups. Empty = no extra restriction. Combined with\nthe image's own AllowedGroups by AND: the image stays the ceiling, a\ntemplate can only narrow it further.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "description": {
           "description": "Description is shown to admins when picking a template.",
           "type": "string"
