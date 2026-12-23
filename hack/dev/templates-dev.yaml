@@ -93,6 +93,7 @@ metadata:
 spec:
   displayName: "Firefox (navigation isolée)"
   description: "Firefox durci, session jetable — avec audio (PulseAudio streamé par guacd)."
+  # allowedGroups: [team-a]   # optional: only IdP group members (ANDed with the image's groups)
   os: linux
   image: ghcr.io/xorhub/waas-workspace-images/firefox:0.6.2
   homeVolume:

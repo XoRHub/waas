@@ -52,9 +52,38 @@ WorkspacePolicy ── images[] ───────────►  WorkspaceI
   sliders when the image declares no `resources.default` (image wins);
   it is display-only and never enforced.
 - A user's **effective images** = enabled catalog ∩ policy `images`
-  ∩ `allowedGroups` match. The same function
-  (`operator/pkg/policy.AllowedImages`) feeds the webhook, the reconciler
-  and the portal — they cannot disagree.
+  ∩ image `allowedGroups` match. A template adds its own `allowedGroups`
+  on top (see below): the user can deploy a template only if its image
+  is in their effective images **and** the template's groups match. The
+  same functions (`operator/pkg/policy.AllowedImages`, `TemplateAllowed`)
+  feed the webhook, the reconciler and the portal — they cannot disagree.
+
+### Template groups (`WorkspaceTemplate.spec.allowedGroups`)
+
+A template may restrict itself to IdP (OIDC) groups, with the same
+meaning as the image's `allowedGroups`: one matching group in the list
+suffices (OR); empty or absent means no extra restriction. The image and
+template lists combine with **AND**: the image stays the ceiling, a
+template can only narrow it, never open an image to someone the image
+excludes.
+
+| image `allowedGroups` | template `allowedGroups` | who can deploy |
+| --- | --- | --- |
+| empty | empty | any authenticated user |
+| `[dev]` | empty | `dev` |
+| empty | `[team-a]` | `team-a` |
+| `[dev, ops]` | `[team-a]` | (`dev` or `ops`) AND `team-a` |
+
+- Enforced by the admission webhook and the reconciler (a `kubectl`-created
+  Workspace is refused too), not just hidden in the portal; denials carry
+  the `ImageNotAllowed` reason.
+- Group names are exact and case-sensitive.
+- Groups are mirrored on the user at SSO login, so a change applies from
+  the next login; local (non-SSO) accounts have no groups and only pass
+  empty lists.
+- Admins still see and edit every template; a user's list hides the
+  templates they may not deploy (except those their existing workspaces
+  reference).
 
 ### Sidecars cap (`limits.perWorkspace.sidecars`)
 
