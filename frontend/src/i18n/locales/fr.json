@@ -301,6 +301,7 @@
       "homeMountPath": "Point de montage du home",
       "homeMountPathHint": "Vide = /home/kasm-user pour un template kasmvnc, /home/waas_user sinon. S'applique aux pods déployés après l'enregistrement.",
       "description": "Description",
+      "allowedGroupsHint": "Vide = aucune restriction supplémentaire. Sinon l'utilisateur doit appartenir à au moins un de ces groupes IdP, en plus des groupes de l'image (les deux doivent passer). Sensible à la casse.",
       "logo": "Logo",
       "logoHint": "URL https, file:<chemin> (ressource servie par le frontend) ou slug dashboard-icons — vide utilise l'icône du catalogue, puis celle de l'OS",
       "protocolOptions": {

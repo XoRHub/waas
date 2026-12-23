@@ -55,9 +55,11 @@ type TemplateInput struct {
 	Description string `json:"description"`
 	// Logo is the CR field verbatim (https URL, `file:<path>`, or
 	// dashboard-icons slug) — unvalidated here, like on the CR.
-	Logo  string `json:"logo,omitempty"`
-	OS    string `json:"os"`
-	Image string `json:"image"`
+	Logo string `json:"logo,omitempty"`
+	// AllowedGroups is the CR field verbatim (IdP group names).
+	AllowedGroups []string `json:"allowedGroups,omitempty"`
+	OS            string   `json:"os"`
+	Image         string   `json:"image"`
 	// The pre-v1alpha2 fields, now under the kasmvnc protocol entry and
 	// the homeVolume block: decoded only so a request still setting them
 	// is refused with their new place rather than silently dropped
@@ -383,14 +385,15 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		return nil, apierror.BadRequest("os must be linux or windows")
 	}
 	spec := &waasv1alpha2.WorkspaceTemplateSpec{
-		DisplayName:  in.DisplayName,
-		Description:  in.Description,
-		Logo:         in.Logo,
-		OS:           os,
-		Image:        in.Image,
-		Env:          in.Env,
-		Workload:     in.Workload,
-		ImageProfile: in.ImageProfile,
+		DisplayName:   in.DisplayName,
+		Description:   in.Description,
+		Logo:          in.Logo,
+		AllowedGroups: in.AllowedGroups,
+		OS:            os,
+		Image:         in.Image,
+		Env:           in.Env,
+		Workload:      in.Workload,
+		ImageProfile:  in.ImageProfile,
 	}
 	// The home volume: the admission webhook's refusals, as 400s. Every
 	// claim field is passed through; what volumeName, selector and
@@ -524,14 +527,15 @@ func TemplateWarnings(tpl *model.WorkspaceTemplate) []string {
 
 func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplate {
 	m := model.WorkspaceTemplate{
-		ID:          string(tpl.UID),
-		Name:        tpl.Name,
-		DisplayName: tpl.Spec.DisplayName,
-		Description: tpl.Spec.Description,
-		Logo:        tpl.Spec.Logo,
-		OS:          string(tpl.Spec.OS),
-		Image:       tpl.Spec.Image,
-		CreatedAt:   tpl.CreationTimestamp.Time,
+		ID:            string(tpl.UID),
+		Name:          tpl.Name,
+		DisplayName:   tpl.Spec.DisplayName,
+		Description:   tpl.Spec.Description,
+		Logo:          tpl.Spec.Logo,
+		AllowedGroups: tpl.Spec.AllowedGroups,
+		OS:            string(tpl.Spec.OS),
+		Image:         tpl.Spec.Image,
+		CreatedAt:     tpl.CreationTimestamp.Time,
 	}
 	if len(tpl.Spec.Resources.Requests) > 0 {
 		m.Requests = map[string]string{}

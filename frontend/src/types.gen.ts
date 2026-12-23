@@ -409,6 +409,10 @@ export interface WorkspaceTemplate {
    * catalog entry's icon, then the OS icon.
    */
   logo?: string;
+  /**
+   * AllowedGroups is the CR field verbatim (empty = no extra restriction).
+   */
+  allowedGroups?: string[];
   os: string;
   image: string;
   requests?: { [key: string]: string };

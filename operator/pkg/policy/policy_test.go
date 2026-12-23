@@ -133,6 +133,53 @@ func TestImageGates(t *testing.T) {
 	}
 }
 
+func TestTemplateAllowed(t *testing.T) {
+	tpl := func(groups ...string) *waasv1alpha2.WorkspaceTemplate {
+		return &waasv1alpha2.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "xfce"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{AllowedGroups: groups},
+		}
+	}
+	p := pol("p", 0)
+	cases := []struct {
+		name       string
+		imgGroups  []string
+		tplGroups  []string
+		userGroups []string
+		allowed    bool
+	}{
+		{"empty + empty", nil, nil, nil, true},
+		{"template empty, user in image group", []string{"dev"}, nil, []string{"dev"}, true},
+		{"single match", nil, []string{"team-a"}, []string{"team-a"}, true},
+		{"no match", nil, []string{"team-a"}, []string{"team-b"}, false},
+		{"no groups at all", nil, []string{"team-a"}, nil, false},
+		{"case-sensitive", nil, []string{"team-a"}, []string{"Team-A"}, false},
+		{"OR within the template list", nil, []string{"team-a", "team-b"}, []string{"team-b"}, true},
+		{"AND: both pass", []string{"dev", "ops"}, []string{"team-a"}, []string{"ops", "team-a"}, true},
+		{"AND: template fails", []string{"dev", "ops"}, []string{"team-a"}, []string{"dev"}, false},
+		{"AND: image fails", []string{"dev", "ops"}, []string{"team-a"}, []string{"team-a"}, false},
+	}
+	for _, tc := range cases {
+		id := Identity{Owner: "u1", Username: "alice", Groups: tc.userGroups}
+		image := img("firefox", "r/ff:1", true, tc.imgGroups...)
+		// Callers run ImageAllowed then TemplateAllowed; both must pass.
+		deny := ImageAllowed(&image, &p, id)
+		if deny == nil {
+			deny = TemplateAllowed(tpl(tc.tplGroups...), id)
+		}
+		if (deny == nil) != tc.allowed {
+			t.Errorf("%s: allowed=%v, got %v", tc.name, tc.allowed, deny)
+		}
+		if deny != nil && deny.Reason != ReasonImageNotAllowed {
+			t.Errorf("%s: reason %s", tc.name, deny.Reason)
+		}
+	}
+	if d := TemplateAllowed(tpl("a", "b"), Identity{Username: "alice", Groups: []string{"z"}}); d == nil ||
+		!strings.Contains(d.Message, `template "xfce" is restricted to groups [a, b]; user "alice" is in [z]`) {
+		t.Errorf("unexpected message: %v", d)
+	}
+}
+
 func TestAllowedImagesFiltersCatalog(t *testing.T) {
 	id := Identity{Owner: "u1", Groups: []string{"staff"}}
 	p := pol("p", 0) // no image subset = whole catalog

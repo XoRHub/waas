@@ -404,6 +404,9 @@ export interface TemplateInput {
   /** Icon reference: https URL, file:<path>, or dashboard-icons slug.
    * Empty falls back to the catalog icon, then the OS icon. */
   logo?: string;
+  /** IdP groups allowed to deploy this template (any one suffices, ANDed
+   * with the image's own); empty/absent = no extra restriction. */
+  allowedGroups?: string[];
   os: string;
   image: string;
   requests?: Record<string, string>;

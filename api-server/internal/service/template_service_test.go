@@ -843,6 +843,51 @@ func TestTemplateVisibility(t *testing.T) {
 	}
 }
 
+// A template restricted to groups the user is not in disappears from List,
+// Get and the catalog's per-image template list, while admins keep it.
+func TestTemplateAllowedGroupsHideFromUsers(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	ctx := context.Background()
+	restricted := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "tpl-ops", Namespace: testNS},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "Ops", Image: "reg/a/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"},
+		},
+	}
+	if err := gov.kube.Create(ctx, restricted); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	alice := Actor{ID: "u-alice", Role: string(auth.RoleUser)}
+
+	got, err := svc.List(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := templateNames(got); !slices.Equal(names, []string{"tpl-a", "tpl-old"}) {
+		t.Errorf("user list: got %v", names)
+	}
+	if _, err := svc.Get(ctx, alice, "tpl-ops"); !apierror.IsNotFound(err) {
+		t.Errorf("user get: want 404, got %v", err)
+	}
+	catalog, err := gov.Catalog(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) != 1 || !slices.Equal(catalog[0].Templates, []string{"tpl-a"}) {
+		t.Errorf("catalog templates: got %+v", catalog)
+	}
+
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	all, err := svc.List(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(templateNames(all), "tpl-ops") {
+		t.Errorf("admin must still see tpl-ops, got %v", templateNames(all))
+	}
+}
+
 // Every endpoint taking a template name answers a hidden template exactly
 // like a missing one: the namespace preview and workspace creation must
 // not turn into an existence oracle for the templates List/Get hide.
@@ -1072,5 +1117,82 @@ func TestTemplateSaveWarnsOnUnboundedContainers(t *testing.T) {
 	// No workload block at all: nothing to warn about.
 	if w := TemplateWarnings(&model.WorkspaceTemplate{}); w != nil {
 		t.Fatalf("no workload, no warning, got %v", w)
+	}
+}
+
+// Template groups are OR within the list, AND with the image's groups, and
+// a workspace the user already owns keeps its template visible.
+func TestTemplateAllowedGroupsMatrix(t *testing.T) {
+	gov := newGovernanceFixture(t,
+		[]model.User{
+			{ID: "u-plain", Username: "plain"},
+			{ID: "u-ops", Username: "opsy", Groups: []string{"ops"}},
+			{ID: "u-both", Username: "both", Groups: []string{"ops", "eng"}},
+		},
+		[]waasv1alpha2.WorkspacePolicy{pol("all", 10, 5,
+			userSubject("plain"), userSubject("opsy"), userSubject("both"))})
+	ctx := context.Background()
+	objs := []client.Object{
+		&waasv1alpha2.WorkspaceImage{
+			ObjectMeta: metav1.ObjectMeta{Name: "img-open"},
+			Spec:       waasv1alpha2.WorkspaceImageSpec{DisplayName: "Open", Registry: "reg/open/", Enabled: true},
+		},
+		&waasv1alpha2.WorkspaceImage{
+			ObjectMeta: metav1.ObjectMeta{Name: "img-eng"},
+			Spec:       waasv1alpha2.WorkspaceImageSpec{DisplayName: "Eng", Registry: "reg/eng/", Enabled: true, AllowedGroups: []string{"eng"}},
+		},
+		&waasv1alpha2.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "tpl-ops"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "Ops", Image: "reg/open/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"}},
+		},
+		&waasv1alpha2.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: "tpl-ops-eng"},
+			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "OpsEng", Image: "reg/eng/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"}},
+		},
+		&waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-plain", Labels: map[string]string{ownerLabel: "u-plain"}},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-ops"},
+		},
+	}
+	for _, o := range objs {
+		o.SetNamespace(testNS)
+		if err := gov.kube.Create(ctx, o); err != nil {
+			t.Fatalf("seeding %s: %v", o.GetName(), err)
+		}
+	}
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+
+	cases := []struct {
+		who  string
+		want []string
+	}{
+		// plain keeps tpl-ops only through the workspace it already owns.
+		{"u-plain", []string{"tpl-ops"}},
+		{"u-ops", []string{"tpl-ops"}},
+		{"u-both", []string{"tpl-ops", "tpl-ops-eng"}},
+	}
+	for _, tc := range cases {
+		actor := Actor{ID: tc.who, Role: string(auth.RoleUser)}
+		got, err := svc.List(ctx, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names := templateNames(got); !slices.Equal(names, tc.want) {
+			t.Errorf("%s list: got %v, want %v", tc.who, names, tc.want)
+		}
+		for _, name := range tc.want {
+			if _, err := svc.Get(ctx, actor, name); err != nil {
+				t.Errorf("%s get %s: %v", tc.who, name, err)
+			}
+		}
+	}
+
+	// Catalog: only the image's own groups gate it; templates inside are filtered by theirs.
+	catalog, err := gov.Catalog(ctx, Actor{ID: "u-ops", Role: string(auth.RoleUser)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) != 1 || !slices.Equal(catalog[0].Templates, []string{"tpl-ops"}) {
+		t.Errorf("ops catalog: got %+v", catalog)
 	}
 }

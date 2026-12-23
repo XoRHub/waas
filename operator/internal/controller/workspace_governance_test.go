@@ -63,6 +63,29 @@ func TestReconcileDeniesDisabledImageBeforeCreatingCompute(t *testing.T) {
 	}
 }
 
+func TestReconcileDeniesTemplateGroupsWithoutGovernanceObjects(t *testing.T) {
+	// No policy and no catalog: the template's own allowedGroups must still gate compute.
+	tpl := linuxTemplate()
+	tpl.Spec.AllowedGroups = []string{"ops"}
+	ws := workspace()
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationGroups: "dev"}
+	r, c := newFixture(t, tpl, ws)
+	ctx := context.Background()
+
+	reconcile(t, r, ws)
+
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "ws-marc"}, &corev1.Pod{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("no pod must be created for a denied workspace, got err=%v", err)
+	}
+	got := &waasv1alpha2.Workspace{}
+	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "marc"}, got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status.Phase != waasv1alpha2.PhaseFailed {
+		t.Fatalf("expected Failed phase, got %s", got.Status.Phase)
+	}
+}
+
 func TestReconcileGrandfathersRunningComputeWhenImageDisabled(t *testing.T) {
 	// The pod already exists: disabling the image must NOT tear it down.
 	ws := workspace()

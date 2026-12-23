@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { DeploymentRecommendation } from '@/types';
+import { GroupsPicker } from '@/components/GroupsPicker';
 import { CatalogImageField } from './CatalogImageField';
 import { field } from './fields';
 import { setHomeVolumeKey } from './homeVolume';
@@ -171,6 +172,13 @@ export function IdentityFields({
           placeholder={t('admin.templatesPage.logoHint')}
         />
       </label>
+
+      <GroupsPicker
+        value={input.allowedGroups ?? []}
+        // Empty list = no restriction: leave the key off the payload.
+        onChange={(groups) => onPatch({ allowedGroups: groups.length > 0 ? groups : undefined })}
+        hint={t('admin.templatesPage.allowedGroupsHint')}
+      />
 
       <label className="block">
         <span className="text-sm text-slate-600 dark:text-slate-300">

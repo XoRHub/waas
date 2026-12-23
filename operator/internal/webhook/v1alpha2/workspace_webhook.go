@@ -412,6 +412,9 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 	if d := policy.ImageAllowed(img, pol, id); d != nil {
 		return warnings, d
 	}
+	if d := policy.TemplateAllowed(tpl, id); d != nil {
+		return warnings, d
+	}
 	if d := policy.CheckTagDiscipline(img, tpl.Spec.Image); d != nil {
 		return warnings, d
 	}
