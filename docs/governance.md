@@ -69,7 +69,7 @@ excludes.
 
 | image `allowedGroups` | template `allowedGroups` | who can deploy |
 | --- | --- | --- |
-| empty | empty | any authenticated user |
+| empty | empty | any authenticated user, still subject to a matching WorkspacePolicy and that policy's image subset |
 | `[dev]` | empty | `dev` |
 | empty | `[team-a]` | `team-a` |
 | `[dev, ops]` | `[team-a]` | (`dev` or `ops`) AND `team-a` |
@@ -78,8 +78,11 @@ excludes.
   Workspace is refused too), not just hidden in the portal; denials carry
   the `ImageNotAllowed` reason.
 - Group names are exact and case-sensitive.
-- Groups are mirrored on the user at SSO login, so a change applies from
-  the next login; local (non-SSO) accounts have no groups and only pass
+- Groups are mirrored on the user at SSO login and stamped on the
+  Workspace (annotation `waas.xorhub.io/groups`) when it is created, so a
+  group change affects NEW workspaces only (after the user's next login);
+  existing workspaces keep the groups they were created with, including
+  when they resume. Local (non-SSO) accounts have no groups and only pass
   empty lists.
 - Admins still see and edit every template; a user's list hides the
   templates they may not deploy (except those their existing workspaces
