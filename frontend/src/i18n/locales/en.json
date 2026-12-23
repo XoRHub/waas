@@ -301,6 +301,7 @@
       "homeMountPath": "Home mount path",
       "homeMountPathHint": "Empty = /home/kasm-user for a kasmvnc template, /home/waas_user otherwise. Applies to pods deployed after the save.",
       "description": "Description",
+      "allowedGroupsHint": "Empty = no extra restriction. Otherwise a user must be in at least one of these IdP groups, in addition to the image's own groups (both must pass). Case-sensitive.",
       "logo": "Logo",
       "logoHint": "https URL, file:<path> (asset served by the frontend), or dashboard-icons slug — empty uses the catalog icon, then the OS icon",
       "protocolOptions": {

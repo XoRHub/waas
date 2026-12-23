@@ -180,6 +180,7 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
     displayName: tpl.displayName,
     description: tpl.description ?? '',
     logo: tpl.logo ?? '',
+    allowedGroups: tpl.allowedGroups,
     os: tpl.os,
     image: tpl.image,
     requests: tpl.requests,

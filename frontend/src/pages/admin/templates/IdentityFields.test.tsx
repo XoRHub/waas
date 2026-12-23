@@ -126,3 +126,26 @@ describe('the Home volume fieldset of the General tab', () => {
     expect(saved?.volumeClaimTemplate?.spec?.accessModes).toEqual(['ReadWriteMany']);
   });
 });
+
+describe('the allowed groups field of the General tab', () => {
+  const savedGroups = async () => {
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    return calls[calls.length - 1][1].allowedGroups;
+  };
+
+  it('adds a group to the payload, and leaves the key off once emptied', async () => {
+    renderGeneral(undefined);
+    await userEvent.type(
+      screen.getByPlaceholderText(en.admin.usersPage.addGroupPlaceholder),
+      'team-a',
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.admin.usersPage.addGroup }));
+    expect(await savedGroups()).toEqual(['team-a']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'team-a ✕' }));
+    apiMock.api.post.mockClear();
+    expect(await savedGroups()).toBeUndefined();
+  });
+});
