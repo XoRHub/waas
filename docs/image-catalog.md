@@ -153,11 +153,6 @@ The generated schema forbids unknown keys, though: a producer validating
 against an older pinned schema must bump its pinned schema before
 emitting the new fields.
 
-> **Release order.** The admin image picker still lists `discovered` as
-> a flat list, so every version shows up as its own card. Until the
-> admin picker groups versions, do not point a production
-> `WorkspaceImage` at a catalog that uses `versions[]`.
-
 ```yaml
 apiVersion: waas.xorhub.io/catalog/v1
 name: XorHub workspace images        # optional file metadata, parsed
@@ -209,7 +204,12 @@ images:
 Same regime as the rest of the entry: `versions`, `channel`,
 `deprecated` and `compatible` are **purely cosmetic, never read by
 `enforce()`** or by `podTemplate`. An incompatible or deprecated version
-is flagged for whoever picks an image; nothing blocks it.
+is flagged for whoever picks an image; nothing blocks it. The admin
+template form's image picker shows one card per entry — its default
+version, for a groupable entry — and, once an image of a versioned entry is selected, a
+**Version** select listing every version with its markers (default,
+edge, deprecated, incompatible); picking a deprecated or incompatible
+one shows a non-blocking warning.
 
 **Row expansion.** The sync worker writes one `catalog_entries` row per
 version, each inheriting the entry's display fields (`os`, `app`,

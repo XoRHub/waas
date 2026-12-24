@@ -29,6 +29,10 @@ const kasmRecommendation: DeploymentRecommendation = {
   podSecurityContext: { runAsUser: 1000 },
 };
 
+// Two versions of one entry with distinct recommendations.
+const stableRecommendation: DeploymentRecommendation = { podSecurityContext: { runAsUser: 1 } };
+const betaRecommendation: DeploymentRecommendation = { podSecurityContext: { runAsUser: 2 } };
+
 const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
   get api() {
@@ -90,6 +94,69 @@ const catalogs: CatalogImage[] = [
         version: '1',
         os: 'linux',
         recommended: kasmRecommendation,
+      },
+    ],
+  },
+  // A versioned entry (three rows sharing defaultImage, default not
+  // first in API order) next to an unversioned one.
+  {
+    name: 'mail',
+    displayName: 'Mail',
+    registry: 'ghcr.io/acme/',
+    enabled: true,
+    architectures: ['amd64'],
+    discovered: [
+      {
+        image: 'ghcr.io/acme/thunderbird:1.2.0-beta1',
+        displayName: 'Thunderbird',
+        version: '1.2.0-beta1',
+        channel: 'edge',
+        compatible: true,
+        architectures: ['arm64'],
+        recommended: betaRecommendation,
+        defaultImage: 'ghcr.io/acme/thunderbird:1.1.0',
+      },
+      {
+        image: 'ghcr.io/acme/thunderbird:1.1.0',
+        displayName: 'Thunderbird',
+        description: 'Mail client',
+        version: '1.1.0',
+        channel: 'stable',
+        architectures: ['amd64', 'arm64'],
+        recommended: stableRecommendation,
+        defaultImage: 'ghcr.io/acme/thunderbird:1.1.0',
+      },
+      {
+        image: 'ghcr.io/acme/thunderbird:0.9.0',
+        displayName: 'Thunderbird',
+        version: '0.9.0',
+        compatible: false,
+        waas: '>=9.0',
+        defaultImage: 'ghcr.io/acme/thunderbird:1.1.0',
+      },
+      {
+        image: 'ghcr.io/acme/thunderbird:1.0.0',
+        displayName: 'Thunderbird',
+        description: 'Mail client',
+        version: '1.0.0',
+        channel: 'stable',
+        deprecated: true,
+        compatible: false,
+        waas: '>=0.1 <0.2',
+        defaultImage: 'ghcr.io/acme/thunderbird:1.1.0',
+      },
+      {
+        image: 'ghcr.io/acme/calendar:3',
+        displayName: 'Calendar',
+        version: '3',
+      },
+      // A versioned entry with a single, deprecated version: no select.
+      {
+        image: 'ghcr.io/acme/notes:2',
+        displayName: 'Notes',
+        version: '2',
+        deprecated: true,
+        defaultImage: 'ghcr.io/acme/notes:2',
       },
     ],
   },
@@ -208,7 +275,7 @@ describe('CatalogImageField', () => {
     await userEvent.clear(imageInput());
     await userEvent.type(imageInput(), 'docker.io/zzz');
     expect(onChange).toHaveBeenLastCalledWith('docker.io/zzz');
-    expect(screen.getByText(en.admin.templatesPage.imageSearchEmpty));
+    expect(screen.getByText(en.admin.templatesPage.imageSearchEmpty)).toBeInTheDocument();
   });
 
   it('the none option hides the suggestions without touching the image value', async () => {
@@ -336,5 +403,124 @@ describe('CatalogImageField', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
     expect(onApplyRecommendation).toHaveBeenCalledWith(kasmRecommendation, ['kasmvnc']);
+  });
+
+  describe('versioned entries', () => {
+    const p = en.admin.templatesPage;
+    const versionSelect = () => screen.queryByRole('combobox', { name: p.imageVersion });
+
+    async function openMail() {
+      const callbacks = renderField();
+      await openPicker();
+      await userEvent.click(await screen.findByRole('option', { name: /Mail/ }));
+      return callbacks;
+    }
+
+    it('shows one card per entry and picks its default version', async () => {
+      const { onChange, onArchitectures, onIdentity } = await openMail();
+      const cards = screen.getAllByRole('option', { name: /Thunderbird/ });
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toHaveAccessibleName(expect.stringContaining('1.1.0'));
+
+      await userEvent.click(cards[0]);
+      expect(onChange).toHaveBeenLastCalledWith('ghcr.io/acme/thunderbird:1.1.0');
+      expect(onArchitectures).toHaveBeenLastCalledWith(['amd64', 'arm64']);
+      expect(onIdentity).toHaveBeenLastCalledWith('Thunderbird', 'Mail client');
+    });
+
+    it('an entry without versions renders no version select', async () => {
+      await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Calendar/ }));
+      expect(imageInput()).toHaveValue('ghcr.io/acme/calendar:3');
+      expect(versionSelect()).toBeNull();
+    });
+
+    it('lists the versions with markers and switches image + architectures, not identity', async () => {
+      const { onChange, onArchitectures, onIdentity } = await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      const select = versionSelect()!;
+      expect(select).toHaveValue('ghcr.io/acme/thunderbird:1.1.0');
+      expect(Array.from((select as HTMLSelectElement).options).map((o) => o.textContent)).toEqual([
+        `1.2.0-beta1 (${p.versionEdge})`,
+        `1.1.0 (${p.versionDefault})`,
+        // Incompatible alone carries only its marker; compatible absent (1.1.0) carries none.
+        `0.9.0 (${p.versionIncompatible})`,
+        `1.0.0 (${p.versionDeprecated}, ${p.versionIncompatible})`,
+      ]);
+
+      onIdentity.mockClear();
+      await userEvent.selectOptions(select, 'ghcr.io/acme/thunderbird:1.2.0-beta1');
+      expect(onChange).toHaveBeenLastCalledWith('ghcr.io/acme/thunderbird:1.2.0-beta1');
+      expect(onArchitectures).toHaveBeenLastCalledWith(['arm64']);
+
+      // No per-version list: the catalog's applies.
+      await userEvent.selectOptions(select, 'ghcr.io/acme/thunderbird:1.0.0');
+      expect(imageInput()).toHaveValue('ghcr.io/acme/thunderbird:1.0.0');
+      expect(onArchitectures).toHaveBeenLastCalledWith(['amd64']);
+      expect(onIdentity).not.toHaveBeenCalled();
+    });
+
+    it('warns on a deprecated or incompatible version, not on unknown compatibility', async () => {
+      await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      // The default row's compatibility is unknown: no warning.
+      expect(screen.queryByText(p.versionDeprecatedWarning, { exact: false })).toBeNull();
+
+      expect(versionSelect()).not.toHaveAttribute('aria-describedby');
+
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:1.0.0');
+      const warning = screen.getByText(p.versionDeprecatedWarning, { exact: false });
+      expect(screen.getByText(/>=0\.1 <0\.2/)).toBe(warning);
+      expect(versionSelect()).toHaveAttribute('aria-describedby', warning.id);
+
+      // Incompatible only: the range warning without the deprecation one.
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:0.9.0');
+      expect(screen.getByText(/>=9\.0/)).toBeInTheDocument();
+      expect(screen.queryByText(p.versionDeprecatedWarning, { exact: false })).toBeNull();
+
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:1.2.0-beta1');
+      expect(screen.queryByText(p.versionDeprecatedWarning, { exact: false })).toBeNull();
+      expect(screen.queryByText(/>=0\.1 <0\.2/)).toBeNull();
+      expect(versionSelect()).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('warns on a single-version deprecated entry, with no version select', async () => {
+      await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Notes/ }));
+      expect(imageInput()).toHaveValue('ghcr.io/acme/notes:2');
+      expect(versionSelect()).toBeNull();
+      expect(screen.getByText(p.versionDeprecatedWarning, { exact: false })).toBeInTheDocument();
+    });
+
+    it('keeps the group card selected after switching to a non-default version', async () => {
+      await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:1.2.0-beta1');
+      await userEvent.click(imageInput());
+      expect(screen.getByRole('option', { name: /Thunderbird/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it('applies the recommendation of the version behind the current image', async () => {
+      const { onApplyRecommendation } = await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:1.2.0-beta1');
+      await userEvent.click(
+        screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+      );
+      expect(onApplyRecommendation).toHaveBeenCalledWith(betaRecommendation, []);
+    });
+
+    it('searching a non-default version still shows the entry default card', async () => {
+      await openMail();
+      await userEvent.type(imageInput(), 'beta');
+      expect(screen.queryByRole('option', { name: /Calendar/ })).toBeNull();
+      const card = screen.getByRole('option', { name: /Thunderbird/ });
+      expect(card).toHaveAccessibleName(expect.stringContaining('1.1.0'));
+      await userEvent.click(card);
+      expect(imageInput()).toHaveValue('ghcr.io/acme/thunderbird:1.1.0');
+    });
   });
 });

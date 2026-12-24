@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImagePicker } from '@/components/ImagePicker';
 import { ImageOptionCard } from '@/components/ImageOptionCard';
 import { useEscape } from '@/hooks/useEscape';
 import { useAdminImages } from '@/hooks/useApi';
+import { groupDiscovered } from '@/lib/catalogVersions';
 import { fuzzyFilter } from '@/lib/fuzzy';
 import type { CatalogImage, DeploymentRecommendation, DiscoveredImage } from '@/types';
 import { field } from './fields';
@@ -71,6 +72,7 @@ export function CatalogImageField({
   const images = useAdminImages();
   const [catalogName, setCatalogName] = useState('');
   const [open, setOpen] = useState(false);
+  const warningId = useId();
   useEscape(open, () => setOpen(false));
 
   const catalogs: CatalogImage[] = (images.data?.data ?? []).filter((c) => c.enabled);
@@ -111,14 +113,45 @@ export function CatalogImageField({
     setOpen(true);
   };
 
+  // One card per catalog entry: versions of an entry share a group.
+  const groups = groupDiscovered(discovered);
+  const groupOf = new Map(groups.flatMap((g) => g.rows.map((r) => [r.image, g] as const)));
+
   // The field value is the query: an empty field lists the whole
-  // catalog (fuzzyFilter passes it through untouched).
-  const results = fuzzyFilter(discovered, image, searchText);
+  // catalog (fuzzyFilter passes it through untouched). Matching runs
+  // over every version, so a non-default version still surfaces its
+  // entry's card; the Set keeps the best-ranked hit per group.
+  const results = [
+    ...new Set(fuzzyFilter(discovered, image, searchText).map((d) => groupOf.get(d.image)!)),
+  ];
 
   // The discovered entry backing the CURRENT image value, if any — the
   // apply-recommendation action reads from it, not from the last click,
   // so it stays correct if the admin types over the field afterward.
   const selectedDiscovered = discovered.find((d) => d.image === image);
+  const selectedGroup = groupOf.get(image);
+  // Shown even for a single-version entry (no select): only versioned rows carry these fields.
+  const warning = [
+    selectedDiscovered?.deprecated && t('admin.templatesPage.versionDeprecatedWarning'),
+    selectedDiscovered?.compatible === false &&
+      t('admin.templatesPage.versionIncompatibleWarning', { range: selectedDiscovered.waas }),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const archsOf = (d: DiscoveredImage) =>
+    d.architectures?.length ? d.architectures : (selected?.architectures ?? []);
+
+  const versionLabel = (d: DiscoveredImage) => {
+    const markers = [
+      d.image === d.defaultImage && t('admin.templatesPage.versionDefault'),
+      d.channel === 'edge' && t('admin.templatesPage.versionEdge'),
+      d.deprecated && t('admin.templatesPage.versionDeprecated'),
+      d.compatible === false && t('admin.templatesPage.versionIncompatible'),
+    ].filter(Boolean);
+    const name = d.version || d.image;
+    return markers.length ? `${name} (${markers.join(', ')})` : name;
+  };
 
   return (
     <div className="space-y-2">
@@ -199,7 +232,7 @@ export function CatalogImageField({
             aria-label={t('admin.templatesPage.image')}
             className="mt-1 max-h-60 overflow-y-auto rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"
           >
-            {results.map((d) => (
+            {results.map(({ defaultRow: d, rows }) => (
               <ImageOptionCard
                 key={d.image}
                 icon={d.icon}
@@ -208,12 +241,10 @@ export function CatalogImageField({
                 subtitle={d.version || d.image}
                 description={d.description}
                 profile={d.profile}
-                selected={d.image === image}
+                selected={rows.some((r) => r.image === image)}
                 onSelect={() => {
                   onChange(d.image);
-                  onArchitectures?.(
-                    d.architectures?.length ? d.architectures : (selected?.architectures ?? []),
-                  );
+                  onArchitectures?.(archsOf(d));
                   onIdentity?.(d.displayName ?? '', d.description ?? '');
                   setOpen(false);
                 }}
@@ -225,6 +256,31 @@ export function CatalogImageField({
               </p>
             )}
           </div>
+        )}
+        {selectedGroup && selectedGroup.rows.length > 1 && (
+          <select
+            aria-label={t('admin.templatesPage.imageVersion')}
+            aria-describedby={warning ? warningId : undefined}
+            className={field}
+            value={image}
+            onChange={(e) => {
+              const row = selectedGroup.rows.find((r) => r.image === e.target.value)!;
+              onChange(row.image);
+              // No onIdentity: every version inherits the entry's identity.
+              onArchitectures?.(archsOf(row));
+            }}
+          >
+            {selectedGroup.rows.map((r) => (
+              <option key={r.image} value={r.image}>
+                {versionLabel(r)}
+              </option>
+            ))}
+          </select>
+        )}
+        {warning && (
+          <p id={warningId} className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+            {warning}
+          </p>
         )}
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           {t('admin.templatesPage.imageFreeHint')}
