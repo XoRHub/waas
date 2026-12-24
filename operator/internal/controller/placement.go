@@ -79,7 +79,7 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 	// default > built-in (policy.EffectivePodSecurity). The built-in is
 	// baseline enforced, restricted warned. NOT because the images
 	// need baseline — measured 2026-07-25, the catalog images run
-	// fine under restricted (see docs/placement.md) — but because
+	// fine under restricted — but because
 	// the enforce level is the cluster admin's call, not ours: a
 	// desktop pod spec carries no container securityContext of its
 	// own, deliberately, so that a cluster-wide mutation policy

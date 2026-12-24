@@ -182,7 +182,7 @@ var registry = []Param{
 		// external RDP server and this parameter drives guacd's native
 		// resize negotiation. In-cluster desktops never use it: WaaS
 		// resizes them by exec'ing waas-resize in the pod, a path that
-		// bypasses guacd entirely (docs/session-resize.md).
+		// bypasses guacd entirely (docs/adr/0006-session-resize-pod-exec.md).
 		Name: "resize-method", Protocols: []string{"rdp"}, Kind: KindEnum,
 		Enum: []string{"display-update", "reconnect"}, Default: "display-update", Tier: TierUI, Category: CategoryDisplay,
 		Description: "How guacd propagates resizes to a remote RDP server (display-update = live resize). No effect on in-cluster desktops, which WaaS resizes via pod exec.",

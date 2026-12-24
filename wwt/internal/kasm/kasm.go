@@ -148,7 +148,7 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	// directory listings). The rest of the kasmvnc /api surface stays
 	// open by design: a WaaS kasmvnc session is single-user and
 	// self-owned (kasm_user holds the owner role), with no third party to
-	// protect the user from — see docs/kasmvnc.md.
+	// protect the user from — see docs/kasmvnc-internals.md § Threat model.
 	if isDownloadsPath(rest) {
 		http.Error(w, "file transfer is not enabled for this session", http.StatusForbidden)
 		return

@@ -18,7 +18,7 @@
 // uniqueness append Suffix() of the raw value, or check collisions
 // explicitly at creation time. The {user} token takes the second route:
 // the api-server refuses an account whose username projects onto an
-// existing one (see docs/accepted-limitations.md §4), which is what
+// existing one (see docs/adr/0007-accepted-portal-gaps.md §4), which is what
 // makes the built-in per-user default one namespace per USER and not
 // merely one per sanitized username.
 package naming

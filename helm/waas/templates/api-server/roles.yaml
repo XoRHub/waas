@@ -88,7 +88,7 @@ rules:
     resources: [configmaps]
     verbs: [get]
   # Session resize: the ONLY write into workspace pods — exec of the
-  # image's fixed waas-resize helper (docs/session-resize.md). Kept as
+  # image's fixed waas-resize helper (docs/adr/0006-session-resize-pod-exec.md). Kept as
   # its OWN rule on purpose: pods/exec is a significant grant and must
   # stay visible in review, never folded into the read-only pods entry.
   - apiGroups: [""]

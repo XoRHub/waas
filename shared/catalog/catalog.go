@@ -79,8 +79,8 @@ type Entry struct {
 	Recommended *Recommendation `json:"recommended,omitempty"`
 	// KasmVNC describes the KasmVNC server bundled in a kasmweb/* image:
 	// its version and its own defaults file, which the admin template
-	// form reads to offer the image's options with their real defaults
-	// (docs/kasmvnc.md § Configuration). A display/prefill hint like
+	// form reads to offer the image's options with their real defaults.
+	// A display/prefill hint like
 	// Recommended — never read at reconcile.
 	KasmVNC *KasmVNCInfo `json:"kasmvnc,omitempty"`
 }

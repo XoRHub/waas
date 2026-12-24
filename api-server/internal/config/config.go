@@ -104,7 +104,7 @@ type Config struct {
 
 // WoLConfig points at an external relay that emits the magic packet on
 // the target's L2 network (a K8s pod cannot broadcast onto the office
-// LAN). See docs/remote-workspaces.md for the network contract.
+// LAN).
 type WoLConfig struct {
 	// RelayURL is the relay's HTTP endpoint. The api-server POSTs
 	// {"mac": "..."} to it; the relay broadcasts the magic packet.
@@ -147,9 +147,8 @@ type OIDCConfig struct {
 	// is configured — every account must authenticate through the IdP.
 	// Requires Enabled() == true (validated at startup); the bootstrap
 	// admin account still EXISTS (EnsureBootstrapAdmin is unconditional)
-	// but cannot log in locally while this is set — see
-	// docs/governance.md ("OIDC-only login") for the break-glass
-	// procedure.
+	// but cannot log in locally while this is set; the break-glass is
+	// redeploying without the flag.
 	OIDCOnly bool
 }
 

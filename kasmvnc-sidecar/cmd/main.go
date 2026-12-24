@@ -5,7 +5,7 @@
 // token's grants. It is a separate container the session's occupant
 // cannot modify — the governed path for normal use, where everything
 // started inside the desktop container is soft against its own occupant
-// (docs/kasmvnc.md).
+// (docs/kasmvnc-internals.md § Threat model).
 package main
 
 import (

@@ -65,9 +65,10 @@ func Open(databaseURL string) (*DB, error) {
 		// primary-key read (the revocation check, deliberately uncached),
 		// so an uncapped pool converts a Postgres slowdown into unbounded
 		// connection growth against a server whose default max_connections
-		// is 100 — the slowdown amplifies into the full-dark outage
-		// docs/governance.md accepts only for a real database failure.
-		// Capped, a slowdown queues in the pool and degrades gracefully.
+		// is 100 — the slowdown amplifies into the full-dark outage that
+		// docs/governance-internals.md (the database as a hard dependency)
+		// accepts only for a real database failure. Capped, a slowdown
+		// queues in the pool and degrades gracefully.
 		// 25 per replica leaves headroom for several replicas plus admin
 		// sessions on a default-tuned server; hardcoded because no
 		// workload this platform serves needs more concurrency per

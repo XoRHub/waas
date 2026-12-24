@@ -5,10 +5,11 @@ package kasmvnc
 // microphone, through the sidecar's own PulseAudio) served to wwt, which
 // gates every request on the connection token's grants. Everything
 // running INSIDE the desktop container is soft against its own occupant
-// (docs/kasmvnc.md); the sidecar is a separate container the occupant
-// cannot modify — the governed path for normal use. Its configuration
-// surface is WAAS_KASMVNC_SIDECAR_* (operator.kasmvncSidecar.* Helm values); an
-// empty image turns the feature off.
+// (docs/kasmvnc-internals.md § Threat model); the sidecar is a
+// separate container the occupant cannot modify — the governed path for
+// normal use. Its configuration surface is WAAS_KASMVNC_SIDECAR_*
+// (operator.kasmvncSidecar.* Helm values); an empty image turns the
+// feature off.
 
 import (
 	"fmt"

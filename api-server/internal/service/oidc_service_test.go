@@ -166,7 +166,7 @@ func TestSyncUserProvisionsDistinctNormalizations(t *testing.T) {
 // owns the role, and making the platform overrule it would leave the two
 // permanently disagreeing. Safe because this one is recoverable — put the
 // group back, sign in again. Pinned here because the exemption is stated
-// in docs/governance.md and would otherwise break silently the day
+// in docs/governance-internals.md and would otherwise break silently the day
 // someone routes this path through the guarded writer.
 func TestSyncUserDemotesEvenTheLastAdmin(t *testing.T) {
 	svc, users := newOIDCFixture(t, config.OIDCConfig{AdminGroups: []string{"platform-admins"}}, []model.User{

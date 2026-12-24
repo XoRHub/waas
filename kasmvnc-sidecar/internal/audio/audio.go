@@ -1,7 +1,8 @@
 // Package audio serves the session's sound to the portal and the
 // portal's microphone to the session, through one PulseAudio daemon the
 // sidecar supervises itself (the kasmweb images' own audio services are
-// closed platform binaries the operator keeps off — docs/kasmvnc.md).
+// closed platform binaries the operator keeps off — see
+// docs/kasmvnc-internals.md § Capabilities vs the Kasm platform).
 //
 // Topology: the daemon owns a null sink (the desktop's default output —
 // its monitor is what /audio streams) and a pipe source (the desktop's
