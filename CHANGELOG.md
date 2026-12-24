@@ -1,5 +1,154 @@
 # Changelog
 
+## [0.8.0](https://github.com/XoRHub/waas/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **operator:** 0.8.0 is a migration, not a Helm upgrade: the API moves from v1alpha1 to v1alpha2 with no conversion webhook, templates and REST fields change and the KasmVNC URLs move; back up first, check that no Workspace carries waas.xorhub.io/delete-home, and follow the upgrade guide (https://xorhub.github.io/website/installation/upgrade-0.8), which links a best-effort converter script.
+* **api-server:** `GET /quota` no longer returns `sidecarOverhead`; read `sidecarOverhead` on the template instead. The `limits.perWorkspace` JSON object keeps the same keys but in a different order.
+* **wwt:** the wwt session cookie is now waas_annex instead of waas_kasm; a proxy or WAF matching it by name must be updated (open sessions end at upgrade anyway).
+* **api-server:** the REST field QuotaStatus.kasmvncSidecarOverhead is now sidecarOverhead, same value and shape; API clients must read the new name.
+* **operator:** the template webhook now reports every refusal as [InvalidTemplate], no longer [InvalidProtocolParams]: update scripts or alerts that match the old text.
+* **operator:** a WorkspaceTemplate must declare at least one protocol (no vnc/rdp entry is synthesized any more) and spec.port is removed; the REST template view and input lose the top-level port, and a create or update without protocols is a 400.
+* **api-server:** carry the template home volume as the CR's homeVolume block
+* **operator:** gather the template home volume fields into one claim block
+* **operator:** a kasmvnc template with an empty homeMountPath now mounts the home volume at /home/kasm-user instead of /home/waas_user: the pod template changes, such workspaces roll at their next resume, and the PVC content appears under the new path. Set homeMountPath explicitly to keep the old mount.
+* **operator:** move the kasmvnc config and sidebar into the protocol entry's config and options
+* **operator:** the API version waas.xorhub.io/v1alpha1 is replaced by v1alpha2 as the only served and stored version, with no conversion webhook. Existing CRs must be exported, converted, deleted and re-created.
+* **wwt:** KasmVNC session URLs move from /kasm/<session> to /p/kasmvnc/<session>; ingress or gateway rules not rendered by the chart must route /p/kasmvnc to wwt.
+* **api-server:** serve a protocol's effective config from a generic route
+* **api-server:** fold the kasmvnc managed keys into /meta/protocols
+* **api-server:** report the kasmvnc sidebar as a generic session extra
+
+### Features
+
+* API protocol driver, capability registry, and generic REST surface ([95f15f2](https://github.com/XoRHub/waas/commit/95f15f27cc6d91553a84411ad5d0850319b99f32))
+* **api-server:** carry the template home volume as the CR's homeVolume block ([f7e0bdb](https://github.com/XoRHub/waas/commit/f7e0bdb716b976fb7f499e8a8dd96e628ac2cb8b))
+* **api-server:** expose each protocol's class and capabilities on /meta/protocols ([71e6cca](https://github.com/XoRHub/waas/commit/71e6cca3388fc9d4a8e5a6d8fbdc7eef9417977e))
+* **api-server:** hide group-restricted templates and expose allowedGroups ([e8e7d7f](https://github.com/XoRHub/waas/commit/e8e7d7f54dc4747cf4911324fbcb8571effb0ecd))
+* **api-server:** serve configAllowed and optionKeys in /meta/protocols ([8304e80](https://github.com/XoRHub/waas/commit/8304e8083aa03278129d3ca3c90cd744ae2b4cfc))
+* **api-server:** serve each protocol's default user and profile-identity fact in /meta/protocols ([f93abae](https://github.com/XoRHub/waas/commit/f93abae0120d8dceb860be60fa02e1233c84f697))
+* **api-server:** serve each protocol's placement rules and default ports in /meta/protocols ([756a7d7](https://github.com/XoRHub/waas/commit/756a7d79ffd9fb63b959695dacf5e024e7edd10f))
+* **api-server:** serve the template imageProfile and connect as its user ([b0b197a](https://github.com/XoRHub/waas/commit/b0b197a3c211d6813aea96cf523068867f1ae4ae))
+* **api-server:** sidecar footprint per template and save warnings ([0974f7c](https://github.com/XoRHub/waas/commit/0974f7cad9bf075756bf27647b7a831f41ccedb2))
+* **api-server:** surface the denials a protocol does not enforce in the connect capabilities ([5f19913](https://github.com/XoRHub/waas/commit/5f19913036f8afa181b255cd46efa17de4e25e45))
+* **frontend:** add the viewer registry with server-derived resize ([4ff5e04](https://github.com/XoRHub/waas/commit/4ff5e0498b6131390d9130f7d2170e33466bc772))
+* **frontend:** derive the session menu from the capability matrix ([bb4f5eb](https://github.com/XoRHub/waas/commit/bb4f5eba8b38a309cf57b1aba597f1b898b9d66b))
+* **frontend:** drive the image-profile inputs from the served protocol facts ([08b57b1](https://github.com/XoRHub/waas/commit/08b57b1c3db0af5354b4367e9b390e22f102e792))
+* **frontend:** edit template allowedGroups with the shared GroupsPicker ([7ea72c1](https://github.com/XoRHub/waas/commit/7ea72c17f9e9b855998fa6344b9467c3f9a88f24))
+* **frontend:** edit the template image profile ([3d6bb9a](https://github.com/XoRHub/waas/commit/3d6bb9afbd9def690fdcb27275f9aa4f118efb7b))
+* **frontend:** frame the template's home fields in a Home volume fieldset ([355cf66](https://github.com/XoRHub/waas/commit/355cf6657a7a19383ffbe55a6ecb4c677f391df8))
+* **frontend:** grouped sidebar navigation in the settings dialogs ([3fbfdc3](https://github.com/XoRHub/waas/commit/3fbfdc3684e13371359f01c1cfaf93d40411e9ab))
+* **frontend:** grouped sidebar navigation in the settings dialogs ([d7865e4](https://github.com/XoRHub/waas/commit/d7865e4d1d73b9bf7b5d0ab495bab2dde781bdad))
+* **frontend:** one pill per sidecar and init container in the templates list ([7445b7d](https://github.com/XoRHub/waas/commit/7445b7de9890346d5b9ce70538a233559cc30337))
+* **frontend:** one pill per sidecar and init container in the templates list ([e97fd69](https://github.com/XoRHub/waas/commit/e97fd697e23a7b2f34de29ee03efb3466665b982))
+* **frontend:** read a protocol's served default port and native config from the viewer registry ([b784b5b](https://github.com/XoRHub/waas/commit/b784b5b854af9ea0e87b8b4cb01abaa21929d5ff))
+* **frontend:** render the session menu from the capability matrix ([dd6a76b](https://github.com/XoRHub/waas/commit/dd6a76bb95a2c6ebc9391c12db26f9df770c1864))
+* **frontend:** sidecars editor, footprint badge and policy bound ([f6168ae](https://github.com/XoRHub/waas/commit/f6168aee5e5b534d71159a13c39c27580ae6950c))
+* **frontend:** start a new template with a vnc entry and hold a save without protocols ([31696d2](https://github.com/XoRHub/waas/commit/31696d2a21c97a6038a774b69a15a60fe41ea9f1))
+* **frontend:** take remote protocols and their default ports from /meta/protocols ([1d8cbe3](https://github.com/XoRHub/waas/commit/1d8cbe30fb782cd4e777e26cec7def856157773c))
+* **frontend:** take template default ports and exclusivity from /meta/protocols ([4bb0baf](https://github.com/XoRHub/waas/commit/4bb0bafc51b47eb9fb39691e52cef1f44e5ac25c))
+* **frontend:** type the placement rules and default ports /meta/protocols now serves ([d29d84b](https://github.com/XoRHub/waas/commit/d29d84b0fdabf8e15dea47d6a903eda4d3b29b22))
+* **frontend:** viewer registry and capability-driven session menu (ADR 0005 lot 4) ([75263f1](https://github.com/XoRHub/waas/commit/75263f10d7248faa572c836e133b3a3a9d6a5eeb))
+* **operator:** add allowedGroups to WorkspaceTemplate spec ([5250c7a](https://github.com/XoRHub/waas/commit/5250c7aea5abb1a459058e6ce4ab2afd729307b0))
+* **operator:** add an optional template imageProfile (user, uid, gid) (ADR 0005 lot 5, part 4) ([d9df7ba](https://github.com/XoRHub/waas/commit/d9df7ba97265db77e7603365867e60a895d393a4))
+* **operator:** add the guacd protocol driver and the driver registry ([d0ddd85](https://github.com/XoRHub/waas/commit/d0ddd85e24d2f9038d7d097858b1a8cc4363cd92))
+* **operator:** add the kasmvnc protocol driver ([12dce44](https://github.com/XoRHub/waas/commit/12dce4404143fa6bf007ad7e30c291f7d41f026d))
+* **operator:** add the protocol driver interface and conformance suite ([2192ef9](https://github.com/XoRHub/waas/commit/2192ef97059cd9829b0c6de3cdf1dd32fcb05067))
+* **operator:** add the template imageProfile (user, uid, gid) ([fb252ff](https://github.com/XoRHub/waas/commit/fb252ff153924433ccd961a5a926f9b62c0665f1))
+* **operator:** allow configuring groups on WorkspaceTemplate ([7742c9d](https://github.com/XoRHub/waas/commit/7742c9dd02ac4f779a038a50972fe285588b6f22))
+* **operator:** configurable Pod Security levels per platform and per template ([6da9f18](https://github.com/XoRHub/waas/commit/6da9f18fbe17db8ed68138e979df2aaf784944bb))
+* **operator:** configurable Pod Security levels per platform and per template ([96ad89d](https://github.com/XoRHub/waas/commit/96ad89df875a25ff23aca44619302d16239e48f6))
+* **operator:** default a kasmvnc template's home to /home/kasm-user ([995b5fd](https://github.com/XoRHub/waas/commit/995b5fd07dbcfee0693c667d8f957d3cb958306a))
+* **operator:** enforce template allowedGroups in policy, webhook and reconciler ([91a2ace](https://github.com/XoRHub/waas/commit/91a2ace5f05bc6f06925eed7b3bd8dc0ee218e51))
+* **operator:** expand a workspace's home volume when its template size grows ([08c0609](https://github.com/XoRHub/waas/commit/08c0609cdc2d05a9476d1bdae92b7e31078e08dc))
+* **operator:** fail closed on Pod Security mismatch of shared namespaces ([4b657e3](https://github.com/XoRHub/waas/commit/4b657e3c8f9385e0e1ec9aa9b8e1f30eae0706cb))
+* **operator:** gather the template home volume fields into one claim block ([6199146](https://github.com/XoRHub/waas/commit/6199146cbc74b1ac9cd25703771cb953b2088492))
+* **operator:** hold the template home claim to PVC update semantics ([3de2861](https://github.com/XoRHub/waas/commit/3de2861bb1acb444098a01f6c2bd165372891676))
+* **operator:** move the kasmvnc config and sidebar into the protocol entry's config and options ([fb0ee92](https://github.com/XoRHub/waas/commit/fb0ee9247b7198f98daec3d273c27a9d8900e073))
+* **operator:** name old v1alpha1 CRDs at startup instead of the generic missing-API error ([aad62a3](https://github.com/XoRHub/waas/commit/aad62a33da06087921d1357a10cd2bdc80bdf082))
+* **operator:** point the chart README and the ADR at the 0.8 upgrade guide ([47ff13d](https://github.com/XoRHub/waas/commit/47ff13dc5ff341286048d5c24cf37e8ffe0d7da1))
+* **operator:** refuse to start with a clear error when the WaaS CRDs are missing or too old ([ffa97bb](https://github.com/XoRHub/waas/commit/ffa97bb7ef3220c9e46c1e8e18d34004aa2a895a))
+* **operator:** rename the WaaS API version from v1alpha1 to v1alpha2 ([235170e](https://github.com/XoRHub/waas/commit/235170e194589edf3696d448d7bb87bb194d3953))
+* **operator:** require spec.protocols on WorkspaceTemplate and drop spec.port ([dd16896](https://github.com/XoRHub/waas/commit/dd168969fa4e8a9c391c11781cdb58a138de95b2))
+* **operator:** sidecars and init containers in template workloads ([a501976](https://github.com/XoRHub/waas/commit/a50197600208ade915c1f4d3b2c7dc229ae95557))
+* **operator:** sidecars and init containers in template workloads ([7f8b784](https://github.com/XoRHub/waas/commit/7f8b7843ec9ba056dede1b79714efb9f33e102d7))
+* **shared:** add protocol metadata registry ([c7f390b](https://github.com/XoRHub/waas/commit/c7f390b4851f752a91d04f60c1f90fbecc64eb1f))
+* **shared:** add the image profile's default user to the protocol registry ([2301a28](https://github.com/XoRHub/waas/commit/2301a28aafd60c5293ee9ed8b83981736fa3ca36))
+* **shared:** add the static protocol capability matrix to the registry ([d49da92](https://github.com/XoRHub/waas/commit/d49da922b6c9d034dee7fa4e2fc7d360db869454))
+* **shared:** declare which protocols take a config file and viewer options ([6f4e371](https://github.com/XoRHub/waas/commit/6f4e3711fd268f440e912f23a62c56c2f2276f96))
+* **shared:** give each protocol its template and remote default ports ([dbd58d1](https://github.com/XoRHub/waas/commit/dbd58d1b0b301e166b917786ed742e45f1655ad6))
+* **wwt:** add the gateway mux shared by annex protocols ([f8985ad](https://github.com/XoRHub/waas/commit/f8985ad375b29e6318cdc881da29f5a2fc55f583))
+
+
+### Bug Fixes
+
+* **api-server:** accept the empty legacy KasmVNC fields a pre-upgrade frontend still sends ([b470bf1](https://github.com/XoRHub/waas/commit/b470bf1db502cdc72a4bb7dc76ecca28de19728a))
+* **api-server:** carry the template's locked params on workspace views ([bdb2c3b](https://github.com/XoRHub/waas/commit/bdb2c3bc1c75b2e57bb4a395fec19ca7a74fddec))
+* **api-server:** flag an unenforced denial only when the session's params switch the direction on ([a276bd3](https://github.com/XoRHub/waas/commit/a276bd30dc377059d1bf46534f26c458a8f59a1f))
+* **api-server:** keep the stored storage class when a template save sends none ([ecd39fa](https://github.com/XoRHub/waas/commit/ecd39fa1c88c228e0390a5d1d23d37561637d579))
+* **api-server:** name the size field when a template's home size is not a quantity ([eab8b3d](https://github.com/XoRHub/waas/commit/eab8b3dfb98625ac80fd759b77483b0e82a1acd8))
+* **api-server:** refuse the moved KasmVNC fields before other template validation ([cd6f39d](https://github.com/XoRHub/waas/commit/cd6f39d716f4cbc7eddb81eaea34f1eb8c884d49))
+* **api-server:** refuse the old homeVolume labels and annotations instead of wiping the block ([5430ea2](https://github.com/XoRHub/waas/commit/5430ea2e51c0abc3a231872977a9839de3c17d2c))
+* **ci:** trigger cache-cleanup on pull_request instead of pull_request_target ([9c73206](https://github.com/XoRHub/waas/commit/9c73206f9f72937de3dbd7b7069ebfbef9afab4e))
+* **frontend:** align the hand-written ProtocolMeta type with /meta/protocols ([f9d7eb0](https://github.com/XoRHub/waas/commit/f9d7eb01306e2941d3eb5bec933358daabd1274e))
+* **frontend:** deliver the unreachable cause as an event, not as stored state ([a5713fb](https://github.com/XoRHub/waas/commit/a5713fb6924012c879233d9af25a1043b68d8896))
+* **frontend:** escape the dash in the name pattern so the v flag accepts it ([38c8e3b](https://github.com/XoRHub/waas/commit/38c8e3b60c371e5575600fc5df07c43a6e687a23))
+* **frontend:** fall back to guacamole for protocol names that hit Object.prototype ([2ed1cbb](https://github.com/XoRHub/waas/commit/2ed1cbb4aae617362534daf13cc7c3230ab6234a))
+* **frontend:** follow the protocol /connect answered in the session menu ([4417eb5](https://github.com/XoRHub/waas/commit/4417eb5d84189b34ba777029f1341fb0131ebd01))
+* **frontend:** keep a guac viewer teardown from reporting disconnected ([dba6b42](https://github.com/XoRHub/waas/commit/dba6b42b0c7d7419e4f644b8e30e46b124961b08))
+* **frontend:** keep a guacd error as failed over the disconnect that follows it ([ecc74dd](https://github.com/XoRHub/waas/commit/ecc74dd2ab8f2837291a56584218393120d21c49))
+* **frontend:** keep catalog env hints to the OS protocols when no protocol is added ([8f1127d](https://github.com/XoRHub/waas/commit/8f1127d5aaaebda057a4095a9535e8a72e925cd6))
+* **frontend:** keep grant-driven menu sections without the matrix and flag warning-only transfers ([21c3d3c](https://github.com/XoRHub/waas/commit/21c3d3c46c893a81c4f8d116fee86a945e255ba7))
+* **frontend:** keep kasmvnc Files/Audio from the grants when the matrix cell is missing ([18ad690](https://github.com/XoRHub/waas/commit/18ad690f0ecd87f42ec5de8feac2f21ad444efb9))
+* **frontend:** keep server-side resize off on remote machines ([22986c1](https://github.com/XoRHub/waas/commit/22986c1bde37c28ac04625a996c6908c022dec5b))
+* **frontend:** link the image profile hint and scope the kasm_user placeholder ([7096815](https://github.com/XoRHub/waas/commit/70968156c46ac6363224e7fb40b075f64f6204d6))
+* **frontend:** name the live protocol when Apply saves params the preference would file elsewhere ([c587799](https://github.com/XoRHub/waas/commit/c58779944279202acf3c1205677eed73e3a64c38))
+* **frontend:** point the KasmVNC WebSocket path at /p/kasmvnc ([e99ab62](https://github.com/XoRHub/waas/commit/e99ab62e0b6c61dfbc011059686cd76d45cf3c9f))
+* **frontend:** read the unreachable callback through a ref in the guac viewer ([6ed42ef](https://github.com/XoRHub/waas/commit/6ed42efc6e0d923592e712c2d72f2c2564ae1013))
+* **frontend:** report a guac tunnel closed without a guacd instruction as disconnected ([d3304ad](https://github.com/XoRHub/waas/commit/d3304ad9344eb792f1e44bb33d07707d06db32b4))
+* **frontend:** report a tunnel error as failed, not as a plain disconnect ([dc1bde7](https://github.com/XoRHub/waas/commit/dc1bde7035f8875839350e9c52fcfb111bb5d451))
+* **frontend:** report guac errors as failed, wake a remote only when it is unreachable ([bf15772](https://github.com/XoRHub/waas/commit/bf15772502ce606ed4941e63578fb409f91f1c04))
+* **frontend:** send a single /connect on Apply & reconnect ([5b959f9](https://github.com/XoRHub/waas/commit/5b959f9a2eea7f5337f8fa9616debca548dd6f9b))
+* **frontend:** session follow-ups, batch B ([60984d1](https://github.com/XoRHub/waas/commit/60984d13934ccfd2893696f6e3ebd719e77636aa))
+* **frontend:** state the OS and protocol relation the registry really defines ([7b145b4](https://github.com/XoRHub/waas/commit/7b145b44dd9687b094549dbe723e7517054e90c6))
+* **frontend:** swap a new template's untouched starting protocol when its OS changes ([88ca497](https://github.com/XoRHub/waas/commit/88ca4976189bf3f53266b44a0ec12f4817c8e912))
+* **frontend:** switch protocols against the live session, not the stored preference ([b421aba](https://github.com/XoRHub/waas/commit/b421aba8ab01b1f64f2a93558440531516ac2d83))
+* **frontend:** trigger Wake-on-LAN on an unreachable upstream, not on any failure ([56609a7](https://github.com/XoRHub/waas/commit/56609a798eb6ffaee34de9060009a7cf2c8d18e3))
+* **frontend:** type WorkspaceTemplate.homeVolume instead of any ([7c9441e](https://github.com/XoRHub/waas/commit/7c9441ea533b32d306777a41eff034cde5e57cea))
+* **frontend:** unbind the guacamole mouse handlers on viewer teardown ([d22fb9f](https://github.com/XoRHub/waas/commit/d22fb9f0f7021fabf20f31014a23e949672521a7))
+* harden workspace network and audio-session isolation ([bc3f47e](https://github.com/XoRHub/waas/commit/bc3f47e015281cf86b446a1fed8a797d86f04c70))
+* image-profile identity facts and inherited param defaults, batch C ([10262bd](https://github.com/XoRHub/waas/commit/10262bd69452a4ea600d43b006053b3a30cf6514))
+* **operator:** check template groups before the no-governance early return ([2d7f702](https://github.com/XoRHub/waas/commit/2d7f702458ee733341d9c585064758261c3f43f4))
+* **operator:** fail a workspace whose stored template declares no protocol ([092a908](https://github.com/XoRHub/waas/commit/092a908e0cce66c390c97e4f29c63675d38c07b6))
+* **operator:** generate the desktop password when a legacy valueFrom override is the only source ([fbaac4c](https://github.com/XoRHub/waas/commit/fbaac4c5ab71f5c4aa042a59c8601e662c858230))
+* **operator:** generate the password when a legacy valueFrom override is the only source ([2307aa7](https://github.com/XoRHub/waas/commit/2307aa745bd7f7a785ccbaac74a1da9238bea4ac))
+* **operator:** guard requiredKinds against the shipped CRDs and make the fix hint checkout-neutral ([a8c8355](https://github.com/XoRHub/waas/commit/a8c8355aa2fbb57f395a92fa8cf7f936d7f87d9a))
+* **operator:** keep a template stored with a Block home claim updatable ([95fe1f7](https://github.com/XoRHub/waas/commit/95fe1f7269ec37a78bed46a9e5c16215f6384504))
+* **operator:** keep an empty home claim metadata block out of the stored template ([79216bc](https://github.com/XoRHub/waas/commit/79216bc5fb8bf3276baebbd02c16465e9a201a6c))
+* **operator:** keep the per-user ResourceQuota in sync with the owner's policy ([32ae35c](https://github.com/XoRHub/waas/commit/32ae35c3ada8b9cd4ff5a7310608f6a42b8e753d))
+* **operator:** keep the per-user ResourceQuota in sync with the owner's policy ([fea7ba7](https://github.com/XoRHub/waas/commit/fea7ba7214f6b7c9dfd7981f96b362325459284d))
+* **operator:** make the TeardownFailed message carry the manual last resort ([80e41ad](https://github.com/XoRHub/waas/commit/80e41ada180c7259863ca226570e19042e9f7590))
+* **operator:** name every template refusal InvalidTemplate, not InvalidProtocolParams ([4dc27d3](https://github.com/XoRHub/waas/commit/4dc27d3a70a5b29dfff45cbb02efbd270595de84))
+* **operator:** read an empty home storage class as unset in the immutability rule ([7fb3663](https://github.com/XoRHub/waas/commit/7fb366370bb07f43c5cf84c6f940d68ac9efa894))
+* **operator:** refuse a Block home claim, the home is mounted as a filesystem ([2004db4](https://github.com/XoRHub/waas/commit/2004db4016b1a927a5ca88c064467bbb40f0d407))
+* **operator:** refuse an explicit empty storage class on the template home claim ([f76ea5b](https://github.com/XoRHub/waas/commit/f76ea5b07863646d426e64411063b103f9738980))
+* **operator:** report legacy CRDs when a half-migrated cluster lacks kinds at v1alpha2 ([fbf8e4c](https://github.com/XoRHub/waas/commit/fbf8e4cbb10b970323c874481b7c338402af0a87))
+* **operator:** scope the placed-namespace ingress policy to the workspace service ports ([5d9e75a](https://github.com/XoRHub/waas/commit/5d9e75a365920e5d90393f1e45053f97f41808d2))
+* **operator:** validate the role annotation like the other identity annotations ([#424](https://github.com/XoRHub/waas/issues/424)) ([c3935e3](https://github.com/XoRHub/waas/commit/c3935e3a703bae9915cc66c50111dfe0f0343aff))
+* **wwt:** make audio-servername platform-managed like hostname and port ([30ac487](https://github.com/XoRHub/waas/commit/30ac4875aea507624b0b2e622fe553cc9c78ca55))
+
+
+### Code Refactoring
+
+* **api-server:** fold the kasmvnc managed keys into /meta/protocols ([a8ed226](https://github.com/XoRHub/waas/commit/a8ed226bf4063fadd4beec2caa1ce46ad86490b6))
+* **api-server:** rename the quota status sidecar overhead field to sidecarOverhead ([63cb48f](https://github.com/XoRHub/waas/commit/63cb48f4c58afb63d270c5f07f23c2c8deefa5dc))
+* **api-server:** report the kasmvnc sidebar as a generic session extra ([c2f1afc](https://github.com/XoRHub/waas/commit/c2f1afccf2a706729ae87a5923e9b2cb5a956c3f))
+* **api-server:** serve a protocol's effective config from a generic route ([0bcf27b](https://github.com/XoRHub/waas/commit/0bcf27b04254177f68b139166fede305515fb684))
+* **wwt:** rename the annex session cookie from waas_kasm to waas_annex ([e915c2b](https://github.com/XoRHub/waas/commit/e915c2bd9e74f1bdf63c82b864d8e378f88f100a))
+* **wwt:** serve kasmvnc under /p/kasmvnc/ ([a74b1cf](https://github.com/XoRHub/waas/commit/a74b1cfe24b0f5cd513a84dbdf8319258535ca55))
+
 ## [0.7.0](https://github.com/XoRHub/waas/compare/v0.6.0...v0.7.0) (2026-12-20)
 
 
