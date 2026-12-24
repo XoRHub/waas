@@ -75,10 +75,9 @@ something the PR hard-coded or got wrong:
   Helm `crds/` directory, round trips must be lossless, and a
   `storedVersions` migration is needed before `v1alpha1` is dropped.
   To revisit once the API reaches beta.
-- **Migration is the user's responsibility.** The migration guide and a
-  small converter script live in the website repository
-  (`XoRHub/website`, PR #64), not here: `docs/installation/upgrade-0.8.md`
-  and `scripts/waas-migrate-0.8.py`; the procedure is in § 7.
+- **Migration is the user's responsibility.** A migration guide and a
+  small offline converter script ship with 0.8.0; the procedure is in
+  § 7.
 - The REST API stays `/api/v1`; its breaking changes land in the lot
   that touches each field (§ 8) and ship together in 0.8.0.
 - Database: `sessions.protocol` and `remote_workspaces.protocol` are
@@ -371,14 +370,10 @@ and recreated. So the 0.8.0 CRDs (only `v1alpha2`) cannot be applied
 over the 0.7 CRDs (`storedVersions: [v1alpha1]`) in place.
 
 **Decided: single-version replacement (Q12).** The procedure is written
-up in `XoRHub/website` (PR #64): the guide `docs/installation/upgrade-0.8.md`
-(published at https://xorhub.github.io/website/installation/upgrade-0.8
-once the website cuts its `v0.8.0` docs version, under `/next/` until
-then) and the converter `scripts/waas-migrate-0.8.py` (tests in
-`scripts/tests`, run in the website CI). The converter is offline and
-best-effort: it never talks to the cluster, and it reports each finding
-as `converted`, `check` or `must-fix` (exit 0, 2 when must-fix items
-remain, 1 on a usage, IO or parse error). The procedure:
+up in the 0.8 upgrade guide, with a converter script. The converter is
+offline and best-effort: it never talks to the cluster, and it reports
+each finding as `converted`, `check` or `must-fix` (exit 0, 2 when
+must-fix items remain, 1 on a usage, IO or parse error). The procedure:
 
 1. With the 0.7.x operator still running, export every WaaS CR
    (`workspaces`, `workspacetemplates`, `workspacepolicies`,
@@ -539,7 +534,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Release notes**: the summary `feat(operator)!:` commit changes this ADR and the chart README's "Upgrading from 0.7 to 0.8" and carries a single footer linking the website upgrade guide, so it reaches both changelogs (§ Before/after matrix, "Release notes"). **Shipped outside this repo**: the migration guide and the converter script in `XoRHub/website` (PR #64; § 7, § Cross-repo follow-ups) | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Release notes**: the summary `feat(operator)!:` commit changes this ADR and the chart README's "Upgrading from 0.7 to 0.8" and carries a single footer linking the upgrade guide, so it reaches both changelogs (§ Before/after matrix, "Release notes"). **Shipped alongside**: the migration guide and the converter script (§ 7) | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
 (branch `feat/gateway-protocol-prefix`, PR #387). `/kasm/` now answers 404, pinned on the real route table by
@@ -651,7 +646,7 @@ tests per lot:
 - **Lot 5** — each § Before/after matrix item that touches a produced
   object lands as a reviewed update of the lot 1 golden fixtures, one
   item at a time; the operator's startup error when the installed CRD
-  is too old; the converter script's tests (in `XoRHub/website`) on the
+  is too old; the converter script's tests on the
   fixture templates (a template with `kasmvncConfig` and no kasmvnc
   entry, the grandfathered kasmvnc+vnc template, a legacy template with
   no `protocols` block, superseded by the Explicit protocols
@@ -993,9 +988,9 @@ The ADR section above is the source. It reaches the three audiences
 as follows:
 
 1. **ADR 0005**: this matrix, finalized at lot 5.
-2. **Website migration guide** (`XoRHub/website`, with the converter
-   script): the § 7 procedure and the changes grouped by audience; it
-   links this matrix as the exhaustive list.
+2. **Migration guide** (with the converter script): the § 7 procedure
+   and the changes grouped by audience; it links this matrix as the
+   exhaustive list.
 3. **Release notes**: generated by release-please from Conventional
    Commits, not written by hand. The breaking commits since `v0.7.0`
    are `feat(operator)!:`, `refactor(api-server)!:` and
@@ -1008,11 +1003,7 @@ as follows:
    A summary `feat(operator)!:` commit covers the footerless ones: it
    changes this ADR and the chart README ("Upgrading from 0.7 to
    0.8"), so it reaches both changelogs, and carries one
-   `BREAKING CHANGE:` footer linking the website upgrade guide
-   (https://xorhub.github.io/website/installation/upgrade-0.8, valid
-   once the website cuts its `v0.8.0` docs version). The website
-   migration guide and the converter shipped in `XoRHub/website`
-   (PR #64).
+   `BREAKING CHANGE:` footer linking the upgrade guide.
 
 What `release-please-config.json` and `.github/workflows/ci.yml`
 configure, and how release-please 17.13.1 (the version
@@ -1079,7 +1070,7 @@ restitution; Q3-Q5, Q7-Q10 were accepted as proposed; Q11 is moot.
 | Q9 | Obligations (watermark) in the token | Stay reconcile-baked and out of the token |
 | Q10 | Classification of resize, gamepad, multi-screen, watermark, printing | Watermark and printing centralizable as policy-baked obligations or permissions; resize centralizable; gamepad and multi-screen protocol-specific until verified in a live session |
 | Q11 | Conversion Service and CA wiring for an untemplated `crds/` | Moot: no conversion webhook under Q12; kept only for the rejected alternative (§ 7) |
-| Q12 | `v1alpha2` delivery | Single-version replacement in 0.8.0: no conversion webhook, no double-serve; migration is the user's, with a documented procedure and a converter script in `XoRHub/website` (§ 1, § 7) |
+| Q12 | `v1alpha2` delivery | Single-version replacement in 0.8.0: no conversion webhook, no double-serve; migration is the user's, with a documented procedure and a converter script (§ 1, § 7) |
 | Q13 | The 0.7 maintenance branch | None now. If a 0.7.x fix is needed: branch from the tag (`v0.7.0` or the latest 0.7.x), fix there, backport to `main` if necessary. Nothing is configured for maintenance branches today (Consequences) |
 
 ## Lot 1 amendments (2026-12-21)
@@ -1277,11 +1268,7 @@ frontend-only sub-lot and tracked here rather than fixed in it.
 
 The `v1alpha1` to `v1alpha2` rename, the home volume fields rename
 (§ Home volume claim amendment) and the explicit `protocols` rule had
-to reach other repos. Done in `XoRHub/website`: the CRD sync and doc
-scripts use `v1alpha2`; `quickstart.md`, `guides/examples.md` and
-`concepts/volumes.md` use `homeVolume.volumeClaimTemplate`; the CRD
-`_data` JSON no longer has `homeSize`; and the converter shipped
-(PR #64). **In progress**:
+to reach other repos. **In progress**:
 `waas-workspace-images/examples/workspacetemplate-xfce.yaml`, still on
 `v1alpha1` on `main`, is handled in `XoRHub/waas-workspace-images#37`
 (draft, to be merged for the 0.8 release). Any editor config
