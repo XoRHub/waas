@@ -51,9 +51,16 @@ refactor!: split waas-images/ out into its own repository
   surrounding file.
 - No premature abstraction: small targeted patches over rewrites;
   a helper is extracted when a second caller exists, not before.
-- Docs are updated **in the same change** that makes them stale — the
-  history is full of `docs: document X in Y.md` commits paired with the
-  code they describe.
+- Docs are updated alongside the change that makes them stale. A change
+  to user-visible behavior, configuration, CRD fields or REST/portal
+  behavior is documented in a paired PR on `XoRHub/website`; the two PRs
+  link each other with a `Related:` line. A change to the README,
+  contributor docs, generated docs, an ADR, `AGENTS.md` or `CONTRIBUTING.md`
+  stays in the same PR.
+- A code comment does not cite a documentation file path of this repo for
+  user documentation: it explains the why in prose, or names the website
+  page in words. A URL appears only where the text is shown to users,
+  such as a CRD field description or a runtime message.
 
 ## References (don't duplicate, read when relevant)
 
@@ -64,6 +71,7 @@ refactor!: split waas-images/ out into its own repository
 | Test tiers: unit / envtest / smoke, what belongs where | `docs/testing.md` |
 | Architecture decisions already made | `docs/adr/` |
 | Contributor workflow, DCO | `CONTRIBUTING.md` |
+| User/admin documentation (install, configuration, concepts, guides, troubleshooting) | lives only in the `XoRHub/website` repo (`docs/`), published at https://xorhub.github.io/website/ |
 
 ## Definition of done
 

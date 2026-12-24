@@ -75,5 +75,11 @@ Signed-off-by: Your Name <you@example.com>
 - CI must be green — the pipeline and its blocking gates (lint, tests,
   generated-code drift, security scans) are documented in
   [docs/ci-github.md](docs/ci-github.md).
-- If your change affects the README, this file, `AGENTS.md` or a
-  `docs/*.md`, update the doc in the same PR.
+- If your change affects the README, this file, `AGENTS.md`, an ADR, a
+  contributor doc (`docs/ci-github.md`, `docs/testing.md`,
+  `docs/smoke-connections.md`, `docs/frontend-capabilities.md`) or a
+  generated doc, update it in the same PR.
+- If your change affects what users or admins see (behavior,
+  configuration, CRD fields, REST/portal behavior), document it in a
+  paired PR on [`XoRHub/website`](https://github.com/XoRHub/website)
+  (`docs/`) and link the two PRs with a `Related:` line.
