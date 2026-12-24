@@ -405,6 +405,17 @@ describe('CatalogImageField', () => {
     expect(onApplyRecommendation).toHaveBeenCalledWith(kasmRecommendation, ['kasmvnc']);
   });
 
+  it('counts entries, not version rows, in the catalog option subtitle', async () => {
+    renderField();
+    await openPicker();
+    // Mail: 6 rows but 3 entries (Thunderbird x4 versions, Calendar, Notes).
+    const mail = await screen.findByRole('option', { name: /Mail/ });
+    expect(mail).toHaveTextContent('3 images');
+    // Browsers is unversioned: its row count is unchanged.
+    expect(screen.getByRole('option', { name: /Browsers/ })).toHaveTextContent('3 images');
+    expect(screen.getByRole('option', { name: /Kasm/ })).toHaveTextContent('1 image');
+  });
+
   describe('versioned entries', () => {
     const p = en.admin.templatesPage;
     const versionSelect = () => screen.queryByRole('combobox', { name: p.imageVersion });

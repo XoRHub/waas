@@ -87,7 +87,9 @@ export function CatalogImageField({
       os: c.discovered?.[0]?.os,
       title: c.displayName,
       subtitle: c.discovered?.length
-        ? t('admin.templatesPage.imageCatalogCount', { count: c.discovered.length })
+        ? t('admin.templatesPage.imageCatalogCount', {
+            count: groupDiscovered(c.discovered).length,
+          })
         : c.image,
     })),
   ];
