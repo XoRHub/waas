@@ -144,6 +144,118 @@ kasm catalog tracks upstream Kasm releases rather than ours, so its
 refresh lives outside that repo's release workflow and is best-effort:
 it must never block a release.
 
+## Image versions (`versions[]`) — display hints only
+
+One entry can publish several versions of the same image. The format
+grows **additively**: a consumer predating these fields ignores them and
+keeps reading `image`, so one file serves old and new platforms alike.
+The generated schema forbids unknown keys, though: a producer validating
+against an older pinned schema must bump its pinned schema before
+emitting the new fields.
+
+```yaml
+apiVersion: waas.xorhub.io/catalog/v1
+name: XorHub workspace images        # optional file metadata, parsed
+homepage: https://example.org/catalog # but not stored or shown yet
+updated: "2026-12-24T10:00:00Z"
+images:
+  - image: ghcr.io/xorhub/waas-workspace-images/firefox:1.1.0@sha256:bbb
+    app: firefox
+    version: "1.1.0"
+    categories: [browser]   # optional, parsed but not stored yet
+    protocols: [vnc, rdp]   # optional, parsed but not stored yet
+    versions:
+      - version: "1.2.0-rc1"
+        image: ghcr.io/xorhub/waas-workspace-images/firefox:1.2.0-rc1@sha256:ccc
+        digest: sha256:ccc        # informational
+        channel: edge             # stable | edge; empty = stable
+        waas: ">=0.9"             # platform versions it works with
+        releasedAt: "2026-12-20"
+        architectures: [amd64]    # overrides the entry's list
+      - version: "1.1.0"
+        image: ghcr.io/xorhub/waas-workspace-images/firefox:1.1.0@sha256:bbb
+        waas: ">=0.8 <1.0"
+      - version: "1.0.0"
+        image: ghcr.io/xorhub/waas-workspace-images/firefox:1.0.0@sha256:aaa
+        deprecated: true
+```
+
+- **Default image.** The entry's `image` is its default version — the
+  newest stable one — and should equal one of `versions[].image`. The
+  producer's CI validates that; the parser does **not** reject a file
+  that breaks it (see the expansion rules below).
+- **`waas` range.** Space-separated comparators that must all hold:
+  `>=`, `>`, `<=`, `<`, `=` (a bare version means `=`), each directly
+  followed by `MAJOR.MINOR[.PATCH]` with an optional leading `v` — e.g.
+  `>=0.8 <1.0`. No other operator (`~`, `^`, `||`, wildcards) exists.
+  Pre-releases are not refined: a suffix on the platform version is
+  ignored (`0.9.0-rc1` counts as `0.9.0`) and a range cannot name one.
+  A missing PATCH counts as 0, so `=0.9` matches only 0.9.0; write
+  `>=0.9 <0.10` to mean any 0.9.x.
+- **Compatibility.** The api-server evaluates each range against its own
+  version, read from `WAAS_VERSION` — which the chart sets to its
+  `appVersion`. The result is tri-state on `DiscoveredImage.compatible`:
+  `true`, `false`, or **absent = unknown** when the range is empty or
+  does not parse, or when the platform version is empty or unparseable
+  (an api-server run outside the chart has no `WAAS_VERSION`). Unknown
+  is never treated as incompatible, and the raw range always rides along
+  as `waas`.
+
+Same regime as the rest of the entry: `versions`, `channel`,
+`deprecated` and `compatible` are **purely cosmetic, never read by
+`enforce()`** or by `podTemplate`. An incompatible or deprecated version
+is flagged for whoever picks an image; nothing blocks it. The admin
+template form's image picker shows one card per entry — its default
+version, for a groupable entry — and, once an image of a versioned entry is selected, a
+**Version** select listing every version with its markers (default,
+edge, deprecated, incompatible); picking a deprecated or incompatible
+one shows a non-blocking warning.
+
+**Row expansion.** The sync worker writes one `catalog_entries` row per
+version, each inheriting the entry's display fields (`os`, `app`,
+`icon`, `displayName`, `description`, `profile`, `recommended`) and
+carrying its own `image`, `version`, `channel`, `waas_range`,
+`deprecated`, `released_at`, plus `default_image`: the entry's `image`,
+written on every row of the entry and surfaced as
+`DiscoveredImage.defaultImage`. That is the group identity — a picker
+groups the rows sharing the same non-empty `defaultImage`, and the
+default row is the one whose `image` equals it. Inherited hints describe
+the default image; `kasmvnc` is therefore kept on the default row only
+(unknown on the others). An entry **without** `versions` stays exactly
+one row with `default_image` NULL — that NULL is what tells a picker not
+to group it.
+
+The manifest being untrusted, nothing here fails a sync: a version
+without an `image` is skipped, an empty `version` falls back to the
+image reference, an unknown `channel` becomes `stable`, and an entry
+whose `image` is missing from `versions` gets that default row added
+from the entry itself. Only the first 64 versions of an entry are kept.
+An `image` is one row per `WorkspaceImage`: a reference repeated
+anywhere in the file — within one entry or across entries, versioned or
+not — keeps its first occurrence and the later ones are dropped. An
+entry with `versions` but an empty `image` is not groupable (its rows
+stay ungrouped), and one whose versions also all lack an `image` yields
+no row at all.
+
+**Air-gapped clusters.** A published `catalog.json` works as a static
+source unchanged — the parser reads YAML, and JSON is YAML. Name the key
+explicitly, since a ConfigMap source defaults to `catalog.yaml`:
+
+```sh
+curl -fsSLO https://<catalog-host>/catalog.json   # on a connected machine
+kubectl -n <platform-namespace> create configmap image-catalog \
+  --from-file=catalog.json
+```
+
+```yaml
+spec:
+  catalog:
+    from:
+      configMapKeyRef:
+        name: image-catalog
+        key: catalog.json
+```
+
 ## Deployment recommendations (`profile`/`recommended`) — display/prefill only
 
 An entry can carry a `profile` badge (`hardened`/`normal`) and a

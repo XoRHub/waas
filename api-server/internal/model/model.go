@@ -569,6 +569,28 @@ type DiscoveredImage struct {
 	// the end-user catalog strips it. Absent = unknown (image not
 	// catalogued, or a catalog predating the field).
 	KasmVNC *KasmVNCInfo `json:"kasmvnc,omitempty"`
+	// Channel is the release channel of this version ("stable" or
+	// "edge"); empty when the catalog entry publishes no versions.
+	Channel string `json:"channel,omitempty"`
+	// Deprecated marks a version that should no longer be picked for
+	// new templates. A display hint, never enforcement.
+	Deprecated bool `json:"deprecated,omitempty"`
+	// ReleasedAt is the release date published by the catalog, verbatim.
+	ReleasedAt string `json:"releasedAt,omitempty"`
+	// DefaultImage is the image reference of the group's default
+	// version (the newest stable one); empty when the catalog entry
+	// publishes no versions. A UI groups the rows sharing the same
+	// non-empty defaultImage, and a row is the default one when
+	// image == defaultImage.
+	DefaultImage string `json:"defaultImage,omitempty"`
+	// Waas is the raw range of platform versions this image version
+	// declares support for (e.g. ">=0.8 <1.0"), as published.
+	Waas string `json:"waas,omitempty"`
+	// Compatible is Waas evaluated against the running platform
+	// version. Absent = unknown (no range, an unparseable range, or an
+	// unknown platform version) — never treat absent as incompatible.
+	// A display hint, never enforcement.
+	Compatible *bool `json:"compatible,omitempty"`
 }
 
 // KasmVNCInfo mirrors shared/catalog.KasmVNCInfo.

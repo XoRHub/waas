@@ -765,6 +765,87 @@ func TestCatalogSurfacesDiscoveredEntries(t *testing.T) {
 	}
 }
 
+// TestCatalogProjectsVersionMetadata: the per-version rows surface
+// their display metadata, and Compatible is the catalog's `waas` range
+// evaluated against the platform version — nil (unknown) whenever
+// either side is missing or unparseable, never an error.
+func TestCatalogProjectsVersionMetadata(t *testing.T) {
+	entries := []repository.CatalogEntry{
+		{Image: "a-compatible", WaasRange: ">=0.8 <1.0", Channel: "stable", ReleasedAt: "2026-12-01", DefaultImage: "a-compatible"},
+		{Image: "b-incompatible", WaasRange: ">=1.0", Channel: "edge", DefaultImage: "a-compatible"},
+		{Image: "c-invalid-range", WaasRange: "whenever", DefaultImage: "a-compatible"},
+		{Image: "d-empty-range", Deprecated: true, DefaultImage: "a-compatible"},
+		{Image: "e-no-versions"},
+	}
+	project := func(t *testing.T, platform string) []model.DiscoveredImage {
+		t.Helper()
+		svc := newGovernanceFixture(t, nil, nil).WithWaaSVersion(platform)
+		ctx := context.Background()
+		img := &waasv1alpha2.WorkspaceImage{
+			ObjectMeta: metav1.ObjectMeta{Name: "waas-images", Namespace: testNS},
+			Spec: waasv1alpha2.WorkspaceImageSpec{
+				DisplayName: "XorHub images", Registry: "ghcr.io/xorhub/waas-workspace-images",
+				Protocols: []waasv1alpha2.Protocol{waasv1alpha2.ProtocolVNC}, Enabled: true,
+			},
+		}
+		if err := svc.kube.Create(ctx, img); err != nil {
+			t.Fatalf("seeding image: %v", err)
+		}
+		for i := range entries {
+			entries[i].SyncedAt = time.Now()
+		}
+		if err := svc.catalog.ReplaceEntries(ctx, img.Name, entries); err != nil {
+			t.Fatalf("seeding catalog entries: %v", err)
+		}
+		admin, err := svc.AdminListImages(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(admin) != 1 || len(admin[0].Discovered) != len(entries) {
+			t.Fatalf("admin listing lost the image or its entries: %+v", admin)
+		}
+		return admin[0].Discovered
+	}
+	compat := func(d model.DiscoveredImage) string {
+		if d.Compatible == nil {
+			return "unknown"
+		}
+		return fmt.Sprint(*d.Compatible)
+	}
+
+	t.Run("platform version known", func(t *testing.T) {
+		got := project(t, "0.9.0")
+		a, b, c, d, e := got[0], got[1], got[2], got[3], got[4]
+		if a.Waas != ">=0.8 <1.0" || a.Compatible == nil || !*a.Compatible {
+			t.Errorf("compatible entry: waas=%q compatible=%s", a.Waas, compat(a))
+		}
+		if a.Channel != "stable" || a.ReleasedAt != "2026-12-01" || a.DefaultImage != a.Image || a.Deprecated {
+			t.Errorf("version metadata not surfaced: %+v", a)
+		}
+		if b.Waas != ">=1.0" || b.Compatible == nil || *b.Compatible || b.Channel != "edge" || b.DefaultImage != "a-compatible" {
+			t.Errorf("incompatible entry: %+v compatible=%s", b, compat(b))
+		}
+		// The raw range still rides along so the UI can show it.
+		if c.Waas != "whenever" || c.Compatible != nil {
+			t.Errorf("invalid range must be unknown: waas=%q compatible=%s", c.Waas, compat(c))
+		}
+		if d.Waas != "" || d.Compatible != nil || !d.Deprecated {
+			t.Errorf("empty range must be unknown, deprecated carried: %+v compatible=%s", d, compat(d))
+		}
+		if e.DefaultImage != "" || e.Channel != "" || e.Compatible != nil || e.Deprecated {
+			t.Errorf("entry without versions must carry no version metadata: %+v", e)
+		}
+	})
+
+	t.Run("platform version empty", func(t *testing.T) {
+		for _, d := range project(t, "") {
+			if d.Compatible != nil {
+				t.Errorf("%s: compatible=%s, want unknown without a platform version", d.Image, compat(d))
+			}
+		}
+	})
+}
+
 // TestDeriveProtocols: a discovered image's protocol surface is the
 // canonical-order (shared registry order) union of its env hints' protocol
 // tags. No tagged hints (nil recommendation, hint-less recommendation,

@@ -1,0 +1,13 @@
+suite: api-server platform version wiring
+templates:
+  - api-server/deployment.yaml
+release:
+  name: waas
+tests:
+  - it: wires the chart appVersion into WAAS_VERSION
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_VERSION")].value
+          value: "1.2.3"

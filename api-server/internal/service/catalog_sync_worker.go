@@ -271,21 +271,9 @@ func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha2.Wo
 
 	now := time.Now()
 	repoEntries := make([]repository.CatalogEntry, 0, len(entries))
+	seen := map[string]bool{}
 	for _, e := range entries {
-		repoEntries = append(repoEntries, repository.CatalogEntry{
-			Image:         e.Image,
-			OS:            normalizeOS(e.OS),
-			App:           e.App,
-			Version:       e.Version,
-			Icon:          e.Icon,
-			DisplayName:   e.DisplayName,
-			Description:   normalizeDescription(e.Description),
-			Profile:       normalizeProfile(e.Profile),
-			Recommended:   marshalHint(e.Recommended),
-			KasmVNC:       marshalHint(normalizeKasmVNC(e.KasmVNC)),
-			Architectures: normalizeArchitectures(e.Architectures),
-			SyncedAt:      now,
-		})
+		repoEntries = append(repoEntries, catalogRows(e, now, seen)...)
 	}
 	if err := w.catalog.ReplaceEntries(ctx, img.Name, repoEntries); err != nil {
 		return fmt.Errorf("replacing catalog entries of %s: %w", img.Name, err)
@@ -298,6 +286,99 @@ func (w *CatalogSyncWorker) syncLocked(ctx context.Context, img *waasv1alpha2.Wo
 		return fmt.Errorf("patching catalog status of %s: %w", img.Name, err)
 	}
 	return nil
+}
+
+// maxVersionsPerEntry bounds the rows one manifest entry expands to:
+// every version row copies the entry's hints (recommended, description,
+// and KasmVNC defaults up to 64 KB on the default row), so an unbounded
+// `versions` list would let a hostile manifest multiply them at will.
+const maxVersionsPerEntry = 64
+
+// catalogRows flattens one manifest entry into its catalog_entries
+// rows. An entry without `versions` is a single row with an empty
+// DefaultImage (never grouped by the UI). An entry with `versions` is
+// one row per version, all carrying the entry's image as DefaultImage
+// (the group identity): each inherits the entry's display/hint fields
+// and carries its own image, version, channel, `waas` range,
+// deprecation, release date and (when it lists any valid one)
+// architectures. KasmVNC describes the default image only, so the other
+// versions do not inherit it.
+//
+// The manifest is untrusted and the producer's CI, not this parser,
+// owns its consistency — so nothing here is an error: a version without
+// an image is skipped, an image already in seen (shared by every entry
+// of one sync, so first wins file-wide) is dropped, only the first
+// maxVersionsPerEntry versions are kept, and an entry whose default
+// image is missing from `versions` gets that default row added from the
+// entry itself. An entry with versions but no image is not groupable:
+// its rows carry an empty DefaultImage.
+func catalogRows(e catalog.Entry, now time.Time, seen map[string]bool) []repository.CatalogEntry {
+	base := repository.CatalogEntry{
+		Image:         e.Image,
+		OS:            normalizeOS(e.OS),
+		App:           e.App,
+		Version:       e.Version,
+		Icon:          e.Icon,
+		DisplayName:   e.DisplayName,
+		Description:   normalizeDescription(e.Description),
+		Profile:       normalizeProfile(e.Profile),
+		Recommended:   marshalHint(e.Recommended),
+		KasmVNC:       marshalHint(normalizeKasmVNC(e.KasmVNC)),
+		Architectures: normalizeArchitectures(e.Architectures),
+		SyncedAt:      now,
+	}
+	if len(e.Versions) == 0 {
+		if seen[e.Image] {
+			return nil
+		}
+		seen[e.Image] = true
+		return []repository.CatalogEntry{base}
+	}
+	base.DefaultImage = e.Image
+
+	const maxWaasRange, maxReleasedAt = 128, 32
+	var rows []repository.CatalogEntry
+	for _, v := range e.Versions {
+		if len(rows) == maxVersionsPerEntry {
+			break
+		}
+		if v.Image == "" || seen[v.Image] {
+			continue
+		}
+		seen[v.Image] = true
+		row := base
+		row.Image, row.Version = v.Image, v.Version
+		if row.Version == "" {
+			row.Version = v.Image
+		}
+		if v.Image != e.Image {
+			row.KasmVNC = nil
+		}
+		if archs := normalizeArchitectures(v.Architectures); len(archs) > 0 {
+			row.Architectures = archs
+		}
+		row.Channel = normalizeChannel(v.Channel)
+		row.WaasRange = capText(v.Waas, maxWaasRange)
+		row.Deprecated = v.Deprecated
+		row.ReleasedAt = capText(v.ReleasedAt, maxReleasedAt)
+		rows = append(rows, row)
+	}
+	if e.Image != "" && !seen[e.Image] {
+		seen[e.Image] = true
+		base.Channel = catalog.ChannelStable
+		rows = append(rows, base)
+	}
+	return rows
+}
+
+// normalizeChannel keeps "edge" and degrades everything else (empty,
+// typo'd, hostile) to "stable" — same untrusted-manifest guard as
+// normalizeOS, with stable as the documented meaning of an empty value.
+func normalizeChannel(channel string) string {
+	if channel != catalog.ChannelEdge {
+		return catalog.ChannelStable
+	}
+	return channel
 }
 
 // ---------------------------------------------------- watch-driven sync

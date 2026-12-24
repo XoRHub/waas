@@ -697,6 +697,40 @@ export interface DiscoveredImage {
    * catalogued, or a catalog predating the field).
    */
   kasmvnc?: KasmVNCInfo;
+  /**
+   * Channel is the release channel of this version ("stable" or
+   * "edge"); empty when the catalog entry publishes no versions.
+   */
+  channel?: string;
+  /**
+   * Deprecated marks a version that should no longer be picked for
+   * new templates. A display hint, never enforcement.
+   */
+  deprecated?: boolean;
+  /**
+   * ReleasedAt is the release date published by the catalog, verbatim.
+   */
+  releasedAt?: string;
+  /**
+   * DefaultImage is the image reference of the group's default
+   * version (the newest stable one); empty when the catalog entry
+   * publishes no versions. A UI groups the rows sharing the same
+   * non-empty defaultImage, and a row is the default one when
+   * image == defaultImage.
+   */
+  defaultImage?: string;
+  /**
+   * Waas is the raw range of platform versions this image version
+   * declares support for (e.g. ">=0.8 <1.0"), as published.
+   */
+  waas?: string;
+  /**
+   * Compatible is Waas evaluated against the running platform
+   * version. Absent = unknown (no range, an unparseable range, or an
+   * unknown platform version) — never treat absent as incompatible.
+   * A display hint, never enforcement.
+   */
+  compatible?: boolean;
 }
 /**
  * KasmVNCInfo mirrors shared/catalog.KasmVNCInfo.

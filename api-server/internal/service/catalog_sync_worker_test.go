@@ -962,3 +962,65 @@ func TestSyncPendingHandlesTheThreeOutcomesOfItsRead(t *testing.T) {
 		}
 	})
 }
+
+const workerVersionsManifest = `apiVersion: waas.xorhub.io/catalog/v1
+images:
+  - image: firefox:1.1.0
+    app: firefox
+    version: "1.1.0"
+    kasmvnc:
+      version: "1.5.1"
+    versions:
+      - version: "1.2.0-rc1"
+        image: firefox:1.2.0-rc1
+        channel: edge
+        waas: ">=0.9"
+      - version: "1.1.0"
+        image: firefox:1.1.0
+  - image: terminal:1.0.0
+    app: terminal
+  - image: firefox:1.1.0
+    app: firefox-duplicate
+`
+
+// A versioned manifest syncs end to end: one row per version sharing the
+// entry's default image as group identity, an unversioned entry left
+// ungrouped, and an image repeated by a later entry dropped instead of
+// failing the sync on the primary key.
+func TestCatalogSyncWorkerExpandsVersions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(workerVersionsManifest))
+	}))
+	defer srv.Close()
+
+	img := workerRegistryImage("waas-images", workerURLSource(srv.URL))
+	w, c, catalogRepo := catalogWorkerFixture(t, img)
+	ctx := context.Background()
+
+	if err := w.syncOne(ctx, img); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+
+	entries, err := catalogRepo.ListEntries(ctx, "waas-images")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("catalog_entries = %+v, want 3 rows", entries)
+	}
+	// ORDER BY image: firefox:1.1.0, firefox:1.2.0-rc1, terminal:1.0.0.
+	def, edge, plain := entries[0], entries[1], entries[2]
+	if def.App != "firefox" || def.DefaultImage != def.Image || def.Channel != catalog.ChannelStable || def.KasmVNC == nil {
+		t.Errorf("default version row: %+v", def)
+	}
+	if edge.DefaultImage != def.Image || edge.Channel != catalog.ChannelEdge || edge.WaasRange != ">=0.9" || edge.Version != "1.2.0-rc1" || edge.KasmVNC != nil {
+		t.Errorf("edge version row: %+v", edge)
+	}
+	if plain.App != "terminal" || plain.DefaultImage != "" || plain.Channel != "" {
+		t.Errorf("unversioned entry must stay ungrouped: %+v", plain)
+	}
+
+	if st := workerCatalogStatus(t, c, "default", "waas-images"); st == nil || st.LastSyncError != "" {
+		t.Fatalf("sync bookkeeping wrong: %+v", st)
+	}
+}

@@ -167,5 +167,17 @@ type CatalogEntry struct {
 	// image — a template-form prefill hint, never enforcement. Nil =
 	// unknown (manifest without the field).
 	Architectures []string
-	SyncedAt      time.Time
+	// Channel, WaasRange, Deprecated, ReleasedAt and DefaultImage
+	// describe one version of a catalog entry publishing `versions`
+	// (shared/catalog.Version): one row per version. Display hints
+	// only, never enforcement. WaasRange is the raw, unparsed `waas`
+	// constraint string. DefaultImage is the group identity: the
+	// entry's default image on every row of that entry, empty for an
+	// entry without `versions` (never grouped by the UI).
+	Channel      string
+	WaasRange    string
+	Deprecated   bool
+	ReleasedAt   string
+	DefaultImage string
+	SyncedAt     time.Time
 }

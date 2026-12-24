@@ -84,6 +84,11 @@ type Config struct {
 	// see durationOrLogged for why an invalid value falls back instead
 	// of refusing to start.
 	CatalogSyncInterval time.Duration
+	// WaaSVersion is the running platform version (the chart sets it to
+	// its appVersion). Only used to evaluate the catalog's per-version
+	// `waas` compatibility ranges, a display hint; empty = unknown, no
+	// hint shown.
+	WaaSVersion string
 
 	// MetricsEnabled mounts the Prometheus /metrics endpoint (and its
 	// request-observing middleware). Off by default: the endpoint is
@@ -179,6 +184,7 @@ func Load() (*Config, error) {
 		SessionSweepInterval:    durationOr("WAAS_SESSION_SWEEP_INTERVAL", time.Minute),
 		EventsPollInterval:      durationOr("WAAS_EVENTS_POLL_INTERVAL", 10*time.Second),
 		CatalogSyncInterval:     durationOrLogged("WAAS_CATALOG_SYNC_INTERVAL", 6*time.Hour),
+		WaaSVersion:             os.Getenv("WAAS_VERSION"),
 		MetricsEnabled:          os.Getenv("WAAS_METRICS_ENABLED") == "true",
 	}
 	if origins := os.Getenv("WAAS_CORS_ALLOWED_ORIGINS"); origins != "" {

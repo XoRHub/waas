@@ -600,3 +600,52 @@ func TestCatalogRepositorySuite(t *testing.T) {
 		}
 	})
 }
+
+// The per-version columns (20261224100000_add_catalog_versions) round
+// trip, and a row written before them — every new column NULL — reads
+// back as zero values with an empty DefaultImage (never grouped by the UI).
+func TestCatalogRepositoryVersionColumns(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLCatalogRepository(db)
+		ctx := context.Background()
+		synced := time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+
+		if err := repo.ReplaceEntries(ctx, "waas-images", []CatalogEntry{
+			{Image: "firefox:1.0.0", Version: "1.0.0", Channel: "stable", WaasRange: ">=0.8 <1.0", Deprecated: true, ReleasedAt: "2026-11-01", DefaultImage: "firefox:1.1.0", SyncedAt: synced},
+			{Image: "firefox:1.1.0", Version: "1.1.0", Channel: "stable", DefaultImage: "firefox:1.1.0", SyncedAt: synced},
+			{Image: "firefox:1.2.0-rc1", Version: "1.2.0-rc1", Channel: "edge", WaasRange: ">=0.9", DefaultImage: "firefox:1.1.0", SyncedAt: synced},
+			{Image: "terminal:1.0.0", SyncedAt: synced},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// A pre-migration-style row: only the original columns written.
+		if _, err := db.ExecContext(ctx, db.Rebind(`INSERT INTO catalog_entries (workspace_image_name, image, synced_at) VALUES (?, ?, ?)`),
+			"waas-images", "legacy:1.0.0", timeArg(synced)); err != nil {
+			t.Fatalf("inserting legacy row: %v", err)
+		}
+
+		got, err := repo.ListEntries(ctx, "waas-images")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 5 {
+			t.Fatalf("expected 5 entries, got %+v", got)
+		}
+		// ORDER BY image: firefox:1.0.0, 1.1.0, 1.2.0-rc1, legacy, terminal.
+		old, def, edge, legacy, plain := got[0], got[1], got[2], got[3], got[4]
+		if old.Channel != "stable" || old.WaasRange != ">=0.8 <1.0" || !old.Deprecated || old.ReleasedAt != "2026-11-01" || old.DefaultImage != "firefox:1.1.0" {
+			t.Fatalf("version columns round-trip: %+v", old)
+		}
+		if def.DefaultImage != def.Image || def.Deprecated || def.WaasRange != "" || def.ReleasedAt != "" {
+			t.Fatalf("default version round-trip: %+v", def)
+		}
+		if edge.Channel != "edge" || edge.WaasRange != ">=0.9" || edge.DefaultImage != "firefox:1.1.0" {
+			t.Fatalf("edge version round-trip: %+v", edge)
+		}
+		for _, e := range []CatalogEntry{legacy, plain} {
+			if e.Channel != "" || e.WaasRange != "" || e.Deprecated || e.ReleasedAt != "" || e.DefaultImage != "" {
+				t.Fatalf("entry outside a versions group must read back as zero values: %+v", e)
+			}
+		}
+	})
+}
