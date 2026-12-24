@@ -105,6 +105,8 @@ tests:
     set:
       image.registry: test.registry.example/waas
       image.tag: v9.9.9-unittest
+      operator.kasmvncSidecar.enabled: true
+      operator.kasmvncSidecar.maxUploadSize: 1Gi
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

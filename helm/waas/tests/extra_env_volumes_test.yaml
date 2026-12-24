@@ -139,6 +139,7 @@ tests:
   - it: operator keeps the webhook volume and mount alongside the extras
     template: operator/deployment.yaml
     set:
+      operator.webhook.enabled: true
       operator.extraVolumes: [{ name: extra-vol, emptyDir: {} }]
       operator.extraVolumeMounts: [{ name: extra-vol, mountPath: /etc/extra }]
     asserts:
@@ -179,10 +180,12 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].volumeMounts
 
-  - it: operator and api-server render no envFrom and only their own volumes by default
+  - it: operator and api-server render no envFrom and only their own volumes (webhook on)
     templates:
       - operator/deployment.yaml
       - api-server/deployment.yaml
+    set:
+      operator.webhook.enabled: true
     asserts:
       - notExists:
           path: spec.template.spec.containers[0].envFrom
