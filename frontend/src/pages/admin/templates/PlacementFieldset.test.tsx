@@ -54,6 +54,21 @@ describe('PlacementFieldset', () => {
     });
   });
 
+  it('carries podSecurity, which the form has no control for, through an edit', async () => {
+    const onChange = vi.fn();
+    const podSecurity = { enforce: 'restricted', audit: 'baseline' };
+    renderWithProviders(
+      <PlacementFieldset
+        placement={{ namespace: 'waas-{user}', podSecurity }}
+        placeholders={[]}
+        onChange={onChange}
+      />,
+    );
+
+    await userEvent.type(screen.getByDisplayValue('waas-{user}'), 'x');
+    expect(onChange).toHaveBeenLastCalledWith({ namespace: 'waas-{user}x', podSecurity });
+  });
+
   it('an emptied metadata map leaves the payload (undefined, never {})', async () => {
     const onChange = vi.fn();
     renderWithProviders(

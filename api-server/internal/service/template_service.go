@@ -515,14 +515,22 @@ func resourceList(in map[string]string) (corev1.ResourceList, error) {
 	return out, nil
 }
 
-// TemplateWarnings is what a saved template's author should know although
-// the save succeeded: the admission webhook's own warnings, for the REST
+// Warnings is what a saved template's author should know although the
+// save succeeded: the admission webhook's own warnings, for the REST
 // caller who never sees those.
-func TemplateWarnings(tpl *model.WorkspaceTemplate) []string {
+func (s *TemplateService) Warnings(ctx context.Context, tpl *model.WorkspaceTemplate) []string {
+	var warnings []string
 	if warning := tpl.WorkloadSpec.UnboundedContainersWarning(); warning != "" {
-		return []string{warning}
+		warnings = append(warnings, warning)
 	}
-	return nil
+	if warning := policy.PodSecurityConflictWarning(tpl.Name, tpl.Placement, func() ([]waasv1alpha2.WorkspaceTemplate, error) {
+		list := &waasv1alpha2.WorkspaceTemplateList{}
+		err := s.kube.List(ctx, list, client.InNamespace(s.namespace))
+		return list.Items, err
+	}); warning != "" {
+		warnings = append(warnings, warning)
+	}
+	return warnings
 }
 
 func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplate {

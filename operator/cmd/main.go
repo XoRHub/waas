@@ -25,6 +25,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	webhookv1alpha2 "github.com/xorhub/waas/operator/internal/webhook/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
+	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 var (
@@ -107,8 +108,16 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	// Platform Pod Security defaults of operator-created namespaces: same
+	// refusal to start on an unknown level.
+	defaultPodSecurity, err := policy.PodSecurityFromEnv()
+	if err != nil {
+		setupLog.Error(err, "invalid Pod Security defaults — refusing to start")
+		os.Exit(1)
+	}
 	setupLog.Info("workspace placement configured",
-		"defaultNamespacePattern", naming.EffectivePattern("", defaultNamespacePattern))
+		"defaultNamespacePattern", naming.EffectivePattern("", defaultNamespacePattern),
+		"defaultPodSecurity", defaultPodSecurity)
 
 	// Where guacd/wwt run (the release namespace, injected by the chart
 	// via the downward API): the default-deny ingress of placed workload
@@ -167,6 +176,7 @@ func main() {
 		PlatformNamespace:       platformNamespace,
 		DesktopEgress:           desktopEgress,
 		DefaultNamespacePattern: defaultNamespacePattern,
+		DefaultPodSecurity:      defaultPodSecurity,
 		KasmVNCSidecar:          kasmvncSidecar,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Workspace")

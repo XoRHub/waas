@@ -231,6 +231,20 @@ func TestWorkspaceTemplateEnums(t *testing.T) {
 	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
 		t.Fatalf("invalid overridable field must fail the enum, got %v", err)
 	}
+
+	tpl.Name = "bad-psa"
+	tpl.Spec.Overrides = nil
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
+		PodSecurity: &waasv1alpha2.PodSecuritySpec{Enforce: "strict"},
+	}
+	if err := adminCli.Create(ctx, tpl); err == nil || !strings.Contains(err.Error(), "Unsupported value") {
+		t.Fatalf("invalid pod security level must fail the enum, got %v", err)
+	}
+	tpl.Name = "good-psa"
+	tpl.Spec.Placement.PodSecurity = &waasv1alpha2.PodSecuritySpec{Enforce: waasv1alpha2.PodSecurityRestricted}
+	if err := adminCli.Create(ctx, tpl); err != nil {
+		t.Fatalf("a partial podSecurity block must be admitted: %v", err)
+	}
 }
 
 // TestWorkspacePolicyWatermarkPattern probes the shell-safety markers on

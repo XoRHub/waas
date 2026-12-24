@@ -53,6 +53,15 @@ export interface WorkspacePlacement {
   namespaceLabels?: Record<string, string>;
   namespaceAnnotations?: Record<string, string>;
   cleanup?: string;
+  podSecurity?: PodSecuritySpec;
+}
+
+/** Pod Security Admission levels (privileged | baseline | restricted) of
+ * operator-created namespaces; an unset mode follows the platform default. */
+export interface PodSecuritySpec {
+  enforce?: string;
+  warn?: string;
+  audit?: string;
 }
 
 /** The template's imageProfile: user replaces the protocol's default

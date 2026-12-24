@@ -318,6 +318,20 @@ operator:
   webhook:
     # -- Enable the operator's admission webhook (cert-manager Issuer/Certificate + ValidatingWebhookConfiguration).
     enabled: true
+  # Platform defaults of the Pod Security Admission levels stamped on the
+  # namespaces the operator CREATES (pod-security.kubernetes.io/<mode>),
+  # per mode a template's placement.podSecurity leaves unset. Levels:
+  # privileged, baseline, restricted; empty = the built-in (enforce
+  # baseline, warn restricted, no audit label) — use "privileged" to
+  # neutralise a mode. Create-only: existing namespaces keep their
+  # labels. An unknown level makes the operator refuse to start.
+  podSecurity:
+    # -- Default enforce level of operator-created namespaces.
+    enforce: baseline
+    # -- Default warn level of operator-created namespaces.
+    warn: restricted
+    # -- Default audit level of operator-created namespaces; empty stamps no audit label.
+    audit: ""
   desktopEgress:
     # -- Stamp a default-deny egress policy on placed namespaces
     # (DNS always allowed, the rest shaped by the keys below). false keeps
