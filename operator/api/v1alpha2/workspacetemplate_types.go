@@ -166,7 +166,7 @@ type PodSecuritySpec struct {
 // WorkspaceSchedule declares planned uptime/downtime by cron. Downtime
 // scales the workspace to 0 (same mechanism as pause); a manual action
 // wins until the next opposite scheduled edge (conflict rule B). Empty
-// lists mean "no schedule". See docs/workspace-lifecycle.md.
+// lists mean "no schedule".
 type WorkspaceSchedule struct {
 	// Timezone is an IANA name (e.g. "Europe/Paris"). REQUIRED when any
 	// cron is set: the controller never falls back to its own timezone.
@@ -473,8 +473,10 @@ type WorkspaceTemplateSpec struct {
 	// dashboard-icons slug. Deliberately unvalidated here (no CRD
 	// pattern, same precedent as DiscoveredImage.Icon): the frontend's
 	// icon resolver treats the value as untrusted and falls back to the
-	// OS icon on anything malformed. See docs/image-catalog.md for the
-	// format.
+	// OS icon on anything malformed. A `file:` path is served from the
+	// frontend's web root (`file:custom/longhorn.svg`), a slug such as
+	// `firefox` is loaded from the dashboard-icons CDN, and plain http is
+	// never used.
 	// +optional
 	Logo string `json:"logo,omitempty"`
 
