@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.8.0](https://github.com/XoRHub/waas/compare/chart-0.7.0...chart-0.8.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **operator:** 0.8.0 is a migration, not a Helm upgrade: the API moves from v1alpha1 to v1alpha2 with no conversion webhook, templates and REST fields change and the KasmVNC URLs move; back up first, check that no Workspace carries waas.xorhub.io/delete-home, and follow the upgrade guide (https://xorhub.github.io/website/installation/upgrade-0.8), which links a best-effort converter script.
+* **operator:** REST clients: template fields moved the same way (an old field with data gets a 400) and the kasmvnc-config and kasmvnc-managed-keys routes are replaced by /workspaces/{id}/protocols/{protocol}/config and /meta/protocols.
+* **operator:** a WorkspaceTemplate must declare at least one protocol (no vnc/rdp entry is synthesized any more) and spec.port is removed; the REST template view and input lose the top-level port, and a create or update without protocols is a 400.
+* **operator:** gather the template home volume fields into one claim block
+* **operator:** a kasmvnc template with an empty homeMountPath now mounts the home volume at /home/kasm-user instead of /home/waas_user: the pod template changes, such workspaces roll at their next resume, and the PVC content appears under the new path. Set homeMountPath explicitly to keep the old mount.
+* **operator:** move the kasmvnc config and sidebar into the protocol entry's config and options
+* **operator:** the API version waas.xorhub.io/v1alpha1 is replaced by v1alpha2 as the only served and stored version, with no conversion webhook. Existing CRs must be exported, converted, deleted and re-created.
+* **wwt:** KasmVNC session URLs move from /kasm/<session> to /p/kasmvnc/<session>; ingress or gateway rules not rendered by the chart must route /p/kasmvnc to wwt.
+* **api-server:** serve a protocol's effective config from a generic route
+
+### refactor
+
+* **api-server:** serve a protocol's effective config from a generic route ([0bcf27b](https://github.com/XoRHub/waas/commit/0bcf27b04254177f68b139166fede305515fb684))
+* **wwt:** serve kasmvnc under /p/kasmvnc/ ([a74b1cf](https://github.com/XoRHub/waas/commit/a74b1cfe24b0f5cd513a84dbdf8319258535ca55))
+
+
+### Features
+
+* API protocol driver, capability registry, and generic REST surface ([95f15f2](https://github.com/XoRHub/waas/commit/95f15f27cc6d91553a84411ad5d0850319b99f32))
+* **operator:** add allowedGroups to WorkspaceTemplate spec ([5250c7a](https://github.com/XoRHub/waas/commit/5250c7aea5abb1a459058e6ce4ab2afd729307b0))
+* **operator:** add an optional template imageProfile (user, uid, gid) (ADR 0005 lot 5, part 4) ([d9df7ba](https://github.com/XoRHub/waas/commit/d9df7ba97265db77e7603365867e60a895d393a4))
+* **operator:** add the template imageProfile (user, uid, gid) ([fb252ff](https://github.com/XoRHub/waas/commit/fb252ff153924433ccd961a5a926f9b62c0665f1))
+* **operator:** allow configuring groups on WorkspaceTemplate ([7742c9d](https://github.com/XoRHub/waas/commit/7742c9dd02ac4f779a038a50972fe285588b6f22))
+* **operator:** configurable Pod Security levels per platform and per template ([6da9f18](https://github.com/XoRHub/waas/commit/6da9f18fbe17db8ed68138e979df2aaf784944bb))
+* **operator:** configurable Pod Security levels per platform and per template ([96ad89d](https://github.com/XoRHub/waas/commit/96ad89df875a25ff23aca44619302d16239e48f6))
+* **operator:** default a kasmvnc template's home to /home/kasm-user ([995b5fd](https://github.com/XoRHub/waas/commit/995b5fd07dbcfee0693c667d8f957d3cb958306a))
+* **operator:** fail closed on Pod Security mismatch of shared namespaces ([4b657e3](https://github.com/XoRHub/waas/commit/4b657e3c8f9385e0e1ec9aa9b8e1f30eae0706cb))
+* **operator:** gather the template home volume fields into one claim block ([6199146](https://github.com/XoRHub/waas/commit/6199146cbc74b1ac9cd25703771cb953b2088492))
+* **operator:** hold the template home claim to PVC update semantics ([3de2861](https://github.com/XoRHub/waas/commit/3de2861bb1acb444098a01f6c2bd165372891676))
+* **operator:** move the kasmvnc config and sidebar into the protocol entry's config and options ([fb0ee92](https://github.com/XoRHub/waas/commit/fb0ee9247b7198f98daec3d273c27a9d8900e073))
+* **operator:** name old v1alpha1 CRDs at startup instead of the generic missing-API error ([aad62a3](https://github.com/XoRHub/waas/commit/aad62a33da06087921d1357a10cd2bdc80bdf082))
+* **operator:** point the chart README and the ADR at the 0.8 upgrade guide ([47ff13d](https://github.com/XoRHub/waas/commit/47ff13dc5ff341286048d5c24cf37e8ffe0d7da1))
+* **operator:** rename the WaaS API version from v1alpha1 to v1alpha2 ([235170e](https://github.com/XoRHub/waas/commit/235170e194589edf3696d448d7bb87bb194d3953))
+* **operator:** require spec.protocols on WorkspaceTemplate and drop spec.port ([dd16896](https://github.com/XoRHub/waas/commit/dd168969fa4e8a9c391c11781cdb58a138de95b2))
+* **operator:** ship the v1alpha2 protocol-driver API ([205b42a](https://github.com/XoRHub/waas/commit/205b42a9d95028385ba8f0eee7b1e2f029b91d0f))
+* **operator:** sidecars and init containers in template workloads ([a501976](https://github.com/XoRHub/waas/commit/a50197600208ade915c1f4d3b2c7dc229ae95557))
+* **operator:** sidecars and init containers in template workloads ([7f8b784](https://github.com/XoRHub/waas/commit/7f8b7843ec9ba056dede1b79714efb9f33e102d7))
+
+
+### Bug Fixes
+
+* **helm:** default the policy's proposed memory to 512Mi, not 0.5Mi ([bb5ae80](https://github.com/XoRHub/waas/commit/bb5ae80dde79070016d74af315cc5f05742fc287))
+* **helm:** default the policy's proposed memory to 512Mi, not 0.5Mi ([d223194](https://github.com/XoRHub/waas/commit/d2231949b73ce9c6183c0689d02b6db98159b03d))
+* **operator:** keep the per-user ResourceQuota in sync with the owner's policy ([32ae35c](https://github.com/XoRHub/waas/commit/32ae35c3ada8b9cd4ff5a7310608f6a42b8e753d))
+* **operator:** keep the per-user ResourceQuota in sync with the owner's policy ([fea7ba7](https://github.com/XoRHub/waas/commit/fea7ba7214f6b7c9dfd7981f96b362325459284d))
+* **operator:** make the TeardownFailed message carry the manual last resort ([80e41ad](https://github.com/XoRHub/waas/commit/80e41ada180c7259863ca226570e19042e9f7590))
+* **operator:** refuse a Block home claim, the home is mounted as a filesystem ([2004db4](https://github.com/XoRHub/waas/commit/2004db4016b1a927a5ca88c064467bbb40f0d407))
+* **operator:** refuse an explicit empty storage class on the template home claim ([f76ea5b](https://github.com/XoRHub/waas/commit/f76ea5b07863646d426e64411063b103f9738980))
+
+
+### Chores
+
+* **main:** release 0.8.0 ([#378](https://github.com/XoRHub/waas/issues/378)) ([43edbe9](https://github.com/XoRHub/waas/commit/43edbe92e206ef70c19a9f428146c34fdbcfe37b))
+
 ## [0.7.0](https://github.com/XoRHub/waas/compare/chart-0.6.0...chart-0.7.0) (2026-12-20)
 
 
