@@ -70,6 +70,7 @@ tests:
   - it: sizes the nginx body limit from the kasmvnc-sidecar upload cap
     set:
       ingress.enabled: true
+      operator.kasmvncSidecar.maxUploadSize: 1Gi
     asserts:
       - equal:
           path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-body-size"]

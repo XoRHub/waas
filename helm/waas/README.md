@@ -42,6 +42,12 @@ when the installed CRDs do not serve its API version or one of its kinds;
 when the old `v1alpha1` CRDs are still installed it says so instead:
 those cannot be upgraded in place.
 
+### Upgrading from 0.7 to 0.8
+
+0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then
+follow the
+[upgrade guide](https://xorhub.github.io/website/installation/upgrade-0.8).
+
 ## Requirements
 
 Kubernetes: `>=1.26.0-0`

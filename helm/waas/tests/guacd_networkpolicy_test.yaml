@@ -10,6 +10,8 @@ tests:
           count: 0
 
   - it: only lets wwt in
+    set:
+      guacd.networkPolicy.enabled: true
     asserts:
       - equal:
           path: spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/name"]
@@ -17,6 +19,7 @@ tests:
 
   - it: splits remoteBlockedCIDRs by address family
     set:
+      guacd.networkPolicy.enabled: true
       apiServer.remoteBlockedCIDRs: [10.42.0.0/16, "fd00::/8"]
     asserts:
       - equal:
