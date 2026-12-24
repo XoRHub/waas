@@ -29,10 +29,30 @@ const (
 	ProfileNormal   = "normal"
 )
 
-// File is one catalog.yaml manifest.
+// ChannelStable and ChannelEdge are the only Version.Channel values;
+// empty means stable. Anything else is normalized to stable at the trust
+// boundary (see CatalogSyncWorker's normalizeChannel).
+const (
+	ChannelStable = "stable"
+	ChannelEdge   = "edge"
+)
+
+// File is one catalog manifest (catalog.yaml or catalog.json — JSON is
+// read by the same YAML parser).
+//
+// Contract: a published schema version is frozen and additive-only —
+// fields are only ever ADDED, never renamed, retyped or removed, and
+// consumers ignore the fields they do not know. That is what lets one
+// file serve old and new consumers alike.
 type File struct {
 	// APIVersion must be exactly APIVersion above.
 	APIVersion string `json:"apiVersion" jsonschema:"required,enum=waas.xorhub.io/catalog/v1"`
+	// Name is the human-facing name of the catalog.
+	Name string `json:"name,omitempty"`
+	// Homepage is a URL describing the catalog (its browsable site).
+	Homepage string `json:"homepage,omitempty"`
+	// Updated is when the file was generated (RFC 3339 timestamp).
+	Updated string `json:"updated,omitempty"`
 	// Images are the published entries. Optional fields left empty are
 	// zero values, never an error (an empty os is treated as linux by
 	// the frontend).
@@ -41,7 +61,12 @@ type File struct {
 
 // Entry is one published image with its display metadata.
 type Entry struct {
-	// Image is the exact, pinned reference (digest recommended).
+	// Image is the exact, pinned reference (digest recommended). It is
+	// the DEFAULT version of the entry — the newest stable one — and
+	// the only reference a consumer predating `versions` reads. When
+	// `versions` is present, Image should equal one of
+	// `versions[].image`: the producer's CI validates it, the parser
+	// does not reject a file that breaks the rule.
 	Image string `json:"image" jsonschema:"required"`
 	// OS is the operating-system family ("linux" or "windows"); empty
 	// is treated as linux by the consumer.
@@ -83,6 +108,47 @@ type Entry struct {
 	// A display/prefill hint like
 	// Recommended — never read at reconcile.
 	KasmVNC *KasmVNCInfo `json:"kasmvnc,omitempty"`
+	// Categories are free-form grouping tags for a catalog browser
+	// (e.g. "browser", "desktop"). Display only.
+	Categories []string `json:"categories,omitempty"`
+	// Protocols the image serves. Display only — the WorkspaceImage's
+	// spec.protocols stays the enforcement boundary.
+	Protocols []string `json:"protocols,omitempty" jsonschema:"enum=vnc,enum=rdp,enum=kasmvnc"`
+	// Versions lists every published version of this image, the default
+	// one (Image) included. Absent = a single-version entry, described
+	// by Image and Version alone. Display hints only, like the rest of
+	// the entry — never read by enforce() or podTemplate.
+	Versions []Version `json:"versions,omitempty"`
+}
+
+// Version is one published version of a catalog Entry. Everything it
+// does not carry (os, icon, description, recommended, ...) is inherited
+// from its Entry.
+type Version struct {
+	// Version is the human-facing version (e.g. "1.2.0").
+	Version string `json:"version" jsonschema:"required"`
+	// Image is the exact, pinned reference of this version (digest
+	// recommended).
+	Image string `json:"image" jsonschema:"required"`
+	// Digest is the image digest (e.g. "sha256:..."), informational.
+	Digest string `json:"digest,omitempty"`
+	// Waas is the range of WaaS platform versions this image version is
+	// known to work with: space-separated comparators (>=, >, <=, <, =;
+	// a bare version means =), each followed by MAJOR.MINOR[.PATCH],
+	// all of which must hold (e.g. ">=0.8 <1.0"). Empty = unknown. A
+	// display hint: an incompatible version is flagged, never blocked.
+	Waas string `json:"waas,omitempty"`
+	// Channel is "stable" or "edge" (pre-release); empty means stable.
+	Channel string `json:"channel,omitempty" jsonschema:"enum=,enum=stable,enum=edge"`
+	// ReleasedAt is the release date of this version (RFC 3339 date,
+	// e.g. "2026-12-24").
+	ReleasedAt string `json:"releasedAt,omitempty"`
+	// Deprecated marks a version that should no longer be picked for
+	// new templates.
+	Deprecated bool `json:"deprecated,omitempty"`
+	// Architectures this version is published for (amd64/arm64);
+	// overrides the Entry value when set.
+	Architectures []string `json:"architectures,omitempty" jsonschema:"enum=amd64,enum=arm64"`
 }
 
 // KasmVNCInfo is the KasmVNC server shipped by one catalog Entry, as

@@ -85,6 +85,29 @@
         },
         "kasmvnc": {
           "$ref": "#/$defs/KasmVNCInfo"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "protocols": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "vnc",
+              "rdp",
+              "kasmvnc"
+            ]
+          },
+          "type": "array"
+        },
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/Version"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -325,6 +348,52 @@
         "value"
       ]
     },
+    "Version": {
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "waas": {
+          "type": "string"
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "",
+            "stable",
+            "edge"
+          ]
+        },
+        "releasedAt": {
+          "type": "string"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "architectures": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "amd64",
+              "arm64"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "image"
+      ]
+    },
     "WindowsSecurityContextOptions": {
       "properties": {
         "gmsaCredentialSpecName": {
@@ -350,6 +419,15 @@
       "enum": [
         "waas.xorhub.io/catalog/v1"
       ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "homepage": {
+      "type": "string"
+    },
+    "updated": {
+      "type": "string"
     },
     "images": {
       "items": {
