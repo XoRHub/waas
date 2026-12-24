@@ -44,6 +44,10 @@ type GovernanceService struct {
 	audit     *AuditService
 	catalog   repository.CatalogRepository
 	syncer    *CatalogSyncWorker
+	// waasVersion is the running platform version, the reference the
+	// catalog's per-version `waas` ranges are evaluated against. Empty =
+	// unknown: no compatibility hint is produced.
+	waasVersion string
 }
 
 // NewGovernanceService wires the governance projections.
@@ -56,6 +60,14 @@ func NewGovernanceService(kube client.Client, namespace string, users repository
 // worker's mutex actually serialize manual syncs with the ticker.
 func (s *GovernanceService) WithCatalogSyncer(w *CatalogSyncWorker) *GovernanceService {
 	s.syncer = w
+	return s
+}
+
+// WithWaaSVersion sets the platform version the discovered images'
+// `waas` ranges are evaluated against (DiscoveredImage.Compatible). A
+// display hint only — never enforcement.
+func (s *GovernanceService) WithWaaSVersion(v string) *GovernanceService {
+	s.waasVersion = v
 	return s
 }
 
@@ -977,6 +989,12 @@ func (s *GovernanceService) imageToModel(ctx context.Context, img *waasv1alpha2.
 			KasmVNC:       unmarshalHint[model.KasmVNCInfo](e.KasmVNC),
 			Architectures: e.Architectures,
 			Protocols:     deriveProtocols(rec),
+			Channel:       e.Channel,
+			Deprecated:    e.Deprecated,
+			ReleasedAt:    e.ReleasedAt,
+			DefaultImage:  e.DefaultImage,
+			Waas:          e.WaasRange,
+			Compatible:    waasCompatible(e.WaasRange, s.waasVersion),
 		})
 	}
 	return m, nil

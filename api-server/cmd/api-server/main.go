@@ -104,7 +104,8 @@ func run() error {
 	// service so the admin force-sync serializes with the ticker.
 	catalogWorker := service.NewCatalogSyncWorker(kube, cfg.WorkspaceNamespace, catalogRepo, cfg.CatalogSyncInterval)
 	governanceSvc := service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, catalogRepo).
-		WithCatalogSyncer(catalogWorker)
+		WithCatalogSyncer(catalogWorker).
+		WithWaaSVersion(cfg.WaaSVersion)
 	templateSvc := service.NewTemplateService(kube, cfg.WorkspaceNamespace, audit, governanceSvc)
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
 		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL).

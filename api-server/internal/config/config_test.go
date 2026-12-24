@@ -104,3 +104,25 @@ func TestLoadCatalogSyncIntervalValid(t *testing.T) {
 		t.Fatalf("cfg.CatalogSyncInterval = %v, want %v", cfg.CatalogSyncInterval, want)
 	}
 }
+
+func TestLoadWaaSVersion(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("WAAS_VERSION", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.WaaSVersion != "" {
+		t.Fatalf("cfg.WaaSVersion = %q, want empty by default", cfg.WaaSVersion)
+	}
+
+	t.Setenv("WAAS_VERSION", "0.7.0")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.WaaSVersion != "0.7.0" {
+		t.Fatalf("cfg.WaaSVersion = %q, want 0.7.0", cfg.WaaSVersion)
+	}
+}
