@@ -47,6 +47,9 @@ type placementCollision struct {
 // on the SSO token, consulted as the placement name when the username
 // collides, so a directory that cannot be changed still has a way in.
 //
+// Not race-free (read then insert, UNIQUE sees only the raw value):
+// accepted, see ADR 0007.
+//
 // An EXACT duplicate is not reported here: the UNIQUE constraint already
 // rejects it, with a message that says so plainly.
 func placementUsernameConflict(ctx context.Context, users repository.UserRepository, candidate string) (*placementCollision, error) {

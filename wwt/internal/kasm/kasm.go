@@ -15,9 +15,8 @@
 //
 // Upstream TLS: KasmVNC images ship `require_ssl: true` with a
 // self-signed certificate, so the transport skips verification. The
-// hop is pod-to-pod inside the cluster and netpol-guarded; replacing
-// the self-signed cert with a cert-manager one is the pending hardening
-// documented in docs/kasmvnc.md.
+// hop is pod-to-pod inside the cluster, behind the namespace
+// NetworkPolicy.
 //
 // Session end: wwt never ends a kasmvnc session itself. While a desktop
 // stream is open it heartbeats the session to the api-server, from

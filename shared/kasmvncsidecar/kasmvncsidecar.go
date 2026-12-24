@@ -10,8 +10,9 @@ package kasmvncsidecar
 import "time"
 
 // Port is the sidecar's fixed listen port: plain HTTP inside the pod
-// network, the same posture as the kasmvnc hop (docs/kasmvnc.md,
-// "Upstream TLS posture").
+// network, the same posture as the kasmvnc hop, whose self-signed
+// certificate wwt does not verify: pod-to-pod, behind the namespace
+// NetworkPolicy.
 const Port int32 = 4800
 
 // PortName names the port on the sidecar container and the workspace
