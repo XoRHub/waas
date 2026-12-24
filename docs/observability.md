@@ -22,11 +22,6 @@ port, no new Service:
 | wwt        | `:8081/metrics`         | `WWT_METRICS_ENABLED=true` (mux route only mounted then)  |
 | operator   | `:8080/metrics`         | controller-runtime metrics server; disabled via `--metrics-bind-address=0` when off |
 
-Note for existing deployments: before this feature the operator's
-controller-runtime metrics server was always listening (nothing scraped
-it — it had neither Service nor monitor). It now follows the same opt-in
-rule as everything else; set `metrics.enabled: true` to get it back.
-
 ### Never exposed publicly
 
 `helm/waas/templates/ingress.yaml` and `httproute.yaml` allow-list

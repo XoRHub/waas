@@ -8,7 +8,7 @@ dedicated namespace, wwt, guacd, desktop image. It exists because
 session path: a NetworkPolicy that rejects guacd, a fake
 `Status.Address` or broken credentials all pass readiness and only
 die at connect time — exactly the "connection closed" regression
-from July 2026 (see `docs/diagnostics/placed-namespace-netpol.md`).
+from July 2026.
 
 ## What the test does, per protocol
 

@@ -278,17 +278,3 @@ is refused the volume is smaller than what is counted, never larger.
 
 RBAC: the operator detaches/adopts and expands (updates the PVC); the api-server
 lists and deletes (ClusterRole `…-api-server-volumes`, get/list/delete only).
-
-## Migrating older volumes
-
-Home PVCs left behind by workspaces deleted BEFORE this
-feature don't carry the `retained` label: invisible to dashboards
-and quota. To onboard them:
-
-```sh
-kubectl label pvc <name> -n <ns> waas.xorhub.io/retained=true
-kubectl label pvc <name> -n <ns> waas.xorhub.io/workspace- waas.xorhub.io/workspace-namespace-
-kubectl annotate pvc <name> -n <ns> waas.xorhub.io/retained-at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-```
-
-(the existing `waas.xorhub.io/owner` label is authoritative for ownership).

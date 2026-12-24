@@ -64,19 +64,6 @@ Per workload kind:
 While paused, `status.address/port/protocol` are cleared (nothing is
 reachable) and the `Ready` condition is `False` with reason `Paused`.
 
-### Migration from the previous mechanism
-
-The previous implementation **deleted** the workload on pause and reported
-phase `Stopped`. No manual migration is needed:
-
-- A workspace paused under the old mechanism has no workload object. On
-  its next reconcile the operator recreates it directly at `replicas: 0`
-  (still paused) — no desktop pod is started, the home PVC is reused, and
-  the phase moves from `Stopped` to `Paused`. Resuming then scales it to
-  1 as usual.
-- Nothing is destroyed and no data is touched; the change is transparent
-  to running and to already-paused workspaces.
-
 ## Scheduled uptime / downtime
 
 A template can plan start/stop by cron to cap resource use:

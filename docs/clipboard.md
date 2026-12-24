@@ -164,9 +164,7 @@ WorkspacePolicy.spec.clipboard ──► connection token (grant, signed)
 
 The dev env serves both: `https://waas.127.0.0.1.nip.io:8443`
 (self-signed cert, seamless OK) and `http://…:8080` (smoke tests; no
-secure context, so seamless off). Verified end-to-end in real
-Chromium on the dev k3d on 2026-07-10 — protocol and results in
-`docs/studies/16-report-clipboard-https-dev-verification.md`.
+secure context, so seamless off).
 
 The overlay (Ctrl+Alt+M → Clipboard → Manual exchange) shows the last
 text received from the desktop and lets you send one — this is the

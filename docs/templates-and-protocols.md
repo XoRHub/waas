@@ -244,7 +244,7 @@ admission webhook against the platform registry (`operator/pkg/params`):
 unknown names, malformed values and platform-owned parameters
 (credentials, gateways, repeaters, `enable-sftp`, …) are rejected for
 every caller, kubectl included. The full mapping with exposure tiers
-lives in [guacd-parameters.md](guacd-parameters.md) (generated —
+lives in [guacd-parameters.md](../operator/docs/guacd-parameters.md) (generated —
 `make docs-params`).
 
 - The workspace **Service exposes every declared port**; status carries
@@ -545,7 +545,7 @@ select listing the default and common values plus a "Custom…" free
 entry. Rendering only — the wire contract stays `""`/`"true"`/`"false"`.
 
 Adding a guacd parameter = one entry in the registry table; the forms,
-the validation (webhook + connect) and `docs/guacd-parameters.md`
+the validation (webhook + connect) and `operator/docs/guacd-parameters.md`
 (`make docs-params`) all follow without UI code changes.
 
 ### Delegating parameters: `userParams` and the connect-time gate
