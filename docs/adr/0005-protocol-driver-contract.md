@@ -77,8 +77,8 @@ something the PR hard-coded or got wrong:
   To revisit once the API reaches beta.
 - **Migration is the user's responsibility.** The migration guide and a
   small converter script live in the website repository
-  (`XoRHub/website`), pending (separate repository), not here; the
-  procedure is in § 7.
+  (`XoRHub/website`, PR #64), not here: `docs/installation/upgrade-0.8.md`
+  and `scripts/waas-migrate-0.8.py`; the procedure is in § 7.
 - The REST API stays `/api/v1`; its breaking changes land in the lot
   that touches each field (§ 8) and ship together in 0.8.0.
 - Database: `sessions.protocol` and `remote_workspaces.protocol` are
@@ -371,9 +371,15 @@ object is still stored at that version — or when the CRD is deleted
 and recreated. So the 0.8.0 CRDs (only `v1alpha2`) cannot be applied
 over the 0.7 CRDs (`storedVersions: [v1alpha1]`) in place.
 
-**Decided: single-version replacement (Q12).** The procedure, to be
-written up in `XoRHub/website` with a converter script (pending,
-separate repository):
+**Decided: single-version replacement (Q12).** The procedure is written
+up in `XoRHub/website` (PR #64): the guide `docs/installation/upgrade-0.8.md`
+(published at https://xorhub.github.io/website/installation/upgrade-0.8
+once the website cuts its `v0.8.0` docs version, under `/next/` until
+then) and the converter `scripts/waas-migrate-0.8.py` (tests in
+`scripts/tests`, run in the website CI). The converter is offline and
+best-effort: it never talks to the cluster, and it reports each finding
+as `converted`, `check` or `must-fix` (exit 0, 2 when must-fix items
+remain, 1 on a usage, IO or parse error). The procedure:
 
 1. With the 0.7.x operator still running, export every WaaS CR
    (`workspaces`, `workspacetemplates`, `workspacepolicies`,
@@ -387,27 +393,31 @@ separate repository):
    volume").
    A template with `kasmvncConfig` but no kasmvnc protocol entry
    (possible while the webhook is off) cannot be represented in
-   `v1alpha2`: the converter drops the field and reports it.
+   `v1alpha2`: the converter drops the field and reports it (`check`).
    A template with no `protocols` entry is refused at step 6
    (§ Explicit protocols amendment): the converter adds the entry 0.7
    synthesized, `vnc` on 5901 for linux and `rdp` on 3389 for windows,
    marked `default`, with the template's `spec.port` as its port when
-   one was set, and reports it. `spec.port` no longer exists: the
+   one was set, and reports it (`check`). `spec.port` no longer exists: the
    converter removes it from every template (0.7 ignored it on a
    template that declared protocols).
    A template whose `storageClassName` is an explicit `""` is refused
    at step 6 (§ Home volume claim amendment): the converter drops the
    empty value, which leaves the class unset (the cluster's default
-   class), and reports it rather than re-applying it. Under 0.7 such a
+   class), and reports it (`check`) rather than re-applying it. Under 0.7 such a
    template only produced homes that bound a pre-provisioned,
    class-less volume: check the reported templates before re-applying.
    The converter also reports the CRs that admission refuses at step 6
    (stored under 0.7 before a guard, or while the webhook was off): a
    Workspace override env using `valueFrom`; a template combining
    kasmvnc with vnc or rdp; a kasmvnc template whose `env` sets an
-   operator-managed name (e.g. `KASM_SVC_AUDIO`). The user fixes them
-   before re-applying, or disables `operator.webhook.enabled` for the
-   duration of the migration.
+   operator-managed name (e.g. `KASM_SVC_AUDIO`; the converter's list is
+   best-effort, the 0.8 webhook is the authority); a protocol outside
+   the `v1alpha2` enum (e.g. `ssh`). These are `must-fix`: reported, not
+   fixed. The user fixes them before re-applying, or disables
+   `operator.webhook.enabled` for the duration of the migration. A
+   kasmvnc template whose empty `homeMountPath` now resolves to
+   `/home/kasm-user` is reported as `check`.
 3. Delete the Workspaces while the 0.7.x operator still runs: its
    teardown finalizer **retains** each home PVC (Verified facts (i)),
    whatever the template's `placement.cleanup`. That policy is frozen
@@ -419,10 +429,14 @@ separate repository):
    a warning. Do not delete a target namespace by hand: it takes the
    retained PVCs with it.
    No Workspace may carry `waas.xorhub.io/delete-home: "true"`, and the
-   export must not carry it either (remove it, or accept the loss of
-   that home). Then delete the other CRs, and wait
-   until their dependent objects (Deployments, Services, Secrets,
-   ConfigMaps in the target namespaces) have disappeared.
+   converted file must not carry it either (the converter removes it).
+   Remove it, or accept the loss of that home. The converter reports such a
+   Workspace as `must-fix`, but removing the annotation from its output
+   does not touch the live object: the user removes it on the **live**
+   Workspace before deleting (the script prints the `kubectl annotate`
+   command). Then delete the other CRs, and wait until their dependent
+   objects (Deployments, Services, Secrets, ConfigMaps in the target
+   namespaces) have disappeared.
 4. Delete the four CRDs; this drops `storedVersions` with them. Only
    do it after step 3 has settled: once `v1alpha1` is no longer served,
    the garbage collector cannot resolve the `ownerReferences`
@@ -459,6 +473,42 @@ Workspace survive the round-trip (read in code, not exercised live):
 so its past session rows keep the old one and no longer point at a
 live workspace.
 
+**Rehearsal amendments (0.8 release).** Two rehearsals on throwaway k3d
+clusters (0.7.0 to the 0.8 tree) ran the procedure end to end with every
+Workspace paused: the retained home PVCs were re-adopted with unchanged
+UIDs and the converted CRs were accepted with the webhook on. They did
+not start a desktop session on a re-adopted volume. They found what the
+steps above do not say:
+
+- **Helm release record.** The 0.7 chart itself creates WaaS objects:
+  WorkspacePolicy `default` and `admins`, WorkspaceImage `waas-images`
+  and `kasm`, gated by `defaultPolicy.enabled`, `adminPolicy.enabled`,
+  `catalogs.waasImages.enabled` and `catalogs.kasm.enabled`. Helm
+  records them as `v1alpha1` in the release history, so once the 0.7
+  CRDs are deleted the next `helm upgrade` fails with `unable to build
+  kubernetes objects from current release manifest ... no matches for
+  kind ... in version waas.xorhub.io/v1alpha1`. The fix is one last
+  `helm upgrade` of the currently installed chart with those four values
+  set to `false`, after the Workspaces are deleted and before deleting
+  the other resources and the CRDs, then the upgrade to 0.8 with the
+  **original** values, neither `--reuse-values` nor no values at all
+  (both reuse the fix's four `false`, and the 0.8 chart would not
+  recreate the `default` policy and the catalog). The same applies to
+  any Helm release that holds WaaS objects; GitOps rendering with
+  `helm template` is not affected.
+- **Freeze and re-export.** A Workspace created or changed between the
+  export and the deletion is lost. User access is stopped (the 0.7
+  operator keeps running) and the export and conversion are redone just
+  before the deletion.
+- **Helm-owned objects.** The converter reports objects a Helm release
+  owns (`check`) and never drops them; the user removes them from the
+  converted file if their chart recreates them (a kept `waas-images`
+  copy still points at the 0.7 catalog URL).
+- **Backup.** Back up before the first destructive step (step 3): the
+  raw, unconverted export from the last export, the home volumes' data
+  by the cluster's own means, and the api-server's PostgreSQL database,
+  although 0.8 needs no database migration.
+
 **Alternative considered and rejected for the alpha: double-serve with
 conversion** (§ 1). It would have needed: `v1alpha2` as storage version
 (`+kubebuilder:storageversion`, none today) with `v1alpha1` served; an
@@ -490,7 +540,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Pending in this repo, at release time**: the summary `feat(operator)!:` footer commit and the static upgrade notice file, which must be committed before the release PR is merged, since the `promote` job checks out the tag (§ Before/after matrix, "Release notes"). **Pending outside this repo**: the migration page and converter script in `XoRHub/website` (§ Cross-repo follow-ups) | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Pending in this repo, at release time**: the summary `feat(operator)!:` footer commit (PR #396, awaiting merge; it must be merged last, before the release PR, so release-please lists its bullets first, the first one linking the website upgrade guide) (§ Before/after matrix, "Release notes"). The static upgrade notice file and the `promote` change were dropped. **Shipped outside this repo**: the migration guide and the converter script in `XoRHub/website` (PR #64; § 7, § Cross-repo follow-ups) | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
 (branch `feat/gateway-protocol-prefix`; PR number recorded when it
@@ -956,7 +1006,8 @@ as follows:
 
 1. **ADR 0005**: this matrix, finalized at lot 5.
 2. **Website migration guide** (`XoRHub/website`, with the converter
-   script): copies the matrix and adds the § 7 procedure.
+   script): the § 7 procedure and the changes grouped by audience; it
+   links this matrix as the exhaustive list.
 3. **Release notes**: generated by release-please from Conventional
    Commits, not written by hand. The breaking commits since `v0.7.0`
    are `feat(operator)!:`, `refactor(api-server)!:` and
@@ -966,14 +1017,14 @@ as follows:
    only, including `fb0ee92` (the kasmvnc config and sidebar moved into
    the protocol entry), which changes the CRDs, and the three
    `refactor(api-server)!:` commits (`0bcf27b`, `a8ed226`, `c2f1afc`).
-   A summary `feat(operator)!:` footer commit on `main` covers the
-   footerless ones, and the GitHub Release opens with a static upgrade
-   notice that links the migration guide; neither is a table. Both are
-   **pending**, in this repository, to be created at release time: the
-   notice file must be committed before the release PR is merged, since
-   the `promote` job checks out the tag (`.github/workflows/ci.yml:462`).
-   The website migration guide and the converter stay pending in
-   `XoRHub/website`.
+   A summary `feat(operator)!:` footer commit on `main` (PR #396,
+   awaiting merge) covers the footerless ones; it is merged last, before
+   the release PR, so that release-please lists its bullets first, and
+   its first bullet links the website upgrade guide; it is not a table.
+   A static upgrade notice file (`.github/release-notice.md`) with a
+   `promote` change was considered and dropped: the footer carries the
+   link instead. The website migration guide and the converter
+   shipped in `XoRHub/website` (PR #64).
 
 What `release-please-config.json` and `.github/workflows/ci.yml`
 show (checked 2026-12-20), confirmed by a `release-pr --dry-run` of
@@ -1234,19 +1285,17 @@ frontend-only sub-lot and tracked here rather than fixed in it.
 
 ## Cross-repo follow-ups (lot 5)
 
-The `v1alpha1` to `v1alpha2` rename must also reach other repos:
-`XoRHub/website` `scripts/sync-crd-schemas.mjs` and
-`scripts/generate-crd-docs.mjs` hard-code `_v1alpha1.json` and
-`API_VERSION` `v1alpha1`;
-`waas-workspace-images/examples/workspacetemplate-xfce.yaml` uses
-`apiVersion` `v1alpha1`; and any editor config pointing at
-`crd-schemas/..._v1alpha1.json` needs the new file name.
-
-The home volume fields rename (§ Home volume claim amendment) must
-reach the same repos at the 0.8 release, besides the converter:
-`waas-workspace-images/examples/workspacetemplate-xfce.yaml`, and in
-`XoRHub/website` `quickstart.md`, `guides/examples.md`,
-`concepts/volumes.md` and the CRD `_data` JSON.
+The `v1alpha1` to `v1alpha2` rename, the home volume fields rename
+(§ Home volume claim amendment) and the explicit `protocols` rule had
+to reach other repos. Done in `XoRHub/website`: the CRD sync and doc
+scripts use `v1alpha2`; `quickstart.md`, `guides/examples.md` and
+`concepts/volumes.md` use `homeVolume.volumeClaimTemplate`; the CRD
+`_data` JSON no longer has `homeSize`; and the converter shipped
+(PR #64). **In progress**:
+`waas-workspace-images/examples/workspacetemplate-xfce.yaml`, still on
+`v1alpha1` on `main`, is handled in `XoRHub/waas-workspace-images#37`
+(draft, to be merged for the 0.8 release). Any editor config
+pointing at `crd-schemas/..._v1alpha1.json` needs the new file name.
 
 ## Lot 5 amendments
 
