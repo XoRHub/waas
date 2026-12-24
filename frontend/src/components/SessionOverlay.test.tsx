@@ -113,6 +113,19 @@ describe('SessionOverlay clipboard section by protocol', () => {
     expect(screen.getByText(/Native KasmVNC clipboard/i)).toBeInTheDocument();
   });
 
+  it('shows the enforced clipboard state on selkies, without a manual exchange', async () => {
+    // Selkies syncs the clipboard itself, under the policy stamped on the
+    // desktop; its client gives the portal no hook, so the manual box
+    // would be a dead control.
+    await renderOverlay('selkies', { clipboardCopy: true, clipboardPaste: false, ...noGrants });
+
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText('Allowed')).toBeInTheDocument();
+    expect(screen.getByText('Denied by your policy')).toBeInTheDocument();
+    expect(screen.getByText(/Native Selkies clipboard/i)).toBeInTheDocument();
+    expect(screen.queryByText('Manual exchange')).toBeNull();
+  });
+
   it('names the denying gate per direction: own setting vs policy', async () => {
     // Copy is blocked by the user's own disable-copy connection setting
     // (lock=params, undoable), paste by the admin policy (lock=policy).

@@ -63,6 +63,15 @@ func goldenPolicy() *waasv1alpha2.WorkspacePolicy {
 	}
 }
 
+func selkiesTemplate() *waasv1alpha2.WorkspaceTemplate {
+	tpl := linuxTemplate()
+	tpl.Name = "selkies-webtop"
+	tpl.Spec.Image = "lscr.io/linuxserver/webtop:ubuntu-xfce"
+	tpl.Spec.HomeVolume = nil
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "selkies", Port: 3000, Default: true}}
+	return tpl
+}
+
 type goldenFixture struct {
 	name    string
 	tpl     func() *waasv1alpha2.WorkspaceTemplate
@@ -215,6 +224,12 @@ func goldenFixtures() []goldenFixture {
 		}), ws: func(ws *waasv1alpha2.Workspace) {
 			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Protocol: "vnc"}
 		}, sidecar: true},
+		// selkies: the generated PASSWORD, /dev/shm and the fail-closed
+		// policy env; no sidecar although the image is configured, the
+		// home at the registry's /config.
+		{name: "selkies", tpl: selkiesTemplate, sidecar: true},
+		// goldenPolicy: paste only, download (hence printing), no audio.
+		{name: "selkies-policy", tpl: selkiesTemplate, policy: true, sidecar: true},
 		{name: "rdp-windows", tpl: windows(rdp)},
 		{name: "rdp-windows-resources", tpl: func() *waasv1alpha2.WorkspaceTemplate {
 			tpl := windows(rdp)()

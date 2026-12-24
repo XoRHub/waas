@@ -145,6 +145,9 @@ export interface ProtocolMeta {
   defaultUser?: string;
   /** Its sidecar reads the image profile's uid/gid. */
   readsProfileIdentity?: boolean;
+  /** Where a template's home volume is mounted by default when it serves
+   * the protocol; empty for the platform default. */
+  homeDir?: string;
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough

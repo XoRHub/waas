@@ -66,9 +66,9 @@ var hints = map[string]hint{
 	"ClipboardPolicyModel.copyFromWorkspace": {value: boolean(true), comment: "workspace → local clipboard"},
 	"ClipboardPolicyModel.pasteToWorkspace":  {value: boolean(true), comment: "local clipboard → workspace"},
 	"FileTransferPolicyModel.upload":         {comment: "local → workspace files; absent block = both directions denied"},
-	"FileTransferPolicyModel.download":       {comment: "workspace → local files; on kasmvnc also enables printing"},
-	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (enforced on kasmvnc only); absent block = both denied"},
-	"AudioPolicyModel.microphone":            {comment: "browser microphone into the workspace (enforced on kasmvnc only)"},
+	"FileTransferPolicyModel.download":       {comment: "workspace → local files; on kasmvnc and selkies also enables printing"},
+	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (enforced on kasmvnc and selkies only); absent block = both denied"},
+	"AudioPolicyModel.microphone":            {comment: "browser microphone into the workspace (enforced on kasmvnc and selkies only)"},
 	"UpsertPolicyInput.watermark":            {comment: "KasmVNC desktop watermark text; {user} = owner's username, strftime (%H:%M); empty = none"},
 	"PolicyOverridesModel.allowedFields":     {comment: "among: " + overridableFields() + "; [] forbids every override"},
 

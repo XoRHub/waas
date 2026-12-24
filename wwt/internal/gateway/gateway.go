@@ -1,6 +1,6 @@
 // Package gateway is the common front of the annex protocols — the ones
 // whose client is a whole web app reverse-proxied under
-// {prefix}{sessionID}/… (KasmVNC today), unlike the guacd path's single
+// {prefix}{sessionID}/… (KasmVNC, Selkies), unlike the guacd path's single
 // WebSocket. The Mux does once, for every registered Annex, what none of
 // them may get wrong: authenticate the request, pin it to its session and
 // resolve that session. The annex only ever sees a request that passed.
@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,9 @@ const (
 	// internal API, but a paused/deleted workspace must stop resolving
 	// quickly.
 	infoTTL = 20 * time.Second
+	// SessionPath, below every annex session ({prefix}{sessionID}/waas/session?token=…),
+	// is the mux's own: it only re-sets the session cookie and answers 204.
+	SessionPath = "/waas/session"
 )
 
 // Annex is one annex protocol's data plane behind the Mux.
@@ -154,6 +158,14 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
 		})
+	}
+	// The cookie refresh: the cookie above IS the connection JWT, and a
+	// desktop outlives its TTL, so the portal re-sets it from a fresh token
+	// on a timer and the annex client's own reconnects keep
+	// authenticating. Nothing upstream is touched.
+	if path.Clean(rest) == SessionPath {
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
 	annex.ServeHTTP(w, r, claims, info, sid, rest)
 }

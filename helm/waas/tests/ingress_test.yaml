@@ -65,6 +65,31 @@ tests:
       - notExists:
           path: metadata.annotations["cert-manager.io/cluster-issuer"]
 
+  # Each annex protocol's client is reverse-proxied by wwt under its own
+  # /p/<protocol> prefix; everything else under / stays the frontend's.
+  - it: routes every annex protocol prefix to wwt
+    set:
+      ingress.enabled: true
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /p/kasmvnc
+            pathType: Prefix
+            backend:
+              service:
+                name: RELEASE-NAME-wwt
+                port: { name: http }
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /p/selkies
+            pathType: Prefix
+            backend:
+              service:
+                name: RELEASE-NAME-wwt
+                port: { name: http }
+
   # Uploads to kasmvnc sessions would otherwise be cut at nginx's 1m
   # default: the body limit follows the sidecar's cap, unbuffered.
   - it: sizes the nginx body limit from the kasmvnc-sidecar upload cap

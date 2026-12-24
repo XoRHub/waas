@@ -297,6 +297,32 @@ func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
 	}
 }
 
+// selkies resolves like kasmvnc, from its own generated Secret: the
+// linuxserver.io images' HTTP Basic user is abc.
+func TestConnectionInfoSelkies(t *testing.T) {
+	svc, kube, sessions := newConnectionFixture(t)
+	tpl := desktopServiceTemplate()
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "selkies", Port: 3000, Default: true}}
+	ws := seedDesktopWorkspace(t, kube, sessions, tpl, "selkies")
+	ctx := context.Background()
+	if info, err := svc.ConnectionInfo(ctx, "s-selkies"); err == nil {
+		t.Fatalf("without the generated Secret the resolution must fail, got %+v", info)
+	}
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-selkies-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := svc.ConnectionInfo(ctx, "s-selkies")
+	if err != nil {
+		t.Fatalf("resolving connection info: %v", err)
+	}
+	if info.Protocol != "selkies" || info.Port != 3000 || info.Username != "abc" || info.Password != "generated-pw" {
+		t.Fatalf("selkies must default to abc with the generated password, got %+v", info)
+	}
+}
+
 // The template's imageProfile.user replaces the protocol's default user
 // (kasmvnc: the HTTP Basic user wwt injects; vnc: waas_user); a
 // credentials Secret naming a user still wins.

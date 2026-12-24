@@ -1,5 +1,5 @@
 import workletUrl from './pcmWorklet.js?url&no-inline';
-import { refreshKasmCookie } from '@/lib/kasmCookie';
+import { refreshKasmCookie } from '@/lib/annexCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 
 // Audio of kasmvnc sessions, through the kasmvnc-sidecar's WebSockets

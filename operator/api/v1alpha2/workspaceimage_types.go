@@ -6,10 +6,10 @@ import (
 )
 
 // Protocol is a desktop protocol a workspace image can serve. In-cluster
-// workspaces are desktops only: vnc/kasmvnc for linux images, rdp for
+// workspaces are desktops only: vnc/kasmvnc/selkies for linux images, rdp for
 // windows (KubeVirt) VMs. ssh is a remote-workspace protocol (guacd
 // registry, operator/pkg/params) and never an in-cluster one.
-// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc
+// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc;selkies
 type Protocol string
 
 const (
@@ -20,6 +20,9 @@ const (
 	// ProtocolKasmVNC is the web-native KasmVNC endpoint of kasmweb/*
 	// images: browser-only, reverse-proxied by wwt instead of guacd.
 	ProtocolKasmVNC Protocol = "kasmvnc"
+	// ProtocolSelkies is the native web endpoint of the linuxserver.io
+	// Selkies images, reverse-proxied by wwt like kasmvnc.
+	ProtocolSelkies Protocol = "selkies"
 )
 
 // ImageTagPolicy is the pinning discipline for images matched by a

@@ -434,67 +434,72 @@ export function SessionOverlay({
                   allowedText={t('overlay.clipboardAllowed')}
                   deniedText={deniedText(s.paste)}
                 />
-                <p className="text-[11px] text-slate-500">{t('overlay.clipboardKasmvnc')}</p>
+                <p className="text-[11px] text-slate-500">
+                  {t('overlay.clipboardNative', { client: s.nativeClient })}
+                </p>
               </div>
             )}
             {unenforcedWarning(s)}
 
-            {/* Manual exchange: the universal fallback, kasmvnc included
-                (through the client's clipboardsnd/clipboardrx messages).
+            {/* Manual exchange: the fallback wherever the portal reaches the
+                session's clipboard, kasmvnc included (through the client's
+                clipboardsnd/clipboardrx messages); not on selkies (menu.ts).
                 Remote→local has no other path without the Clipboard API
                 (plain HTTP, or Firefox denying readText); it also makes
                 clipboard flows verifiable regardless of browser
                 permissions. */}
-            <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
-              <summary className="cursor-pointer text-slate-300">
-                {t('overlay.clipboardManual')}
-              </summary>
-              <div className="mt-2 space-y-2">
-                {!hasClipboardApi() && (
-                  <p className="text-[11px] text-amber-300/90">
-                    {t('overlay.clipboardInsecureHint')}
-                  </p>
-                )}
-                <div className="space-y-1">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                    {t('overlay.clipboardReceived')}
-                  </p>
-                  {effCopy && receivedClip ? (
-                    <textarea
-                      readOnly
-                      value={receivedClip}
-                      rows={3}
-                      onFocus={(e) => e.target.select()}
-                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
-                    />
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(s.copy)}
+            {s.manual && (
+              <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
+                <summary className="cursor-pointer text-slate-300">
+                  {t('overlay.clipboardManual')}
+                </summary>
+                <div className="mt-2 space-y-2">
+                  {!hasClipboardApi() && (
+                    <p className="text-[11px] text-amber-300/90">
+                      {t('overlay.clipboardInsecureHint')}
                     </p>
                   )}
+                  <div className="space-y-1">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-400">
+                      {t('overlay.clipboardReceived')}
+                    </p>
+                    {effCopy && receivedClip ? (
+                      <textarea
+                        readOnly
+                        value={receivedClip}
+                        rows={3}
+                        onFocus={(e) => e.target.select()}
+                        className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
+                      />
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(s.copy)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <textarea
+                      value={clipDraft}
+                      onChange={(e) => setClipDraft(e.target.value)}
+                      placeholder={t('overlay.clipboardSendPlaceholder')}
+                      rows={2}
+                      disabled={!effPaste}
+                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
+                    />
+                    <button
+                      onClick={() => {
+                        pane.current?.sendClipboard(clipDraft);
+                        setClipDraft('');
+                      }}
+                      disabled={!effPaste || clipDraft === ''}
+                      className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {t('overlay.clipboardSend')}
+                    </button>
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <textarea
-                    value={clipDraft}
-                    onChange={(e) => setClipDraft(e.target.value)}
-                    placeholder={t('overlay.clipboardSendPlaceholder')}
-                    rows={2}
-                    disabled={!effPaste}
-                    className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
-                  />
-                  <button
-                    onClick={() => {
-                      pane.current?.sendClipboard(clipDraft);
-                      setClipDraft('');
-                    }}
-                    disabled={!effPaste || clipDraft === ''}
-                    className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {t('overlay.clipboardSend')}
-                  </button>
-                </div>
-              </div>
-            </details>
+              </details>
+            )}
           </section>
         );
       }

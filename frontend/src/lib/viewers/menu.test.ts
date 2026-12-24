@@ -49,6 +49,27 @@ describe('menu', () => {
     ]);
   });
 
+  // Selkies brings its own sidebar (files, audio, quality): the portal
+  // only shows what it knows, the policy-enforced clipboard state and why
+  // there is no key remap, whatever the grants.
+  it('orders the selkies sections: no portal-side files, audio, quality or config', () => {
+    const all = caps({ fileUpload: true, fileDownload: true, audioPlayback: true });
+    const m = menu('selkies', all, protocolMeta, inCluster);
+    expect(ids(m)).toEqual(['view', 'keyRemap', 'protocolSwitch', 'clipboard', 'params']);
+    expect(section(m, 'keyRemap')).toMatchObject({ state: 'unavailable' });
+    expect(section(m, 'clipboard')).toMatchObject({
+      live: false,
+      manual: false,
+      state: 'enforced-by-policy',
+    });
+  });
+
+  it.each(['vnc', 'kasmvnc'])('offers the manual clipboard exchange on %s', (protocol) => {
+    expect(section(menu(protocol, caps(), protocolMeta, inCluster), 'clipboard')).toMatchObject({
+      manual: true,
+    });
+  });
+
   describe('key remap', () => {
     it.each(['vnc', 'rdp', 'ssh'])('is supported on %s', (protocol) => {
       expect(section(menu(protocol, caps(), protocolMeta, inCluster), 'keyRemap')).toEqual({
@@ -72,6 +93,7 @@ describe('menu', () => {
         id: 'clipboard',
         state: 'enforced-by-policy',
         live: true,
+        manual: true,
         copy: { allowed: true },
         paste: { allowed: true },
       });
@@ -216,6 +238,7 @@ describe('menu', () => {
         id: 'clipboard',
         state: 'unknown',
         live: true,
+        manual: true,
         copy: { allowed: true },
         paste: { allowed: false, deniedBy: 'policy' },
       });

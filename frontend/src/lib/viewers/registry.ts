@@ -7,7 +7,7 @@ import type { ProtocolCapability, ProtocolMeta } from '@/types';
  * server knows (class, capability matrix) is read from GET
  * /meta/protocols instead, never copied here.
  */
-export type ViewerKind = 'guacamole' | 'kasmvnc';
+export type ViewerKind = 'guacamole' | 'kasmvnc' | 'selkies';
 
 /** Protocol-own session-menu sections: the client's image quality preset,
  * the effective (operator-materialized) config view. */
@@ -16,13 +16,34 @@ export type NativeCapability = 'quality' | 'config';
 export interface Viewer {
   kind: ViewerKind;
   nativeCapabilities: readonly NativeCapability[];
+  /** The portal can push text to and read text from the session's
+   * clipboard (the overlay's manual exchange). */
+  manualClipboard: boolean;
+  /** The name of the protocol's own client, where it syncs the clipboard
+   * itself under the baked-in policy. */
+  nativeClient?: string;
 }
 
-const guacamole: Viewer = { kind: 'guacamole', nativeCapabilities: [] };
+const guacamole: Viewer = { kind: 'guacamole', nativeCapabilities: [], manualClipboard: true };
 
 // A Map, not an object literal: 'constructor' must not resolve to a prototype member.
 const viewers = new Map<string, Viewer>([
-  ['kasmvnc', { kind: 'kasmvnc', nativeCapabilities: ['quality', 'config'] }],
+  [
+    'kasmvnc',
+    {
+      kind: 'kasmvnc',
+      nativeCapabilities: ['quality', 'config'],
+      manualClipboard: true,
+      nativeClient: 'KasmVNC',
+    },
+  ],
+  // Selkies keeps its menus in its own sidebar: the portal adds none. It
+  // syncs the clipboard itself and has its own box in that sidebar; its
+  // client offers the portal no hook to send or read text.
+  [
+    'selkies',
+    { kind: 'selkies', nativeCapabilities: [], manualClipboard: false, nativeClient: 'Selkies' },
+  ],
 ]);
 
 /** The 'quality' capability's start preset, before the user picks one:

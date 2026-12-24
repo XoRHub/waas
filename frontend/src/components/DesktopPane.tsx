@@ -124,8 +124,9 @@ export const DesktopPane = forwardRef<
   // Unmounting the viewer is the session's disconnect. Reconnect =
   // generation bump, which also mints a fresh token past its expiry.
   const endSession = useCallback(
-    (s: ConnectionState, endedIdle = false) => {
+    (s: ConnectionState, endedIdle = false, detail?: string) => {
       setIdle(endedIdle);
+      if (detail) setFailDetail(detail);
       setSession(null);
       setBoth(s);
     },

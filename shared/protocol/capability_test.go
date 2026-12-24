@@ -79,7 +79,7 @@ func TestUnenforcedDecisions(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"vnc/audio", "vnc/watermark", "rdp/audio", "rdp/watermark", "ssh/watermark"}
+	want := []string{"vnc/audio", "vnc/watermark", "rdp/audio", "rdp/watermark", "ssh/watermark", "selkies/watermark"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("unenforced decisions = %v, want %v", got, want)
 	}

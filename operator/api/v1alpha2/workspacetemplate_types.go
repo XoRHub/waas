@@ -7,6 +7,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+
+	"github.com/xorhub/waas/shared/protocol"
 )
 
 // OSType is the operating-system family of a workspace.
@@ -251,7 +253,8 @@ type WorkspaceWorkload struct {
 type WorkspaceHomeVolume struct {
 	// MountPath is where the home volume is mounted in the pod.
 	// Defaults to /home/kasm-user (the kasmweb/* images' home) when the
-	// template serves kasmvnc, /home/waas_user (the waas-core-images
+	// template serves kasmvnc, /config (the linuxserver.io images' home)
+	// when it serves selkies, /home/waas_user (the waas-core-images
 	// convention) otherwise. Changing it on a template only
 	// affects pods rolled out afterwards — the volume itself is
 	// path-agnostic.
@@ -338,13 +341,15 @@ type WorkspaceProtocol struct {
 	// brokered by guacd, or kasmvnc — the web-native KasmVNC endpoint
 	// of kasmweb/* images, reverse-proxied by wwt (guacd is not
 	// involved; Params/UserParams are rejected for it, the registry has
-	// no kasmvnc entries). Which protocols a template may declare follows
-	// its OS (admission-enforced): a linux template serves vnc or
-	// kasmvnc — kasmvnc is exclusive, a template declaring it may
-	// declare no other protocol — while rdp exists only for windows
-	// templates (KubeVirt VMs). ssh is not an in-cluster protocol: it
-	// belongs to remote workspaces (off-cluster machines).
-	// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc
+	// no kasmvnc entries), or selkies — the native web endpoint of the
+	// linuxserver.io Selkies images, reverse-proxied the same way. Which
+	// protocols a template may declare follows its OS
+	// (admission-enforced): a linux template serves vnc, kasmvnc or
+	// selkies — kasmvnc and selkies are exclusive, a template declaring
+	// one may declare no other protocol — while rdp exists only for
+	// windows templates (KubeVirt VMs). ssh is not an in-cluster
+	// protocol: it belongs to remote workspaces (off-cluster machines).
+	// +kubebuilder:validation:Enum=vnc;rdp;kasmvnc;selkies
 	Name string `json:"name"`
 
 	// Port the workspace serves this protocol on.
@@ -585,19 +590,19 @@ const DefaultHomeSize = "10Gi"
 // does not say otherwise (the waas-core-images convention).
 const DefaultHomeMountPath = "/home/waas_user"
 
-// KasmVNCHomeMountPath is the home default of a template serving kasmvnc:
-// the kasmweb images' HOME.
-const KasmVNCHomeMountPath = "/home/kasm-user"
-
 // EffectiveHomeMountPath returns the template's home mount path, or the
-// default: /home/kasm-user when the template serves kasmvnc (also next
-// to a grandfathered vnc entry), /home/waas_user otherwise.
+// default: the home of the images of a protocol it serves that has one
+// (the shared registry's HomeDir: /home/kasm-user for kasmvnc, also next
+// to a grandfathered vnc entry; /config for selkies), /home/waas_user
+// otherwise.
 func (s *WorkspaceTemplateSpec) EffectiveHomeMountPath() string {
 	if s.HomeVolume != nil && s.HomeVolume.MountPath != "" {
 		return s.HomeVolume.MountPath
 	}
-	if s.HasKasmVNC() {
-		return KasmVNCHomeMountPath
+	for _, info := range protocol.All() {
+		if info.HomeDir != "" && s.ProtocolNamed(info.Name) != nil {
+			return info.HomeDir
+		}
 	}
 	return DefaultHomeMountPath
 }

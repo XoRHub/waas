@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApiMock } from '@/test/apiMock';
+import { keepAnnexCookieFresh, refreshKasmCookie, setAnnexCookie, tokenTTL } from './annexCookie';
+
+const apiMock = createApiMock();
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  get api() {
+    return apiMock.api;
+  },
+}));
+
+/** An unsigned JWT whose payload carries exp (seconds). */
+const jwt = (exp: number) => `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.s`;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  apiMock.api.post.mockReset();
+});
+
+describe('tokenTTL', () => {
+  it('reads the remaining life from exp, 0 when unreadable', () => {
+    const in5min = Math.floor(Date.now() / 1000) + 300;
+    expect(tokenTTL(jwt(in5min))).toBeGreaterThan(290_000);
+    expect(tokenTTL(jwt(in5min))).toBeLessThanOrEqual(300_000);
+    expect(tokenTTL(jwt(Math.floor(Date.now() / 1000) - 10))).toBe(0);
+    expect(tokenTTL('garbage')).toBe(0);
+  });
+});
+
+describe('refreshKasmCookie', () => {
+  it('mints a token for the open session and hands it to wwt', async () => {
+    const token = jwt(Math.floor(Date.now() / 1000) + 300);
+    apiMock.api.post.mockResolvedValue({
+      data: { sessionId: 's1', connectionToken: token, protocol: 'kasmvnc' },
+    });
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const ttl = await refreshKasmCookie('w1', 's1');
+
+    expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+    expect(ttl).toBeGreaterThan(290_000);
+  });
+
+  it('fails when wwt refuses the token', async () => {
+    apiMock.api.post.mockResolvedValue({
+      data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('no', { status: 401 }))),
+    );
+
+    await expect(refreshKasmCookie('w1', 's1')).rejects.toBe(401);
+  });
+});
+
+describe('setAnnexCookie', () => {
+  it('hands the token to the session route of wwt, encoded', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await setAnnexCookie('p/selkies/s%201', 'tok+1');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/p/selkies/s%201/waas/session?token=tok%2B1',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+
+  it('rejects with the status when wwt refuses the token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('no', { status: 403 }))),
+    );
+    await expect(setAnnexCookie('p/selkies/s1', 'tok')).rejects.toBe(403);
+  });
+});
+
+describe('keepAnnexCookieFresh', () => {
+  const mint = (lifeSeconds: number) =>
+    apiMock.api.post.mockImplementation(() =>
+      Promise.resolve({
+        data: {
+          sessionId: 's1',
+          connectionToken: jwt(Math.floor(Date.now() / 1000) + lifeSeconds),
+          protocol: 'selkies',
+        },
+      }),
+    );
+  const stubFetch = () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('re-sets the cookie at half the token life, again and again, until stopped', async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubFetch();
+    mint(200);
+    const stop = keepAnnexCookieFresh(
+      'p/selkies/s1',
+      'w1',
+      's1',
+      jwt(Math.floor(Date.now() / 1000) + 300),
+    );
+
+    await vi.advanceTimersByTimeAsync(149_000);
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/p\/selkies\/s1\/waas\/session\?token=/),
+      expect.anything(),
+    );
+
+    // The next tick follows the NEW token's life (200 s).
+    await vi.advanceTimersByTimeAsync(101_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    stop();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed refresh at the next tick, never faster than the floor', async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubFetch();
+    apiMock.api.post.mockRejectedValue(new Error('down'));
+    // An unreadable token: no life to halve, the 30 s floor applies.
+    const stop = keepAnnexCookieFresh('p/selkies/s1', 'w1', 's1', 'garbage');
+
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(2);
+    expect(fetchMock).not.toHaveBeenCalled();
+    stop();
+  });
+});

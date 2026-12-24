@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -253,6 +254,32 @@ func TestFreshQueryTokenBeatsExpiredCookie(t *testing.T) {
 	}
 }
 
+// The cookie refresh of every annex: the mux re-sets the cookie from the
+// fresh query token and answers itself, the annex (hence the desktop) is
+// not touched; a refused token gets no cookie.
+func TestSessionRouteRefreshesTheCookieWithoutTheAnnex(t *testing.T) {
+	f := newFixture(t)
+	fresh := f.token(t, "sess-1", time.Minute)
+	for _, target := range []string{"/fake/sess-1/waas/session", "/fake/sess-1/waas//./session"} {
+		w := f.do(withCookie(get(target+"?token="+fresh), f.token(t, "sess-1", -time.Minute)))
+		cookies := w.Result().Cookies()
+		if w.Code != http.StatusNoContent || len(cookies) != 1 || cookies[0].Value != fresh || cookies[0].Path != "/fake/sess-1" {
+			t.Fatalf("%s: got %d, cookies %+v", target, w.Code, cookies)
+		}
+	}
+	if f.annex.served != 0 {
+		t.Fatalf("the refresh must not reach the annex, served %d", f.annex.served)
+	}
+	w := f.do(get("/fake/sess-1/waas/session?token=" + f.token(t, "sess-2", time.Minute)))
+	if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("a mismatched token: got %d, cookies %+v", w.Code, w.Result().Cookies())
+	}
+	f.annex.refuse = http.StatusConflict
+	if w := f.do(get("/fake/sess-1/waas/session?token=" + fresh)); w.Code != http.StatusConflict || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("a session the annex refuses: got %d, cookies %+v", w.Code, w.Result().Cookies())
+	}
+}
+
 // A bare /{prefix}/{sid} (no trailing slash) is the annex's index page.
 func TestBareSessionPathIsTheIndex(t *testing.T) {
 	f := newFixture(t)
@@ -349,5 +376,41 @@ func TestRoutesToTheAnnexOfThePrefix(t *testing.T) {
 	top.ServeHTTP(w, get("/unmounted/sess-1/x?token="+token))
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 off every prefix, got %d", w.Code)
+	}
+}
+
+// Upstream is every annex's relay. The desktop only ever sees the injected
+// Basic pair, whatever Authorization the client sent, and two response
+// headers never reach the browser: the annex content is same-origin with
+// the portal, so a desktop must neither widen a service worker's scope
+// past its session path nor raise the browser's Basic prompt on the
+// portal's origin.
+func TestUpstreamInjectsBasicAndStripsOriginWideHeaders(t *testing.T) {
+	var user, pass string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, _ = r.BasicAuth()
+		w.Header().Set("Service-Worker-Allowed", "/")
+		w.Header().Set("WWW-Authenticate", `Basic realm="desktop"`)
+		w.Header().Set("X-Kept", "yes")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer upstream.Close()
+	target, _ := url.Parse(upstream.URL)
+	for protocol, want := range map[string]string{"kasmvnc": "kasm_user", "selkies": "abc"} {
+		info := &proxy.ConnectionInfo{Protocol: protocol, Password: "injected-pw"}
+		r := get("/x")
+		r.SetBasicAuth("mallory", "guess")
+		w := httptest.NewRecorder()
+		Upstream("fake", http.DefaultTransport, target, info, "sess-1", "/x", http.StatusBadGateway, "unreachable").ServeHTTP(w, r)
+		if user != want || pass != "injected-pw" {
+			t.Errorf("%s: the upstream got %q:%q, want the injected %q:%q", protocol, user, pass, want, "injected-pw")
+		}
+		h := w.Result().Header
+		if w.Code != http.StatusUnauthorized || h.Get("X-Kept") != "yes" {
+			t.Errorf("%s: the rest of the answer must be relayed, got %d %v", protocol, w.Code, h)
+		}
+		if h.Get("Service-Worker-Allowed") != "" || h.Get("WWW-Authenticate") != "" {
+			t.Errorf("%s: Service-Worker-Allowed and WWW-Authenticate must not reach the browser, got %v", protocol, h)
+		}
 	}
 }

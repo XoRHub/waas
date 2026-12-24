@@ -75,3 +75,20 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "httpRoute.parentRefs[].name is required when httpRoute.enabled"
+
+  - it: routes every annex protocol prefix to wwt
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames: [a.example.com]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - equal:
+          path: spec.rules[2].matches
+          value:
+            - path: { type: PathPrefix, value: /ws }
+            - path: { type: PathPrefix, value: /p/kasmvnc }
+            - path: { type: PathPrefix, value: /p/selkies }
+      - equal:
+          path: spec.rules[2].backendRefs[0].name
+          value: RELEASE-NAME-wwt

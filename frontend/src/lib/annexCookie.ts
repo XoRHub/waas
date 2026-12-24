@@ -1,0 +1,93 @@
+import { api } from '@/lib/api';
+import { kasmvncPath } from '@/lib/kasmvncPath';
+import type { ConnectResult } from '@/types';
+
+/**
+ * Milliseconds before a connection token expires (its `exp` claim), 0 when
+ * unreadable. The TTL is a server setting the portal never receives
+ * otherwise; the token itself carries it.
+ */
+export function tokenTTL(token: string): number {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload)) as { exp?: number };
+    return exp ? Math.max(0, exp * 1000 - Date.now()) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+// Floor on the cookie refresh cadence (half the token life otherwise): a
+// token whose exp cannot be read must not become a tight loop on the
+// api-server.
+const REFRESH_MIN_MS = 30_000;
+
+/**
+ * Sets an annex session's cookie from a connection token: wwt answers
+ * /waas/session with the session-scoped cookie and touches nothing else.
+ * `path` is the session's route (kasmvncPath, selkiesPath), its session
+ * id already encoded.
+ */
+export async function setAnnexCookie(path: string, token: string): Promise<void> {
+  const r = await fetch(`/${path}/waas/session?token=${encodeURIComponent(token)}`, {
+    credentials: 'same-origin',
+  });
+  if (!r.ok) throw r.status;
+}
+
+/**
+ * Re-sets an annex session's cookie from a fresh connection token: the
+ * cookie IS the token, and a desktop outlives its TTL — without this the
+ * client's own reconnect and the Files routes start failing with 401 a
+ * few minutes in. Returns the new token's remaining life, for the
+ * caller's timer.
+ */
+export async function refreshAnnexCookie(
+  path: string,
+  workspaceId: string,
+  sessionId: string,
+): Promise<number> {
+  const { data } = await api.post<ConnectResult>(
+    `/api/v1/workspaces/${workspaceId}/sessions/${sessionId}/token`,
+  );
+  await setAnnexCookie(path, data.connectionToken);
+  return tokenTTL(data.connectionToken);
+}
+
+/** refreshAnnexCookie for a kasmvnc session. */
+export const refreshKasmCookie = (workspaceId: string, sessionId: string) =>
+  refreshAnnexCookie(kasmvncPath(encodeURIComponent(sessionId)), workspaceId, sessionId);
+
+/**
+ * Re-sets an annex session's cookie at half the token life for as long as
+ * the session is up, starting from the token the session was opened
+ * with. A failed refresh is retried at the next tick. Returns the stop
+ * function (the session ended).
+ */
+export function keepAnnexCookieFresh(
+  path: string,
+  workspaceId: string,
+  sessionId: string,
+  token: string,
+): () => void {
+  let stopped = false;
+  let ttl = tokenTTL(token);
+  let timer: ReturnType<typeof setTimeout>;
+  const schedule = () => {
+    timer = setTimeout(refresh, Math.max(ttl / 2, REFRESH_MIN_MS));
+  };
+  const refresh = async () => {
+    if (stopped) return;
+    try {
+      ttl = await refreshAnnexCookie(path, workspaceId, sessionId);
+    } catch {
+      // retried at the next tick
+    }
+    if (!stopped) schedule();
+  };
+  schedule();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

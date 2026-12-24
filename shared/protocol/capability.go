@@ -187,3 +187,22 @@ var kasmvncCapabilities = []Capability{
 	// KASM_SVC_PRINTER, on when the owner's policy allows download.
 	enforced(Printing, HandlerNative, EnforcedByConfig),
 }
+
+// Selkies handles every capability in its own server and client; WaaS only
+// stamps the workspace OWNER's policy on the desktop's env at reconcile
+// (the operator's selkies driver). Soft like every config enforcement: the
+// session's occupant has sudo in the linuxserver images.
+var selkiesCapabilities = []Capability{
+	// SELKIES_ENABLE_CLIPBOARD.
+	enforced(Clipboard, HandlerNative, EnforcedByConfig),
+	// SELKIES_FILE_TRANSFERS.
+	enforced(FileTransfer, HandlerNative, EnforcedByConfig),
+	// SELKIES_AUDIO_ENABLED, SELKIES_MICROPHONE_ENABLED.
+	enforced(Audio, HandlerNative, EnforcedByConfig),
+	unavailable(KeyRemap, EnforcementNotApplicable, "the portal's key remap runs in the guacd client only; the Selkies client has no remap hook"),
+	// The client resizes the remote display to its window.
+	supported(Resize, HandlerNative, EnforcementNotApplicable),
+	unavailable(Watermark, EnforcementNone, "WaaS does not drive the Selkies watermark (an image file, not a text): a policy watermark is not applied to this protocol"),
+	// SELKIES_PRINTING_ENABLED, on when the owner's policy allows download.
+	enforced(Printing, HandlerNative, EnforcedByConfig),
+}

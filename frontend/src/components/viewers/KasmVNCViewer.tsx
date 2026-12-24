@@ -1,14 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toggleFullscreen } from '@/lib/fullscreen';
-import { refreshKasmCookie, tokenTTL } from '@/lib/kasmCookie';
+import { keepAnnexCookieFresh } from '@/lib/annexCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
+import { forwardKey } from '@/components/viewers/forwardKey';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
-
-// Floor on the kasm cookie refresh cadence (half the token life
-// otherwise): a token whose exp cannot be read must not become a tight
-// loop on the api-server.
-const KASM_REFRESH_MIN_MS = 30_000;
 
 // KasmVNC client connection_state → pane state. 'disconnected' is final:
 // embedded, the client auto-reconnects on its own ('reconnecting'), clean
@@ -20,16 +16,6 @@ const KASM_STATES: Record<string, ConnectionState> = {
   connected: 'connected',
   disconnected: 'disconnected',
 };
-
-// Keystrokes inside the KasmVNC iframe never reach the portal window:
-// replay each one there so the portal's shortcuts (Ctrl+Alt+M, Escape)
-// keep working, and keep from the desktop the ones the portal consumed.
-function forwardKey(e: KeyboardEvent) {
-  if (!window.dispatchEvent(new KeyboardEvent(e.type, e))) {
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}
 
 /**
  * KasmVNC ships its own web client: wwt reverse-proxies the whole app
@@ -87,9 +73,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
   }));
 
   useEffect(() => {
-    let cancelled = false;
-    let refresh: ReturnType<typeof setTimeout> | undefined;
-
     // Messages from the KasmVNC client (same-origin iframe). Anything not
     // posted by THIS pane's iframe document is ignored: another pane, a
     // popup or a foreign origin must not drive this session.
@@ -127,27 +110,17 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     window.addEventListener('message', onMessage);
 
     // That cookie IS the token, and the desktop outlives its TTL: re-set
-    // it at half-life for as long as the session is up, so the client's
-    // own auto-reconnect and the Files routes keep authenticating. A
-    // failed refresh is retried at the next tick; a session that ended
-    // underneath stops the loop.
-    let ttl = tokenTTL(result.connectionToken);
-    const refreshCookie = async () => {
-      if (cancelled) return;
-      try {
-        ttl = await refreshKasmCookie(workspaceId, result.sessionId);
-      } catch {
-        // retried at the next tick
-      }
-      if (!cancelled) {
-        refresh = setTimeout(refreshCookie, Math.max(ttl / 2, KASM_REFRESH_MIN_MS));
-      }
-    };
-    refresh = setTimeout(refreshCookie, Math.max(ttl / 2, KASM_REFRESH_MIN_MS));
+    // it for as long as the session is up, so the client's own
+    // auto-reconnect and the Files routes keep authenticating.
+    const stopRefresh = keepAnnexCookieFresh(
+      kasmvncPath(encodeURIComponent(result.sessionId)),
+      workspaceId,
+      result.sessionId,
+      result.connectionToken,
+    );
 
     return () => {
-      cancelled = true;
-      clearTimeout(refresh);
+      stopRefresh();
       window.removeEventListener('message', onMessage);
     };
   }, [result, caps, workspaceId, clipboard, onStateChange, onEnd, autoFocus]);

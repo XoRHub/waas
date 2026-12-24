@@ -11,6 +11,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 )
 
 type proto = waasv1alpha2.WorkspaceProtocol
@@ -26,6 +27,8 @@ const (
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
 	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
+	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder would break the gateway route)"
+	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
 	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
 	msgIDBounds   = "imageProfile.%s: must be within 1..2147483647, got %d"
 	msgIDsNoKasm  = "imageProfile.uid/gid: only the kasmvnc sidecar reads them, and this template serves no kasmvnc"
@@ -68,7 +71,9 @@ func TestValidateTemplate(t *testing.T) {
 	vnc := proto{Name: "vnc", Port: 5901}
 	rdp := proto{Name: "rdp", Port: 3389}
 	kasm := proto{Name: "kasmvnc", Port: 6901}
+	selkies := proto{Name: "selkies", Port: 3000}
 	def := func(p proto) proto { p.Default = true; return p }
+	secretRef := func(p proto) proto { p.CredentialsSecretRef = "creds"; return p }
 	audio := func(p proto) proto { p.ExposeAudioPort = true; return p }
 	port := func(p proto, n int32) proto { p.Port = n; return p }
 	params := func(p proto, k, v string) proto { p.Params = map[string]string{k: v}; return p }
@@ -149,7 +154,43 @@ func TestValidateTemplate(t *testing.T) {
 			strings.Replace(msgManagedEnv, "%s", "KASM_SVC_PRINTER", 1)},
 		{"kasmvnc env setting the operator-owned PULSE_SERVER", withEnv(linux(kasm), "PULSE_SERVER"),
 			strings.Replace(msgManagedEnv, "%s", "PULSE_SERVER", 1)},
+		{"kasmvnc env: every operator-owned name is listed, the others pass",
+			&waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
+				{Name: "START_PULSEAUDIO", Value: "1"}, {Name: "KASM_SVC_UPLOADS", Value: "1"}, {Name: "KASM_SVC_SMARTCARD", Value: "0"}, {Name: "PULSE_SERVER", Value: "tcp:elsewhere"}}},
+			strings.Replace(msgManagedEnv, "%s", "KASM_SVC_UPLOADS, KASM_SVC_SMARTCARD, PULSE_SERVER", 1)},
 		{"vnc env with a kasmweb toggle (inert, not operator-owned there)", withEnv(linux(vnc), "KASM_SVC_PRINTER"), ""},
+
+		{"clean selkies", linux(def(selkies)), ""},
+		{"selkies on windows", windows(selkies), "protocol selkies is not available on windows templates"},
+		{"selkies combined with vnc", linux(vnc, selkies),
+			"protocol selkies cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol"},
+		{"config on selkies", linux(withConfig(selkies, "a: b")), "protocols[selkies].config: the selkies protocol reads no config file"},
+		{"option on selkies", linux(withOption(selkies, "showSidebar", "true")),
+			`protocols[selkies].options: unknown option "showSidebar" (the selkies protocol takes no options)`},
+		{"selkies env setting a policy-derived setting", withEnv(linux(selkies), "SELKIES_ENABLE_CLIPBOARD"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_CLIPBOARD", 1)},
+		{"selkies env setting a subfolder", withEnv(linux(selkies), "SUBFOLDER"), strings.Replace(msgSelkiesEnv, "%s", "SUBFOLDER", 1)},
+		{"selkies env with its own password", withEnv(linux(selkies), "PASSWORD"), ""},
+		{"selkies env setting the legacy clipboard name", withEnv(linux(selkies), "SELKIES_CLIPBOARD_ENABLED"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_CLIPBOARD_ENABLED", 1)},
+		{"selkies env turning basic auth off", withEnv(linux(selkies), "SELKIES_ENABLE_BASIC_AUTH"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_BASIC_AUTH", 1)},
+		{"selkies env turning its own sharing on", withEnv(linux(selkies), "SELKIES_ENABLE_SHARING"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_SHARING", 1)},
+		{"selkies env showing a sidebar section", withEnv(linux(selkies), "SELKIES_UI_SIDEBAR_SHOW_FILES"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_UI_SIDEBAR_SHOW_FILES", 1)},
+		// The image has no authentication without PASSWORD, and nothing
+		// copies a credentials Secret into the pod.
+		{"selkies credentialsSecretRef without a PASSWORD env", linux(secretRef(selkies)), msgSelkiesPw},
+		{"selkies credentialsSecretRef with a PASSWORD env", withEnv(linux(secretRef(selkies)), "PASSWORD"), ""},
+		{"selkies with an empty PASSWORD env", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{selkies},
+			Env: []corev1.EnvVar{{Name: "PASSWORD"}}}, msgSelkiesPw},
+		{"selkies with a PASSWORD env read from a Secret", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{secretRef(selkies)},
+			Env: []corev1.EnvVar{{Name: "PASSWORD", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{Key: "password"}}}}}, ""},
+		{"kasmvnc credentialsSecretRef alone (the kasmweb images always authenticate)", linux(secretRef(kasm)), ""},
+		{"kasmvnc env with a selkies setting (inert there)", withEnv(linux(kasm), "SELKIES_ENABLE_CLIPBOARD"), ""},
+		{"image profile user on selkies", withProfile(linux(selkies), waasv1alpha2.ImageProfile{User: "alice"}), ""},
+		{"image profile uid on selkies", withProfile(linux(selkies), waasv1alpha2.ImageProfile{UID: ptr.To[int64](1001)}), msgIDsNoKasm},
 
 		{"image profile user on vnc", withProfile(linux(vnc), waasv1alpha2.ImageProfile{User: "alice"}), ""},
 		{"image profile on kasmvnc", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1001), GID: ptr.To[int64](2147483647)}), ""},
@@ -232,6 +273,14 @@ func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
 		}
 		if v := ValidateTemplate(linux(withConfig(kasm, config))); v == nil || v.Message != strings.Replace(msgManagedKey, "%s", strings.Join(path, "."), 1) {
 			t.Errorf("managed key %v: got %v", path, v)
+		}
+	}
+}
+
+func TestValidateTemplateRefusesEverythingSelkiesOwns(t *testing.T) {
+	for _, name := range selkiescfg.ManagedEnv {
+		if v := ValidateTemplate(withEnv(linux(proto{Name: "selkies", Port: 3000}), name)); v == nil || v.Message != strings.Replace(msgSelkiesEnv, "%s", name, 1) {
+			t.Errorf("managed env %s: got %v", name, v)
 		}
 	}
 }

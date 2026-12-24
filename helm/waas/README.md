@@ -96,7 +96,7 @@ table is a quick *what*.
 | defaultPolicy.clipboard | object | `{"copyFromWorkspace":true,"pasteToWorkspace":true}` | Clipboard bridge directions; empty = both allowed. |
 | defaultPolicy.clipboard.copyFromWorkspace | bool | `true` | Allow copying FROM the workspace to the local clipboard. |
 | defaultPolicy.clipboard.pasteToWorkspace | bool | `true` | Allow pasting the local clipboard INTO the workspace. |
-| defaultPolicy.fileTransfer | object | `{}` | File transfer directions (upload / download); empty = both denied. On kasmvnc, download also enables printing. |
+| defaultPolicy.fileTransfer | object | `{}` | File transfer directions (upload / download); empty = both denied. On kasmvnc and selkies, download also enables printing. |
 | defaultPolicy.audio | object | `{"playback":true}` | Audio directions on kasmvnc (playback: workspace sound in the browser; microphone: the browser's into the workspace); empty = both denied. Playback is on by default — plain usability, no egress; the microphone stays opt-in. |
 | defaultPolicy.watermark | string | `""` | KasmVNC desktop watermark text ({user} = owner's username, strftime directives); empty = none. |
 | defaultPolicy.overrides | object | `{"allowedFields":["env","resources","schedule"]}` | Template-override fields the matched user may set at instantiation time (intersected with the template's own allow-list); empty = no policy-level restriction, the template's allow-list alone applies. |
