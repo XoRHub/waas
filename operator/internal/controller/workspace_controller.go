@@ -30,6 +30,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
+	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 )
 
@@ -216,25 +217,37 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Governance re-check, second line behind the admission webhook (see
 	// workspace_governance.go). Only gates the creation of NEW compute:
 	// running pods are never torn down by policy (grandfathering).
-	if !ws.Spec.Paused {
-		hasCompute, err := r.computeExists(ctx, ws, tpl)
-		if err != nil {
-			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+	hasCompute, err := r.computeExists(ctx, ws, tpl)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+	}
+	if !hasCompute {
+		var pol *waasv1alpha2.WorkspacePolicy
+		var denial *policy.Denial
+		if !ws.Spec.Paused {
+			pol, denial = r.evaluateGovernance(ctx, ws, tpl)
 		}
-		if !hasCompute {
-			pol, denial := r.evaluateGovernance(ctx, ws, tpl)
-			if denial != nil {
-				r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
-				if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
-					return ctrl.Result{}, err
-				}
-				// Policies and catalog can change; retry on a slow loop.
-				return ctrl.Result{RequeueAfter: requeueMissing}, nil
+		if denial == nil {
+			// The existing target namespace must enforce the template's
+			// explicit Pod Security level (shared namespaces keep their
+			// first creator's). Paused too: a workspace created paused
+			// still gets its 0-replica workload, grandfathered at resume.
+			if denial, err = r.checkNamespacePodSecurity(ctx, ws, tpl); err != nil {
+				return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 			}
-			if pol != nil {
-				r.recordEvent(ws, corev1.EventTypeNormal, "PolicyApplied",
-					fmt.Sprintf("workspace admitted under policy %q for owner %s", pol.Name, ws.Spec.Owner))
+		}
+		if denial != nil {
+			r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
+			if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
+				return ctrl.Result{}, err
 			}
+			// Policies, catalog and namespace labels can change;
+			// retry on a slow loop.
+			return ctrl.Result{RequeueAfter: requeueMissing}, nil
+		}
+		if pol != nil {
+			r.recordEvent(ws, corev1.EventTypeNormal, "PolicyApplied",
+				fmt.Sprintf("workspace admitted under policy %q for owner %s", pol.Name, ws.Spec.Owner))
 		}
 	}
 

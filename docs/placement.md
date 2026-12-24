@@ -184,8 +184,8 @@ reconcile (see below):
 - **Labels**: `app.kubernetes.io/managed-by=waas-operator`,
   `waas.xorhub.io/owner=<owner>` (personal namespaces only — the
   nominal case under the per-user default; shared namespaces host
-  several owners and get no ownership label), Pod Security
-  `enforce=baseline` / `warn=restricted` (see below) + template
+  several owners and get no ownership label), Pod Security levels
+  (`enforce=baseline` / `warn=restricted` unless configured, see below) + template
   labels/annotations (`placement.namespaceLabels/Annotations`, denylist
   applied, platform keys always win).
 - **`waas-quota` ResourceQuota** derived from the owner policy's
@@ -232,6 +232,61 @@ reconcile (see below):
 
 #### Pod Security: why `baseline`, and how to raise it
 
+The levels stamped on a namespace the operator **creates** resolve per
+mode (`enforce`, `warn`, `audit`), first set wins:
+
+1. the template's `spec.placement.podSecurity.{enforce,warn,audit}`
+   (`privileged`, `baseline` or `restricted`);
+2. the platform default, Helm `operator.podSecurity.{enforce,warn,audit}`
+   (operator env `WAAS_POD_SECURITY_*`; an unknown level makes the
+   operator refuse to start);
+3. the built-in: `enforce=baseline`, `warn=restricted`, no `audit` label.
+
+```yaml
+spec:
+  placement:
+    namespace: waas-priv-{user}   # its own namespaces, see below
+    podSecurity:
+      enforce: restricted
+```
+
+**Create-only.** The levels shape namespaces created from then on.
+Changing a template or the Helm defaults never relabels an existing
+namespace — relabel it by hand (below); the operator never reverts you.
+
+**Shared namespaces keep their first creator's level.** Templates whose
+pattern resolves to the same namespace (two templates on the default
+`waas-{user}`, for instance) share it, and the namespace keeps the
+levels of whichever template created it. Give templates with different
+levels distinct `placement.namespace` patterns, such as
+`waas-priv-{user}`. The template webhook (and the portal's template
+editor) warns, without refusing, when a template with an explicit
+`enforce` shares its pattern with another template whose explicit
+`enforce` differs; a template that sets no `enforce` is not compared.
+
+**Fail-closed check.** When a template sets `podSecurity.enforce`
+explicitly, the operator reads the existing target namespace before
+creating a workspace's compute: unless its
+`pod-security.kubernetes.io/enforce` label is exactly that level, the
+workspace goes `Failed` with condition reason
+`NamespacePodSecurityMismatch` and a Warning event of the same reason,
+e.g. `namespace "waas-alice" has enforce=baseline, template "prod"
+requires restricted; relabel the namespace
+(pod-security.kubernetes.io/enforce=restricted), or recreate the
+workspace once the template has its own placement.namespace pattern`.
+Looser would silently weaken the template, stricter would get its pods
+refused; a namespace without the label (typically admin-created) counts
+as a mismatch. It retries on the slow loop, so relabelling the
+namespace unblocks it. Changing the template's `placement.namespace`
+does **not**: a workspace's target namespace is frozen at creation, so
+a new pattern only applies to workspaces created afterwards — delete
+and recreate the failed one. The check is read-only, opt-in (templates
+without an explicit `enforce` are not checked), runs for paused
+workspaces too, and only gates NEW compute: a workspace whose pods
+already exist is never failed by it. `warn` / `audit` are only compared
+when `enforce` is set explicitly as well; a mismatch there only emits a
+Warning event, the workspace proceeds.
+
 `enforce=baseline` is **not** a statement that desktops need baseline.
 Measured on 2026-07-25 against the published catalog
 (`ubuntu-desktop-noble`, `firefox`, `kasmweb/terminal`): with
@@ -252,20 +307,24 @@ except where it matters. Leaving it empty keeps the admin's tooling in
 charge.
 
 `warn=restricted` is the canary: the cluster tells you what raising
-`enforce` would cost, without breaking a session. To raise it:
+`enforce` would cost, without breaking a session. To raise it for new
+namespaces, set `operator.podSecurity.enforce` or the template's
+`placement.podSecurity.enforce`; for an existing namespace:
 
 ```sh
 kubectl label ns <workspace-namespace> \
   pod-security.kubernetes.io/enforce=restricted --overwrite
 ```
 
-The bootstrap is create-only, so the operator never reverts it. Pair it
-with a template `workload.securityContext` (or a mutation policy)
-supplying the three controls above, otherwise the namespace will refuse
-its own pods. Note the label cannot be set through
-`placement.namespaceLabels`: `pkg/metakeys` denies every
-`*.kubernetes.io` key, so a template author — who is not necessarily a
-platform admin — cannot lower a namespace to `privileged`.
+**`restricted` prerequisite**: pods must carry the three controls above.
+WaaS leaves the container `securityContext` empty on purpose, so supply
+them with a template `workload.securityContext` or a cluster mutation
+policy, otherwise the namespace refuses its own pods. Note the labels
+cannot be set through `placement.namespaceLabels`: `pkg/metakeys`
+denies every `*.kubernetes.io` key. `placement.podSecurity` is the only
+door — an enumerated field, so a `privileged` level is explicit and
+visible in review; whoever may write templates may lower the level of
+the namespaces they create, so grant template write access accordingly.
 
 ⚠️ **secretKeyRef constraint**: a template's `env.valueFrom.secretKeyRef`
 resolves in the **pod's** namespace, i.e. the target namespace — never

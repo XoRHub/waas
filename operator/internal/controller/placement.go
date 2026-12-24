@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -102,12 +103,83 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		Labels:      metakeys.MergeAllowed(userLabels, platform),
 		Annotations: metakeys.MergeAllowed(userAnnotations, nil),
 	}}
-	if err := r.Create(ctx, ns); err != nil && !apierrors.IsAlreadyExists(err) {
+	switch err := r.Create(ctx, ns); {
+	case apierrors.IsAlreadyExists(err):
+		// Created concurrently, unseen by the cache, so unseen by
+		// checkNamespacePodSecurity: retry once the cache has it.
+		if explicitEnforce(tpl) {
+			return fmt.Errorf("namespace %s created concurrently, retrying its Pod Security check", name)
+		}
+	case err != nil:
 		return fmt.Errorf("creating namespace %s: %w", name, err)
+	default:
+		r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceCreated",
+			fmt.Sprintf("created workload namespace %q (owner %s)", name, ws.Spec.Owner))
 	}
-	r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceCreated",
-		fmt.Sprintf("created workload namespace %q (owner %s)", name, ws.Spec.Owner))
 	return r.bootstrapNamespace(ctx, ws, tpl, name)
+}
+
+// checkNamespacePodSecurity is the read-only counterpart of the
+// create-only labels: templates sharing a namespace pattern share its
+// namespaces, whose level is the first creator's. When the template sets
+// an explicit enforce level (opt-in), an EXISTING target namespace must
+// carry exactly that level — looser would silently weaken it, stricter
+// would get the pods refused — or the workspace is denied. Explicit
+// warn/audit mismatches only raise a Warning event.
+func (r *WorkspaceReconciler) checkNamespacePodSecurity(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (*policy.Denial, error) {
+	if !explicitEnforce(tpl) {
+		return nil, nil
+	}
+	name := computeNamespace(ws)
+	if name == ws.Namespace {
+		return nil, nil
+	}
+	ns := &corev1.Namespace{}
+	if err := r.Get(ctx, client.ObjectKey{Name: name}, ns); err != nil {
+		if apierrors.IsNotFound(err) {
+			// ensureNamespace creates it with the template's levels.
+			return nil, nil
+		}
+		return nil, fmt.Errorf("fetching namespace %s: %w", name, err)
+	}
+	levels := *tpl.Spec.Placement.PodSecurity
+	for key, want := range policy.PodSecurityLabels(waasv1alpha2.PodSecuritySpec{Warn: levels.Warn, Audit: levels.Audit}) {
+		if msg := podSecurityMismatch(ns, tpl, key, want); msg != "" {
+			r.recordEvent(ws, corev1.EventTypeWarning, string(ReasonNamespacePodSecurityMismatch), msg+" (not enforced, the workspace proceeds)")
+		}
+	}
+	for key, want := range policy.PodSecurityLabels(waasv1alpha2.PodSecuritySpec{Enforce: levels.Enforce}) {
+		if msg := podSecurityMismatch(ns, tpl, key, want); msg != "" {
+			// spec.targetNamespace is frozen: a new placement.namespace
+			// pattern only helps a recreated workspace.
+			return &policy.Denial{
+				Reason: ReasonNamespacePodSecurityMismatch,
+				Message: fmt.Sprintf("%s; relabel the namespace (%s=%s), or recreate the workspace once the template has its own placement.namespace pattern",
+					msg, key, want),
+			}, nil
+		}
+	}
+	return nil, nil
+}
+
+// explicitEnforce reports whether tpl opts into the namespace Pod
+// Security check by setting placement.podSecurity.enforce itself.
+func explicitEnforce(tpl *waasv1alpha2.WorkspaceTemplate) bool {
+	p := tpl.Spec.Placement
+	return p != nil && p.PodSecurity != nil && p.PodSecurity.Enforce != ""
+}
+
+// podSecurityMismatch describes how ns differs from the PSA label
+// key=want, "" when it does not.
+func podSecurityMismatch(ns *corev1.Namespace, tpl *waasv1alpha2.WorkspaceTemplate, key, want string) string {
+	got, ok := ns.Labels[key]
+	switch {
+	case got == want:
+		return ""
+	case !ok:
+		return fmt.Sprintf("namespace %q has no %s label, template %q requires %s", ns.Name, key, tpl.Name, want)
+	}
+	return fmt.Sprintf("namespace %q has %s=%s, template %q requires %s", ns.Name, path.Base(key), got, tpl.Name, want)
 }
 
 // bootstrapNamespace installs the accompanying objects of a fresh

@@ -629,7 +629,10 @@ spec:
                       PodSecurity sets the Pod Security Admission levels stamped on
                       namespaces the operator creates; a level left unset follows the
                       platform default. Applied at namespace creation only: an existing
-                      namespace keeps its labels.
+                      namespace keeps its labels. When enforce is set here, a workspace
+                      whose existing target namespace carries a different enforce label
+                      (or none) is refused (phase Failed); warn and audit are then only
+                      checked, a mismatch raising an event.
                     properties:
                       audit:
                         description: Audit records an audit annotation for pods violating

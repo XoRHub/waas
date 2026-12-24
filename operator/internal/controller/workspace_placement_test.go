@@ -1252,11 +1252,13 @@ func TestNamespacePodSecurityLabels(t *testing.T) {
 }
 
 // Create-only: an existing namespace keeps its Pod Security labels,
-// whatever the template or the platform default say today.
+// whatever the template or the platform default say today. No explicit
+// enforce: the namespace check would fail the workspace before
+// ensureNamespace runs.
 func TestExistingNamespacePodSecurityLabelsUntouched(t *testing.T) {
 	tpl := linuxTemplate()
 	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
-		PodSecurity: &waasv1alpha2.PodSecuritySpec{Enforce: "restricted", Audit: "restricted"},
+		PodSecurity: &waasv1alpha2.PodSecuritySpec{Audit: "restricted"},
 	}
 	existing := aliceNamespace()
 	existing.Labels["pod-security.kubernetes.io/enforce"] = "privileged"

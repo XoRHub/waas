@@ -35,6 +35,11 @@ import (
 // references a pull secret that cannot be resolved.
 const ReasonPullSecretMissing = policy.Reason("PullSecretMissing")
 
+// ReasonNamespacePodSecurityMismatch marks the fail-closed denial when an
+// existing target namespace does not enforce the template's explicit
+// Pod Security level (see checkNamespacePodSecurity).
+const ReasonNamespacePodSecurityMismatch = policy.Reason("NamespacePodSecurityMismatch")
+
 // pullSecretPodName is the name the PodSpec references: the source name
 // itself when the workspace is unplaced (pod next to the source), the
 // copy's stable name otherwise.

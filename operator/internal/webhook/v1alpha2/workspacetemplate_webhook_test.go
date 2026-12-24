@@ -3,6 +3,7 @@ package v1alpha2
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +13,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/golden"
@@ -733,5 +737,95 @@ func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
 	// The audio port is only held when a protocol exposes it.
 	if _, err := v.ValidateCreate(ctx, with(plainTpl(), []corev1.Container{box("a", port(waasv1alpha2.PulseAudioPort))}, nil)); err != nil {
 		t.Fatalf("port 4713 is free without exposeAudioPort: %v", err)
+	}
+}
+
+// Two templates resolving to the same namespace with different enforce
+// levels: the first to create it wins. Admitted with a warning, never
+// denied.
+func TestTemplateWebhookWarnsOnSharedNamespacePodSecurity(t *testing.T) {
+	ctx := context.Background()
+	tplPSA := func(name, pattern string, enforce waasv1alpha2.PodSecurityLevel) *waasv1alpha2.WorkspaceTemplate {
+		tpl := plainTpl()
+		tpl.Name = name
+		tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: pattern}
+		if enforce != "" {
+			tpl.Spec.Placement.PodSecurity = &waasv1alpha2.PodSecuritySpec{Enforce: enforce}
+		}
+		return tpl
+	}
+	validator := func(objs ...client.Object) *WorkspaceTemplateValidator {
+		return &WorkspaceTemplateValidator{Client: newValidator(t, objs...).Client}
+	}
+	const user = "waas-{user}"
+
+	v := validator(
+		tplPSA("dev", user, "baseline"), tplPSA("lab", user, "privileged"),
+		tplPSA("same", user, "restricted"), tplPSA("other-pattern", "waas-priv-{user}", "baseline"),
+		tplPSA("unset", user, ""))
+	warnings, err := v.ValidateCreate(ctx, tplPSA("prod", user, "restricted"))
+	if err != nil || len(warnings) != 1 {
+		t.Fatalf("want one warning, got %v, %v", warnings, err)
+	}
+	for _, want := range []string{`"prod"`, `"dev" (baseline)`, `"lab" (privileged)`, "first", "placement.namespace"} {
+		if !strings.Contains(warnings[0], want) {
+			t.Errorf("warning %q must contain %q", warnings[0], want)
+		}
+	}
+	for _, unwanted := range []string{"same", "other-pattern", "unset"} {
+		if strings.Contains(warnings[0], `"`+unwanted+`"`) {
+			t.Errorf("warning %q must not name %s", warnings[0], unwanted)
+		}
+	}
+
+	failingList := interceptor.NewClient(newValidator(t).Client.(client.WithWatch), interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return errors.New("boom")
+		},
+	})
+	silent := []struct {
+		name   string
+		v      *WorkspaceTemplateValidator
+		tpl    *waasv1alpha2.WorkspaceTemplate
+		update bool
+	}{
+		{"different patterns", validator(tplPSA("dev", "waas-priv-{user}", "baseline")), tplPSA("prod", user, "restricted"), false},
+		{"same enforce", validator(tplPSA("dev", user, "restricted")), tplPSA("prod", user, "restricted"), false},
+		// Its level depends on the platform default when it creates the
+		// namespace: not judged here (the runtime check covers it).
+		{"other without podSecurity", validator(tplPSA("dev", user, "")), tplPSA("prod", user, "restricted"), false},
+		{"own previous version", validator(tplPSA("prod", user, "baseline")), tplPSA("prod", user, "restricted"), true},
+		{"no podSecurity on this template", validator(tplPSA("dev", user, "baseline")), tplPSA("prod", user, ""), false},
+		{"no other template", validator(), tplPSA("prod", user, "restricted"), false},
+		{"listing fails", &WorkspaceTemplateValidator{Client: failingList}, tplPSA("prod", user, "restricted"), false},
+		// Seed/manifest tests build the validator without a client.
+		{"no client", &WorkspaceTemplateValidator{}, tplPSA("prod", user, "restricted"), false},
+	}
+	for _, tc := range silent {
+		var warnings admission.Warnings
+		var err error
+		if tc.update {
+			warnings, err = tc.v.ValidateUpdate(ctx, tplPSA("prod", user, "baseline"), tc.tpl)
+		} else {
+			warnings, err = tc.v.ValidateCreate(ctx, tc.tpl)
+		}
+		if err != nil || len(warnings) != 0 {
+			t.Errorf("%s: want admitted silently, got %v, %v", tc.name, warnings, err)
+		}
+	}
+
+	// No pattern on either side: both fall back to the same default.
+	bare := plainTpl() // no placement block at all
+	bare.Name = "bare"
+	v = validator(tplPSA("dev", "", "baseline"), bare)
+	if warnings, err := v.ValidateCreate(ctx, tplPSA("prod", "", "restricted")); err != nil || len(warnings) != 1 {
+		t.Fatalf("empty patterns are the same pattern: want one warning, got %v, %v", warnings, err)
+	}
+
+	// Accumulates with the unbounded-containers warning.
+	both := tplPSA("prod", "", "restricted")
+	both.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "proxy", Image: "busybox:1"}}}
+	if warnings, err := v.ValidateCreate(ctx, both); err != nil || len(warnings) != 2 {
+		t.Fatalf("want both warnings, got %v, %v", warnings, err)
 	}
 }

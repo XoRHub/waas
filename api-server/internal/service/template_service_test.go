@@ -1104,19 +1104,44 @@ func TestTemplateSaveWarnsOnUnboundedContainers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	warnings := TemplateWarnings(view)
+	warnings := svc.Warnings(ctx, view)
 	if len(warnings) != 1 || warnings[0] != view.WorkloadSpec.UnboundedContainersWarning() || !strings.Contains(warnings[0], ": proxy;") {
 		t.Fatalf("create must return the shared warning naming proxy, got %v", warnings)
 	}
-	if view, err = svc.Update(ctx, admin, "warned", input(bounded)); err != nil || TemplateWarnings(view) != nil {
-		t.Fatalf("a bounded sidecar must save without a warning, got %v, %v", TemplateWarnings(view), err)
+	if view, err = svc.Update(ctx, admin, "warned", input(bounded)); err != nil || svc.Warnings(ctx, view) != nil {
+		t.Fatalf("a bounded sidecar must save without a warning, got %v, %v", svc.Warnings(ctx, view), err)
 	}
-	if view, err = svc.Update(ctx, admin, "warned", input(corev1.ResourceRequirements{})); err != nil || len(TemplateWarnings(view)) != 1 {
-		t.Fatalf("update must warn too, got %v, %v", TemplateWarnings(view), err)
+	if view, err = svc.Update(ctx, admin, "warned", input(corev1.ResourceRequirements{})); err != nil || len(svc.Warnings(ctx, view)) != 1 {
+		t.Fatalf("update must warn too, got %v, %v", svc.Warnings(ctx, view), err)
 	}
 	// No workload block at all: nothing to warn about.
-	if w := TemplateWarnings(&model.WorkspaceTemplate{}); w != nil {
+	if w := svc.Warnings(ctx, &model.WorkspaceTemplate{}); w != nil {
 		t.Fatalf("no workload, no warning, got %v", w)
+	}
+}
+
+// The webhook's shared-namespace Pod Security warning, for the REST caller.
+func TestTemplateSaveWarnsOnSharedNamespacePodSecurity(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	svc := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	input := func(name string, enforce waasv1alpha2.PodSecurityLevel) TemplateInput {
+		return TemplateInput{Name: name, DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly,
+			Placement: &waasv1alpha2.WorkspacePlacement{PodSecurity: &waasv1alpha2.PodSecuritySpec{Enforce: enforce}}}
+	}
+	if _, err := svc.Create(ctx, admin, input("dev", "baseline")); err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.Create(ctx, admin, input("prod", "restricted"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := svc.Warnings(ctx, view); len(w) != 1 || !strings.Contains(w[0], `"dev" (baseline)`) {
+		t.Fatalf("want the shared-namespace warning naming dev, got %v", w)
+	}
+	if view, err = svc.Update(ctx, admin, "prod", input("prod", "baseline")); err != nil || svc.Warnings(ctx, view) != nil {
+		t.Fatalf("same level: no warning, got %v, %v", svc.Warnings(ctx, view), err)
 	}
 }
 

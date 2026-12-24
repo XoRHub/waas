@@ -484,7 +484,7 @@
               "type": "object"
             },
             "podSecurity": {
-              "description": "PodSecurity sets the Pod Security Admission levels stamped on\nnamespaces the operator creates; a level left unset follows the\nplatform default. Applied at namespace creation only: an existing\nnamespace keeps its labels.",
+              "description": "PodSecurity sets the Pod Security Admission levels stamped on\nnamespaces the operator creates; a level left unset follows the\nplatform default. Applied at namespace creation only: an existing\nnamespace keeps its labels. When enforce is set here, a workspace\nwhose existing target namespace carries a different enforce label\n(or none) is refused (phase Failed); warn and audit are then only\nchecked, a mismatch raising an event.",
               "properties": {
                 "audit": {
                   "description": "Audit records an audit annotation for pods violating the level.",

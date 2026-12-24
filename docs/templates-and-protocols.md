@@ -141,8 +141,8 @@ What the admin takes on:
   workspace status (the same detection as for the desktop, init
   containers included). A pod the cluster refuses to create is not
   detected: the namespaces the operator creates enforce the `baseline`
-  Pod Security Standard, so a `privileged`, `hostPath` or `hostPort`
-  sidecar there yields a `FailedCreate` event on the ReplicaSet (or
+  Pod Security Standard by default (`docs/placement.md`), so a
+  `privileged`, `hostPath` or `hostPort` sidecar there yields a `FailedCreate` event on the ReplicaSet (or
   StatefulSet) and no pod, and the workspace stays `Provisioning` with
   no reason shown.
 - **Quota.** Their `resources.limits` count in the owner's policy

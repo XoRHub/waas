@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"errors"
 	"maps"
 	"testing"
 
@@ -96,5 +97,24 @@ func TestPodSecurityFromEnv(t *testing.T) {
 	t.Setenv("WAAS_POD_SECURITY_WARN", "Restricted")
 	if _, err := PodSecurityFromEnv(); err == nil {
 		t.Fatal("an unknown level must be refused, not silently dropped")
+	}
+}
+
+// The comparison itself is covered through the template webhook; here:
+// no listing without an explicit enforce, and a listing error is silence.
+func TestPodSecurityConflictWarningListsOnlyWhenNeeded(t *testing.T) {
+	called := false
+	spy := func() ([]waasv1alpha2.WorkspaceTemplate, error) { called = true; return nil, nil }
+	for _, placement := range []*waasv1alpha2.WorkspacePlacement{
+		nil, {}, {PodSecurity: &waasv1alpha2.PodSecuritySpec{Warn: "restricted"}},
+	} {
+		if w := PodSecurityConflictWarning("t", placement, spy); w != "" || called {
+			t.Fatalf("no explicit enforce: no listing, no warning (got %q, listed %v)", w, called)
+		}
+	}
+	failing := func() ([]waasv1alpha2.WorkspaceTemplate, error) { return nil, errors.New("boom") }
+	enforced := &waasv1alpha2.WorkspacePlacement{PodSecurity: &waasv1alpha2.PodSecuritySpec{Enforce: "restricted"}}
+	if w := PodSecurityConflictWarning("t", enforced, failing); w != "" {
+		t.Fatalf("a listing error is best-effort silence, got %q", w)
 	}
 }
