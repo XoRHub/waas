@@ -130,7 +130,7 @@ defaultPolicy:
     # -- Caps on the SUM across all of the matched user's workspaces (cpu/memory/home storage).
     aggregate: { cpu: "2", memory: 3Gi, storage: 15Gi }
     # -- Sizing the portal proposes when the user doesn't choose; display-only, never enforced (a per-image default takes precedence).
-    defaults: { cpu: 500m, memory: 0.5Mi }
+    defaults: { cpu: 500m, memory: 512Mi }
   # -- Workspace longevity bounds; empty = never suspended/deleted.
   lifecycle:
     # -- Pause (compute released, home kept) a workspace idle this long.

@@ -145,6 +145,14 @@ tests:
           path: spec.overrides.allowedFields
           value: [env, resources, schedule, volumes]
 
+  - it: default values propose 500m / 512Mi
+    set:
+      defaultPolicy.enabled: true
+    asserts:
+      - equal:
+          path: spec.limits.defaults
+          value: { cpu: 500m, memory: 512Mi }
+
   - it: restricting subjects and enabling overrides/remoteWorkspaces are supported for full bootstrap customization
     set:
       defaultPolicy.enabled: true
