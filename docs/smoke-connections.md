@@ -26,7 +26,10 @@ from July 2026.
    instruction, or the stream closing. An open socket isn't enough:
    guacd only opens the connection to the desktop after its handshake
    with wwt. kasmvnc bypasses guacd, so its proof is the KasmVNC RFB
-   banner read through wwt's `/p/kasmvnc/` WebSocket instead;
+   banner read through wwt's `/p/kasmvnc/` WebSocket instead. selkies
+   (opt-in) bypasses guacd too: its proof is the Selkies client page
+   (`200`, HTML) served through wwt's `/p/selkies/` route, then its
+   `/api/websockets` upgrade being accepted;
 6. delete the workspace (always, even on failure).
 
 ## Running it
@@ -45,7 +48,8 @@ Variables: `WAAS_SMOKE_URL` (without it the test **skips** — `go test
 ./...` stays usable offline), `WAAS_SMOKE_USER`/`WAAS_SMOKE_PASSWORD`
 (default dev admin/admin123), `WAAS_SMOKE_PROTOCOLS` (default
 `vnc,kasmvnc` — `rdp` is windows-only in-cluster and the dev k3d has no
-KubeVirt), `WAAS_SMOKE_READY_TIMEOUT` (default 5m),
+KubeVirt; `selkies` is opt-in, `WAAS_SMOKE_PROTOCOLS=vnc,kasmvnc,selkies`:
+its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY_TIMEOUT` (default 5m),
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
 
 ## `vnc-audio` subtest: the PulseAudio port (4713)

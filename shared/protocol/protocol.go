@@ -50,6 +50,10 @@ type Info struct {
 	// account. Never applied to a remote workspace, whose machine is
 	// outside the image contract.
 	DefaultUser string
+	// HomeDir is the home of the protocol's in-cluster images, where a
+	// template's home volume is mounted unless it says otherwise. Empty
+	// means the waas-core-images convention (/home/waas_user).
+	HomeDir string
 	// TemplateDefaultPort is the port a new template entry starts with: the one
 	// the in-cluster images serve. 0 when no template can declare it.
 	TemplateDefaultPort int
@@ -90,7 +94,12 @@ var registry = []Info{
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, Capabilities: kasmvncCapabilities},
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", HomeDir: "/home/kasm-user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, Capabilities: kasmvncCapabilities},
+	// The native web endpoint of the linuxserver.io Selkies images
+	// (plain HTTP on CUSTOM_PORT), reverse-proxied by wwt like kasmvnc.
+	// They authenticate HTTP Basic as CUSTOM_USER (abc) once PASSWORD is
+	// set, and keep the user's files under /config.
+	{Name: "selkies", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "abc", HomeDir: "/config", TemplateDefaultPort: 3000, Capabilities: selkiesCapabilities},
 }
 
 func clone(i Info) Info {

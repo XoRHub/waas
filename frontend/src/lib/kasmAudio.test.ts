@@ -10,7 +10,7 @@ import {
 } from './kasmAudio';
 import { PcmQueue } from './pcmWorklet.js';
 
-vi.mock('@/lib/kasmCookie', () => ({ refreshKasmCookie: () => Promise.resolve(0) }));
+vi.mock('@/lib/annexCookie', () => ({ refreshKasmCookie: () => Promise.resolve(0) }));
 
 describe('wsUrl', () => {
   it("addresses the sidecar's audio routes under the session's kasmvnc route", () => {

@@ -16,7 +16,8 @@
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
 //     its entry's config parsed and its policy-managed keys, then the
-//     managed env);
+//     managed env; selkies: the managed env, then a PASSWORD env
+//     whenever the template brings its own credentials);
 //  5. the image profile: the user's form, the uid then gid bounds, then
 //     the protocols it applies to (uid/gid: kasmvnc; user: a protocol
 //     with a default user).
@@ -33,9 +34,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	corev1 "k8s.io/api/core/v1"
+
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
+	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -57,6 +61,17 @@ func violation(format string, args ...any) *Violation {
 // verbatim: pinned by the webhook golden).
 var osRuleHint = map[string]string{
 	"rdp": ": in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc",
+}
+
+// The env each protocol's operator driver owns (its ManagedEnv), and why,
+// for the refusal. The kasmvnc text is pinned by the webhook golden.
+var managedEnv = []struct {
+	protocol string
+	names    []string
+	why      string
+}{
+	{string(waasv1alpha2.ProtocolKasmVNC), kasmcfg.ManagedEnv, "the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar"},
+	{string(waasv1alpha2.ProtocolSelkies), selkiescfg.ManagedEnv, "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder would break the gateway route"},
 }
 
 // ValidateTemplate returns the first protocol rule the template breaks,
@@ -120,7 +135,7 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	if defaults > 1 {
 		return violation("at most one protocol may be marked default")
 	}
-	// An exclusive protocol (kasmvnc) bypasses guacd, and its
+	// An exclusive protocol (kasmvnc, selkies) bypasses guacd, and its
 	// generated-password mechanism and the vnc/rdp one share the same
 	// pod-copy Secret name (though not the env name: kasmweb's VNC_PW vs
 	// the waas-core-images WAAS_DESKTOP_PASSWORD): only one connection
@@ -134,7 +149,6 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 			}
 		}
 	}
-	hasKasm := seen[string(waasv1alpha2.ProtocolKasmVNC)]
 	// The operator derives the clipboard DLP directives and the watermark
 	// text from the WorkspacePolicy and stamps them over the config at
 	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
@@ -150,13 +164,30 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 				strings.Join(bad, ", "))
 		}
 	}
-	// Same trap for the env the operator stamps on kasmvnc containers
-	// (the kasmvnc driver's ManagedEnv): the kasmweb side-service toggles
-	// and PULSE_SERVER.
-	if hasKasm {
-		if bad := kasmcfg.ManagedEnvNames(spec.Env); len(bad) > 0 {
-			return violation("env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)",
-				strings.Join(bad, ", "))
+	// Same trap for the env the operator stamps on a protocol's containers
+	// (its driver's ManagedEnv).
+	for _, owned := range managedEnv {
+		if !seen[owned.protocol] {
+			continue
+		}
+		var bad []string
+		for _, e := range spec.Env {
+			if slices.Contains(owned.names, e.Name) {
+				bad = append(bad, e.Name)
+			}
+		}
+		if len(bad) > 0 {
+			return violation("env must not set %s: operator-owned on %s containers (%s)", strings.Join(bad, ", "), owned.protocol, owned.why)
+		}
+	}
+	// The linuxserver.io images serve the desktop with no authentication
+	// at all unless PASSWORD is set, and nothing copies an entry's
+	// credentials Secret into the pod: a template that brings its own
+	// credentials (so that the operator generates none) must set it.
+	if entry := spec.ProtocolNamed(string(waasv1alpha2.ProtocolSelkies)); entry != nil {
+		i := slices.IndexFunc(spec.Env, func(e corev1.EnvVar) bool { return e.Name == selkiescfg.EnvPassword })
+		if (entry.CredentialsSecretRef != "" || i >= 0) && (i < 0 || spec.Env[i].Value == "" && spec.Env[i].ValueFrom == nil) {
+			return violation("protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a %s env) must set a non-empty %[1]s env: without it the image serves the desktop with no authentication", selkiescfg.EnvPassword)
 		}
 	}
 	return validateImageProfile(spec)

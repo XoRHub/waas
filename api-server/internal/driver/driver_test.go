@@ -103,6 +103,18 @@ func TestExtrasReadTheKasmVNCEntry(t *testing.T) {
 	}
 }
 
+// The operator-generated password of each protocol, under the name the
+// operator's driver stores it: none where the operator generates none
+// (ssh is remote-only; an unknown name).
+func TestGeneratedSecretName(t *testing.T) {
+	want := map[string]string{"vnc": "waas-desktop-marc", "rdp": "waas-desktop-marc", "ssh": "", "kasmvnc": "waas-kasm-marc", "selkies": "waas-selkies-marc", "telnet": ""}
+	for _, proto := range everyProtocol() {
+		if got, listed := For(proto).GeneratedSecretName("marc"), want[proto]; got != listed {
+			t.Errorf("%s: generated secret %q, want %q", proto, got, listed)
+		}
+	}
+}
+
 // Only kasmvnc has an operator-rendered config to show.
 func TestConfigMapKey(t *testing.T) {
 	for _, proto := range everyProtocol() {
@@ -159,6 +171,7 @@ func TestUnenforcedDenials(t *testing.T) {
 		{"granted on rdp", "rdp", allGranted, map[string]string{"enable-audio-input": "true"}, nil},
 		{"ssh carries no audio", "ssh", Grants{}, nil, nil},
 		{"kasmvnc applies every denial", "kasmvnc", Grants{}, nil, nil},
+		{"selkies applies every denial", "selkies", Grants{}, nil, nil},
 		{"an unknown protocol claims nothing", "telnet", Grants{}, nil, nil},
 	} {
 		if got := For(tc.proto).Capabilities(tc.grants, tc.params).UnenforcedDenials; !slices.Equal(got, tc.want) {

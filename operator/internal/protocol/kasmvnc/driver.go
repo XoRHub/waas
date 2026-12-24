@@ -5,13 +5,8 @@
 package kasmvnc
 
 import (
-	"path"
-	"slices"
-
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
@@ -20,13 +15,12 @@ import (
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
 )
 
-// The operator-managed /dev/shm of kasmvnc pods (see Contribute). 512Mi
+// The operator-managed /dev/shm of kasmvnc pods (protocol.Shm). 512Mi
 // is enough for Firefox/Chrome; a Memory-medium emptyDir counts against
 // the container's memory limit.
 const (
 	ShmVolume = "kasmvnc-shm"
 	ShmSize   = "512Mi"
-	shmPath   = "/dev/shm"
 )
 
 type driver struct {
@@ -57,14 +51,9 @@ func (driver) ManagedEnv() []string { return kasmcfg.ManagedEnv }
 // v1alpha2.KasmSecretName. Generated when the template serves kasmvnc
 // with no explicit password source for THIS workspace.
 func (d driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
-	entry := tpl.Spec.ProtocolNamed(d.Name())
-	return protocol.Credential{
-		Generated: tpl.Spec.OS != waasv1alpha2.OSWindows && entry != nil && entry.CredentialsSecretRef == "" &&
-			protocol.FindEnv(protocol.MergedEnv(ws, tpl), kasmvncsidecar.EnvPassword) == nil,
-		SecretName: waasv1alpha2.KasmSecretName(ws.Name),
-		EnvName:    kasmvncsidecar.EnvPassword,
-		Label:      "kasm",
-	}
+	c := protocol.WebCredential(ws, tpl, d.Name(), kasmvncsidecar.EnvPassword, waasv1alpha2.KasmSecretName(ws.Name), "kasm")
+	c.Generated = c.Generated && tpl.Spec.OS != waasv1alpha2.OSWindows
+	return c
 }
 
 // sidecarEnabled says whether THIS workspace gets the sidecar: the image
@@ -135,13 +124,9 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 		out.Annotations = map[string]string{ConfigHashAnnotation: ConfigHash(content)}
 	}
 
-	// Browsers in kasmweb images outgrow the container runtime's default
-	// 64Mi /dev/shm. An admin mount there (volumes passthrough) wins: a
-	// second mount on the same path would be rejected by the API server.
-	if !slices.ContainsFunc(in.Mounts, func(m corev1.VolumeMount) bool { return path.Clean(m.MountPath) == shmPath }) {
-		out.Volumes = append(out.Volumes, memoryVolume(ShmVolume, ShmSize))
-		out.Mounts = append(out.Mounts, corev1.VolumeMount{Name: ShmVolume, MountPath: shmPath})
-	}
+	shmVolumes, shmMounts := protocol.Shm(in.Mounts, ShmVolume, ShmSize)
+	out.Volumes = append(out.Volumes, shmVolumes...)
+	out.Mounts = append(out.Mounts, shmMounts...)
 
 	// The kasmweb side services are stamped off, except the printer when
 	// the owner's policy allows download (kasmcfg.SideServiceEnv).
@@ -157,20 +142,10 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	// emptyDir with it: its PulseAudio socket and microphone FIFO live
 	// there, and the desktop's audio clients are pointed at it.
 	if pw := protocol.FindEnv(in.Env, kasmvncsidecar.EnvPassword); pw != nil && d.sidecarEnabled(in.Workspace, in.Template) {
-		out.Volumes = append(out.Volumes, memoryVolume(PulseVolume, pulseSize))
+		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
 		out.Env = append(out.Env, corev1.EnvVar{Name: kasmvncsidecar.EnvPulseServer, Value: kasmvncsidecar.PulseServer})
 		out.Sidecars = []corev1.Container{sidecarContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.sidecar)}
 	}
 	return out
-}
-
-func memoryVolume(name, size string) corev1.Volume {
-	return corev1.Volume{
-		Name: name,
-		VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
-			Medium:    corev1.StorageMediumMemory,
-			SizeLimit: ptr.To(resource.MustParse(size)),
-		}},
-	}
 }

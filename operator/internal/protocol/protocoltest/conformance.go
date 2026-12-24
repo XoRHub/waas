@@ -120,7 +120,10 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 			other.Policy = protocol.PolicyDecision{
 				ClipboardCopy:  !in.Policy.ClipboardCopy,
 				ClipboardPaste: !in.Policy.ClipboardPaste,
+				Upload:         !in.Policy.Upload,
 				Download:       !in.Policy.Download,
+				AudioPlayback:  !in.Policy.AudioPlayback,
+				Microphone:     !in.Policy.Microphone,
 				Watermark:      in.Policy.Watermark + "{user}",
 				Username:       in.Policy.Username + "x",
 			}

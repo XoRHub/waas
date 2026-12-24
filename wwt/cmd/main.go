@@ -13,6 +13,7 @@ import (
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/kasm"
 	"github.com/xorhub/waas/wwt/internal/proxy"
+	"github.com/xorhub/waas/wwt/internal/selkies"
 )
 
 func main() {
@@ -59,10 +60,11 @@ func main() {
 func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr string, metricsEnabled bool) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/ws", proxy.NewHandler(issuer, keys, api, guacdAddr))
-	// KasmVNC sessions: the whole client web app (assets + /websockify)
-	// is reverse-proxied under /p/kasmvnc/{sessionID}/ — see internal/kasm,
-	// mounted behind the mux every annex protocol shares (internal/gateway).
-	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api)).Register(mux)
+	// KasmVNC and Selkies sessions: the whole client web app (assets +
+	// WebSocket) is reverse-proxied under /p/<protocol>/{sessionID}/ — see
+	// internal/kasm and internal/selkies, mounted behind the mux every
+	// annex protocol shares (internal/gateway).
+	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api), selkies.NewAnnex(api)).Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	// Prometheus scrape endpoint, opt-in and cluster-internal only: the

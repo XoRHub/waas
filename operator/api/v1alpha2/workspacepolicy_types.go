@@ -71,18 +71,19 @@ type WorkspacePolicySpec struct {
 	// their workspace sessions, per direction. Absent = both directions
 	// denied (fail closed): a wider channel than the clipboard, so it is
 	// opt-in. Carried in the connection token and the session
-	// capabilities; today it reaches the kasmvnc data plane only
-	// (printing follows download) — the guacd sftp/drive parameters stay
-	// platform-blocked.
+	// capabilities; today it reaches the kasmvnc and selkies data planes
+	// only (printing follows download) — the guacd sftp/drive parameters
+	// stay platform-blocked.
 	// +optional
 	FileTransfer *FileTransferPolicy `json:"fileTransfer,omitempty"`
 
 	// Audio gates the session's sound, per direction. Absent = both
 	// denied (fail closed), like FileTransfer. Carried in the connection
-	// token and the session capabilities. Enforced on kasmvnc only: wwt
-	// gates the kasmvnc-sidecar's /audio and /mic per direction. On guacd
-	// vnc/rdp nothing applies the decision: a denial is surfaced to the
-	// user as unenforced (ADR 0005 § Unenforced decisions).
+	// token and the session capabilities. Enforced on kasmvnc (wwt gates
+	// the kasmvnc-sidecar's /audio and /mic per direction) and on selkies
+	// (the workspace owner's decision, set on the desktop's Selkies). On
+	// guacd vnc/rdp nothing applies the decision: a denial is surfaced to
+	// the user as unenforced (ADR 0005 § Unenforced decisions).
 	// +optional
 	Audio *AudioPolicy `json:"audio,omitempty"`
 
@@ -149,14 +150,15 @@ type FileTransferPolicy struct {
 	// +optional
 	Upload bool `json:"upload,omitempty"`
 	// Download permits fetching files FROM the workspace to the user's
-	// machine (data exfiltration direction). On kasmvnc it also enables
-	// printing — print-to-PDF then download, the same egress class.
+	// machine (data exfiltration direction). On kasmvnc and selkies it
+	// also enables printing — print-to-PDF then download, the same egress
+	// class.
 	// +optional
 	Download bool `json:"download,omitempty"`
 }
 
 // AudioPolicy decides the two audio directions independently. Absent
-// booleans mean denied. Enforced on kasmvnc only (see
+// booleans mean denied. Enforced on kasmvnc and selkies only (see
 // WorkspacePolicySpec.Audio).
 type AudioPolicy struct {
 	// Playback permits hearing the workspace's sound in the browser.

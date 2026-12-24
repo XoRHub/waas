@@ -5,7 +5,8 @@
 // the public API, waits for readiness and establishes a REAL session
 // through wwt/guacd — the test is green only when guacd's protocol client
 // actually reached the desktop (first "sync" instruction received, or the
-// KasmVNC RFB banner). It exists because "the workspace is Ready" proves nothing
+// KasmVNC RFB banner; selkies, opt-in, proves its client page and
+// WebSocket handshake). It exists because "the workspace is Ready" proves nothing
 // about the session path: a NetworkPolicy locking guacd out, a wrong
 // Status.Address or broken credentials all pass readiness and only die at
 // connection time.
@@ -276,14 +277,22 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 		t.Fatalf("connect negotiated %q, wanted %q", conn.Protocol, protocol)
 	}
 
-	if protocol == "kasmvnc" {
+	switch protocol {
+	case "kasmvnc":
 		// kasmvnc bypasses guacd: the proof is the KasmVNC RFB banner
 		// through wwt's reverse proxy.
 		if err := establishKasmSession(c.base, conn.SessionID, conn.ConnectionToken); err != nil {
 			t.Fatalf("kasmvnc session via wwt failed: %v", err)
 		}
 		t.Logf("kasmvnc session established through wwt (template %s)", template)
-	} else {
+	case "selkies":
+		// selkies bypasses guacd too: the proof is its client page and
+		// its WebSocket handshake through wwt's reverse proxy.
+		if err := establishSelkiesSession(c.base, conn.SessionID, conn.ConnectionToken); err != nil {
+			t.Fatalf("selkies session via wwt failed: %v", err)
+		}
+		t.Logf("selkies session established through wwt (template %s)", template)
+	default:
 		if err := establishSession(c.base, conn.ConnectionToken); err != nil {
 			t.Fatalf("%s session via guacd failed: %v", protocol, err)
 		}
@@ -509,4 +518,42 @@ func establishKasmSession(base, sessionID, token string) error {
 		return fmt.Errorf("expected the KasmVNC RFB banner, got %q", message)
 	}
 	return nil
+}
+
+// establishSelkiesSession loads the Selkies client through wwt's selkies
+// reverse proxy (an HTML page: wwt stripped the session prefix and Selkies
+// accepted the injected Basic pair), then opens the client's WebSocket
+// and expects the upgrade to be accepted. Selkies only speaks once its
+// client did, so the accepted handshake is the proof, not a first frame.
+func establishSelkiesSession(base, sessionID, token string) error {
+	u, err := url.Parse(base)
+	if err != nil {
+		return err
+	}
+	session := fmt.Sprintf("%s/p/selkies/%s/", u.Host, sessionID)
+	query := "?token=" + url.QueryEscape(token)
+	resp, err := http.Get(u.Scheme + "://" + session + query)
+	if err != nil {
+		return fmt.Errorf("selkies client page: %w", err)
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		return fmt.Errorf("selkies client page: status %d, content type %q: %s", resp.StatusCode, resp.Header.Get("Content-Type"), strings.TrimSpace(string(body)))
+	}
+
+	scheme := "ws"
+	if u.Scheme == "https" {
+		scheme = "wss"
+	}
+	dialer := websocket.Dialer{HandshakeTimeout: 15 * time.Second}
+	sock, wsResp, err := dialer.Dial(scheme+"://"+session+"api/websockets"+query, http.Header{"Origin": {base}})
+	if err != nil {
+		if wsResp != nil {
+			body, _ := io.ReadAll(io.LimitReader(wsResp.Body, 512))
+			return fmt.Errorf("selkies websocket dial: %w (status %d: %s)", err, wsResp.StatusCode, strings.TrimSpace(string(body)))
+		}
+		return fmt.Errorf("selkies websocket dial: %w", err)
+	}
+	return sock.Close()
 }

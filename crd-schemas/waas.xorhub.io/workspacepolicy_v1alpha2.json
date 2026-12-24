@@ -16,7 +16,7 @@
       "description": "WorkspacePolicySpec is the admin-defined envelope for self-service.\n\nResolution rule (deliberate, keep in sync with pkg/policy): among all\npolicies whose subjects match the user, the HIGHEST spec.priority wins\nand applies as a whole \u2014 no field merging between policies. Ties break\non the lexicographically smallest name and surface a warning, because\ntwo same-priority matches are a configuration smell. A policy with no\nsubjects matches every authenticated user: name one \"default\" with\npriority 0 as the restrictive fallback. No matching policy at all\nmeans DENY (fail closed).",
       "properties": {
         "audio": {
-          "description": "Audio gates the session's sound, per direction. Absent = both\ndenied (fail closed), like FileTransfer. Carried in the connection\ntoken and the session capabilities. Enforced on kasmvnc only: wwt\ngates the kasmvnc-sidecar's /audio and /mic per direction. On guacd\nvnc/rdp nothing applies the decision: a denial is surfaced to the\nuser as unenforced (ADR 0005 \u00a7 Unenforced decisions).",
+          "description": "Audio gates the session's sound, per direction. Absent = both\ndenied (fail closed), like FileTransfer. Carried in the connection\ntoken and the session capabilities. Enforced on kasmvnc (wwt gates\nthe kasmvnc-sidecar's /audio and /mic per direction) and on selkies\n(the workspace owner's decision, set on the desktop's Selkies). On\nguacd vnc/rdp nothing applies the decision: a denial is surfaced to\nthe user as unenforced (ADR 0005 \u00a7 Unenforced decisions).",
           "properties": {
             "microphone": {
               "description": "Microphone permits sending the browser's microphone INTO the\nworkspace (data injection direction, and a live capture of the\nuser's surroundings \u2014 the stricter of the two).",
@@ -44,10 +44,10 @@
           "type": "object"
         },
         "fileTransfer": {
-          "description": "FileTransfer gates file movement between the user's machine and\ntheir workspace sessions, per direction. Absent = both directions\ndenied (fail closed): a wider channel than the clipboard, so it is\nopt-in. Carried in the connection token and the session\ncapabilities; today it reaches the kasmvnc data plane only\n(printing follows download) \u2014 the guacd sftp/drive parameters stay\nplatform-blocked.",
+          "description": "FileTransfer gates file movement between the user's machine and\ntheir workspace sessions, per direction. Absent = both directions\ndenied (fail closed): a wider channel than the clipboard, so it is\nopt-in. Carried in the connection token and the session\ncapabilities; today it reaches the kasmvnc and selkies data planes\nonly (printing follows download) \u2014 the guacd sftp/drive parameters\nstay platform-blocked.",
           "properties": {
             "download": {
-              "description": "Download permits fetching files FROM the workspace to the user's\nmachine (data exfiltration direction). On kasmvnc it also enables\nprinting \u2014 print-to-PDF then download, the same egress class.",
+              "description": "Download permits fetching files FROM the workspace to the user's\nmachine (data exfiltration direction). On kasmvnc and selkies it\nalso enables printing \u2014 print-to-PDF then download, the same egress\nclass.",
               "type": "boolean"
             },
             "upload": {

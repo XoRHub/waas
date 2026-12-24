@@ -48,6 +48,11 @@ type Driver interface {
 	// ConfigMapKey is the key of the protocol's operator-rendered config
 	// in the workspace's ConfigMap; empty when the protocol has none.
 	ConfigMapKey() string
+	// GeneratedSecretName names the Secret, next to the Workspace CR,
+	// holding the password the operator generates for a workspace of the
+	// protocol when no explicit source provides one (the operator
+	// driver's Credential.SecretName); empty when it generates none.
+	GeneratedSecretName(workspace string) string
 }
 
 // For returns the protocol's driver. An unknown name (a session row may
@@ -56,8 +61,11 @@ type Driver interface {
 // protocol-specific is added or claimed.
 func For(name string) Driver {
 	info, _ := protocol.Lookup(name)
-	if name == string(waasv1alpha2.ProtocolKasmVNC) {
+	switch name {
+	case string(waasv1alpha2.ProtocolKasmVNC):
 		return kasmvnc{common{info}}
+	case string(waasv1alpha2.ProtocolSelkies):
+		return selkies{common{info}}
 	}
 	return common{info}
 }
@@ -160,6 +168,15 @@ func (common) Extras(*waasv1alpha2.WorkspaceTemplate, *model.SessionCapabilities
 
 func (common) ConfigMapKey() string { return "" }
 
+// GeneratedSecretName: vnc and rdp share one desktop password per
+// workspace; nothing is generated for a protocol no template declares.
+func (d common) GeneratedSecretName(workspace string) string {
+	if !d.info.InCluster() {
+		return ""
+	}
+	return waasv1alpha2.DesktopSecretName(workspace)
+}
+
 // clipboardLock: the policy wins the label when both gates deny —
 // removing the param would change nothing.
 func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
@@ -184,3 +201,15 @@ func (d kasmvnc) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.Session
 }
 
 func (kasmvnc) ConfigMapKey() string { return kasmcfg.ConfigKey }
+
+func (kasmvnc) GeneratedSecretName(workspace string) string {
+	return waasv1alpha2.KasmSecretName(workspace)
+}
+
+// selkies: Selkies applies the rights itself, from the owner's policy the
+// operator stamps on its env; only the credential is its own here.
+type selkies struct{ common }
+
+func (selkies) GeneratedSecretName(workspace string) string {
+	return waasv1alpha2.SelkiesSecretName(workspace)
+}

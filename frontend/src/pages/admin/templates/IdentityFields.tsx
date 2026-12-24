@@ -62,6 +62,7 @@ export function IdentityHeader({
  */
 export function IdentityFields({
   input,
+  defaultHome,
   onPatch,
   onProtocols,
   onApplyRecommendation,
@@ -69,6 +70,8 @@ export function IdentityFields({
   onIdentity,
 }: {
   input: TemplateInput;
+  /** Where the home volume lands when the mount path is left empty. */
+  defaultHome: string;
   onPatch: (patch: Partial<TemplateInput>) => void;
   /** See CatalogImageField.onProtocols. */
   onProtocols?: (imageProtocols: string[]) => void;
@@ -144,11 +147,7 @@ export function IdentityFields({
             className={`${field} font-mono`}
             value={input.homeVolume?.mountPath ?? ''}
             onChange={(e) => setHome(['mountPath'], e.target.value)}
-            placeholder={
-              input.protocols?.some((p) => p.name === 'kasmvnc')
-                ? '/home/kasm-user'
-                : '/home/waas_user'
-            }
+            placeholder={defaultHome}
           />
           <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
             {t('admin.templatesPage.homeMountPathHint')}

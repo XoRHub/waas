@@ -8,7 +8,7 @@ import (
 // The order is a contract: GET /meta/protocols and the catalog's
 // canonical protocol order both follow it.
 func TestNamesKeepTheirOrder(t *testing.T) {
-	if got, want := Names(), []string{"vnc", "rdp", "ssh", "kasmvnc"}; !slices.Equal(got, want) {
+	if got, want := Names(), []string{"vnc", "rdp", "ssh", "kasmvnc", "selkies"}; !slices.Equal(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}
 }
@@ -50,7 +50,7 @@ func TestRegistryEntriesAreWellFormed(t *testing.T) {
 // ssh only serves remote workspaces: it is the one name the CRD enums
 // leave out.
 func TestInClusterNames(t *testing.T) {
-	if got, want := InClusterNames(), []string{"vnc", "rdp", "kasmvnc"}; !slices.Equal(got, want) {
+	if got, want := InClusterNames(), []string{"vnc", "rdp", "kasmvnc", "selkies"}; !slices.Equal(got, want) {
 		t.Fatalf("InClusterNames() = %v, want %v", got, want)
 	}
 }
@@ -58,7 +58,7 @@ func TestInClusterNames(t *testing.T) {
 // Today's image-profile users (ADR 0005 § 5), which lots 1-4 keep: rdp
 // (a windows VM) and ssh (remote machines) have no fixed account.
 func TestDefaultUsers(t *testing.T) {
-	want := map[string]string{"vnc": "waas_user", "rdp": "", "ssh": "", "kasmvnc": "kasm_user"}
+	want := map[string]string{"vnc": "waas_user", "rdp": "", "ssh": "", "kasmvnc": "kasm_user", "selkies": "abc"}
 	for _, p := range All() {
 		if user, listed := want[p.Name]; !listed || p.DefaultUser != user {
 			t.Errorf("%s: default user %q, want %q (listed: %t)", p.Name, p.DefaultUser, user, listed)
@@ -72,7 +72,7 @@ func TestDefaultUsers(t *testing.T) {
 // machine's VNC server listens on the standard 5900. A port is set
 // exactly where the protocol can be declared.
 func TestDefaultPorts(t *testing.T) {
-	want := map[string][2]int{"vnc": {5901, 5900}, "rdp": {3389, 3389}, "ssh": {0, 22}, "kasmvnc": {6901, 0}}
+	want := map[string][2]int{"vnc": {5901, 5900}, "rdp": {3389, 3389}, "ssh": {0, 22}, "kasmvnc": {6901, 0}, "selkies": {3000, 0}}
 	for _, p := range All() {
 		if ports, listed := want[p.Name]; !listed || p.TemplateDefaultPort != ports[0] || p.RemoteDefaultPort != ports[1] {
 			t.Errorf("%s: default ports %d/%d, want %v (listed: %t)", p.Name, p.TemplateDefaultPort, p.RemoteDefaultPort, ports, listed)
@@ -85,9 +85,9 @@ func TestDefaultPorts(t *testing.T) {
 
 // Only kasmvnc reads a config file of its own (kasmvnc.yaml) and a viewer
 // option (its native sidebar, ADR 0005 § 6, Q7); the guacd protocols are
-// tuned through params.
+// tuned through params, selkies through the template's env.
 func TestConfigAndOptionDeclarations(t *testing.T) {
-	want := map[string][]string{"vnc": nil, "rdp": nil, "ssh": nil, "kasmvnc": {"showSidebar"}}
+	want := map[string][]string{"vnc": nil, "rdp": nil, "ssh": nil, "kasmvnc": {"showSidebar"}, "selkies": nil}
 	for _, p := range All() {
 		options, listed := want[p.Name]
 		if !listed || p.ConfigAllowed != (p.Name == "kasmvnc") || !slices.Equal(p.OptionKeys, options) {
@@ -102,6 +102,17 @@ func TestReadsProfileIdentityDeclaration(t *testing.T) {
 	for _, p := range All() {
 		if p.ReadsProfileIdentity != (p.Name == "kasmvnc") {
 			t.Errorf("%s: readsProfileIdentity=%t", p.Name, p.ReadsProfileIdentity)
+		}
+	}
+}
+
+// The home of each protocol's in-cluster images, where a template's home
+// volume lands by default; empty means the waas-core-images convention.
+func TestHomeDirs(t *testing.T) {
+	want := map[string]string{"vnc": "", "rdp": "", "ssh": "", "kasmvnc": "/home/kasm-user", "selkies": "/config"}
+	for _, p := range All() {
+		if home, listed := want[p.Name]; !listed || p.HomeDir != home {
+			t.Errorf("%s: home %q, want %q (listed: %t)", p.Name, p.HomeDir, home, listed)
 		}
 	}
 }

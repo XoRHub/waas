@@ -253,3 +253,34 @@ spec:
       # Dev default: show the KasmVNC native menu (not a production default).
       options:
         showSidebar: "true"
+---
+# Selkies workspace: the linuxserver.io webtop image serves its own web
+# client (plain HTTP on 3000), reverse-proxied by wwt — guacd is not
+# involved. No PASSWORD env on purpose: the operator generates a
+# per-workspace one (the image's HTTP Basic, user abc), and stamps the
+# owner's clipboard / file-transfer / audio policy on the SELKIES_* env.
+# The operator also mounts a 1Gi memory /dev/shm and the home at /config.
+# No securityContext: the image starts as root (s6) and drops to
+# PUID/PGID itself, so runAsNonRoot would keep it from starting.
+apiVersion: waas.xorhub.io/v1alpha2
+kind: WorkspaceTemplate
+metadata:
+  name: selkies-webtop
+spec:
+  displayName: "Webtop — Ubuntu XFCE (Selkies)"
+  description: "Bureau XFCE linuxserver.io (webtop), client web Selkies natif."
+  os: linux
+  image: lscr.io/linuxserver/webtop:ubuntu-xfce
+  homeVolume:
+    volumeClaimTemplate:
+      spec:
+        resources: { requests: { storage: 10Gi } }
+  resources:
+    requests: { cpu: 500m, memory: 2Gi }
+    limits: { cpu: "2", memory: 4Gi }
+  placement:
+    namespace: waas-{user}
+  protocols:
+    - name: selkies
+      port: 3000
+      default: true

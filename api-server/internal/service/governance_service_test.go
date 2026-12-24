@@ -628,11 +628,11 @@ func TestUpsertImageRejectsNonClusterProtocols(t *testing.T) {
 		if m != nil || err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: expected a BadRequest containing %q, got (%+v, %v)", proto, want, m, err)
 		}
-		if !strings.Contains(err.Error(), "[vnc rdp kasmvnc]") {
+		if !strings.Contains(err.Error(), "[vnc rdp kasmvnc selkies]") {
 			t.Fatalf("%s: the message must list the in-cluster protocols, got %v", proto, err)
 		}
 	}
-	for _, proto := range []string{"vnc", "rdp", "kasmvnc"} {
+	for _, proto := range []string{"vnc", "rdp", "kasmvnc", "selkies"} {
 		in := registryImageInput(nil)
 		in.Protocols = []string{proto}
 		if _, err := svc.AdminUpsertImage(ctx, Actor{ID: "admin"}, "img-ok-"+proto, in); err != nil {

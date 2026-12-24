@@ -37,7 +37,7 @@ import { validateWorkload } from './validate';
  * registry, never more (pinned by a test); the webhook stays the gate.
  */
 export const OS_PROTOCOLS: Record<string, string[]> = {
-  linux: ['vnc', 'kasmvnc'],
+  linux: ['vnc', 'kasmvnc', 'selkies'],
   windows: ['rdp'],
 };
 
@@ -407,6 +407,12 @@ export function TemplateDialog({
             content: (
               <IdentityFields
                 input={input}
+                // The operator's default (EffectiveHomeMountPath): the home
+                // of the images of a served protocol that has one.
+                defaultHome={
+                  metaData?.find((m) => m.homeDir && protocols.some((p) => p.name === m.name))
+                    ?.homeDir ?? '/home/waas_user'
+                }
                 onPatch={set}
                 onProtocols={isNew ? fillProtocols : undefined}
                 onApplyRecommendation={applyRecommendation}

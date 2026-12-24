@@ -144,6 +144,11 @@ parameters at connect time.
 | Parameter | Category | Tier | Type | Constraints | Default | Live | Description |
 |---|---|---|---|---|---|---|---|
 
+## selkies
+
+| Parameter | Category | Tier | Type | Constraints | Default | Live | Description |
+|---|---|---|---|---|---|---|---|
+
 ## Adding a parameter
 
 1. Add one entry to the registry in `operator/pkg/params/params.go`:

@@ -552,12 +552,12 @@ reviewed update of those fixtures.
 - Frontend: `vite.config.ts` (dev proxy); `components/DesktopPane.tsx`
   (iframe URL, and the client's desktop WebSocket `path` query setting,
   written `kasm/…` with no leading slash and missed by a first pass);
-  `lib/kasmCookie.ts` (cookie refresh `/waas/session`);
+  `lib/annexCookie.ts` (cookie refresh `/waas/session`);
   `lib/kasmAudio.ts` (audio/mic WebSockets);
   `components/SessionFiles.tsx` (Files routes). Those four `src`
   files now build the prefix from `lib/kasmvncPath.ts`; tests
   `DesktopPane.test.tsx`, `SessionOverlay.test.tsx`,
-  `SessionFiles.test.tsx`, `lib/kasmCookie.test.ts`,
+  `SessionFiles.test.tsx`, `lib/annexCookie.test.ts`,
   `lib/kasmAudio.test.ts`.
 - Smoke: `test/smoke/smoke_test.go` (WebSocket dial URL).
 - Comment: `shared/kasmvncsidecar/kasmvncsidecar.go`.
@@ -732,9 +732,9 @@ change together.
   `audio.playback`. `enable-audio-input` is not gated by
   `audio.microphone` either: the portal opens no microphone stream, but
   wwt would relay one from a custom client holding the token.
-- **Watermark on vnc, rdp and ssh.** An obligation (§ 4.5): a policy
-  watermark is rendered only on kasmvnc; the same user's guacd sessions
-  carry none.
+- **Watermark on vnc, rdp, ssh and selkies.** An obligation (§ 4.5): a
+  policy watermark is rendered only on kasmvnc; the same user's guacd
+  and selkies sessions carry none (selkies: § Lot S-A amendment).
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,
@@ -1442,6 +1442,70 @@ kept as written.
   have no protocols list, and their single endpoint is synthesized on
   read from the row's own `port` / `protocol` columns. Removing it
   needs a data migration, not a schema rule; unchanged.
+
+## Lot S-A amendment: the selkies driver
+
+`selkies` is the second annex protocol: the native web endpoint of the
+linuxserver.io Selkies images, with no sidecar and no image of ours. It
+landed as the contract says, a driver in each face plus a registry entry
+(`shared/protocol`: annex, exclusive, linux, default user `abc`, port
+3000), and it supersedes the provisional Selkies column of the capability
+matrix: the real cells are in `shared/protocol/capability.go` and
+`docs/selkies.md`. Decisions taken:
+
+- **Subpath: wwt strips the prefix, the pod gets no `SUBFOLDER`.** The
+  session ID in `/p/selkies/<session>/` only exists at connect time, and
+  the pod is built long before, so a per-session `SUBFOLDER` is
+  impossible. It is also unnecessary: upstream Selkies only strips the
+  prefix server-side, and its client reads its prefix from the URL it
+  was loaded from. So the annex proxies to the upstream root, as the
+  kasmvnc one does, and `SUBFOLDER` / `SELKIES_SUBFOLDER` are refused in
+  a selkies template (they would break the route).
+- **Credential.** The images have no authentication unless `PASSWORD` is
+  set. The operator generates one per workspace through the one
+  credential mechanism (`waas-selkies-<name>`, env `PASSWORD`), wwt
+  injects HTTP Basic. The api-server no longer names a protocol to find
+  a generated Secret: the API face gained `GeneratedSecretName`. A
+  template bringing its own credentials must set a non-empty `PASSWORD`
+  env (admission refuses it otherwise): nothing copies an entry's
+  `credentialsSecretRef` into the pod, and the image would serve the
+  desktop unauthenticated.
+- **Policy: config-baked, the owner's.** `PolicyDecision` gained
+  `Upload`, `AudioPlayback` and `Microphone`; the driver stamps
+  `SELKIES_ENABLE_CLIPBOARD`, `SELKIES_FILE_TRANSFERS`,
+  `SELKIES_AUDIO_ENABLED`, `SELKIES_MICROPHONE_ENABLED` and
+  `SELKIES_PRINTING_ENABLED` (printing follows `download`, as on
+  kasmvnc: Selkies hands print jobs to the browser, on by default).
+  The booleans carry `|locked`; the clipboard and file-transfer values
+  cannot (the suffix only exists on booleans) and do not need it: they
+  are server policies no client setting widens (checked on a live
+  image). Soft, like every `config` cell: the occupant has passwordless
+  sudo, and hardening the pod against them is the admin's
+  (`docs/selkies.md`). The watermark is a new unenforced decision (list
+  above): Selkies takes an image file, not a text.
+- **What WaaS does not govern is closed or hidden.** Selkies' own
+  session sharing is always off (`SELKIES_ENABLE_SHARING`): a WaaS
+  session is shared through the portal. The sidebar sections of a
+  denied right (clipboard, files, audio) and the sharing one are hidden
+  (`SELKIES_UI_SIDEBAR_SHOW_*`).
+- **Home at `/config`.** A protocol's home default became registry data
+  (`Info.HomeDir`, served as `homeDir`), replacing the kasmvnc special
+  case in `EffectiveHomeMountPath` and in the template editor.
+- **Gateway.** What the two annexes share moved to `wwt/internal/gateway`
+  (`Upstream`, `ServeStream`, and the `/waas/session` cookie refresh,
+  now answered by the mux for every annex); the guacd tunnel refuses
+  every annex protocol off the registry class. The selkies annex also
+  keeps the browser's `Host` and drops upstream `Set-Cookie`.
+- **Annex content is same-origin with the portal.** A desktop's pages
+  run on the portal's origin, under their session path. `Upstream`
+  therefore drops `Service-Worker-Allowed` and `WWW-Authenticate` from
+  every annex answer (a worker scope past the session path, a Basic
+  prompt on the portal's origin). That narrows the exposure, it does not
+  remove it: a separate origin for annex content is the long-term
+  answer.
+- **Not done.** The standalone image catalog schema (`shared/catalog`,
+  § 1, closed `protocols` enum) still has no `selkies`; the
+  `WorkspaceImage` CRD enum does.
 
 ## Assumptions
 

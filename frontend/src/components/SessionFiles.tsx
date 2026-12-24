@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { refreshKasmCookie } from '@/lib/kasmCookie';
+import { refreshKasmCookie } from '@/lib/annexCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 
 interface Entry {

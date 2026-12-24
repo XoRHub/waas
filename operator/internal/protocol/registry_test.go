@@ -58,14 +58,14 @@ func TestRegistryGet(t *testing.T) {
 // password beats the vnc/rdp one on a grandfathered mixed template.
 func TestRegistryAllIsExclusiveFirstThenSharedOrder(t *testing.T) {
 	for _, in := range [][]Driver{
-		{named{name: "vnc"}, named{name: "rdp"}, named{name: "kasmvnc"}},
-		{named{name: "rdp"}, named{name: "kasmvnc"}, named{name: "vnc"}},
+		{named{name: "vnc"}, named{name: "rdp"}, named{name: "selkies"}, named{name: "kasmvnc"}},
+		{named{name: "rdp"}, named{name: "kasmvnc"}, named{name: "vnc"}, named{name: "selkies"}},
 	} {
 		r, err := NewRegistry(in...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := names(r.All()), "kasmvnc,vnc,rdp"; got != want {
+		if got, want := names(r.All()), "kasmvnc,selkies,vnc,rdp"; got != want {
 			t.Fatalf("All() = %s, want %s", got, want)
 		}
 	}

@@ -85,3 +85,23 @@ spec:
       registryAPI:
         type: kasm
         channel: "1.19.0-rolling-weekly"
+---
+# linuxserver.io Selkies desktop, pulled straight from lscr.io: the
+# selkies protocol path (Selkies' own web client on port 3000,
+# reverse-proxied by wwt under /p/selkies/, docs/selkies.md). An exact
+# entry: `ubuntu-xfce` is the upstream's moving tag for this flavor.
+apiVersion: waas.xorhub.io/v1alpha2
+kind: WorkspaceImage
+metadata:
+  name: selkies-webtop
+spec:
+  displayName: "Webtop — Ubuntu XFCE (Selkies)"
+  description: "Bureau XFCE linuxserver.io (image officielle webtop, accès Selkies natif)."
+  image: lscr.io/linuxserver/webtop:ubuntu-xfce
+  protocols: [selkies]
+  architectures: [amd64, arm64]
+  enabled: true
+  resources:
+    default: { cpu: "1", memory: 2Gi }
+    min:     { cpu: 500m, memory: 2Gi }
+    max:     { cpu: "2",  memory: 4Gi }

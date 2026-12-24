@@ -186,7 +186,7 @@
           "description": "HomeVolume is the persistent home volume: its mount path in the\npod and the claim (metadata, size, storage class, ...) it is\ncreated from.",
           "properties": {
             "mountPath": {
-              "description": "MountPath is where the home volume is mounted in the pod.\nDefaults to /home/kasm-user (the kasmweb/* images' home) when the\ntemplate serves kasmvnc, /home/waas_user (the waas-core-images\nconvention) otherwise. Changing it on a template only\naffects pods rolled out afterwards \u2014 the volume itself is\npath-agnostic.",
+              "description": "MountPath is where the home volume is mounted in the pod.\nDefaults to /home/kasm-user (the kasmweb/* images' home) when the\ntemplate serves kasmvnc, /config (the linuxserver.io images' home)\nwhen it serves selkies, /home/waas_user (the waas-core-images\nconvention) otherwise. Changing it on a template only\naffects pods rolled out afterwards \u2014 the volume itself is\npath-agnostic.",
               "pattern": "^/[^\\0]+[^/\\0]$",
               "type": "string"
             },
@@ -541,11 +541,12 @@
                 "type": "boolean"
               },
               "name": {
-                "description": "Name is the protocol identifier: a guacamole protocol (vnc, rdp)\nbrokered by guacd, or kasmvnc \u2014 the web-native KasmVNC endpoint\nof kasmweb/* images, reverse-proxied by wwt (guacd is not\ninvolved; Params/UserParams are rejected for it, the registry has\nno kasmvnc entries). Which protocols a template may declare follows\nits OS (admission-enforced): a linux template serves vnc or\nkasmvnc \u2014 kasmvnc is exclusive, a template declaring it may\ndeclare no other protocol \u2014 while rdp exists only for windows\ntemplates (KubeVirt VMs). ssh is not an in-cluster protocol: it\nbelongs to remote workspaces (off-cluster machines).",
+                "description": "Name is the protocol identifier: a guacamole protocol (vnc, rdp)\nbrokered by guacd, or kasmvnc \u2014 the web-native KasmVNC endpoint\nof kasmweb/* images, reverse-proxied by wwt (guacd is not\ninvolved; Params/UserParams are rejected for it, the registry has\nno kasmvnc entries), or selkies \u2014 the native web endpoint of the\nlinuxserver.io Selkies images, reverse-proxied the same way. Which\nprotocols a template may declare follows its OS\n(admission-enforced): a linux template serves vnc, kasmvnc or\nselkies \u2014 kasmvnc and selkies are exclusive, a template declaring\none may declare no other protocol \u2014 while rdp exists only for\nwindows templates (KubeVirt VMs). ssh is not an in-cluster\nprotocol: it belongs to remote workspaces (off-cluster machines).",
                 "enum": [
                   "vnc",
                   "rdp",
-                  "kasmvnc"
+                  "kasmvnc",
+                  "selkies"
                 ],
                 "type": "string"
               },

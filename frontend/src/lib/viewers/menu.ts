@@ -42,6 +42,10 @@ export type MenuSection =
       id: 'clipboard';
       /** Toggleable mid-session (wwt filters it); else a read-only status. */
       live: boolean;
+      /** The portal's manual exchange box reaches the session's clipboard. */
+      manual: boolean;
+      /** The protocol's own client, when it syncs the clipboard itself. */
+      nativeClient?: string;
       copy: ClipboardDirection;
       paste: ClipboardDirection;
     } & Availability)
@@ -115,6 +119,8 @@ export function menu(
       // one is baked into the desktop, so only its state can be shown.
       // Without the cell, the guacd tunnel is the one wwt filters.
       live: c ? c.enforcement === 'gateway' : guacd,
+      manual: viewer.manualClipboard,
+      nativeClient: viewer.nativeClient,
       copy: direction(capabilities?.clipboardCopy, capabilities?.clipboardCopyLock),
       paste: direction(capabilities?.clipboardPaste, capabilities?.clipboardPasteLock),
     })),

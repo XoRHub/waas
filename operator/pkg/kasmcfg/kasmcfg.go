@@ -11,7 +11,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/xorhub/waas/shared/kasmvncsidecar"
@@ -164,15 +163,3 @@ var SideServiceEnv = []string{
 // PulseAudio (the image's own daemon never starts: KASM_SVC_AUDIO=0
 // skips it). Same soft-control caveat as the toggles.
 var ManagedEnv = append(slices.Clone(SideServiceEnv), kasmvncsidecar.EnvPulseServer)
-
-// ManagedEnvNames returns the names in env that WaaS owns on kasmvnc
-// containers (ManagedEnv).
-func ManagedEnvNames(env []corev1.EnvVar) []string {
-	var found []string
-	for _, e := range env {
-		if slices.Contains(ManagedEnv, e.Name) {
-			found = append(found, e.Name)
-		}
-	}
-	return found
-}

@@ -47,6 +47,9 @@ type protocolMeta struct {
 	// them instead of hard-coding protocol names.
 	DefaultUser          string `json:"defaultUser"`
 	ReadsProfileIdentity bool   `json:"readsProfileIdentity"`
+	// HomeDir is where a template's home volume is mounted by default when
+	// it serves the protocol; empty for the platform default.
+	HomeDir string `json:"homeDir"`
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
@@ -82,7 +85,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
 			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
-			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity,
+			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity, HomeDir: proto.HomeDir,
 		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")

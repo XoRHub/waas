@@ -1,6 +1,7 @@
 import type { ForwardRefExoticComponent, RefAttributes } from 'react';
 import { GuacViewer } from './GuacViewer';
 import { KasmVNCViewer } from './KasmVNCViewer';
+import { SelkiesViewer } from './SelkiesViewer';
 import type { ViewerHandle, ViewerProps } from './types';
 import { viewerFor, type ViewerKind } from '@/lib/viewers/registry';
 
@@ -12,6 +13,7 @@ export type ViewerComponent = ForwardRefExoticComponent<ViewerProps & RefAttribu
 const components = {
   guacamole: GuacViewer,
   kasmvnc: KasmVNCViewer,
+  selkies: SelkiesViewer,
 } satisfies Record<ViewerKind, ViewerComponent>;
 
 /** The component that renders a protocol's session (registry's viewerFor). */
