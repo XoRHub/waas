@@ -84,7 +84,7 @@ pods on the RWO home), emits the `WorkloadReloaded` event then
 consumes the annotation. A request with no pending drift, or on a
 stopped workspace, is consumed without a restart. A reload touches
 NEITHER `spec.paused` NOR `waas.xorhub.io/manual-state-at`: it cannot
-interfere with scheduler rule B (docs/workspace-lifecycle.md).
+interfere with scheduler rule B.
 On the portal side, the "update pending" badge becomes clickable
 (confirmation: the desktop restarts, unsaved work is
 lost). Tests: `operator/internal/controller/workload_reload_test.go`.

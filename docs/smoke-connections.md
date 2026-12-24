@@ -64,8 +64,8 @@ otherwise, same as when no template exposes the port).
 
 ## `vnc-sidecars` subtest: sidecars and init containers
 
-A template may declare `workload.sidecars` and `workload.initContainers`
-(`docs/templates-and-protocols.md`). The `vnc-sidecars` subtest picks the
+A template may declare `workload.sidecars` and `workload.initContainers`.
+The `vnc-sidecars` subtest picks the
 first VNC template declaring both (seeded in dev by `ubuntu-sidecars`,
 `hack/dev/templates-dev.yaml`), establishes the real VNC session through
 guacd, then runs `kubectl exec` in the pod: the `desktop` container must

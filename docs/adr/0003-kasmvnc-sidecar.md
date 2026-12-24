@@ -6,7 +6,7 @@ Lot 3b restitution of the KasmVNC support plan.
 ## Context
 
 WaaS serves the `kasmweb/*` images without the Kasm Workspaces platform
-(`docs/kasmvnc.md`). Standalone KasmVNC has no upload at all
+(`docs/kasmvnc-internals.md`). Standalone KasmVNC has no upload at all
 (upstream: not planned) and its only download surfaces — `/api/downloads`
 and the `www/Downloads` symlink — are blocked at wwt because they bypass
 every policy. The images do ship the platform's upload service
@@ -61,8 +61,9 @@ points:
   cannot modify, so the grant it enforces holds against the session
   user for *this* path — the governed path for normal use. It does not
   make file egress a hard guarantee: the in-container channels
-  documented in `docs/kasmvnc.md` (printing over RFB, the occupant's own
-  Xvnc, the screen) are unchanged. The old HTTP surfaces stay blocked
+  documented in `docs/kasmvnc-internals.md` § Threat model (printing
+  over RFB, the occupant's own Xvnc, the screen) are unchanged. The old
+  HTTP surfaces stay blocked
   outright, grant or not: one auditable route, no symlinked listings.
 - **Contract in `shared/kasmvncsidecar`** (port, env and route names): the
   operator, wwt and the sidecar are three modules, so the operator gains
@@ -90,10 +91,11 @@ points:
   until their next boundary, where guacd workspaces did not drift on a
   release before.
 - The sidecar mounts the home volume only: admin `volumeMounts` under
-  the home are not mirrored into it (`docs/kasmvnc.md` § Files).
+  the home are not mirrored into it (`docs/kasmvnc-internals.md`
+  § Pod shape).
 - The connection token's TTL stopped bounding a kasmvnc session: the
   portal refreshes the session cookie from a fresh token for as long as
-  the desktop is up (`docs/kasmvnc.md` § Auth) — needed by the Files
+  the desktop is up (`docs/kasmvnc-internals.md` § Auth) — needed by the Files
   routes and, as it turned out, by KasmVNC's own auto-reconnect.
 - Lot 4 (audio) extended this **same** sidecar rather than adding
   another — ADR 0004 (`docs/adr/0004-kasmvnc-sidecar-audio.md`); the sidecar's
