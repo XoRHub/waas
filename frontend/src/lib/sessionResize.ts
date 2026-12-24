@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
  * WaaS-specific mechanism, NOT guacd's native resize: Guacamole's VNC
  * client never pushes a resize mid-session — the api-server instead
  * execs the image's waas-resize helper (RandR) inside the pod
- * (docs/session-resize.md).
+ * (docs/adr/0006-session-resize-pod-exec.md).
  *
  * Only in-cluster vnc sessions qualify: kasmvnc resizes natively in its
  * own client, an in-cluster rdp desktop is a windows VM with no pod to

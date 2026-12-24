@@ -63,7 +63,8 @@ const (
 	EnforcedByGateway Enforcement = "gateway"
 	// EnforcedByConfig: the operator bakes the workspace OWNER's decision
 	// into the workload at reconcile time. Soft against the session's own
-	// occupant, who owns the processes that read it (docs/kasmvnc.md).
+	// occupant, who owns the processes that read it
+	// (docs/kasmvnc-internals.md § Threat model).
 	EnforcedByConfig Enforcement = "config"
 	// EnforcedByParam: the guacd parameter registry refuses, for everyone,
 	// the connection parameter that would enable the capability.

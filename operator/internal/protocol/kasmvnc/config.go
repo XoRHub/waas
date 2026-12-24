@@ -23,7 +23,7 @@ import (
 //      authority) — the clipboard DLP and the watermark text — stamped
 //      last so denying clipboard in the policy actually disables
 //      copy/paste in the container instead of only greying out a button
-//      (docs/kasmvnc.md).
+//      (docs/kasmvnc-internals.md § Configuration).
 // Everything else the admin wrote is preserved.
 //
 // WaaS does NOT add a base/defaults layer of its own. KasmVNC already

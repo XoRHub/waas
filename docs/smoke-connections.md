@@ -8,7 +8,7 @@ dedicated namespace, wwt, guacd, desktop image. It exists because
 session path: a NetworkPolicy that rejects guacd, a fake
 `Status.Address` or broken credentials all pass readiness and only
 die at connect time — exactly the "connection closed" regression
-from July 2026 (see `docs/diagnostics/placed-namespace-netpol.md`).
+from July 2026.
 
 ## What the test does, per protocol
 
@@ -64,8 +64,8 @@ otherwise, same as when no template exposes the port).
 
 ## `vnc-sidecars` subtest: sidecars and init containers
 
-A template may declare `workload.sidecars` and `workload.initContainers`
-(`docs/templates-and-protocols.md`). The `vnc-sidecars` subtest picks the
+A template may declare `workload.sidecars` and `workload.initContainers`.
+The `vnc-sidecars` subtest picks the
 first VNC template declaring both (seeded in dev by `ubuntu-sidecars`,
 `hack/dev/templates-dev.yaml`), establishes the real VNC session through
 guacd, then runs `kubectl exec` in the pod: the `desktop` container must

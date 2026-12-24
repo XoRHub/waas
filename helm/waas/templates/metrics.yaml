@@ -4,7 +4,7 @@ installed by this chart — that is why every block is opt-in and nothing
 here uses lookup: helm template/install must succeed on clusters without
 the CRDs as long as the toggles stay off).
 
-Split (documented in docs/observability.md): the operator gets a
+Split: the operator gets a
 PodMonitor because it has no metrics Service to point a ServiceMonitor
 at; api-server and wwt already expose their app port through a ClusterIP
 Service, so a ServiceMonitor rides it.

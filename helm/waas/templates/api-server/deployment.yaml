@@ -67,7 +67,9 @@ spec:
               value: {{ .Values.apiServer.catalogSyncInterval | default "6h" | quote }}
             # Remote-workspace host guard: refuses targets inside the
             # cluster's own address space (a guardrail, not a security
-            # boundary — see docs/remote-workspaces.md). Empty domain =
+            # boundary: guacd re-resolves the name when it dials, so DNS
+            # rebinding bypasses it; the guacd egress NetworkPolicy is
+            # the structural answer). Empty domain =
             # discovered from the pod's resolv.conf.
             - name: WAAS_CLUSTER_DOMAIN
               value: {{ .Values.apiServer.clusterDomain | quote }}

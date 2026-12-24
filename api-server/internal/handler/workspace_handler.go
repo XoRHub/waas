@@ -230,7 +230,7 @@ func (h *WorkspaceHandler) Reload(w http.ResponseWriter, r *http.Request) {
 // Resize handles POST /api/v1/workspaces/{id}/resize: change the RUNNING
 // desktop's resolution by executing the image's waas-resize helper in
 // the pod. WaaS-specific mechanism, not guacd's native resize — see
-// docs/session-resize.md.
+// docs/adr/0006-session-resize-pod-exec.md.
 func (h *WorkspaceHandler) Resize(w http.ResponseWriter, r *http.Request) {
 	var in service.ResizeInput
 	if err := decode(r, &in); err != nil {

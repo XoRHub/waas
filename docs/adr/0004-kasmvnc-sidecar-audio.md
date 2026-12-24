@@ -125,8 +125,8 @@ autoplay policy kept suspended.
 - The sidecar's footprint grows (20m/32Mi requests, 500m CPU / 128Mi
   memory limits; one `parec` per playback stream) and every running
   kasmvnc workspace drifts at this release like any sidecar image bump
-  (ADR 0001). The CPU limit was added later (see `docs/kasmvnc.md` §
-  Pod shape) — without it a namespace quota's `limits.cpu` rejected the
+  (ADR 0001). The CPU limit was added later (see `docs/kasmvnc-internals.md`
+  § Pod shape) — without it a namespace quota's `limits.cpu` rejected the
   pod outright, regardless of audio.
 - Trivy sees the final image's Debian packages, not the copied PulseAudio
   libraries (no dpkg entries): they follow the base digest bump but are

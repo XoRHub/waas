@@ -30,8 +30,8 @@ import (
 //     Owner-referenced to the Workspace, so it is garbage-collected with
 //     the CR.
 //   - <workloadName> in the pod namespace: what the pod's secretKeyRef
-//     reads (env can only reference Secrets in the pod's own namespace —
-//     the same-namespace constraint in docs/placement.md). Named like
+//     reads (env can only reference Secrets in the pod's own
+//     namespace). Named like
 //     every other content object so the teardown finalizer's name-based
 //     sweep deletes it, and labeled so the namespace janitor counts it
 //     as content.

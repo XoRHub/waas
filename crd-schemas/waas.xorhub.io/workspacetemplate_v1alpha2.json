@@ -412,7 +412,7 @@
           "type": "object"
         },
         "logo": {
-          "description": "Logo is the icon shown for this template in the portal's picker.\nEmpty falls back to the icon of the matching catalog entry\n(DiscoveredImage.Icon for the template's image), then to the OS\nicon \u2014 the behavior templates had before this field existed.\nAccepts the same three forms as DiscoveredImage.Icon: an absolute\nhttps URL, a `file:<path>` path internal to the frontend, or a\ndashboard-icons slug. Deliberately unvalidated here (no CRD\npattern, same precedent as DiscoveredImage.Icon): the frontend's\nicon resolver treats the value as untrusted and falls back to the\nOS icon on anything malformed. See docs/image-catalog.md for the\nformat.",
+          "description": "Logo is the icon shown for this template in the portal's picker.\nEmpty falls back to the icon of the matching catalog entry\n(DiscoveredImage.Icon for the template's image), then to the OS\nicon \u2014 the behavior templates had before this field existed.\nAccepts the same three forms as DiscoveredImage.Icon: an absolute\nhttps URL, a `file:<path>` path internal to the frontend, or a\ndashboard-icons slug. Deliberately unvalidated here (no CRD\npattern, same precedent as DiscoveredImage.Icon): the frontend's\nicon resolver treats the value as untrusted and falls back to the\nOS icon on anything malformed. A `file:` path is served from the\nfrontend's web root (`file:custom/longhorn.svg`), a slug such as\n`firefox` is loaded from the dashboard-icons CDN, and plain http is\nnever used.",
           "type": "string"
         },
         "os": {

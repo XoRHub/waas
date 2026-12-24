@@ -635,9 +635,12 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 // in Terminating explains itself in kubectl describe and on the portal
 // instead of retrying silently forever. The finalizer is never removed
 // automatically — that would trade a visible stuck deletion for a silent
-// leak; docs/workspace-deletion.md documents the manual unblock.
+// leak; the message names the manual last resort instead.
 func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waasv1alpha2.Workspace, stage string, err error) {
-	msg := fmt.Sprintf("%s failed: %v — deletion is retried with backoff; see docs/workspace-deletion.md to unblock", stage, err)
+	msg := fmt.Sprintf("%s failed: %v — deletion is retried with backoff and resumes once the cause is fixed; "+
+		"last resort: remove the %s finalizer, then review hack/audit-orphans.sh's report before running it with --clean, "+
+		"which deletes everything it lists, a home volume not yet retained included",
+		stage, err, finalizerTeardown)
 	metrics.TeardownFailures.Inc()
 	r.recordEvent(ws, corev1.EventTypeWarning, "TeardownFailed", msg)
 	// Best-effort: the CR is going away, a lost status write must not

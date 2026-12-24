@@ -51,7 +51,7 @@
       "id": 3,
       "type": "stat",
       "title": "Teardown failures (24h)",
-      "description": "Failed finalizer passes — workspaces stuck Terminating (see docs/workspace-deletion.md).",
+      "description": "Failed finalizer passes — workspaces stuck Terminating; the TeardownFailed event on each names the cause.",
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "fieldConfig": {

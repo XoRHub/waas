@@ -164,8 +164,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 		VolumeMounts:    mounts,
 		// TCPSocket for every protocol, the web ones included: an
 		// endpoint that serves everything behind Basic auth would 401 an
-		// HTTPGet probe and the pod would never turn Ready (the empty
-		// connects it logs at debug are documented in docs/kasmvnc.md).
+		// HTTPGet probe and the pod would never turn Ready.
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(probePort)},

@@ -39,6 +39,13 @@ deterministic contribution that leaves its input alone, env within
 `ManagedEnv`, Service port and generated-credential rules, no policy
 read without `NeedsPolicy`. A new driver starts there.
 
+**Metrics**: every business gauge/counter has a test riding the real
+code path (a blocked clipboard stream, a swept session, a janitor
+reclaim…), using `prometheus/testutil` **deltas**: the metrics are
+process-global, so tests never assert absolute values except where they
+own the whole state (`*/metrics_test.go` in each module,
+`wwt/internal/guac/clipboard_metrics_test.go`).
+
 ## Tier 2a — envtest (operator)
 
 `operator/test/envtest/` starts a real kube-apiserver + etcd
@@ -104,6 +111,17 @@ the URL for the api-server leg.
 `test/smoke/` runs against a kind cluster with the real images: the GC
 cascade, RBAC as deployed, webhook certificates, wwt connectivity. See
 `docs/smoke-connections.md`.
+
+**Zero-orphan gate** (`TestZeroOrphansAfterDeletion`,
+`test/smoke/orphans_test.go`): per protocol under test, creates a real
+workspace through the API, deletes it (home volume included) and asserts
+nothing it owned survives, neither in the cluster (every type of the
+operator's managed-types inventory, so a reconciler creating a new type
+without registering it fails here) nor in the database (no open session
+row, checked through `GET /api/v1/sessions`). When the workspace was
+alone in a `DeleteWhenEmpty` namespace, it also asserts that namespace
+goes away. It skips itself without `WAAS_SMOKE_URL` or without cluster
+access.
 
 ## Guard rails
 

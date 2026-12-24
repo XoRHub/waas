@@ -265,7 +265,7 @@ func updateOverridesSummary(in UpdateOverridesInput) string {
 // one-shot annotation — NOT a pause/resume: spec.paused and the
 // manual-state-at annotation stay untouched, so a reload can never
 // disturb the schedule conflict resolution (rule B) or the pause
-// intent (docs/workspace-lifecycle.md).
+// intent.
 func (s *WorkspaceService) Reload(ctx context.Context, actor Actor, id string) (*model.Workspace, error) {
 	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
 		if ws.Status.Phase != waasv1alpha2.PhaseRunning {

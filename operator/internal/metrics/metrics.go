@@ -24,8 +24,8 @@ var (
 	})
 
 	// TeardownFailures counts failed finalizer passes (mirror of the
-	// TeardownFailed Event — see docs/workspace-deletion.md). A non-flat
-	// curve means workspaces are stuck Terminating and retrying.
+	// TeardownFailed Event). A non-flat curve means workspaces are stuck
+	// Terminating and retrying.
 	TeardownFailures = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "waas_operator_teardown_failures_total",
 		Help: "Workspace teardown finalizer failures (each retry counts).",

@@ -43,7 +43,8 @@ const (
 // image's waas-resize helper (RandR against Xvnc) inside the workspace
 // pod. This is a WaaS-specific mechanism, NOT guacd's native resize:
 // Guacamole's VNC client never sends one mid-session, so RandR inside
-// the pod is the only path that reaches Xvnc (docs/session-resize.md).
+// the pod is the only path that reaches Xvnc (ADR 0006,
+// docs/adr/0006-session-resize-pod-exec.md).
 // Linux pods only by construction — a windows workspace is a KubeVirt
 // VM with no pod to exec into, and the frontend never calls this for
 // it.

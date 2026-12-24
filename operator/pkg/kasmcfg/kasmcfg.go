@@ -142,7 +142,8 @@ const PrinterEnv = "KASM_SVC_PRINTER"
 // before starting Xvnc, and the user owns Xvnc itself, so `export
 // KASM_SVC_PRINTER=1` + restarting Xvnc undoes it from inside the
 // session. Nothing is a hard file-egress control against that occupant
-// (print jobs ride the RFB stream, not /Downloads; see docs/kasmvnc.md):
+// (print jobs ride the RFB stream, not /Downloads; see
+// docs/kasmvnc-internals.md § Threat model):
 // the wwt path blocks (isDownloadsPath) only close the HTTP routes. Like
 // the managed keys, a template
 // value here would be silently overwritten, so the webhook and the

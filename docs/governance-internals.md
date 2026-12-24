@@ -1,0 +1,249 @@
+# Governance internals — identity, sessions, admission
+
+How the platform binds identity, carries and revokes sessions, and
+judges every Workspace at admission. This is the contributor and
+security view: the design decisions, their rationale, and where they
+live in code.
+
+## Identity binding (trusted-writer model)
+
+- **Portal path**: the api-server authenticates the user (local account
+  or OIDC), then writes `spec.owner` (platform UUID) plus the identity
+  annotations `waas.xorhub.io/username` and `waas.xorhub.io/groups`.
+  The webhook accepts those **only** from the service accounts listed in
+  `WAAS_TRUSTED_WRITERS` (set by Helm to the api-server SA;
+  `operator/cmd/main.go`, `resolveIdentity` in
+  `operator/internal/webhook/v1alpha2/workspace_webhook.go`).
+- **Direct kubectl**: identity comes from the request `userInfo`;
+  `spec.owner` must equal the authenticated username and the identity
+  annotations must be absent. Anything else is `IdentityViolation`.
+- **Both paths**: owner and identity annotations (`username`, `groups`,
+  `role`) are **immutable** after creation, whoever calls. This check
+  runs first, for trusted and bypassed callers alike.
+- The group mirror `users.user_groups` has two writers by design: the IdP
+  `groups` claim, overwritten at every SSO login, and admin editing
+  (`PATCH /api/v1/users/{id}`), the only writer when OIDC is not
+  configured. Groups are frozen per workspace at creation (annotation),
+  so a group change affects new workspaces only.
+
+### SSO identity: subject binding, PKCE, nonce
+
+- The durable SSO identity is the id_token **`sub` claim**, pinned in
+  `users.oidc_subject` at first login (unique index). The username claim
+  is only a provisioning hint: an unknown subject whose username claim
+  collides with **any** existing account is refused (audit
+  `user.sso_link_conflict`). Many IdPs let users pick their own username
+  claim, so a collision is treated as an attempted takeover, never as a
+  match. Consequence: the IdP subject must stay stable; changing it
+  unbinds every account.
+- A narrower refusal on the same path: a username the IdP considers
+  distinct but which resolves to the personal namespace of an existing
+  account is refused with the same generic message and audited
+  `user.sso_placement_conflict`. The detail stays in the audit entry,
+  never in the response (the caller is unauthenticated). Rationale:
+  ADR 0007 (`docs/adr/0007-accepted-portal-gaps.md`) § 4.
+- The authorization flow always sends **PKCE (S256)** and a **nonce**
+  and verifies both at the callback (RFC 7636, OIDC Core §3.1.2.1),
+  nothing IdP-specific; the client secret is always sent, so the
+  provider may mark the client public or confidential.
+
+## Session transport and CSRF
+
+The access token has two transports carrying the **same** JWT, one
+credential:
+
+- **`Authorization: Bearer`**: every non-browser client.
+- **`waas_session` cookie**: browsers. `HttpOnly` (an XSS cannot
+  exfiltrate a usable bearer), `Secure` when the request arrived over
+  https (the **first** element of `X-Forwarded-Proto`,
+  case-insensitively: the ingress terminates TLS, and the header is a
+  list as soon as a second proxy is in the path), `SameSite=Strict`,
+  `Path=/api`. wwt's `/ws` and `/p/<protocol>` sit outside that scope on
+  purpose: they authenticate with connection tokens.
+
+Name and attributes have a single owner,
+`api-server/internal/middleware/session_cookie.go`: the handler sets the
+cookie, the middleware reads and expires it, and a cookie cleared with
+attributes that differ from the ones it was set with is a cookie the
+browser keeps.
+
+The portal uses the cookie and nothing else: no credential is stored
+client-side. The frontend cannot read the cookie, so "am I signed in?"
+is a `GET /auth/me` probe at boot. A 401 means signed out; a 503 or a
+network failure only means the server could not tell, and the portal
+offers a retry rather than signing the user out. A 401 about a session
+already replaced (the boot probe racing a sign-in) is ignored; the
+store versions each session for that.
+
+`Auth` reads the header first, then the cookie; everything below
+applies whichever answered. `SameSite=Strict` is affordable because the
+SPA document is static and served without auth, and every authenticated
+call is a same-site XHR.
+
+**CSRF.** A cookie rides along by itself, so it is the transport a
+cross-site page could abuse; a header is not, since such a page cannot
+set one. A cookie-authenticated request is rejected unless
+`Sec-Fetch-Site` says `same-origin` (`api-server/internal/middleware/middleware.go`).
+Fetch Metadata rather than a synchronizer token: every current browser
+sends it and a script cannot forge it. A request without the header is
+not a browser (it uses the header transport), and `SameSite=Strict` is
+the backstop. CORS never sets `Access-Control-Allow-Credentials`: **do
+not add it.**
+
+The same gate guards `POST /auth/login`, which *mints* the cookie.
+`SameSite` does not help there (it governs whether a cookie is sent, not
+whether one may be set, and a top-level form POST is first-party).
+Ungated, a cross-site form carrying the attacker's credentials would
+sign the victim's browser into the attacker's account, and the victim's
+workspaces and clipboard would follow. The OIDC callback also mints the
+cookie but is deliberately **not** gated: it arrives as a cross-site
+navigation from the IdP, and the one-shot state cookie authenticates it.
+
+**A refused cookie is expired on the spot.** When `Auth` answers 401 to
+a cookie-borne token (expired, revoked, account disabled or deleted) it
+also sends a clearing `Set-Cookie`: `POST /auth/logout` sits behind
+`Auth` itself, so a browser whose session had died could never reach it.
+Two deliberate exceptions: a **503** never clears (it says nothing about
+the session, and clearing would turn a database hiccup into a
+fleet-wide sign-out), and neither does a **cross-site rejection**, which
+would otherwise hand any page on the internet a one-request sign-out.
+
+## Session revocation (`users.tokens_valid_after`)
+
+Access tokens are JWTs, but their statelessness stops at the api-server:
+`Auth`/`StreamAuth` re-read the bearer's account (one primary-key read,
+deliberately uncached) on **every** request and answer 401 when the
+account is gone, disabled, its role diverged from the token's claims, or
+the token was issued before `users.tokens_valid_after`. The bound is
+stamped to "now" by logout (audit `user.logged_out`), admin
+deactivation, role change or password reset (`PATCH /users/{id}`), and a
+self-service password change (`PATCH /me`). Revocation therefore takes
+effect at the next request, not at token expiry.
+
+- **Logout is global, not per device**: the bound covers the account.
+  Per-device revocation would need per-session server state (a `jti`
+  denylist), deliberately not built.
+- **An edit that revokes its own author ends their session in its own
+  response**: `middleware.EndSession`, the single writer, expires the
+  cookie **and** names the reason in the `X-Waas-Session-Ended` header
+  (`password-changed`, `rights-changed`). The header exists because a
+  browser cannot observe the rest: the credential is HttpOnly and
+  `Set-Cookie` is unreadable from JavaScript, so without it the SPA
+  renders a dead session until a later 401 and blames a generic expiry.
+  The api layer is its only reader. Re-minting instead cannot work: a
+  token issued in the same second as the bound is itself rejected.
+- **The last active administrator cannot lose their rights through
+  `PATCH /users/{id}`** (400, "promote another account first"). Enforced
+  by the **write**, not by a count taken beforehand: the repository runs
+  it in a transaction that first locks the admin seats
+  (`SELECT … FOR UPDATE`, `api-server/internal/repository/user_sql.go`),
+  because two admins dropping their rights at once write two different
+  rows, neither blocks the other, and both would count a seat the other
+  is vacating. The service pre-checks only to answer with a message
+  instead of a rolled-back write. The rule compares the account's state
+  before and after the edit, so a request touching `role` and `active`
+  together is judged on what it leaves behind. Losing the last admin has
+  no in-product way back (`EnsureBootstrapAdmin` only creates when the
+  users table is empty). Two exemptions: the **OIDC role sync** (the IdP
+  owns the role when `adminGroups` is configured, and an IdP-driven
+  demotion is undone by re-adding the group), and **OIDC-only login**
+  (`WAAS_LOGIN_OIDC_ONLY`), where the break-glass is a redeploy without
+  the flag and the floor would only block cleaning up a local admin
+  nobody can sign into.
+- **Already-open connections survive revocation.** A desktop tunnel is
+  authorized by a `waas-connection` token that wwt verifies once, at the
+  WebSocket open; an open SSE stream stays up (it only carries change
+  *kinds*, never data). Revocation gates every **new** request, tunnel
+  and stream.
+- **The database is a hard dependency of every authenticated route.**
+  When the account read fails the server answers 503, never 401 (a 401
+  would make the frontend drop its auth state, signing the fleet out on
+  a database blip). Routes that never touched the database now fail with
+  it; a slowdown stays a slowdown because the pool is capped (25
+  connections per replica, 30-minute lifetime,
+  `api-server/internal/database/database.go`). Caching the read would buy
+  availability back at the cost of reopening the revocation window.
+
+The bound is never written at login: the token minted there would be
+issued in the same second and die on the `iat` comparison (`iat` is
+second-truncated; the bound keeps sub-second precision and the
+comparison errs toward revocation).
+
+## Admission
+
+### Decision matrix
+
+`WorkspaceValidator.validate` and `enforce`
+(`operator/internal/webhook/v1alpha2/workspace_webhook.go`), in order:
+
+| # | Check | Applies to | Failure → reason |
+|---|---|---|---|
+| 1 | owner, identity annotations, `targetNamespace`, `workloadName`, `homeVolumeName` unchanged (update) | everyone | `IdentityViolation` / `PlacementDenied` |
+| 2 | home volume adoption: retained, WaaS-managed, same owner (create) | everyone | `VolumeDenied` |
+| 3 | shape: namespace/workload name valid, not a platform or `kube-*` namespace, reserved metadata keys, literal-only override env | everyone | `PlacementDenied` / `OverrideNotAllowed` |
+| 4 | spec unchanged, or a pure pause → **admit** (grandfathering) | everyone | — |
+| 5 | template missing → **admit with warning** (GitOps ordering; the reconciler enforces before compute) | everyone | — |
+| 6 | windows template without KubeVirt | everyone | `ProtocolMismatch` |
+| 7 | caller in `WAAS_POLICY_BYPASS` → **admit with warning** | everyone | — |
+| 8 | identity resolution (trusted writer vs `userInfo`) | non-bypassed callers | `IdentityViolation` |
+| 9 | placement ownership (admins excepted), workload-name collision | non-bypassed callers | `PlacementDenied` |
+| 10 | a policy matches | non-bypassed callers | `NoPolicyMatches` |
+| 11 | image in catalog, enabled, allowed (groups + policy subset), template groups | non-bypassed callers | `ImageNotInCatalog` / `ImageDisabled` / `ImageNotAllowed` |
+| 12 | tag discipline | non-bypassed callers | `ImageTagPolicy` |
+| 13 | template protocol served by the image | non-bypassed callers | `ProtocolMismatch` |
+| 14 | overrides allowed by template ∩ policy; schedule override valid | non-bypassed callers | `OverrideNotAllowed` |
+| 15 | sizing within image min/max and policy `perWorkspace` (desktop, then template sidecars) | non-bypassed callers | `ResourcesOutOfBounds` |
+| 16 | count and aggregates within policy | non-bypassed callers | `QuotaExceeded` |
+
+Denials read `[Reason] human message with the numbers` (`deny`), surface
+verbatim in kubectl, map to HTTP 403 in the api-server, land in the CR's
+`Ready` condition through the reconciler, and are parsed by the portal.
+The functions behind steps 10–16 live in `operator/pkg/policy` and are
+shared by the webhook, the reconciler and the api-server, so the three
+cannot disagree.
+
+**Second line (reconciler).** The same evaluation re-runs just before
+compute creation: it covers the admission TOCTOU race (two parallel
+creates), templates that arrived after the workspace, and images
+disabled in between. Running pods are never torn down by policy;
+pre-governance workspaces are grandfathered until their next spec
+change but count toward quotas. Pausing is exempt because it only frees
+compute; resuming re-runs the full check.
+
+### Adding a field to the Workspace spec
+
+The registry tests (`operator/pkg/policy/overrides_registry_test.go`)
+keep the build red until the new field is either:
+
+1. **governed**: an `OverridableField` const + Enum marker + entry in
+   `AllOverridableFields()` and `OverridableFieldDescriptions()`
+   (`operator/api/v1alpha2/workspacetemplate_types.go`), the JSON field
+   claimed in `overrideClaims`/`specClaims`
+   (`operator/pkg/policy/overrides.go`; a right consumed outside the
+   spec goes in `connectTimeRights`), `make manifests`, and a case in
+   the enforcement-matrix test; or
+2. **exempt**: an entry in `specExempt` with the reason.
+
+Nothing else to touch: the CRD enum, the api-server validation, the
+admin editors (`GET /api/v1/meta/override-fields`) and the enforcement
+all derive from that single registry.
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| Bypass the portal with kubectl | Enforcement is the **admission webhook** (`FailurePolicy=Fail`) + reconciler re-check; the portal implements no rule of its own. |
+| Spoof another owner (`spec.owner: bob`) | Untrusted callers must have `owner == userInfo.username`; owner immutable afterwards. |
+| Self-grant groups via annotations | Identity annotations only accepted from `WAAS_TRUSTED_WRITERS`; forged ones are denied; immutable post-creation. |
+| Escalate by editing the CR (bigger resources, other template) | Every spec change re-runs the full matrix. |
+| Quota race (two parallel creates) | The reconciler re-checks against granted capacity before creating compute; the loser goes `Failed/QuotaExceeded`. |
+| Hijack another user's data or namespace | Home volume adoption (retained, same owner) is checked for every caller, bypass subjects included; placement ownership for every policy-governed caller. |
+| Webhook outage | `FailurePolicy=Fail`: no admission while down, availability traded for integrity. |
+| Rogue admin / compromised api-server SA | CR and Secret writes are scoped to the platform namespace (Role); its cluster-wide grants (`helm/waas/templates/api-server/roles.yaml`) are reads, retained-PVC deletion and `pods/exec` for session resize (ADR 0006). Catalog and policy edits are audited; the bypass list is short, explicit and Helm-reviewed. |
+| Stale groups (user removed from an IdP group) | Groups are frozen per workspace at creation and re-evaluated by the sweeper/reconciler with the stored identity. Residual: an existing workspace keeps the groups it was created with. |
+| Stolen or outliving access token | Every authenticated request re-checks account state and `tokens_valid_after`. Residual: already-open tunnels and SSE streams last until they close. |
+
+Residual gaps (assumed): identity annotations are not re-synced when a
+user's groups change; `WAAS_POLICY_BYPASS` holders are exempt from
+policy (not from the immutability, shape, adoption or capability checks), so
+the list stays limited to the GitOps SA and break-glass.

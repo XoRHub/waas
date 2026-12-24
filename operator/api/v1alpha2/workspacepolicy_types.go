@@ -88,7 +88,8 @@ type WorkspacePolicySpec struct {
 
 	// Watermark is a text template KasmVNC renders over the desktop of
 	// the governed users' kasmvnc sessions — a deterrent enforced by Xvnc
-	// inside the container (soft control, see docs/kasmvnc.md). Xvnc
+	// inside the container, so a soft control: the session's occupant
+	// owns Xvnc and can restart it without the watermark. Xvnc
 	// expands strftime directives live (%H:%M); the WaaS token {user} is
 	// replaced by the workspace owner's username at reconcile. Empty =
 	// no watermark. Single quotes, $ and control characters are refused:

@@ -75,10 +75,9 @@ something the PR hard-coded or got wrong:
   Helm `crds/` directory, round trips must be lossless, and a
   `storedVersions` migration is needed before `v1alpha1` is dropped.
   To revisit once the API reaches beta.
-- **Migration is the user's responsibility.** The migration guide and a
-  small converter script live in the website repository
-  (`XoRHub/website`, PR #64), not here: `docs/installation/upgrade-0.8.md`
-  and `scripts/waas-migrate-0.8.py`; the procedure is in § 7.
+- **Migration is the user's responsibility.** A migration guide and a
+  small offline converter script ship with 0.8.0; the procedure is in
+  § 7.
 - The REST API stays `/api/v1`; its breaking changes land in the lot
   that touches each field (§ 8) and ship together in 0.8.0.
 - Database: `sessions.protocol` and `remote_workspaces.protocol` are
@@ -243,8 +242,7 @@ mismatch in Verified facts (g).
    template and the owner's username, resolved by the controller
    (fail-closed zero value); rendering the watermark text is the
    kasmvnc driver's. For a shared workspace the two subjects
-   differ (`docs/templates-and-protocols.md` § Protocol × feature
-   matrix, "owner policy, reconcile-time").
+   differ: the driver applies the owner's policy, at reconcile time.
 2. **A denial the driver cannot enforce is surfaced**, by blocking or
    warning; it is never presented as protected.
 3. **Two families of features.** Protocol-specific menus (quality,
@@ -372,14 +370,10 @@ and recreated. So the 0.8.0 CRDs (only `v1alpha2`) cannot be applied
 over the 0.7 CRDs (`storedVersions: [v1alpha1]`) in place.
 
 **Decided: single-version replacement (Q12).** The procedure is written
-up in `XoRHub/website` (PR #64): the guide `docs/installation/upgrade-0.8.md`
-(published at https://xorhub.github.io/website/installation/upgrade-0.8
-once the website cuts its `v0.8.0` docs version, under `/next/` until
-then) and the converter `scripts/waas-migrate-0.8.py` (tests in
-`scripts/tests`, run in the website CI). The converter is offline and
-best-effort: it never talks to the cluster, and it reports each finding
-as `converted`, `check` or `must-fix` (exit 0, 2 when must-fix items
-remain, 1 on a usage, IO or parse error). The procedure:
+up in the 0.8 upgrade guide, with a converter script. The converter is
+offline and best-effort: it never talks to the cluster, and it reports
+each finding as `converted`, `check` or `must-fix` (exit 0, 2 when
+must-fix items remain, 1 on a usage, IO or parse error). The procedure:
 
 1. With the 0.7.x operator still running, export every WaaS CR
    (`workspaces`, `workspacetemplates`, `workspacepolicies`,
@@ -540,7 +534,7 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Release notes**: the summary `feat(operator)!:` commit changes this ADR and the chart README's "Upgrading from 0.7 to 0.8" and carries a single footer linking the website upgrade guide, so it reaches both changelogs (§ Before/after matrix, "Release notes"). **Shipped outside this repo**: the migration guide and the converter script in `XoRHub/website` (PR #64; § 7, § Cross-repo follow-ups) | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Release notes**: the summary `feat(operator)!:` commit changes this ADR and the chart README's "Upgrading from 0.7 to 0.8" and carries a single footer linking the upgrade guide, so it reaches both changelogs (§ Before/after matrix, "Release notes"). **Shipped alongside**: the migration guide and the converter script (§ 7) | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
 (branch `feat/gateway-protocol-prefix`, PR #387). `/kasm/` now answers 404, pinned on the real route table by
@@ -568,9 +562,7 @@ reviewed update of those fixtures.
 - Smoke: `test/smoke/smoke_test.go` (WebSocket dial URL).
 - Comment: `shared/kasmvncsidecar/kasmvncsidecar.go`.
 - Docs: the path itself was updated in this lot, ahead of the lot-5
-  list of Verified facts (f): `docs/kasmvnc.md`,
-  `docs/smoke-connections.md`, `docs/observability.md`,
-  `docs/governance.md`.
+  list of Verified facts (f), `docs/smoke-connections.md` among them.
 
 ### 9. Development approach: test-driven
 
@@ -654,7 +646,7 @@ tests per lot:
 - **Lot 5** — each § Before/after matrix item that touches a produced
   object lands as a reviewed update of the lot 1 golden fixtures, one
   item at a time; the operator's startup error when the installed CRD
-  is too old; the converter script's tests (in `XoRHub/website`) on the
+  is too old; the converter script's tests on the
   fixture templates (a template with `kasmvncConfig` and no kasmvnc
   entry, the grandfathered kasmvnc+vnc template, a legacy template with
   no `protocols` block, superseded by the Explicit protocols
@@ -671,9 +663,8 @@ protocols (door left open only); the operator-delivered bundle.
 Verified in code at lot 2a (main @ `5516f1b`); the data is
 `shared/protocol` (`capability.go`), served by `GET
 /api/v1/meta/protocols` as each protocol's `capabilities`, and pinned by
-its shape and consistency tests and `TestUnenforcedDecisions`. The detailed current-state feature matrix
-stays `docs/templates-and-protocols.md` § Protocol × feature matrix; this
-one adds the state, the default handler and the **enforcement**: how the
+its shape and consistency tests and `TestUnenforcedDecisions`. It gives
+the state, the default handler and the **enforcement**: how the
 policy decision reaches the session — `gateway` (wwt applies the
 connecting user's grant), `config` (the operator bakes the owner's
 decision into the workload; soft against the occupant), `param` (the
@@ -689,7 +680,7 @@ it is neither exercised by CI nor checked in a live session.
 
 | Capability | vnc | rdp | ssh | kasmvnc |
 |---|---|---|---|---|
-| Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md:96-106`) |
+| Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
 | File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:194-219`); KasmVNC's own downloads blocked outright (`:153-156`) |
 | Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
@@ -747,11 +738,11 @@ change together.
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,
-who owns Xvnc and can restart it (`docs/kasmvnc.md`, the bold paragraph "File
-egress is a soft control on kasmvnc"); and kasmvnc's clipboard follows the **owner's** policy, so on
+who owns Xvnc and can restart it (`docs/kasmvnc-internals.md` § Threat
+model: soft vs governed); and kasmvnc's clipboard follows the **owner's** policy, so on
 a workspace shared with a stricter guest the client's seamless clipboard
 is bounded by the owner's policy, not the guest's (`docs/clipboard.md`
-§ Watch point).
+§ Resolution chain — `kasmvnc`).
 
 ## Verified facts (main @ `36cf0a7`)
 
@@ -881,13 +872,10 @@ claim keys are ignored.
   ~15 test callers), not a wire change.
 
 **(f) Docs to update at lot 5** (kasmvnc-specific fields or the `/kasm`
-path): `docs/kasmvnc.md`, `docs/templates-and-protocols.md`
-(§ `spec.kasmvncConfig`, § `spec.kasmvncShowSidebar`, the feature
-matrix), `docs/clipboard.md`, `docs/governance.md`,
-`docs/observability.md`, `docs/smoke-connections.md`,
-`docs/image-catalog.md` (§ KasmVNC defaults: the catalog's
-`kasmvnc.defaults` drives the template editor's `kasmvncConfig`
-section). ADRs 0001-0004 are history and are not rewritten.
+path): `docs/clipboard.md`, `docs/smoke-connections.md`,
+`docs/image-catalog.md` (the catalog's `kasmvnc.defaults` drives the
+template editor's `kasmvncConfig` section). ADRs 0001-0004 are history
+and are not rewritten.
 
 **(g) Session-menu protocol mismatch.** The overlay derives its protocol
 from the user's preference (`SessionOverlay.tsx:148`,
@@ -912,8 +900,7 @@ finalizer (`workspace_controller.go:157-166`); on deletion it runs
 reference, so it is not garbage-collected; unless the Workspace carries
 `waas.xorhub.io/delete-home: "true"` (`AnnotationDeleteHome`,
 `operator/api/v1alpha2/identity.go:38`; stamped only by a portal
-deletion that chose "delete", never by kubectl/GitOps,
-`docs/workspace-deletion.md` § Home volume), the PVC is labeled
+deletion that chose "delete", never by kubectl/GitOps), the PVC is labeled
 `waas.xorhub.io/retained: "true"` and keeps its name, owner label and
 quota charge. The api-server lists such PVCs through that label
 (`ListRetainedVolumes`, `api-server/internal/service/volume_service.go:22-30`).
@@ -968,7 +955,7 @@ lot 5** (main @ `d9df7ba`): every "After" states what 0.8.0 ships.
 | Native vs WaaS handler | Fixed per protocol; no admin choice | Unchanged: each capability's handler is served read-only (`capabilities[].handler` in `/meta/protocols`) and no template field stores a choice. **Deferred**: no capability offers two handlers today, so there is nothing to choose; the field (Q8) lands with the first driver that offers both, likely Selkies | None | 2 (served handler); field deferred |
 | `imageProfile` | New. User names `kasm_user` / `waas_user` hard-coded in the api-server and wwt; sidecar identity falls back to 1000/1000 (§ 5) | Optional `spec.imageProfile`, **reduced** to `user`, `uid`, `gid` (§ Lot 5 amendments); templates without it produce byte-identical objects. `user` replaces the default user (vnc `waas_user`, kasmvnc `kasm_user`; rdp and ssh have none) of the protocol a connection resolves to, below a credentials Secret's username, never on a remote workspace; on kasmvnc it is the HTTP Basic user wwt injects. `uid`/`gid` replace only the kasmvnc sidecar's 1000/1000 fallback, below every workspace and template `securityContext` / `podSecurityContext`, and are never set on the desktop container or the pod-level `securityContext` (the kasmvnc sidecar container's own `securityContext` is what they replace). Refused (webhook and API): a `user` that is not 1 to 64 printable characters without whitespace or `:`; a `uid`/`gid` outside `1..2147483647`; `uid`/`gid` without a kasmvnc entry; `user` without a protocol that has a default user. The home path is `homeVolume.mountPath` (row below); `credentialEnv` is deferred | None. Set it only when the image's user or uid differs from the driver default; WaaS creates no account, so the image must already register that user (with the injected `VNC_PW` on kasmvnc), or every connection gets a 401 | 2 (driver defaults, today's values), 5 (field) |
 | KasmVNC home default | Empty `homeMountPath` mounts `/home/waas_user` for every protocol (`EffectiveHomeMountPath()`, `operator/api/v1alpha1/workspacetemplate_types.go:450`) | Empty `homeVolume.mountPath` (the former `homeMountPath`, row below) mounts `/home/kasm-user` on a template with a kasmvnc entry, `/home/waas_user` otherwise (a grandfathered kasmvnc + vnc template counts as kasmvnc, but admission refuses it at re-apply while the webhook is on, § 7 step 6); an explicit value wins (`EffectiveHomeMountPath`, `operator/api/v1alpha2/workspacetemplate_types.go`). `/home/kasm-user` is the `HOME` of `kasmweb/terminal:1.19.0` (uid/gid 1000, verified). The pod template changes: such workspaces roll at their next resume (`TemplateDrifted` meanwhile; a migration recreates them anyway). No data is removed: the same PVC appears at the new path, and the Files panel now shows the desktop's real home | Set `homeVolume.mountPath: /home/waas_user` explicitly to keep the old mount; otherwise expect the roll and the files under the new path | 5 |
-| Template home volume | Four loose fields on `WorkspaceTemplate.spec`: `homeSize`, `storageClassName`, `homeMountPath`, and `homeVolume.labels` / `.annotations`; the PVC is always `ReadWriteOnce`; nothing constrains a later edit of the size or the class (existing PVCs ignore both) | One block, no alias for the old fields: `spec.homeVolume.mountPath` (same defaults and pattern as `homeMountPath`) and `spec.homeVolume.volumeClaimTemplate` with `metadata` (labels and annotations only; same in-place sync, ledger and reserved-key refusals as before, now reported under `homeVolume.volumeClaimTemplate.metadata.labels` / `.annotations`) and `spec`, a Kubernetes `PersistentVolumeClaimSpec` passed as is to a home volume at its creation, defaulted to `accessModes: [ReadWriteOnce]` and a 10Gi storage request. The produced objects are the same for a converted template: the pods are byte-identical (controller goldens unchanged), the PVC has the same spec (unit-tested, no golden covers it). Refused by the template webhook on UPDATE only (and by the API as a 400): a `storageClassName` change once it is set (unset to set is admitted), and a smaller `resources.requests.storage` (absent counts as 10Gi). Refused on CREATE and UPDATE: `volumeMode: Block` (the home is mounted as a filesystem), and an explicit `storageClassName: ""` (Kubernetes reads it as "no class, static binding", not as the default class; an update keeping a `""` the template already stores is admitted, and `""` counts as unset for the immutability rule). Not vetted, the cluster's to control: `volumeName`, `selector`, `dataSource`, `dataSourceRef`. On an existing PVC only a larger size is followed: the workspace's own volume is expanded in place, grow-only, when the storage class allows it, a refusal being a Warning event (`docs/volumes.md`); its other claim fields are not rewritten. The REST template shape follows (row "REST: template home volume") | Move the fields in every template manifest: `homeSize` to `homeVolume.volumeClaimTemplate.spec.resources.requests.storage`, `storageClassName` to `homeVolume.volumeClaimTemplate.spec.storageClassName`, `homeMountPath` to `homeVolume.mountPath`, `homeVolume.labels` / `.annotations` under `homeVolume.volumeClaimTemplate.metadata`. The old fields no longer exist in the CRD: `kubectl`'s default strict field validation refuses a manifest that still sets them, and a client that does not validate has them pruned silently (a 10Gi volume of the default class at the default path). The migration re-apply is a CREATE (§ 7 step 6), so the UPDATE refusals do not apply to it; a re-created Workspace re-adopts its retained PVC, which is then grown to the template's size if the template asks for more. A 0.7 template carrying `storageClassName: ""` would be refused at that re-apply; the converter drops the empty value and reports it (§ 7 step 2) | post-5 (home volume claim) |
+| Template home volume | Four loose fields on `WorkspaceTemplate.spec`: `homeSize`, `storageClassName`, `homeMountPath`, and `homeVolume.labels` / `.annotations`; the PVC is always `ReadWriteOnce`; nothing constrains a later edit of the size or the class (existing PVCs ignore both) | One block, no alias for the old fields: `spec.homeVolume.mountPath` (same defaults and pattern as `homeMountPath`) and `spec.homeVolume.volumeClaimTemplate` with `metadata` (labels and annotations only; same in-place sync, ledger and reserved-key refusals as before, now reported under `homeVolume.volumeClaimTemplate.metadata.labels` / `.annotations`) and `spec`, a Kubernetes `PersistentVolumeClaimSpec` passed as is to a home volume at its creation, defaulted to `accessModes: [ReadWriteOnce]` and a 10Gi storage request. The produced objects are the same for a converted template: the pods are byte-identical (controller goldens unchanged), the PVC has the same spec (unit-tested, no golden covers it). Refused by the template webhook on UPDATE only (and by the API as a 400): a `storageClassName` change once it is set (unset to set is admitted), and a smaller `resources.requests.storage` (absent counts as 10Gi). Refused on CREATE and UPDATE: `volumeMode: Block` (the home is mounted as a filesystem), and an explicit `storageClassName: ""` (Kubernetes reads it as "no class, static binding", not as the default class; an update keeping a `""` the template already stores is admitted, and `""` counts as unset for the immutability rule). Not vetted, the cluster's to control: `volumeName`, `selector`, `dataSource`, `dataSourceRef`. On an existing PVC only a larger size is followed: the workspace's own volume is expanded in place, grow-only, when the storage class allows it, a refusal being a Warning event; its other claim fields are not rewritten. The REST template shape follows (row "REST: template home volume") | Move the fields in every template manifest: `homeSize` to `homeVolume.volumeClaimTemplate.spec.resources.requests.storage`, `storageClassName` to `homeVolume.volumeClaimTemplate.spec.storageClassName`, `homeMountPath` to `homeVolume.mountPath`, `homeVolume.labels` / `.annotations` under `homeVolume.volumeClaimTemplate.metadata`. The old fields no longer exist in the CRD: `kubectl`'s default strict field validation refuses a manifest that still sets them, and a client that does not validate has them pruned silently (a 10Gi volume of the default class at the default path). The migration re-apply is a CREATE (§ 7 step 6), so the UPDATE refusals do not apply to it; a re-created Workspace re-adopts its retained PVC, which is then grown to the template's size if the template asks for more. A 0.7 template carrying `storageClassName: ""` would be refused at that re-apply; the converter drops the empty value and reports it (§ 7 step 2) | post-5 (home volume claim) |
 | REST: template home volume | The template view and input carry flat `homeSize`, `storageClassName`, `homeMountPath`, and `homeVolume{labels,annotations}`; the portal's General tab edits the first three, a Workspace sub-tab the metadata | The CR block under the same names, no alias: `homeVolume{mountPath, volumeClaimTemplate{metadata{labels,annotations}, spec}}`, `spec` being the whole `PersistentVolumeClaimSpec`, passed through (`restHomeVolume`, `specFromInput` in `api-server/internal/service/template_service.go`). Same refusals as the webhook, as 400s naming the same paths; a malformed quantity fails the body's decoding (400 `invalid JSON body: homeVolume.volumeClaimTemplate.spec.resources.requests.storage must be a valid quantity (e.g. 10Gi)`; the `invalid JSON body: <reason>` form is new on every endpoint). A create or update still sending `homeSize`, `storageClassName` or `homeMountPath` with a value gets a 400 naming the new place, and so does a non-empty `labels` / `annotations` directly under `homeVolume` (`homeVolume.labels moved to homeVolume.volumeClaimTemplate.metadata.labels`: ignoring them would wipe the block, and the operator would remove those keys from existing volumes); their empty values are ignored. An empty storage class is unset in both directions: never written, and a CR holding `""` is served without it. The portal edits the same three keys in a "Home volume" frame of the General tab and the metadata in its sub-tab, and sends the block back whole, so the claim fields it has no control for survive an edit | API clients that read or write those fields: read and write the nested block | post-5 (home volume claim) |
 | Pod identity | WaaS sets no `runAsUser` / `runAsGroup` / `fsGroup` on the desktop (Verified facts (b)) | Unchanged: `imageProfile.uid`/`gid` are never set on the desktop container or the pod-level `securityContext` (the kasmvnc sidecar container's own `securityContext` is what they replace) | None | none |
 | KasmVNC session URL | `/kasm/<sid>/...`: iframe `vnc.html` (`DesktopPane.tsx:306`), session cookie `Path` `/kasm/<sid>`, Files routes, audio and mic WebSockets, cookie refresh `/waas/session` | `/p/kasmvnc/<sid>/...`: every one of those follows (§ 8, lot 3 list); no `/kasm/` alias, `/kasm/` answers 404; open sessions end at upgrade | None for portal users, who reconnect. Bookmarks, external proxies and WAF or path allow-lists on `/kasm` must be updated | 3 |
@@ -976,14 +963,14 @@ lot 5** (main @ `d9df7ba`): every "After" states what 0.8.0 ships.
 | Ingress / HTTPRoute | A `/kasm` path rule (`ingress.yaml:58-59`, `httproute.yaml:50-53`) routes to wwt | A prefix-match rule on `/p/kasmvnc` (one rule per annex protocol), same backend | None with the chart's Ingress or HTTPRoute. Custom ingress or gateway objects not rendered by the chart: replace the `/kasm` rule | 3 |
 | Chart-internal API references | The chart's own CRs (`admin-policy.yaml`, `default-policy.yaml`, `image-catalogs.yaml`, `NOTES.txt`) and the `ValidatingWebhookConfiguration` (`operator/webhook.yaml:61-81`, `apiVersions: [v1alpha1]`) use `v1alpha1` | They use `v1alpha2`; no `v1alpha1` is left under `helm/waas/templates` or `helm/waas/crds` | None | 5 |
 | Helm values and env names | `operator.kasmvncSidecar.*`, `operator.webhook.enabled`, `VNC_PW`, `WAAS_DESKTOP_PASSWORD`, Secret prefixes `waas-kasm-` / `waas-desktop-` | **Unchanged.** No rename; `operator.webhook.enabled` keeps its meaning, since there is no conversion webhook | None | none |
-| REST: quota status sidecar overhead | `QuotaStatus.kasmvncSidecarOverhead`, a kasmvnc-named field for a generic concept (`api-server/internal/model/model.go`) | Renamed `sidecarOverhead`, same shape (`{cpu, memory}`) and same value: the cpu/memory a protocol sidecar adds on top of the desktop sizing (the name § 3 gives the planned viewer registry field). No alias | API clients that read `kasmvncSidecarOverhead` read `sidecarOverhead`. Since moved, no alias, to each template's `sidecarOverhead` (#386: it depends on the template's own sidecars; `docs/governance.md` § API) | post-5 (annex naming) |
+| REST: quota status sidecar overhead | `QuotaStatus.kasmvncSidecarOverhead`, a kasmvnc-named field for a generic concept (`api-server/internal/model/model.go`) | Renamed `sidecarOverhead`, same shape (`{cpu, memory}`) and same value: the cpu/memory a protocol sidecar adds on top of the desktop sizing (the name § 3 gives the planned viewer registry field). No alias | API clients that read `kasmvncSidecarOverhead` read `sidecarOverhead`. Since moved, no alias, to each template's `sidecarOverhead` (#386: it depends on the template's own sidecars) | post-5 (annex naming) |
 | REST: session capabilities | `SessionCapabilities.kasmvncShowSidebar`, a kasmvnc-only field (`api-server/internal/model/model.go:763`) | `kasmvncShowSidebar` is gone: the generic `extras` map (`model.go:766-769`) carries `showSidebar: "true"` when the template's kasmvnc entry opts in (`options.showSidebar`). New: `unenforcedDenials` (lot 2b), the capabilities whose denial the session's protocol does not apply | API clients that read `kasmvncShowSidebar` read `extras.showSidebar` | 2 |
 | REST: template DTO | Template carries `kasmvncConfig` and `kasmvncShowSidebar` (`model.go:362-370`) | The same data under each protocol entry's `config` and `options` (`model.go:343-351`), validated as above. A create or update still sending `kasmvncConfig` or `kasmvncShowSidebar` with data gets a 400 naming the new place ("kasmvncConfig moved to protocols[].config: …"); an absent field, JSON `null` and the empty values (`""` / `false`), which a pre-upgrade portal still sends, are accepted and ignored (`specFromInput` in `api-server/internal/service/template_service.go`). New, additive: `imageProfile` (`user`, `uid`, `gid`, the CR block verbatim; `model.go:401-403`) | API clients that read or write those fields | 5 |
 | REST: kasmvnc routes | `GET /api/v1/workspaces/{id}/kasmvnc-config` (`workspace_handler.go:247`), `GET /api/v1/meta/kasmvnc-managed-keys` (`meta_handler.go:71`) | Both removed. `GET /api/v1/workspaces/{id}/protocols/{protocol}/config` (`api-server/internal/server/router.go:123`; 404 when the workspace's template does not declare the protocol or it has no config); the managed keys are each entry's `managedConfigKeys` in `GET /api/v1/meta/protocols` | API clients that call them | 2 |
 | REST: `/meta/protocols` | `GET /api/v1/meta/protocols`: each protocol's `name` and guacd `params` | Each entry keeps `name` and `params` and gains (`protocolMeta` in `api-server/internal/handler/meta_handler.go`): `class` and `capabilities[{name,state,handler,reason,enforcement}]` (lot 2a); `managedConfigKeys` (lot 2c); `exclusive`, `remoteAllowed`, `inClusterOs`, `templateDefaultPort`, `remoteDefaultPort` (lot 4; a port is 0 where the protocol cannot be declared); `configAllowed`, `optionKeys` (lot 5); `defaultUser` (empty where the protocol has none), `readsProfileIdentity` (after lot 5: the facts the webhook gates `imageProfile` on, read by the template editor). Every list is an array, never `null`. The sketched per-driver `Schema()` (user parameters and config schema) never landed: `params` stays the guacd parameter registry and `config` has no served schema. Pinned by `TestMetaProtocolsShape` and the portal's fixture. The body is cached one hour (`Cache-Control`), so a browser may read a pre-upgrade body for up to an hour (§ Lot 4 amendments) | API clients that read it (the portal reads the new fields) | 2, 4, 5 |
 | Session menu protocol | Derived from the user's preference (`SessionOverlay.tsx:148`), while the pane follows the server's answer (`DesktopPane.tsx:276`): the two can disagree | The protocol `/connect` answered (`frontend/src/pages/ConnectPage.tsx:262` passes it, `SessionOverlay.tsx:139`); the preference only until `/connect` answers | None | 4 |
 | Policy, grants, capability states | Policy decisions in `operator/pkg/policy`; kasmvnc silently hides the key remap | Same decisions, same package, same token keys (permissions only, additive; no wire break). Each protocol's capability states (`supported`, `enforced-by-policy`, `unavailable` with a reason) are served by `/meta/protocols`, and the session menu is derived from them (`frontend/src/lib/viewers/menu.ts`): key remap on kasmvnc shows as unavailable with its reason instead of disappearing, and a denial the protocol does not enforce shows a warning, never as protected. No admin screen lists the states: admins read them from `/meta/protocols` | None | 2, 4 |
-| Placed-namespace NetworkPolicy | The operator's `waas-default-ingress` NetworkPolicy in an operator-created (placed) namespace admits ingress from the CR namespace and the platform namespace on every port | Same peers, but only on the TCP ports the workspace Services of the namespace expose (protocol ports, the PulseAudio port when exposed, the kasmvnc sidecar port; `namespaceIngressPorts`, `operator/internal/controller/placement.go:236-273`; `docs/placement.md`) | None with the chart; anything else that reached a desktop port no Service exposes from those namespaces must go through a Service port | none (PR #379) |
+| Placed-namespace NetworkPolicy | The operator's `waas-default-ingress` NetworkPolicy in an operator-created (placed) namespace admits ingress from the CR namespace and the platform namespace on every port | Same peers, but only on the TCP ports the workspace Services of the namespace expose (protocol ports, the PulseAudio port when exposed, the kasmvnc sidecar port; `namespaceIngressPorts`, `operator/internal/controller/placement.go:236-273`) | None with the chart; anything else that reached a desktop port no Service exposes from those namespaces must go through a Service port | none (PR #379) |
 | guacd `audio-servername` | A template or user value of the vnc `audio-servername` connection parameter overrode the default (the session host) | Platform-managed, like `hostname` and `port`: vnc always gets the session host, other protocols get none; a template or user value is ignored (`wwt/internal/guac/handshake.go:109-118`); the registry still accepts the parameter and says it has no effect (`operator/pkg/params/params.go:158-161`) | Templates that set it: remove it (it is ignored) | none (PR #379) |
 | `AudioPolicy` scope | The `AudioPolicy` CRD comment read as a gate for every protocol, while the policy scaffold said kasmvnc only | Both say it: enforced on kasmvnc only (`operator/api/v1alpha2/workspacepolicy_types.go:80-87`, `api-server/internal/scaffold/scaffold.go:67-68`), where wwt gates the sidecar's `/audio` and `/mic`. On guacd vnc and rdp nothing applies the decision: a denial the session switches on is surfaced in `capabilities.unenforcedDenials` and as a session-menu warning (§ Unenforced decisions) | None; know that `audio` denies nothing on guacd sessions | 2 (surfacing), 5 (CRD text) |
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |
@@ -1001,9 +988,9 @@ The ADR section above is the source. It reaches the three audiences
 as follows:
 
 1. **ADR 0005**: this matrix, finalized at lot 5.
-2. **Website migration guide** (`XoRHub/website`, with the converter
-   script): the § 7 procedure and the changes grouped by audience; it
-   links this matrix as the exhaustive list.
+2. **Migration guide** (with the converter script): the § 7 procedure
+   and the changes grouped by audience; it links this matrix as the
+   exhaustive list.
 3. **Release notes**: generated by release-please from Conventional
    Commits, not written by hand. The breaking commits since `v0.7.0`
    are `feat(operator)!:`, `refactor(api-server)!:` and
@@ -1016,11 +1003,7 @@ as follows:
    A summary `feat(operator)!:` commit covers the footerless ones: it
    changes this ADR and the chart README ("Upgrading from 0.7 to
    0.8"), so it reaches both changelogs, and carries one
-   `BREAKING CHANGE:` footer linking the website upgrade guide
-   (https://xorhub.github.io/website/installation/upgrade-0.8, valid
-   once the website cuts its `v0.8.0` docs version). The website
-   migration guide and the converter shipped in `XoRHub/website`
-   (PR #64).
+   `BREAKING CHANGE:` footer linking the upgrade guide.
 
 What `release-please-config.json` and `.github/workflows/ci.yml`
 configure, and how release-please 17.13.1 (the version
@@ -1087,7 +1070,7 @@ restitution; Q3-Q5, Q7-Q10 were accepted as proposed; Q11 is moot.
 | Q9 | Obligations (watermark) in the token | Stay reconcile-baked and out of the token |
 | Q10 | Classification of resize, gamepad, multi-screen, watermark, printing | Watermark and printing centralizable as policy-baked obligations or permissions; resize centralizable; gamepad and multi-screen protocol-specific until verified in a live session |
 | Q11 | Conversion Service and CA wiring for an untemplated `crds/` | Moot: no conversion webhook under Q12; kept only for the rejected alternative (§ 7) |
-| Q12 | `v1alpha2` delivery | Single-version replacement in 0.8.0: no conversion webhook, no double-serve; migration is the user's, with a documented procedure and a converter script in `XoRHub/website` (§ 1, § 7) |
+| Q12 | `v1alpha2` delivery | Single-version replacement in 0.8.0: no conversion webhook, no double-serve; migration is the user's, with a documented procedure and a converter script (§ 1, § 7) |
 | Q13 | The 0.7 maintenance branch | None now. If a 0.7.x fix is needed: branch from the tag (`v0.7.0` or the latest 0.7.x), fix there, backport to `main` if necessary. Nothing is configured for maintenance branches today (Consequences) |
 
 ## Lot 1 amendments (2026-12-21)
@@ -1285,11 +1268,7 @@ frontend-only sub-lot and tracked here rather than fixed in it.
 
 The `v1alpha1` to `v1alpha2` rename, the home volume fields rename
 (§ Home volume claim amendment) and the explicit `protocols` rule had
-to reach other repos. Done in `XoRHub/website`: the CRD sync and doc
-scripts use `v1alpha2`; `quickstart.md`, `guides/examples.md` and
-`concepts/volumes.md` use `homeVolume.volumeClaimTemplate`; the CRD
-`_data` JSON no longer has `homeSize`; and the converter shipped
-(PR #64). **In progress**:
+to reach other repos. **In progress**:
 `waas-workspace-images/examples/workspacetemplate-xfce.yaml`, still on
 `v1alpha1` on `main`, is handled in `XoRHub/waas-workspace-images#37`
 (draft, to be merged for the 0.8 release). Any editor config
@@ -1387,7 +1366,7 @@ written.
   `HomeVolumeExpansionRefused` Warning event, not a failed reconcile,
   retried at the next reconcile of the workspace (no timer, no watch on
   PVCs or classes). Quota math is unchanged: it already counts the template's
-  size, which the volume converges to (`docs/volumes.md`).
+  size, which the volume converges to.
 - **An explicit empty storage class is refused**, on create and
   update, in `HomeClaimViolation`: on a PVC `""` means "no class", not
   the default class: no dynamic provisioning, only a pre-provisioned

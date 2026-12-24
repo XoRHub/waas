@@ -93,7 +93,7 @@ workspaces:
   # Operator-wide workload placement pattern, applied when a template
   # declares no placement.namespace. Precedence: template pattern > this
   # > built-in "waas-{user}". Placeholders: {user} {workspace}
-  # {templateName} {os} (see docs/placement.md). One key feeds BOTH the
+  # {templateName} {os}. One key feeds BOTH the
   # operator and the api-server (they must agree); an invalid pattern
   # makes both refuse to start. Changing it only affects NEW workspaces —
   # existing ones keep their frozen spec.targetNamespace.
@@ -241,7 +241,7 @@ catalogs:
     tagPolicy: tag
     # -- Protocols this catalog's images support. waas-workspace-images ships
     # linux desktops only, i.e. vnc: in-cluster rdp is the windows (KubeVirt)
-    # path and ssh only exists for remote workspaces (docs/templates-and-protocols.md).
+    # path and ssh only exists for remote workspaces.
     protocols: [vnc]
     # -- URL of the published catalog.yaml for this registry. Empty derives
     # it from the chart's appVersion: waas-workspace-images publishes one
@@ -252,7 +252,7 @@ catalogs:
     # @default -- derived from `.Chart.AppVersion`
     catalogURL: ""
   # docker.io/kasmweb — official Kasm images, native KasmVNC data plane
-  # (see docs/kasmvnc.md). Off by default: it's an extra, heavier data
+  # (see docs/kasmvnc-internals.md). Off by default: it's an extra, heavier data
   # plane an admin opts into, not a requirement for a usable first deploy.
   kasm:
     # -- Bootstrap the official Kasm images catalog on install.
@@ -380,7 +380,7 @@ operator:
   # every kasmvnc desktop (image `<registry>/kasmvnc-sidecar:<tag>`, same tag
   # as the other components). wwt routes the portal's Files section to it
   # and gates each request on the user's WorkspacePolicy fileTransfer
-  # grant — see docs/kasmvnc.md. Already-running kasmvnc workspaces pick
+  # grant (docs/kasmvnc-internals.md § Gate in wwt). Already-running kasmvnc workspaces pick
   # the sidecar up at their next scale-up boundary (ADR 0001).
   kasmvncSidecar:
     # -- Inject the kasmvnc-sidecar on kasmvnc workloads. false leaves kasmvnc file transfer unavailable whatever the policies grant.
@@ -532,8 +532,7 @@ apiServer:
     # otherwise). The bootstrap admin account is still CREATED but
     # cannot log in locally while this is true — the break-glass is
     # redeploying with this back to false, signing in as the bootstrap
-    # admin, then re-enabling; see docs/governance.md ("OIDC-only
-    # login").
+    # admin, then re-enabling.
     #
     # Set adminGroups (above) at the same time, or no account will
     # ever be able to reach the admin role through SSO — only the
@@ -589,7 +588,8 @@ apiServer:
 
 wwt:
   # Stateless across replicas: kasmvnc sessions are heartbeated to the
-  # api-server, which ends them (docs/kasmvnc.md, "Session end").
+  # api-server, which ends them (docs/kasmvnc-internals.md, "Session end
+  # and heartbeat").
   # -- wwt Deployment replica count.
   replicas: 1
   resources:
@@ -671,7 +671,7 @@ guacd:
 # Prometheus metrics. Everything is opt-in: /metrics endpoints are only
 # SERVED when enabled=true (not merely hidden from the manifests), and
 # they are cluster-internal only — the ingress/httproute allow-lists never
-# route them. See docs/observability.md for the exposed metrics.
+# route them.
 metrics:
   # Serve /metrics on each component: api-server (:8080), wwt (:8081),
   # operator (controller-runtime endpoint, :8080). false disables the

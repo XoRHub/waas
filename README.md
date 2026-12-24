@@ -25,8 +25,9 @@ frontend: [![frontend](https://codecov.io/github/XoRHub/waas/graph/badge.svg?fla
 
 Open-source, Kubernetes-native Workspace-as-a-Service. `helm install` it on any cluster
 (the only prerequisite is cert-manager) and give people a full remote desktop — Linux
-(VNC) or Windows (RDP via KubeVirt, auto-detected) — accessible from any browser. See
-[helm/waas/README.md](helm/waas/README.md) for install/upgrade instructions.
+(VNC) or Windows (RDP via KubeVirt, auto-detected) — accessible from any browser. Install and upgrade: see the
+[documentation](https://xorhub.github.io/website/installation/); chart values reference:
+[helm/waas/README.md](helm/waas/README.md).
 
 **Workspaces as code, GitOps-first:** a workspace is a Kubernetes resource
 (`Workspace` / `WorkspaceTemplate` CRDs), created via `kubectl apply`, ArgoCD or Flux
@@ -86,8 +87,9 @@ API change needs `make dev-reset dev-bootstrap`: its CRDs record
 `storedVersions: [v1alpha1]` and cannot be replaced in place, so the CRD apply
 of `dev-deploy` fails on them. The dev templates (`hack/dev/templates-dev.yaml`)
 are re-applied by `make dev-load-images`, as an update on an existing cluster:
-the home-claim update rules ([docs/volumes.md](docs/volumes.md)) apply to them,
-so a seed edit that changes a storage class or shrinks a home size is refused
+the home-claim update rules
+([volumes](https://xorhub.github.io/website/concepts/volumes)) apply to them, so
+a seed edit that changes a storage class or shrinks a home size is refused
 until that template is deleted (`kubectl -n waas delete workspacetemplate
 <name>`, workspaces keep their volumes) and the target re-run. The seeds as
 shipped apply as is on a cluster seeded before the `spec.homeVolume` block.
