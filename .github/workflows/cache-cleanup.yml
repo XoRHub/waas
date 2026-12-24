@@ -11,10 +11,11 @@
 # The real quota fix is elsewhere: PR image builds only read the gha
 # layer cache (they no longer write it), so this workflow is enough.
 #
-# pull_request_target (not pull_request) so fork PRs also get a write
-# token. That is safe only because this workflow never checks out or runs
-# PR code: keep it that way, and only ever read the PR number from the
-# event.
+# pull_request (not pull_request_target): pull_request_target runs have
+# ended in startup_failure since 2026-12-04 with no change to this file or
+# to the org/repo Actions settings. Same-repo PRs (Renovate included) get
+# a write token from the job's `permissions`; fork PRs are left to the
+# 6 h sweep below.
 #
 # Caveat: GitHub disables cron-triggered workflows after 60 days without
 # repo activity — re-enable from the Actions tab, or run it by hand with
@@ -23,7 +24,7 @@
 name: cache-cleanup
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
   schedule:
     - cron: "0 */6 * * *"
@@ -37,7 +38,7 @@ env:
 
 jobs:
   pr-closed:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -47,7 +48,7 @@ jobs:
       - run: gh cache delete --all --ref "refs/pull/${PR_NUMBER}/merge" --succeed-on-no-caches
 
   sweep:
-    if: github.event_name != 'pull_request_target'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       actions: write
