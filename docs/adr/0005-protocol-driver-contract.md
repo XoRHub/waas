@@ -540,11 +540,10 @@ reviewed update of those fixtures.
 | 2 | API driver; generic capabilities **replace** the kasmvnc-only REST / `SessionCapabilities` fields (frontend readers updated in the same lot); image profile replaces the hard-coded user names, with today's values (§ 5) | medium |
 | 3 | Gateway annex handlers + generalized `/p/<protocol>/` prefix; wwt, Helm and **all** frontend kasmvnc URLs switched to `/p/kasmvnc/<session>` in the same lot, no alias (done; list below) | medium |
 | 4 | Frontend viewer registry + capability-driven menu. Tests to port: the protocol-dependent `SessionOverlay` describe blocks (clipboard by protocol, kasmvnc effective config, image quality, keyboard remap, files, audio), the kasmvnc block of `DesktopPane.test.tsx` (15 tests, `describe` at `:190`), the `sessionResize` / `ProtocolParamsForm` / `TemplateDialog` / `CreateWorkspaceDialog` pins | medium |
-| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Pending in this repo, at release time**: the summary `feat(operator)!:` footer commit (PR #396, awaiting merge; it must be merged last, before the release PR, so release-please lists its bullets first, the first one linking the website upgrade guide) (§ Before/after matrix, "Release notes"). The static upgrade notice file and the `promote` change were dropped. **Shipped outside this repo**: the migration guide and the converter script in `XoRHub/website` (PR #64; § 7, § Cross-repo follow-ups) | complex |
+| 5 | `v1alpha2` types (replacing `v1alpha1`, Q12) + CRD delivery (§ 7) + the § Before/after matrix items that touch produced objects (reviewed golden updates) + docs (list in Verified facts (f)). The former lot 6 (removal of old fields) merged into lot 5: with no release in between, no old field had to survive. **Done in this repo**: `v1alpha2` as the only version, `make crds-apply` and the operator's startup CRD check (`operator/cmd/crdcheck.go`); `protocols[].config` / `.options`; the kasmvnc home default; `imageProfile`, **reduced** to `user` / `uid` / `gid` (§ 5, § Lot 5 amendments); the legacy `valueFrom` password fix, in its own `fix(operator)` commit (now also a matrix row); the `AudioPolicy` CRD comment aligned with the policy scaffold (kasmvnc only); the finalized before/after matrix. **Moot**: the stale `applyPolicy` reference in the `kasmvncConfig` doc comment went with the field itself. **Deferred**: the native / WaaS handler field (Q8): no capability offers two handlers today; it lands with the first driver that does, likely Selkies. **Release notes**: the summary `feat(operator)!:` commit changes this ADR and the chart README's "Upgrading from 0.7 to 0.8" and carries a single footer linking the website upgrade guide, so it reaches both changelogs (§ Before/after matrix, "Release notes"). **Shipped outside this repo**: the migration guide and the converter script in `XoRHub/website` (PR #64; § 7, § Cross-repo follow-ups) | complex |
 
 **Lot 3, places that carried `/kasm`**: all switched in the lot
-(branch `feat/gateway-protocol-prefix`; PR number recorded when it
-opens). `/kasm/` now answers 404, pinned on the real route table by
+(branch `feat/gateway-protocol-prefix`, PR #387). `/kasm/` now answers 404, pinned on the real route table by
 `TestMuxRoutesKasmvncUnderItsProtocolPrefix` (`wwt/cmd/main_test.go`).
 
 - wwt: `routePrefix` in `wwt/internal/kasm/kasm.go`, the only Go
@@ -927,10 +926,7 @@ another owner's PVC is refused, `:640-642`). Retention needs the
 operator running while the CR is deleted: the finalizer, not
 Kubernetes, does it.
 
-**(j) Release state** (checked 2026-12-20). `origin/main` is at
-`ce46662`, which carries tags `v0.7.0` and `chart-0.7.0` and a
-manifest at `0.7.0` for both packages; the local `main` this ADR is
-based on (`36cf0a7`) predates that release (manifest `0.6.0`). No
+**(j) Release setup.** The tags `v0.7.0` and `chart-0.7.0` exist. No
 maintenance branch exists. `release-please-config.json` has two
 packages (`.` → tag `vX.Y.Z`, `helm/waas` → tag `chart-X.Y.Z`) and
 `bump-minor-pre-major: true`; `.github/workflows/ci.yml` runs
@@ -1017,23 +1013,21 @@ as follows:
    only, including `fb0ee92` (the kasmvnc config and sidebar moved into
    the protocol entry), which changes the CRDs, and the three
    `refactor(api-server)!:` commits (`0bcf27b`, `a8ed226`, `c2f1afc`).
-   A summary `feat(operator)!:` footer commit on `main` (PR #396,
-   awaiting merge) covers the footerless ones; it is merged last, before
-   the release PR, so that release-please lists its bullets first, and
-   its first bullet links the website upgrade guide; it is not a table.
-   A static upgrade notice file (`.github/release-notice.md`) with a
-   `promote` change was considered and dropped: the footer carries the
-   link instead. The website migration guide and the converter
-   shipped in `XoRHub/website` (PR #64).
+   A summary `feat(operator)!:` commit covers the footerless ones: it
+   changes this ADR and the chart README ("Upgrading from 0.7 to
+   0.8"), so it reaches both changelogs, and carries one
+   `BREAKING CHANGE:` footer linking the website upgrade guide
+   (https://xorhub.github.io/website/installation/upgrade-0.8, valid
+   once the website cuts its `v0.8.0` docs version). The website
+   migration guide and the converter shipped in `XoRHub/website`
+   (PR #64).
 
 What `release-please-config.json` and `.github/workflows/ci.yml`
-show (checked 2026-12-20), confirmed by a `release-pr --dry-run` of
-release-please 17.13.1 (the version `release-please-action` v5.0.4
-depends on) against `main` @ `d9df7ba` on 2026-12-21:
+configure, and how release-please 17.13.1 (the version
+`release-please-action` v5.0.4 depends on) renders it:
 
 - `"bump-minor-pre-major": true` (top level): a breaking change bumps
-  the minor while the version is below 1.0, so 0.7.x becomes 0.8.0
-  (the dry run proposes 0.8.0 for both packages).
+  the minor while the version is below 1.0, so 0.7.x becomes 0.8.0.
 - Two packages with separate release PRs
   (`"separate-pull-requests": true`): `.` (`release-type: simple`,
   `"exclude-paths": ["helm/waas/"]`, changelog `CHANGELOG.md`) and
@@ -1042,17 +1036,21 @@ depends on) against `main` @ `d9df7ba` on 2026-12-21:
   the package whose paths it touches, so a breaking commit touching only
   `helm/` lands in the chart's changelog, not the root's; one touching
   both (the CRDs live in `helm/waas/crds/`) lands in both. A commit that
-  touches no file (`git commit --allow-empty`) lands in **both**
-  (release-please splits commits with `includeEmpty`).
+  touches no file lands only in the chart package: the root package's
+  `exclude-paths` keeps a commit only if one of its files is outside
+  `helm/waas/`. A summary commit therefore changes real files under
+  both packages.
 - No `changelog-sections` is set for the root package, and none lists a
   breaking-changes section for the chart package. Both changelogs still
   render a `### ⚠ BREAKING CHANGES` section (`CHANGELOG.md:6`, `:130`,
   `:148`, `:168`, `:244`; `helm/waas/CHANGELOG.md:6`, `:76`, `:101`,
   `:132`, `:170`), one bullet per breaking commit, prefixed by the
-  scope when the commit has one; for commits with a `BREAKING CHANGE:` footer the bullet carries
-  the footer text (for example `CHANGELOG.md:8`, from a
-  `fix(api-server)!:` commit, and `:170`, from a `feat(frontend)!:`
-  one). A `!` commit with no `BREAKING CHANGE:` footer renders its
+  scope when the commit has one; for commits with a `BREAKING CHANGE:`
+  footer the bullet carries the footer text (for example
+  `CHANGELOG.md:8`, from a `fix(api-server)!:` commit, and `:170`, from
+  a `feat(frontend)!:` one). Of several footers in one commit only the
+  last is rendered, so a summary commit carries a single footer. A `!`
+  commit with no `BREAKING CHANGE:` footer renders its
   subject only (`CHANGELOG.md:9`, `:132`, unscoped; `:172`, from
   `aa76c9a`, a `feat(operator)!:` whose body has prose but no footer). A multi-line footer is flowed into
   one bullet, so tables do not survive. The mechanism is
@@ -1500,9 +1498,8 @@ kept as written.
 - **No maintenance branch now (Q13).** If a 0.7.x fix is ever needed:
   branch from the tag (`v0.7.0`, or the latest 0.7.x), apply the fix
   there, backport to `main` if necessary. `v0.7.0` and `chart-0.7.0`
-  exist and the manifest on `origin/main` reads 0.7.0 (Verified facts
-  (j)). Nothing is configured for maintenance branches today (CI
-  trigger, release-please `target-branch`, patch-only bump); to be
-  handled if the case arises.
+  exist (Verified facts (j)). Nothing is configured for maintenance
+  branches today (CI trigger, release-please `target-branch`,
+  patch-only bump); to be handled if the case arises.
 - The image catalog stays `v1`; the first non-guacd/non-kasmvnc image
   forces a catalog schema evolution.
