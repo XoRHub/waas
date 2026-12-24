@@ -2,11 +2,12 @@ package v1alpha2
 
 // Identity annotations stamped on Workspace objects. They carry the
 // IdP-derived (OIDC) identity used for policy resolution and are part of
-// the trusted-writer contract: the admission webhook only accepts them
-// from the api-server's ServiceAccount and freezes them afterwards
-// (immutable on update, whoever the caller is). For any other creator
-// (direct kubectl), the webhook overrides identity with the Kubernetes
-// request userInfo instead — these annotations are then ignored.
+// the trusted-writer contract: the admission webhook honours them from
+// the api-server's ServiceAccount and from policy bypass subjects, and
+// freezes them afterwards (immutable on update, whoever the caller is).
+// For any other creator (direct kubectl), the webhook rejects a Workspace
+// carrying them and derives identity from the Kubernetes request userInfo
+// instead.
 const (
 	// AnnotationUsername is the human identity (OIDC preferred_username /
 	// sub) of the workspace owner. spec.owner stays the opaque platform
@@ -19,7 +20,8 @@ const (
 
 	// AnnotationRole is the platform role ("admin" or "user") of the
 	// owner at creation time. Platform admins may override any template
-	// field; the webhook trusts this only from trusted writers, like the
+	// field. Honoured from trusted writers and bypass subjects only,
+	// rejected for any other caller and frozen after creation, like the
 	// other identity annotations.
 	AnnotationRole = "waas.xorhub.io/role"
 
@@ -46,6 +48,10 @@ const (
 	// intent or the schedule conflict resolution (rule B).
 	AnnotationReloadRequestedAt = "waas.xorhub.io/reload-requested-at"
 )
+
+// IdentityAnnotations lists the annotations covered by the trusted-writer
+// contract: immutable after creation and rejected from untrusted callers.
+var IdentityAnnotations = []string{AnnotationUsername, AnnotationGroups, AnnotationRole}
 
 // Platform labels stamped on every object the operator manages (workloads,
 // services, PVCs, bootstrapped namespaces). Shared between the operator

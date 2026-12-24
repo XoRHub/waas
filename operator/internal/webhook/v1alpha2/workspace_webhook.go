@@ -35,7 +35,8 @@ import (
 //
 // Identity model (trusted-writer, validated design decision): the
 // api-server authenticates users against the OIDC IdP and is the only caller
-// whose spec.owner and identity annotations are believed. Any other
+// whose spec.owner and identity annotations are believed (policy bypass
+// subjects are exempt from the identity-source checks too). Any other
 // caller gets its identity from the Kubernetes request userInfo:
 // spec.owner must equal the authenticated username and the identity
 // annotations must be absent. Either way identity is frozen at creation —
@@ -106,7 +107,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			return nil, v.deny(ws, policy.ReasonIdentityViolation,
 				fmt.Sprintf("spec.owner is immutable (was %q); a workspace cannot change hands", oldWS.Spec.Owner))
 		}
-		for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups, waasv1alpha2.AnnotationRole} {
+		for _, ann := range waasv1alpha2.IdentityAnnotations {
 			if ws.Annotations[ann] != oldWS.Annotations[ann] {
 				return nil, v.deny(ws, policy.ReasonIdentityViolation,
 					fmt.Sprintf("identity annotation %s is immutable", ann))
@@ -164,6 +165,23 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 		}
 	}
 
+	// Identity claims are checked before the template lookup, so a
+	// missing template cannot be a way around them. Bypass subjects
+	// skip it.
+	denied := func(d *policy.Denial) (admission.Warnings, error) {
+		log.Info("workspace denied", "caller", caller, "owner", ws.Spec.Owner,
+			"reason", d.Reason, "message", d.Message)
+		return nil, v.deny(ws, d.Reason, d.Message)
+	}
+	bypassed := v.bypassed(req.UserInfo.Username, req.UserInfo.Groups)
+	var id policy.Identity
+	if !bypassed {
+		var denial *policy.Denial
+		if id, denial = v.resolveIdentity(req, ws); denial != nil {
+			return denied(denial)
+		}
+	}
+
 	tpl := &waasv1alpha2.WorkspaceTemplate{}
 	err = v.Client.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl)
 	if apierrors.IsNotFound(err) {
@@ -184,22 +202,16 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			fmt.Sprintf("template %q requires a windows VM, but KubeVirt is not installed in this cluster", tpl.Name))
 	}
 
-	if v.bypassed(req.UserInfo.Username, req.UserInfo.Groups) {
+	if bypassed {
 		log.Info("policy enforcement bypassed", "caller", caller)
 		return admission.Warnings{fmt.Sprintf("workspace policy enforcement bypassed for %q", caller)}, nil
 	}
 
-	id, denial := v.resolveIdentity(req, ws)
+	warnings, denial := v.enforce(ctx, ws, tpl, id)
 	if denial == nil {
-		var warnings admission.Warnings
-		warnings, denial = v.enforce(ctx, ws, tpl, id)
-		if denial == nil {
-			return warnings, nil
-		}
+		return warnings, nil
 	}
-	log.Info("workspace denied", "caller", caller, "owner", ws.Spec.Owner,
-		"reason", denial.Reason, "message", denial.Message)
-	return nil, v.deny(ws, denial.Reason, denial.Message)
+	return denied(denial)
 }
 
 // resolveIdentity produces the trusted identity of the workspace owner.
@@ -214,7 +226,7 @@ func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1al
 
 	// Untrusted caller: identity comes from the Kubernetes request, and
 	// the object must not carry self-granted identity claims.
-	for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups} {
+	for _, ann := range waasv1alpha2.IdentityAnnotations {
 		if _, found := ws.Annotations[ann]; found {
 			return policy.Identity{}, &policy.Denial{
 				Reason: policy.ReasonIdentityViolation,

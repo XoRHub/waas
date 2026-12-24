@@ -400,3 +400,96 @@ func TestTemplateEnvValueFromStillAllowed(t *testing.T) {
 		t.Fatalf("template env valueFrom must stay allowed, got: %v", err)
 	}
 }
+
+func TestRoleAnnotationRejectedFromUntrustedCaller(t *testing.T) {
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
+	for _, role := range []string{"admin", ""} {
+		t.Run("role="+role, func(t *testing.T) {
+			ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+				w.Annotations = map[string]string{waasv1alpha2.AnnotationRole: role}
+				w.Spec.Owner = "alice"
+			})
+			_, err := v.ValidateCreate(asCaller("alice", "system:authenticated"), ws)
+			if err == nil || !strings.Contains(err.Error(), "IdentityViolation") ||
+				!strings.Contains(err.Error(), waasv1alpha2.AnnotationRole) {
+				t.Fatalf("expected identity denial naming %s, got: %v", waasv1alpha2.AnnotationRole, err)
+			}
+		})
+	}
+
+	// The same annotation from a trusted writer is honoured.
+	ws := workspace("w2", func(w *waasv1alpha2.Workspace) {
+		w.Annotations[waasv1alpha2.AnnotationRole] = "admin"
+	})
+	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
+		t.Fatalf("trusted writer must be admitted, got: %v", err)
+	}
+}
+
+// Template not found: identity claims must still be checked (the
+// admission must not be a way around resolveIdentity).
+func TestTemplateMissingStillChecksIdentity(t *testing.T) {
+	v := newValidator(t) // no template at all
+	user := asCaller("alice", "system:authenticated")
+	owned := func(mut func(*waasv1alpha2.Workspace)) *waasv1alpha2.Workspace {
+		return workspace("w1", func(w *waasv1alpha2.Workspace) {
+			w.Annotations = nil
+			w.Spec.Owner = "alice"
+			if mut != nil {
+				mut(w)
+			}
+		})
+	}
+
+	for name, c := range map[string]struct {
+		ws  *waasv1alpha2.Workspace
+		key string
+	}{
+		"foreign owner": {owned(func(w *waasv1alpha2.Workspace) { w.Spec.Owner = "bob" }), "spec.owner"},
+		"forged role": {owned(func(w *waasv1alpha2.Workspace) {
+			w.Annotations = map[string]string{waasv1alpha2.AnnotationRole: "admin"}
+		}), waasv1alpha2.AnnotationRole},
+		"forged groups": {owned(func(w *waasv1alpha2.Workspace) {
+			w.Annotations = map[string]string{waasv1alpha2.AnnotationGroups: "platform-admins"}
+		}), waasv1alpha2.AnnotationGroups},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := v.ValidateCreate(user, c.ws)
+			if err == nil || !strings.Contains(err.Error(), "IdentityViolation") || !strings.Contains(err.Error(), c.key) {
+				t.Fatalf("expected identity denial naming %s, got: %v", c.key, err)
+			}
+		})
+	}
+
+	// UPDATE: a spec change on an object carrying identity annotations,
+	// from a caller that is not trusted, is denied before the template lookup.
+	t.Run("update by untrusted caller", func(t *testing.T) {
+		old := owned(func(w *waasv1alpha2.Workspace) {
+			w.Annotations = map[string]string{waasv1alpha2.AnnotationRole: "admin"}
+		})
+		upd := old.DeepCopy()
+		upd.Spec.DisplayName = "changed"
+		_, err := v.ValidateUpdate(user, old, upd)
+		if err == nil || !strings.Contains(err.Error(), "IdentityViolation") ||
+			!strings.Contains(err.Error(), waasv1alpha2.AnnotationRole) {
+			t.Fatalf("expected identity denial naming %s, got: %v", waasv1alpha2.AnnotationRole, err)
+		}
+	})
+
+	// Allowed paths: still admitted with the "does not exist yet" warning.
+	for name, c := range map[string]struct {
+		ctx context.Context
+		ws  *waasv1alpha2.Workspace
+	}{
+		"clean untrusted": {user, owned(nil)},
+		"trusted writer":  {asCaller(apiSA), workspace("w2")},
+		"bypass":          {asCaller("admin", "system:masters"), owned(func(w *waasv1alpha2.Workspace) { w.Spec.Owner = "bob" })},
+	} {
+		t.Run(name, func(t *testing.T) {
+			warns, err := v.ValidateCreate(c.ctx, c.ws)
+			if err != nil || len(warns) == 0 || !strings.Contains(warns[0], "does not exist yet") {
+				t.Fatalf("expected admit with missing-template warning, got warns=%v err=%v", warns, err)
+			}
+		})
+	}
+}
