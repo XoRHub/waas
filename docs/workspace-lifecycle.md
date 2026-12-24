@@ -45,8 +45,7 @@ tautological.
 Pausing a workspace **scales its workload to 0 replicas** — it does not
 delete the Deployment/StatefulSet. The whole object (labels, annotations,
 spec, pod template, resources) is kept, so resume is a scale back to 1:
-fast, no reconstruction, no re-admission. The home PVC is retained in
-every case (it always was).
+fast, no reconstruction. The home PVC is retained in every case.
 
 Per workload kind:
 
@@ -54,7 +53,7 @@ Per workload kind:
   or 1 (resume) in place. The Service is kept across pause (stable
   in-cluster DNS, no endpoint churn on resume; it simply has no endpoints
   while scaled to 0).
-- **Pod** (legacy bare-pod kind): a Pod has no replica count, so pause
+- **Pod** (bare pod): a Pod has no replica count, so pause
   deletes it and resume recreates it from the same home PVC. State lives
   on the PVC, so this is equivalent for the user.
 - **Windows / KubeVirt VM**: `spec.running` is toggled `false` (pause) /
