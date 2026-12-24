@@ -65,6 +65,14 @@ spec:
             # durationOrLogged in internal/config).
             - name: WAAS_CATALOG_SYNC_INTERVAL
               value: {{ .Values.apiServer.catalogSyncInterval | default "6h" | quote }}
+            # Platform version the catalog's per-version `waas` ranges
+            # are evaluated against (a display hint in the image
+            # pickers, never enforcement — see docs/image-catalog.md).
+            # The chart appVersion, not the running image tag, on purpose:
+            # a dev tag like `edge` is not a version (same choice as the
+            # waas.appMinor helper).
+            - name: WAAS_VERSION
+              value: {{ .Chart.AppVersion | quote }}
             # Remote-workspace host guard: refuses targets inside the
             # cluster's own address space (a guardrail, not a security
             # boundary: guacd re-resolves the name when it dials, so DNS
