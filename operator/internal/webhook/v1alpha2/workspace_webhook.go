@@ -35,7 +35,8 @@ import (
 //
 // Identity model (trusted-writer, validated design decision): the
 // api-server authenticates users against the OIDC IdP and is the only caller
-// whose spec.owner and identity annotations are believed. Any other
+// whose spec.owner and identity annotations are believed (policy bypass
+// subjects are exempt from the identity-source checks too). Any other
 // caller gets its identity from the Kubernetes request userInfo:
 // spec.owner must equal the authenticated username and the identity
 // annotations must be absent. Either way identity is frozen at creation —
@@ -106,7 +107,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			return nil, v.deny(ws, policy.ReasonIdentityViolation,
 				fmt.Sprintf("spec.owner is immutable (was %q); a workspace cannot change hands", oldWS.Spec.Owner))
 		}
-		for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups, waasv1alpha2.AnnotationRole} {
+		for _, ann := range waasv1alpha2.IdentityAnnotations {
 			if ws.Annotations[ann] != oldWS.Annotations[ann] {
 				return nil, v.deny(ws, policy.ReasonIdentityViolation,
 					fmt.Sprintf("identity annotation %s is immutable", ann))
@@ -214,7 +215,7 @@ func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1al
 
 	// Untrusted caller: identity comes from the Kubernetes request, and
 	// the object must not carry self-granted identity claims.
-	for _, ann := range []string{waasv1alpha2.AnnotationUsername, waasv1alpha2.AnnotationGroups} {
+	for _, ann := range waasv1alpha2.IdentityAnnotations {
 		if _, found := ws.Annotations[ann]; found {
 			return policy.Identity{}, &policy.Denial{
 				Reason: policy.ReasonIdentityViolation,

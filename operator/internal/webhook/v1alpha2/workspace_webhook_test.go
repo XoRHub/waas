@@ -400,3 +400,28 @@ func TestTemplateEnvValueFromStillAllowed(t *testing.T) {
 		t.Fatalf("template env valueFrom must stay allowed, got: %v", err)
 	}
 }
+
+func TestRoleAnnotationRejectedFromUntrustedCaller(t *testing.T) {
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
+	for _, role := range []string{"admin", ""} {
+		t.Run("role="+role, func(t *testing.T) {
+			ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+				w.Annotations = map[string]string{waasv1alpha2.AnnotationRole: role}
+				w.Spec.Owner = "alice"
+			})
+			_, err := v.ValidateCreate(asCaller("alice", "system:authenticated"), ws)
+			if err == nil || !strings.Contains(err.Error(), "IdentityViolation") ||
+				!strings.Contains(err.Error(), waasv1alpha2.AnnotationRole) {
+				t.Fatalf("expected identity denial naming %s, got: %v", waasv1alpha2.AnnotationRole, err)
+			}
+		})
+	}
+
+	// The same annotation from a trusted writer is honoured.
+	ws := workspace("w2", func(w *waasv1alpha2.Workspace) {
+		w.Annotations[waasv1alpha2.AnnotationRole] = "admin"
+	})
+	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err != nil {
+		t.Fatalf("trusted writer must be admitted, got: %v", err)
+	}
+}
