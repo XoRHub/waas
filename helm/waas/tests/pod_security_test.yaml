@@ -1,0 +1,70 @@
+suite: platform Pod Security defaults wiring (operator only)
+templates:
+  - operator/deployment.yaml
+  - api-server/deployment.yaml
+release:
+  name: waas
+tests:
+  - it: ships baseline enforced, restricted warned and no audit level by default
+    template: operator/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_ENFORCE
+            value: "baseline"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_WARN
+            value: "restricted"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_AUDIT
+            value: ""
+
+  - it: feeds the three levels to the operator from the values block
+    template: operator/deployment.yaml
+    set:
+      operator.podSecurity:
+        enforce: restricted
+        warn: privileged
+        audit: baseline
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_ENFORCE
+            value: "restricted"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_WARN
+            value: "privileged"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_AUDIT
+            value: "baseline"
+
+  # Only the operator stamps namespace labels: the api-server has no
+  # consumer of these levels.
+  - it: keeps the levels off the api-server
+    template: api-server/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_ENFORCE
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_WARN
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_POD_SECURITY_AUDIT
+          any: true

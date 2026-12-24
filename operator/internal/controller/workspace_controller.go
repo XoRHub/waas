@@ -85,6 +85,11 @@ type WorkspaceReconciler struct {
 	// affects NEW workspaces: existing ones carry their frozen
 	// spec.targetNamespace.
 	DefaultNamespacePattern string
+	// DefaultPodSecurity is the platform default of the Pod Security
+	// levels (WAAS_POD_SECURITY_*) stamped on namespaces the operator
+	// creates, per level a template leaves unset; see
+	// policy.EffectivePodSecurity.
+	DefaultPodSecurity waasv1alpha2.PodSecuritySpec
 	// KasmVNCSidecar configures the file-transfer sidecar of kasmvnc workloads
 	// (WAAS_KASMVNC_SIDECAR_* envs); an empty image disables it. Only
 	// handed to the protocol drivers (enabledDrivers).

@@ -127,6 +127,37 @@ type WorkspacePlacement struct {
 	// Cleanup picks the namespace end-of-life policy. Defaults to Retain.
 	// +optional
 	Cleanup NamespaceCleanupPolicy `json:"cleanup,omitempty"`
+
+	// PodSecurity sets the Pod Security Admission levels stamped on
+	// namespaces the operator creates; a level left unset follows the
+	// platform default. Applied at namespace creation only: an existing
+	// namespace keeps its labels.
+	// +optional
+	PodSecurity *PodSecuritySpec `json:"podSecurity,omitempty"`
+}
+
+// PodSecurityLevel is a Pod Security Admission level.
+// +kubebuilder:validation:Enum=privileged;baseline;restricted
+type PodSecurityLevel string
+
+const (
+	PodSecurityPrivileged PodSecurityLevel = "privileged"
+	PodSecurityBaseline   PodSecurityLevel = "baseline"
+	PodSecurityRestricted PodSecurityLevel = "restricted"
+)
+
+// PodSecuritySpec carries one Pod Security Admission level per mode
+// (the pod-security.kubernetes.io/<mode> namespace labels).
+type PodSecuritySpec struct {
+	// Enforce rejects pods violating the level.
+	// +optional
+	Enforce PodSecurityLevel `json:"enforce,omitempty"`
+	// Warn returns a client warning for pods violating the level.
+	// +optional
+	Warn PodSecurityLevel `json:"warn,omitempty"`
+	// Audit records an audit annotation for pods violating the level.
+	// +optional
+	Audit PodSecurityLevel `json:"audit,omitempty"`
 }
 
 // WorkspaceSchedule declares planned uptime/downtime by cron. Downtime

@@ -72,6 +72,14 @@ spec:
             # "waas-{user}"). Same values key as the api-server.
             - name: WAAS_DEFAULT_NAMESPACE_PATTERN
               value: {{ .Values.workspaces.defaultNamespacePattern | quote }}
+            # Platform Pod Security defaults of operator-created namespaces
+            # (template placement.podSecurity > these > built-in).
+            - name: WAAS_POD_SECURITY_ENFORCE
+              value: {{ .Values.operator.podSecurity.enforce | quote }}
+            - name: WAAS_POD_SECURITY_WARN
+              value: {{ .Values.operator.podSecurity.warn | quote }}
+            - name: WAAS_POD_SECURITY_AUDIT
+              value: {{ .Values.operator.podSecurity.audit | quote }}
             # Trusted-writer identity model: only the api-server SA may
             # set spec.owner and the identity annotations on Workspaces.
             - name: WAAS_TRUSTED_WRITERS

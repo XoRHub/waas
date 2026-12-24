@@ -482,6 +482,39 @@
               },
               "description": "NamespaceLabels/NamespaceAnnotations are stamped on namespaces the\noperator creates. Reserved keys (kubernetes.io, the platform\ndomain, injectors...) are rejected at admission; operator-owned\nlabels always win.",
               "type": "object"
+            },
+            "podSecurity": {
+              "description": "PodSecurity sets the Pod Security Admission levels stamped on\nnamespaces the operator creates; a level left unset follows the\nplatform default. Applied at namespace creation only: an existing\nnamespace keeps its labels.",
+              "properties": {
+                "audit": {
+                  "description": "Audit records an audit annotation for pods violating the level.",
+                  "enum": [
+                    "privileged",
+                    "baseline",
+                    "restricted"
+                  ],
+                  "type": "string"
+                },
+                "enforce": {
+                  "description": "Enforce rejects pods violating the level.",
+                  "enum": [
+                    "privileged",
+                    "baseline",
+                    "restricted"
+                  ],
+                  "type": "string"
+                },
+                "warn": {
+                  "description": "Warn returns a client warning for pods violating the level.",
+                  "enum": [
+                    "privileged",
+                    "baseline",
+                    "restricted"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
             }
           },
           "type": "object"

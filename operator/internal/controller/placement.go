@@ -10,6 +10,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -34,8 +35,9 @@ import (
 // ensureNamespace creates the target namespace and its bootstrap when the
 // workspace is placed outside the platform namespace. The namespace itself
 // is create-only: an existing one is never mutated (admins may have tuned
-// PSA levels — the operator must not fight them). Its operator-labeled
-// quota and network policy are re-synced, see below.
+// PSA levels — the operator must not fight them; the template's and the
+// platform's podSecurity only shape namespaces created from then on). Its
+// operator-labeled quota and network policy are re-synced, see below.
 func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) error {
 	name := computeNamespace(ws)
 	if name == ws.Namespace {
@@ -71,21 +73,22 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		// never the template, so a template deleted before its workspaces
 		// cannot silently turn DeleteWhenEmpty into Retain.
 		waasv1alpha2.LabelCleanup: string(tpl.Spec.CleanupPolicyOrDefault()),
-		// baseline enforced, restricted warned. NOT because the images
-		// need baseline — measured 2026-07-25, the catalog images run
-		// fine under restricted (see docs/placement.md) — but because
-		// the enforce level is the cluster admin's call, not ours: a
-		// desktop pod spec carries no container securityContext of its
-		// own, deliberately, so that a cluster-wide mutation policy
-		// (Kyverno, MutatingAdmissionPolicy, "add if absent") stays the
-		// thing that fills it. Pre-filling it here would silently take
-		// desktop pods out of that policy's reach. warn=restricted is
-		// the canary that lets an admin see what raising enforce would
-		// cost. Create-only (see above): relabel and the operator will
-		// not fight you.
-		"pod-security.kubernetes.io/enforce": "baseline",
-		"pod-security.kubernetes.io/warn":    "restricted",
 	}
+	// Pod Security levels: template placement.podSecurity > platform
+	// default > built-in (policy.EffectivePodSecurity). The built-in is
+	// baseline enforced, restricted warned. NOT because the images
+	// need baseline — measured 2026-07-25, the catalog images run
+	// fine under restricted (see docs/placement.md) — but because
+	// the enforce level is the cluster admin's call, not ours: a
+	// desktop pod spec carries no container securityContext of its
+	// own, deliberately, so that a cluster-wide mutation policy
+	// (Kyverno, MutatingAdmissionPolicy, "add if absent") stays the
+	// thing that fills it. Pre-filling it here would silently take
+	// desktop pods out of that policy's reach. warn=restricted is
+	// the canary that lets an admin see what raising enforce would
+	// cost. Create-only (see above): relabel and the operator will
+	// not fight you.
+	maps.Copy(platform, policy.PodSecurityLabels(policy.EffectivePodSecurity(tpl, r.DefaultPodSecurity)))
 	// The ownership label only belongs on PERSONAL namespaces — the
 	// nominal case under the built-in "waas-{user}" default. Shared ones
 	// (admin-chosen literals like "waas-workspaces", {os}/{templateName}

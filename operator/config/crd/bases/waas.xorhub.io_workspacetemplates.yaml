@@ -624,6 +624,37 @@ spec:
                       domain, injectors...) are rejected at admission; operator-owned
                       labels always win.
                     type: object
+                  podSecurity:
+                    description: |-
+                      PodSecurity sets the Pod Security Admission levels stamped on
+                      namespaces the operator creates; a level left unset follows the
+                      platform default. Applied at namespace creation only: an existing
+                      namespace keeps its labels.
+                    properties:
+                      audit:
+                        description: Audit records an audit annotation for pods violating
+                          the level.
+                        enum:
+                        - privileged
+                        - baseline
+                        - restricted
+                        type: string
+                      enforce:
+                        description: Enforce rejects pods violating the level.
+                        enum:
+                        - privileged
+                        - baseline
+                        - restricted
+                        type: string
+                      warn:
+                        description: Warn returns a client warning for pods violating
+                          the level.
+                        enum:
+                        - privileged
+                        - baseline
+                        - restricted
+                        type: string
+                    type: object
                 type: object
               protocols:
                 description: |-

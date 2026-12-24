@@ -1207,6 +1207,72 @@ func TestNewerWorkspaceNeverCreatesNorDeletesTheQuota(t *testing.T) {
 	wantHard(t, c, "8", "32Gi")
 }
 
+// The Pod Security labels of a FRESH namespace follow the chain template
+// > platform default > built-in; a level nobody sets yields no label.
+func TestNamespacePodSecurityLabels(t *testing.T) {
+	type spec = waasv1alpha2.PodSecuritySpec
+	const prefix = "pod-security.kubernetes.io/"
+	cases := []struct {
+		name                 string
+		template             *spec
+		platform             spec
+		enforce, warn, audit string
+	}{
+		{name: "no podSecurity keeps the built-in", enforce: "baseline", warn: "restricted"},
+		{name: "template enforce", template: &spec{Enforce: "restricted"}, enforce: "restricted", warn: "restricted"},
+		{name: "template audit", template: &spec{Audit: "restricted"}, enforce: "baseline", warn: "restricted", audit: "restricted"},
+		{name: "platform default overridden", platform: spec{Enforce: "privileged", Warn: "baseline", Audit: "baseline"},
+			enforce: "privileged", warn: "baseline", audit: "baseline"},
+		{name: "template over platform default", template: &spec{Enforce: "restricted"}, platform: spec{Enforce: "privileged"},
+			enforce: "restricted", warn: "restricted"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tpl := linuxTemplate()
+			if tc.template != nil {
+				tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{PodSecurity: tc.template}
+			}
+			ws := placedWorkspace()
+			r, c := newFixture(t, tpl, ws)
+			r.DefaultPodSecurity = tc.platform
+			reconcile(t, r, ws)
+
+			ns := &corev1.Namespace{}
+			if err := c.Get(context.Background(), types.NamespacedName{Name: "waas-alice"}, ns); err != nil {
+				t.Fatalf("expected bootstrapped namespace: %v", err)
+			}
+			for mode, want := range map[string]string{"enforce": tc.enforce, "warn": tc.warn, "audit": tc.audit} {
+				got, present := ns.Labels[prefix+mode]
+				if got != want || present != (want != "") {
+					t.Errorf("%s label = %q (present %v), want %q", mode, got, present, want)
+				}
+			}
+		})
+	}
+}
+
+// Create-only: an existing namespace keeps its Pod Security labels,
+// whatever the template or the platform default say today.
+func TestExistingNamespacePodSecurityLabelsUntouched(t *testing.T) {
+	tpl := linuxTemplate()
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{
+		PodSecurity: &waasv1alpha2.PodSecuritySpec{Enforce: "restricted", Audit: "restricted"},
+	}
+	existing := aliceNamespace()
+	existing.Labels["pod-security.kubernetes.io/enforce"] = "privileged"
+	ws := placedWorkspace()
+	r, c := newFixture(t, tpl, ws, existing)
+	reconcile(t, r, ws)
+
+	ns := &corev1.Namespace{}
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "waas-alice"}, ns); err != nil {
+		t.Fatal(err)
+	}
+	if _, audit := ns.Labels["pod-security.kubernetes.io/audit"]; audit || ns.Labels["pod-security.kubernetes.io/enforce"] != "privileged" {
+		t.Fatalf("an existing namespace must keep its PSA labels, got %v", ns.Labels)
+	}
+}
+
 func drainEvents(rec *record.FakeRecorder) string {
 	var events []string
 	for len(rec.Events) > 0 {

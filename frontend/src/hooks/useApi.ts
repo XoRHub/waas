@@ -418,12 +418,9 @@ export interface TemplateInput {
   protocols?: TemplateProtocolInput[];
   overrides?: { allowedFields?: string[]; owner?: string };
   schedule?: { timezone?: string; uptime?: string[]; downtime?: string[] };
-  placement?: {
-    namespace?: string;
-    namespaceLabels?: Record<string, string>;
-    namespaceAnnotations?: Record<string, string>;
-    cleanup?: string;
-  };
+  /** The CR block: keys the form has no control for (podSecurity) must
+   * survive an edit. */
+  placement?: WorkspaceTemplate['placement'];
   /** The CR block verbatim: mount path (empty = /home/kasm-user for
    * kasmvnc, /home/waas_user otherwise; applies to pods deployed AFTER
    * the save) and the home PVC's claim template. Sent back whole: the
