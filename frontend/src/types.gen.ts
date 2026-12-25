@@ -6,6 +6,7 @@ import type {
   Role,
   Toleration,
   ImageProfile,
+  ProtocolAgent,
   WorkspaceHomeVolume,
   WorkspacePlacement,
   WorkspaceSchedule,
@@ -399,6 +400,12 @@ export interface WorkspaceProtocol {
    * flags (template views only; kasmvnc: showSidebar).
    */
   options?: { [key: string]: string };
+  /**
+   * Agent is the CR's agent block verbatim (template views only): the
+   * waas-agent's switch, resources and upload cap, on a protocol whose
+   * /meta/protocols entry lists agentFeatures.
+   */
+  agent?: ProtocolAgent;
 }
 /**
  * WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.

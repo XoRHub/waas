@@ -750,6 +750,39 @@ func TestSidecarFootprintOverheadIncludesAgent(t *testing.T) {
 	}
 }
 
+// The agent follows the template: disabled it weighs nothing; sized by
+// the template (agent.resources) its merged limits weigh in the pod total
+// AND in what limits.perWorkspace.sidecars bounds.
+func TestSidecarFootprintFollowsTheAgentBlock(t *testing.T) {
+	footprint := func(agent *waasv1alpha2.ProtocolAgent) SidecarFootprint {
+		return SidecarFootprintOf(&waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true, Agent: agent}},
+			Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "a", Resources: limits("250m", "64Mi")}}},
+		}})
+	}
+	shape := func(f SidecarFootprint) string {
+		cpu, mem := f.Overhead()
+		dcpu, dmem := f.Declared()
+		return cpu.String() + "/" + mem.String() + " declared " + dcpu.String() + "/" + dmem.String()
+	}
+	off := false
+	sized := corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")}}
+	for name, tc := range map[string]struct {
+		agent *waasv1alpha2.ProtocolAgent
+		want  string
+	}{
+		"disabled":                {&waasv1alpha2.ProtocolAgent{Enabled: &off}, "250m/64Mi declared 250m/64Mi"},
+		"disabled, though sized":  {&waasv1alpha2.ProtocolAgent{Enabled: &off, Resources: &sized}, "250m/64Mi declared 250m/64Mi"},
+		"block without resources": {&waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{}}, "750m/192Mi declared 250m/64Mi"},
+		// The cpu limit is the template's, the memory limit the default's.
+		"sized by the template": {&waasv1alpha2.ProtocolAgent{Resources: &sized}, "1250m/192Mi declared 1250m/192Mi"},
+	} {
+		if got := shape(footprint(tc.agent)); got != tc.want {
+			t.Errorf("%s: got %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 func TestLoadOfCountsNoStorageWithoutAPersistentHome(t *testing.T) {
 	off := false
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{

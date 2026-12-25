@@ -1,5 +1,5 @@
 {
-  "podTemplateHash": "1b4ee83cfab2e979",
+  "podTemplateHash": "b7f9bff787fe08f4",
   "kasmConfigHash": "54d8414b8563cb25",
   "podTemplate": {
     "metadata": {
@@ -11,7 +11,7 @@
       },
       "annotations": {
         "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "1b4ee83cfab2e979"
+        "waas.xorhub.io/pod-template-hash": "b7f9bff787fe08f4"
       }
     },
     "spec": {
@@ -171,7 +171,7 @@
             },
             {
               "name": "WAAS_AGENT_MAX_UPLOAD_BYTES",
-              "value": "42"
+              "value": "1073741824"
             }
           ],
           "resources": {
@@ -226,7 +226,7 @@
     "metadata": {
       "annotations": {
         "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "1b4ee83cfab2e979"
+        "waas.xorhub.io/pod-template-hash": "b7f9bff787fe08f4"
       },
       "labels": {
         "app.kubernetes.io/managed-by": "waas-operator",

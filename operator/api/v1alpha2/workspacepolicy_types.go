@@ -220,7 +220,7 @@ type PerWorkspaceCaps struct {
 	// resource, the larger of the containers running along (sidecars and
 	// restartable init containers, summed) and the largest init container
 	// running to completion. The waas-agent the operator injects is
-	// not counted. Absent = no cap; an unset cpu or memory leaves that
+	// not counted, unless the template sizes it (agent.resources). Absent = no cap; an unset cpu or memory leaves that
 	// resource uncapped, and 0 allows no such container with that resource.
 	// Whichever of the two is capped, every one of those containers must
 	// then set both a cpu and a memory limit (as under an aggregate cpu or

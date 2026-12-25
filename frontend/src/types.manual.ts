@@ -73,6 +73,15 @@ export interface ImageProfile {
   gid?: number;
 }
 
+/** A template protocol entry's agent block, the CR shape verbatim: the
+ * waas-agent's switch (unset means true), its resources (merged over the
+ * defaults) and its upload cap. */
+export interface ProtocolAgent {
+  enabled?: boolean;
+  resources?: { requests?: Record<string, string>; limits?: Record<string, string> };
+  files?: { maxUploadSize?: string };
+}
+
 /** k8s corev1.PersistentVolumeClaimSpec passthrough, kept loose on
  * purpose: the UI has controls for the size and the class, and edits the
  * rest (accessModes, volumeName, selector, dataSource, ...) as YAML. */

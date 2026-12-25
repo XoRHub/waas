@@ -348,6 +348,14 @@ ingress:
   className: ""
   # -- Public hostname routed to the platform.
   host: waas.example.com
+  # Uploads to a session go through this Ingress: its body limit must be
+  # at least the largest `protocols[].agent.files.maxUploadSize` of your
+  # templates (1Gi by default). ingress-nginx cuts bodies at 1m unless
+  # told otherwise:
+  #   annotations:
+  #     nginx.ingress.kubernetes.io/proxy-body-size: "1g"
+  # -- Extra annotations on the Ingress; they win over the chart's own (proxy timeouts, request buffering off). Set your controller's body limit here, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: "1g"` (ingress-nginx defaults to 1m, which cuts session file uploads).
+  annotations: {}
   tls:
     # -- Terminate TLS on the Ingress using the issuer below.
     enabled: true
@@ -439,17 +447,6 @@ operator:
   # "system:masters,system:serviceaccount:argocd:argocd-application-controller".
   # -- Comma-separated users/groups exempt from workspace policy checks.
   policyBypass: "system:masters"
-  # waas-agent: the file-transfer sidecar the operator injects next to
-  # every kasmvnc desktop (image `<registry>/waas-agent:<tag>`, same tag
-  # as the other components). wwt routes the portal's Files section to it
-  # and gates each request on the user's WorkspacePolicy fileTransfer
-  # grant (docs/kasmvnc-internals.md § Gate in wwt). Already-running kasmvnc workspaces pick
-  # the sidecar up at their next scale-up boundary (ADR 0001).
-  agent:
-    # -- Inject the waas-agent on kasmvnc workloads. false leaves kasmvnc file transfer unavailable whatever the policies grant.
-    enabled: true
-    # -- Largest upload request the sidecar accepts (Kubernetes quantity, an integer with a binary suffix — Ki/Mi/Gi); larger uploads answer 413. The Ingress derives its nginx `proxy-body-size` from it; another ingress controller needs its own body limit raised to this value.
-    maxUploadSize: 1Gi
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 256Mi }

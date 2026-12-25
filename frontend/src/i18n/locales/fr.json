@@ -320,6 +320,14 @@
           "showSidebar": "Afficher le panneau KasmVNC (avec le plein écran)"
         }
       },
+      "agent": "Agent WaaS",
+      "agentEnable": "Activer waas-agent",
+      "agentHelpLabel": "À propos de waas-agent",
+      "agentHelp": "Sidecar optionnel : transfert de fichiers, audio, etc.",
+      "agentMaxUpload": "Taille max d'envoi",
+      "agentMaxUploadHint": "Défaut : {{size}}. La passerelle doit autoriser la même taille.",
+      "agentResourcesHint": "Comptées dans le plafond « sidecars » de la policy si renseignées.",
+      "agentDisabledHint": "Sans agent, les fonctions qu'il fournit sont indisponibles, quelle que soit la policy.",
       "kasmvncConfig": "Configuration KasmVNC",
       "kasmvncConfigHint": "Surcharges de ~/.vnc/kasmvnc.yaml : seules les clés renseignées ici sont enregistrées (les clés non renseignées gardent le défaut de l'image), montées en lecture seule dans le workspace de l'utilisateur. Le copier/coller est dérivé de la WorkspacePolicy — ces clés DLP sont refusées ici.",
       "kasmvncConfigDocLink": "Référence de configuration KasmVNC",

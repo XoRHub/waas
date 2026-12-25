@@ -97,10 +97,54 @@ HTTP on the same path and posture.
 ## waas-agent
 
 A small HTTP server (`waas-agent/`, stdlib plus `gorilla/websocket`)
-the operator injects as a sidecar of every kasmvnc workload
-(`operator/internal/protocol/kasmvnc/agent.go`). The contract the three
-modules share (port `4800`, env, route names, the PulseAudio paths and
-the audio wire format) lives in `shared/waasagent`.
+the operator injects as a sidecar of a kasmvnc workload
+(`operator/internal/protocol/kasmvnc/agent.go`), unless its template
+turns it off. The contract the three modules share (port `4800`, env,
+route names, the PulseAudio paths and the audio wire format) lives in
+`shared/waasagent`.
+
+### Per-template configuration
+
+Which protocols have an agent, and what it serves there, is declared in
+the shared registry (`shared/protocol` `Info.AgentFeatures`; kasmvnc:
+`files`, `audio`) and served by `GET /api/v1/meta/protocols`
+(`agentFeatures`, `agentDefaults`). A template configures it on the
+protocol entry:
+
+```yaml
+protocols:
+  - name: kasmvnc
+    port: 6901
+    agent:
+      enabled: true          # default, also without the block
+      resources:             # merged key by key over the defaults
+        limits: { memory: 256Mi }
+      files:
+        maxUploadSize: 1Gi   # default
+```
+
+- `protocolrules.ValidateTemplate` (webhook and api-server) refuses the
+  block on a protocol without an agent, `files` without the files
+  feature, a non-positive upload size, resource claims, a non-positive
+  cpu or memory limit and a merged request above its limit.
+- `ProtocolAgent.EffectiveResources` (the CRD package) is the one merge
+  over the defaults of `shared/waasagent`: the pod builder, the quota
+  math (`policy.SidecarFootprintOf`) and admission all call it.
+- `WorkspaceTemplateSpec.AgentEntry` is the one "this template runs an
+  agent" predicate. Disabled: no container, no Service port, no Pulse
+  volume, no `PULSE_SERVER`, nothing counted in the quota, and the
+  api-server drops the file-transfer and audio rights from the session
+  capabilities and from the connection token, fresh or refreshed
+  (`driver.Grants.WithoutAgent`), so the portal hides the controls and
+  wwt refuses the routes. Printing is not the agent's: it stays tied to
+  the policy's download grant.
+- Quota: the agent's limits always weigh in the aggregate caps; they
+  count in `limits.perWorkspace.sidecars` only once the template sets
+  `agent.resources` (the defaults stay the platform's to answer for).
+- The upload cap is the agent's own. The ingress or gateway in front of
+  wwt has its body limit too, which the chart no longer derives: set it
+  through `ingress.annotations` (ingress-nginx:
+  `nginx.ingress.kubernetes.io/proxy-body-size`, 1m by default).
 
 ### File routes and statuses
 
@@ -154,8 +198,8 @@ An unreachable sidecar answers **503** (the desktop's own failure is
   string matching (unit-tested with escaping file and directory
   symlinks). Uploads never overwrite (`report (1).pdf`…), file names are
   reduced to their base, and a body above the cap
-  (`WAAS_AGENT_MAX_UPLOAD_BYTES`, from
-  `operator.agent.maxUploadSize`) is 413 with no truncated file
+  (`WAAS_AGENT_MAX_UPLOAD_BYTES`, from the template's
+  `agent.files.maxUploadSize`) is 413 with no truncated file
   left behind.
 
 ### Pod shape
@@ -169,8 +213,9 @@ An unreachable sidecar answers **503** (the desktop's own failure is
 - Hardened: non-root (unless the desktop itself runs as root),
   read-only rootfs, drop ALL, no privilege escalation, RuntimeDefault
   seccomp.
-- Resources 20m/32Mi requests, 500m/128Mi limits
-  (`shared/waasagent`). The CPU limit is load-bearing: a policy
+- Resources 20m/32Mi requests, 500m/128Mi limits by default
+  (`shared/waasagent`), the template's `agent.resources` merged over
+  them. The CPU limit is load-bearing: a policy
   `limits.aggregate` renders a namespace `ResourceQuota` with
   `limits.cpu`/`limits.memory` (`operator/internal/controller/placement.go`),
   and Kubernetes rejects any container without a CPU limit once that
@@ -178,7 +223,8 @@ An unreachable sidecar answers **503** (the desktop's own failure is
   (`operator/pkg/policy.LoadOf`), so the pod spec and the quota agree.
 - TCP readiness probe on 4800; the workspace Service gains the
   `waas-files` port (converges on every reconcile, ADR 0001's exception).
-- An empty sidecar image is the operator's off switch (no sidecar, no
+- An empty sidecar image is the operator-wide off switch, the
+  template's `agent.enabled: false` the per-template one (no sidecar, no
   port, 503 from wwt). A desktop with no `VNC_PW` env gets no sidecar:
   one that cannot authenticate would only keep the pod from turning
   Ready.
@@ -189,8 +235,8 @@ An unreachable sidecar answers **503** (the desktop's own failure is
   lands on the home volume, hidden behind the mount in the desktop.
 - Release drift: the sidecar image tag follows the components' tag
   (`helm/waas/templates/operator/deployment.yaml`), and the upload cap
-  is an env value, so every platform release and every
-  `maxUploadSize` change alters the pod template: running kasmvnc
+  is an env value, so every platform release and every change of the
+  template's agent block alters the pod template: running kasmvnc
   workspaces show `TemplateDrifted` and converge at their next
   scale-up boundary (ADR 0001).
 

@@ -15,9 +15,11 @@
 //     operator/pkg, because the api-server cannot import
 //     operator/internal/...), which also documents the admission order. A
 //     driver method wrapping it would have no caller.
-//   - policy.TemplateHasKasmVNC (a wrapper of the spec's HasKasmVNC) is
-//     the one kasmvnc predicate (policy.LoadOf uses it for the sidecar
-//     quota math); the kasmvnc driver's Enabled delegates to it.
+//   - The spec's HasKasmVNC is the one kasmvnc predicate; the kasmvnc
+//     driver's Enabled delegates to it (through
+//     policy.TemplateHasKasmVNC). The quota math does not read it: it
+//     counts the waas-agent from the spec's AgentEntry, since a template
+//     can turn the agent off.
 //   - guacd is ONE driver type instantiated per in-cluster protocol name
 //     (vnc, rdp). Both instances report the same generated
 //     WAAS_DESKTOP_PASSWORD credential, so "first driver wins" yields

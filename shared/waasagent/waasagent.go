@@ -69,9 +69,10 @@ const (
 // ~/Uploads).
 const DefaultUploadDir = "Uploads"
 
-// Sidecar resource shape: the single source for both the pod spec
-// (operator/internal/protocol/kasmvnc/agent.go) and the quota math
-// (operator/pkg/policy.LoadOf) so the two can't drift apart. Every
+// Sidecar resource shape, the defaults a template's agent.resources is
+// merged over (the CRD type's EffectiveResources, the one computation the
+// pod spec, the quota math and admission read, so they can't drift
+// apart). Every
 // container needs an explicit CPU limit once a policy's
 // limits.aggregate renders a namespace ResourceQuota with limits.cpu —
 // Kubernetes otherwise rejects the whole pod ("must specify limits.cpu

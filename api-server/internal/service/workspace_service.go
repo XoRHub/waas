@@ -557,7 +557,9 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.W
 // resolution failure here: session yes, clipboard no.
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
-// routes that will enforce it.
+// routes that will enforce it. A template that turns its waas-agent off
+// drops the rights the agent alone serves (file transfer and audio on
+// kasmvnc), from the token as from the capabilities.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	// The session's merged params stay nil when the template failed to
@@ -572,6 +574,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		}
 		merged = mergeParams(locked, session.Params)
 		grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
+		grants = grants.WithoutAgent(entry)
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {

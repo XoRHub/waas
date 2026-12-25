@@ -13,6 +13,7 @@ packages:
         Role,
         Toleration,
         ImageProfile,
+        ProtocolAgent,
         WorkspaceHomeVolume,
         WorkspacePlacement,
         WorkspaceSchedule,
@@ -33,3 +34,4 @@ packages:
       waasv1alpha2.WorkspacePlacement: "WorkspacePlacement"
       waasv1alpha2.WorkspaceHomeVolume: "WorkspaceHomeVolume"
       waasv1alpha2.ImageProfile: "ImageProfile"
+      waasv1alpha2.ProtocolAgent: "ProtocolAgent"

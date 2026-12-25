@@ -92,8 +92,8 @@ type WorkspaceReconciler struct {
 	// creates, per level a template leaves unset; see
 	// policy.EffectivePodSecurity.
 	DefaultPodSecurity waasv1alpha2.PodSecuritySpec
-	// Agent configures the file-transfer sidecar of kasmvnc workloads
-	// (WAAS_AGENT_* envs); an empty image disables it. Only
+	// Agent is the waas-agent's image (WAAS_AGENT_IMAGE env); empty
+	// disables it everywhere, and each template configures the rest. Only
 	// handed to the protocol drivers (enabledDrivers).
 	Agent kasmvnc.AgentConfig
 }

@@ -57,13 +57,15 @@ func (d driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Worksp
 }
 
 // agentEnabled says whether THIS workspace gets the sidecar: the image
-// is configured, the template serves kasmvnc, and the desktop container
+// is configured, the template serves kasmvnc and leaves its agent
+// enabled, and the desktop container
 // carries the VNC_PW the sidecar authenticates with (set by the template
 // or override env, or generated). A kasm template whose password reaches
 // the image some other way gets no sidecar rather than one that cannot
 // start and keeps the pod from ever turning Ready.
 func (d driver) agentEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	return d.agent.Image != "" && d.Enabled(tpl) &&
+	entry := tpl.Spec.AgentEntry()
+	return d.agent.Image != "" && entry != nil && entry.Name == d.Name() &&
 		(protocol.FindEnv(protocol.MergedEnv(ws, tpl), waasagent.EnvPassword) != nil || d.Credentials(ws, tpl).Generated)
 }
 
@@ -145,7 +147,7 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
 		out.Env = append(out.Env, corev1.EnvVar{Name: waasagent.EnvPulseServer, Value: waasagent.PulseServer})
-		out.Sidecars = []corev1.Container{agentContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.agent)}
+		out.Sidecars = []corev1.Container{agentContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.agent.Image, in.Template.Spec.AgentEntry().Agent)}
 	}
 	return out
 }

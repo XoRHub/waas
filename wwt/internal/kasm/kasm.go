@@ -120,8 +120,8 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 			return
 		}
 		target := &url.URL{Scheme: "http", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(h.agentPort)))}
-		// 503 rather than 502: the sidecar is optional (operator.agent
-		// off, or a workspace started before it was enabled).
+		// 503 rather than 502: the sidecar is optional (the template's
+		// agent.enabled, or a workspace started before it was enabled).
 		h.proxyTo(target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session").ServeHTTP(w, r)
 		return
 	}

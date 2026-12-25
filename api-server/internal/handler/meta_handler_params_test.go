@@ -8,10 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+
 	"github.com/xorhub/waas/operator/pkg/golden"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // The params field is an API contract: ALWAYS an array. A nil Go slice
@@ -102,19 +105,33 @@ func TestMetaProtocolsShape(t *testing.T) {
 	}
 	for i, entry := range payload.Data {
 		want := registry[i]
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
+		// agentDefaults is served only with an agent.
+		var defaults struct {
+			Resources     corev1.ResourceRequirements `json:"resources"`
+			MaxUploadSize string                      `json:"maxUploadSize"`
+		}
+		if raw, served := entry["agentDefaults"]; served != (len(want.AgentFeatures) > 0) {
+			t.Fatalf("%s: agentDefaults served=%t", want.Name, served)
+		} else if served {
+			if err := json.Unmarshal(raw, &defaults); err != nil || defaults.MaxUploadSize != "1Gi" ||
+				defaults.Resources.Requests.Cpu().String() != waasagent.CPURequest || defaults.Resources.Limits.Memory().String() != waasagent.MemoryLimit {
+				t.Fatalf("%s: agentDefaults %s (%v)", want.Name, raw, err)
+			}
+			delete(entry, "agentDefaults")
+		}
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		var name, class, defaultUser, homeDir string
 		var caps []map[string]string
-		var managed, inClusterOs, optionKeys []string
+		var managed, inClusterOs, optionKeys, agentFeatures []string
 		var exclusive, remoteAllowed, configAllowed, readsProfileIdentity bool
 		var templateDefaultPort, remoteDefaultPort int
 		for field, dst := range map[string]any{
 			"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed,
 			"exclusive": &exclusive, "remoteAllowed": &remoteAllowed, "inClusterOs": &inClusterOs,
 			"templateDefaultPort": &templateDefaultPort, "remoteDefaultPort": &remoteDefaultPort,
-			"configAllowed": &configAllowed, "optionKeys": &optionKeys,
+			"configAllowed": &configAllowed, "optionKeys": &optionKeys, "agentFeatures": &agentFeatures,
 			"defaultUser": &defaultUser, "readsProfileIdentity": &readsProfileIdentity, "homeDir": &homeDir,
 		} {
 			if string(entry[field]) == "null" {
@@ -133,6 +150,9 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if configAllowed != want.ConfigAllowed || !slices.Equal(optionKeys, append([]string{}, want.OptionKeys...)) {
 			t.Errorf("%s: configAllowed=%t optionKeys=%v, want %t %v", name, configAllowed, optionKeys, want.ConfigAllowed, want.OptionKeys)
+		}
+		if len(agentFeatures) != len(want.AgentFeatures) || (name == "kasmvnc") != slices.Contains(agentFeatures, "files") {
+			t.Errorf("%s: agentFeatures=%v, want %v", name, agentFeatures, want.AgentFeatures)
 		}
 		if homeDir != want.HomeDir {
 			t.Errorf("%s: homeDir=%q, want %q", name, homeDir, want.HomeDir)

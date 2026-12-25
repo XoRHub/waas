@@ -36,6 +36,31 @@ func onWindows(in TemplateInput) TemplateInput {
 	return in
 }
 
+// The agent block is the CR field verbatim: it reaches the spec, comes
+// back on the read model, and is refused where admission refuses it.
+func TestTemplateInputCarriesTheAgentBlock(t *testing.T) {
+	in := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1"}
+	if err := json.Unmarshal([]byte(`{"protocols":[{"name":"kasmvnc","port":6901,"agent":{"enabled":false,"resources":{"limits":{"memory":"256Mi"}},"files":{"maxUploadSize":"2Gi"}}}]}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := specFromInput(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := spec.Protocols[0].Agent
+	if agent.IsEnabled() || agent.MaxUploadBytes() != 2<<30 || agent.Resources.Limits.Memory().String() != "256Mi" {
+		t.Fatalf("the agent block must reach the CR spec, got %+v", agent)
+	}
+	if got := templateToModel(&waasv1alpha2.WorkspaceTemplate{Spec: *spec}).Protocols[0].Agent; got != agent {
+		t.Fatalf("the read model must carry the agent block, got %+v", got)
+	}
+
+	in.Protocols[0].Name, in.Protocols[0].Port = "vnc", 5901
+	if _, err := specFromInput(in); err == nil || !strings.Contains(err.Error(), "the vnc protocol has no waas-agent") {
+		t.Fatalf("an agent block on vnc must be refused, got %v", err)
+	}
+}
+
 // specFromInput mirrors the admission webhook's exposeAudioPort gates
 // with 400s: vnc-only, and no protocol may squat the PulseAudio port.
 func TestTemplateInputValidatesExposeAudioPort(t *testing.T) {

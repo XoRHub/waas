@@ -11,7 +11,8 @@
 //     userParams, the OS rule (kasmvnc not on windows, rdp only on
 //     windows), then exposeAudioPort only on vnc, then config only on a
 //     protocol that reads a config file, then options (declared keys,
-//     "true"/"false" values; in key order);
+//     "true"/"false" values; in key order), then agent (only on a
+//     protocol with a waas-agent; files, then resources);
 //  2. the PulseAudio port collision, then "at most one default";
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
@@ -35,12 +36,14 @@ import (
 	"unicode/utf8"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Violation is the first rule a template breaks. Message is the
@@ -122,6 +125,9 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 			return violation("protocols[%s].exposeAudioPort: only the vnc protocol can expose the PulseAudio port", entry.Name)
 		}
 		if v := validateConfigAndOptions(entry); v != nil {
+			return v
+		}
+		if v := validateAgent(entry); v != nil {
 			return v
 		}
 	}
@@ -284,3 +290,78 @@ func validateConfigAndOptions(entry *waasv1alpha2.WorkspaceProtocol) *Violation 
 	}
 	return nil
 }
+
+// validateAgent checks an entry's agent block against the waas-agent its
+// protocol declares (shared/protocol Info.AgentFeatures), then the values
+// the pod would carry: a refusal here beats a pod Kubernetes rejects.
+func validateAgent(entry *waasv1alpha2.WorkspaceProtocol) *Violation {
+	agent := entry.Agent
+	if agent == nil {
+		return nil
+	}
+	info, _ := protocol.Lookup(entry.Name)
+	if len(info.AgentFeatures) == 0 {
+		return violation("protocols[%s].agent: the %s protocol has no waas-agent", entry.Name, entry.Name)
+	}
+	if agent.Files != nil {
+		if !info.HasAgent(protocol.AgentFiles) {
+			return violation("protocols[%s].agent.files: the waas-agent serves no file transfer on the %s protocol", entry.Name, entry.Name)
+		}
+		if size := agent.Files.MaxUploadSize; size != nil {
+			// Bounds first: 500m would round up to a one-byte cap.
+			if size.Cmp(minUploadSize) < 0 || size.Cmp(uploadSizeBound) >= 0 {
+				return violation("protocols[%s].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got %s", entry.Name, size)
+			}
+			// Value() rounds up: 2048500m would silently become 2049 bytes.
+			if size.Cmp(*resource.NewQuantity(size.Value(), resource.BinarySI)) != 0 {
+				return violation("protocols[%s].agent.files.maxUploadSize: must be a whole number of bytes, got %s", entry.Name, size)
+			}
+		}
+	}
+	if agent.Resources == nil {
+		return nil
+	}
+	if len(agent.Resources.Claims) > 0 {
+		return violation("protocols[%s].agent.resources.claims: the waas-agent takes no resource claims", entry.Name)
+	}
+	// Any other name would be merged into the container as is, and
+	// Kubernetes would refuse the workload.
+	for _, list := range []struct {
+		field string
+		names corev1.ResourceList
+	}{{"requests", agent.Resources.Requests}, {"limits", agent.Resources.Limits}} {
+		for _, name := range slices.Sorted(maps.Keys(list.names)) {
+			if name != corev1.ResourceCPU && name != corev1.ResourceMemory {
+				return violation("protocols[%s].agent.resources.%s.%s: the waas-agent takes only cpu and memory", entry.Name, list.field, name)
+			}
+		}
+	}
+	merged := agent.EffectiveResources()
+	// A namespace ResourceQuota refuses a container without a cpu or
+	// memory limit; the defaults always provide one, so only a zero or
+	// negative value can take it away.
+	for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
+		if limit := merged.Limits[name]; limit.Sign() <= 0 {
+			return violation("protocols[%s].agent.resources.limits.%s: must be positive, got %s", entry.Name, name, &limit)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(merged.Requests)) {
+		request := merged.Requests[name]
+		if request.Sign() < 0 {
+			return violation("protocols[%s].agent.resources.requests.%s: must not be negative, got %s", entry.Name, name, &request)
+		}
+	}
+	if msg := waasv1alpha2.RequestOverLimit(merged); msg != "" {
+		return violation("protocols[%s].agent.resources: %s (the template's values are merged over the defaults: requests %s / %s, limits %s / %s)",
+			entry.Name, msg, waasagent.CPURequest, waasagent.MemoryRequest, waasagent.CPULimit, waasagent.MemoryLimit)
+	}
+	return nil
+}
+
+// An upload cap is a byte count the agent reads as an int64: under 1Ki it
+// is a typo (500m is half a byte), and a quantity from 8Ei up is one
+// Kubernetes already capped at 2^63-1: not what the author wrote.
+var (
+	minUploadSize   = resource.MustParse("1Ki")
+	uploadSizeBound = resource.MustParse("8Ei")
+)

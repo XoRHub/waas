@@ -74,9 +74,27 @@ type Info struct {
 	// profile's uid/gid (its fallback identity), so a template may set
 	// them only when it declares such a protocol.
 	ReadsProfileIdentity bool
+	// AgentFeatures are what the waas-agent serves next to a workload of
+	// this protocol. Empty: the protocol has no agent, and a template
+	// entry may carry no `agent` block.
+	AgentFeatures []AgentFeature
 	// Capabilities: one entry per CapabilityNames(), in that order.
 	Capabilities []Capability
 }
+
+// AgentFeature is one feature of the waas-agent.
+type AgentFeature string
+
+const (
+	// AgentFiles: the file transfer routes (list, download, upload).
+	AgentFiles AgentFeature = "files"
+	// AgentAudio: audio playback and the microphone.
+	AgentAudio AgentFeature = "audio"
+)
+
+// HasAgent reports whether the waas-agent serves the feature on this
+// protocol.
+func (i Info) HasAgent(f AgentFeature) bool { return slices.Contains(i.AgentFeatures, f) }
 
 // InCluster reports whether a WorkspaceTemplate may declare the protocol,
 // i.e. whether the CRD protocol enums carry it.
@@ -94,7 +112,7 @@ var registry = []Info{
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", HomeDir: "/home/kasm-user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, Capabilities: kasmvncCapabilities},
+	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", HomeDir: "/home/kasm-user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, AgentFeatures: []AgentFeature{AgentFiles, AgentAudio}, Capabilities: kasmvncCapabilities},
 	// The native web endpoint of the linuxserver.io Selkies images
 	// (plain HTTP on CUSTOM_PORT), reverse-proxied by wwt like kasmvnc.
 	// They authenticate HTTP Basic as CUSTOM_USER (abc) once PASSWORD is
@@ -105,6 +123,7 @@ var registry = []Info{
 func clone(i Info) Info {
 	i.InClusterOS = slices.Clone(i.InClusterOS)
 	i.OptionKeys = slices.Clone(i.OptionKeys)
+	i.AgentFeatures = slices.Clone(i.AgentFeatures)
 	i.Capabilities = slices.Clone(i.Capabilities)
 	return i
 }

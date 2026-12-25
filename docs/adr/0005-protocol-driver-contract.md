@@ -2,8 +2,10 @@
 
 > **Rename note:** the `kasmvnc-sidecar` component is now `waas-agent` (it is not
 > tied to KasmVNC): `shared/kasmvncsidecar` is `shared/waasagent`, the Helm key
-> `operator.kasmvncSidecar.*` is `operator.agent.*`, and the `WAAS_KASMVNC_SIDECAR_*`
-> / `KASMVNC_SIDECAR_*` envs are `WAAS_AGENT_*`. The text below keeps the names of its time.
+> `operator.kasmvncSidecar.*` is gone (the agent is configured per template,
+> `protocols[].agent`: `enabled`, `resources`, `files.maxUploadSize`; the operator
+> only keeps `WAAS_AGENT_IMAGE`), and the `KASMVNC_SIDECAR_*` envs of the
+> component are `WAAS_AGENT_*`. The text below keeps the names of its time.
 
 **Status**: accepted (2026-12-20). **Decider**: platform owner, on the
 lot 0 restitution of the protocol-driver refactor. Amends ADR 0002 § 2:
@@ -145,8 +147,8 @@ PodContribution{Volumes, Mounts, Env, Sidecars, Annotations}`;
   admission method (below).
 - `Enabled`: the kasmvnc driver delegates to
   `policy.TemplateHasKasmVNC`, which stays in `operator/pkg/policy` as
-  the one kasmvnc predicate (`policy.LoadOf` uses it for the sidecar
-  quota math) and reads the raw `spec.protocols`. The guacd driver reads
+  the one kasmvnc predicate (since #382 the quota math reads
+  `WorkspaceTemplateSpec.AgentEntry` instead) and reads the raw `spec.protocols`. The guacd driver reads
   `EffectiveProtocols()`, so a legacy template with no `protocols` block
   is covered (superseded by the Explicit protocols amendment).
 - **Registry order** (`Registry.All`): exclusive protocols first, then
@@ -1095,8 +1097,9 @@ and why.
 - **`NeedsPolicy()` added**, so a guacd reconcile does not list
   WorkspacePolicies; a kasmvnc reconcile now lists them once (was
   twice). **`Contribute` takes no `ctx`**: drivers are pure.
-- **`policy.TemplateHasKasmVNC` stays**: `policy.LoadOf` needs it; the
-  kasmvnc driver's `Enabled` delegates to it instead of replacing it.
+- **`policy.TemplateHasKasmVNC` stays**: the kasmvnc driver's `Enabled`
+  delegates to it instead of replacing it (`policy.LoadOf` reads
+  `AgentEntry` since #382).
 - **Env order and registry order are contracts** (§ 3): the env order is
   hashed into the pod template; the registry order (exclusive first)
   replaces the `desktopPasswordGenerated` yield rule for credential

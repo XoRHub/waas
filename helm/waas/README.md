@@ -44,15 +44,33 @@ those cannot be upgraded in place.
 
 ### `kasmvnc-sidecar` renamed to `waas-agent` (breaking)
 
-- `operator.kasmvncSidecar.*` is now `operator.agent.*` (same sub-keys), and
-  the operator envs `WAAS_KASMVNC_SIDECAR_*` are now `WAAS_AGENT_*` (rename
-  them if you set them through `operator.extraEnv` or `operator.extraEnvFrom`).
-  The chart refuses to render while `operator.kasmvncSidecar` still has a value.
+- `operator.kasmvncSidecar.*` is gone, with no chart replacement: the agent is
+  now configured on each `WorkspaceTemplate`, per protocol entry
+  (`protocols[].agent`). `enabled: false` becomes `agent.enabled: false` on the
+  templates that must run without it, `maxUploadSize` becomes
+  `agent.files.maxUploadSize` (default `1Gi`), and `agent.resources` sizes the
+  container. The chart refuses to render while `operator.kasmvncSidecar` still
+  has a value.
+- The Ingress no longer derives an nginx body limit from the upload size. Set
+  the limit of your controller or gateway yourself, at least the largest upload
+  size of your templates; with ingress-nginx, which cuts bodies at `1m` by
+  default:
+
+  ```yaml
+  ingress:
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "1g"
+  ```
+
+  Without it, file uploads to a session larger than 1 MiB fail after the
+  upgrade.
+- The operator env `WAAS_KASMVNC_SIDECAR_IMAGE` is now `WAAS_AGENT_IMAGE`, and
+  `WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE` is no longer read (drop them from
+  `operator.extraEnv` or `operator.extraEnvFrom` if you set them there).
 - `helm upgrade --reuse-values` carries the previous chart's defaults over, so
-  it trips that refusal even if you never set the key, and it lacks the new
-  `operator.agent` defaults: use `--reset-then-reuse-values` instead. If you
-  did set the old key, move it to `operator.agent` and add
-  `--set operator.kasmvncSidecar=null`.
+  it trips that refusal even if you never set the key: use
+  `--reset-then-reuse-values` instead, and add
+  `--set operator.kasmvncSidecar=null` if you did set it.
 - The container name `waas-agent` is now reserved: a template declaring its own
   container of that name must rename it before the upgrade.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
@@ -157,6 +175,7 @@ table is a quick *what*.
 | ingress.enabled | bool | `true` | Deploy an Ingress in front of the frontend/api-server/wwt. |
 | ingress.className | string | `""` | ingressClassName; empty uses the cluster default. |
 | ingress.host | string | `"waas.example.com"` | Public hostname routed to the platform. |
+| ingress.annotations | object | `{}` | Extra annotations on the Ingress; they win over the chart's own (proxy timeouts, request buffering off). Set your controller's body limit here, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: "1g"` (ingress-nginx defaults to 1m, which cuts session file uploads). |
 | ingress.tls.enabled | bool | `true` | Terminate TLS on the Ingress using the issuer below. |
 | ingress.tls.issuerRef.kind | string | `"ClusterIssuer"` | cert-manager issuer kind (`ClusterIssuer` or `Issuer`). |
 | ingress.tls.issuerRef.name | string | `""` | cert-manager issuer name; empty skips the cert-manager annotation. |
@@ -174,8 +193,6 @@ table is a quick *what*.
 | operator.desktopEgress.blockedCIDRs | list | `["169.254.169.254/32","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]` | CIDRs carved out of the internet allowance: the cloud IMDS /32 and the RFC1918 ranges (cluster and node networks; guacd/wwt reach INTO the desktops, which is ingress). Vanilla-Kubernetes scope — append your Service CIDR if your provider puts it outside RFC1918 (GKE does). An empty list carves out nothing and re-opens IMDS/kube-API. |
 | operator.desktopEgress.extraAllowedCIDRs | list | `[]` | Extra always-reachable CIDRs, each a dedicated allow rule that wins over blockedCIDRs (NetworkPolicy rules OR together). Also honored when allowInternet is false. |
 | operator.policyBypass | string | `"system:masters"` | Comma-separated users/groups exempt from workspace policy checks. |
-| operator.agent.enabled | bool | `true` | Inject the waas-agent on kasmvnc workloads. false leaves kasmvnc file transfer unavailable whatever the policies grant. |
-| operator.agent.maxUploadSize | string | `"1Gi"` | Largest upload request the sidecar accepts (Kubernetes quantity, an integer with a binary suffix — Ki/Mi/Gi); larger uploads answer 413. The Ingress derives its nginx `proxy-body-size` from it; another ingress controller needs its own body limit raised to this value. |
 | operator.resources.requests.cpu | string | `"50m"` |  |
 | operator.resources.requests.memory | string | `"64Mi"` |  |
 | operator.resources.limits.memory | string | `"256Mi"` |  |

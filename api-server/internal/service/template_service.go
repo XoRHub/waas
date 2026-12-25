@@ -199,6 +199,9 @@ type TemplateProtocolInput struct {
 	// config file; its viewer options).
 	Config  string            `json:"config,omitempty"`
 	Options map[string]string `json:"options,omitempty"`
+	// Agent is the CR field verbatim; judged by
+	// protocolrules.ValidateTemplate like on the CR.
+	Agent *waasv1alpha2.ProtocolAgent `json:"agent,omitempty"`
 }
 
 // TemplateOverridesInput mirrors TemplateOverrides.
@@ -492,6 +495,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 			ExposeAudioPort:      p.ExposeAudioPort,
 			Config:               p.Config,
 			Options:              p.Options,
+			Agent:                p.Agent,
 		})
 	}
 	// The admission webhook's own protocol rules, with a clean 400 and the
@@ -633,6 +637,7 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 			ExposeAudioPort:      p.ExposeAudioPort,
 			Config:               p.Config,
 			Options:              p.Options,
+			Agent:                p.Agent,
 		})
 	}
 	if tpl.Spec.Overrides != nil {

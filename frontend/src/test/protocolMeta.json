@@ -65,6 +65,7 @@
     "remoteDefaultPort": 5900,
     "configAllowed": false,
     "optionKeys": [],
+    "agentFeatures": [],
     "defaultUser": "waas_user",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -134,6 +135,7 @@
     "remoteDefaultPort": 3389,
     "configAllowed": false,
     "optionKeys": [],
+    "agentFeatures": [],
     "defaultUser": "",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -201,6 +203,7 @@
     "remoteDefaultPort": 22,
     "configAllowed": false,
     "optionKeys": [],
+    "agentFeatures": [],
     "defaultUser": "",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -278,6 +281,23 @@
     "optionKeys": [
       "showSidebar"
     ],
+    "agentFeatures": [
+      "files",
+      "audio"
+    ],
+    "agentDefaults": {
+      "resources": {
+        "limits": {
+          "cpu": "500m",
+          "memory": "128Mi"
+        },
+        "requests": {
+          "cpu": "20m",
+          "memory": "32Mi"
+        }
+      },
+      "maxUploadSize": "1Gi"
+    },
     "defaultUser": "kasm_user",
     "readsProfileIdentity": true,
     "homeDir": "/home/kasm-user"
@@ -347,6 +367,7 @@
     "remoteDefaultPort": 0,
     "configAllowed": false,
     "optionKeys": [],
+    "agentFeatures": [],
     "defaultUser": "abc",
     "readsProfileIdentity": false,
     "homeDir": "/config"

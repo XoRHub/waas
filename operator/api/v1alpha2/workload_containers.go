@@ -2,6 +2,8 @@ package v1alpha2
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -154,10 +156,8 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 			if !running && (c.LivenessProbe != nil || c.ReadinessProbe != nil || c.StartupProbe != nil || c.Lifecycle != nil) {
 				return fmt.Sprintf("%s: probes and lifecycle hooks need restartPolicy: Always on an init container", path)
 			}
-			for name, request := range c.Resources.Requests {
-				if limit, ok := c.Resources.Limits[name]; ok && request.Cmp(limit) > 0 {
-					return fmt.Sprintf("%s.resources: the %s request %s exceeds its limit %s", path, name, request.String(), limit.String())
-				}
+			if msg := RequestOverLimit(c.Resources); msg != "" {
+				return fmt.Sprintf("%s.resources: %s", path, msg)
 			}
 			mountPaths := map[string]bool{}
 			for _, m := range c.VolumeMounts {
@@ -210,4 +210,17 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 		return message
 	}
 	return check("initContainers", w.InitContainers, true)
+}
+
+// RequestOverLimit names the first resource (in name order) whose request
+// exceeds its limit, "" when there is none: Kubernetes refuses such a
+// container, so admission does first.
+func RequestOverLimit(rr corev1.ResourceRequirements) string {
+	for _, name := range slices.Sorted(maps.Keys(rr.Requests)) {
+		request := rr.Requests[name]
+		if limit, ok := rr.Limits[name]; ok && request.Cmp(limit) > 0 {
+			return fmt.Sprintf("the %s request %s exceeds its limit %s", name, request.String(), limit.String())
+		}
+	}
+	return ""
 }

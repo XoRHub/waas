@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -58,6 +59,17 @@ func withProfile(spec *waasv1alpha2.WorkspaceTemplateSpec, profile waasv1alpha2.
 	return spec
 }
 
+func agent(p proto, a waasv1alpha2.ProtocolAgent) proto { p.Agent = &a; return p }
+
+// quantities builds a ResourceList from name, value pairs.
+func quantities(pairs ...string) corev1.ResourceList {
+	out := corev1.ResourceList{}
+	for i := 0; i < len(pairs); i += 2 {
+		out[corev1.ResourceName(pairs[i])] = resource.MustParse(pairs[i+1])
+	}
+	return out
+}
+
 func withEnv(spec *waasv1alpha2.WorkspaceTemplateSpec, name string) *waasv1alpha2.WorkspaceTemplateSpec {
 	spec.Env = []corev1.EnvVar{{Name: name, Value: "1"}}
 	return spec
@@ -103,6 +115,46 @@ func TestValidateTemplate(t *testing.T) {
 			`protocols[kasmvnc].params: parameter "color-depth": not a registered kasmvnc parameter (see operator/docs/guacd-parameters.md to add one)`},
 		{"kasmvnc with delegated params", linux(user(kasm, "read-only")),
 			`protocols[kasmvnc].userParams: parameter "read-only": not a registered kasmvnc parameter`},
+
+		{"agent defaults spelled out", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Enabled: ptr.To(true), Files: &waasv1alpha2.AgentFiles{}, Resources: &corev1.ResourceRequirements{}})), ""},
+		{"agent disabled", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)})), ""},
+		{"agent sized", linux(agent(kasm, waasv1alpha2.ProtocolAgent{
+			Files:     &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("5Gi"))},
+			Resources: &corev1.ResourceRequirements{Requests: quantities("cpu", "100m"), Limits: quantities("cpu", "1", "memory", "256Mi")},
+		})), ""},
+		{"agent on vnc", linux(agent(vnc, waasv1alpha2.ProtocolAgent{})), "protocols[vnc].agent: the vnc protocol has no waas-agent"},
+		{"agent on selkies, even disabled", linux(agent(selkies, waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)})), "protocols[selkies].agent: the selkies protocol has no waas-agent"},
+		{"upload size zero", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("0"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got 0"},
+		{"upload size negative", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("-1Mi"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got -1Mi"},
+		{"upload size in millibytes", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("500m"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got 500m"},
+		{"upload size under 1Ki", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("1023"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got 1023"},
+		{"upload size of 1Ki", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("1Ki"))}})), ""},
+		{"upload size whole in millibytes", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("2048000m"))}})), ""},
+		{"upload size not whole bytes", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("2048500m"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be a whole number of bytes, got 2048500m"},
+		{"upload size past int64", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("100Ei"))}})),
+			"protocols[kasmvnc].agent.files.maxUploadSize: must be at least 1Ki and below 8Ei, got 9223372036854775807"},
+		{"agent limit other than cpu and memory", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Limits: quantities("nvidia.com/gpu", "1")}})),
+			"protocols[kasmvnc].agent.resources.limits.nvidia.com/gpu: the waas-agent takes only cpu and memory"},
+		{"agent request other than cpu and memory", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Requests: quantities("ephemeral-storage", "1Gi")}})),
+			"protocols[kasmvnc].agent.resources.requests.ephemeral-storage: the waas-agent takes only cpu and memory"},
+		// The request is merged over the defaults: it meets the default limit.
+		{"request over the default limit", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Requests: quantities("memory", "256Mi")}})),
+			"protocols[kasmvnc].agent.resources: the memory request 256Mi exceeds its limit 128Mi (the template's values are merged over the defaults: requests 20m / 32Mi, limits 500m / 128Mi)"},
+		{"limit under the default request", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Limits: quantities("cpu", "10m")}})),
+			"protocols[kasmvnc].agent.resources: the cpu request 20m exceeds its limit 10m (the template's values are merged over the defaults: requests 20m / 32Mi, limits 500m / 128Mi)"},
+		{"zero cpu limit", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Limits: quantities("cpu", "0")}})),
+			"protocols[kasmvnc].agent.resources.limits.cpu: must be positive, got 0"},
+		{"negative request", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Requests: quantities("cpu", "-1")}})),
+			"protocols[kasmvnc].agent.resources.requests.cpu: must not be negative, got -1"},
+		{"resource claims", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Resources: &corev1.ResourceRequirements{Claims: []corev1.ResourceClaim{{Name: "gpu"}}}})),
+			"protocols[kasmvnc].agent.resources.claims: the waas-agent takes no resource claims"},
+		{"order: options before agent", linux(agent(withOption(vnc, "showSidebar", "true"), waasv1alpha2.ProtocolAgent{})), msgOptionVNC},
+		{"order: agent before exclusivity", linux(agent(vnc, waasv1alpha2.ProtocolAgent{}), kasm), "protocols[vnc].agent: the vnc protocol has no waas-agent"},
 
 		{"duplicate protocol", linux(vnc, port(vnc, 5902)), `protocol "vnc" is declared twice`},
 		{"two defaults", windows(def(rdp), def(vnc)), msgDefaults},

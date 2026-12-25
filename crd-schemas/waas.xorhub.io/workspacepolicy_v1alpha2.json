@@ -207,7 +207,7 @@
                   "x-kubernetes-int-or-string": true
                 },
                 "sidecars": {
-                  "description": "Sidecars caps what a template's own workload.sidecars and\nworkload.initContainers weigh, whatever the desktop's size: per\nresource, the larger of the containers running along (sidecars and\nrestartable init containers, summed) and the largest init container\nrunning to completion. The waas-agent the operator injects is\nnot counted. Absent = no cap; an unset cpu or memory leaves that\nresource uncapped, and 0 allows no such container with that resource.\nWhichever of the two is capped, every one of those containers must\nthen set both a cpu and a memory limit (as under an aggregate cpu or\nmemory cap), or the workspace is denied.",
+                  "description": "Sidecars caps what a template's own workload.sidecars and\nworkload.initContainers weigh, whatever the desktop's size: per\nresource, the larger of the containers running along (sidecars and\nrestartable init containers, summed) and the largest init container\nrunning to completion. The waas-agent the operator injects is\nnot counted, unless the template sizes it (agent.resources). Absent = no cap; an unset cpu or memory leaves that\nresource uncapped, and 0 allows no such container with that resource.\nWhichever of the two is capped, every one of those containers must\nthen set both a cpu and a memory limit (as under an aggregate cpu or\nmemory cap), or the workspace is denied.",
                   "properties": {
                     "cpu": {
                       "anyOf": [

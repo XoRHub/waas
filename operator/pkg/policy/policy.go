@@ -17,7 +17,6 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
-	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Identity is the resolved, trusted identity of a workspace owner.
@@ -350,8 +349,8 @@ type Load struct {
 	// DeclaredSidecarCPU/Memory: SidecarFootprint.Declared, the weight of
 	// the template's own sidecars and init containers that
 	// limits.perWorkspace.sidecars bounds. Unlike SidecarCPU/SidecarMemory
-	// it leaves out the waas-agent and does not depend on the
-	// desktop's size.
+	// it leaves out a waas-agent the template does not size and does not
+	// depend on the desktop's size.
 	DeclaredSidecarCPU    resource.Quantity
 	DeclaredSidecarMemory resource.Quantity
 	// UnboundedContainer names a template sidecar or init container
@@ -432,9 +431,9 @@ func RetainedVolumeLoads(pvcs []corev1.PersistentVolumeClaim, exclude types.Name
 }
 
 // TemplateHasKasmVNC reports whether any of the template's protocols is
-// the web-native KasmVNC endpoint. Single source for both the operator
-// (pod template, config) and this package's quota math, so they can't
-// disagree about which workloads carry the extra waas-agent footprint.
+// the web-native KasmVNC endpoint. It says nothing of the waas-agent,
+// which a template can turn off: the quota math reads the spec's
+// AgentEntry (SidecarFootprintOf).
 func TemplateHasKasmVNC(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return tpl.Spec.HasKasmVNC()
 }
@@ -495,9 +494,13 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 // restartable one is not added to it as Kubernetes does; upgrade if
 // templates start mixing the two.
 type SidecarFootprint struct {
-	// Platform is the waas-agent the operator injects (zero off
-	// kasmvnc): it runs along like Steady, but no template declares it.
+	// Platform is the waas-agent the operator injects (zero without
+	// one): it runs along like Steady, but no template declares it.
 	PlatformCPU, PlatformMemory resource.Quantity
+	// PlatformDeclared: the template sizes the agent itself
+	// (agent.resources), which makes it the author's to answer for under
+	// limits.perWorkspace.sidecars.
+	PlatformDeclared bool
 	// Steady sums the limits of the template's sidecars and restartable
 	// init containers.
 	SteadyCPU, SteadyMemory resource.Quantity
@@ -507,16 +510,17 @@ type SidecarFootprint struct {
 }
 
 // SidecarFootprintOf reads a template's footprint. The waas-agent is
-// counted on every kasmvnc template: the kasmvnc driver's agentEnabled
-// also checks the operator-wide image toggle and the desktop's resolved
-// VNC_PW, neither knowable here nor to the api-server, so the rare
-// template that ends up without it only makes the quota math a little
-// more conservative, never wrong in the unsafe direction.
+// counted on every template that leaves it enabled: the kasmvnc driver's
+// agentEnabled also checks the operator's image and the desktop's
+// resolved VNC_PW, neither knowable here nor to the api-server, so the
+// rare template that ends up without it only makes the quota math a
+// little more conservative, never wrong in the unsafe direction.
 func SidecarFootprintOf(tpl *waasv1alpha2.WorkspaceTemplate) SidecarFootprint {
 	var f SidecarFootprint
-	if TemplateHasKasmVNC(tpl) {
-		f.PlatformCPU = resource.MustParse(waasagent.CPULimit)
-		f.PlatformMemory = resource.MustParse(waasagent.MemoryLimit)
+	if entry := tpl.Spec.AgentEntry(); entry != nil {
+		limits := entry.Agent.EffectiveResources().Limits
+		f.PlatformCPU, f.PlatformMemory = limits[corev1.ResourceCPU], limits[corev1.ResourceMemory]
+		f.PlatformDeclared = entry.Agent.SetsResources()
 	}
 	wl := tpl.Spec.Workload
 	if wl == nil {
@@ -536,10 +540,16 @@ func SidecarFootprintOf(tpl *waasv1alpha2.WorkspaceTemplate) SidecarFootprint {
 
 // Declared is what the template's own containers weigh, the value
 // limits.perWorkspace.sidecars bounds: max(Steady, PeakInit) per
-// resource. The platform's waas-agent is not the template author's
-// to size, so it stays out.
+// resource. The platform's waas-agent is not the template author's to
+// size, so it stays out, unless the template sizes it (PlatformDeclared):
+// it then runs along with Steady.
 func (f SidecarFootprint) Declared() (cpu, memory resource.Quantity) {
-	return larger(f.SteadyCPU, f.PeakInitCPU), larger(f.SteadyMemory, f.PeakInitMemory)
+	cpu, memory = f.SteadyCPU.DeepCopy(), f.SteadyMemory.DeepCopy()
+	if f.PlatformDeclared {
+		cpu.Add(f.PlatformCPU)
+		memory.Add(f.PlatformMemory)
+	}
+	return larger(cpu, f.PeakInitCPU), larger(memory, f.PeakInitMemory)
 }
 
 // Overhead is what runs next to the desktop for the workspace's whole
