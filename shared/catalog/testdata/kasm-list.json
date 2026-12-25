@@ -304,5 +304,5 @@
     "1.19.0-rolling-daily"
   ],
   "default_channel": "1.19.0-rolling-weekly",
-  "signature": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJoYXNoIjoiMDJlMzZhZTZhZDA1OTU2OTE1OGM5Mjc0MzhkNzNiMTZiNDY1MWQ0ZWE2ZWM5YTAzMDRlNWQ5NDdiOGI2ZjJhMiIsImlhdCI6MTc5Njc0NzYzNn0.OVkQYve7xHH14sIvDMxxfyc71m2MADCjPLUkuCZ2mzL26Z1ZliEOaetc7juxFVGoZjiBxAq8BRRt6NBs8-aL9g"
+  "signature": "stripped-from-fixture"
 }
