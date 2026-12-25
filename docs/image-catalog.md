@@ -195,6 +195,16 @@ it still publishes `catalogs/<X.Y>/catalog-kasmweb.yaml`, pinned to
 release tags and carrying the `profile`/`kasmvnc` hints the registry API
 lacks.
 
+The GitOps seed (`gitops/governance/images.yaml`) and the dev seed
+(`hack/dev/images-dev.yaml`) carry the same registry-wide `kasm` entry
+(`registryAPI`, channel pinned) next to the exact `kasm-terminal`
+(and, in GitOps, `kasm-firefox`) entries: it approves every other image
+under `docker.io/kasmweb` at a fixed tag, with no per-image `resources`
+or `architectures`; an exact entry wins for its own ref (`1.19.0` is the
+release row the Kasm registry lists). Never enable it together with the
+chart's `catalogs.kasm` bootstrap (same name and same registry prefix: two registry entries
+with the same prefix tie in `FindImage` and the first in list order wins).
+
 ## Image versions (`versions[]`) — display hints only
 
 One entry can publish several versions of the same image. The format

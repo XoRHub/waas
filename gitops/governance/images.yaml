@@ -54,23 +54,14 @@ spec:
     max:     { cpu: "4",  memory: 8Gi }
 ---
 # Images Kasm officielles (docker.io/kasmweb) — accès KasmVNC natif,
-# proxifié par wwt. Référencées par tag de release fixe (1.19.0),
-# comme les autres entrées et comme catalogs/<X.Y>/catalog-kasmweb.yaml : le tag
-# suffit, l'obligation de digest a été abandonnée (elle refusait tout
-# le catalogue synchronisé, publié en tags). Renovate bump le tag ; le
-# template DOIT porter la même chaîne (match verbatim). Un digest
-# @sha256 reste possible par entrée si l'immutabilité prime.
+# proxifié par wwt.
 #
-# Alternative « registry » : une seule entrée peut approuver tout un
-# préfixe au lieu d'une image exacte — utile pour ouvrir kasmweb/* en
-# bloc, au prix d'architectures/ressources communes à toutes les images
-# matchées (kasmweb mélange amd64-only et multi-arch : préférer les
-# entrées exactes quand le placement compte) :
-#
-#   spec:
-#     registry: docker.io/kasmweb
-#     tagPolicy: tag           # tag (défaut) | digest | any (:latest)
-#     protocols: [kasmvnc]
+# Entrées exactes (kasm-terminal, kasm-firefox) : approbations épinglées
+# sur la release 1.19.0, la ligne de release que le registre Kasm liste
+# (l'entrée `kasm` ci-dessous montre les mêmes images dans le sélecteur :
+# tag du channel + cette release). Le template DOIT porter la même chaîne ;
+# ressources/architectures propres. Une entrée exacte l'emporte toujours sur l'entrée registry
+# pour la même référence. Renovate bump leur tag.
 apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
@@ -102,3 +93,30 @@ spec:
     default: { cpu: "1",  memory: 2Gi }
     min:     { cpu: 500m, memory: 1Gi }
     max:     { cpu: "2",  memory: 4Gi }
+---
+# Entrée registry `kasm` : approuve et liste TOUT le reste sous
+# docker.io/kasmweb, à tag fixe (tagPolicy tag : `:latest` et les
+# références sans tag sont refusés) — plus large que les entrées exactes,
+# comme le bootstrap `catalogs.kasm` du chart (ne jamais activer les deux :
+# même nom ET même préfixe registry, deux entrées au même préfixe font
+# égalité dans FindImage et la première de la liste gagne). Catalogue du sélecteur lu en direct
+# depuis le registre Kasm (channel épinglé exprès : un tag rolling bouge dans sa ligne de
+# release, jamais entre versions de Kasm ; jamais `develop`), sans
+# indices profile/recommended/kasmvnc. Pas de `resources` ni
+# `architectures` : elles s'appliqueraient à toutes les images du préfixe
+# (kasmweb mélange amd64-only et multi-arch).
+apiVersion: waas.xorhub.io/v1alpha2
+kind: WorkspaceImage
+metadata:
+  name: kasm
+spec:
+  displayName: "Kasm official images"
+  registry: docker.io/kasmweb
+  tagPolicy: tag
+  protocols: [kasmvnc]
+  enabled: true
+  catalog:
+    from:
+      registryAPI:
+        type: kasm
+        channel: "1.19.0-rolling-weekly"
