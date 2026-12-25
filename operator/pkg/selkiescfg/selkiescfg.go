@@ -52,6 +52,14 @@ var PolicyEnv = []string{
 //     PASSWORD, and off would open the desktop;
 //   - the subfolder variables: wwt serves the client under
 //     /p/selkies/<session>/ and strips that prefix, so the server must
-//     stay at the root (the client reads its prefix from its own URL).
+//     stay at the root (the client reads its prefix from its own URL);
+//   - three connection breakers, not privilege escalations (measured with
+//     the generated PASSWORD set): SELKIES_BASIC_AUTH_PASSWORD, which
+//     Selkies reads before PASSWORD, so the server answers 401 to the
+//     generated password; SELKIES_MASTER_TOKEN, whose secure mode makes
+//     the WebSocket handshake ignore Basic and need a session token wwt
+//     never has; SELKIES_ENABLE_HTTPS, which makes port 3000 serve HTTPS
+//     while wwt speaks plain HTTP.
 var ManagedEnv = append(append([]string{}, PolicyEnv...),
-	"SELKIES_CLIPBOARD_ENABLED", "SELKIES_ENABLE_BASIC_AUTH", "SUBFOLDER", "SELKIES_SUBFOLDER")
+	"SELKIES_CLIPBOARD_ENABLED", "SELKIES_ENABLE_BASIC_AUTH", "SUBFOLDER", "SELKIES_SUBFOLDER",
+	"SELKIES_BASIC_AUTH_PASSWORD", "SELKIES_MASTER_TOKEN", "SELKIES_ENABLE_HTTPS")

@@ -27,7 +27,7 @@ const (
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
 	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
-	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder would break the gateway route)"
+	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
 	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
 	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
 	msgIDBounds   = "imageProfile.%s: must be within 1..2147483647, got %d"
@@ -175,6 +175,12 @@ func TestValidateTemplate(t *testing.T) {
 			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_CLIPBOARD_ENABLED", 1)},
 		{"selkies env turning basic auth off", withEnv(linux(selkies), "SELKIES_ENABLE_BASIC_AUTH"),
 			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_BASIC_AUTH", 1)},
+		{"selkies env overriding the basic auth password", withEnv(linux(selkies), "SELKIES_BASIC_AUTH_PASSWORD"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_BASIC_AUTH_PASSWORD", 1)},
+		{"selkies env switching to secure mode", withEnv(linux(selkies), "SELKIES_MASTER_TOKEN"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_MASTER_TOKEN", 1)},
+		{"selkies env serving HTTPS", withEnv(linux(selkies), "SELKIES_ENABLE_HTTPS"),
+			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_HTTPS", 1)},
 		{"selkies env turning its own sharing on", withEnv(linux(selkies), "SELKIES_ENABLE_SHARING"),
 			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_SHARING", 1)},
 		{"selkies env showing a sidebar section", withEnv(linux(selkies), "SELKIES_UI_SIDEBAR_SHOW_FILES"),
@@ -278,9 +284,40 @@ func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
 }
 
 func TestValidateTemplateRefusesEverythingSelkiesOwns(t *testing.T) {
-	for _, name := range selkiescfg.ManagedEnv {
+	// Mirrors selkiescfg.ManagedEnv on purpose: looping over the list alone
+	// could not catch a name removed from it.
+	owned := []string{
+		"SELKIES_ENABLE_CLIPBOARD", "SELKIES_FILE_TRANSFERS", "SELKIES_AUDIO_ENABLED", "SELKIES_MICROPHONE_ENABLED",
+		"SELKIES_PRINTING_ENABLED", "SELKIES_ENABLE_SHARING", "SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD",
+		"SELKIES_UI_SIDEBAR_SHOW_FILES", "SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS", "SELKIES_UI_SIDEBAR_SHOW_SHARING",
+		"SELKIES_CLIPBOARD_ENABLED", "SELKIES_ENABLE_BASIC_AUTH", "SUBFOLDER", "SELKIES_SUBFOLDER",
+		"SELKIES_BASIC_AUTH_PASSWORD", "SELKIES_MASTER_TOKEN", "SELKIES_ENABLE_HTTPS",
+	}
+	for _, name := range owned {
 		if v := ValidateTemplate(withEnv(linux(proto{Name: "selkies", Port: 3000}), name)); v == nil || v.Message != strings.Replace(msgSelkiesEnv, "%s", name, 1) {
 			t.Errorf("managed env %s: got %v", name, v)
+		}
+	}
+	got := slices.Sorted(slices.Values(selkiescfg.ManagedEnv))
+	if want := slices.Sorted(slices.Values(owned)); !slices.Equal(got, want) {
+		t.Errorf("selkiescfg.ManagedEnv drifted from the names this test expects:\n got  %v\n want %v", got, want)
+	}
+}
+
+// The names deliberately left out of selkiescfg.ManagedEnv stay accepted.
+func TestValidateTemplateAcceptsSelkiesEnvLeftToTheTemplate(t *testing.T) {
+	selkies := proto{Name: "selkies", Port: 3000}
+	for name, why := range map[string]string{
+		"CUSTOM_USER":                      "a non-default user comes from imageProfile.user",
+		"CUSTOM_PORT":                      "a template may move the port when the entry port follows",
+		"CUSTOM_HTTPS_PORT":                "a template may move the port when the entry port follows",
+		"SELKIES_PORT":                     "a template may move the port when the entry port follows",
+		"SELKIES_BASIC_AUTH_USER":          "it ranks after PASSWORD upstream, the user is the template's",
+		"PASSWD":                           "it ranks after PASSWORD upstream",
+		"SELKIES_BASIC_AUTH_PASSWORD_FILE": "it ranks after PASSWORD upstream",
+	} {
+		if v := ValidateTemplate(withEnv(linux(selkies), name)); v != nil {
+			t.Errorf("%s (%s): got %v", name, why, v)
 		}
 	}
 }

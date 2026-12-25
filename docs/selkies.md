@@ -94,7 +94,12 @@ What the operator adds to the pod (`operator/internal/protocol/selkies`):
 The env names the operator owns are refused in a template (`env must not
 set …`): every setting of the next sections, the legacy
 `SELKIES_CLIPBOARD_ENABLED`, `SELKIES_ENABLE_BASIC_AUTH` (off would open
-the desktop), and `SUBFOLDER` / `SELKIES_SUBFOLDER` (§ Data plane).
+the desktop), `SUBFOLDER` / `SELKIES_SUBFOLDER` (§ Data plane), and three
+that break the connection wwt makes: `SELKIES_BASIC_AUTH_PASSWORD`
+(Selkies reads it before `PASSWORD`, so the generated password gets a
+401), `SELKIES_MASTER_TOKEN` (secure mode: the WebSocket handshake ignores
+Basic and needs a session token wwt never has) and `SELKIES_ENABLE_HTTPS`
+(port 3000 then serves HTTPS, wwt speaks plain HTTP).
 Every other Selkies or linuxserver.io variable (`PUID`, `TZ`,
 `SELKIES_ENCODER`, …) is the template's to set.
 

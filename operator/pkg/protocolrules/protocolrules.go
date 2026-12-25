@@ -71,7 +71,7 @@ var managedEnv = []struct {
 	why      string
 }{
 	{string(waasv1alpha2.ProtocolKasmVNC), kasmcfg.ManagedEnv, "the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar"},
-	{string(waasv1alpha2.ProtocolSelkies), selkiescfg.ManagedEnv, "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder would break the gateway route"},
+	{string(waasv1alpha2.ProtocolSelkies), selkiescfg.ManagedEnv, "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection"},
 }
 
 // ValidateTemplate returns the first protocol rule the template breaks,

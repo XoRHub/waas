@@ -167,8 +167,11 @@ describe('SelkiesSettingsFieldset', () => {
       'SELKIES_ENABLE_BASIC_AUTH',
       'SUBFOLDER',
       'SELKIES_SUBFOLDER',
+      'SELKIES_BASIC_AUTH_PASSWORD',
+      'SELKIES_MASTER_TOKEN',
+      'SELKIES_ENABLE_HTTPS',
     ];
-    expect(managed).toHaveLength(14);
+    expect(managed).toHaveLength(17);
     expect(SELKIES_SETTING_NAMES.filter((n) => managed.includes(n))).toEqual([]);
   });
 
