@@ -60,7 +60,7 @@ func violation(format string, args ...any) *Violation {
 // Why a protocol's OS rule exists, appended to the generic refusal (kept
 // verbatim: pinned by the webhook golden).
 var osRuleHint = map[string]string{
-	"rdp": ": in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc",
+	"rdp": ": in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies",
 }
 
 // The env each protocol's operator driver owns (its ManagedEnv), and why,

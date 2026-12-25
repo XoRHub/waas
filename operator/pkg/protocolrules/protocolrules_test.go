@@ -18,7 +18,7 @@ type proto = waasv1alpha2.WorkspaceProtocol
 
 const (
 	msgNoProtocol = "protocols: a template must declare at least one protocol"
-	msgRDPOnLinux = "protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc or kasmvnc"
+	msgRDPOnLinux = "protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies"
 	msgKasmOnWin  = "protocol kasmvnc is not available on windows templates"
 	msgExclusive  = "protocol kasmvnc cannot be combined with vnc/rdp: it bypasses guacd and must be the template's only protocol"
 	msgDefaults   = "at most one protocol may be marked default"
