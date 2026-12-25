@@ -2,6 +2,7 @@ package v1alpha2
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -491,5 +493,42 @@ func TestTemplateMissingStillChecksIdentity(t *testing.T) {
 				t.Fatalf("expected admit with missing-template warning, got warns=%v err=%v", warns, err)
 			}
 		})
+	}
+}
+
+func TestEphemeralTemplateRefusesVolumeAdoption(t *testing.T) {
+	ephemeral := tpl()
+	ephemeral.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: ptr.To(false)}
+	volume := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
+		Name: "old-home", Namespace: workspace("w1").EffectiveTargetNamespace(),
+		Labels: map[string]string{
+			waasv1alpha2.LabelManagedBy: waasv1alpha2.ManagerName,
+			waasv1alpha2.LabelRetained:  "true",
+			waasv1alpha2.LabelOwner:     workspace("w1").Spec.Owner,
+		},
+	}}
+	v := newValidator(t, ephemeral, catalogImage(), defaultPolicy(), volume)
+
+	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1", func(ws *waasv1alpha2.Workspace) {
+		ws.Spec.HomeVolumeName = "old-home"
+	}))
+	if err == nil || !strings.Contains(err.Error(), "no persistent home") {
+		t.Fatalf("expected a refusal, got %v", err)
+	}
+}
+
+func TestTemplateRefChangeToEphemeralWarns(t *testing.T) {
+	ephemeral := tpl()
+	ephemeral.Name = "scratch"
+	ephemeral.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: ptr.To(false)}
+	v := newValidator(t, tpl(), ephemeral, catalogImage(), defaultPolicy())
+	moved := workspace("w1", func(ws *waasv1alpha2.Workspace) { ws.Spec.TemplateRef = "scratch" })
+
+	// The bypass return warns too.
+	for _, ctx := range []context.Context{asCaller(apiSA), asCaller("admin", "system:masters")} {
+		warnings, err := v.ValidateUpdate(ctx, workspace("w1"), moved)
+		if err != nil || !slices.Contains(warnings, homeDeletionWarning) {
+			t.Fatalf("expected the deletion warning, got %v, %v", warnings, err)
+		}
 	}
 }

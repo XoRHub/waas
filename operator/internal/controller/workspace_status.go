@@ -52,7 +52,13 @@ func setCondition(st *waasv1alpha2.WorkspaceStatus, status metav1.ConditionStatu
 // awaits the next scale-up boundary or a manual reload. The condition
 // type and reason are kept for API compatibility even though the cause
 // may be the workspace's own overrides.
-func setDriftCondition(st *waasv1alpha2.WorkspaceStatus, drifted bool) {
+// homeToDelete names a home volume the pending shape no longer mounts.
+func setDriftCondition(st *waasv1alpha2.WorkspaceStatus, drifted bool, homeToDelete string) {
+	if homeToDelete != "" {
+		setTypedCondition(st, waasv1alpha2.ConditionTemplateDrifted, metav1.ConditionTrue,
+			waasv1alpha2.ReasonHomeDeletionPending, homeDeletionMessage(homeToDelete))
+		return
+	}
 	if drifted {
 		setTypedCondition(st, waasv1alpha2.ConditionTemplateDrifted, metav1.ConditionTrue,
 			"TemplateChanged", "the desired configuration (template or overrides) changed since this workspace started; the new shape applies at the next resume or on manual reload (the desktop will restart with updates)")
@@ -60,6 +66,10 @@ func setDriftCondition(st *waasv1alpha2.WorkspaceStatus, drifted bool) {
 	}
 	setTypedCondition(st, waasv1alpha2.ConditionTemplateDrifted, metav1.ConditionFalse,
 		"InSync", "the workload matches its desired configuration")
+}
+
+func homeDeletionMessage(volume string) string {
+	return fmt.Sprintf("the template no longer keeps a persistent home: volume %q and its data are PERMANENTLY DELETED at the next pause (idle suspend included), scheduled stop or reload", volume)
 }
 
 // hasDriftCondition reads the PREVIOUS reconcile's verdict (event

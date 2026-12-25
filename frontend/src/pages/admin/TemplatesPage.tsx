@@ -113,7 +113,9 @@ export function TemplatesPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">{tpl.image}</td>
                   <td className="px-4 py-3">
-                    {tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage}
+                    {tpl.homeVolume?.enabled === false
+                      ? t('admin.templatesPage.homeEphemeral')
+                      : tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-3">

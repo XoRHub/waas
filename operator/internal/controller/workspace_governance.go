@@ -7,7 +7,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -79,7 +78,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	}
 
 	load, known := policy.LoadOf(ws, tpl, img)
-	others, err := r.siblingLoads(ctx, ws, catalog.Items)
+	others, err := r.siblingLoads(ctx, ws, tpl, catalog.Items)
 	if err != nil {
 		return pol, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("computing usage: %v", err)}
 	}
@@ -93,7 +92,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 // siblings that already HAVE compute or a home volume claim — i.e. it
 // measures granted capacity, so of two admission-raced workspaces the
 // first to reconcile wins and the second is denied here.
-func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2.Workspace, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
+func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
 	all := &waasv1alpha2.WorkspaceList{}
 	if err := r.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
@@ -113,7 +112,12 @@ func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2
 	}); err != nil {
 		return nil, err
 	}
-	adopting := types.NamespacedName{Namespace: computeNamespace(ws), Name: ws.Spec.HomeVolumeName}
+	// Without a persistent home nothing is adopted: a retained volume it
+	// names keeps counting.
+	var adopting types.NamespacedName
+	if tpl.Spec.HomeEnabled() {
+		adopting = types.NamespacedName{Namespace: computeNamespace(ws), Name: ws.Spec.HomeVolumeName}
+	}
 	loads = append(loads, policy.RetainedVolumeLoads(retained.Items, adopting)...)
 	return loads, nil
 }
@@ -122,7 +126,7 @@ func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2
 // deleted — home volume included, that is the announced contract of a
 // TTL — and live ones get a requeue hint at their expiry instant.
 // Workspaces with no resolvable policy or no maxLifetime never expire.
-func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha2.Workspace) (deleted bool, requeueAfter time.Duration, err error) {
+func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (deleted bool, requeueAfter time.Duration, err error) {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return false, 0, fmt.Errorf("listing policies: %w", err)
@@ -147,11 +151,17 @@ func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alp
 	// The home PVC deliberately has no owner reference; a TTL delete is
 	// the one case where user state goes regardless of the retention
 	// choice — reclaiming storage is exactly what a max lifetime is for.
-	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
-		Namespace: computeNamespace(ws), Name: homePVCName(ws),
-	}}
-	if err := r.Delete(ctx, pvc); err != nil && !apierrors.IsNotFound(err) {
-		return false, 0, fmt.Errorf("deleting expired home pvc: %w", err)
+	// Without a persistent home, a volume under that name may be a retained
+	// one: only this workspace's own goes.
+	pvc := &corev1.PersistentVolumeClaim{}
+	switch err := r.Get(ctx, types.NamespacedName{Namespace: computeNamespace(ws), Name: homePVCName(ws)}, pvc); {
+	case apierrors.IsNotFound(err):
+	case err != nil:
+		return false, 0, fmt.Errorf("fetching expired home pvc: %w", err)
+	case tpl.Spec.HomeEnabled() || isLiveHomeOf(pvc, ws):
+		if err := r.deletePVC(ctx, pvc); err != nil {
+			return false, 0, fmt.Errorf("deleting expired home pvc: %w", err)
+		}
 	}
 	if err := r.Delete(ctx, ws); err != nil && !apierrors.IsNotFound(err) {
 		return false, 0, fmt.Errorf("deleting expired workspace: %w", err)

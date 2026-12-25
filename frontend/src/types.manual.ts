@@ -95,6 +95,9 @@ export interface HomeVolumeClaimTemplate {
 
 /** The template's homeVolume block, the CR shape verbatim. */
 export interface WorkspaceHomeVolume {
+  /** Unset means true; false makes the home an emptyDir. */
+  enabled?: boolean;
+  emptyDir?: { medium?: string; sizeLimit?: string };
   mountPath?: string;
   volumeClaimTemplate?: HomeVolumeClaimTemplate;
 }

@@ -185,6 +185,38 @@
         "homeVolume": {
           "description": "HomeVolume is the persistent home volume: its mount path in the\npod and the claim (metadata, size, storage class, ...) it is\ncreated from.",
           "properties": {
+            "emptyDir": {
+              "description": "EmptyDir tunes the non-persistent home, passed to the pod as is. No\nsize limit by default. Ignored while enabled.",
+              "properties": {
+                "medium": {
+                  "description": "medium represents what type of storage medium should back this directory.\nThe default is \"\" which means to use the node's default medium.\nMust be an empty string (default) or Memory.\nMore info: https://kubernetes.io/docs/concepts/storage/volumes#emptydir",
+                  "type": "string"
+                },
+                "mode": {
+                  "description": "mode specifies the permission bits for the emptyDir directory, in numeric\nnotation (e.g., 0755, 01777). Must be a value between 0000 and 01777.\nIf not specified, defaults to 0777.\nThis might be in conflict with other options that affect the file\nmode, like fsGroup. If fsGroup is specified, the fsGroup permissions\nwill override the mode specified here.\nThis field has no effect on Windows.\nThis field is alpha and requires EmptyDirVolumeMode featuregate to be enabled.",
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "sizeLimit": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "description": "sizeLimit is the total amount of local storage required for this EmptyDir volume.\nThe size limit is also applicable for memory medium.\nThe maximum usage on memory medium EmptyDir would be the minimum value between\nthe SizeLimit specified here and the sum of memory limits of all containers in a pod.\nThe default is nil which means that the limit is undefined.\nMore info: https://kubernetes.io/docs/concepts/storage/volumes#emptydir",
+                  "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                  "x-kubernetes-int-or-string": true
+                }
+              },
+              "type": "object"
+            },
+            "enabled": {
+              "description": "Enabled says whether workspaces get a persistent home volume;\nunset means true. When false the home is an emptyDir, lost at every\npause, scheduled stop, reload or pod restart. WARNING: turning it\nfrom true to false permanently deletes the home volumes of the\ntemplate's workspaces (retained volumes are not touched). Refused on\nwindows templates.",
+              "type": "boolean"
+            },
             "mountPath": {
               "description": "MountPath is where the home volume is mounted in the pod.\nDefaults to /home/kasm-user (the kasmweb/* images' home) when the\ntemplate serves kasmvnc, /config (the linuxserver.io images' home)\nwhen it serves selkies, /home/waas_user (the waas-core-images\nconvention) otherwise. Changing it on a template only\naffects pods rolled out afterwards \u2014 the volume itself is\npath-agnostic.",
               "pattern": "^/[^\\0]+[^/\\0]$",

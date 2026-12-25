@@ -127,6 +127,48 @@ describe('the Home volume fieldset of the General tab', () => {
   });
 });
 
+describe('the persistent home checkbox', () => {
+  const toggle = () => screen.getByRole('checkbox', { name: labels.homePersistent });
+
+  it('on a new template swaps the claim fields for the emptyDir ones, without asking', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    renderGeneral(undefined);
+    expect(toggle()).toBeChecked();
+    await userEvent.click(toggle());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText(labels.storageClass)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(labels.homeSizeLimit), { target: { value: '2Gi' } });
+    fireEvent.change(screen.getByLabelText(labels.homeMedium), { target: { value: 'Memory' } });
+    expect(await savedHomeVolume()).toEqual({
+      enabled: false,
+      emptyDir: { sizeLimit: '2Gi', medium: 'Memory' },
+    });
+    confirm.mockRestore();
+  });
+
+  it('on a stored persistent template asks before dropping it, and stays on refusal', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    signIn({ username: 'admin', role: 'admin' });
+    renderWithProviders(
+      <TemplateDialog
+        isNew={false}
+        initial={{
+          name: 'tpl1',
+          displayName: 'Tpl 1',
+          os: 'linux',
+          image: 'img:1',
+          protocols: [{ name: 'vnc', port: 5901, default: true }],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    await userEvent.click(toggle());
+    expect(confirm).toHaveBeenCalledWith(labels.homeDisableConfirm);
+    expect(toggle()).toBeChecked();
+    confirm.mockRestore();
+  });
+});
+
 describe('the allowed groups field of the General tab', () => {
   const savedGroups = async () => {
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));

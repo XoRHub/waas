@@ -1,0 +1,25 @@
+package service
+
+import (
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+)
+
+// The portal warns before a reload only if this flag reaches it.
+func TestWorkspaceToModelReportsPendingHomeDeletion(t *testing.T) {
+	ws := &waasv1alpha2.Workspace{}
+	if workspaceToModel(ws, nil).HomeDeletionPending {
+		t.Fatal("nothing pending on a fresh workspace")
+	}
+	ws.Status.Conditions = []metav1.Condition{{
+		Type: waasv1alpha2.ConditionTemplateDrifted, Status: metav1.ConditionTrue,
+		Reason: waasv1alpha2.ReasonHomeDeletionPending,
+	}}
+	m := workspaceToModel(ws, nil)
+	if !m.HomeDeletionPending || !m.TemplateDrifted {
+		t.Fatalf("expected drifted and pending deletion, got %+v", m)
+	}
+}

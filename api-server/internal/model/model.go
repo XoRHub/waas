@@ -239,6 +239,9 @@ type Workspace struct {
 	// (docs/adr/0001) — the card shows a "will restart with updates"
 	// notice.
 	TemplateDrifted bool `json:"templateDrifted,omitempty"`
+	// HomeDeletionPending: the home volume is permanently deleted at the
+	// workspace's next restart (its template no longer keeps one).
+	HomeDeletionPending bool `json:"homeDeletionPending,omitempty"`
 	// HomeVolume describes the user-state volume, for the deletion
 	// dialog ("volume X (10Gi) will be deleted — keep it?").
 	HomeVolume *HomeVolumeInfo `json:"homeVolume,omitempty"`

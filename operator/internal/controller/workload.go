@@ -40,7 +40,7 @@ func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 
 // podTemplate assembles the desktop pod spec from the template's
 // workload passthrough, the workspace's admitted overrides and what the
-// template's protocol drivers contribute. The home PVC mount and the
+// template's protocol drivers contribute. The home mount and the
 // protocol ports are platform-managed and always present.
 func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
 	wl := tpl.Spec.Workload
@@ -78,12 +78,18 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	ports := tpl.Spec.DesktopPorts()
 	probePort := effectiveProtocol(ws, tpl).Port
 
-	volumes := append([]corev1.Volume{{
-		Name: waasv1alpha2.HomePodVolumeName,
-		VolumeSource: corev1.VolumeSource{
-			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcName},
-		},
-	}}, mergeVolumes(wl.Volumes, ov.Volumes)...)
+	home := corev1.VolumeSource{
+		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcName},
+	}
+	if !tpl.Spec.HomeEnabled() {
+		// Enabled false implies a homeVolume block.
+		home = corev1.VolumeSource{EmptyDir: tpl.Spec.HomeVolume.EmptyDir.DeepCopy()}
+		if home.EmptyDir == nil {
+			home.EmptyDir = &corev1.EmptyDirVolumeSource{}
+		}
+	}
+	volumes := append([]corev1.Volume{{Name: waasv1alpha2.HomePodVolumeName, VolumeSource: home}},
+		mergeVolumes(wl.Volumes, ov.Volumes)...)
 	mounts := append([]corev1.VolumeMount{{
 		Name:      waasv1alpha2.HomePodVolumeName,
 		MountPath: tpl.Spec.EffectiveHomeMountPath(),

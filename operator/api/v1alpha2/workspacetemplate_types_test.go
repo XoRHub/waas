@@ -205,3 +205,14 @@ func TestHomeClaimUpdateViolationReadsAnEmptyClassAsUnset(t *testing.T) {
 		}
 	}
 }
+
+func TestHomeClaimUpdateViolationKeepsAWindowsHome(t *testing.T) {
+	off := false
+	ephemeral := &WorkspaceTemplateSpec{OS: OSLinux, HomeVolume: &WorkspaceHomeVolume{Enabled: &off}}
+	for os, refused := range map[OSType]bool{OSWindows: true, OSLinux: false} {
+		got := HomeClaimUpdateViolation(&WorkspaceTemplateSpec{OS: os}, ephemeral)
+		if refused != strings.Contains(got, "create a new template") {
+			t.Errorf("%s to ephemeral: HomeClaimUpdateViolation() = %q, refused want %v", os, got, refused)
+		}
+	}
+}

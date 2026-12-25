@@ -749,3 +749,14 @@ func TestSidecarFootprintOverheadIncludesKasmVNC(t *testing.T) {
 		t.Fatalf("declared leaves the kasmvnc sidecar out, got %s / %s", &cpu, &mem)
 	}
 }
+
+func TestLoadOfCountsNoStorageWithoutAPersistentHome(t *testing.T) {
+	off := false
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{Enabled: &off},
+	}}
+	load, _ := LoadOf(&waasv1alpha2.Workspace{}, tpl, nil)
+	if !load.Storage.IsZero() {
+		t.Fatalf("an emptyDir home must not weigh on storage, got %s", load.Storage.String())
+	}
+}

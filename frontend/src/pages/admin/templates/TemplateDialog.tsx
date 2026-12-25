@@ -410,6 +410,7 @@ export function TemplateDialog({
                 input={input}
                 // The operator's default (EffectiveHomeMountPath): the home
                 // of the images of a served protocol that has one.
+                confirmEphemeral={!isNew && initial.homeVolume?.enabled !== false}
                 defaultHome={
                   metaData?.find((m) => m.homeDir && protocols.some((p) => p.name === m.name))
                     ?.homeDir ?? '/home/waas_user'
@@ -570,17 +571,22 @@ export function TemplateDialog({
               />
             ),
           },
-          {
-            id: 'homeVolume',
-            label: t('admin.templatesPage.homeVolume'),
-            group: t('tabs.groups.placement'),
-            content: (
-              <HomeVolumeFieldset
-                homeVolume={input.homeVolume}
-                onChange={(homeVolume) => set({ homeVolume })}
-              />
-            ),
-          },
+          // PVC metadata: nothing to stamp without a persistent home.
+          ...(input.homeVolume?.enabled === false
+            ? []
+            : [
+                {
+                  id: 'homeVolume',
+                  label: t('admin.templatesPage.homeVolume'),
+                  group: t('tabs.groups.placement'),
+                  content: (
+                    <HomeVolumeFieldset
+                      homeVolume={input.homeVolume}
+                      onChange={(homeVolume) => set({ homeVolume })}
+                    />
+                  ),
+                },
+              ]),
           {
             id: 'imageProfile',
             label: t('admin.templatesPage.imageProfile'),

@@ -134,7 +134,10 @@ export function SessionCard({
                 disabled={reload.isPending}
                 onClick={() => {
                   if (!canReload) return;
-                  if (window.confirm(t('portal.drift.reloadConfirm'))) reload.mutate(target.id);
+                  const message = target.homeDeletionPending
+                    ? t('portal.drift.homeDeletionConfirm')
+                    : t('portal.drift.reloadConfirm');
+                  if (window.confirm(message)) reload.mutate(target.id);
                 }}
                 className={`rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 disabled:opacity-40 dark:bg-amber-900/50 dark:text-amber-200 ${
                   canReload
@@ -149,6 +152,9 @@ export function SessionCard({
                 className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 hidden w-64 -translate-x-1/2 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-hover:block dark:bg-slate-700"
               >
                 <ul className="list-disc space-y-1 pl-4 text-left">
+                  {target.homeDeletionPending && (
+                    <li className="font-semibold">{t('portal.drift.homeDeletion')}</li>
+                  )}
                   <li>{t('portal.drift.why')}</li>
                   <li>{t('portal.drift.when')}</li>
                   {canReload && <li>{t('portal.drift.how')}</li>}

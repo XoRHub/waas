@@ -100,6 +100,16 @@ describe('SessionCard drift badge', () => {
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/reload');
   });
 
+  it('warns about the home deletion before reloading', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderCard(target({ homeDeletionPending: true }));
+
+    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('PERMANENTLY DELETED'));
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+  });
+
   it('does nothing when the confirmation is declined', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderCard(target());

@@ -3,6 +3,7 @@ package v1alpha2
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -39,9 +40,25 @@ func SetupWorkspaceTemplateWebhookWithManager(mgr ctrl.Manager) error {
 		Complete()
 }
 
+// homeDeletionWarning announces every admission that drops a persistent home.
+const homeDeletionWarning = "homeVolume.enabled false PERMANENTLY DELETES the home volumes of the workspaces using this template " +
+	"(at once when stopped, at their next pause, scheduled stop or reload otherwise); retained volumes are not touched"
+
 // ValidateCreate implements admission.Validator.
 func (v *WorkspaceTemplateValidator) ValidateCreate(ctx context.Context, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
-	return v.validate(ctx, nil, tpl)
+	warnings, err := v.validate(ctx, nil, tpl)
+	if err != nil || tpl.Spec.HomeEnabled() || v.Client == nil {
+		return warnings, err
+	}
+	// A template re-created under a name workspaces still reference.
+	list := &waasv1alpha2.WorkspaceList{}
+	listErr := v.Client.List(ctx, list, client.InNamespace(tpl.Namespace))
+	if listErr != nil || slices.ContainsFunc(list.Items, func(ws waasv1alpha2.Workspace) bool {
+		return ws.Spec.TemplateRef == tpl.Name
+	}) {
+		warnings = append(warnings, homeDeletionWarning)
+	}
+	return warnings, nil
 }
 
 // ValidateUpdate implements admission.Validator.
@@ -50,7 +67,11 @@ func (v *WorkspaceTemplateValidator) ValidateUpdate(ctx context.Context, old, tp
 	if message := waasv1alpha2.HomeClaimUpdateViolation(&old.Spec, &tpl.Spec); message != "" {
 		return nil, v.deny(tpl, message)
 	}
-	return v.validate(ctx, old, tpl)
+	warnings, err := v.validate(ctx, old, tpl)
+	if err == nil && old.Spec.HomeEnabled() && !tpl.Spec.HomeEnabled() {
+		warnings = append(warnings, homeDeletionWarning)
+	}
+	return warnings, err
 }
 
 // ValidateDelete implements admission.Validator.
