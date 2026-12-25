@@ -28,6 +28,7 @@ rules:
   - namespaces
   - persistentvolumeclaims
   - resourcequotas
+  - services
   verbs:
   - create
   - delete
@@ -39,7 +40,6 @@ rules:
   - ""
   resources:
   - pods
-  - services
   verbs:
   - create
   - delete
