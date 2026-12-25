@@ -27,7 +27,7 @@ import (
 // priority.
 func (r *WorkspaceReconciler) enabledDrivers(tpl *waasv1alpha2.WorkspaceTemplate) []protocol.Driver {
 	var enabled []protocol.Driver
-	for _, d := range drivers.New(r.KasmVNCSidecar).All() {
+	for _, d := range drivers.New(r.Agent).All() {
 		if d.Enabled(tpl) {
 			enabled = append(enabled, d)
 		}

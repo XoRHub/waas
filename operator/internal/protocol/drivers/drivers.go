@@ -13,8 +13,8 @@ import (
 // New returns the registry of every in-cluster protocol's driver: one
 // guacd driver per guacd protocol of the shared registry, kasmvnc and
 // selkies.
-func New(sidecar kasmvnc.SidecarConfig) *protocol.Registry {
-	all := []protocol.Driver{kasmvnc.New(sidecar), selkies.New()}
+func New(agent kasmvnc.AgentConfig) *protocol.Registry {
+	all := []protocol.Driver{kasmvnc.New(agent), selkies.New()}
 	for _, info := range sharedprotocol.All() {
 		if info.Class == sharedprotocol.ClassGuacd && info.InCluster() {
 			all = append(all, guacd.New(info.Name))

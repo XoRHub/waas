@@ -140,12 +140,12 @@ describe('CreateWorkspaceDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  // The overhead is the template's own (kasmvnc-sidecar, its sidecars):
+  // The overhead is the template's own (waas-agent, its sidecars):
   // the server computes it, the dialog only subtracts it.
   it.each([
-    // 3 cap - 1 used - 0.5 kasmvnc-sidecar: the desktop can take 1.5 vCPU.
-    ['the kasmvnc-sidecar', { cpu: '500m', memory: '128Mi' }, '1500'],
-    // ... - 0.5 kasmvnc-sidecar - 0.25 template sidecar.
+    // 3 cap - 1 used - 0.5 waas-agent: the desktop can take 1.5 vCPU.
+    ['the waas-agent', { cpu: '500m', memory: '128Mi' }, '1500'],
+    // ... - 0.5 waas-agent - 0.25 template sidecar.
     ['a template with sidecars', { cpu: '750m', memory: '192Mi' }, '1250'],
     ['a template running nothing along', undefined, '2000'],
   ])('keeps room for %s in the aggregate slider cap', async (_what, sidecarOverhead, max) => {

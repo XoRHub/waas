@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/xorhub/waas/shared/auth"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -47,7 +47,7 @@ type Annex struct {
 
 	transport http.RoundTripper
 	// heartbeatEvery is the annex session-liveness interval the api-server
-	// agrees on (kasmvncsidecar.HeartbeatInterval); a field so tests can
+	// agrees on (waasagent.HeartbeatInterval); a field so tests can
 	// shorten it.
 	heartbeatEvery time.Duration
 }
@@ -58,7 +58,7 @@ func NewAnnex(api proxy.APIClient) *Annex {
 	return &Annex{
 		API:            api,
 		transport:      &http.Transport{IdleConnTimeout: 90 * time.Second},
-		heartbeatEvery: kasmvncsidecar.HeartbeatInterval,
+		heartbeatEvery: waasagent.HeartbeatInterval,
 	}
 }
 

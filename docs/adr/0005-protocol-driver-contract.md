@@ -1,5 +1,10 @@
 # ADR 0005 — Protocol driver contract and the move to `v1alpha2`
 
+> **Rename note:** the `kasmvnc-sidecar` component is now `waas-agent` (it is not
+> tied to KasmVNC): `shared/kasmvncsidecar` is `shared/waasagent`, the Helm key
+> `operator.kasmvncSidecar.*` is `operator.agent.*`, and the `WAAS_KASMVNC_SIDECAR_*`
+> / `KASMVNC_SIDECAR_*` envs are `WAAS_AGENT_*`. The text below keeps the names of its time.
+
 **Status**: accepted (2026-12-20). **Decider**: platform owner, on the
 lot 0 restitution of the protocol-driver refactor. Amends ADR 0002 § 2:
 the next version is `v1alpha2` (not `v1beta1`). `v1alpha1` stays the

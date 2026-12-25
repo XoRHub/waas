@@ -13,7 +13,7 @@ import (
 // (selkies, exclusive too, has no grandfathered mix).
 func TestNewRegistersEveryInClusterProtocol(t *testing.T) {
 	var got []string
-	for _, d := range New(kasmvnc.SidecarConfig{}).All() {
+	for _, d := range New(kasmvnc.AgentConfig{}).All() {
 		got = append(got, d.Name())
 	}
 	if want := []string{"kasmvnc", "selkies", "vnc", "rdp"}; !slices.Equal(got, want) {

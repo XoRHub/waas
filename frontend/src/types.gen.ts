@@ -475,7 +475,7 @@ export interface WorkspaceTemplate {
   imageProfile?: ImageProfile;
   /**
    * SidecarOverhead (cpu/memory) is what runs next to this template's
-   * desktop for a workspace's whole life — the kasmvnc-sidecar, the
+   * desktop for a workspace's whole life — the waas-agent, the
    * template's sidecars and restartable init containers: the aggregate
    * counts it on top of the desktop sizing, so the create slider
    * subtracts it from the remaining room. Absent when nothing runs along.

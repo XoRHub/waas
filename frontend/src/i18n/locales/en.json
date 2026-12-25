@@ -394,7 +394,7 @@
       "sidecars": "Sidecars",
       "sidecarsHint": "Sidecar and init containers of the workspace pod, written into the Workload block. Ports, probes, security contexts and every other field stay in the Workload tab and are kept as they are.",
       "sidecarsWorkloadInvalid": "The Workload YAML is invalid, or its sidecars / initContainers are not lists of containers — fix it in the Workload tab to edit the containers here.",
-      "sidecarsFootprint": "What runs next to the desktop for the workspace's whole life (sidecars, restartable init containers, the kasmvnc sidecar), from their limits, computed by the server. Init containers that run to completion are not counted.",
+      "sidecarsFootprint": "What runs next to the desktop for the workspace's whole life (sidecars, restartable init containers, the waas-agent), from their limits, computed by the server. Init containers that run to completion are not counted.",
       "containersList": "Containers",
       "containerNoLimits": "no limits",
       "containerCpu": "cpu {{value}}",

@@ -17,7 +17,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Identity is the resolved, trusted identity of a workspace owner.
@@ -340,7 +340,7 @@ type Load struct {
 	Memory  resource.Quantity
 	Storage resource.Quantity
 	// SidecarCPU/SidecarMemory: the part of CPU/Memory that is not the
-	// desktop container — the kasmvnc-sidecar and the template's
+	// desktop container — the waas-agent and the template's
 	// workload.sidecars/initContainers (zero without any). Per-workspace
 	// bounds (image min/max, perWorkspace) size the desktop container —
 	// what the portal slider sets — so CheckLimits subtracts it there;
@@ -350,7 +350,7 @@ type Load struct {
 	// DeclaredSidecarCPU/Memory: SidecarFootprint.Declared, the weight of
 	// the template's own sidecars and init containers that
 	// limits.perWorkspace.sidecars bounds. Unlike SidecarCPU/SidecarMemory
-	// it leaves out the kasmvnc-sidecar and does not depend on the
+	// it leaves out the waas-agent and does not depend on the
 	// desktop's size.
 	DeclaredSidecarCPU    resource.Quantity
 	DeclaredSidecarMemory resource.Quantity
@@ -434,7 +434,7 @@ func RetainedVolumeLoads(pvcs []corev1.PersistentVolumeClaim, exclude types.Name
 // TemplateHasKasmVNC reports whether any of the template's protocols is
 // the web-native KasmVNC endpoint. Single source for both the operator
 // (pod template, config) and this package's quota math, so they can't
-// disagree about which workloads carry the extra kasmvnc-sidecar footprint.
+// disagree about which workloads carry the extra waas-agent footprint.
 func TemplateHasKasmVNC(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return tpl.Spec.HasKasmVNC()
 }
@@ -495,7 +495,7 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 // restartable one is not added to it as Kubernetes does; upgrade if
 // templates start mixing the two.
 type SidecarFootprint struct {
-	// Platform is the kasmvnc-sidecar the operator injects (zero off
+	// Platform is the waas-agent the operator injects (zero off
 	// kasmvnc): it runs along like Steady, but no template declares it.
 	PlatformCPU, PlatformMemory resource.Quantity
 	// Steady sums the limits of the template's sidecars and restartable
@@ -506,8 +506,8 @@ type SidecarFootprint struct {
 	PeakInitCPU, PeakInitMemory resource.Quantity
 }
 
-// SidecarFootprintOf reads a template's footprint. The kasmvnc-sidecar is
-// counted on every kasmvnc template: the kasmvnc driver's sidecarEnabled
+// SidecarFootprintOf reads a template's footprint. The waas-agent is
+// counted on every kasmvnc template: the kasmvnc driver's agentEnabled
 // also checks the operator-wide image toggle and the desktop's resolved
 // VNC_PW, neither knowable here nor to the api-server, so the rare
 // template that ends up without it only makes the quota math a little
@@ -515,8 +515,8 @@ type SidecarFootprint struct {
 func SidecarFootprintOf(tpl *waasv1alpha2.WorkspaceTemplate) SidecarFootprint {
 	var f SidecarFootprint
 	if TemplateHasKasmVNC(tpl) {
-		f.PlatformCPU = resource.MustParse(kasmvncsidecar.SidecarCPULimit)
-		f.PlatformMemory = resource.MustParse(kasmvncsidecar.SidecarMemoryLimit)
+		f.PlatformCPU = resource.MustParse(waasagent.CPULimit)
+		f.PlatformMemory = resource.MustParse(waasagent.MemoryLimit)
 	}
 	wl := tpl.Spec.Workload
 	if wl == nil {
@@ -536,14 +536,14 @@ func SidecarFootprintOf(tpl *waasv1alpha2.WorkspaceTemplate) SidecarFootprint {
 
 // Declared is what the template's own containers weigh, the value
 // limits.perWorkspace.sidecars bounds: max(Steady, PeakInit) per
-// resource. The platform's kasmvnc-sidecar is not the template author's
+// resource. The platform's waas-agent is not the template author's
 // to size, so it stays out.
 func (f SidecarFootprint) Declared() (cpu, memory resource.Quantity) {
 	return larger(f.SteadyCPU, f.PeakInitCPU), larger(f.SteadyMemory, f.PeakInitMemory)
 }
 
 // Overhead is what runs next to the desktop for the workspace's whole
-// life, kasmvnc-sidecar included: what a pod weighs beyond its desktop
+// life, waas-agent included: what a pod weighs beyond its desktop
 // container unless a run-to-completion init container outweighs them all.
 func (f SidecarFootprint) Overhead() (cpu, memory resource.Quantity) {
 	cpu, memory = f.PlatformCPU.DeepCopy(), f.PlatformMemory.DeepCopy()

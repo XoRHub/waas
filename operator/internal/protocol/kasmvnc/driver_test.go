@@ -13,10 +13,10 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/protocoltest"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
-var testSidecar = SidecarConfig{Image: "ghcr.io/xorhub/waas/kasmvnc-sidecar:test", MaxUploadBytes: 42}
+var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test", MaxUploadBytes: 42}
 
 func template(mut ...func(*waasv1alpha2.WorkspaceTemplate)) *waasv1alpha2.WorkspaceTemplate {
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
@@ -77,16 +77,16 @@ func TestConformance(t *testing.T) {
 	root := func(tpl *waasv1alpha2.WorkspaceTemplate) {
 		tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
 	}
-	for name, d := range map[string]protocol.Driver{"sidecar on": New(testSidecar), "sidecar off": New(SidecarConfig{})} {
+	for name, d := range map[string]protocol.Driver{"sidecar on": New(testAgent), "sidecar off": New(AgentConfig{})} {
 		t.Run(name, func(t *testing.T) {
 			withShm := input(t, d, workspace(), template(), allow)
 			withShm.Mounts = append(withShm.Mounts, corev1.VolumeMount{Name: "dshm", MountPath: "/dev/shm/"})
 			protocoltest.Conformance(t, d,
 				input(t, d, workspace(), template(), protocol.PolicyDecision{}),
 				input(t, d, workspace(), template(env("KASM_SVC_AUDIO", "1"), env("START_PULSEAUDIO", "1")), allow),
-				input(t, d, workspace(), template(env(kasmvncsidecar.EnvPassword, "static-pw")), allow),
+				input(t, d, workspace(), template(env(waasagent.EnvPassword, "static-pw")), allow),
 				input(t, d, workspace(), template(secretRef, root), allow),
-				input(t, d, workspace(corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, Value: "tenant-pw"}), template(), allow),
+				input(t, d, workspace(corev1.EnvVar{Name: waasagent.EnvPassword, Value: "tenant-pw"}), template(), allow),
 				withShm,
 			)
 		})
@@ -105,19 +105,19 @@ func names[T any](items []T, name func(T) string) string {
 // .vnc directory before the file mounted inside it, the side-service
 // stamps in kasmcfg order, PULSE_SERVER last.
 func TestContributeOrder(t *testing.T) {
-	d := New(testSidecar)
+	d := New(testAgent)
 	got := d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{}))
 	if v, want := names(got.Volumes, func(v corev1.Volume) string { return v.Name }), "kasmvnc-config,kasmvnc-dir,kasmvnc-shm,waas-pulse"; v != want {
 		t.Errorf("volumes = %s, want %s", v, want)
 	}
 	if m, want := names(got.Mounts, func(m corev1.VolumeMount) string { return m.Name + "=" + m.MountPath }),
-		"kasmvnc-dir=/home/kasm-user/.vnc,kasmvnc-config=/home/kasm-user/.vnc/kasmvnc.yaml,kasmvnc-shm=/dev/shm,waas-pulse="+kasmvncsidecar.PulseDir; m != want {
+		"kasmvnc-dir=/home/kasm-user/.vnc,kasmvnc-config=/home/kasm-user/.vnc/kasmvnc.yaml,kasmvnc-shm=/dev/shm,waas-pulse="+waasagent.PulseDir; m != want {
 		t.Errorf("mounts = %s, want %s", m, want)
 	}
 	if e, want := names(got.Env, func(e corev1.EnvVar) string { return e.Name }), strings.Join(kasmcfg.ManagedEnv, ","); e != want {
 		t.Errorf("env = %s, want %s", e, want)
 	}
-	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != SidecarContainerName {
+	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != AgentContainerName {
 		t.Errorf("sidecars = %+v", got.Sidecars)
 	}
 	if len(got.Annotations) != 1 || got.Annotations[ConfigHashAnnotation] == "" {
@@ -128,7 +128,7 @@ func TestContributeOrder(t *testing.T) {
 // The annotation hashes the config the controller rendered, never a
 // second render: the ConfigMap and the rollout trigger cannot disagree.
 func TestContributeHashesTheGivenConfig(t *testing.T) {
-	d := New(testSidecar)
+	d := New(testAgent)
 	in := input(t, d, workspace(), template(), protocol.PolicyDecision{})
 	in.Config = map[string]string{kasmcfg.ConfigKey: "given"}
 	if got := d.Contribute(in).Annotations[ConfigHashAnnotation]; got != ConfigHash("given") {
@@ -145,7 +145,7 @@ func TestContributeHashesTheGivenConfig(t *testing.T) {
 
 // The printer toggle follows the policy; the other side services stay off.
 func TestPrinterFollowsPolicy(t *testing.T) {
-	d := New(SidecarConfig{})
+	d := New(AgentConfig{})
 	for _, printing := range []bool{false, true} {
 		got := map[string]string{}
 		for _, e := range d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{Download: printing})).Env {
@@ -160,7 +160,7 @@ func TestPrinterFollowsPolicy(t *testing.T) {
 				t.Errorf("printing=%v: %s = %q, want %q", printing, name, got[name], want)
 			}
 		}
-		if _, ok := got[kasmvncsidecar.EnvPulseServer]; ok {
+		if _, ok := got[waasagent.EnvPulseServer]; ok {
 			t.Error("without the sidecar there is no PULSE_SERVER to stamp")
 		}
 	}
@@ -169,23 +169,23 @@ func TestPrinterFollowsPolicy(t *testing.T) {
 // The sidecar authenticates with the desktop's VNC_PW, whatever its
 // source, and the Service port follows the sidecar: no password env, no
 // sidecar and no port.
-func TestSidecarFollowsThePassword(t *testing.T) {
-	valueFrom := corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, ValueFrom: &corev1.EnvVarSource{
+func TestAgentFollowsThePassword(t *testing.T) {
+	valueFrom := corev1.EnvVar{Name: waasagent.EnvPassword, ValueFrom: &corev1.EnvVarSource{
 		SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
 	}}
 	for name, tc := range map[string]struct {
-		cfg  SidecarConfig
+		cfg  AgentConfig
 		ws   *waasv1alpha2.Workspace
 		tpl  *waasv1alpha2.WorkspaceTemplate
 		want string // the sidecar's VNC_PW: "" for no sidecar
 	}{
-		"generated":            {testSidecar, workspace(), template(), "secret:ws-marc"},
-		"template literal":     {testSidecar, workspace(), template(env(kasmvncsidecar.EnvPassword, "static-pw")), "static-pw"},
-		"override literal":     {testSidecar, workspace(corev1.EnvVar{Name: kasmvncsidecar.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
-		"credentialsSecretRef": {testSidecar, workspace(), template(secretRef), ""},
-		"no image":             {SidecarConfig{}, workspace(), template(), ""},
+		"generated":            {testAgent, workspace(), template(), "secret:ws-marc"},
+		"template literal":     {testAgent, workspace(), template(env(waasagent.EnvPassword, "static-pw")), "static-pw"},
+		"override literal":     {testAgent, workspace(corev1.EnvVar{Name: waasagent.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
+		"credentialsSecretRef": {testAgent, workspace(), template(secretRef), ""},
+		"no image":             {AgentConfig{}, workspace(), template(), ""},
 		// The pod never gets a valueFrom override: the password is generated.
-		"override valueFrom": {testSidecar, workspace(valueFrom), template(), "secret:ws-marc"},
+		"override valueFrom": {testAgent, workspace(valueFrom), template(), "secret:ws-marc"},
 	} {
 		d := New(tc.cfg)
 		sidecars := d.Contribute(input(t, d, tc.ws, tc.tpl, protocol.PolicyDecision{})).Sidecars
@@ -196,12 +196,12 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 			}
 			continue
 		}
-		if len(sidecars) != 1 || len(ports) != 1 || ports[0].Name != kasmvncsidecar.PortName ||
-			ports[0].Port != kasmvncsidecar.Port || ports[0].TargetPort.IntVal != kasmvncsidecar.Port {
+		if len(sidecars) != 1 || len(ports) != 1 || ports[0].Name != waasagent.PortName ||
+			ports[0].Port != waasagent.Port || ports[0].TargetPort.IntVal != waasagent.Port {
 			t.Errorf("%s: expected the sidecar and its port, got %d sidecar(s), ports %+v", name, len(sidecars), ports)
 			continue
 		}
-		pw := protocol.FindEnv(sidecars[0].Env, kasmvncsidecar.EnvPassword)
+		pw := protocol.FindEnv(sidecars[0].Env, waasagent.EnvPassword)
 		got := pw.Value
 		if pw.ValueFrom != nil {
 			got = "secret:" + pw.ValueFrom.SecretKeyRef.Name
@@ -213,7 +213,7 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 
 	// A template that does not serve kasmvnc gets nothing, image or not.
 	vnc := template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Name = "vnc" })
-	if d := New(testSidecar); d.Enabled(vnc) || len(d.ServicePorts(workspace(), vnc)) != 0 {
+	if d := New(testAgent); d.Enabled(vnc) || len(d.ServicePorts(workspace(), vnc)) != 0 {
 		t.Error("a vnc template must not enable the driver nor get the sidecar port")
 	}
 }
@@ -222,7 +222,7 @@ func TestSidecarFollowsThePassword(t *testing.T) {
 // desktop's uid/gid (container securityContext over pod securityContext
 // over the template's imageProfile over the kasmweb 1000/1000), and a
 // root desktop does not trip runAsNonRoot.
-func TestSidecarIdentity(t *testing.T) {
+func TestAgentIdentity(t *testing.T) {
 	profile := &waasv1alpha2.ImageProfile{UID: ptr.To[int64](1500), GID: ptr.To[int64](1600)}
 	cases := []struct {
 		name     string
@@ -245,7 +245,7 @@ func TestSidecarIdentity(t *testing.T) {
 		{"image profile fills what the contexts leave", &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234)}, nil, profile, 1234, 1600},
 		{"root desktop over the image profile", &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}, nil, profile, 0, 1600},
 	}
-	d := New(testSidecar)
+	d := New(testAgent)
 	for _, tc := range cases {
 		uid, gid := sidecarIdentity(tc.sc, tc.podSC, tc.profile)
 		if uid != tc.uid || gid != tc.gid {
@@ -263,22 +263,22 @@ func TestSidecarIdentity(t *testing.T) {
 	}
 }
 
-func TestSidecarFromEnv(t *testing.T) {
-	t.Setenv("WAAS_KASMVNC_SIDECAR_IMAGE", "img:1")
-	t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", "")
-	cfg, err := SidecarFromEnv()
-	if err != nil || cfg.Image != "img:1" || cfg.MaxUploadBytes != kasmvncsidecar.DefaultMaxUploadBytes {
+func TestAgentFromEnv(t *testing.T) {
+	t.Setenv("WAAS_AGENT_IMAGE", "img:1")
+	t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", "")
+	cfg, err := AgentFromEnv()
+	if err != nil || cfg.Image != "img:1" || cfg.MaxUploadBytes != waasagent.DefaultMaxUploadBytes {
 		t.Fatalf("missing cap must fall back to the default, got %+v %v", cfg, err)
 	}
 
-	t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", "2Gi")
-	if cfg, err = SidecarFromEnv(); err != nil || cfg.MaxUploadBytes != 2<<30 {
+	t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", "2Gi")
+	if cfg, err = AgentFromEnv(); err != nil || cfg.MaxUploadBytes != 2<<30 {
 		t.Fatalf("expected 2Gi parsed, got %+v %v", cfg, err)
 	}
 
 	for _, bad := range []string{"lots", "0", "-1Mi"} {
-		t.Setenv("WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE", bad)
-		if _, err := SidecarFromEnv(); err == nil {
+		t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", bad)
+		if _, err := AgentFromEnv(); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
 	}
@@ -304,7 +304,7 @@ func at(t *testing.T, content string, keys ...string) any {
 
 func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 	t.Helper()
-	data, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
+	data, err := New(AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
 	if err != nil {
 		t.Fatalf("RenderConfig: %v", err)
 	}
@@ -369,7 +369,7 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 
 	// The admin's YAML is the only way to fail.
-	if _, err := New(SidecarConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+	if _, err := New(AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
 		t.Fatal("an unparseable admin config must be an error")
 	}
 }
@@ -383,7 +383,7 @@ func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
 			{Name: "kasmvnc", Port: 6901, Config: "desktop:\n  resolution:\n    width: 1024\n"},
 		}
 	})
-	data, err := New(SidecarConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
+	data, err := New(AgentConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
 	if err != nil {
 		t.Fatal(err)
 	}

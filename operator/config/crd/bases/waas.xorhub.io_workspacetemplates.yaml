@@ -559,7 +559,7 @@ spec:
                     type: integer
                   uid:
                     description: |-
-                      UID replaces the kasmvnc sidecar's 1000 fallback identity. Ranks
+                      UID replaces the waas-agent's 1000 fallback identity. Ranks
                       below every securityContext/podSecurityContext runAsUser (workspace
                       override, then template workload); never stamped on the desktop
                       container or the pod. kasmvnc templates only.

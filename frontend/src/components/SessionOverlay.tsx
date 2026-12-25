@@ -504,7 +504,7 @@ export function SessionOverlay({
         );
       }
 
-      // Sidecar transfers (kasmvnc-sidecar) address the live session id.
+      // Sidecar transfers (waas-agent) address the live session id.
       case 'files': {
         const controls = s.controls && !!kasmSid;
         if (!controls && !s.unenforced) return null;

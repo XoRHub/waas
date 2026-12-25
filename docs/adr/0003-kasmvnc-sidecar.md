@@ -1,5 +1,10 @@
 # ADR 0003 — kasmvnc-sidecar: a WaaS sidecar for policy-gated file transfer on KasmVNC
 
+> **Rename note:** the `kasmvnc-sidecar` component is now `waas-agent` (it is not
+> tied to KasmVNC): `shared/kasmvncsidecar` is `shared/waasagent`, the Helm key
+> `operator.kasmvncSidecar.*` is `operator.agent.*`, and the `WAAS_KASMVNC_SIDECAR_*`
+> / `KASMVNC_SIDECAR_*` envs are `WAAS_AGENT_*`. The text below keeps the names of its time.
+
 **Status**: accepted (2026-10-23). **Decider**: platform owner, on the
 Lot 3b restitution of the KasmVNC support plan.
 

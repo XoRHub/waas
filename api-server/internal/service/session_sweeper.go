@@ -14,7 +14,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/metrics"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // SessionSweeper closes session rows that would otherwise stay "open"
@@ -25,7 +25,7 @@ import (
 //   - kasmvnc rows whose desktop stream stopped heartbeating: wwt stamps
 //     last_seen_at while a stream is live (on any replica) and never ends
 //     a kasmvnc session itself, so this sweep IS the end of that session,
-//     kasmvncsidecar.ReconnectGrace after the last heartbeat — robust to
+//     waasagent.ReconnectGrace after the last heartbeat — robust to
 //     multiple wwt replicas and wwt restarts.
 //
 // Like the IdleSweeper it is an internal mechanism of the api-server
@@ -89,7 +89,7 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 	// and stamped at the last heartbeat: duration and the idle clock reflect
 	// the last proof of life, not the sweep tick.
 	now := time.Now().UTC()
-	cutoff := now.Add(-kasmvncsidecar.ReconnectGrace)
+	cutoff := now.Add(-waasagent.ReconnectGrace)
 	remaining := open[:0]
 	for _, sess := range open {
 		if sess.LastSeenAt != nil && sess.LastSeenAt.Before(cutoff) {

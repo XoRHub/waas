@@ -318,10 +318,10 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			"must be within 1..2147483647",
 		},
 		{
-			// Only the kasmvnc sidecar reads uid/gid.
+			// Only the waas-agent reads uid/gid.
 			"image profile uid/gid without kasmvnc",
 			withProfile(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901}), waasv1alpha2.ImageProfile{GID: ptr.To[int64](1001)}),
-			"only the kasmvnc sidecar reads them",
+			"only the waas-agent of the kasmvnc protocol reads them",
 		},
 		{
 			// rdp has no default user to replace.
@@ -697,7 +697,7 @@ func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
 		{"invalid name", with(plainTpl(), []corev1.Container{box("Not_A_Label")}, nil), `workload.sidecars[0].name "Not_A_Label"`},
 		{"duplicate across lists", with(plainTpl(), []corev1.Container{box("a")}, []corev1.Container{box("a")}), `workload.initContainers[0].name "a" is already used`},
 		{"reserved desktop", with(plainTpl(), []corev1.Container{box("desktop")}, nil), `workload.sidecars[0].name "desktop" is reserved`},
-		{"reserved kasmvnc sidecar", with(plainTpl(), nil, []corev1.Container{box("kasmvnc-sidecar")}), `workload.initContainers[0].name "kasmvnc-sidecar" is reserved`},
+		{"reserved waas-agent", with(plainTpl(), nil, []corev1.Container{box("waas-agent")}), `workload.initContainers[0].name "waas-agent" is reserved`},
 		{"no image", with(plainTpl(), []corev1.Container{{Name: "a"}}, nil), "workload.sidecars[0].image is required"},
 		{"undeclared volume", with(plainTpl(), []corev1.Container{box("a", mount("nope"))}, nil), `workload.sidecars[0].volumeMounts: volume "nope"`},
 		{"undeclared volume on init", with(plainTpl(), nil, []corev1.Container{box("a", mount("nope"))}), `workload.initContainers[0].volumeMounts: volume "nope"`},
@@ -707,7 +707,7 @@ func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
 			c.Ports = []corev1.ContainerPort{{ContainerPort: 5901, Protocol: corev1.ProtocolTCP}}
 		})}, nil), "containerPort 5901 collides with the desktop's vnc port"},
 		{"audio port", with(audio, []corev1.Container{box("a", port(waasv1alpha2.PulseAudioPort))}, nil), "collides with the desktop's audio port"},
-		{"kasmvnc sidecar port", with(kasm, []corev1.Container{box("a", port(4800))}, nil), "collides with the kasmvnc sidecar port"},
+		{"waas-agent port", with(kasm, []corev1.Container{box("a", port(4800))}, nil), "collides with the waas-agent port"},
 		{"between sidecars", with(plainTpl(), []corev1.Container{box("a", port(8080)), box("b", port(8080))}, nil), `workload.sidecars[1].ports: containerPort 8080 collides with container "a"`},
 		{"restartable init", with(plainTpl(), nil, []corev1.Container{box("a", port(5901), restart(always))}), "workload.initContainers[0].ports: containerPort 5901"},
 		{"restartable init against a sidecar", with(plainTpl(), []corev1.Container{box("a", port(8080))}, []corev1.Container{box("b", port(8080), restart(always))}),

@@ -126,7 +126,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     return parse(limit) - parse(q?.used?.[kind] ?? '0');
   };
   // Room for the slider: the template's pod also runs containers beside
-  // the desktop (kasmvnc-sidecar, template sidecars), which the aggregate
+  // the desktop (waas-agent, template sidecars), which the aggregate
   // counts but the slider does not size.
   // shortcut: an init container run to completion that outweighs
   // desktop + sidecars is not subtracted (it depends on the slider value);

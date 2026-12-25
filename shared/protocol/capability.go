@@ -48,7 +48,7 @@ type Handler string
 const (
 	// HandlerNative: the protocol's own server or client.
 	HandlerNative Handler = "native"
-	// HandlerWaaS: a WaaS component (wwt filter, portal, kasmvnc-sidecar).
+	// HandlerWaaS: a WaaS component (wwt filter, portal, waas-agent).
 	HandlerWaaS Handler = "waas"
 )
 
@@ -174,7 +174,7 @@ var kasmvncCapabilities = []Capability{
 	// workspace shared with a stricter guest the client's own seamless
 	// clipboard follows the owner's policy.
 	enforced(Clipboard, HandlerNative, EnforcedByConfig),
-	// The kasmvnc-sidecar routes, gated by wwt on the connecting user's
+	// The waas-agent routes, gated by wwt on the connecting user's
 	// grant; KasmVNC's own download routes stay blocked outright.
 	enforced(FileTransfer, HandlerWaaS, EnforcedByGateway),
 	// The sidecar's PulseAudio, its /audio and /mic routes gated by wwt.

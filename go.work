@@ -2,7 +2,7 @@ go 1.27.0
 
 use (
 	./api-server
-	./kasmvnc-sidecar
+	./waas-agent
 	./operator
 	./shared
 	./test/smoke

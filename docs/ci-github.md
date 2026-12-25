@@ -43,7 +43,7 @@ PR — selective by path (job `changes`, dorny/paths-filter)
 ├─ ci-go.yml
 │  ├─ go-lint / go-test     DYNAMIC matrix per module, follows the real graph:
 │  │                        api-server ← operator + shared ; wwt ← shared ;
-│  │                        kasmvnc-sidecar ← shared ; operator ← shared ;
+│  │                        waas-agent ← shared ; operator ← shared ;
 │  │                        test/smoke ← operator (lint only, tests = cluster)
 │  └─ go-generated-drift    operator/** + crd-schemas/** — regenerating
 │                            must be a no-op (incl. editor CRD schemas)
@@ -270,7 +270,8 @@ consumers.
   checked): to replay a version that was pushed wrong, delete that ghcr
   tag by hand first. Replaying an old release also moves `latest` back
   to it; a replay has its own concurrency group, so it may run alongside
-  a main run.
+  a main run. Replaying a tag cut before the `kasmvnc-sidecar` → `waas-agent`
+  rename fails: no `waas-agent` image exists for it.
 
 ## Multi-arch: QEMU vs native runners
 
@@ -304,7 +305,7 @@ coexist.
 ## Per-component coverage (Codecov)
 
 `ci-go.yml`'s `go-test` job (one flag per Go module: `operator`,
-`api-server`, `wwt`, `kasmvnc-sidecar`, `shared`) and `ci-frontend.yml`'s `frontend` job
+`api-server`, `wwt`, `waas-agent`, `shared`) and `ci-frontend.yml`'s `frontend` job
 each upload their existing coverage output (`coverage.out` / vitest's
 `lcov` reporter) to Codecov via `codecov/codecov-action`, tagged with
 a `flags:` matching the module/component name. `codecov.yml` at the repo

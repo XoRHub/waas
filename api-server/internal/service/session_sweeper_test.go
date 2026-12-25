@@ -16,7 +16,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 func openSession(t *testing.T, f *remoteFixture, id, workspaceID, kind string) {
@@ -99,7 +99,7 @@ func TestSessionSweeperEndsStaleHeartbeats(t *testing.T) {
 		lastSeen  time.Duration // ago; 0 = never heartbeated
 		wantEnded bool
 	}{
-		{"s-stale", kasmvncsidecar.ReconnectGrace + time.Minute, true},
+		{"s-stale", waasagent.ReconnectGrace + time.Minute, true},
 		{"s-fresh", time.Second, false},
 		{"s-never", 0, false},
 	}
@@ -156,7 +156,7 @@ func TestSessionSweeperSparesHeartbeatAfterList(t *testing.T) {
 		t.Fatal(err)
 	}
 	openSession(t, f, "s-race", "uid-alive", model.SessionKindWorkspace)
-	if err := f.sessions().Touch(ctx, "s-race", time.Now().UTC().Add(-kasmvncsidecar.ReconnectGrace-time.Minute)); err != nil {
+	if err := f.sessions().Touch(ctx, "s-race", time.Now().UTC().Add(-waasagent.ReconnectGrace-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +173,7 @@ func TestSessionSweeperStaleOrphanAuditedOnce(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
 	ctx := context.Background()
 	openSession(t, f, "s-both", "uid-deleted", model.SessionKindWorkspace)
-	if err := f.sessions().Touch(ctx, "s-both", time.Now().UTC().Add(-kasmvncsidecar.ReconnectGrace-time.Minute)); err != nil {
+	if err := f.sessions().Touch(ctx, "s-both", time.Now().UTC().Add(-waasagent.ReconnectGrace-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 

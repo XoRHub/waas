@@ -24,7 +24,7 @@
 //     the same env whichever comes first; the credential priority is
 //     Registry.All order (exclusive protocols first, so kasmvnc's VNC_PW
 //     beats it on a grandfathered kasmvnc+vnc template).
-//   - The kasmvnc sidecar predicate, hence ServicePorts, and every driver's
+//   - The waas-agent predicate, hence ServicePorts, and every driver's
 //     Credentials read the SANITIZED desktop env (MergedEnv, in env.go):
 //     a valueFrom override the pod never gets is no password source.
 //   - The controller resolves the owner's policy only for a template with
@@ -173,12 +173,12 @@ type BuildInput struct {
 	Config map[string]string
 	// Env is a LOOKUP VIEW of the desktop container's env, NOT its final
 	// order: the merged template and override env plus the generated
-	// password when there is one (the kasmvnc sidecar copies the
+	// password when there is one (the waas-agent copies the
 	// desktop's VNC_PW entry, whatever its source). The builder's order
 	// is: merged env (template, then admitted overrides) -> drop every
 	// entry named in an Enabled driver's ManagedEnv -> each Enabled
 	// driver's PodContribution.Env, in Registry.All order -> the winning
-	// Credential.Env LAST (golden kasmvnc-sidecar-on.json: KASM_SVC_*
+	// Credential.Env LAST (golden waas-agent-on.json: KASM_SVC_*
 	// and PULSE_SERVER before VNC_PW).
 	Env []corev1.EnvVar
 	// Mounts are the desktop container's mounts before any driver's: the
