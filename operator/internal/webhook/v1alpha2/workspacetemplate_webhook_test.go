@@ -12,8 +12,10 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -834,5 +836,69 @@ func TestTemplateWebhookWarnsOnSharedNamespacePodSecurity(t *testing.T) {
 	both.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "proxy", Image: "busybox:1"}}}
 	if warnings, err := v.ValidateCreate(ctx, both); err != nil || len(warnings) != 2 {
 		t.Fatalf("want both warnings, got %v, %v", warnings, err)
+	}
+}
+
+func TestTemplateWebhookEphemeralHome(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	off := func(tpl *waasv1alpha2.WorkspaceTemplate) *waasv1alpha2.WorkspaceTemplate {
+		if tpl.Spec.HomeVolume == nil {
+			tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{}
+		}
+		tpl.Spec.HomeVolume.Enabled = ptr.To(false)
+		return tpl
+	}
+
+	// Switching off warns, and the claim rules stop applying both ways.
+	warnings, err := v.ValidateUpdate(ctx, homeClaim("longhorn", "20Gi"), off(plainTpl()))
+	if err != nil || !strings.Contains(strings.Join(warnings, " "), "PERMANENTLY DELETES") {
+		t.Fatalf("switching off must be admitted with a warning, got %v, %v", warnings, err)
+	}
+	if _, err := v.ValidateUpdate(ctx, off(homeClaim("longhorn", "20Gi")), homeClaim("ceph", "5Gi")); err != nil {
+		t.Fatalf("switching on creates new volumes: %v", err)
+	}
+	if warnings, err := v.ValidateUpdate(ctx, off(plainTpl()), off(plainTpl())); err != nil || len(warnings) != 0 {
+		t.Fatalf("no warning without a switch, got %v, %v", warnings, err)
+	}
+
+	// A Block claim stored while ignored is not grandfathered on re-enable.
+	block := func() *waasv1alpha2.WorkspaceTemplate {
+		tpl := plainTpl()
+		tpl.Spec.EnsureHomeClaimTemplate().Spec.VolumeMode = ptr.To(corev1.PersistentVolumeBlock)
+		return tpl
+	}
+	if _, err := v.ValidateCreate(ctx, off(block())); err != nil {
+		t.Fatalf("the claim is ignored when disabled: %v", err)
+	}
+	if _, err := v.ValidateUpdate(ctx, off(block()), block()); err == nil {
+		t.Fatal("re-enabling must vet the claim")
+	}
+
+	if _, err := v.ValidateCreate(ctx, off(windowsTplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389}))); err == nil || !strings.Contains(err.Error(), "windows") {
+		t.Fatalf("windows must be refused, got %v", err)
+	}
+}
+
+// A template re-created under a referenced name deletes volumes too.
+func TestTemplateWebhookWarnsOnEphemeralReCreate(t *testing.T) {
+	ws := &waasv1alpha2.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Name: "marc", Namespace: plainTpl().Namespace},
+		Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: plainTpl().Name},
+	}
+	scheme := runtime.NewScheme()
+	if err := waasv1alpha2.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	off := plainTpl()
+	off.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: ptr.To(false)}
+	for want, v := range map[bool]*WorkspaceTemplateValidator{
+		true:  {Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws).Build()},
+		false: {Client: fake.NewClientBuilder().WithScheme(scheme).Build()},
+	} {
+		warnings, err := v.ValidateCreate(context.Background(), off)
+		if err != nil || slices.Contains(warnings, homeDeletionWarning) != want {
+			t.Fatalf("want warning %v, got %v, %v", want, warnings, err)
+		}
 	}
 }

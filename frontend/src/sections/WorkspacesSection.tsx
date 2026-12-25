@@ -187,9 +187,16 @@ function WorkspaceCard({
                   : t('portal.starting')}
             </button>
             <button
-              onClick={() =>
-                action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' })
-              }
+              onClick={() => {
+                // Pausing is a boundary: it deletes a home awaiting deletion.
+                if (
+                  !workspace.paused &&
+                  workspace.homeDeletionPending &&
+                  !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
+                )
+                  return;
+                action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
+              }}
               disabled={action.isPending || settling}
               className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >

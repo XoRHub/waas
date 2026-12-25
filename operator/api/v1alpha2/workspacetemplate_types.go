@@ -247,10 +247,25 @@ type WorkspaceWorkload struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
-// WorkspaceHomeVolume describes the persistent home volume: where the
-// pod mounts it and the claim new volumes are created from. The home PVC
-// is decoupled from the pod lifecycle: destroying a workspace keeps it.
+// WorkspaceHomeVolume describes the home volume: where the pod mounts it
+// and, when persistent (the default), the claim new volumes are created
+// from. The home PVC is decoupled from the pod lifecycle: destroying a
+// workspace keeps it.
 type WorkspaceHomeVolume struct {
+	// Enabled says whether workspaces get a persistent home volume;
+	// unset means true. When false the home is an emptyDir, lost at every
+	// pause, scheduled stop, reload or pod restart. WARNING: turning it
+	// from true to false permanently deletes the home volumes of the
+	// template's workspaces (retained volumes are not touched). Refused on
+	// windows templates.
+	// +optional
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EmptyDir tunes the non-persistent home, passed to the pod as is. No
+	// size limit by default. Ignored while enabled.
+	// +optional
+	EmptyDir *corev1.EmptyDirVolumeSource `json:"emptyDir,omitempty"`
+
 	// MountPath is where the home volume is mounted in the pod.
 	// Defaults to /home/kasm-user (the kasmweb/* images' home) when the
 	// template serves kasmvnc, /config (the linuxserver.io images' home)
@@ -607,6 +622,12 @@ func (s *WorkspaceTemplateSpec) EffectiveHomeMountPath() string {
 	return DefaultHomeMountPath
 }
 
+// HomeEnabled reports whether workspaces of this template get a persistent
+// home volume. A windows VM always does: it boots with the claim.
+func (s *WorkspaceTemplateSpec) HomeEnabled() bool {
+	return s.OS == OSWindows || s.HomeVolume == nil || ptr.Deref(s.HomeVolume.Enabled, true)
+}
+
 // HomeClaimTemplate returns the declared home claim, zero when absent:
 // a read-only view, without the defaults HomeClaimSpec applies.
 func (s *WorkspaceTemplateSpec) HomeClaimTemplate() HomeVolumeClaimTemplate {
@@ -661,8 +682,18 @@ const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 // updatable (finalizers, metadata, a deletion in progress). Returns ""
 // when admitted.
 func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
+	if spec.OS == OSWindows && spec.HomeVolume != nil && !ptr.Deref(spec.HomeVolume.Enabled, true) {
+		return "homeVolume.enabled false is not supported for windows: the VM needs its home volume"
+	}
+	if !spec.HomeEnabled() {
+		return "" // the claim is ignored
+	}
 	// Both rules grandfather what the object already stores: it must stay
-	// updatable (finalizers, metadata, a deletion in progress).
+	// updatable (finalizers, metadata, a deletion in progress). A claim
+	// stored while disabled was never vetted.
+	if old != nil && !old.HomeEnabled() {
+		old = nil
+	}
 	if mode := spec.HomeClaimTemplate().Spec.VolumeMode; mode != nil && *mode != corev1.PersistentVolumeFilesystem &&
 		(old == nil || old.HomeClaimTemplate().Spec.VolumeMode == nil || *old.HomeClaimTemplate().Spec.VolumeMode != *mode) {
 		return fmt.Sprintf("%s.volumeMode %q cannot be mounted as a home: only Filesystem is supported", homeClaimSpecPath, *mode)
@@ -677,8 +708,8 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	return ""
 }
 
-// HomeClaimUpdateViolation holds the home claim to PVC semantics across
-// a template update, so a template never promises what its existing
+// HomeClaimUpdateViolation refuses dropping a windows template's home
+// and holds the home claim to PVC semantics across a template update, so a template never promises what its existing
 // volumes cannot follow: the storage class is immutable once set (unset
 // to set is allowed: an unset class resolved to the cluster default when
 // each volume was created; an empty class counts as unset, the portal
@@ -689,6 +720,14 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 // cluster's to control. Returns "" when the update is admitted.
 func HomeClaimUpdateViolation(old, next *WorkspaceTemplateSpec) string {
 	const path = homeClaimSpecPath
+	// Its VM boots from the volume the switch would delete.
+	if old.OS == OSWindows && old.HomeEnabled() && !next.HomeEnabled() {
+		return "a windows template cannot turn homeVolume.enabled off: create a new template instead"
+	}
+	// No volume follows a disabled home.
+	if !old.HomeEnabled() || !next.HomeEnabled() {
+		return ""
+	}
 	was, now := old.HomeClaimSpec(), next.HomeClaimSpec()
 	if wasClass := ptr.Deref(was.StorageClassName, ""); wasClass != "" && ptr.Deref(now.StorageClassName, "") != wasClass {
 		return fmt.Sprintf("%s.storageClassName is immutable once set (was %q)", path, wasClass)

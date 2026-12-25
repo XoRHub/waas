@@ -112,6 +112,8 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     catalog.isSuccess ? catalog.data.data : undefined,
   );
   const template = creatable.find((tpl) => tpl.name === templateRef);
+  // A template without a persistent home accepts no retained volume.
+  const persistentHome = template?.homeVolume?.enabled !== false;
   const image = catalog.isSuccess
     ? catalog.data.data.find((img) => img.templates?.includes(templateRef))
     : undefined;
@@ -258,7 +260,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           ? { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) }
           : undefined,
         overrides,
-        homeVolumeName: homeVolumeName || undefined,
+        homeVolumeName: (persistentHome && homeVolumeName) || undefined,
         paused: paused || undefined,
       },
       {
@@ -609,7 +611,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
         {/* Reattach a retained volume as the home of this workspace. */}
-        {template && attachableVolumes.length > 0 && (
+        {template && persistentHome && attachableVolumes.length > 0 && (
           <label className="block">
             <span className="text-sm text-slate-600 dark:text-slate-300">
               {t('volumes.attachExisting')}
@@ -661,6 +663,12 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
               setSlotDialogOpen(false);
               submitCreate(true);
             } else {
+              const sibling = runningWorkspaces.find((ws) => ws.id === choice.pauseId);
+              if (
+                sibling?.homeDeletionPending &&
+                !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
+              )
+                return;
               // Chain: pause the chosen sibling, then create. A lost race
               // (another tab grabbed the slot) surfaces as the usual
               // server denial in the create dialog footer.

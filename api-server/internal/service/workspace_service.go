@@ -986,6 +986,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 			Name: p.Name, Port: p.Port, Default: p.Default,
 		})
 	}
+	m.HomeDeletionPending = ws.HomeDeletionPending()
 	// Home volume: what the deletion dialog announces. The name is the
 	// authoritative status one (adopted volumes included); the size comes
 	// from the template (display-only — enforcement reads the PVC).

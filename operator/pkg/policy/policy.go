@@ -478,7 +478,9 @@ func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img
 		load.UnboundedContainer = unbounded[0]
 	}
 
-	load.Storage = tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
+	if tpl.Spec.HomeEnabled() {
+		load.Storage = tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
+	}
 	return load, cpuOK && memOK
 }
 

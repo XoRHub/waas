@@ -3070,7 +3070,9 @@ spec:
                   type: object
                 type: array
               pvcName:
-                description: PVCName is the persistent home volume backing this workspace.
+                description: |-
+                  PVCName is the persistent home volume backing this workspace, or
+                  still awaiting deletion.
                 type: string
             type: object
         required:

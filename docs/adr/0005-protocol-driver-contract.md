@@ -1545,3 +1545,22 @@ matrix: the real cells are in `shared/protocol/capability.go` and
   patch-only bump); to be handled if the case arises.
 - The image catalog stays `v1`; the first non-guacd/non-kasmvnc image
   forces a catalog schema evolution.
+
+## Optional home volume amendment (#436)
+
+`v1alpha2` gains two optional fields, no conversion:
+`homeVolume.enabled` (`*bool`, no CRD default so stored objects do not
+change; absent = true) and `homeVolume.emptyDir`, the core
+`EmptyDirVolumeSource` passed to the pod as is. With `enabled: false`
+the pod's `home` volume is that `emptyDir`, same mount path.
+
+`enabled` is mutable. Turning it off permanently deletes the workspaces'
+own home PVCs, each once no workload mounts it (docs/adr/0001
+boundaries); retained volumes are never touched. A volume still
+awaiting deletion stays in `status.pvcName`, and deleting its workspace
+follows the usual keep/delete choice. It is refused on
+windows (the VM boots with the claim), including an update turning a
+windows template into an ephemeral one of another OS (create a new
+template instead), counts 0 in storage quotas, and
+a claim declared beside it is ignored. `sizeLimit` is not a quota or
+policy input.

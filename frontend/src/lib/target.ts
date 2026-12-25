@@ -58,6 +58,8 @@ export interface SessionTarget {
   /** Pending template update: the workspace restarts with it at the
    *  next resume. Workspace kind only. */
   templateDrifted?: boolean;
+  /** The pending restart permanently deletes the home volume. */
+  homeDeletionPending?: boolean;
   /** OS family ("linux"/"windows") for the card logo; absent (remote
    *  machines) renders the linux fallback. */
   os?: string;
@@ -89,6 +91,7 @@ export function targetFromWorkspace(
     protocols,
     defaultProtocol: protocols.find((p) => p.default)?.name ?? ws.protocol ?? '',
     templateDrifted: ws.templateDrifted,
+    homeDeletionPending: ws.homeDeletionPending,
     os: ws.os,
     icon,
     capabilities: {

@@ -184,21 +184,22 @@ comparison errs toward revocation).
 | 4 | spec unchanged, or a pure pause → **admit** (grandfathering) | everyone | — |
 | 5 | template missing → **admit with warning** (GitOps ordering; the reconciler enforces before compute) | everyone | — |
 | 6 | windows template without KubeVirt | everyone | `ProtocolMismatch` |
-| 7 | caller in `WAAS_POLICY_BYPASS` → **admit with warning** | everyone | — |
-| 8 | identity resolution (trusted writer vs `userInfo`) | non-bypassed callers | `IdentityViolation` |
-| 9 | placement ownership (admins excepted), workload-name collision | non-bypassed callers | `PlacementDenied` |
-| 10 | a policy matches | non-bypassed callers | `NoPolicyMatches` |
-| 11 | image in catalog, enabled, allowed (groups + policy subset), template groups | non-bypassed callers | `ImageNotInCatalog` / `ImageDisabled` / `ImageNotAllowed` |
-| 12 | tag discipline | non-bypassed callers | `ImageTagPolicy` |
-| 13 | template protocol served by the image | non-bypassed callers | `ProtocolMismatch` |
-| 14 | overrides allowed by template ∩ policy; schedule override valid | non-bypassed callers | `OverrideNotAllowed` |
-| 15 | sizing within image min/max and policy `perWorkspace` (desktop, then template sidecars) | non-bypassed callers | `ResourcesOutOfBounds` |
-| 16 | count and aggregates within policy | non-bypassed callers | `QuotaExceeded` |
+| 7 | `homeVolumeName` on a template with `homeVolume.enabled: false` (create) | everyone | `VolumeDenied` |
+| 8 | caller in `WAAS_POLICY_BYPASS` → **admit with warning** | everyone | — |
+| 9 | identity resolution (trusted writer vs `userInfo`) | non-bypassed callers | `IdentityViolation` |
+| 10 | placement ownership (admins excepted), workload-name collision | non-bypassed callers | `PlacementDenied` |
+| 11 | a policy matches | non-bypassed callers | `NoPolicyMatches` |
+| 12 | image in catalog, enabled, allowed (groups + policy subset), template groups | non-bypassed callers | `ImageNotInCatalog` / `ImageDisabled` / `ImageNotAllowed` |
+| 13 | tag discipline | non-bypassed callers | `ImageTagPolicy` |
+| 14 | template protocol served by the image | non-bypassed callers | `ProtocolMismatch` |
+| 15 | overrides allowed by template ∩ policy; schedule override valid | non-bypassed callers | `OverrideNotAllowed` |
+| 16 | sizing within image min/max and policy `perWorkspace` (desktop, then template sidecars) | non-bypassed callers | `ResourcesOutOfBounds` |
+| 17 | count and aggregates within policy | non-bypassed callers | `QuotaExceeded` |
 
 Denials read `[Reason] human message with the numbers` (`deny`), surface
 verbatim in kubectl, map to HTTP 403 in the api-server, land in the CR's
 `Ready` condition through the reconciler, and are parsed by the portal.
-The functions behind steps 10–16 live in `operator/pkg/policy` and are
+The functions behind steps 11–17 live in `operator/pkg/policy` and are
 shared by the webhook, the reconciler and the api-server, so the three
 cannot disagree.
 

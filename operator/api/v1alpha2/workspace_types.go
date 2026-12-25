@@ -1,6 +1,8 @@
 package v1alpha2
 
 import (
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -37,6 +39,9 @@ const (
 	// notice. The name predates override-driven drift and is kept for
 	// API compatibility.
 	ConditionTemplateDrifted = "TemplateDrifted"
+	// ReasonHomeDeletionPending is the TemplateDrifted reason of a running
+	// workspace whose home volume is deleted at its next restart.
+	ReasonHomeDeletionPending = "HomeVolumeDeletionPending"
 	// ConditionConnectionReady says the desktop server actually LISTENS
 	// on the default protocol port (TCP probe by the operator) — pod
 	// readiness proves the container is up, not that the desktop
@@ -150,6 +155,14 @@ type WorkspaceOverrides struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
+// HomeDeletionPending reports whether the last reconcile left a home
+// volume awaiting deletion.
+func (ws *Workspace) HomeDeletionPending() bool {
+	return slices.ContainsFunc(ws.Status.Conditions, func(c metav1.Condition) bool {
+		return c.Type == ConditionTemplateDrifted && c.Reason == ReasonHomeDeletionPending
+	})
+}
+
 // WorkspaceStatus is the observed state, written exclusively via the status
 // subresource.
 type WorkspaceStatus struct {
@@ -182,7 +195,8 @@ type WorkspaceStatus struct {
 	// +optional
 	Protocols []WorkspaceProtocolStatus `json:"protocols,omitempty"`
 
-	// PVCName is the persistent home volume backing this workspace.
+	// PVCName is the persistent home volume backing this workspace, or
+	// still awaiting deletion.
 	// +optional
 	PVCName string `json:"pvcName,omitempty"`
 

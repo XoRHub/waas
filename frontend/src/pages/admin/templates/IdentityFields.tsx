@@ -63,6 +63,7 @@ export function IdentityHeader({
 export function IdentityFields({
   input,
   defaultHome,
+  confirmEphemeral,
   onPatch,
   onProtocols,
   onApplyRecommendation,
@@ -72,6 +73,9 @@ export function IdentityFields({
   input: TemplateInput;
   /** Where the home volume lands when the mount path is left empty. */
   defaultHome: string;
+  /** The stored template keeps a persistent home: dropping it deletes
+   *  data, so it asks first. */
+  confirmEphemeral: boolean;
   onPatch: (patch: Partial<TemplateInput>) => void;
   /** See CatalogImageField.onProtocols. */
   onProtocols?: (imageProtocols: string[]) => void;
@@ -88,6 +92,18 @@ export function IdentityFields({
   // storage class is not the cluster default on a PVC).
   const setHome = (path: string[], text: string) =>
     onPatch({ homeVolume: setHomeVolumeKey(input.homeVolume, path, text || undefined) });
+  // A windows VM always boots with its volume (webhook-enforced).
+  const windows = input.os === 'windows';
+  const persistent = windows || input.homeVolume?.enabled !== false;
+  const setPersistent = (on: boolean) => {
+    if (!on && confirmEphemeral && !window.confirm(t('admin.templatesPage.homeDisableConfirm'))) {
+      return;
+    }
+    // Unset means persistent: true is never written.
+    onPatch({
+      homeVolume: setHomeVolumeKey(input.homeVolume, ['enabled'], on ? undefined : false),
+    });
+  };
 
   return (
     <>
@@ -99,7 +115,14 @@ export function IdentityFields({
           <select
             className={field}
             value={input.os}
-            onChange={(e) => onPatch({ os: e.target.value })}
+            onChange={(e) =>
+              onPatch({
+                os: e.target.value,
+                ...(e.target.value === 'windows' && {
+                  homeVolume: setHomeVolumeKey(input.homeVolume, ['enabled'], undefined),
+                }),
+              })
+            }
           >
             <option value="linux">Linux</option>
             <option value="windows">Windows</option>
@@ -111,34 +134,79 @@ export function IdentityFields({
         <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
           {t('admin.templatesPage.homeVolumeGroup')}
         </legend>
-        <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('admin.templatesPage.homeSize')}
-          </span>
-          <input
-            className={field}
-            value={claim?.resources?.requests?.storage ?? ''}
-            onChange={(e) =>
-              setHome(
-                ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
-                e.target.value,
-              )
-            }
-          />
-        </label>
-        <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('admin.templatesPage.storageClass')}
-          </span>
-          <input
-            className={field}
-            value={claim?.storageClassName ?? ''}
-            onChange={(e) =>
-              setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
-            }
-            placeholder={t('admin.templatesPage.storageClassDefault')}
-          />
-        </label>
+        {!windows && (
+          <label className="col-span-2 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={persistent}
+              onChange={(e) => setPersistent(e.target.checked)}
+            />
+            <span className="text-sm text-slate-600 dark:text-slate-300">
+              {t('admin.templatesPage.homePersistent')}
+            </span>
+          </label>
+        )}
+        {persistent ? (
+          <>
+            <label className="block">
+              <span className="text-sm text-slate-600 dark:text-slate-300">
+                {t('admin.templatesPage.homeSize')}
+              </span>
+              <input
+                className={field}
+                value={claim?.resources?.requests?.storage ?? ''}
+                onChange={(e) =>
+                  setHome(
+                    ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
+                    e.target.value,
+                  )
+                }
+              />
+            </label>
+            <label className="block">
+              <span className="text-sm text-slate-600 dark:text-slate-300">
+                {t('admin.templatesPage.storageClass')}
+              </span>
+              <input
+                className={field}
+                value={claim?.storageClassName ?? ''}
+                onChange={(e) =>
+                  setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
+                }
+                placeholder={t('admin.templatesPage.storageClassDefault')}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <p role="alert" className="col-span-2 text-xs text-amber-700 dark:text-amber-300">
+              {t('admin.templatesPage.homeEphemeralWarning')}
+            </p>
+            <label className="block">
+              <span className="text-sm text-slate-600 dark:text-slate-300">
+                {t('admin.templatesPage.homeSizeLimit')}
+              </span>
+              <input
+                className={field}
+                value={input.homeVolume?.emptyDir?.sizeLimit ?? ''}
+                onChange={(e) => setHome(['emptyDir', 'sizeLimit'], e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <span className="text-sm text-slate-600 dark:text-slate-300">
+                {t('admin.templatesPage.homeMedium')}
+              </span>
+              <select
+                className={field}
+                value={input.homeVolume?.emptyDir?.medium ?? ''}
+                onChange={(e) => setHome(['emptyDir', 'medium'], e.target.value)}
+              >
+                <option value="">{t('admin.templatesPage.homeMediumDisk')}</option>
+                <option value="Memory">{t('admin.templatesPage.homeMediumMemory')}</option>
+              </select>
+            </label>
+          </>
+        )}
         <label className="block">
           <span className="text-sm text-slate-600 dark:text-slate-300">
             {t('admin.templatesPage.homeMountPath')}

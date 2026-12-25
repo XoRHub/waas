@@ -202,14 +202,26 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			fmt.Sprintf("template %q requires a windows VM, but KubeVirt is not installed in this cluster", tpl.Name))
 	}
 
+	// Structural, bypass included: the volume would never be mounted.
+	if oldWS == nil && ws.Spec.HomeVolumeName != "" && !tpl.Spec.HomeEnabled() {
+		return nil, v.deny(ws, policy.ReasonVolumeDenied,
+			fmt.Sprintf("template %q keeps no persistent home (homeVolume.enabled false): no volume can be attached", tpl.Name))
+	}
+
+	// Moving to a template without a persistent home drops the volume.
+	var homeWarnings admission.Warnings
+	if oldWS != nil && oldWS.Spec.TemplateRef != ws.Spec.TemplateRef && !tpl.Spec.HomeEnabled() {
+		homeWarnings = admission.Warnings{homeDeletionWarning}
+	}
+
 	if bypassed {
 		log.Info("policy enforcement bypassed", "caller", caller)
-		return admission.Warnings{fmt.Sprintf("workspace policy enforcement bypassed for %q", caller)}, nil
+		return append(homeWarnings, fmt.Sprintf("workspace policy enforcement bypassed for %q", caller)), nil
 	}
 
 	warnings, denial := v.enforce(ctx, ws, tpl, id)
 	if denial == nil {
-		return warnings, nil
+		return append(warnings, homeWarnings...), nil
 	}
 	return denied(denial)
 }
@@ -446,7 +458,7 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 	load, known := policy.LoadOf(ws, tpl, img)
 	// An adopted volume already has its size: the quota must weigh the
 	// real claim, not the template's claim size.
-	if ws.Spec.HomeVolumeName != "" {
+	if ws.Spec.HomeVolumeName != "" && tpl.Spec.HomeEnabled() {
 		pvc := &corev1.PersistentVolumeClaim{}
 		if err := v.Client.Get(ctx, types.NamespacedName{
 			Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName,
@@ -456,7 +468,7 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 			}
 		}
 	}
-	others, err := v.otherLoads(ctx, ws, id.Owner, catalog.Items)
+	others, err := v.otherLoads(ctx, ws, tpl, id.Owner, catalog.Items)
 	if err != nil {
 		return warnings, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("computing current usage: %v", err)}
 	}
@@ -469,7 +481,7 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 // otherLoads sums the footprint of the owner's OTHER workspaces. A
 // sibling whose template vanished still counts for count and storage
 // (its home PVC exists) with zero compute.
-func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha2.Workspace, owner string, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
+func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, owner string, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
 	all := &waasv1alpha2.WorkspaceList{}
 	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, err
@@ -491,7 +503,12 @@ func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha2.Wo
 	}); err != nil {
 		return nil, err
 	}
-	adopting := types.NamespacedName{Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName}
+	// Without a persistent home nothing is adopted: a retained volume it
+	// names keeps counting.
+	var adopting types.NamespacedName
+	if tpl.Spec.HomeEnabled() {
+		adopting = types.NamespacedName{Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName}
+	}
 	loads = append(loads, policy.RetainedVolumeLoads(retained.Items, adopting)...)
 	return loads, nil
 }

@@ -252,6 +252,11 @@ export interface Workspace {
    */
   templateDrifted?: boolean;
   /**
+   * HomeDeletionPending: the home volume is permanently deleted at the
+   * workspace's next restart (its template no longer keeps one).
+   */
+  homeDeletionPending?: boolean;
+  /**
    * HomeVolume describes the user-state volume, for the deletion
    * dialog ("volume X (10Gi) will be deleted — keep it?").
    */

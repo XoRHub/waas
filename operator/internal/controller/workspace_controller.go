@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -206,7 +207,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	// Lifecycle TTL first: an expired workspace is deleted whatever its
 	// state (paused included — its storage is exactly what TTLs reclaim).
-	deleted, lifetimeRequeue, err := r.enforceLifetime(ctx, ws)
+	deleted, lifetimeRequeue, err := r.enforceLifetime(ctx, ws, tpl)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
@@ -335,6 +336,21 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 		}
 	}
+	// After the workload: the claim goes only once nothing mounts it.
+	var homeToDelete string
+	if !tpl.Spec.HomeEnabled() {
+		if homeToDelete, err = r.dropDisabledHome(ctx, ws); err != nil {
+			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		}
+		if homeToDelete != "" {
+			// The claim still exists: the status keeps naming it, so the
+			// deletion dialog still offers to keep it.
+			pvcName = homeToDelete
+			if !ws.HomeDeletionPending() {
+				r.recordEvent(ws, corev1.EventTypeWarning, waasv1alpha2.ReasonHomeDeletionPending, homeDeletionMessage(homeToDelete))
+			}
+		}
+	}
 	// The Service is kept across pause so the in-cluster DNS name stays
 	// stable and resume needs no endpoint churn.
 	if err := r.ensureService(ctx, ws, tpl, protocols); err != nil {
@@ -347,6 +363,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		if decision.Manual {
 			phase = waasv1alpha2.PhasePaused
 			condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
+			if !tpl.Spec.HomeEnabled() {
+				condMsg = "workspace is paused (scaled to 0); workload object retained, no persistent home"
+			}
 		}
 		// Lifecycle milestone on the TRANSITION only — reconciles are
 		// frequent, the event stream must not be.
@@ -361,7 +380,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			st.Protocols = nil
 			st.NextTransition = nextTransition
 			setCondition(st, metav1.ConditionFalse, condReason, condMsg)
-			setDriftCondition(st, drifted)
+			setDriftCondition(st, drifted, homeToDelete)
 		}); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -458,7 +477,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			connStatus = metav1.ConditionTrue
 		}
 		setTypedCondition(st, waasv1alpha2.ConditionConnectionReady, connStatus, connReason, connMsg)
-		setDriftCondition(st, drifted)
+		setDriftCondition(st, drifted, homeToDelete)
 	}); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -598,7 +617,7 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 		return nil
 	}
 	if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
-		if err := r.Delete(ctx, pvc); err != nil && !apierrors.IsNotFound(err) {
+		if err := r.deletePVC(ctx, pvc); err != nil {
 			return fmt.Errorf("deleting home pvc %s: %w", key.Name, err)
 		}
 		r.recordEvent(ws, corev1.EventTypeNormal, "HomeVolumeDeleted",
@@ -630,6 +649,59 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 	return nil
 }
 
+// deletePVC deletes exactly the claim that was read: one swapped or
+// relabeled since (retained, adopted) conflicts and is judged again.
+func (r *WorkspaceReconciler) deletePVC(ctx context.Context, pvc *corev1.PersistentVolumeClaim) error {
+	return client.IgnoreNotFound(r.Delete(ctx, pvc,
+		client.Preconditions{UID: &pvc.UID, ResourceVersion: &pvc.ResourceVersion}))
+}
+
+// isLiveHomeOf reports whether pvc is this workspace's own home, not a
+// retained volume.
+func isLiveHomeOf(pvc *corev1.PersistentVolumeClaim, ws *waasv1alpha2.Workspace) bool {
+	return pvc.Labels[labelWorkspace] == ws.Name && pvc.Labels[waasv1alpha2.LabelRetained] != "true"
+}
+
+// dropDisabledHome permanently deletes the home PVC of a workspace whose
+// template keeps no persistent home, once no workload mounts it (a running
+// one only converges at its next boundary, docs/adr/0001). Only this
+// workspace's live volume: never a retained one. Returns the volume name
+// while the deletion waits.
+func (r *WorkspaceReconciler) dropDisabledHome(ctx context.Context, ws *waasv1alpha2.Workspace) (string, error) {
+	key := types.NamespacedName{Namespace: computeNamespace(ws), Name: homePVCName(ws)}
+	pvc := &corev1.PersistentVolumeClaim{}
+	if err := r.Get(ctx, key, pvc); err != nil {
+		return "", client.IgnoreNotFound(err)
+	}
+	if !isLiveHomeOf(pvc, ws) || !pvc.DeletionTimestamp.IsZero() {
+		return "", nil
+	}
+	// Every kind: the template's workload kind may have changed.
+	dep, sts, pod := &appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}
+	for _, w := range []struct {
+		obj  client.Object
+		spec *corev1.PodSpec
+	}{{dep, &dep.Spec.Template.Spec}, {sts, &sts.Spec.Template.Spec}, {pod, &pod.Spec}} {
+		if err := r.Get(ctx, computeKey(ws), w.obj); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return "", fmt.Errorf("checking the mounts of home pvc %s: %w", key.Name, err)
+		}
+		if slices.ContainsFunc(w.spec.Volumes, func(v corev1.Volume) bool {
+			return v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == key.Name
+		}) {
+			return key.Name, nil
+		}
+	}
+	if err := r.deletePVC(ctx, pvc); err != nil {
+		return "", fmt.Errorf("deleting home pvc %s: %w", key.Name, err)
+	}
+	r.recordEvent(ws, corev1.EventTypeWarning, "HomeVolumeDeleted",
+		fmt.Sprintf("home volume %q permanently deleted: the template no longer keeps a persistent home", key.Name))
+	return "", nil
+}
+
 // reportTeardownFailure makes a failing finalizer VISIBLE: Kubernetes
 // Event (Warning) plus a Ready condition on the CR, so a workspace stuck
 // in Terminating explains itself in kubectl describe and on the portal
@@ -654,8 +726,12 @@ func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waa
 // ensureHomePVC creates the user-state volume if missing, or ADOPTS the
 // retained volume named by spec.homeVolumeName (relabeled live again).
 // Idempotent, and the PVC is deliberately not owned by the Workspace so
-// state survives deletion.
+// state survives deletion. Returns "" for a template without a persistent
+// home.
 func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (string, error) {
+	if !tpl.Spec.HomeEnabled() {
+		return "", nil
+	}
 	name := homePVCName(ws)
 	existing := &corev1.PersistentVolumeClaim{}
 	err := r.Get(ctx, types.NamespacedName{Namespace: computeNamespace(ws), Name: name}, existing)

@@ -364,6 +364,22 @@ describe('running workspace limit', () => {
     expect(input.paused).toBe(true);
   });
 
+  it('pause-first confirms a pending home deletion first', async () => {
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w-busy', name: 'busy', phase: 'Running', paused: false, homeDeletionPending: true },
+    ]);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openAndSubmit();
+
+    await screen.findByText('Running workspace limit reached');
+    await userEvent.click(screen.getByRole('radio', { name: /Pause another workspace first/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('PERMANENTLY DELETED'));
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it('pause-first chains the sibling pause, then creates running', async () => {
     await openAndSubmit();
 
