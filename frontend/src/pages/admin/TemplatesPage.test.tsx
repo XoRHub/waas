@@ -181,6 +181,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   });
   afterEach(() => {
     apiMock.route('/api/v1/meta/protocols', []);
+    apiMock.route('/api/v1/admin/images', []);
   });
 
   const withProtocols = (...names: string[]): TemplateInput => ({
@@ -228,37 +229,47 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     return calls[calls.length - 1][1].protocols;
   };
 
-  it('swaps the untouched starting entry of a new template for the new OS own, both ways', async () => {
-    await renderDialog(withProtocols('vnc'));
-    // The swap needs the served ports.
+  it('derives no protocol from the OS of a new template, either way', async () => {
+    await renderDialog(withProtocols());
     await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
-    await selectOs('windows');
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
-    expect(screen.getByRole('button', { name: /^rdp/i })).toBeInTheDocument();
-    expect(screen.queryByText(/not supported by the portal/)).toBeNull();
-    await selectOs('linux');
-    expect(await savedProtocols()).toEqual([{ name: 'vnc', port: 5901, default: true }]);
+    for (const os of ['windows', 'linux']) {
+      await selectOs(os);
+      await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+      expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    }
   });
 
-  it('saves a new template switched to windows with rdp 3389, not the vnc it started with', async () => {
-    await renderDialog(withProtocols('vnc'));
-    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
+  it('saves a new template switched to windows with the rdp 3389 the admin adds', async () => {
+    await renderDialog(withProtocols());
     await selectOs('windows');
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
     expect(await savedProtocols()).toEqual([{ name: 'rdp', port: 3389, default: true }]);
   });
 
-  it('never swaps a starting entry the admin touched', async () => {
-    await renderDialog(withProtocols('vnc'));
-    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
-    const port = screen.getByDisplayValue('5901');
-    await userEvent.clear(port);
-    await userEvent.type(port, '5902');
+  it('never swaps the protocols a pick filled on a new template on an OS flip', async () => {
+    apiMock.route('/api/v1/admin/images', [
+      {
+        name: 'ubuntu',
+        displayName: 'Ubuntu Desktop',
+        image: 'img:1',
+        enabled: true,
+        protocols: ['vnc'],
+      },
+    ]);
+    await renderDialog(withProtocols());
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Ubuntu Desktop/ }));
     await selectOs('windows');
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
     expect(
       screen.getByText(/vnc: not supported by the portal on a windows template/),
     ).toBeInTheDocument();
-    expect(await savedProtocols()).toEqual([{ name: 'vnc', port: 5902, default: true }]);
+    expect(await savedProtocols()).toEqual([{ name: 'vnc', port: 5901, default: true }]);
   });
 
   it('names a configured protocol the OS flip makes invalid instead of dropping it', async () => {
@@ -472,14 +483,14 @@ describe('TemplatesPage edit round-trip', () => {
     apiMock.route('/api/v1/meta/protocols', []);
   });
 
-  it('starts a new template with the vnc entry, so the minimal flow saves', async () => {
+  it('starts a new template without any protocol', async () => {
     apiMock.route('/api/v1/workspace-templates', []);
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
     await userEvent.click(await screen.findByRole('button', { name: en.admin.templatesPage.new }));
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
-    expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(5901);
-    expect(screen.queryByText(en.admin.templatesPage.noProtocolsYet)).toBeNull();
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: en.admin.templatesPage.port })).toBeNull();
   });
 
   it('carries the sidebar opt-in from the API projection into the editor', async () => {

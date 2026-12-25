@@ -38,22 +38,28 @@ function searchText(d: DiscoveredImage): string {
 export function CatalogImageField({
   image,
   onChange,
+  onProtocols,
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
 }: {
   image: string;
   onChange: (image: string) => void;
+  /** Fired on explicit picker selections (a discovered card, or a
+   * single-image catalog) with the image's supported protocols — the
+   * per-image list the server derived from the env-hint tags when it
+   * found any, else the entry-level list as fallback (all a
+   * single-image catalog has); [] = unknown. The fallback is what carries kasmvnc: it is never
+   * derived from hints (exception by nature), so a kasmvnc image
+   * derives empty and reaches the form through its catalog's [kasmvnc]
+   * spec.protocols. The dialog fills a new template that has no protocol
+   * yet from it, recommendation or not. Never fired on free typing. */
+  onProtocols?: (imageProtocols: string[]) => void;
   /** Explicit "apply the catalog's recommendation" action — never
    * triggered by onSelect/onChange, only by the button rendered when
    * the currently selected discovered image carries one. Passes the
-   * image's supported protocols alongside so the recommendation can be
-   * applied protocol-aware — the per-image list the server derived from
-   * the env-hint tags when it found any, else the entry-level list as
-   * fallback; [] = unknown. The fallback is what carries kasmvnc: it is
-   * never derived from hints (exception by nature), so a kasmvnc image
-   * derives empty and reaches the form through its catalog's
-   * [kasmvnc] spec.protocols. */
+   * same protocols as onProtocols alongside, so the recommendation is
+   * applied protocol-aware. */
   onApplyRecommendation?: (recommended: DeploymentRecommendation, imageProtocols: string[]) => void;
   /** Fired on explicit picker selections (a discovered card, or a
    * single-image catalog) with the architectures the pick is published
@@ -106,6 +112,7 @@ export function CatalogImageField({
       // Single-image mode: there is exactly one image to offer, no
       // suggestions to browse — fill the field right away.
       onChange(catalog.image);
+      onProtocols?.(catalog.protocols ?? []);
       onArchitectures?.(catalog.architectures ?? []);
       setOpen(false);
       return;
@@ -143,6 +150,9 @@ export function CatalogImageField({
 
   const archsOf = (d: DiscoveredImage) =>
     d.architectures?.length ? d.architectures : (selected?.architectures ?? []);
+
+  const protocolsOf = (d: DiscoveredImage) =>
+    d.protocols?.length ? d.protocols : (selected?.protocols ?? []);
 
   const versionLabel = (d: DiscoveredImage) => {
     const markers = [
@@ -198,9 +208,7 @@ export function CatalogImageField({
               onClick={() =>
                 onApplyRecommendation(
                   selectedDiscovered.recommended!,
-                  selectedDiscovered.protocols?.length
-                    ? selectedDiscovered.protocols
-                    : (selected?.protocols ?? []),
+                  protocolsOf(selectedDiscovered),
                 )
               }
               title={t('admin.templatesPage.applyRecommendationHint')}
@@ -246,6 +254,7 @@ export function CatalogImageField({
                 selected={rows.some((r) => r.image === image)}
                 onSelect={() => {
                   onChange(d.image);
+                  onProtocols?.(protocolsOf(d));
                   onArchitectures?.(archsOf(d));
                   onIdentity?.(d.displayName ?? '', d.description ?? '');
                   setOpen(false);

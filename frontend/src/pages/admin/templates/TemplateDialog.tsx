@@ -122,17 +122,42 @@ export function TemplateDialog({
     set({ env: [...(input.env ?? []), { name, value: '' }] });
   };
 
+  // Protocol prefill, on picking a catalog image (new templates only: a
+  // pick never writes the protocols of a saved one) and on applying its
+  // recommendation: ONLY a template with no protocol yet gets the
+  // image's supported ones (cut down to the OS-bound rule, like the "+"
+  // menu — an image approved for rdp still gets vnc only on a linux
+  // template); a list the admin already has is never touched. Returns
+  // the protocols the template ends up with.
+  const fillProtocols = (imageProtocols: string[]) => {
+    // Only protocols the registry serves (like the "+" menu): without the
+    // metadata, nothing is added rather than an entry with no port.
+    const usable = imageProtocols.filter(
+      (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
+    );
+    if (protocols.length > 0 || usable.length === 0) return protocols;
+    // Exclusivity (webhook-enforced): a mixed supported list keeps the
+    // shareable protocols; an exclusive-only one adds its first.
+    const shared = usable.filter((p) => !exclusive(p));
+    const names = [...new Set(shared.length > 0 ? shared : usable.slice(0, 1))];
+    const next = names.map((name, i) => ({
+      name,
+      port: defaultPort(metaData, name, { remote: false }),
+      default: i === 0,
+    }));
+    setActiveProto(names[0]);
+    set({ protocols: next });
+    return next;
+  };
+
   // Explicit "apply catalog recommendation" action (CatalogImageField's
   // button) — never triggered by selecting an image. Unlike a silent
   // auto-fill, an explicit click overwriting existing YAML is not a
   // surprise, so podSecurityContext/securityContext/volumes are set
   // unconditionally; env is merged by name so an already-configured
   // var is never clobbered (see EnvFieldset/mergeEnv doctrine).
-  // Protocol-aware: on a template with no protocols yet (or a new one
-  // still on the entry it started with), the image's supported
-  // protocols are set first (cut down to the OS-bound rule,
-  // like the "+" menu — an image approved for rdp still gets vnc only
-  // on a linux template); env hints are then filtered to the protocols
+  // Protocol-aware: a template still without protocols gets the image's
+  // first (fillProtocols); env hints are then filtered to the protocols
   // the template actually uses.
   const applyRecommendation = (recommended: DeploymentRecommendation, imageProtocols: string[]) => {
     const { value } = parseYaml(workloadText);
@@ -156,24 +181,7 @@ export function TemplateDialog({
     setWorkloadText(yamlStringify(next));
     markTouched('workload');
 
-    let nextProtocols = protocols;
-    // Only protocols the registry serves (like the "+" menu): without the
-    // metadata, nothing is added rather than an entry with no port.
-    const usable = imageProtocols.filter(
-      (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
-    );
-    if ((protocols.length === 0 || untouchedStart) && usable.length > 0) {
-      // Exclusivity (webhook-enforced): a mixed supported list keeps the
-      // shareable protocols; an exclusive-only one adds its first.
-      const shared = usable.filter((p) => !exclusive(p));
-      const names = [...new Set(shared.length > 0 ? shared : usable.slice(0, 1))];
-      nextProtocols = names.map((name, i) => ({
-        name,
-        port: defaultPort(metaData, name, { remote: false }),
-        default: i === 0,
-      }));
-      setActiveProto(names[0]);
-    }
+    const nextProtocols = fillProtocols(imageProtocols);
     // Nothing added (metadata absent or failed): the protocols the editor
     // offers for the OS stand in, so an rdp hint never lands on linux.
     const targetSet = new Set(
@@ -208,10 +216,7 @@ export function TemplateDialog({
     const suggested = [...applied.values()]
       .filter((h) => h.default == null && !existingNames.has(h.name))
       .map((h) => ({ name: h.name, description: h.description, adopted: false }));
-    set({
-      ...(nextProtocols !== protocols ? { protocols: nextProtocols } : {}),
-      ...(additions.length > 0 ? { env: [...(input.env ?? []), ...additions] } : {}),
-    });
+    if (additions.length > 0) set({ env: [...(input.env ?? []), ...additions] });
     // Re-deriving drops stale non-adopted suggestions; adopted ones
     // stay recorded so their description keeps feeding the value
     // placeholder of the row they became.
@@ -277,11 +282,6 @@ export function TemplateDialog({
   };
   const protocols = input.protocols ?? [];
   const [activeProto, setActiveProto] = useState(protocols[0]?.name ?? '');
-  // The entry a new template started with, for as long as the admin has
-  // not touched the list: only then may the OS select or a catalog
-  // recommendation replace it.
-  const [startProtocols, setStartProtocols] = useState(initial.protocols);
-  const untouchedStart = isNew && protocols.length > 0 && protocols === startProtocols;
   const activeEntry = protocols.find((p) => p.name === activeProto);
   const patchActive = (patch: Partial<TemplateProtocolInput>) => {
     set({ protocols: protocols.map((p) => (p.name === activeProto ? { ...p, ...patch } : p)) });
@@ -331,20 +331,6 @@ export function TemplateDialog({
     if (next.length > 0 && !next.some((p) => p.default)) next[0] = { ...next[0], default: true };
     set({ protocols: next });
     setActiveProto(next[0]?.name ?? '');
-  };
-
-  // General-tab edits. An OS change on a new template still on its
-  // starting entry swaps that entry for the new OS's own (vnc 5901 <->
-  // rdp 3389): the server admits vnc on windows, so a kept entry would
-  // be saved as is. Without the served port, nothing is swapped.
-  const patchGeneral = (patch: Partial<TemplateInput>) => {
-    const name = patch.os !== undefined && patch.os !== input.os && OS_PROTOCOLS[patch.os]?.[0];
-    const port = name ? defaultPort(metaData, name, { remote: false }) : 0;
-    if (!name || !untouchedStart || port === 0) return set(patch);
-    const next = [{ name, port, default: true }];
-    setStartProtocols(next);
-    setActiveProto(name);
-    set({ ...patch, protocols: next });
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -421,7 +407,8 @@ export function TemplateDialog({
             content: (
               <IdentityFields
                 input={input}
-                onPatch={patchGeneral}
+                onPatch={set}
+                onProtocols={isNew ? fillProtocols : undefined}
                 onApplyRecommendation={applyRecommendation}
                 onArchitectures={applyArchitectures}
                 onIdentity={prefillIdentity}

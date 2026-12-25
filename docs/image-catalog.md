@@ -172,6 +172,8 @@ entries a manifest yields, so everything downstream is unchanged.
   no `profile`, `recommended` or `kasmvnc` data, so these entries carry
   none: no icon, no badge, no recommendation prefill, and the template
   editor's KasmVNC section does not get the image's own defaults.
+  Picking one for a new template still fills an empty protocol list,
+  from the catalog's `spec.protocols` (`[kasmvnc]`).
 - **Scope and trust.** Every reference is emitted under `docker.io`,
   where the bare `kasmweb/<app>` repositories are published whatever
   `docker_registry` their workspace declares; a repository that names
@@ -366,9 +368,16 @@ images:
 - Recommendations are applied only by an explicit button, never on
   selection, so an admin can never save a `securityContext` they did not
   consciously see.
-- The architecture prefill is the single on-selection write: picking a
-  discovered image with exactly one published architecture stamps
-  `kubernetes.io/arch` into the workload `nodeSelector` (a multi-arch or
+- The protocol prefill happens on selection, recommendation or not:
+  picking a discovered image, or a single-image catalog, fills the
+  protocols of a new template from the image's (the per-image list,
+  else the catalog's `spec.protocols`), but only while the template has
+  none — a new template starts without any. A pick never writes the
+  protocols of an existing template. The button fills them the same
+  way when the list is still empty, on a new template or not.
+- The architecture prefill is the single on-selection write to the
+  workload: picking a discovered image with exactly one published
+  architecture stamps `kubernetes.io/arch` into the workload `nodeSelector` (a multi-arch or
   unknown pick removes a stale one); no other key is touched.
 - The identity prefill (`displayName`/`description`) only fills fields
   that are still empty; it never overwrites what the admin typed.

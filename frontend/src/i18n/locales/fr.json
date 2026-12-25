@@ -294,7 +294,7 @@
       "imageSearchEmpty": "Aucune image du catalogue ne correspond — la valeur saisie est utilisée telle quelle.",
       "imageFreeHint": "Champ libre : toute référence d'image est acceptée — avec un catalogue sélectionné, la saisie filtre aussi ses images.",
       "applyRecommendation": "Appliquer les recommandations du catalogue",
-      "applyRecommendationHint": "Préremplit securityContext/volumes/env depuis le catalogue dans le workload ci-dessous — à relire et ajuster avant d'enregistrer.",
+      "applyRecommendationHint": "Préremplit securityContext/volumes/env depuis le catalogue dans le workload ci-dessous, et les protocoles si aucun n'est défini — à relire et ajuster avant d'enregistrer.",
       "profileHardened": "Durci",
       "profileNormal": "Normal",
       "imageVersion": "Version",
