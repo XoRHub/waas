@@ -491,12 +491,12 @@ type CatalogSourceFrom struct {
 
 // CatalogRegistryAPI names a third-party registry listing API.
 type CatalogRegistryAPI struct {
-	// Type is the listing format; only "kasm" exists.
+	// Type is the listing format: "kasm" or "linuxserver".
 	Type string `json:"type"`
 	// URL of the listing; empty uses the type's public endpoint.
 	URL string `json:"url,omitempty"`
 	// Channel is the image tag the catalog references; empty follows
-	// the registry's default channel.
+	// the registry's default channel (kasm) or is "latest" (linuxserver).
 	Channel string `json:"channel,omitempty"`
 }
 

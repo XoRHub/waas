@@ -86,6 +86,15 @@ func TestWorkspaceImageCatalogCEL(t *testing.T) {
 		t.Fatalf("registryAPI source must be accepted: %v", err)
 	}
 
+	linuxserverSource := base("registry-api-linuxserver", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: &waasv1alpha2.CatalogRegistryAPISource{
+			Type: waasv1alpha2.CatalogRegistryAPILinuxserver, Channel: "ubuntu-xfce",
+		}},
+	})
+	if err := adminCli.Create(ctx, linuxserverSource); err != nil {
+		t.Fatalf("linuxserver registryAPI source must be accepted: %v", err)
+	}
+
 	registryAndURL := base("registry-api-url", &waasv1alpha2.ImageCatalogSpec{
 		From: waasv1alpha2.ImageCatalogSource{URL: "https://example.com/catalog.yaml", RegistryAPI: kasm()},
 	})

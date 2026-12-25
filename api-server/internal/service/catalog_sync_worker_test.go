@@ -1133,3 +1133,53 @@ func TestCatalogSyncWorkerURLResponseCap(t *testing.T) {
 		t.Fatalf("want an oversized-response error, got %v", err)
 	}
 }
+
+// workerLinuxserverListing is a minimal linuxserver.io images listing
+// (include_config=true): one Selkies desktop, one web app on port 3000.
+const workerLinuxserverListing = `{"status": "OK", "data": {"repositories": {"linuxserver": [
+  {"name": "webtop", "description": "A desktop.", "category": "Remote Desktop", "stable": true, "deprecated": false,
+   "tags": [{"tag": "latest"}, {"tag": "ubuntu-xfce"}], "architectures": [{"arch": "x86_64", "tag": "amd64-latest"}],
+   "config": {"ports": [{"internal": "3000"}, {"internal": "3001"}]}},
+  {"name": "hedgedoc", "stable": true, "tags": [{"tag": "latest"}], "config": {"ports": [{"internal": "3000"}]}}
+]}}}`
+
+func TestCatalogSyncWorkerRegistryAPILinuxserver(t *testing.T) {
+	body := []byte(workerLinuxserverListing)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	img := workerRegistryImage("linuxserver", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: &waasv1alpha2.CatalogRegistryAPISource{
+			Type: waasv1alpha2.CatalogRegistryAPILinuxserver, URL: srv.URL, Channel: "ubuntu-xfce",
+		}},
+	})
+	w, c, catalogRepo := catalogWorkerFixture(t, img)
+	ctx := context.Background()
+
+	if err := w.syncOne(ctx, img); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+	entries, err := catalogRepo.ListEntries(ctx, "linuxserver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Image != "lscr.io/linuxserver/webtop:ubuntu-xfce" || entries[0].DisplayName != "Webtop" ||
+		entries[0].OS != "linux" || !slices.Equal(entries[0].Architectures, []string{"amd64"}) {
+		t.Fatalf("catalog_entries = %+v, want the webtop desktop only", entries)
+	}
+	if st := workerCatalogStatus(t, c, "default", "linuxserver"); st.Source != catalogSourceFetched || st.LastSyncError != "" {
+		t.Errorf("status = %+v", st)
+	}
+
+	// A listing fetched without include_config is a failed sync, never
+	// an empty catalog: the row stays.
+	body = []byte(`{"data": {"repositories": {"linuxserver": [{"name": "webtop", "stable": true, "tags": [{"tag": "latest"}]}]}}}`)
+	if err := w.syncOne(ctx, img); err == nil || !strings.Contains(err.Error(), "include_config=true") {
+		t.Errorf("want a no-config sync error, got %v", err)
+	}
+	if after, err := catalogRepo.ListEntries(ctx, "linuxserver"); err != nil || len(after) != 1 {
+		t.Errorf("catalog_entries changed on a failed sync: %+v %v", after, err)
+	}
+}

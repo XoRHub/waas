@@ -21,7 +21,7 @@ func kasmFixture(t *testing.T) []byte {
 	return data
 }
 
-func kasmImages(f *File) []string {
+func entryImages(f *File) []string {
 	out := make([]string, 0, len(f.Images))
 	for _, e := range f.Images {
 		out = append(out, e.Image)
@@ -45,7 +45,7 @@ func TestParseKasmRegistryDefaultChannel(t *testing.T) {
 		"docker.io/kasmweb/blender:1.19.0-rolling-weekly",
 		"docker.io/kasmweb/terminal:1.19.0-rolling-weekly",
 	}
-	if got := kasmImages(f); !reflect.DeepEqual(got, want) {
+	if got := entryImages(f); !reflect.DeepEqual(got, want) {
 		t.Fatalf("images = %v, want %v", got, want)
 	}
 
@@ -88,7 +88,7 @@ func TestParseKasmRegistryExplicitChannel(t *testing.T) {
 		"docker.io/kasmweb/alpine-319-desktop:1.17.0-rolling-weekly",
 		"docker.io/kasmweb/terminal:1.17.0-rolling-weekly",
 	}
-	if got := kasmImages(f); !reflect.DeepEqual(got, want) {
+	if got := entryImages(f); !reflect.DeepEqual(got, want) {
 		t.Fatalf("images = %v, want %v", got, want)
 	}
 	if v := f.Images[2].Versions; len(v) != 2 || v[1].Image != "docker.io/kasmweb/terminal:1.17.0" || v[1].Waas != "" {
@@ -146,6 +146,7 @@ func TestParseKasmRegistrySkipsMalformedWorkspaces(t *testing.T) {
 		` + ws("https://kcr.kasmweb.com/v1/", "kcr.kasmweb.com/kasmweb/elsewhere:develop") + `,
 		` + ws("", "localhost:5000/kasmweb/elsewhere:develop") + `,
 		` + ws("https://kcr.kasmweb.com/v1/", "kasmweb/bare:develop") + `,
+		` + ws("", "kasmweb/"+strings.Repeat("a", 256)+":develop") + `,
 		` + ws("", "kasmweb/untagged") + `,
 		` + ws("", "kasmweb/good:develop") + `,
 		{"friendly_name":"Duplicate","compatibility":[{"image":"kasmweb/good:1.0.0","available_tags":["develop"]}]}
@@ -155,7 +156,7 @@ func TestParseKasmRegistrySkipsMalformedWorkspaces(t *testing.T) {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
 	want := []string{"docker.io/kasmweb/bare:develop", "docker.io/kasmweb/good:develop", "docker.io/kasmweb/untagged:develop"}
-	if got := kasmImages(f); !reflect.DeepEqual(got, want) {
+	if got := entryImages(f); !reflect.DeepEqual(got, want) {
 		t.Fatalf("images = %v, want %v", got, want)
 	}
 	// Two workspaces yielding one image: the first in the listing wins.

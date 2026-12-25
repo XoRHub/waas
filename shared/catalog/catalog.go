@@ -113,7 +113,7 @@ type Entry struct {
 	Categories []string `json:"categories,omitempty"`
 	// Protocols the image serves. Display only — the WorkspaceImage's
 	// spec.protocols stays the enforcement boundary.
-	Protocols []string `json:"protocols,omitempty" jsonschema:"enum=vnc,enum=rdp,enum=kasmvnc"`
+	Protocols []string `json:"protocols,omitempty" jsonschema:"enum=vnc,enum=rdp,enum=kasmvnc,enum=selkies"`
 	// Versions lists every published version of this image, the default
 	// one (Image) included. Absent = a single-version entry, described
 	// by Image and Version alone. Display hints only, like the rest of
@@ -201,7 +201,7 @@ type EnvHint struct {
 	// Protocols this hint applies to; empty means all protocols. The
 	// enum is the WorkspaceImage one: in-cluster desktops only, ssh is
 	// a remote-workspace protocol and has no image to describe.
-	Protocols []string `json:"protocols,omitempty" jsonschema:"enum=vnc,enum=rdp,enum=kasmvnc"`
+	Protocols []string `json:"protocols,omitempty" jsonschema:"enum=vnc,enum=rdp,enum=kasmvnc,enum=selkies"`
 	// Requires names other Env[].Name entries of the SAME recommendation
 	// that make no sense without this one (e.g. a WAAS_*_ENABLED switch
 	// requiring its WAAS_*_FILE path). Purely descriptive: lets the

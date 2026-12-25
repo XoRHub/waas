@@ -30,15 +30,9 @@ type kasmWorkspace struct {
 	} `json:"compatibility"`
 }
 
-var (
-	// The listing is untrusted: only a repository and a tag that are
-	// legal in an image reference are ever assembled into one.
-	kasmRepoRE = regexp.MustCompile(`^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$`)
-	kasmTagRE  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
-	// A plain release tag, as opposed to a moving one (develop,
-	// X.Y.Z-rolling-weekly).
-	kasmReleaseRE = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-)
+// A plain release tag, as opposed to a moving one (develop,
+// X.Y.Z-rolling-weekly).
+var kasmReleaseRE = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // ParseKasmRegistry converts a Kasm workspace registry listing into a
 // catalog File, so the sync pipeline consumes it like any manifest.
@@ -58,10 +52,8 @@ var (
 // declares; a repository that names its own registry host is skipped.
 //
 // The listing carries no directly usable icon and no profile,
-// recommended or kasmvnc hint, so the entries have none. Their order is
-// stable (sorted by image) and an image two workspaces yield is kept
-// once (the first in the listing wins), so an unchanged listing never
-// churns the synced rows.
+// recommended or kasmvnc hint, so the entries have none. The order and
+// the result rules are registryFile's.
 func ParseKasmRegistry(data []byte, channel string) (*File, error) {
 	var reg kasmRegistry
 	if err := json.Unmarshal(data, &reg); err != nil {
@@ -73,28 +65,21 @@ func ParseKasmRegistry(data []byte, channel string) (*File, error) {
 	if channel == "" {
 		return nil, fmt.Errorf("kasm registry listing has no default_channel and no channel is configured")
 	}
-	if !slices.Contains(reg.Channels, channel) || !kasmTagRE.MatchString(channel) {
+	if !slices.Contains(reg.Channels, channel) || !tagRE.MatchString(channel) {
 		return nil, fmt.Errorf("channel %q is not published by the kasm registry", channel)
 	}
 
-	file := &File{APIVersion: APIVersion}
+	var entries []Entry
 	for _, raw := range reg.Workspaces {
 		var ws kasmWorkspace
 		if json.Unmarshal(raw, &ws) != nil {
 			continue
 		}
-		entry, ok := kasmEntry(&ws, channel)
-		if ok && !slices.ContainsFunc(file.Images, func(e Entry) bool { return e.Image == entry.Image }) {
-			file.Images = append(file.Images, entry)
+		if entry, ok := kasmEntry(&ws, channel); ok {
+			entries = append(entries, entry)
 		}
 	}
-	if len(file.Images) == 0 {
-		// An empty catalog would replace (wipe) the synced entries; a
-		// listing no workspace matches is a failed sync instead.
-		return nil, fmt.Errorf("no kasm registry workspace publishes channel %q", channel)
-	}
-	slices.SortStableFunc(file.Images, func(a, b Entry) int { return strings.Compare(a.Image, b.Image) })
-	return file, nil
+	return registryFile(entries, fmt.Errorf("no kasm registry workspace publishes channel %q", channel))
 }
 
 // kasmEntry maps one workspace, or reports false when it does not
@@ -112,7 +97,7 @@ func kasmEntry(ws *kasmWorkspace, channel string) (Entry, bool) {
 		}
 		// A dotted first segment is a registry host, which a Docker Hub
 		// repository never carries.
-		if host, _, _ := strings.Cut(repo, "/"); !kasmRepoRE.MatchString(repo) || strings.Contains(host, ".") {
+		if host, _, _ := strings.Cut(repo, "/"); !legalRepo(repo) || strings.Contains(host, ".") {
 			return Entry{}, false
 		}
 		ref := "docker.io/" + repo + ":"

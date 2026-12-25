@@ -596,7 +596,7 @@ export interface CatalogSourceFrom {
  */
 export interface CatalogRegistryAPI {
   /**
-   * Type is the listing format; only "kasm" exists.
+   * Type is the listing format: "kasm" or "linuxserver".
    */
   type: string;
   /**
@@ -605,7 +605,7 @@ export interface CatalogRegistryAPI {
   url?: string;
   /**
    * Channel is the image tag the catalog references; empty follows
-   * the registry's default channel.
+   * the registry's default channel (kasm) or is "latest" (linuxserver).
    */
   channel?: string;
 }
