@@ -90,28 +90,53 @@ tests:
                 name: RELEASE-NAME-wwt
                 port: { name: http }
 
-  # Uploads to kasmvnc sessions would otherwise be cut at nginx's 1m
-  # default: the body limit follows the sidecar's cap, unbuffered.
-  - it: sizes the nginx body limit from the waas-agent upload cap
+  # The body limit depends on the controller and on the templates' upload
+  # cap: the chart sets none, only its streaming defaults.
+  - it: sets no body limit of its own
     set:
       ingress.enabled: true
-      operator.agent.maxUploadSize: 1Gi
+    asserts:
+      - notExists:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-body-size"]
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-request-buffering"]
+          value: "off"
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-read-timeout"]
+          value: "3600"
+
+  - it: adds ingress.annotations, which win over the chart's own
+    set:
+      ingress.enabled: true
+      ingress.annotations:
+        nginx.ingress.kubernetes.io/proxy-body-size: 1g
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
     asserts:
       - equal:
           path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-body-size"]
           value: 1g
       - equal:
-          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-request-buffering"]
-          value: "off"
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-read-timeout"]
+          value: "60"
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-send-timeout"]
+          value: "3600"
 
-  - it: converts a Mi upload cap to the nginx unit
+  # A bare number would be refused by the API server, and an empty
+  # value is how an admin switches one of the chart's annotations off.
+  - it: renders annotation values as strings and lets an empty one win
     set:
       ingress.enabled: true
-      operator.agent.maxUploadSize: 200Mi
+      ingress.annotations:
+        nginx.ingress.kubernetes.io/proxy-body-size: 0
+        nginx.ingress.kubernetes.io/proxy-request-buffering: ""
     asserts:
       - equal:
           path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-body-size"]
-          value: 200m
+          value: "0"
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-request-buffering"]
+          value: ""
 
   - it: skips the cert-manager annotation when issuerRef.name is empty
     set:

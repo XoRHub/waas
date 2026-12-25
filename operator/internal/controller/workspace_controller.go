@@ -92,8 +92,8 @@ type WorkspaceReconciler struct {
 	// creates, per level a template leaves unset; see
 	// policy.EffectivePodSecurity.
 	DefaultPodSecurity waasv1alpha2.PodSecuritySpec
-	// Agent configures the file-transfer sidecar of kasmvnc workloads
-	// (WAAS_AGENT_* envs); an empty image disables it. Only
+	// Agent is the waas-agent's image (WAAS_AGENT_IMAGE env); empty
+	// disables it everywhere, and each template configures the rest. Only
 	// handed to the protocol drivers (enabledDrivers).
 	Agent kasmvnc.AgentConfig
 }
@@ -121,7 +121,7 @@ func (r *WorkspaceReconciler) probe(addr string) error {
 // +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspacetemplates,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments;statefulsets,verbs=get;list;watch;create;update;delete
-// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;delete
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;create;update;delete
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;create;update;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;create;update;delete

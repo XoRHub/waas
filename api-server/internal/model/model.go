@@ -353,6 +353,10 @@ type WorkspaceProtocol struct {
 	// Options are the protocol's WaaS viewer options, "true"/"false"
 	// flags (template views only; kasmvnc: showSidebar).
 	Options map[string]string `json:"options,omitempty"`
+	// Agent is the CR's agent block verbatim (template views only): the
+	// waas-agent's switch, resources and upload cap, on a protocol whose
+	// /meta/protocols entry lists agentFeatures.
+	Agent *waasv1alpha2.ProtocolAgent `json:"agent,omitempty"`
 }
 
 // WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.

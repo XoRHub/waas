@@ -156,15 +156,10 @@ func main() {
 		"enabled", desktopEgress.Enabled, "allowInternet", desktopEgress.AllowInternet,
 		"blockedCIDRs", desktopEgress.BlockedCIDRs, "extraAllowedCIDRs", desktopEgress.ExtraAllowedCIDRs)
 
-	// waas-agent of kasmvnc workloads (policy-gated file
-	// transfer): image from the chart, empty = off. Same refusal-to-start
-	// on an unparseable cap as the egress config above.
-	agentCfg, err := kasmvnc.AgentFromEnv()
-	if err != nil {
-		setupLog.Error(err, "invalid waas-agent configuration — refusing to start")
-		os.Exit(1)
-	}
-	setupLog.Info("waas-agent configured", "image", agentCfg.Image, "maxUploadBytes", agentCfg.MaxUploadBytes)
+	// waas-agent image, from the chart; empty = no agent anywhere. The
+	// rest of its configuration is each template's (protocols[].agent).
+	agentCfg := kasmvnc.AgentConfig{Image: os.Getenv("WAAS_AGENT_IMAGE")}
+	setupLog.Info("waas-agent configured", "image", agentCfg.Image)
 
 	if err := (&controller.WorkspaceReconciler{
 		Client:            mgr.GetClient(),

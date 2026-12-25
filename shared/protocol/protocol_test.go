@@ -106,6 +106,16 @@ func TestReadsProfileIdentityDeclaration(t *testing.T) {
 	}
 }
 
+// Only kasmvnc workloads get the waas-agent (file transfer and audio);
+// the template webhook refuses an agent block elsewhere off this list.
+func TestAgentFeatureDeclarations(t *testing.T) {
+	for _, p := range All() {
+		if p.HasAgent(AgentFiles) != (p.Name == "kasmvnc") || p.HasAgent(AgentAudio) != (p.Name == "kasmvnc") {
+			t.Errorf("%s: agentFeatures=%v", p.Name, p.AgentFeatures)
+		}
+	}
+}
+
 // The home of each protocol's in-cluster images, where a template's home
 // volume lands by default; empty means the waas-core-images convention.
 func TestHomeDirs(t *testing.T) {
@@ -136,7 +146,8 @@ func TestAccessorsReturnCopies(t *testing.T) {
 	p.InClusterOS[0] = "mutated"
 	k, _ := Lookup("kasmvnc")
 	k.OptionKeys[0] = "mutated"
-	if k, _ := Lookup("kasmvnc"); k.OptionKeys[0] != "showSidebar" {
+	k.AgentFeatures[0] = "mutated"
+	if k, _ := Lookup("kasmvnc"); k.OptionKeys[0] != "showSidebar" || k.AgentFeatures[0] != AgentFiles {
 		t.Fatalf("a caller mutated the registry's option keys: %v", k.OptionKeys)
 	}
 	if p, ok := Lookup("vnc"); !ok || p.InClusterOS[0] != OSLinux || All()[0].Name != "vnc" || Names()[0] != "vnc" {

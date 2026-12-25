@@ -556,6 +556,98 @@
           "items": {
             "description": "WorkspaceProtocol declares one way to reach the desktop, described in\nguacd terms: a protocol name, the port the workspace serves it on, and\nthe guacd connection parameters to use.",
             "properties": {
+              "agent": {
+                "description": "Agent configures the waas-agent, the optional sidecar the operator\nruns next to the desktop on a protocol that has one (kasmvnc: file\ntransfer and audio; the admission webhook refuses the block on the\nother protocols). Absent: the agent runs with its defaults.",
+                "properties": {
+                  "enabled": {
+                    "description": "Enabled runs the agent next to the desktop (default true). Without\nit, the features it serves are unavailable whatever the\nWorkspacePolicy grants.",
+                    "type": "boolean"
+                  },
+                  "files": {
+                    "description": "Files configures the agent's file transfer, on a protocol whose\nagent serves it.",
+                    "properties": {
+                      "maxUploadSize": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "description": "MaxUploadSize caps one upload (default 1Gi): a whole number of\nbytes, at least 1Ki. The gateway or ingress in front of WaaS must\naccept bodies of that size too\n(ingress-nginx: nginx.ingress.kubernetes.io/proxy-body-size, 1m\nby default).",
+                        "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                        "x-kubernetes-int-or-string": true
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "resources": {
+                    "description": "Resources are merged key by key over the agent's defaults\n(requests 20m / 32Mi, limits 500m / 128Mi): cpu and memory only.\nA request may not exceed its limit, and both limits stay positive\n(a namespace ResourceQuota refuses a container without them). Once\nset, the agent's limits also count in the WorkspacePolicy's\nlimits.perWorkspace.sidecars.",
+                    "properties": {
+                      "claims": {
+                        "description": "Claims lists the names of resources, defined in spec.resourceClaims,\nthat are used by this container.\n\nThis field depends on the\nDynamicResourceAllocation feature gate.\n\nThis field is immutable. It can only be set for containers.",
+                        "items": {
+                          "description": "ResourceClaim references one entry in PodSpec.ResourceClaims.",
+                          "properties": {
+                            "name": {
+                              "description": "Name must match the name of one entry in pod.spec.resourceClaims of\nthe Pod where this field is used. It makes that resource available\ninside a container.",
+                              "type": "string"
+                            },
+                            "request": {
+                              "description": "Request is the name chosen for a request in the referenced claim.\nIf empty, everything from the claim is made available, otherwise\nonly the result of this request.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array",
+                        "x-kubernetes-list-map-keys": [
+                          "name"
+                        ],
+                        "x-kubernetes-list-type": "map"
+                      },
+                      "limits": {
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                          "x-kubernetes-int-or-string": true
+                        },
+                        "description": "Limits describes the maximum amount of compute resources allowed.\nMore info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+                        "type": "object"
+                      },
+                      "requests": {
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string"
+                            }
+                          ],
+                          "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                          "x-kubernetes-int-or-string": true
+                        },
+                        "description": "Requests describes the minimum amount of compute resources required.\nIf Requests is omitted for a container, it defaults to Limits if that is explicitly specified,\notherwise to an implementation-defined value. Requests cannot exceed Limits.\nMore info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
               "config": {
                 "description": "Config is the content of the protocol's own config file, a YAML\nstring, for a protocol that reads one (kasmvnc; the admission\nwebhook refuses it on the guacd protocols, tuned through Params).\n\nkasmvnc: the admin's user-level KasmVNC configuration, materialized\nread-only at <homeVolume.mountPath>/.vnc/kasmvnc.yaml (a per-workspace\nConfigMap mounted with subPath \u2014 the .vnc directory itself stays\nwritable for the runtime artifacts KasmVNC generates there). The\nstring is opaque to the operator EXCEPT for the policy-managed keys\n(clipboard DLP, watermark, the client-override flag), which the\noperator derives from the owner's WorkspacePolicy and stamps over\nit at reconcile; the webhook refuses a config that sets them\n(kasmcfg.PolicyManagedKeys). Every other upstream option passes\nthrough unparsed, so no schema churn.\n\nThis is admin-only surface (templates are admin-managed CRs); note\nit can loosen security-relevant settings (require_ssl, auth file\npaths), which is the admin's call.\n\nUnspecified keys are NOT lost: KasmVNC deep-merges this user file\nover the image's own defaults (/usr/share/kasmvnc/kasmvnc_defaults.yaml\n< /etc/kasmvnc/kasmvnc.yaml < ~/.vnc/kasmvnc.yaml), so a value set\nhere overrides the image default for that key and everything else\nfalls back to the image default \u2014 WaaS does NOT re-bake those\ndefaults (that would freeze them against future image versions).\nEmpty still yields a mount for a kasmvnc template (it carries the\npolicy-managed keys); the mount is unconditional, not gated on\nthis field. Reference for valid keys:\nhttps://kasmweb.com/kasmvnc/docs/latest/configuration.html",
                 "type": "string"

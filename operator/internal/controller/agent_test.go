@@ -7,6 +7,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 
@@ -15,7 +16,7 @@ import (
 	"github.com/xorhub/waas/shared/waasagent"
 )
 
-var testAgent = kasmvnc.AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test", MaxUploadBytes: 42}
+var testAgent = kasmvnc.AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
 
 // agentFixture reconciles the workspace with the sidecar configured
 // and returns the workload and Service.
@@ -73,6 +74,7 @@ func TestAgentInjectedOnKasmvncWorkloads(t *testing.T) {
 	// overridden like the side-service toggles.
 	tpl := kasmTemplate()
 	tpl.Spec.Env = []corev1.EnvVar{{Name: waasagent.EnvPulseServer, Value: "tcp:elsewhere"}}
+	tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("42"))}}
 	dep, svc := agentFixture(t, tpl, ws, testAgent)
 	spec := dep.Spec.Template.Spec
 	if len(spec.Containers) != 2 {
@@ -118,7 +120,7 @@ func TestAgentInjectedOnKasmvncWorkloads(t *testing.T) {
 		t.Fatalf("the sidecar must read the same VNC_PW secret as the desktop, got %+v", pw)
 	}
 	if env[waasagent.EnvMaxUploadBytes].Value != "42" {
-		t.Fatalf("expected the configured upload cap, got %+v", env[waasagent.EnvMaxUploadBytes])
+		t.Fatalf("expected the template's upload cap, got %+v", env[waasagent.EnvMaxUploadBytes])
 	}
 
 	if len(agent.Ports) != 1 || agent.Ports[0].Name != waasagent.PortName || agent.Ports[0].ContainerPort != waasagent.Port {
@@ -158,24 +160,34 @@ func TestAgentInjectedOnKasmvncWorkloads(t *testing.T) {
 	}
 }
 
-// Feature off (no image) or not a kasmvnc workload: no sidecar, no port,
-// no Pulse volume, no PULSE_SERVER.
+// Feature off (no image, or the template disables its agent) or not a
+// kasmvnc workload: no sidecar, no port, no Pulse volume, no PULSE_SERVER.
 func TestAgentAbsentWhenOffOrNotKasmvnc(t *testing.T) {
 	ws := workspace()
 	ws.Spec.TemplateRef = "kasm-firefox"
-	dep, svc := agentFixture(t, kasmTemplate(), ws, kasmvnc.AgentConfig{})
-	if len(dep.Spec.Template.Spec.Containers) != 1 || hasServicePort(svc, waasagent.PortName) {
-		t.Fatalf("no image configured: expected no sidecar and no Service port, got %d containers, %+v",
-			len(dep.Spec.Template.Spec.Containers), svc.Spec.Ports)
-	}
-	desktop := dep.Spec.Template.Spec.Containers[0]
-	if slices.ContainsFunc(dep.Spec.Template.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == kasmvnc.PulseVolume }) ||
-		slices.ContainsFunc(desktop.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == kasmvnc.PulseVolume }) ||
-		envByName(desktop.Env)[waasagent.EnvPulseServer].Name != "" {
-		t.Fatal("without the sidecar there is no Pulse volume and no PULSE_SERVER to stamp")
+	disabled := kasmTemplate()
+	disabled.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)}
+	for name, tc := range map[string]struct {
+		tpl *waasv1alpha2.WorkspaceTemplate
+		cfg kasmvnc.AgentConfig
+	}{
+		"no image configured":  {kasmTemplate(), kasmvnc.AgentConfig{}},
+		"disabled by template": {disabled, testAgent},
+	} {
+		dep, svc := agentFixture(t, tc.tpl, ws, tc.cfg)
+		if len(dep.Spec.Template.Spec.Containers) != 1 || hasServicePort(svc, waasagent.PortName) {
+			t.Fatalf("%s: expected no sidecar and no Service port, got %d containers, %+v",
+				name, len(dep.Spec.Template.Spec.Containers), svc.Spec.Ports)
+		}
+		desktop := dep.Spec.Template.Spec.Containers[0]
+		if slices.ContainsFunc(dep.Spec.Template.Spec.Volumes, func(v corev1.Volume) bool { return v.Name == kasmvnc.PulseVolume }) ||
+			slices.ContainsFunc(desktop.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == kasmvnc.PulseVolume }) ||
+			envByName(desktop.Env)[waasagent.EnvPulseServer].Name != "" {
+			t.Fatalf("%s: without the sidecar there is no Pulse volume and no PULSE_SERVER to stamp", name)
+		}
 	}
 
-	dep, svc = agentFixture(t, linuxTemplate(), workspace(), testAgent)
+	dep, svc := agentFixture(t, linuxTemplate(), workspace(), testAgent)
 	if len(dep.Spec.Template.Spec.Containers) != 1 || hasServicePort(svc, waasagent.PortName) {
 		t.Fatalf("guacd workload: expected no sidecar and no Service port, got %d containers, %+v",
 			len(dep.Spec.Template.Spec.Containers), svc.Spec.Ports)

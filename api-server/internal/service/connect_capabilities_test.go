@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -107,6 +108,34 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		want := granted
 		want.sidebar = "true"
 		assertConnect(t, f, res, want)
+	})
+
+	// The template turns the waas-agent off: nothing serves file transfer
+	// nor audio on kasmvnc, whatever the policy grants, on the connect
+	// token as on a refreshed one. The vnc entry of the same template is
+	// untouched.
+	t.Run("kasmvnc without its agent", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols[1].Agent = &waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)}
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want := capsView{copy: true, pasteLock: model.ClipboardLockPolicy, sidebar: "true"}
+		assertConnect(t, f, res, want)
+		if res, err = f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", res.SessionID); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+		assertConnect(t, f, res, want)
+
+		if res, err = f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{}); err != nil {
+			t.Fatalf("connect vnc: %v", err)
+		}
+		vnc := granted
+		vnc.copy, vnc.copyLock = false, model.ClipboardLockParams
+		assertConnect(t, f, res, vnc)
 	})
 
 	t.Run("remote rdp", func(t *testing.T) {

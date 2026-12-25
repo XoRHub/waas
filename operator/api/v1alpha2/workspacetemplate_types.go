@@ -11,6 +11,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // OSType is the operating-system family of a workspace.
@@ -458,6 +459,89 @@ type WorkspaceProtocol struct {
 	// change policy grants.
 	// +optional
 	Options map[string]string `json:"options,omitempty"`
+
+	// Agent configures the waas-agent, the optional sidecar the operator
+	// runs next to the desktop on a protocol that has one (kasmvnc: file
+	// transfer and audio; the admission webhook refuses the block on the
+	// other protocols). Absent: the agent runs with its defaults.
+	// +optional
+	Agent *ProtocolAgent `json:"agent,omitempty"`
+}
+
+// ProtocolAgent is a template's configuration of the waas-agent.
+type ProtocolAgent struct {
+	// Enabled runs the agent next to the desktop (default true). Without
+	// it, the features it serves are unavailable whatever the
+	// WorkspacePolicy grants.
+	// +optional
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Resources are merged key by key over the agent's defaults
+	// (requests 20m / 32Mi, limits 500m / 128Mi): cpu and memory only.
+	// A request may not exceed its limit, and both limits stay positive
+	// (a namespace ResourceQuota refuses a container without them). Once
+	// set, the agent's limits also count in the WorkspacePolicy's
+	// limits.perWorkspace.sidecars.
+	// +optional
+	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
+
+	// Files configures the agent's file transfer, on a protocol whose
+	// agent serves it.
+	// +optional
+	Files *AgentFiles `json:"files,omitempty"`
+}
+
+// AgentFiles configures the waas-agent's file transfer.
+type AgentFiles struct {
+	// MaxUploadSize caps one upload (default 1Gi): a whole number of
+	// bytes, at least 1Ki. The gateway or ingress in front of WaaS must
+	// accept bodies of that size too
+	// (ingress-nginx: nginx.ingress.kubernetes.io/proxy-body-size, 1m
+	// by default).
+	// +optional
+	MaxUploadSize *resource.Quantity `json:"maxUploadSize,omitempty"`
+}
+
+// IsEnabled reports whether the template lets the agent run: true unless
+// it says otherwise.
+func (a *ProtocolAgent) IsEnabled() bool { return a == nil || ptr.Deref(a.Enabled, true) }
+
+// SetsResources reports whether the template sizes the agent itself.
+func (a *ProtocolAgent) SetsResources() bool {
+	return a != nil && a.Resources != nil && len(a.Resources.Requests)+len(a.Resources.Limits) > 0
+}
+
+// EffectiveResources is the agent container's resources: the template's
+// values merged key by key over the defaults. The one computation behind
+// the pod spec, the quota math and admission, so they cannot diverge.
+func (a *ProtocolAgent) EffectiveResources() corev1.ResourceRequirements {
+	out := corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse(waasagent.CPURequest),
+			corev1.ResourceMemory: resource.MustParse(waasagent.MemoryRequest),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse(waasagent.CPULimit),
+			corev1.ResourceMemory: resource.MustParse(waasagent.MemoryLimit),
+		},
+	}
+	if a != nil && a.Resources != nil {
+		maps.Copy(out.Requests, a.Resources.Requests)
+		maps.Copy(out.Limits, a.Resources.Limits)
+	}
+	return out
+}
+
+// MaxUploadBytes is the cap on one upload's body. A value admission would
+// have refused (a CR written past the webhook) falls back to the default:
+// the agent exits on a cap that is not positive.
+func (a *ProtocolAgent) MaxUploadBytes() int64 {
+	if a != nil && a.Files != nil && a.Files.MaxUploadSize != nil {
+		if size := a.Files.MaxUploadSize.Value(); size > 0 {
+			return size
+		}
+	}
+	return waasagent.DefaultMaxUploadBytes
 }
 
 // TemplateOverrides controls what workspace creators may deviate from the
@@ -822,9 +906,22 @@ func (s *WorkspaceTemplateSpec) ProtocolNamed(name string) *WorkspaceProtocol {
 }
 
 // HasKasmVNC reports whether the template serves the web-native KasmVNC
-// endpoint: the one kasmvnc predicate (policy.TemplateHasKasmVNC wraps it).
+// endpoint: the one kasmvnc predicate.
 func (s *WorkspaceTemplateSpec) HasKasmVNC() bool {
 	return s.ProtocolNamed(string(ProtocolKasmVNC)) != nil
+}
+
+// AgentEntry returns the protocol entry the waas-agent runs for: the first
+// one whose protocol has an agent that the template leaves enabled, nil
+// when there is none. The one predicate behind the pod, the quota math and
+// the session grants.
+func (s *WorkspaceTemplateSpec) AgentEntry() *WorkspaceProtocol {
+	for i := range s.Protocols {
+		if info, _ := protocol.Lookup(s.Protocols[i].Name); len(info.AgentFeatures) > 0 && s.Protocols[i].Agent.IsEnabled() {
+			return &s.Protocols[i]
+		}
+	}
+	return nil
 }
 
 // WorkloadKindOrDefault returns the workload kind, defaulting to Deployment.

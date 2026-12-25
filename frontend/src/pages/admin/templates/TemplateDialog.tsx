@@ -18,6 +18,7 @@ import type {
   PersistentVolumeClaimSpec,
   RecommendedEnvVar,
 } from '@/types';
+import { AgentFieldset } from './AgentFieldset';
 import { EnvFieldset } from './EnvFieldset';
 import { setHomeVolumeKey } from './homeVolume';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
@@ -513,6 +514,13 @@ export function TemplateDialog({
                       {t(`admin.templatesPage.protocolOptions.${activeEntry.name}.${key}`, key)}
                     </label>
                   ))}
+                {activeEntry && (
+                  <AgentFieldset
+                    agent={activeEntry.agent}
+                    meta={protocolMetaOf(metaData, activeEntry.name)}
+                    onChange={(agent) => patchActive({ agent })}
+                  />
+                )}
                 {activeEntry &&
                   (protocolMetaOf(metaData, activeEntry.name)?.configAllowed ?? false) && (
                     <KasmVNCConfigFieldset

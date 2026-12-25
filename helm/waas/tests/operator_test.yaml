@@ -99,48 +99,30 @@ tests:
             name: WAAS_DESKTOP_EGRESS_EXTRA_ALLOWED_CIDRS
             value: "192.168.42.0/24,203.0.113.7/32"
 
-  # The waas-agent image follows the component registry/tag, and
-  # the empty image is the operator's off switch.
-  - it: hands the waas-agent image and upload cap to the operator
+  # The waas-agent image follows the component registry/tag; the rest of
+  # the agent's configuration is each WorkspaceTemplate's.
+  - it: always hands the waas-agent image to the operator, and nothing else
     set:
       image.registry: test.registry.example/waas
       image.tag: v9.9.9-unittest
-      operator.agent.enabled: true
-      operator.agent.maxUploadSize: 1Gi
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: WAAS_AGENT_IMAGE
             value: test.registry.example/waas/waas-agent:v9.9.9-unittest
-      - contains:
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: WAAS_AGENT_MAX_UPLOAD_SIZE
-            value: "1Gi"
+          any: true
 
-  - it: turns the waas-agent off with an empty image
-    set:
-      operator.agent.enabled: false
-      operator.agent.maxUploadSize: 200Mi
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: WAAS_AGENT_IMAGE
-            value: ""
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: WAAS_AGENT_MAX_UPLOAD_SIZE
-            value: "200Mi"
-
-  - it: refuses the renamed operator.kasmvncSidecar key instead of ignoring it
+  - it: refuses the removed operator.kasmvncSidecar key instead of ignoring it
     set:
       operator.kasmvncSidecar.enabled: false
     asserts:
       - failedTemplate:
-          errorMessage: "operator.kasmvncSidecar was renamed to operator.agent (same sub-keys: enabled, maxUploadSize): move your values to the new key (after helm upgrade --reuse-values, upgrade with --reset-then-reuse-values instead)"
+          errorMessage: "operator.kasmvncSidecar was removed: the agent is now configured on each WorkspaceTemplate (protocols[].agent: enabled, resources, files.maxUploadSize) and the ingress body limit in ingress.annotations. Drop the key (after helm upgrade --reuse-values, upgrade with --reset-then-reuse-values and --set operator.kasmvncSidecar=null instead)"
 
   # An explicit null is how a user drops the old key from their values.
   - it: accepts a nulled operator.kasmvncSidecar

@@ -2,8 +2,10 @@
 
 > **Rename note:** the `kasmvnc-sidecar` component is now `waas-agent` (it is not
 > tied to KasmVNC): `shared/kasmvncsidecar` is `shared/waasagent`, the Helm key
-> `operator.kasmvncSidecar.*` is `operator.agent.*`, and the `WAAS_KASMVNC_SIDECAR_*`
-> / `KASMVNC_SIDECAR_*` envs are `WAAS_AGENT_*`. The text below keeps the names of its time.
+> `operator.kasmvncSidecar.*` is gone (the agent is configured per template,
+> `protocols[].agent`: `enabled`, `resources`, `files.maxUploadSize`; the operator
+> only keeps `WAAS_AGENT_IMAGE`), and the `KASMVNC_SIDECAR_*` envs of the
+> component are `WAAS_AGENT_*`. The text below keeps the names of its time.
 
 **Status**: accepted (2026-10-23). **Decider**: platform owner, on the
 Lot 4 restitution of the KasmVNC support plan.

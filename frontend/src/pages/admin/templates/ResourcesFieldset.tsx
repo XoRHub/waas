@@ -8,6 +8,7 @@ export function ResourcesFieldset({
   limits,
   onPatch,
   compact = false,
+  placeholders,
 }: {
   requests: TemplateInput['requests'];
   limits: TemplateInput['limits'];
@@ -15,6 +16,8 @@ export function ResourcesFieldset({
   /** One row of four inputs, without fieldset border and legend (the
    * caller labels it): limits first, the ones a policy may require. */
   compact?: boolean;
+  /** What an empty input falls back on, shown as its placeholder. */
+  placeholders?: Pick<TemplateInput, 'requests' | 'limits'>;
 }) {
   const { t } = useTranslation();
   const values = { requests, limits };
@@ -24,7 +27,9 @@ export function ResourcesFieldset({
       className={compact ? `${fieldSm} font-mono` : fieldSm}
       value={values[kind]?.[res] ?? ''}
       // Compact is for sidecars: 500m / 1Gi would read as suggested sizes.
-      placeholder={compact ? undefined : res === 'cpu' ? '500m' : '1Gi'}
+      placeholder={
+        placeholders?.[kind]?.[res] ?? (compact ? undefined : res === 'cpu' ? '500m' : '1Gi')
+      }
       onChange={(e) => {
         const next = { ...values[kind] };
         if (e.target.value === '') delete next[res];

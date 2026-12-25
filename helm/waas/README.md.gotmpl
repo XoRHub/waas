@@ -44,15 +44,33 @@ those cannot be upgraded in place.
 
 ### `kasmvnc-sidecar` renamed to `waas-agent` (breaking)
 
-- `operator.kasmvncSidecar.*` is now `operator.agent.*` (same sub-keys), and
-  the operator envs `WAAS_KASMVNC_SIDECAR_*` are now `WAAS_AGENT_*` (rename
-  them if you set them through `operator.extraEnv` or `operator.extraEnvFrom`).
-  The chart refuses to render while `operator.kasmvncSidecar` still has a value.
+- `operator.kasmvncSidecar.*` is gone, with no chart replacement: the agent is
+  now configured on each `WorkspaceTemplate`, per protocol entry
+  (`protocols[].agent`). `enabled: false` becomes `agent.enabled: false` on the
+  templates that must run without it, `maxUploadSize` becomes
+  `agent.files.maxUploadSize` (default `1Gi`), and `agent.resources` sizes the
+  container. The chart refuses to render while `operator.kasmvncSidecar` still
+  has a value.
+- The Ingress no longer derives an nginx body limit from the upload size. Set
+  the limit of your controller or gateway yourself, at least the largest upload
+  size of your templates; with ingress-nginx, which cuts bodies at `1m` by
+  default:
+
+  ```yaml
+  ingress:
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "1g"
+  ```
+
+  Without it, file uploads to a session larger than 1 MiB fail after the
+  upgrade.
+- The operator env `WAAS_KASMVNC_SIDECAR_IMAGE` is now `WAAS_AGENT_IMAGE`, and
+  `WAAS_KASMVNC_SIDECAR_MAX_UPLOAD_SIZE` is no longer read (drop them from
+  `operator.extraEnv` or `operator.extraEnvFrom` if you set them there).
 - `helm upgrade --reuse-values` carries the previous chart's defaults over, so
-  it trips that refusal even if you never set the key, and it lacks the new
-  `operator.agent` defaults: use `--reset-then-reuse-values` instead. If you
-  did set the old key, move it to `operator.agent` and add
-  `--set operator.kasmvncSidecar=null`.
+  it trips that refusal even if you never set the key: use
+  `--reset-then-reuse-values` instead, and add
+  `--set operator.kasmvncSidecar=null` if you did set it.
 - The container name `waas-agent` is now reserved: a template declaring its own
   container of that name must rename it before the upgrade.
 - This chart needs app version 0.9.0 or later: older operators ignore the new

@@ -7,6 +7,7 @@
 import type {
   EnvVar,
   PersistentVolumeClaimSpec,
+  ProtocolAgent,
   Role,
   Toleration,
   WorkspacePlacement,
@@ -46,6 +47,7 @@ import type {
 export type {
   EnvVar,
   PersistentVolumeClaimSpec,
+  ProtocolAgent,
   Role,
   Toleration,
   WorkspacePlacement,
@@ -142,6 +144,12 @@ export interface ProtocolMeta {
   configAllowed?: boolean;
   /** The viewer options a template entry may set, each a "true"/"false" flag. */
   optionKeys?: string[];
+  // waas-agent facts, optional for the same reason.
+  /** What the waas-agent serves on the protocol ("files", "audio"); empty
+   * when it has no agent, and a template entry then takes no agent block. */
+  agentFeatures?: string[];
+  /** What an entry's agent block falls back on; absent without an agent. */
+  agentDefaults?: { resources: NonNullable<ProtocolAgent['resources']>; maxUploadSize: string };
   // Image-profile identity facts, optional for the same reason.
   /** The fixed account its in-cluster images run; empty when it has none. */
   defaultUser?: string;

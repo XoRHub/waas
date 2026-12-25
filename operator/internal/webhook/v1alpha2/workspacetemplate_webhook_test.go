@@ -206,6 +206,17 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			`must be "true" or "false"`,
 		},
 		{
+			// Only a protocol with a waas-agent takes an agent block.
+			"agent block on vnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Agent: &waasv1alpha2.ProtocolAgent{}}),
+			"the vnc protocol has no waas-agent",
+		},
+		{
+			"agent turned off on kasmvnc",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Agent: &waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)}}),
+			"",
+		},
+		{
 			// A guacd protocol is tuned through params, not a config file.
 			"config on vnc",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Config: "desktop: {}"}),

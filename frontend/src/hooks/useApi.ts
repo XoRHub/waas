@@ -11,6 +11,7 @@ import type {
   EffectivePolicy,
   EnvVar,
   LoginResult,
+  ProtocolAgent,
   ProtocolMeta,
   RemoteWorkspace,
   RemoteWorkspaceAdmin,
@@ -395,6 +396,8 @@ export interface TemplateProtocolInput {
   config?: string;
   /** Viewer options, "true"/"false" flags; keys from the served optionKeys. */
   options?: Record<string, string>;
+  /** The waas-agent block; only where /meta/protocols lists agentFeatures. */
+  agent?: ProtocolAgent;
 }
 
 export interface TemplateInput {

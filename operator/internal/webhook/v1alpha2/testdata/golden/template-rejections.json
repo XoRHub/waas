@@ -1,4 +1,5 @@
 {
+  "agent block on vnc": "workspacetemplates.waas.xorhub.io \"t\" is forbidden: [InvalidTemplate] protocols[vnc].agent: the vnc protocol has no waas-agent",
   "audio port colliding with a protocol port": "workspacetemplates.waas.xorhub.io \"t\" is forbidden: [InvalidTemplate] protocols[rdp].port: 4713 collides with the exposed PulseAudio port",
   "audio port on kasmvnc": "workspacetemplates.waas.xorhub.io \"t\" is forbidden: [InvalidTemplate] protocols[kasmvnc].exposeAudioPort: only the vnc protocol can expose the PulseAudio port",
   "bad value": "workspacetemplates.waas.xorhub.io \"t\" is forbidden: [InvalidTemplate] protocols[vnc].params: parameter \"color-depth\": must be one of [8 16 24 32], got \"12\"",

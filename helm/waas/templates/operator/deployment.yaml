@@ -1,6 +1,6 @@
 {{- /* Helm ignores unknown values, so an old `enabled: false` would silently turn the agent back on. */}}
 {{- if .Values.operator.kasmvncSidecar }}
-{{- fail "operator.kasmvncSidecar was renamed to operator.agent (same sub-keys: enabled, maxUploadSize): move your values to the new key (after helm upgrade --reuse-values, upgrade with --reset-then-reuse-values instead)" }}
+{{- fail "operator.kasmvncSidecar was removed: the agent is now configured on each WorkspaceTemplate (protocols[].agent: enabled, resources, files.maxUploadSize) and the ingress body limit in ingress.annotations. Drop the key (after helm upgrade --reuse-values, upgrade with --reset-then-reuse-values and --set operator.kasmvncSidecar=null instead)" }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment
@@ -92,12 +92,11 @@ spec:
             # break-glass admins). Keep this list short and audited.
             - name: WAAS_POLICY_BYPASS
               value: {{ .Values.operator.policyBypass | default "system:masters" | quote }}
-            # waas-agent of kasmvnc workloads (policy-gated file
-            # transfer). An empty image is the off switch.
+            # The waas-agent image. Whether a workload gets the agent,
+            # and how it is sized, is each WorkspaceTemplate's
+            # (protocols[].agent).
             - name: WAAS_AGENT_IMAGE
-              value: {{ if .Values.operator.agent.enabled }}"{{ .Values.image.registry }}/waas-agent:{{ include "waas.tag" . }}"{{ else }}""{{ end }}
-            - name: WAAS_AGENT_MAX_UPLOAD_SIZE
-              value: {{ .Values.operator.agent.maxUploadSize | quote }}
+              value: "{{ .Values.image.registry }}/waas-agent:{{ include "waas.tag" . }}"
             {{- with .Values.operator.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

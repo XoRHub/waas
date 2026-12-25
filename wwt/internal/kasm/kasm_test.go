@@ -806,8 +806,8 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	}
 }
 
-// Sidecar absent (operator.agent off, or a workspace started before
-// it was enabled): 503, not the desktop's 502.
+// Sidecar absent (the template's agent.enabled off, or a workspace started
+// before it was enabled): 503, not the desktop's 502.
 func TestFileRoutesAnswer503WithoutTheSidecar(t *testing.T) {
 	upstream, _ := newFakeKasmVNC(t)
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})

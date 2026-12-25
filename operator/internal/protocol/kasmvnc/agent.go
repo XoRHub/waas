@@ -7,17 +7,14 @@ package kasmvnc
 // running INSIDE the desktop container is soft against its own occupant
 // (docs/kasmvnc-internals.md § Threat model); the sidecar is a
 // separate container the occupant cannot modify — the governed path for
-// normal use. Its configuration surface is WAAS_AGENT_*
-// (operator.agent.* Helm values); an empty image turns the
-// feature off.
+// normal use. The operator only knows its image (WAAS_AGENT_IMAGE; empty
+// turns the feature off everywhere); whether it runs, its resources and
+// its upload cap are the template's (protocols[].agent).
 
 import (
-	"fmt"
-	"os"
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
@@ -25,33 +22,12 @@ import (
 	"github.com/xorhub/waas/shared/waasagent"
 )
 
-// AgentConfig is the operator-wide sidecar configuration.
+// AgentConfig is the operator-wide sidecar configuration; the rest is
+// the template's (its kasmvnc entry's agent block).
 type AgentConfig struct {
 	// Image is the waas-agent image; empty = no sidecar, no Service port
 	// (wwt then answers 503 on the file routes).
 	Image string
-	// MaxUploadBytes caps one upload request's body.
-	MaxUploadBytes int64
-}
-
-// AgentFromEnv reads WAAS_AGENT_IMAGE and
-// WAAS_AGENT_MAX_UPLOAD_SIZE (a Kubernetes quantity, e.g. 1Gi;
-// missing = the sidecar's default). An unparseable quantity is an error:
-// the caller refuses to start rather than silently ship another cap than
-// what GitOps declares (same doctrine as the egress config).
-func AgentFromEnv() (AgentConfig, error) {
-	cfg := AgentConfig{Image: os.Getenv("WAAS_AGENT_IMAGE"), MaxUploadBytes: waasagent.DefaultMaxUploadBytes}
-	if v := os.Getenv("WAAS_AGENT_MAX_UPLOAD_SIZE"); v != "" {
-		q, err := resource.ParseQuantity(v)
-		if err != nil {
-			return cfg, fmt.Errorf("WAAS_AGENT_MAX_UPLOAD_SIZE: invalid quantity %q: %w", v, err)
-		}
-		if q.Sign() <= 0 {
-			return cfg, fmt.Errorf("WAAS_AGENT_MAX_UPLOAD_SIZE: %q must be positive", v)
-		}
-		cfg.MaxUploadBytes = q.Value()
-	}
-	return cfg, nil
 }
 
 const AgentContainerName = waasagent.ContainerName
@@ -66,37 +42,23 @@ const (
 
 var pulseMount = corev1.VolumeMount{Name: PulseVolume, MountPath: waasagent.PulseDir}
 
-// agentResources is the sidecar's resource shape. shared/waasagent
-// keeps the numbers (also used by operator/pkg/policy's quota math) so
-// the pod spec and the aggregate cpu/memory accounting can't diverge.
-var agentResources = corev1.ResourceRequirements{
-	Requests: corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse(waasagent.CPURequest),
-		corev1.ResourceMemory: resource.MustParse(waasagent.MemoryRequest),
-	},
-	Limits: corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse(waasagent.CPULimit),
-		corev1.ResourceMemory: resource.MustParse(waasagent.MemoryLimit),
-	},
-}
-
 // agentContainer builds the sidecar next to the desktop container:
 // same home volume at the same path (read-write), the shared Pulse
 // emptyDir, the desktop's own VNC_PW entry (whatever its source), and
 // the desktop's uid/gid so uploads land owned by the session user and
 // the Pulse socket is reachable. Hardened like the platform pods; the
 // readiness probe is a TCP connect like the desktop's.
-func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile, cfg AgentConfig) corev1.Container {
+func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile, image string, agent *waasv1alpha2.ProtocolAgent) corev1.Container {
 	uid, gid := sidecarIdentity(sc, podSC, profile)
 	return corev1.Container{
 		Name:  AgentContainerName,
-		Image: cfg.Image,
+		Image: image,
 		Env: []corev1.EnvVar{
 			// The sidecar serves $HOME; the desktop's home mount is the
 			// same volume, so the paths agree.
 			{Name: "HOME", Value: home},
 			password,
-			{Name: waasagent.EnvMaxUploadBytes, Value: strconv.FormatInt(cfg.MaxUploadBytes, 10)},
+			{Name: waasagent.EnvMaxUploadBytes, Value: strconv.FormatInt(agent.MaxUploadBytes(), 10)},
 		},
 		Ports: []corev1.ContainerPort{{Name: waasagent.PortName, ContainerPort: waasagent.Port}},
 		// Streaming uploads never spool; PulseAudio and one parec per audio
@@ -104,7 +66,7 @@ func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityCont
 		// renders limits.cpu/limits.memory (controller placement.go) —
 		// Kubernetes rejects any container missing a limit once that scope
 		// exists, so the CPU limit here is load-bearing, not just hardening.
-		Resources:    agentResources,
+		Resources:    agent.EffectiveResources(),
 		VolumeMounts: []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: home}, pulseMount},
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler:        corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(waasagent.Port)}},

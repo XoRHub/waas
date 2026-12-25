@@ -320,6 +320,14 @@
           "showSidebar": "Show the KasmVNC sidebar (includes fullscreen)"
         }
       },
+      "agent": "WaaS agent",
+      "agentEnable": "Enable waas-agent",
+      "agentHelpLabel": "About waas-agent",
+      "agentHelp": "Optional sidecar: file transfer, audio, etc.",
+      "agentMaxUpload": "Max upload size",
+      "agentMaxUploadHint": "Default: {{size}}. The gateway must allow the same size.",
+      "agentResourcesHint": "Counted in the policy's “sidecars” cap when set.",
+      "agentDisabledHint": "Without the agent, the features it provides are unavailable, whatever the policy.",
       "kasmvncConfig": "KasmVNC configuration",
       "kasmvncConfigHint": "Overrides of ~/.vnc/kasmvnc.yaml: only the keys set here are saved (unspecified keys keep the image default), mounted read-only in the user's workspace. Clipboard copy/paste is derived from the WorkspacePolicy — those DLP keys are rejected here.",
       "kasmvncConfigDocLink": "KasmVNC configuration reference",

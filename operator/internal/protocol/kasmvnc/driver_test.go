@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 
@@ -16,7 +17,7 @@ import (
 	"github.com/xorhub/waas/shared/waasagent"
 )
 
-var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test", MaxUploadBytes: 42}
+var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
 
 func template(mut ...func(*waasv1alpha2.WorkspaceTemplate)) *waasv1alpha2.WorkspaceTemplate {
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
@@ -34,6 +35,10 @@ func env(name, value string) func(*waasv1alpha2.WorkspaceTemplate) {
 	return func(tpl *waasv1alpha2.WorkspaceTemplate) {
 		tpl.Spec.Env = append(tpl.Spec.Env, corev1.EnvVar{Name: name, Value: value})
 	}
+}
+
+func agent(a *waasv1alpha2.ProtocolAgent) func(*waasv1alpha2.WorkspaceTemplate) {
+	return func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Agent = a }
 }
 
 func secretRef(tpl *waasv1alpha2.WorkspaceTemplate) {
@@ -184,6 +189,8 @@ func TestAgentFollowsThePassword(t *testing.T) {
 		"override literal":     {testAgent, workspace(corev1.EnvVar{Name: waasagent.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
 		"credentialsSecretRef": {testAgent, workspace(), template(secretRef), ""},
 		"no image":             {AgentConfig{}, workspace(), template(), ""},
+		"disabled by template": {testAgent, workspace(), template(agent(&waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)})), ""},
+		"enabled explicitly":   {testAgent, workspace(), template(agent(&waasv1alpha2.ProtocolAgent{Enabled: ptr.To(true)})), "secret:ws-marc"},
 		// The pod never gets a valueFrom override: the password is generated.
 		"override valueFrom": {testAgent, workspace(valueFrom), template(), "secret:ws-marc"},
 	} {
@@ -263,24 +270,27 @@ func TestAgentIdentity(t *testing.T) {
 	}
 }
 
-func TestAgentFromEnv(t *testing.T) {
-	t.Setenv("WAAS_AGENT_IMAGE", "img:1")
-	t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", "")
-	cfg, err := AgentFromEnv()
-	if err != nil || cfg.Image != "img:1" || cfg.MaxUploadBytes != waasagent.DefaultMaxUploadBytes {
-		t.Fatalf("missing cap must fall back to the default, got %+v %v", cfg, err)
+// The template sizes the sidecar and caps its uploads: its values are
+// merged key by key over the defaults, which hold when it sets nothing.
+func TestAgentFollowsTheTemplate(t *testing.T) {
+	d := New(testAgent)
+	sidecar := func(a *waasv1alpha2.ProtocolAgent) corev1.Container {
+		return d.Contribute(input(t, d, workspace(), template(agent(a)), protocol.PolicyDecision{})).Sidecars[0]
 	}
-
-	t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", "2Gi")
-	if cfg, err = AgentFromEnv(); err != nil || cfg.MaxUploadBytes != 2<<30 {
-		t.Fatalf("expected 2Gi parsed, got %+v %v", cfg, err)
+	shape := func(c corev1.Container) string {
+		r := c.Resources
+		return r.Requests.Cpu().String() + "/" + r.Requests.Memory().String() + " " + r.Limits.Cpu().String() + "/" + r.Limits.Memory().String() +
+			" upload=" + protocol.FindEnv(c.Env, waasagent.EnvMaxUploadBytes).Value
 	}
-
-	for _, bad := range []string{"lots", "0", "-1Mi"} {
-		t.Setenv("WAAS_AGENT_MAX_UPLOAD_SIZE", bad)
-		if _, err := AgentFromEnv(); err == nil {
-			t.Errorf("%q must be refused", bad)
-		}
+	if got, want := shape(sidecar(nil)), "20m/32Mi 500m/128Mi upload=1073741824"; got != want {
+		t.Errorf("defaults: got %s, want %s", got, want)
+	}
+	custom := &waasv1alpha2.ProtocolAgent{
+		Resources: &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}},
+		Files:     &waasv1alpha2.AgentFiles{MaxUploadSize: ptr.To(resource.MustParse("2Gi"))},
+	}
+	if got, want := shape(sidecar(custom)), "20m/32Mi 500m/256Mi upload=2147483648"; got != want {
+		t.Errorf("template values: got %s, want %s", got, want)
 	}
 }
 

@@ -720,6 +720,104 @@ spec:
                     guacd terms: a protocol name, the port the workspace serves it on, and
                     the guacd connection parameters to use.
                   properties:
+                    agent:
+                      description: |-
+                        Agent configures the waas-agent, the optional sidecar the operator
+                        runs next to the desktop on a protocol that has one (kasmvnc: file
+                        transfer and audio; the admission webhook refuses the block on the
+                        other protocols). Absent: the agent runs with its defaults.
+                      properties:
+                        enabled:
+                          description: |-
+                            Enabled runs the agent next to the desktop (default true). Without
+                            it, the features it serves are unavailable whatever the
+                            WorkspacePolicy grants.
+                          type: boolean
+                        files:
+                          description: |-
+                            Files configures the agent's file transfer, on a protocol whose
+                            agent serves it.
+                          properties:
+                            maxUploadSize:
+                              anyOf:
+                              - type: integer
+                              - type: string
+                              description: |-
+                                MaxUploadSize caps one upload (default 1Gi): a whole number of
+                                bytes, at least 1Ki. The gateway or ingress in front of WaaS must
+                                accept bodies of that size too
+                                (ingress-nginx: nginx.ingress.kubernetes.io/proxy-body-size, 1m
+                                by default).
+                              pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                              x-kubernetes-int-or-string: true
+                          type: object
+                        resources:
+                          description: |-
+                            Resources are merged key by key over the agent's defaults
+                            (requests 20m / 32Mi, limits 500m / 128Mi): cpu and memory only.
+                            A request may not exceed its limit, and both limits stay positive
+                            (a namespace ResourceQuota refuses a container without them). Once
+                            set, the agent's limits also count in the WorkspacePolicy's
+                            limits.perWorkspace.sidecars.
+                          properties:
+                            claims:
+                              description: |-
+                                Claims lists the names of resources, defined in spec.resourceClaims,
+                                that are used by this container.
+
+                                This field depends on the
+                                DynamicResourceAllocation feature gate.
+
+                                This field is immutable. It can only be set for containers.
+                              items:
+                                description: ResourceClaim references one entry in
+                                  PodSpec.ResourceClaims.
+                                properties:
+                                  name:
+                                    description: |-
+                                      Name must match the name of one entry in pod.spec.resourceClaims of
+                                      the Pod where this field is used. It makes that resource available
+                                      inside a container.
+                                    type: string
+                                  request:
+                                    description: |-
+                                      Request is the name chosen for a request in the referenced claim.
+                                      If empty, everything from the claim is made available, otherwise
+                                      only the result of this request.
+                                    type: string
+                                required:
+                                - name
+                                type: object
+                              type: array
+                              x-kubernetes-list-map-keys:
+                              - name
+                              x-kubernetes-list-type: map
+                            limits:
+                              additionalProperties:
+                                anyOf:
+                                - type: integer
+                                - type: string
+                                pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                x-kubernetes-int-or-string: true
+                              description: |-
+                                Limits describes the maximum amount of compute resources allowed.
+                                More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                              type: object
+                            requests:
+                              additionalProperties:
+                                anyOf:
+                                - type: integer
+                                - type: string
+                                pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                x-kubernetes-int-or-string: true
+                              description: |-
+                                Requests describes the minimum amount of compute resources required.
+                                If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
+                                otherwise to an implementation-defined value. Requests cannot exceed Limits.
+                                More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                              type: object
+                          type: object
+                      type: object
                     config:
                       description: |-
                         Config is the content of the protocol's own config file, a YAML

@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
@@ -42,6 +45,13 @@ type protocolMeta struct {
 	// options it may set (shared/protocol Info; ADR 0005 § 6, Q7).
 	ConfigAllowed bool     `json:"configAllowed"`
 	OptionKeys    []string `json:"optionKeys"`
+	// AgentFeatures are what the waas-agent serves on the protocol
+	// (shared/protocol Info); empty when it has no agent, and a template
+	// entry then takes no agent block.
+	AgentFeatures []protocol.AgentFeature `json:"agentFeatures"`
+	// AgentDefaults are what an entry's agent block falls back on, for the
+	// editor's placeholders; absent without an agent.
+	AgentDefaults *agentDefaults `json:"agentDefaults,omitempty"`
 	// The image-profile identity facts the admission webhook gates
 	// imageProfile on (shared/protocol Info): the template editor reads
 	// them instead of hard-coding protocol names.
@@ -50,6 +60,26 @@ type protocolMeta struct {
 	// HomeDir is where a template's home volume is mounted by default when
 	// it serves the protocol; empty for the platform default.
 	HomeDir string `json:"homeDir"`
+}
+
+// agentDefaults is the waas-agent's configuration when a template sets
+// none, read off the CR type's own fallbacks.
+type agentDefaults struct {
+	Resources corev1.ResourceRequirements `json:"resources"`
+	// MaxUploadSize is empty when the agent serves no file transfer.
+	MaxUploadSize string `json:"maxUploadSize"`
+}
+
+func agentDefaultsOf(info protocol.Info) *agentDefaults {
+	if len(info.AgentFeatures) == 0 {
+		return nil
+	}
+	var unset *waasv1alpha2.ProtocolAgent
+	out := &agentDefaults{Resources: unset.EffectiveResources()}
+	if info.HasAgent(protocol.AgentFiles) {
+		out.MaxUploadSize = resource.NewQuantity(unset.MaxUploadBytes(), resource.BinarySI).String()
+	}
+	return out
 }
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
@@ -85,6 +115,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
 			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
+			AgentFeatures: append([]protocol.AgentFeature{}, proto.AgentFeatures...), AgentDefaults: agentDefaultsOf(proto),
 			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity, HomeDir: proto.HomeDir,
 		})
 	}

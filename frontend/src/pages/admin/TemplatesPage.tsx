@@ -201,6 +201,7 @@ function toInput(tpl: WorkspaceTemplate): TemplateInput {
       exposeAudioPort: p.exposeAudioPort,
       config: p.config,
       options: p.options,
+      agent: p.agent,
     })),
     overrides:
       tpl.allowedOverrides || tpl.overridesOwner

@@ -35,6 +35,25 @@ type Grants struct {
 	Audio           auth.AudioGrant
 }
 
+// WithoutAgent drops the rights only the waas-agent serves on the entry's
+// protocol when its template turns the agent off: the policy still grants
+// them, nothing is there to serve them, and the portal hides what the
+// capabilities deny. A protocol that handles them itself (guacd, selkies)
+// keeps its grants.
+func (g Grants) WithoutAgent(entry *waasv1alpha2.WorkspaceProtocol) Grants {
+	if entry == nil || entry.Agent.IsEnabled() {
+		return g
+	}
+	info, _ := protocol.Lookup(entry.Name)
+	if info.HasAgent(protocol.AgentFiles) {
+		g.Files = auth.FileTransferGrant{}
+	}
+	if info.HasAgent(protocol.AgentAudio) {
+		g.Audio = auth.AudioGrant{}
+	}
+	return g
+}
+
 // Driver is one protocol's API face.
 type Driver interface {
 	// Capabilities builds the session's capability view from the grants.
