@@ -224,12 +224,22 @@ type ImageCatalogSource struct {
 
 // CatalogRegistryAPIType names the listing format a registry API
 // serves, i.e. which adapter converts it.
-// +kubebuilder:validation:Enum=kasm
+// +kubebuilder:validation:Enum=kasm;linuxserver
 type CatalogRegistryAPIType string
 
-// CatalogRegistryAPIKasm is the Kasm workspace registry format
-// (list.json, schema 1.1).
-const CatalogRegistryAPIKasm CatalogRegistryAPIType = "kasm"
+const (
+	// CatalogRegistryAPIKasm is the Kasm workspace registry format
+	// (list.json, schema 1.1).
+	CatalogRegistryAPIKasm CatalogRegistryAPIType = "kasm"
+	// CatalogRegistryAPILinuxserver is the linuxserver.io images API
+	// (api/v1/images), EXPERIMENTAL: its Selkies desktops are picked by
+	// a port heuristic.
+	CatalogRegistryAPILinuxserver CatalogRegistryAPIType = "linuxserver"
+)
+
+// CatalogRegistryAPITypes lists every CatalogRegistryAPIType. It must
+// mirror the Enum marker above (a marker cannot reference it).
+var CatalogRegistryAPITypes = []CatalogRegistryAPIType{CatalogRegistryAPIKasm, CatalogRegistryAPILinuxserver}
 
 // CatalogRegistryAPISource names a third-party registry listing API to
 // sync the catalog from.
@@ -240,17 +250,21 @@ type CatalogRegistryAPISource struct {
 	Type CatalogRegistryAPIType `json:"type"`
 
 	// URL of the listing; empty uses the type's public endpoint
-	// (kasm: https://registry.kasmweb.com/1.1/list.json). Set it for a
-	// mirror or a self-hosted registry.
+	// (kasm: https://registry.kasmweb.com/1.1/list.json; linuxserver:
+	// https://api.linuxserver.io/api/v1/images?include_config=true, a
+	// custom linuxserver url must keep include_config=true). Set it for
+	// a mirror or a self-hosted registry.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	URL string `json:"url,omitempty"`
 
-	// Channel selects which image tag the catalog references (kasm: a
-	// registry channel such as "1.19.0-rolling-weekly"). The registry
-	// only lists moving tags and leaves the choice to its client, so it
-	// is made here. Empty follows the registry's own default channel,
-	// which moves when the registry publishes a new release line.
+	// Channel selects which image tag the catalog references. Empty:
+	// kasm follows the registry's default channel (which moves when the
+	// registry publishes a new release line); linuxserver uses "latest".
+	// kasm: a registry channel such as "1.19.0-rolling-weekly"; the
+	// registry only lists moving tags and leaves the choice to its
+	// client, so it is made here. linuxserver: the image tag itself,
+	// such as "ubuntu-xfce", an image not publishing it being skipped.
 	// +optional
 	Channel string `json:"channel,omitempty"`
 }

@@ -87,8 +87,8 @@ var hints = map[string]hint{
 	"CatalogSourceModel.from":        {comment: "exactly one of url | configMapKeyRef | secretKeyRef | registryAPI"},
 	"CatalogSourceModel.auth":        {comment: "only meaningful with from.url"},
 	"CatalogConfigMapRef.key":        {comment: `empty reads "catalog.yaml"`},
-	"CatalogRegistryAPI.type":        {comment: "kasm"},
-	"CatalogRegistryAPI.channel":     {comment: "empty = the registry's default channel"},
+	"CatalogRegistryAPI.type":        {comment: "kasm | linuxserver"},
+	"CatalogRegistryAPI.channel":     {comment: "empty = the registry's default channel (kasm), latest (linuxserver)"},
 }
 
 // YAML renders the scaffold of the given payload type.

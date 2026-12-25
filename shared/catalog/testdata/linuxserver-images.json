@@ -1,0 +1,905 @@
+{
+  "status": "OK",
+  "last_updated": "2026-11-17 09:52:05+00:00",
+  "data": {
+    "repositories": {
+      "linuxserver": [
+        {
+          "name": "webtop",
+          "initial_date": "2021-04-20",
+          "github_url": "https://github.com/linuxserver/docker-webtop",
+          "project_url": "https://github.com/linuxserver/docker-webtop",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/webtop-logo.png",
+          "description": "webtop - Alpine, Ubuntu, Fedora, and Arch based containers containing full desktop environments in officially supported flavors accessible via any modern web browser.",
+          "version": "2dc8aec0-ls326",
+          "version_timestamp": "2026-11-17 04:34:44+00:00",
+          "category": "Remote Desktop",
+          "stable": true,
+          "deprecated": false,
+          "stars": 4513,
+          "monthly_pulls": 1282348,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "XFCE Alpine *Wayland Support"
+            },
+            {
+              "tag": "alpine-i3",
+              "desc": "i3 Alpine *Wayland Support"
+            },
+            {
+              "tag": "alpine-kde",
+              "desc": "KDE Alpine *Wayland Only"
+            },
+            {
+              "tag": "alpine-mate",
+              "desc": "MATE Alpine"
+            },
+            {
+              "tag": "arch-i3",
+              "desc": "i3 Arch *Wayland Support"
+            },
+            {
+              "tag": "arch-kde",
+              "desc": "KDE Arch *Wayland Only"
+            },
+            {
+              "tag": "arch-mate",
+              "desc": "MATE Arch"
+            },
+            {
+              "tag": "arch-xfce",
+              "desc": "XFCE Arch *Wayland Support"
+            },
+            {
+              "tag": "debian-i3",
+              "desc": "i3 Debian *Wayland Support"
+            },
+            {
+              "tag": "debian-kde",
+              "desc": "KDE Debian"
+            },
+            {
+              "tag": "debian-mate",
+              "desc": "MATE Debian"
+            },
+            {
+              "tag": "debian-xfce",
+              "desc": "XFCE Debian"
+            },
+            {
+              "tag": "fedora-i3",
+              "desc": "i3 Fedora *Wayland Support"
+            },
+            {
+              "tag": "fedora-kde",
+              "desc": "KDE Fedora *Wayland Support"
+            },
+            {
+              "tag": "fedora-mate",
+              "desc": "MATE Fedora"
+            },
+            {
+              "tag": "fedora-xfce",
+              "desc": "XFCE Fedora"
+            },
+            {
+              "tag": "ubuntu-i3",
+              "desc": "i3 Ubuntu *Wayland Support"
+            },
+            {
+              "tag": "ubuntu-kde",
+              "desc": "KDE Ubuntu *Wayland Support"
+            },
+            {
+              "tag": "ubuntu-lxqt",
+              "desc": "LXQt Ubuntu *Wayland Support"
+            },
+            {
+              "tag": "ubuntu-mate",
+              "desc": "MATE Ubuntu"
+            },
+            {
+              "tag": "ubuntu-xfce",
+              "desc": "XFCE Ubuntu *Wayland Support"
+            },
+            {
+              "tag": "dev",
+              "desc": "KDE Ubuntu *Current Selkies Development Head"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "amd64-latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "changelog": [
+            {
+              "date": "2026-10-02",
+              "desc": "Quality of life upgrades for KDE, MATE, and Xfce. Install base packages for flavors initialize KDE sessions properly."
+            },
+            {
+              "date": "2026-09-21",
+              "desc": "Updates for Selkies v2, add x11 init for ubuntu-kde, show ubuntu-lxqt branch."
+            },
+            {
+              "date": "2026-06-10",
+              "desc": "Rebase Alpine images to 3.24."
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-webtop?tab=readme-ov-file#application-setup",
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/data",
+                "desc": "abc users home directory",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Web Desktop GUI HTTP, must be proxied",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Web Desktop GUI HTTPS",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "Recommended for all desktop images.",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "hedgedoc",
+          "initial_date": "2020-12-22",
+          "github_url": "https://github.com/linuxserver/docker-hedgedoc",
+          "project_url": "https://hedgedoc.org/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/hedgedoc-banner.png",
+          "description": "[HedgeDoc] gives you access to all your files wherever you are.  HedgeDoc is a real-time, multi-platform collaborative markdown note editor.  This means that you can write notes with other people on your desktop, tablet or even on the phone.  You can sign-in via multiple auth providers like Facebook, Twitter, GitHub and many more on the homepage.",
+          "version": "1.12.0-ls213",
+          "version_timestamp": "2026-11-12 01:57:04+00:00",
+          "category": "Content Management",
+          "stable": true,
+          "deprecated": false,
+          "stars": 49,
+          "monthly_pulls": 12917,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "amd64-latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "changelog": [
+            {
+              "date": "2026-07-29",
+              "desc": "Rebase to Alpine 3.24."
+            },
+            {
+              "date": "2025-10-14",
+              "desc": "Rebase to Alpine 3.22."
+            },
+            {
+              "date": "2025-02-24",
+              "desc": "Add missing icu-data-full to fix bug with TextDecoder and image uploads."
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-hedgedoc?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "DB_HOST",
+                "value": "<hostname or ip>",
+                "desc": "Host address of mariadb database",
+                "optional": false
+              },
+              {
+                "name": "DB_PORT",
+                "value": "3306",
+                "desc": "Port to access mariadb database default is 3306",
+                "optional": false
+              },
+              {
+                "name": "DB_USER",
+                "value": "hedgedoc",
+                "desc": "Database user",
+                "optional": false
+              },
+              {
+                "name": "DB_PASS",
+                "value": "<secret password>",
+                "desc": "Database password",
+                "optional": false
+              },
+              {
+                "name": "DB_NAME",
+                "value": "hedgedoc",
+                "desc": "Database name",
+                "optional": false
+              },
+              {
+                "name": "CMD_DOMAIN",
+                "value": "localhost",
+                "desc": "The address the gui will be accessed at (ie. `192.168.1.1` or `hedgedoc.domain.com`).",
+                "optional": false
+              },
+              {
+                "name": "CMD_URL_ADDPORT",
+                "value": "false",
+                "desc": "Set to `true` if using a port other than `80` or `443`.",
+                "optional": true
+              },
+              {
+                "name": "CMD_PROTOCOL_USESSL",
+                "value": "false",
+                "desc": "Set to `true` if accessing over https via reverse proxy.",
+                "optional": true
+              },
+              {
+                "name": "CMD_PORT",
+                "value": "3000",
+                "desc": "If you wish to access hedgedoc at a port different than 80, 443 or 3000, you need to set this to that port (ie. `CMD_PORT=5000`) and change the port mapping accordingly (5000:5000).",
+                "optional": true
+              },
+              {
+                "name": "CMD_ALLOW_ORIGIN",
+                "value": "['localhost']",
+                "desc": "Comma-separated list of allowed hostnames",
+                "optional": true
+              },
+              {
+                "name": "CMD_DB_DIALECT",
+                "value": "",
+                "desc": "This variable allows selecting a database engine (if DB_HOST not set up). Available options are: `mariadb`, `mysql`, `postgres`, `sqlite`.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/hedgedoc/config",
+                "desc": "Persistent config files",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Web gui port (internal port also needs to be changed if accessing at port other than 80, 443 and 3000).",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "firefox",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/firefox-logo.png",
+          "description": "[Firefox] Browser, also known as Mozilla Firefox or simply Firefox, is a free and open-source web browser developed by the Mozilla Foundation and its subsidiary, the Mozilla Corporation. Firefox uses the Gecko layout engine to render web pages, which implements current and anticipated web standards.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": true,
+          "deprecated": false,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "changelog": [
+            {
+              "date": "2026-07-04",
+              "desc": "Deprecate Kasm branch."
+            },
+            {
+              "date": "2026-04-19",
+              "desc": "Rebase to resolute."
+            },
+            {
+              "date": "2026-03-31",
+              "desc": "Make Wayland default disable with PIXELFLUX_WAYLAND=false."
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-firefox?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "FIREFOX_CLI",
+                "value": "https://www.linuxserver.io/",
+                "desc": "Specify one or multiple Firefox CLI flags, this string will be passed to the application in full.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/firefox/config",
+                "desc": "Users home directory in the container, stores local files and settings",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Firefox desktop gui HTTP, must be proxied.",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Firefox desktop gui HTTPS.",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "This is needed for any modern website to function like youtube.",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "sonarr",
+          "initial_date": "2015-08-31",
+          "github_url": "https://github.com/linuxserver/docker-sonarr",
+          "project_url": "https://sonarr.tv/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/sonarr-banner.png",
+          "description": "sonarr (formerly NZBdrone) is a PVR for usenet and bittorrent users. It can monitor multiple RSS feeds for new episodes of your favorite shows and will grab, sort and rename them. It can also be configured to automatically upgrade the quality of files already downloaded when a better quality format becomes available.",
+          "version": "4.0.20.3014-ls5",
+          "version_timestamp": "2026-11-14 03:40:01+00:00",
+          "category": "Media Management",
+          "stable": true,
+          "deprecated": false,
+          "stars": 1149,
+          "monthly_pulls": 17946188,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases from Sonarr"
+            },
+            {
+              "tag": "develop",
+              "desc": "Development releases from Sonarr"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "amd64-latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "changelog": [
+            {
+              "date": "2026-10-19",
+              "desc": "Add krb5-libs for better postgresql support."
+            },
+            {
+              "date": "2026-10-12",
+              "desc": "Update `develop` branch to v5. New v5 installs will write initial credentials to container log."
+            },
+            {
+              "date": "2026-07-09",
+              "desc": "Workaround malformed ncurses database."
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-sonarr?tab=readme-ov-file#application-setup",
+            "readonly_supported": true,
+            "nonroot_supported": true,
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/sonarr/data",
+                "desc": "Database and sonarr configs",
+                "optional": false
+              },
+              {
+                "path": "/tv",
+                "host_path": "/path/to/tvseries",
+                "desc": "Location of TV library on disk (See note in Application setup)",
+                "optional": true
+              },
+              {
+                "path": "/downloads",
+                "host_path": "/path/to/downloadclient-downloads",
+                "desc": "Location of download managers output directory (See note in Application setup)",
+                "optional": true
+              }
+            ],
+            "ports": [
+              {
+                "external": "8989",
+                "internal": "8989",
+                "desc": "The port for the Sonarr web interface",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "olddesk",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/firefox-logo.png",
+          "description": "Hand-made edge case.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": true,
+          "deprecated": true,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-firefox?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "FIREFOX_CLI",
+                "value": "https://www.linuxserver.io/",
+                "desc": "Specify one or multiple Firefox CLI flags, this string will be passed to the application in full.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/firefox/config",
+                "desc": "Users home directory in the container, stores local files and settings",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Firefox desktop gui HTTP, must be proxied.",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Firefox desktop gui HTTPS.",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "This is needed for any modern website to function like youtube.",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "betadesk",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/firefox-logo.png",
+          "description": "Hand-made edge case.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": false,
+          "deprecated": false,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-firefox?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "FIREFOX_CLI",
+                "value": "https://www.linuxserver.io/",
+                "desc": "Specify one or multiple Firefox CLI flags, this string will be passed to the application in full.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/firefox/config",
+                "desc": "Users home directory in the container, stores local files and settings",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Firefox desktop gui HTTP, must be proxied.",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Firefox desktop gui HTTPS.",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "This is needed for any modern website to function like youtube.",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "Bad Name!",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/firefox-logo.png",
+          "description": "Hand-made edge case.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": true,
+          "deprecated": false,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-firefox?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "FIREFOX_CLI",
+                "value": "https://www.linuxserver.io/",
+                "desc": "Specify one or multiple Firefox CLI flags, this string will be passed to the application in full.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/firefox/config",
+                "desc": "Users home directory in the container, stores local files and settings",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Firefox desktop gui HTTP, must be proxied.",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Firefox desktop gui HTTPS.",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "This is needed for any modern website to function like youtube.",
+                "optional": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "noconfig",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/firefox-logo.png",
+          "description": "Hand-made edge case.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": true,
+          "deprecated": false,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "latest",
+              "desc": "Stable releases"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "latest"
+            },
+            {
+              "arch": "arm64",
+              "tag": "arm64v8-latest"
+            }
+          ]
+        },
+        {
+          "name": "devonly",
+          "initial_date": "2021-04-19",
+          "github_url": "https://github.com/linuxserver/docker-firefox",
+          "project_url": "https://www.mozilla.org/en-US/firefox/",
+          "project_logo": "http://example.com/devonly.png",
+          "description": "Hand-made edge case.",
+          "version": "1160.0build1-1xtradeb1.2404.1-ls137",
+          "version_timestamp": "2026-11-15 00:37:27+00:00",
+          "category": "Web Browser",
+          "stable": true,
+          "deprecated": false,
+          "stars": 328,
+          "monthly_pulls": 1623322,
+          "tags": [
+            {
+              "tag": "dev",
+              "desc": "Development builds"
+            }
+          ],
+          "architectures": [
+            {
+              "arch": "x86_64",
+              "tag": "amd64-dev"
+            },
+            {
+              "arch": "riscv64",
+              "tag": "riscv64-dev"
+            }
+          ],
+          "config": {
+            "application_setup": "https://github.com/linuxserver/docker-firefox?tab=readme-ov-file#application-setup",
+            "env_vars": [
+              {
+                "name": "PUID",
+                "value": "1000",
+                "desc": "User ID",
+                "optional": false
+              },
+              {
+                "name": "PGID",
+                "value": "1000",
+                "desc": "Group ID",
+                "optional": false
+              },
+              {
+                "name": "TZ",
+                "value": "Etc/UTC",
+                "desc": "Timezone",
+                "optional": false
+              },
+              {
+                "name": "FIREFOX_CLI",
+                "value": "https://www.linuxserver.io/",
+                "desc": "Specify one or multiple Firefox CLI flags, this string will be passed to the application in full.",
+                "optional": true
+              }
+            ],
+            "volumes": [
+              {
+                "path": "/config",
+                "host_path": "/path/to/firefox/config",
+                "desc": "Users home directory in the container, stores local files and settings",
+                "optional": false
+              }
+            ],
+            "ports": [
+              {
+                "external": "3000",
+                "internal": "3000",
+                "desc": "Firefox desktop gui HTTP, must be proxied.",
+                "optional": false
+              },
+              {
+                "external": "3001",
+                "internal": "3001",
+                "desc": "Firefox desktop gui HTTPS.",
+                "optional": false
+              }
+            ],
+            "custom": [
+              {
+                "name": "shm-size",
+                "name_compose": "shm_size",
+                "value": "1gb",
+                "desc": "This is needed for any modern website to function like youtube.",
+                "optional": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

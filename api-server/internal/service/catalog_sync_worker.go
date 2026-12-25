@@ -49,9 +49,13 @@ const (
 	// kasmRegistryDefaultURL is the public Kasm workspace registry
 	// listing, read when from.registryAPI.url is empty.
 	kasmRegistryDefaultURL = "https://registry.kasmweb.com/1.1/list.json"
+	// linuxserverRegistryDefaultURL is the public linuxserver.io images
+	// API, with the per-image config (ports, env) the adapter needs.
+	linuxserverRegistryDefaultURL = "https://api.linuxserver.io/api/v1/images?include_config=true"
 	// catalogMaxBytes caps a live response, manifest or registry listing
 	// alike: it is a remote party's body of arbitrary size, held in
-	// memory whole. Real ones are tens of KB (the Kasm listing ~130 KB).
+	// memory whole. Real ones are tens to hundreds of KB (the Kasm
+	// listing ~130 KB, the linuxserver one ~420 KB and growing).
 	catalogMaxBytes = 8 << 20
 
 	catalogSourceFetched = "Fetched"
@@ -650,18 +654,26 @@ func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha2.Workspa
 // unknown one (grandfathered data, a CRD newer than this binary) is a
 // sync failure like any other.
 func (w *CatalogSyncWorker) fetchRegistryAPI(ctx context.Context, src *waasv1alpha2.CatalogRegistryAPISource) (*catalog.File, error) {
-	if src.Type != waasv1alpha2.CatalogRegistryAPIKasm {
+	var (
+		listURL string
+		parse   func([]byte, string) (*catalog.File, error)
+	)
+	switch src.Type {
+	case waasv1alpha2.CatalogRegistryAPIKasm:
+		listURL, parse = kasmRegistryDefaultURL, catalog.ParseKasmRegistry
+	case waasv1alpha2.CatalogRegistryAPILinuxserver:
+		listURL, parse = linuxserverRegistryDefaultURL, catalog.ParseLinuxserverRegistry
+	default:
 		return nil, fmt.Errorf("unsupported spec.catalog.from.registryAPI.type %q", src.Type)
 	}
-	listURL := src.URL
-	if listURL == "" {
-		listURL = kasmRegistryDefaultURL
+	if src.URL != "" {
+		listURL = src.URL
 	}
 	raw, err := w.httpGet(ctx, listURL, "")
 	if err != nil {
 		return nil, err
 	}
-	return catalog.ParseKasmRegistry(raw, src.Channel)
+	return parse(raw, src.Channel)
 }
 
 // httpGet is the one live GET of the worker: shared client and timeout,
