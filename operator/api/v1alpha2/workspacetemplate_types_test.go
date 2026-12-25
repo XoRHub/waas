@@ -200,6 +200,36 @@ func TestHomeClaimViolationRefusesANonPositiveSize(t *testing.T) {
 	}
 }
 
+// A PVC only has storage: any other key is a typo, refused by name except
+// where already stored in the same list.
+func TestHomeClaimViolationRefusesAnUnknownResource(t *testing.T) {
+	with := func(requests, limits corev1.ResourceName) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		resources := &spec.EnsureHomeClaimTemplate().Spec.Resources
+		resources.Requests = corev1.ResourceList{requests: resource.MustParse("1Gi")}
+		resources.Limits = corev1.ResourceList{limits: resource.MustParse("1Gi")}
+		return spec
+	}
+	ok := corev1.ResourceStorage
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec // old nil: a create
+		refused   string
+	}{
+		"create, storage":        {nil, with(ok, ok), ""},
+		"create, typo request":   {nil, with("torage", ok), `resources.requests: unknown resource "torage"`},
+		"create, typo limit":     {nil, with(ok, "cpu"), `resources.limits: unknown resource "cpu"`},
+		"update, typo kept":      {with("torage", "cpu"), with("torage", "cpu"), ""},
+		"update, typo added":     {with(ok, ok), with("torage", ok), `"torage"`},
+		"update, another typo":   {with("torage", ok), with("storag", ok), `"storag"`},
+		"update, typo to limits": {with("torage", ok), with(ok, "torage"), `resources.limits`},
+	} {
+		got := HomeClaimViolation(tc.old, tc.next)
+		if (tc.refused == "") != (got == "") || !strings.Contains(got, tc.refused) {
+			t.Errorf("%s: HomeClaimViolation() = %q, want %q", name, got, tc.refused)
+		}
+	}
+}
+
 // An empty storage class counts as unset for the immutability rule, like
 // an absent one: moving between the two is no change, and pinning a
 // class from either is the one allowed edit.

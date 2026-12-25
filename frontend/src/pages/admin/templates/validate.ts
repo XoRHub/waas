@@ -36,7 +36,8 @@ export const validateKasmVNCConfig = mappingOrEmpty(
 const claimSpecMapping = mappingOrEmpty('admin.templatesPage.homeClaimSpecMustBeMapping');
 
 // The home PVC spec is passed through as is, its fields being the server's to
-// judge, except the shape of those the General tab reads.
+// judge, except the shape of those the General tab reads and the resource
+// names, a free map where a typo would otherwise only surface on save.
 export function validateClaimSpec(value: unknown): YamlIssue[] {
   const issues = claimSpecMapping(value);
   if (issues.length > 0 || !value) return issues;
@@ -52,12 +53,22 @@ export function validateClaimSpec(value: unknown): YamlIssue[] {
           },
         ]
       : [];
-  const resources = spec.resources as { requests?: unknown } | null | undefined;
+  const resources = spec.resources as { requests?: unknown; limits?: unknown } | null | undefined;
+  const onlyStorage = (v: unknown, field: string): YamlIssue[] =>
+    Object.keys(typeof v === 'object' && v !== null && !Array.isArray(v) ? v : {})
+      .filter((key) => key !== 'storage')
+      .map((key) => ({
+        line: 0,
+        message: i18n.t('admin.templatesPage.homeClaimSpecUnknownResource', { field, key }),
+      }));
   const requests = resources?.requests as { storage?: unknown } | null | undefined;
   return [
     ...scalar(spec.storageClassName, 'storageClassName'),
     ...mapping(resources, 'resources'),
     ...mapping(requests, 'resources.requests'),
     ...scalar(requests?.storage, 'resources.requests.storage'),
+    ...mapping(resources?.limits, 'resources.limits'),
+    ...onlyStorage(requests, 'resources.requests'),
+    ...onlyStorage(resources?.limits, 'resources.limits'),
   ];
 }

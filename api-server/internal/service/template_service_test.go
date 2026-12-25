@@ -516,6 +516,21 @@ func TestTemplateInputRefusals(t *testing.T) {
 		t.Fatalf("a valid size must decode, got %v", err)
 	}
 
+	// The rest of the block is as strict, and every error names its own path.
+	for block, want := range map[string]string{
+		`{"volumeClaimTemplates":{}}`:                                                 `homeVolume: json: unknown field "volumeClaimTemplates"`,
+		`{"emptyDir":{"sizeLimt":"2Gi"}}`:                                             `homeVolume.emptyDir: json: unknown field "sizeLimt"`,
+		`{"volumeClaimTemplate":{"sepc":{}}}`:                                         `homeVolume.volumeClaimTemplate: json: unknown field "sepc"`,
+		`{"volumeClaimTemplate":{"metadata":{"label":{}}}}`:                           `homeVolume.volumeClaimTemplate.metadata: json: unknown field "label"`,
+		`{"emptyDir":{"sizeLimit":"ten"}}`:                                            `homeVolume.emptyDir.sizeLimit must be a valid quantity (e.g. 10Gi)`,
+		`{"volumeClaimTemplate":{"spec":{"resources":{"limits":{"storage":"ten"}}}}}`: `homeVolume.volumeClaimTemplate.spec.resources.limits.storage must be a valid quantity (e.g. 10Gi)`,
+	} {
+		err := json.Unmarshal([]byte(`{"homeVolume":`+block+`}`), &TemplateInput{})
+		if err == nil || err.Error() != want {
+			t.Fatalf("%s: got %v, want %s", block, err, want)
+		}
+	}
+
 	// The pre-v1alpha2 homeVolume.labels / .annotations would otherwise
 	// decode into nothing and wipe the block: refused with their new place,
 	// empty values accepted, the new shape unaffected.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import { validateClaimSpec } from './validate';
 
 describe('validateClaimSpec', () => {
@@ -11,6 +12,29 @@ describe('validateClaimSpec', () => {
       { resources: { requests: { storage: '10Gi' } }, storageClassName: 'fast', selector: {} },
     ]) {
       expect(validateClaimSpec(spec)).toEqual([]);
+    }
+  });
+
+  it('names a resource other than storage', () => {
+    for (const list of ['requests', 'limits']) {
+      const message = validateClaimSpec({ resources: { [list]: { torage: '10Gi' } } })[0]?.message;
+      expect(message).toContain(`resources.${list}`);
+      expect(message).toContain('torage');
+    }
+  });
+
+  it('reports a non-mapping resource list once', () => {
+    for (const list of ['requests', 'limits']) {
+      for (const value of ['10Gi', ['10Gi']]) {
+        expect(validateClaimSpec({ resources: { [list]: value } })).toEqual([
+          {
+            line: 0,
+            message: i18n.t('admin.templatesPage.homeClaimSpecFieldMustBeMapping', {
+              field: `resources.${list}`,
+            }),
+          },
+        ]);
+      }
     }
   });
 
