@@ -317,6 +317,46 @@ describe('TemplateDialog — apply catalog recommendation', () => {
   });
 });
 
+describe('TemplateDialog — env suggestions vs existing entries', () => {
+  it('drops a suggestion once another control wrote the same env name', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+    await openSection(en.admin.templatesPage.env);
+    expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
+    // A hand-added row stands in for the Selkies fieldset writing the name.
+    await userEvent.click(
+      screen.getByRole('button', { name: new RegExp(en.admin.templatesPage.addEnv) }),
+    );
+    const names = screen.getAllByLabelText('name');
+    await userEvent.type(names[names.length - 1], 'WAAS_DESKTOP_PASSWORD');
+    expect(screen.queryByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeNull();
+  });
+});
+
+describe('TemplateDialog — Selkies settings fieldset', () => {
+  const legend = en.admin.templatesPage.selkies.legend;
+  it.each([
+    ['selkies', true],
+    ['vnc', false],
+    ['kasmvnc', false],
+  ])('%s entry: fieldset shown = %s', async (name, shown) => {
+    const input: TemplateInput = {
+      ...initial,
+      protocols: [{ name, port: 3001, default: true }],
+    };
+    renderWithProviders(<TemplateDialog isNew initial={input} onClose={() => {}} />);
+    await openProtocolsTab();
+    expect(screen.queryAllByText(legend).length > 0).toBe(shown);
+  });
+});
+
 describe('TemplateDialog — protocol prefill on catalog pick', () => {
   // A kasmvnc-only catalog, like one synced from the Kasm registry;
   // Chromium carries no recommendation (no apply button at all), Firefox

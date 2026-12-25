@@ -19,6 +19,7 @@ import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
 import { ImageProfileFieldset } from './ImageProfileFieldset';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
+import { SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
 import { ProtocolsFieldset } from './ProtocolsFieldset';
@@ -475,6 +476,9 @@ export function TemplateDialog({
                       protocol={activeEntry.name}
                     />
                   )}
+                {activeEntry?.name === 'selkies' && (
+                  <SelkiesSettingsFieldset env={input.env} onChange={(env) => set({ env })} />
+                )}
               </>
             ),
           },
@@ -504,7 +508,9 @@ export function TemplateDialog({
               <EnvFieldset
                 env={input.env}
                 onChange={(env) => set({ env })}
-                suggestions={envSuggestions.filter((s) => !s.adopted)}
+                suggestions={envSuggestions.filter(
+                  (s) => !s.adopted && !input.env?.some((e) => e.name === s.name),
+                )}
                 onAdopt={adoptSuggestion}
                 valuePlaceholders={Object.fromEntries(
                   envSuggestions.filter((s) => s.description).map((s) => [s.name, s.description!]),
