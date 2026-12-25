@@ -290,7 +290,7 @@ catalogs:
     # within its line, but never across Kasm versions. Never `develop`.
     # Empty follows the registry's own `default_channel`, which jumps to
     # the next Kasm release when upstream publishes it. Entries synced
-    # this way carry no icon and no profile/recommended/kasmvnc hint.
+    # this way carry no profile/recommended/kasmvnc hint.
     channel: "1.19.0-rolling-weekly"
     # -- URL of a published catalog.yaml to sync instead of the Kasm
     # registry API (`spec.catalog.from.url`; `channel` is then unused) —

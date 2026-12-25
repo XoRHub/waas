@@ -204,10 +204,14 @@ entries a manifest yields, so everything downstream is unchanged.
   such release (`develop`, or a release tag itself) yields a
   single-version entry. Neither carries a `waas` range (Kasm release numbers say nothing about WaaS
   versions), so their compatibility stays unknown.
-- **No icon, no hints.** The registry has no directly usable icon and
-  no `profile`, `recommended` or `kasmvnc` data, so these entries carry
-  none: no icon, no badge, no recommendation prefill, and the template
-  editor's KasmVNC section does not get the image's own defaults.
+- **Icons, no hints.** Each entry's icon is the workspace's `image_src`,
+  served under `icons/` next to the listing. A mirror serves its own,
+  over `https` and reachable from users' browsers without
+  authentication, otherwise the OS icon shows (the sync still succeeds);
+  its URL path is visible to portal users, so keep no secret in it. The
+  registry has no `profile`, `recommended` or `kasmvnc` data, so these
+  entries carry none: no badge, no recommendation prefill, and the
+  template editor's KasmVNC section does not get the image's own defaults.
   Picking one for a new template still fills an empty protocol list,
   from the catalog's `spec.protocols` (`[kasmvnc]`).
 - **Scope and trust.** Every reference is emitted under `docker.io`,

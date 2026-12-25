@@ -1031,7 +1031,7 @@ const workerKasmListing = `{
   "channels": ["develop", "1.19.0", "1.19.0-rolling-weekly"],
   "default_channel": "1.19.0-rolling-weekly",
   "workspaces": [
-    {"friendly_name": "Terminal", "description": "A terminal.",
+    {"friendly_name": "Terminal", "description": "A terminal.", "image_src": "terminal.png",
      "docker_registry": "https://index.docker.io/v1/", "architecture": ["amd64", "s390x"],
      "compatibility": [{"version": "1.19.x", "image": "kasmweb/terminal:develop",
        "available_tags": ["develop", "1.19.0", "1.19.0-rolling-weekly"]}]},
@@ -1042,7 +1042,8 @@ const workerKasmListing = `{
 
 func TestCatalogSyncWorkerRegistryAPI(t *testing.T) {
 	body, status := []byte(workerKasmListing), http.StatusOK
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	// TLS: only an https listing yields icons.
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 		_, _ = w.Write(body)
 	}))
@@ -1050,10 +1051,11 @@ func TestCatalogSyncWorkerRegistryAPI(t *testing.T) {
 
 	img := workerRegistryImage("kasm", &waasv1alpha2.ImageCatalogSpec{
 		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: &waasv1alpha2.CatalogRegistryAPISource{
-			Type: waasv1alpha2.CatalogRegistryAPIKasm, URL: srv.URL,
+			Type: waasv1alpha2.CatalogRegistryAPIKasm, URL: srv.URL + "/1.1/list.json",
 		}},
 	})
 	w, c, catalogRepo := catalogWorkerFixture(t, img)
+	w.HTTPClient = srv.Client()
 	ctx := context.Background()
 
 	if err := w.syncOne(ctx, img); err != nil {
@@ -1070,6 +1072,7 @@ func TestCatalogSyncWorkerRegistryAPI(t *testing.T) {
 	for _, e := range entries {
 		byImage[e.Image] = e
 		if e.DefaultImage != def || e.WaasRange != "" || e.DisplayName != "Terminal" || e.OS != "linux" ||
+			e.Icon != srv.URL+"/1.1/icons/terminal.png" ||
 			!slices.Equal(e.Architectures, []string{"amd64"}) {
 			t.Errorf("row mismatch: %+v", e)
 		}

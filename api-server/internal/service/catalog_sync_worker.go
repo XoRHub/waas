@@ -660,7 +660,11 @@ func (w *CatalogSyncWorker) fetchRegistryAPI(ctx context.Context, src *waasv1alp
 	)
 	switch src.Type {
 	case waasv1alpha2.CatalogRegistryAPIKasm:
-		listURL, parse = kasmRegistryDefaultURL, catalog.ParseKasmRegistry
+		listURL = kasmRegistryDefaultURL
+		// The closure reads listURL after the src.URL override below.
+		parse = func(data []byte, channel string) (*catalog.File, error) {
+			return catalog.ParseKasmRegistry(data, channel, listURL)
+		}
 	case waasv1alpha2.CatalogRegistryAPILinuxserver:
 		listURL, parse = linuxserverRegistryDefaultURL, catalog.ParseLinuxserverRegistry
 	default:
