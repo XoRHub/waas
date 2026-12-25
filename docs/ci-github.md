@@ -191,19 +191,23 @@ consumers.
   - Desktop images are out of scope (separate `waas-core-images` /
     `waas-workspace-images` repos; workspace images are versioned
     `X.Y.n` against the waas minor they target).
-- **A MINOR app release needs a matching workspace-images release**,
+- **A MINOR app release wants a matching workspace-images release**,
   and that repo follows on its own. The default bootstrap catalog
-  (`catalogs.waasImages`) derives its URL from `appVersion`'s minor and
-  is published by `waas-workspace-images` (`catalogs/X.Y/catalog.yaml`;
-  the kasm bootstrap reads the Kasm registry API instead), so a bump to
-  `X.Y` makes the chart read a file that only exists once that repo's
-  `images.yaml` `release:` moves to `X.Y`. Its `release-sync.yml` watches this repo's `appVersion` daily
-  and opens the bump PR itself — merging that PR is the only manual
-  step, and it is in the other repo, not here. Nothing on this side
-  waits for it: the `promote` job only emits a warning when the minor's
-  catalog is not up yet (the registry approvals hold regardless, so
-  the gap costs picker metadata, not a working install). A patch release
-  changes nothing.
+  (`catalogs.waasImages`) is a constant: the unified registry
+  `https://xorhub.github.io/waas-workspace-images/catalog.json`,
+  published by `waas-workspace-images` (the kasm bootstrap reads the
+  Kasm registry API instead). It carries every published minor's latest
+  images with their `waas` range, so the chart never 404s on a new
+  minor; until that repo's `images.yaml` `release:` moves to `X.Y` the
+  picker simply keeps offering the previous minor's images. (On a chart
+  older than the newest image minor, the picker's default row is that
+  newest version, flagged incompatible: see docs/image-catalog.md.) Its
+  `release-sync.yml` watches this repo's `appVersion` daily and opens
+  the bump PR itself — merging that PR is the only manual step, and it
+  is in the other repo, not here. Nothing on this side waits for it:
+  the `promote` job only emits a warning when the registry is
+  unreachable or has no `>=X.Y` version yet. A patch release changes
+  nothing.
 - Each package gets its own release PR (`separate-pull-requests: true`).
   The app's release PR bumps `CHANGELOG.md` and `helm/waas/Chart.yaml`'s
   `appVersion` (`x-release-please-start-version`/`end` marker scoped to

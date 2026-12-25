@@ -1,6 +1,6 @@
 # Bootstrap catalogs — see values.yaml (.Values.catalogs) and
 # docs/image-catalog.md. Registry-wide approval + a live catalog sync
-# (a published catalog.yaml, or the Kasm registry API for kasm) so the
+# (waasImages: a published registry file; kasm: the Kasm registry API) so the
 # portal's picker isn't empty on a first install. Purely a seed: an
 # admin can edit or delete either CR afterwards like any other WorkspaceImage
 # (e.g. once gitops/governance/images.yaml takes over as the canonical
@@ -24,7 +24,7 @@ spec:
   enabled: true
   catalog:
     from:
-      url: {{ .Values.catalogs.waasImages.catalogURL | default (printf "https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/%s/catalog.yaml" (include "waas.appMinor" .)) }}
+      url: {{ .Values.catalogs.waasImages.catalogURL | default "https://xorhub.github.io/waas-workspace-images/catalog.json" }}
 {{- end }}
 ---
 {{- if .Values.catalogs.kasm.enabled }}

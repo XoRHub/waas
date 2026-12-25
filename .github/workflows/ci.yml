@@ -535,27 +535,27 @@ jobs:
           cat release-images.md >> notes.md
           gh release edit "$TAG" --notes-file notes.md
       # Advisory only, and deliberately so: a waas release must never
-      # depend on the state of another repo. The chart derives the
-      # catalogs.waasImages URL from this release's appVersion minor
-      # (catalogs.kasm reads the Kasm registry API instead), and
-      # waas-workspace-images publishes it when its own
-      # release-sync.yml bump PR is merged there. Until that lands the
-      # URL 404s — the registry approvals still hold, so the cost is a
-      # picker without metadata. This step only makes that visible on
-      # release day instead of letting it surface as an empty portal.
-      - name: Warn if this minor's bootstrap catalog is not published yet
+      # depend on the state of another repo. The chart's
+      # catalogs.waasImages reads the unified registry published by
+      # waas-workspace-images (catalogs.kasm reads the Kasm registry API
+      # instead); it never 404s on a new minor, but until that repo's
+      # release-sync.yml bump PR is merged there no version carries this
+      # minor's `waas` range, so the picker keeps offering the previous
+      # minor's images. This step only makes that visible on release day.
+      - name: Warn if the images registry has nothing for this minor yet
         run: |
           set -uo pipefail
           VERSION="${TAG#v}"
           MINOR="${VERSION%.*}"
-          BASE="https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/${MINOR}"
-          for f in catalog.yaml; do
-            if curl -fsSL -o /dev/null "${BASE}/${f}"; then
-              echo "catalogs/${MINOR}/${f}: published"
-            else
-              echo "::warning title=Bootstrap catalog missing::catalogs/${MINOR}/${f} is not published in waas-workspace-images yet, so catalogs.waasImages will 404 for this release until its release-sync.yml bump PR is merged there."
-            fi
-          done
+          URL="https://xorhub.github.io/waas-workspace-images/catalog.json"
+          if ! curl -fsSL --retry 3 --max-time 30 -o catalog.json "$URL"; then
+            echo "::warning title=Images registry unreachable::${URL} could not be fetched, so catalogs.waasImages cannot sync until it is back."
+          # A compound range (">=0.9 <1.0") is not matched: at worst a harmless false warning.
+          elif grep -q "\"waas\": *\">=${MINOR}\"" catalog.json; then
+            echo "images registry: carries versions for waas ${MINOR}"
+          else
+            echo "::warning title=Images registry not updated::no version in ${URL} targets waas >=${MINOR} yet, so the picker keeps offering the previous minor's images until the first image release for ${MINOR} is merged in waas-workspace-images."
+          fi
 
   # Independent OCI publish of the chart, gated on the "helm/waas"
   # package's OWN release (its SemVer, not the app's). No repackage-

@@ -211,7 +211,8 @@ adminPolicy:
   remoteWorkspaces: true
 
 # Bootstrap of the two official image catalogs (registry-mode WorkspaceImage
-# approvals + live catalog.yaml sync, see docs/image-catalog.md) so a first
+# approvals + live catalog sync: a published registry file for waasImages,
+# the Kasm registry API for kasm; see docs/image-catalog.md) so a first
 # `helm install` already has at least one usable catalog instead of an empty
 # portal until GitOps governance (gitops/governance/images.yaml) kicks in.
 # Same doctrine as adminPolicy below: a visible, auditable CR, editable/
@@ -243,13 +244,25 @@ catalogs:
     # linux desktops only, i.e. vnc: in-cluster rdp is the windows (KubeVirt)
     # path and ssh only exists for remote workspaces.
     protocols: [vnc]
-    # -- URL of the published catalog.yaml for this registry. Empty derives
-    # it from the chart's appVersion: waas-workspace-images publishes one
-    # catalog per waas minor, so a chart at appVersion X.Y.Z reads
-    # `https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog.yaml`
-    # and never a catalog generated for a newer schema. Set it to pin
-    # another minor or a mirror.
-    # @default -- derived from `.Chart.AppVersion`
+    # -- URL of the catalog file to sync. Empty (default) reads the unified
+    # registry waas-workspace-images publishes on GitHub Pages (every
+    # published minor's latest images, each version tagged with the waas
+    # range it targets; the page at the same root is browsable). Set it to
+    # pin a mirror or another file, e.g. an air-gapped copy. The per-minor
+    # files `catalogs/X.Y/catalog.yaml` stay published for older charts and
+    # can still be pinned here. On a chart OLDER than the newest published
+    # image minor, each app's default row is its newest version, flagged
+    # incompatible (its `waas` range is above the cluster's version), with
+    # the hints of that minor: pick the version built for your minor in the
+    # Version select, or pin
+    # https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog.yaml
+    # to keep the one-minor behaviour. At or above the newest minor nothing
+    # is flagged. The default fetch host is `xorhub.github.io` (was
+    # `raw.githubusercontent.com`): with an egress allowlist or proxy, allow
+    # it, or the sync fails after upgrade (previous rows stay served, only
+    # `status.catalog.lastSyncError` says so). Offline alternative: see
+    # "Air-gapped clusters" in docs/image-catalog.md.
+    # @default -- the unified registry, `https://xorhub.github.io/waas-workspace-images/catalog.json`
     catalogURL: ""
   # docker.io/kasmweb — official Kasm images, native KasmVNC data plane
   # (see docs/kasmvnc-internals.md). Off by default: it's an extra, heavier data

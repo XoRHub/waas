@@ -1,6 +1,6 @@
 # Dev catalog — mirrors gitops/governance/images.yaml, pointed at the
 # published registry images (ghcr.io/xorhub/waas-workspace-images/*, that
-# repo's catalogs/<X.Y>/catalog.yaml) by default: no local build/import
+# repo's unified catalog.json registry) by default: no local build/import
 # needed. For local iteration on a waas-workspace-images change, `make
 # dev-load-images LOCAL_IMAGES="firefox devtools"` builds (via the sibling
 # checkout, see WAAS_WORKSPACE_IMAGES_DIR in the Makefile) and imports

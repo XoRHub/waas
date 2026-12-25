@@ -13,7 +13,7 @@ DEV_IMAGES       := operator api-server wwt kasmvnc-sidecar frontend
 
 # Workspace desktop images. hack/dev/images-dev.yaml + templates-dev.yaml
 # point at the published registry (ghcr.io/xorhub/waas-workspace-images/*,
-# catalogs/<X.Y>/catalog.yaml of that repo) by default — no local
+# its unified catalog.json registry) by default — no local
 # build/import needed. For local iteration on a waas-workspace-images
 # change, pass LOCAL_IMAGES (space-separated IMAGE= variants from that
 # repo's own Makefile, e.g. "firefox devtools ubuntu-desktop-noble") to
