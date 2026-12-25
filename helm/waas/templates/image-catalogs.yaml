@@ -1,58 +1,53 @@
 # Bootstrap catalogs — see values.yaml (.Values.catalogs) and
 # docs/image-catalog.md. Registry-wide approval + a live catalog sync
-# (waasImages: a published registry file; kasm: the Kasm registry API) so the
-# portal's picker isn't empty on a first install. Purely a seed: an
-# admin can edit or delete either CR afterwards like any other WorkspaceImage
+# (waasImages: a published registry file; kasm: the Kasm registry API;
+# linuxserver: the linuxserver.io images API, EXPERIMENTAL and off by
+# default) so the portal's picker isn't empty on a first install. Purely a
+# seed: an admin can edit or delete any CR afterwards like any other WorkspaceImage
 # (e.g. once gitops/governance/images.yaml takes over as the canonical
 # source — never enable both at once for the same name).
-{{- if .Values.catalogs.waasImages.enabled }}
+{{- /* Shared WorkspaceImage skeleton; .from is the rendered catalog.from body. */ -}}
+{{- define "waas.bootstrapImage" -}}
 apiVersion: waas.xorhub.io/v1alpha2
 kind: WorkspaceImage
 metadata:
-  name: {{ .Values.catalogs.waasImages.name }}
-  namespace: {{ include "waas.workspacesNamespace" . }}
+  name: {{ .c.name }}
+  namespace: {{ include "waas.workspacesNamespace" .ctx }}
   labels:
-    {{- include "waas.labels" . | nindent 4 }}
+    {{- include "waas.labels" .ctx | nindent 4 }}
 spec:
-  displayName: {{ .Values.catalogs.waasImages.displayName | quote }}
-  registry: {{ .Values.catalogs.waasImages.registry }}
-  {{- with .Values.catalogs.waasImages.tagPolicy }}
+  displayName: {{ .c.displayName | quote }}
+  registry: {{ .c.registry }}
+  {{- with .c.tagPolicy }}
   tagPolicy: {{ . }}
   {{- end }}
   protocols:
-    {{- toYaml .Values.catalogs.waasImages.protocols | nindent 4 }}
+    {{- toYaml .c.protocols | nindent 4 }}
   enabled: true
   catalog:
     from:
-      url: {{ .Values.catalogs.waasImages.catalogURL | default "https://xorhub.github.io/waas-workspace-images/catalog.json" }}
+      {{- .from | nindent 6 }}
+{{- end }}
+{{- /* registryAPI source; .c.registryURL (a mirror) is omitted when empty. */ -}}
+{{- define "waas.registryAPI" -}}
+registryAPI:
+  type: {{ .type }}
+  {{- with .c.channel }}
+  channel: {{ . | quote }}
+  {{- end }}
+  {{- with .c.registryURL }}
+  url: {{ . }}
+  {{- end }}
+{{- end }}
+{{- if .Values.catalogs.waasImages.enabled }}
+{{ include "waas.bootstrapImage" (dict "ctx" . "c" .Values.catalogs.waasImages "from" (printf "url: %s" (.Values.catalogs.waasImages.catalogURL | default "https://xorhub.github.io/waas-workspace-images/catalog.json"))) }}
 {{- end }}
 ---
 {{- if .Values.catalogs.kasm.enabled }}
-apiVersion: waas.xorhub.io/v1alpha2
-kind: WorkspaceImage
-metadata:
-  name: {{ .Values.catalogs.kasm.name }}
-  namespace: {{ include "waas.workspacesNamespace" . }}
-  labels:
-    {{- include "waas.labels" . | nindent 4 }}
-spec:
-  displayName: {{ .Values.catalogs.kasm.displayName | quote }}
-  registry: {{ .Values.catalogs.kasm.registry }}
-  {{- with .Values.catalogs.kasm.tagPolicy }}
-  tagPolicy: {{ . }}
-  {{- end }}
-  protocols:
-    {{- toYaml .Values.catalogs.kasm.protocols | nindent 4 }}
-  enabled: true
-  catalog:
-    from:
-      {{- if .Values.catalogs.kasm.catalogURL }}
-      url: {{ .Values.catalogs.kasm.catalogURL }}
-      {{- else }}
-      registryAPI:
-        type: kasm
-        {{- with .Values.catalogs.kasm.channel }}
-        channel: {{ . | quote }}
-        {{- end }}
-      {{- end }}
+{{ include "waas.bootstrapImage" (dict "ctx" . "c" .Values.catalogs.kasm "from" (ternary (printf "url: %s" .Values.catalogs.kasm.catalogURL) (include "waas.registryAPI" (dict "type" "kasm" "c" .Values.catalogs.kasm)) (not (empty .Values.catalogs.kasm.catalogURL)))) }}
+{{- end }}
+---
+{{- if .Values.catalogs.linuxserver.enabled }}
+# EXPERIMENTAL: Selkies detection is a heuristic over a third-party API.
+{{ include "waas.bootstrapImage" (dict "ctx" . "c" .Values.catalogs.linuxserver "from" (include "waas.registryAPI" (dict "type" "linuxserver" "c" .Values.catalogs.linuxserver))) }}
 {{- end }}

@@ -174,7 +174,7 @@ Consequences of the unified registry, worth knowing at upgrade:
   `tagPolicy: tag`, `protocols: [vnc]`, e.g. through GitOps) carrying
   that `configMapKeyRef`. This applies to `catalogs.waasImages` only:
   `catalogs.kasm` reads the Kasm-native listing, mirrored with
-  `registryAPI.url`, not a catalog v1 file.
+  `catalogs.kasm.registryURL` (`registryAPI.url`), not a catalog v1 file.
 
 ### Kasm catalog
 
@@ -225,6 +225,11 @@ entries a manifest yields, so everything downstream is unchanged.
   `helm upgrade` (see the chart README), otherwise the kasm bootstrap
   fails on the new `registryAPI` field and its CEL rule.
 
+To read a mirror or self-hosted copy of the registry API, set
+`--set catalogs.kasm.registryURL=https://kasm-mirror.example/...`
+(rendered as `registryAPI.url`; empty uses the public registry). It only
+applies on the registry API branch: `catalogURL` wins when both are set.
+
 Setting `catalogs.kasm.catalogURL` switches the bootstrap back to
 `from.url`. `waas-workspace-images`' kasm script stays for those users:
 it still publishes `catalogs/<X.Y>/catalog-kasmweb.yaml`, pinned to
@@ -246,8 +251,22 @@ with the same prefix tie in `FindImage` and the first in list order wins).
 `from.registryAPI: {type: linuxserver, channel: <tag>}` syncs the
 Selkies desktops of `lscr.io/linuxserver/*` straight from the
 linuxserver.io images API. `shared/catalog/linuxserverregistry.go`
-converts the listing into the same entries a manifest yields. No chart
-bootstrap or seed ships it yet.
+converts the listing into the same entries a manifest yields.
+
+Enable the chart's bootstrap with `--set catalogs.linuxserver.enabled=true`
+(`catalogs.linuxserver.channel` sets the tag). It is **off by default**,
+EXPERIMENTAL, and needs egress to `api.linuxserver.io`. A policy that
+restricts `images` must name `linuxserver` (and `selkies-webtop` for the
+exact entry); a policy with `images: []` sees everything. With the
+chart's default policy (1 CPU / 1Gi per workspace) non-admin users cannot
+run these desktops (a Selkies desktop needs 2Gi): raise the policy
+limits. The dev seed (`hack/dev/images-dev.yaml`) carries the same
+registry-wide `linuxserver` entry; never enable the chart's bootstrap
+together with it (same name and same registry prefix). Unlike
+`catalogs.kasm` there is no `catalogURL`: no catalog file is published. To
+read a mirror or self-hosted copy of the API instead, set
+`--set catalogs.linuxserver.registryURL=https://mirror.example/api/v1/images?include_config=true`
+(rendered as `registryAPI.url`; empty, the default, uses the public API).
 
 - **Source.** The default `url` is
   `https://api.linuxserver.io/api/v1/images?include_config=true`. The
@@ -262,7 +281,13 @@ bootstrap or seed ships it yet.
   `tags` list publishes that tag; an image that does not is skipped. The
   listing names moving tags only (the pinned `<version>-ls<N>` form is
   not part of it), so entries carry no `versions[]`: the image behind a
-  reference changes without the reference changing.
+  reference changes without the reference changing. Because of that the
+  chart defaults `catalogs.linuxserver.tagPolicy` to `any`: with `tag`,
+  the default `latest` is refused at workspace admission ("requires a
+  fixed tag"), and no single non-`latest` tag exists across linuxserver
+  images. To tighten it, pin `channel` (e.g. `ubuntu-xfce`) and set
+  `tagPolicy: tag`, accepting that only images publishing that tag are
+  offered.
 - **Selkies detection is a heuristic.** The API has no base-image field
   and lists no `SELKIES_*` variable, so an image counts as a Selkies
   desktop when its `config.ports` publish **both** internal ports

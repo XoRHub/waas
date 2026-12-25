@@ -210,9 +210,10 @@ adminPolicy:
   # -- Opt admins into the Remote Workspaces feature (out-of-cluster machines via guacd).
   remoteWorkspaces: true
 
-# Bootstrap of the two official image catalogs (registry-mode WorkspaceImage
+# Bootstrap of the official image catalogs (registry-mode WorkspaceImage
 # approvals + live catalog sync: a published registry file for waasImages,
-# the Kasm registry API for kasm; see docs/image-catalog.md) so a first
+# the Kasm registry API for kasm, the linuxserver.io images API for the
+# EXPERIMENTAL linuxserver; see docs/image-catalog.md) so a first
 # `helm install` already has at least one usable catalog instead of an empty
 # portal until GitOps governance (gitops/governance/images.yaml) kicks in.
 # Same doctrine as adminPolicy below: a visible, auditable CR, editable/
@@ -298,6 +299,47 @@ catalogs:
     # which carries the profile/kasmvnc hints the registry API does not.
     # Empty (default) uses the registry API.
     catalogURL: ""
+    # -- URL of a mirror or self-hosted copy of the Kasm registry API
+    # (`spec.catalog.from.registryAPI.url`). Only applies on the registry
+    # API branch: when `catalogURL` is set it wins and this is ignored.
+    # Empty (default) uses https://registry.kasmweb.com.
+    registryURL: ""
+  # lscr.io/linuxserver — linuxserver.io Selkies desktops (webtop, ...),
+  # selkies data plane (see docs/selkies.md). EXPERIMENTAL and off by default:
+  # images are picked by a heuristic over a third-party API. No catalogURL
+  # override: no catalog file is published for it (a mirror of the API
+  # is `registryURL` below). With the chart's default policy (1 CPU / 1Gi
+  # per workspace) non-admin users cannot run these desktops (a Selkies
+  # desktop needs 2Gi): raise the policy limits.
+  linuxserver:
+    # -- EXPERIMENTAL. Bootstrap the linuxserver.io Selkies desktops catalog
+    # on install (needs egress to api.linuxserver.io). A policy that
+    # restricts `images` must name `linuxserver` (and `selkies-webtop` for
+    # the exact entry); a policy with `images: []` sees everything.
+    enabled: false
+    # -- Name of the bootstrap WorkspaceImage for this catalog.
+    name: linuxserver
+    # -- Display name shown in the portal picker.
+    displayName: "linuxserver.io desktops (experimental)"
+    # -- Registry prefix this catalog approves images from.
+    registry: lscr.io/linuxserver
+    # -- Tag discipline enforced for this registry (`tag` | `digest` | `any`).
+    # `any` because linuxserver images are published on moving tags and no
+    # single non-`latest` tag exists across them: the catalog defaults to
+    # `latest`, which `tag` refuses at workspace admission. To keep the
+    # discipline, pin `channel` (e.g. `ubuntu-xfce`) and set `tag`.
+    tagPolicy: any
+    # -- Protocols this catalog's images support.
+    protocols: [selkies]
+    # -- Image tag the catalog is synced on (`spec.catalog.from.registryAPI`,
+    # https://api.linuxserver.io): every image is referenced at this tag,
+    # e.g. `ubuntu-xfce` for webtop. Empty means `latest`.
+    channel: ""
+    # -- URL of a mirror or self-hosted copy of the linuxserver.io images API
+    # (`spec.catalog.from.registryAPI.url`); it must keep the
+    # `include_config=true` query. Empty (default) uses
+    # `https://api.linuxserver.io/api/v1/images?include_config=true`.
+    registryURL: ""
 
 ingress:
   # -- Deploy an Ingress in front of the frontend/api-server/wwt.

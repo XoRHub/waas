@@ -41,6 +41,9 @@ HTTP listener.
 1. Approve the image in the catalog: a `WorkspaceImage` whose
    `protocols` is `[selkies]`, and list it in the policies that should
    see it (`hack/dev/images-dev.yaml`, `gitops/governance/policies.yaml`).
+   For the whole linuxserver.io registry at once, see the experimental
+   [linuxserver.io catalog](image-catalog.md#linuxserverio-catalog-experimental)
+   and its chart toggle `--set catalogs.linuxserver.enabled=true`.
 2. Declare the protocol in a template:
 
    ```yaml

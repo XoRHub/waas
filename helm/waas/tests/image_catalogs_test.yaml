@@ -2,10 +2,11 @@ suite: bootstrap image catalogs
 templates:
   - image-catalogs.yaml
 tests:
-  - it: renders nothing when both catalogs are disabled
+  - it: renders nothing when every catalog is disabled
     set:
       catalogs.waasImages.enabled: false
       catalogs.kasm.enabled: false
+      catalogs.linuxserver.enabled: false
     asserts:
       - hasDocuments:
           count: 0
@@ -113,3 +114,124 @@ tests:
       - equal:
           path: spec.tagPolicy
           value: tag
+
+  - it: renders nothing for linuxserver by default
+    set:
+      catalogs.waasImages.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the experimental linuxserver WorkspaceImage when enabled
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: false
+      catalogs.linuxserver.enabled: true
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: WorkspaceImage
+      - equal:
+          path: metadata.name
+          value: linuxserver
+      - equal:
+          path: spec.registry
+          value: lscr.io/linuxserver
+      - equal:
+          path: spec.tagPolicy
+          value: any
+      - equal:
+          path: spec.protocols
+          value: [selkies]
+      - matchRegex:
+          path: spec.displayName
+          pattern: experimental
+      - equal:
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: linuxserver
+
+  - it: passes the linuxserver channel through as the image tag
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.linuxserver.enabled: true
+      catalogs.linuxserver.channel: ubuntu-xfce
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: linuxserver
+              channel: ubuntu-xfce
+
+  - it: lets the linuxserver tagPolicy be overridden
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.linuxserver.enabled: true
+      catalogs.linuxserver.tagPolicy: tag
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.tagPolicy
+          value: tag
+
+  - it: renders a linuxserver registryURL as registryAPI.url
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.linuxserver.enabled: true
+      catalogs.linuxserver.registryURL: https://mirror.example/api/v1/images?include_config=true
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: linuxserver
+              url: https://mirror.example/api/v1/images?include_config=true
+
+  - it: renders a kasm registryURL as registryAPI.url
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: true
+      catalogs.kasm.registryURL: https://kasm-mirror.example/api
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: kasm
+              channel: 1.19.0-rolling-weekly
+              url: https://kasm-mirror.example/api
+
+  - it: lets the kasm catalogURL win over registryURL
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: true
+      catalogs.kasm.catalogURL: https://example.com/kasm-catalog.yaml
+      catalogs.kasm.registryURL: https://kasm-mirror.example/api
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            url: https://example.com/kasm-catalog.yaml
+
+  - it: renders kasm and linuxserver side by side
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: true
+      catalogs.linuxserver.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: kasm
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: linuxserver
+        documentIndex: 1

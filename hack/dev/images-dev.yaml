@@ -105,3 +105,31 @@ spec:
     default: { cpu: "1", memory: 2Gi }
     min:     { cpu: 500m, memory: 2Gi }
     max:     { cpu: "2",  memory: 4Gi }
+---
+# Registry-wide linuxserver.io Selkies desktops, EXPERIMENTAL: approves
+# EVERY other image under the prefix, picker catalog read
+# live from the linuxserver.io images API (needs egress to
+# api.linuxserver.io; Selkies detection is a heuristic: ports 3000+3001).
+# tagPolicy any: linuxserver images are published on moving tags and the
+# catalog defaults to `latest`, which `tag` refuses at admission; pin a
+# channel and set `tag` for the discipline.
+# The exact `selkies-webtop` above wins for its own ref
+# (webtop:ubuntu-xfce); a policy that restricts `images` must name the
+# entry that governs an image. No resources/architectures: they would apply to the whole
+# prefix. Never enable the chart's `catalogs.linuxserver` too (same name
+# AND same registry prefix: two entries with one prefix tie in FindImage,
+# the first in list order wins).
+apiVersion: waas.xorhub.io/v1alpha2
+kind: WorkspaceImage
+metadata:
+  name: linuxserver
+spec:
+  displayName: "linuxserver.io desktops (experimental)"
+  registry: lscr.io/linuxserver
+  tagPolicy: any
+  protocols: [selkies]
+  enabled: true
+  catalog:
+    from:
+      registryAPI:
+        type: linuxserver
