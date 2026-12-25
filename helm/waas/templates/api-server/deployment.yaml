@@ -69,8 +69,7 @@ spec:
             # are evaluated against (a display hint in the image
             # pickers, never enforcement — see docs/image-catalog.md).
             # The chart appVersion, not the running image tag, on purpose:
-            # a dev tag like `edge` is not a version (same choice as the
-            # waas.appMinor helper).
+            # a dev tag like `edge` is not a version.
             - name: WAAS_VERSION
               value: {{ .Chart.AppVersion | quote }}
             # Remote-workspace host guard: refuses targets inside the

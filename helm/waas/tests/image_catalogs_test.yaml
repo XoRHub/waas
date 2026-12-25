@@ -38,9 +38,9 @@ tests:
           path: spec.tagPolicy
           value: tag
 
-  # The derived URLs pin the chart's appVersion at the test level, never
-  # Chart.yaml's — the rule from docs/ci-github.md still holds.
-  - it: derives the waasImages catalog URL from the app minor when unset
+  # The default is a constant: it must not move with the chart appVersion
+  # (pinned at the test level, never Chart.yaml's — docs/ci-github.md).
+  - it: reads the unified registry by default when the override is empty
     chart:
       appVersion: 1.2.3
     set:
@@ -51,7 +51,7 @@ tests:
     asserts:
       - equal:
           path: spec.catalog.from.url
-          value: https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/1.2/catalog.yaml
+          value: https://xorhub.github.io/waas-workspace-images/catalog.json
 
   - it: syncs the kasm catalog from the registry API on the pinned channel by default
     set:

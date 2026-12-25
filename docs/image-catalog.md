@@ -133,12 +133,46 @@ convenience: `CatalogSyncWorker` never fetches it. Pin a release tag in
 a committed `catalog.yaml`; a branch is fine only while iterating
 locally.
 
-The producer contract: `waas-workspace-images` publishes one catalog per
-waas minor at `catalogs/<X.Y>/catalog.yaml` on its `main`, referencing
-images by `X.Y.n` tag only (the tags are immutable by CI construction).
-The chart derives that URL (`catalogs.waasImages`) from `.Chart.AppVersion`
-(`helm/waas/templates/image-catalogs.yaml`), so a release only reads a
-catalog generated for its own schema.
+The producer contract: `waas-workspace-images` publishes ONE unified
+registry, `https://xorhub.github.io/waas-workspace-images/catalog.json`
+(a browsable page lives at the same root): every published minor's latest
+patch of every image as `versions[]` with `waas: ">=M.m"`, apps gone from
+the latest minor flagged `deprecated`, images referenced by `X.Y.n` tag
+only (immutable by CI construction). The chart's `catalogs.waasImages`
+reads it by default (`helm/waas/templates/image-catalogs.yaml`; override
+with `catalogs.waasImages.catalogURL`), independent of `.Chart.AppVersion`:
+the `compatible` hint is evaluated against `WAAS_VERSION`. The per-minor
+files `catalogs/<X.Y>/catalog.yaml` stay published for older charts and
+can still be pinned.
+
+Consequences of the unified registry, worth knowing at upgrade:
+
+- **Older chart than the newest image minor.** The registry is not cut
+  per cluster minor, so the default row of each app is its newest
+  version, flagged incompatible (its `waas` range is above the
+  cluster's version), and the recommendation/profile/description hints
+  come from that newest minor. Pick the version built for the cluster's
+  own minor in the **Version** select, or pin
+  `https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog.yaml`
+  through `catalogs.waasImages.catalogURL` to keep the one-minor
+  behaviour. On a cluster at or above the newest minor nothing is
+  flagged.
+- **Egress host.** The default fetch host is now `xorhub.github.io`
+  instead of `raw.githubusercontent.com`. A site with an egress
+  allowlist or proxy must allow it, otherwise the sync fails after the
+  upgrade: the previous rows stay served and only
+  `status.catalog.lastSyncError` says so. A site that cannot reach it
+  can go offline instead: download `catalog.json`, put it in a ConfigMap
+  and read it with `spec.catalog.from.configMapKeyRef` (see
+  *Air-gapped clusters* below; the key must be named, e.g.
+  `key: catalog.json`). The chart's `catalogs.waasImages` bootstrap only
+  renders a URL source, so such a site sets
+  `catalogs.waasImages.enabled: false` and defines its own
+  WorkspaceImage (registry `ghcr.io/xorhub/waas-workspace-images`,
+  `tagPolicy: tag`, `protocols: [vnc]`, e.g. through GitOps) carrying
+  that `configMapKeyRef`. This applies to `catalogs.waasImages` only:
+  `catalogs.kasm` reads the Kasm-native listing, mirrored with
+  `registryAPI.url`, not a catalog v1 file.
 
 ### Kasm catalog
 
