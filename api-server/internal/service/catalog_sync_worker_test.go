@@ -1024,3 +1024,112 @@ func TestCatalogSyncWorkerExpandsVersions(t *testing.T) {
 		t.Fatalf("sync bookkeeping wrong: %+v", st)
 	}
 }
+
+// workerKasmListing is a minimal Kasm registry listing: one workspace on
+// the default channel, one that does not publish it.
+const workerKasmListing = `{
+  "channels": ["develop", "1.19.0", "1.19.0-rolling-weekly"],
+  "default_channel": "1.19.0-rolling-weekly",
+  "workspaces": [
+    {"friendly_name": "Terminal", "description": "A terminal.",
+     "docker_registry": "https://index.docker.io/v1/", "architecture": ["amd64", "s390x"],
+     "compatibility": [{"version": "1.19.x", "image": "kasmweb/terminal:develop",
+       "available_tags": ["develop", "1.19.0", "1.19.0-rolling-weekly"]}]},
+    {"friendly_name": "Old", "docker_registry": "https://index.docker.io/v1/",
+     "compatibility": [{"version": "1.18.x", "image": "kasmweb/old:develop", "available_tags": ["develop"]}]}
+  ]
+}`
+
+func TestCatalogSyncWorkerRegistryAPI(t *testing.T) {
+	body, status := []byte(workerKasmListing), http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	img := workerRegistryImage("kasm", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: &waasv1alpha2.CatalogRegistryAPISource{
+			Type: waasv1alpha2.CatalogRegistryAPIKasm, URL: srv.URL,
+		}},
+	})
+	w, c, catalogRepo := catalogWorkerFixture(t, img)
+	ctx := context.Background()
+
+	if err := w.syncOne(ctx, img); err != nil {
+		t.Fatalf("sync failed: %v", err)
+	}
+	entries, err := catalogRepo.ListEntries(ctx, "kasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The channel image and its plain release, grouped under the former;
+	// no `waas` range, so compatibility stays unknown.
+	const def = "docker.io/kasmweb/terminal:1.19.0-rolling-weekly"
+	byImage := map[string]repository.CatalogEntry{}
+	for _, e := range entries {
+		byImage[e.Image] = e
+		if e.DefaultImage != def || e.WaasRange != "" || e.DisplayName != "Terminal" || e.OS != "linux" ||
+			!slices.Equal(e.Architectures, []string{"amd64"}) {
+			t.Errorf("row mismatch: %+v", e)
+		}
+	}
+	if len(entries) != 2 || byImage[def].Version != "1.19.0-rolling-weekly" ||
+		byImage["docker.io/kasmweb/terminal:1.19.0"].Version != "1.19.0" {
+		t.Fatalf("catalog_entries = %+v, want the channel row and its release", entries)
+	}
+	if st := workerCatalogStatus(t, c, "default", "kasm"); st.Source != catalogSourceFetched || st.LastSyncError != "" {
+		t.Errorf("status = %+v", st)
+	}
+
+	// Every failure below is stale-but-served: the two rows stay. The
+	// source is re-read from img each time: a status patch replaces the
+	// object's content, pointers included.
+	source := func() *waasv1alpha2.CatalogRegistryAPISource { return img.Spec.Catalog.From.RegistryAPI }
+
+	// The watch handler tells sources apart down to the channel: the
+	// synced one is a no-op, another channel queues a sync.
+	w.OnImageEvent(watch.Modified, img)
+	if pending := w.drainPending(); len(pending) != 0 {
+		t.Fatalf("identical registryAPI source queued %v, want nothing", pending)
+	}
+	rechanneled := img.DeepCopy()
+	rechanneled.Spec.Catalog.From.RegistryAPI.Channel = "1.19.0"
+	w.OnImageEvent(watch.Modified, rechanneled)
+	if pending := w.drainPending(); len(pending) != 1 || pending[0] != "kasm" {
+		t.Fatalf("channel change queued %v, want [kasm]", pending)
+	}
+
+	failures := map[string]func(){
+		"HTTP 502":             func() { status = http.StatusBadGateway },
+		"exceeds":              func() { body = make([]byte, catalogMaxBytes+1) },
+		"is not published":     func() { source().Channel = "9.9.9" },
+		"unsupported":          func() { source().Type = "harbor" },
+		"parsing kasm registr": func() { body = []byte("<html>") },
+	}
+	for want, breakIt := range failures {
+		body, status = []byte(workerKasmListing), http.StatusOK
+		source().Channel, source().Type = "", waasv1alpha2.CatalogRegistryAPIKasm
+		breakIt()
+		if err := w.syncOne(ctx, img); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want a sync error containing %q, got %v", want, err)
+		}
+		after, err := catalogRepo.ListEntries(ctx, "kasm")
+		if err != nil || len(after) != 2 {
+			t.Errorf("%s: catalog_entries changed on a failed sync: %+v %v", want, after, err)
+		}
+	}
+}
+
+// The response cap is source-neutral: a from.url manifest gets it too.
+func TestCatalogSyncWorkerURLResponseCap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, catalogMaxBytes+1))
+	}))
+	defer srv.Close()
+	img := workerRegistryImage("waas-images", workerURLSource(srv.URL))
+	w, _, _ := catalogWorkerFixture(t, img)
+	if err := w.syncOne(context.Background(), img); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("want an oversized-response error, got %v", err)
+	}
+}

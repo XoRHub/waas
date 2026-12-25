@@ -63,12 +63,15 @@ export function IdentityHeader({
 export function IdentityFields({
   input,
   onPatch,
+  onProtocols,
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
 }: {
   input: TemplateInput;
   onPatch: (patch: Partial<TemplateInput>) => void;
+  /** See CatalogImageField.onProtocols. */
+  onProtocols?: (imageProtocols: string[]) => void;
   /** See CatalogImageField.onApplyRecommendation. */
   onApplyRecommendation?: (recommended: DeploymentRecommendation, imageProtocols: string[]) => void;
   /** See CatalogImageField.onArchitectures. */
@@ -156,6 +159,7 @@ export function IdentityFields({
       <CatalogImageField
         image={input.image}
         onChange={(image) => onPatch({ image })}
+        onProtocols={onProtocols}
         onApplyRecommendation={onApplyRecommendation}
         onArchitectures={onArchitectures}
         onIdentity={onIdentity}

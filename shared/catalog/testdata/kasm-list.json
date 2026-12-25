@@ -1,0 +1,308 @@
+{
+  "name": "Kasm Technologies",
+  "workspacecount": 4,
+  "icon": "/img/favicon.png",
+  "description": "The official store for Kasm supported workspaces.",
+  "list_url": "https://registry.kasmweb.com/",
+  "contact_url": "https://github.com/kasmtech/workspaces-issues/issues",
+  "modified": 1796747636167,
+  "workspaces": [
+    {
+      "description": "Alpine Linux is a Linux distribution designed to be small, simple and secure.",
+      "docker_registry": "https://index.docker.io/v1/",
+      "image_src": "alpine.svg",
+      "categories": [
+        "Desktop",
+        "Productivity",
+        "Development"
+      ],
+      "notes": "The Kasm Alpine 3.19 Workspace requires libseccomp => 2.5.3 to run.\n\nThis can be checked by running runc --version\n\nIf you still want to run Alpine 3.19 but do not have the minimum required libseccomp version, it can be run in an unsecure manner by adding: {\"security_opt\":[\"seccomp=unconfined\"]} to the Docker Run Config Override (JSON) setting above.\n\nNOTE: This will run the Workspace without the docker seccomp sandbox and will significantly reduce the amount of protection that Kasm Workspaces can provide.\n",
+      "friendly_name": "Alpine 3.19",
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "compatibility": [
+        {
+          "version": "1.16.x",
+          "image": "kasmweb/alpine-319-desktop:1.16.1-rolling-daily",
+          "uncompressed_size_mb": 4680,
+          "available_tags": [
+            "develop",
+            "1.16.0",
+            "1.16.0-rolling-weekly",
+            "1.16.0-rolling-daily",
+            "1.16.1",
+            "1.16.1-rolling-weekly",
+            "1.16.1-rolling-daily",
+            "1.17.0-rolling-weekly"
+          ]
+        },
+        {
+          "version": "1.17.0",
+          "image": "kasmweb/alpine-319-desktop:1.17.0-rolling-daily",
+          "uncompressed_size_mb": 5142,
+          "available_tags": [
+            "develop",
+            "1.17.0",
+            "1.17.0-rolling-weekly",
+            "1.17.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.18.x",
+          "image": "kasmweb/alpine-319-desktop:1.18.0-rolling-daily",
+          "uncompressed_size_mb": 5142,
+          "available_tags": [
+            "develop",
+            "1.18.0",
+            "1.18.0-rolling-weekly",
+            "1.18.0-rolling-daily"
+          ]
+        }
+      ],
+      "sha": "4289346a6ff7164004c623a9f63b17e396afac7d"
+    },
+    {
+      "description": "Xfce Terminal is a lightweight and easy to use terminal emulator application with many advanced features including drop down, tabs, unlimited scrolling, full colors, fonts, transparent backgrounds, and more.",
+      "docker_registry": "https://index.docker.io/v1/",
+      "run_config": {
+        "hostname": "kasm",
+        "environment": {
+          "TERMINAL_ARGS": "--fullscreen --hide-borders --hide-menubar --zoom=-1 --hide-scrollbar"
+        }
+      },
+      "image_src": "terminal.png",
+      "friendly_name": "Terminal",
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "compatibility": [
+        {
+          "version": "1.16.x",
+          "image": "kasmweb/terminal:1.16.1-rolling-daily",
+          "uncompressed_size_mb": 2797,
+          "available_tags": [
+            "develop",
+            "1.16.0",
+            "1.16.0-rolling-weekly",
+            "1.16.0-rolling-daily",
+            "1.16.1",
+            "1.16.1-rolling-weekly",
+            "1.16.1-rolling-daily",
+            "1.17.0-rolling-weekly"
+          ]
+        },
+        {
+          "version": "1.17.0",
+          "image": "kasmweb/terminal:1.17.0-rolling-daily",
+          "uncompressed_size_mb": 3114,
+          "available_tags": [
+            "develop",
+            "1.17.0",
+            "1.17.0-rolling-weekly",
+            "1.17.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.18.x",
+          "image": "kasmweb/terminal:1.18.0-rolling-daily",
+          "uncompressed_size_mb": 3114,
+          "available_tags": [
+            "develop",
+            "1.18.0",
+            "1.18.0-rolling-weekly",
+            "1.18.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.19.x",
+          "image": "kasmweb/terminal:develop",
+          "uncompressed_size_mb": 1328,
+          "available_tags": [
+            "develop",
+            "1.19.0",
+            "1.19.0-rolling-weekly",
+            "1.19.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.20.x",
+          "image": "kasmweb/terminal:develop",
+          "uncompressed_size_mb": 0,
+          "available_tags": [
+            "develop"
+          ]
+        }
+      ],
+      "sha": "99441e0ab856e1a34b1700f093cb1be7d8d37ae0"
+    },
+    {
+      "description": "AlmaLinux is a free and open source Linux distribution, created originally by CloudLinux to provide a community-supported, production-grade enterprise operating system that is binary-compatible with Red Hat Enterprise Linux.",
+      "docker_registry": "https://index.docker.io/v1/",
+      "image_src": "almalinux.svg",
+      "categories": [
+        "Desktop",
+        "Productivity",
+        "Development"
+      ],
+      "friendly_name": "AlmaLinux 8",
+      "architecture": [
+        "amd64",
+        "arm64"
+      ],
+      "compatibility": [
+        {
+          "version": "1.16.x",
+          "image": "kasmweb/almalinux-8-desktop:1.16.1-rolling-daily",
+          "uncompressed_size_mb": 6528,
+          "available_tags": [
+            "develop",
+            "1.16.0",
+            "1.16.0-rolling-weekly",
+            "1.16.0-rolling-daily",
+            "1.16.1",
+            "1.16.1-rolling-weekly",
+            "1.16.1-rolling-daily",
+            "1.17.0-rolling-weekly"
+          ]
+        },
+        {
+          "version": "1.17.0",
+          "image": "kasmweb/almalinux-8-desktop:1.17.0-rolling-daily",
+          "uncompressed_size_mb": 9700,
+          "available_tags": [
+            "develop",
+            "1.17.0",
+            "1.17.0-rolling-weekly",
+            "1.17.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.18.x",
+          "image": "kasmweb/almalinux-8-desktop:1.18.0-rolling-daily",
+          "uncompressed_size_mb": 9700,
+          "available_tags": [
+            "develop",
+            "1.18.0",
+            "1.18.0-rolling-weekly",
+            "1.18.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.19.x",
+          "image": "kasmweb/almalinux-8-desktop:develop",
+          "uncompressed_size_mb": 4546,
+          "available_tags": [
+            "develop",
+            "1.19.0",
+            "1.19.0-rolling-weekly",
+            "1.19.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.20.x",
+          "image": "kasmweb/almalinux-8-desktop:develop",
+          "uncompressed_size_mb": 0,
+          "available_tags": [
+            "develop"
+          ]
+        }
+      ],
+      "sha": "2eab287eb462f3247a837a47db856a6ca3afd90b"
+    },
+    {
+      "description": "Blender is the Free and Open Source 3D creation suite. It supports the entirety of the 3D pipeline modeling, sculpting, rigging, 3D and 2D animation, simulation, rendering, compositing, motion tracking and video editing.",
+      "docker_registry": "https://kcr.kasmweb.com/v1/",
+      "image_src": "blender.png",
+      "categories": [
+        "Multimedia",
+        "Development"
+      ],
+      "friendly_name": "Blender",
+      "architecture": [
+        "amd64"
+      ],
+      "compatibility": [
+        {
+          "version": "1.16.x",
+          "image": "kcr.kasmweb.com/kasmweb/blender:1.16.1-rolling-daily",
+          "uncompressed_size_mb": 4030,
+          "available_tags": [
+            "develop",
+            "1.16.0",
+            "1.16.0-rolling-weekly",
+            "1.16.0-rolling-daily",
+            "1.16.1",
+            "1.16.1-rolling-weekly",
+            "1.16.1-rolling-daily",
+            "1.17.0-rolling-weekly"
+          ]
+        },
+        {
+          "version": "1.17.0",
+          "image": "kcr.kasmweb.com/kasmweb/blender:1.17.0-rolling-daily",
+          "uncompressed_size_mb": 3935,
+          "available_tags": [
+            "develop",
+            "1.17.0",
+            "1.17.0-rolling-weekly",
+            "1.17.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.18.x",
+          "image": "kasmweb/blender:1.18.0-rolling-daily",
+          "uncompressed_size_mb": 3935,
+          "available_tags": [
+            "develop",
+            "1.18.0",
+            "1.18.0-rolling-weekly",
+            "1.18.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.19.x",
+          "image": "kasmweb/blender:develop",
+          "uncompressed_size_mb": 1679,
+          "available_tags": [
+            "develop",
+            "1.19.0",
+            "1.19.0-rolling-weekly",
+            "1.19.0-rolling-daily"
+          ]
+        },
+        {
+          "version": "1.20.x",
+          "image": "kasmweb/blender:develop",
+          "uncompressed_size_mb": 0,
+          "available_tags": [
+            "develop"
+          ]
+        }
+      ],
+      "sha": "519f86d57407cd3728e4a93c2621e5b9ccf54131"
+    }
+  ],
+  "channels": [
+    "develop",
+    "1.16.0",
+    "1.16.0-rolling-weekly",
+    "1.16.0-rolling-daily",
+    "1.16.1",
+    "1.16.1-rolling-weekly",
+    "1.16.1-rolling-daily",
+    "1.17.0-rolling-weekly",
+    "1.17.0",
+    "1.17.0-rolling-daily",
+    "1.18.0",
+    "1.18.0-rolling-weekly",
+    "1.18.0-rolling-daily",
+    "1.19.0",
+    "1.19.0-rolling-weekly",
+    "1.19.0-rolling-daily"
+  ],
+  "default_channel": "1.19.0-rolling-weekly",
+  "signature": "stripped-from-fixture"
+}

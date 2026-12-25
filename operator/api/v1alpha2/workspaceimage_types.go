@@ -143,10 +143,12 @@ type WorkspaceImageSpec struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.auth) || size(self.from.url) > 0",message="auth is only meaningful when from.url is set"
 type ImageCatalogSpec struct {
 	// From is the catalog manifest source (format below, § 1) —
-	// exactly one of URL/ConfigMapKeyRef/SecretKeyRef, mutually
-	// exclusive (enforced on ImageCatalogSource below; never more than
-	// one set). URL is fetched live over HTTP(S); ConfigMapKeyRef/SecretKeyRef
-	// are read directly, no HTTP involved. Both are re-checked on the
+	// exactly one of URL/ConfigMapKeyRef/SecretKeyRef/RegistryAPI,
+	// mutually exclusive (enforced on ImageCatalogSource below; never
+	// more than one set). URL is fetched live over HTTP(S), and so is
+	// RegistryAPI (a third-party registry listing converted on the fly
+	// instead of a ready-made manifest); ConfigMapKeyRef/SecretKeyRef
+	// are read directly, no HTTP involved. All are re-checked on the
 	// SAME periodic cadence (apiServer.catalogSyncInterval) — no
 	// dedicated watch on the referenced ConfigMap/Secret (the
 	// api-server's CatalogSyncWorker deliberately reads both uncached,
@@ -154,14 +156,14 @@ type ImageCatalogSpec struct {
 	// static, GitOps-managed catalog for an admin who prefers not to
 	// depend on a live registry endpoint. This is a first-class,
 	// permanent choice, not a stopgap-until-network-works: an admin
-	// picks ONE of the three and stays on it.
+	// picks ONE of them and stays on it.
 	// +kubebuilder:validation:Required
 	From ImageCatalogSource `json:"from"`
 
 	// Auth configures how the live fetch authenticates — only
 	// meaningful when From.URL is set (ignored, and rejected at
-	// admission if From points at ConfigMapKeyRef/SecretKeyRef instead,
-	// see the XValidation on ImageCatalogSpec above). Nested by method
+	// admission if From points at ConfigMapKeyRef/SecretKeyRef/RegistryAPI
+	// instead, see the XValidation on ImageCatalogSpec above). Nested by method
 	// (one field per auth kind) instead of a flat credential reference,
 	// so a future method (basic auth, mTLS...) is a pure ADDITION — a
 	// new sibling field on ImageCatalogAuth — never a rename or a
@@ -173,8 +175,8 @@ type ImageCatalogSpec struct {
 }
 
 // ImageCatalogSource names the catalog manifest source — exactly one
-// of URL/ConfigMapKeyRef/SecretKeyRef must be set.
-// +kubebuilder:validation:XValidation:rule="(has(self.url) ? 1 : 0) + (has(self.configMapKeyRef) ? 1 : 0) + (has(self.secretKeyRef) ? 1 : 0) == 1",message="exactly one of url, configMapKeyRef, or secretKeyRef must be set"
+// of URL/ConfigMapKeyRef/SecretKeyRef/RegistryAPI must be set.
+// +kubebuilder:validation:XValidation:rule="(has(self.url) ? 1 : 0) + (has(self.configMapKeyRef) ? 1 : 0) + (has(self.secretKeyRef) ? 1 : 0) + (has(self.registryAPI) ? 1 : 0) == 1",message="exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI must be set"
 type ImageCatalogSource struct {
 	// URL is the catalog manifest location, fetched live and
 	// periodically (apiServer.catalogSyncInterval).
@@ -205,6 +207,49 @@ type ImageCatalogSource struct {
 	// both apply at once since URL/SecretKeyRef are mutually exclusive.
 	// +optional
 	SecretKeyRef *CatalogSecretSource `json:"secretKeyRef,omitempty"`
+
+	// RegistryAPI builds the catalog from a third-party workspace
+	// registry's own listing API instead of a manifest in the catalog
+	// wire format: the api-server fetches the listing and converts it
+	// itself, so no intermediate catalog file has to be generated and
+	// published for that registry. Fetched live on the same cadence as
+	// URL, always unauthenticated (the known registries are public), so
+	// Auth cannot combine with it.
+	// +optional
+	RegistryAPI *CatalogRegistryAPISource `json:"registryAPI,omitempty"`
+}
+
+// CatalogRegistryAPIType names the listing format a registry API
+// serves, i.e. which adapter converts it.
+// +kubebuilder:validation:Enum=kasm
+type CatalogRegistryAPIType string
+
+// CatalogRegistryAPIKasm is the Kasm workspace registry format
+// (list.json, schema 1.1).
+const CatalogRegistryAPIKasm CatalogRegistryAPIType = "kasm"
+
+// CatalogRegistryAPISource names a third-party registry listing API to
+// sync the catalog from.
+type CatalogRegistryAPISource struct {
+	// Type is the listing format. An enum rather than a guess from the
+	// URL: a mirror serves the same format from any host.
+	// +kubebuilder:validation:Required
+	Type CatalogRegistryAPIType `json:"type"`
+
+	// URL of the listing; empty uses the type's public endpoint
+	// (kasm: https://registry.kasmweb.com/1.1/list.json). Set it for a
+	// mirror or a self-hosted registry.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	URL string `json:"url,omitempty"`
+
+	// Channel selects which image tag the catalog references (kasm: a
+	// registry channel such as "1.19.0-rolling-weekly"). The registry
+	// only lists moving tags and leaves the choice to its client, so it
+	// is made here. Empty follows the registry's own default channel,
+	// which moves when the registry publishes a new release line.
+	// +optional
+	Channel string `json:"channel,omitempty"`
 }
 
 // CatalogConfigMapSource names a ConfigMap key holding a catalog
@@ -286,9 +331,9 @@ type ComputeSize struct {
 // for `kubectl get workspaceimage` — see docs/image-catalog.md.
 type ImageCatalogStatus struct {
 	// Source says which From variant last produced entries: "Fetched"
-	// (From.URL, a live sync succeeded at least once) or "Static"
-	// (From.ConfigMapKeyRef/SecretKeyRef was read successfully at least
-	// once). Empty = never synced yet.
+	// (From.URL/RegistryAPI, a live sync succeeded at least once) or
+	// "Static" (From.ConfigMapKeyRef/SecretKeyRef was read successfully
+	// at least once). Empty = never synced yet.
 	// +optional
 	Source string `json:"source,omitempty"`
 	// LastSyncTime is when the catalog was last synced successfully:

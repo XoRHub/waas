@@ -12,8 +12,8 @@ import (
 )
 
 // CEL rules of WorkspaceImage.spec.catalog: the source is exactly one
-// of url/configMapKeyRef/secretKeyRef, and auth only combines with the
-// url variant. Plus the status subresource, new on this CRD.
+// of url/configMapKeyRef/secretKeyRef/registryAPI, and auth only
+// combines with the url variant. Plus the status subresource, new on this CRD.
 
 func TestWorkspaceImageCatalogCEL(t *testing.T) {
 	requireEnv(t)
@@ -35,7 +35,7 @@ func TestWorkspaceImageCatalogCEL(t *testing.T) {
 	secretRef := &waasv1alpha2.CatalogSecretSource{Name: "catalog", Key: "manifest.yaml"}
 
 	noSource := base("no-source", &waasv1alpha2.ImageCatalogSpec{})
-	if err := adminCli.Create(ctx, noSource); err == nil || !strings.Contains(err.Error(), "exactly one of url, configMapKeyRef, or secretKeyRef") {
+	if err := adminCli.Create(ctx, noSource); err == nil || !strings.Contains(err.Error(), "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI") {
 		t.Fatalf("empty from must be rejected by the CEL rule, got %v", err)
 	}
 
@@ -45,7 +45,7 @@ func TestWorkspaceImageCatalogCEL(t *testing.T) {
 			ConfigMapKeyRef: cmRef,
 		},
 	})
-	if err := adminCli.Create(ctx, twoSources); err == nil || !strings.Contains(err.Error(), "exactly one of url, configMapKeyRef, or secretKeyRef") {
+	if err := adminCli.Create(ctx, twoSources); err == nil || !strings.Contains(err.Error(), "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI") {
 		t.Fatalf("two sources must be rejected by the CEL rule, got %v", err)
 	}
 
@@ -74,6 +74,40 @@ func TestWorkspaceImageCatalogCEL(t *testing.T) {
 	})
 	if err := adminCli.Create(ctx, secretSource); err != nil {
 		t.Fatalf("secretKeyRef source must be accepted: %v", err)
+	}
+
+	kasm := func() *waasv1alpha2.CatalogRegistryAPISource {
+		return &waasv1alpha2.CatalogRegistryAPISource{Type: waasv1alpha2.CatalogRegistryAPIKasm}
+	}
+	registrySource := base("registry-api", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: kasm()},
+	})
+	if err := adminCli.Create(ctx, registrySource); err != nil {
+		t.Fatalf("registryAPI source must be accepted: %v", err)
+	}
+
+	registryAndURL := base("registry-api-url", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{URL: "https://example.com/catalog.yaml", RegistryAPI: kasm()},
+	})
+	if err := adminCli.Create(ctx, registryAndURL); err == nil || !strings.Contains(err.Error(), "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI") {
+		t.Fatalf("registryAPI with url must be rejected by the CEL rule, got %v", err)
+	}
+
+	unknownType := base("registry-api-type", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: &waasv1alpha2.CatalogRegistryAPISource{Type: "harbor"}},
+	})
+	if err := adminCli.Create(ctx, unknownType); err == nil || !strings.Contains(err.Error(), "supported values") {
+		t.Fatalf("an unknown registryAPI type must be rejected by the enum, got %v", err)
+	}
+
+	authOnRegistry := base("auth-registry-api", &waasv1alpha2.ImageCatalogSpec{
+		From: waasv1alpha2.ImageCatalogSource{RegistryAPI: kasm()},
+		Auth: &waasv1alpha2.ImageCatalogAuth{
+			BearerToken: &waasv1alpha2.BearerTokenAuth{SecretRef: "token"},
+		},
+	})
+	if err := adminCli.Create(ctx, authOnRegistry); err == nil || !strings.Contains(err.Error(), "auth is only meaningful when from.url is set") {
+		t.Fatalf("auth on a registryAPI source must be rejected, got %v", err)
 	}
 }
 

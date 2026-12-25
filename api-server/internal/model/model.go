@@ -468,8 +468,8 @@ type CatalogSyncStatus struct {
 // compatibility-cadence reason) as DiscoveredImage vs shared/catalog.Entry.
 type CatalogSourceModel struct {
 	// From is the manifest source — exactly one of URL /
-	// ConfigMapKeyRef / SecretKeyRef (validated on upsert, mirroring
-	// the CRD's XValidation).
+	// ConfigMapKeyRef / SecretKeyRef / RegistryAPI (validated on
+	// upsert, mirroring the CRD's XValidation).
 	From CatalogSourceFrom `json:"from"`
 	// Auth configures the live fetch — only meaningful with From.URL.
 	Auth *CatalogSourceAuth `json:"auth,omitempty"`
@@ -484,6 +484,20 @@ type CatalogSourceFrom struct {
 	ConfigMapKeyRef *CatalogConfigMapRef `json:"configMapKeyRef,omitempty"`
 	// SecretKeyRef reads the manifest from a Secret key instead.
 	SecretKeyRef *CatalogSecretRef `json:"secretKeyRef,omitempty"`
+	// RegistryAPI syncs from a third-party registry's listing API,
+	// converted by the api-server, instead of a catalog manifest.
+	RegistryAPI *CatalogRegistryAPI `json:"registryAPI,omitempty"`
+}
+
+// CatalogRegistryAPI names a third-party registry listing API.
+type CatalogRegistryAPI struct {
+	// Type is the listing format; only "kasm" exists.
+	Type string `json:"type"`
+	// URL of the listing; empty uses the type's public endpoint.
+	URL string `json:"url,omitempty"`
+	// Channel is the image tag the catalog references; empty follows
+	// the registry's default channel.
+	Channel string `json:"channel,omitempty"`
 }
 
 // CatalogConfigMapRef names a ConfigMap key holding a catalog manifest.

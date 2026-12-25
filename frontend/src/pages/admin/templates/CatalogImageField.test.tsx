@@ -166,6 +166,7 @@ const catalogs: CatalogImage[] = [
     image: 'docker.io/acme/ubuntu:24.04',
     enabled: true,
     architectures: ['arm64'],
+    protocols: ['vnc'],
   },
   {
     name: 'legacy',
@@ -180,12 +181,14 @@ const catalogs: CatalogImage[] = [
 function Harness({
   initial,
   onChange,
+  onProtocols,
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
 }: {
   initial: string;
   onChange: (v: string) => void;
+  onProtocols?: (imageProtocols: string[]) => void;
   onApplyRecommendation?: (recommended: DeploymentRecommendation, imageProtocols: string[]) => void;
   onArchitectures?: (architectures: string[]) => void;
   onIdentity?: (displayName: string, description: string) => void;
@@ -198,6 +201,7 @@ function Harness({
         onChange(v);
         setImage(v);
       }}
+      onProtocols={onProtocols}
       onApplyRecommendation={onApplyRecommendation}
       onArchitectures={onArchitectures}
       onIdentity={onIdentity}
@@ -207,6 +211,7 @@ function Harness({
 
 function renderField(initial = '') {
   const onChange = vi.fn();
+  const onProtocols = vi.fn();
   const onApplyRecommendation = vi.fn();
   const onArchitectures = vi.fn();
   const onIdentity = vi.fn();
@@ -214,12 +219,13 @@ function renderField(initial = '') {
     <Harness
       initial={initial}
       onChange={onChange}
+      onProtocols={onProtocols}
       onApplyRecommendation={onApplyRecommendation}
       onArchitectures={onArchitectures}
       onIdentity={onIdentity}
     />,
   );
-  return { onChange, onApplyRecommendation, onArchitectures, onIdentity };
+  return { onChange, onProtocols, onApplyRecommendation, onArchitectures, onIdentity };
 }
 
 // A string name is an exact match: never collides with "Image catalog".
@@ -312,6 +318,37 @@ describe('CatalogImageField', () => {
     await userEvent.clear(imageInput());
     await userEvent.type(imageInput(), 'docker.io/zzz');
     expect(onArchitectures).not.toHaveBeenCalled();
+  });
+
+  it('reports the per-image protocols on selection, entry-level as fallback, never on free typing', async () => {
+    const { onProtocols } = renderField();
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+
+    // Firefox derives its own list.
+    await userEvent.click(screen.getByRole('option', { name: /Firefox/ }));
+    expect(onProtocols).toHaveBeenLastCalledWith(['vnc']);
+
+    // Chromium has none (and no recommendation either): the catalog's
+    // spec.protocols applies.
+    await userEvent.clear(imageInput());
+    await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
+    expect(onProtocols).toHaveBeenLastCalledWith(['rdp']);
+
+    onProtocols.mockClear();
+    await userEvent.clear(imageInput());
+    await userEvent.type(imageInput(), 'ghcr.io/acme/firefox:128');
+    expect(onProtocols).not.toHaveBeenCalled();
+  });
+
+  it('single-image mode reports the catalog protocols, never on free typing', async () => {
+    const { onProtocols } = renderField();
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: /Ubuntu Desktop/ }));
+    expect(onProtocols).toHaveBeenCalledExactlyOnceWith(['vnc']);
+
+    await userEvent.type(imageInput(), '-rc1');
+    expect(onProtocols).toHaveBeenCalledOnce();
   });
 
   it('single-image mode reports the entry-level architectures', async () => {

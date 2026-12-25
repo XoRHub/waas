@@ -46,6 +46,13 @@ const (
 	// fetch AND its own fetch is as slow, a clean 503 the admin can
 	// retry beats a 20s+ hang.
 	catalogForceSyncTimeout = 15 * time.Second
+	// kasmRegistryDefaultURL is the public Kasm workspace registry
+	// listing, read when from.registryAPI.url is empty.
+	kasmRegistryDefaultURL = "https://registry.kasmweb.com/1.1/list.json"
+	// catalogMaxBytes caps a live response, manifest or registry listing
+	// alike: it is a remote party's body of arbitrary size, held in
+	// memory whole. Real ones are tens of KB (the Kasm listing ~130 KB).
+	catalogMaxBytes = 8 << 20
 
 	catalogSourceFetched = "Fetched"
 	catalogSourceStatic  = "Static"
@@ -578,7 +585,8 @@ func normalizeArchitectures(archs []string) []string {
 // fetchAndParse loads and parses the manifest from the configured
 // source and returns the parsed entries with their
 // status.catalog.source label. Exactly one From variant is set
-// (CEL-enforced at admission).
+// (CEL-enforced at admission). A registryAPI source has no manifest to
+// parse: its listing is converted straight to the same entries.
 func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha2.WorkspaceImage) ([]catalog.Entry, string, error) {
 	from := img.Spec.Catalog.From
 	var (
@@ -596,6 +604,12 @@ func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha2
 	case from.SecretKeyRef != nil:
 		raw, err = w.readSecretKey(ctx, img.Namespace, from.SecretKeyRef)
 		source = catalogSourceStatic
+	case from.RegistryAPI != nil:
+		file, err := w.fetchRegistryAPI(ctx, from.RegistryAPI)
+		if err != nil {
+			return nil, "", err
+		}
+		return file.Images, catalogSourceFetched, nil
 	default:
 		// Unreachable past admission; grandfathered bad data is a sync
 		// failure like any other, never a crash.
@@ -615,10 +629,7 @@ func (w *CatalogSyncWorker) fetchAndParse(ctx context.Context, img *waasv1alpha2
 // from the platform workspace namespace (uncached read, like every
 // Secret read below).
 func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha2.WorkspaceImage) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, img.Spec.Catalog.From.URL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("building catalog request: %w", err)
-	}
+	bearer := ""
 	if auth := img.Spec.Catalog.Auth; auth != nil && auth.BearerToken != nil {
 		secret := &corev1.Secret{}
 		key := types.NamespacedName{Namespace: img.Namespace, Name: auth.BearerToken.SecretRef}
@@ -629,7 +640,40 @@ func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha2.Workspa
 		if !ok {
 			return nil, fmt.Errorf("bearer-token secret %s has no %q key", key.Name, catalogTokenKey)
 		}
-		req.Header.Set("Authorization", "Bearer "+string(token))
+		bearer = string(token)
+	}
+	return w.httpGet(ctx, img.Spec.Catalog.From.URL, bearer)
+}
+
+// fetchRegistryAPI GETs a third-party registry listing and converts it
+// to the catalog format. The type is an admission-enforced enum; an
+// unknown one (grandfathered data, a CRD newer than this binary) is a
+// sync failure like any other.
+func (w *CatalogSyncWorker) fetchRegistryAPI(ctx context.Context, src *waasv1alpha2.CatalogRegistryAPISource) (*catalog.File, error) {
+	if src.Type != waasv1alpha2.CatalogRegistryAPIKasm {
+		return nil, fmt.Errorf("unsupported spec.catalog.from.registryAPI.type %q", src.Type)
+	}
+	listURL := src.URL
+	if listURL == "" {
+		listURL = kasmRegistryDefaultURL
+	}
+	raw, err := w.httpGet(ctx, listURL, "")
+	if err != nil {
+		return nil, err
+	}
+	return catalog.ParseKasmRegistry(raw, src.Channel)
+}
+
+// httpGet is the one live GET of the worker: shared client and timeout,
+// optional bearer token, 200 or a sync failure. A body over
+// catalogMaxBytes is rejected instead of read whole.
+func (w *CatalogSyncWorker) httpGet(ctx context.Context, url, bearer string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building catalog request: %w", err)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
 	httpClient := w.HTTPClient
 	if httpClient == nil {
@@ -641,11 +685,15 @@ func (w *CatalogSyncWorker) fetch(ctx context.Context, img *waasv1alpha2.Workspa
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetching catalog: HTTP %d from %s", resp.StatusCode, img.Spec.Catalog.From.URL)
+		return nil, fmt.Errorf("fetching catalog: HTTP %d from %s", resp.StatusCode, url)
 	}
-	body, err := io.ReadAll(resp.Body)
+	// One byte past the cap tells "too large" from "exactly at it".
+	body, err := io.ReadAll(io.LimitReader(resp.Body, catalogMaxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading catalog response: %w", err)
+	}
+	if len(body) > catalogMaxBytes {
+		return nil, fmt.Errorf("fetching catalog: response from %s exceeds %d bytes", url, catalogMaxBytes)
 	}
 	return body, nil
 }

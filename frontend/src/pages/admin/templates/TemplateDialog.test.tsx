@@ -130,7 +130,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
   });
 
-  it('adds the OS-allowed image protocols on a protocol-less template, dropping rdp (OS rule) and kasmvnc (exclusivity)', async () => {
+  it('the pick adds the OS-allowed image protocols on a new template, dropping rdp (OS rule) and kasmvnc (exclusivity); the button filters the hints to them', async () => {
     renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
@@ -142,8 +142,9 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
 
-    // Only the vnc tab appears (rdp dropped by the OS rule, kasmvnc by
-    // exclusivity), active with its registry default port.
+    // Picking Firefox already filled the list, the button leaves it as
+    // is: only the vnc tab appears (rdp dropped by the OS rule, kasmvnc
+    // by exclusivity), active with its registry default port.
     await openProtocolsTab();
     expect(screen.getByRole('button', { name: /vnc/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /rdp/ })).toBeNull();
@@ -161,7 +162,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByRole('button', { name: /VNC_USER/ })).toBeInTheDocument();
   });
 
-  it('adds no protocol without the registry (no portless entry), hints of the OS protocols still apply', async () => {
+  it('adds no protocol without the registry, on pick or on apply (no portless entry); hints of the OS protocols still apply', async () => {
     apiMock.route('/api/v1/meta/protocols', []);
     renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
 
@@ -184,7 +185,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
   });
 
-  it('adds only the first of an exclusive-only supported list', async () => {
+  it('the pick adds only the first of an exclusive-only supported list', async () => {
     // Served override: vnc exclusive too, so both linux-usable image
     // protocols (vnc, kasmvnc) are exclusive.
     apiMock.route(
@@ -207,25 +208,28 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
   });
 
-  it('replaces the untouched default entry of a new template with the image protocols', async () => {
-    // A kasmvnc-only catalog: the vnc entry a new template starts with
-    // is not what this image serves.
-    apiMock.route('/api/v1/admin/images', [{ ...catalogs[0], protocols: ['kasmvnc'] }]);
-    renderWithProviders(<TemplateDialog isNew initial={withVnc} onClose={() => {}} />);
+  it('still fills the protocols and the env of a template left without protocols', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
 
+    // The reference is typed, not picked: the button shows (it follows
+    // the field value) while the protocol list is still empty.
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
     await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: en.admin.templatesPage.image }), {
+      target: { value: 'ghcr.io/acme/firefox:128' },
+    });
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
-
     await openProtocolsTab();
-    expect(screen.getByRole('button', { name: /kasmvnc/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^vnc/ })).toBeNull();
-    expect(screen.getByDisplayValue('6901')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
+    await openSection(en.admin.templatesPage.env);
+    expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
   });
 
   it('keeps configured protocols untouched and filters hints to them', async () => {
@@ -310,6 +314,111 @@ describe('TemplateDialog — apply catalog recommendation', () => {
 
     // The non-colliding no-default hint is still offered, as a suggestion.
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
+  });
+});
+
+describe('TemplateDialog — protocol prefill on catalog pick', () => {
+  // A kasmvnc-only catalog, like one synced from the Kasm registry;
+  // Chromium carries no recommendation (no apply button at all), Firefox
+  // derives its own [vnc].
+  const kasmCatalog = {
+    ...catalogs[0],
+    protocols: ['kasmvnc'],
+    discovered: [{ ...catalogs[0].discovered![0], protocols: ['vnc'] }, catalogs[0].discovered![1]],
+  };
+  beforeEach(() => {
+    apiMock.route('/api/v1/admin/images', [kasmCatalog]);
+  });
+
+  const openCatalog = async () => {
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+  };
+  const imageInput = () => screen.getByRole('textbox', { name: en.admin.templatesPage.image });
+  const expectKasmvncOnly = () => {
+    expect(screen.getByRole('button', { name: /kasmvnc/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^vnc/ })).toBeNull();
+    expect(screen.getByDisplayValue('6901')).toBeInTheDocument();
+  };
+
+  it('fills a new template from the picked image, without any recommendation', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    await openCatalog();
+    await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
+    expect(
+      screen.queryByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    ).toBeNull();
+
+    await openProtocolsTab();
+    expectKasmvncOnly();
+  });
+
+  it('keeps the protocols it filled when another image is picked afterwards', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    await openCatalog();
+    await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
+    await userEvent.clear(imageInput());
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    expect(imageInput()).toHaveValue('ghcr.io/acme/firefox:128');
+
+    // Firefox serves vnc: the list is not empty any more, nothing changes.
+    await openProtocolsTab();
+    expectKasmvncOnly();
+  });
+
+  it('fills a new template from a single-image catalog', async () => {
+    apiMock.route('/api/v1/admin/images', [
+      {
+        name: 'desktop',
+        displayName: 'Kasm Desktop',
+        image: 'docker.io/kasmweb/desktop:1.16.0',
+        enabled: true,
+        protocols: ['kasmvnc'],
+      },
+    ]);
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Kasm Desktop/ }));
+    expect(imageInput()).toHaveValue('docker.io/kasmweb/desktop:1.16.0');
+
+    await openProtocolsTab();
+    expectKasmvncOnly();
+  });
+
+  it('never fills the protocols of an existing template on a pick, even an empty list', async () => {
+    renderWithProviders(<TemplateDialog isNew={false} initial={initial} onClose={() => {}} />);
+    await openCatalog();
+    await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
+    expect(imageInput()).toHaveValue('ghcr.io/acme/chromium:126');
+
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+  });
+
+  it('the apply button still fills the empty list of an existing template', async () => {
+    renderWithProviders(<TemplateDialog isNew={false} initial={initial} onClose={() => {}} />);
+    await openCatalog();
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+    await openProtocolsTab();
+    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
+  });
+
+  it('adds nothing for a typed reference, a catalog one included', async () => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    await openCatalog();
+    for (const value of ['ghcr.io/acme/chromium:126', 'docker.io/acme/other:1']) {
+      fireEvent.change(imageInput(), { target: { value } });
+      expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    }
   });
 });
 
@@ -493,7 +602,9 @@ describe('TemplateDialog — sectioned form', () => {
     renderWithProviders(
       <TemplateDialog isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
     );
+    const saves = apiMock.api.post.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(apiMock.api.post.mock.calls).toHaveLength(saves);
     expect(entry(tp.protocols)).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText(tp.noProtocolsYet)).toBeVisible();
   });

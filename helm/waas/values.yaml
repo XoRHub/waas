@@ -264,18 +264,26 @@ catalogs:
     # -- Registry prefix this catalog approves images from.
     registry: docker.io/kasmweb
     # -- Tag discipline enforced for this registry (`tag` | `digest` | `any`).
-    # `tag` matches upstream: kasmweb publishes fixed release tags (1.19.0)
-    # and the synced catalog references them by tag, not digest.
+    # `tag` matches the synced catalog, which references kasmweb images
+    # by tag (the channel below, and its 1.19.0-style release), not digest.
     tagPolicy: tag
     # -- Protocols this catalog's images support.
     protocols: [kasmvnc]
-    # -- URL of the published catalog.yaml for this registry. Empty derives
-    # it from the chart's appVersion, same per-minor layout and same
-    # producer as waasImages — waas-workspace-images publishes this one
-    # too, refreshed daily against Docker Hub rather than per release
-    # (docs/image-catalog.md § Kasm catalog):
-    # `https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog-kasmweb.yaml`.
-    # @default -- derived from `.Chart.AppVersion`
+    # -- Kasm registry channel the catalog is synced on, straight from the
+    # Kasm registry API (`spec.catalog.from.registryAPI`,
+    # https://registry.kasmweb.com): every image is referenced at this tag.
+    # Pinned to a release line on purpose — a rolling tag still moves
+    # within its line, but never across Kasm versions. Never `develop`.
+    # Empty follows the registry's own `default_channel`, which jumps to
+    # the next Kasm release when upstream publishes it. Entries synced
+    # this way carry no icon and no profile/recommended/kasmvnc hint.
+    channel: "1.19.0-rolling-weekly"
+    # -- URL of a published catalog.yaml to sync instead of the Kasm
+    # registry API (`spec.catalog.from.url`; `channel` is then unused) —
+    # e.g. the per-minor file waas-workspace-images still generates,
+    # `https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog-kasmweb.yaml`,
+    # which carries the profile/kasmvnc hints the registry API does not.
+    # Empty (default) uses the registry API.
     catalogURL: ""
 
 ingress:
