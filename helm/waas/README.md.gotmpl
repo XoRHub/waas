@@ -42,6 +42,22 @@ when the installed CRDs do not serve its API version or one of its kinds;
 when the old `v1alpha1` CRDs are still installed it says so instead:
 those cannot be upgraded in place.
 
+### `kasmvnc-sidecar` renamed to `waas-agent` (breaking)
+
+- `operator.kasmvncSidecar.*` is now `operator.agent.*` (same sub-keys), and
+  the operator envs `WAAS_KASMVNC_SIDECAR_*` are now `WAAS_AGENT_*` (rename
+  them if you set them through `operator.extraEnv` or `operator.extraEnvFrom`).
+  The chart refuses to render while `operator.kasmvncSidecar` still has a value.
+- `helm upgrade --reuse-values` carries the previous chart's defaults over, so
+  it trips that refusal even if you never set the key, and it lacks the new
+  `operator.agent` defaults: use `--reset-then-reuse-values` instead. If you
+  did set the old key, move it to `operator.agent` and add
+  `--set operator.kasmvncSidecar=null`.
+- The container name `waas-agent` is now reserved: a template declaring its own
+  container of that name must rename it before the upgrade.
+- This chart needs app version 0.9.0 or later: older operators ignore the new
+  envs and silently run without the agent.
+
 ### Upgrading from 0.7 to 0.8
 
 0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then

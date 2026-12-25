@@ -31,7 +31,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // placedWorkspace mirrors what the api-server produces: the target
@@ -458,7 +458,7 @@ func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
 		"vnc":                     {tpl: vnc(false), want: []int32{5901}},
 		"vnc with the audio port": {tpl: vnc(true), want: []int32{waasv1alpha2.PulseAudioPort, 5901}},
 		"kasmvnc":                 {tpl: kasmTemplate(), want: []int32{6901}},
-		"kasmvnc with sidecar":    {tpl: kasmTemplate(), sidecar: true, want: []int32{kasmvncsidecar.Port, 6901}},
+		"kasmvnc with sidecar":    {tpl: kasmTemplate(), sidecar: true, want: []int32{waasagent.Port, 6901}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ws := placedWorkspace()
@@ -466,7 +466,7 @@ func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
 			r, c := newFixture(t, tc.tpl, ws)
 			r.PlatformNamespace = "waas-platform"
 			if tc.sidecar {
-				r.KasmVNCSidecar = testKasmVNCSidecar
+				r.Agent = testAgent
 			}
 
 			reconcile(t, r, ws)

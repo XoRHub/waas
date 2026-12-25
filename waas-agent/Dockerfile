@@ -1,13 +1,13 @@
 # Build from the repository root (the module replaces ../shared):
-#   docker build -f kasmvnc-sidecar/Dockerfile .
+#   docker build -f waas-agent/Dockerfile .
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS builder
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY shared/ shared/
-COPY kasmvnc-sidecar/ kasmvnc-sidecar/
-WORKDIR /src/kasmvnc-sidecar
+COPY waas-agent/ waas-agent/
+WORKDIR /src/waas-agent
 RUN go mod download
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/kasmvnc-sidecar ./cmd
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/waas-agent ./cmd
 
 # PulseAudio for the audio routes (ADR 0004): the daemon, the three
 # modules the sidecar loads and parec, with the shared libraries they
@@ -53,7 +53,7 @@ RUN set -eu; \
 # copyright file, a manifest (binary package=version plus its source
 # package and version) and a NOTICE.
 RUN set -eu; \
-    doc=/out/usr/share/doc/waas-kasmvnc-sidecar; mkdir -p "$doc"; \
+    doc=/out/usr/share/doc/waas-agent; mkdir -p "$doc"; \
     sort -u /tmp/taken.txt > /tmp/files.txt; \
     while read -r f; do dpkg -S "$(readlink -f "$f")"; done < /tmp/files.txt > /tmp/owners.txt; \
     sed -e 's/: .*//' -e 's/, /\n/g' /tmp/owners.txt > /tmp/owners-pkgs.txt; \
@@ -78,6 +78,6 @@ RUN set -eu; \
 FROM base
 WORKDIR /
 COPY --from=pulse /out /
-COPY --from=builder /out/kasmvnc-sidecar /kasmvnc-sidecar
+COPY --from=builder /out/waas-agent /waas-agent
 USER 65532:65532
-ENTRYPOINT ["/kasmvnc-sidecar"]
+ENTRYPOINT ["/waas-agent"]

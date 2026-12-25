@@ -749,7 +749,7 @@ func TestTemplateInputImageProfile(t *testing.T) {
 
 	in.Protocols[0].Name = "vnc"
 	_, err = specFromInput(in)
-	if err == nil || !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "imageProfile.uid/gid: only the kasmvnc sidecar reads them") {
+	if err == nil || !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "imageProfile.uid/gid: only the waas-agent of the kasmvnc protocol reads them") {
 		t.Fatalf("uid/gid without kasmvnc must be a 400 naming the field, got %v", err)
 	}
 }
@@ -1082,7 +1082,7 @@ func TestTemplateInputValidatesWorkloadContainers(t *testing.T) {
 }
 
 // sidecarOverhead is the quota math's own steady-state figure: the
-// kasmvnc-sidecar (500m / 128Mi) plus the template's sidecars and
+// waas-agent (500m / 128Mi) plus the template's sidecars and
 // restartable init containers; an init container run to completion is
 // not in it.
 func TestTemplateSidecarOverhead(t *testing.T) {

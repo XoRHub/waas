@@ -48,7 +48,7 @@ func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*Wor
 			},
 		}).
 		Build()
-	return &WorkspaceReconciler{Client: c, Probe: func(string) error { return nil }, KasmVNCSidecar: testKasmVNCSidecar}, &lists
+	return &WorkspaceReconciler{Client: c, Probe: func(string) error { return nil }, Agent: testAgent}, &lists
 }
 
 // The owner's policy costs one WorkspacePolicy list: it is resolved only
@@ -147,7 +147,7 @@ func TestDriverContributionStaysOnItsOwnTemplates(t *testing.T) {
 	ws := workspace()
 	tpl := desktopTemplate()
 	r, _ := newFixture(t, tpl, ws)
-	r.KasmVNCSidecar = testKasmVNCSidecar
+	r.Agent = testAgent
 	built := r.buildPodTemplate(context.Background(), ws, tpl, "home")
 	desktop := built.Spec.Containers[0]
 	if len(built.Spec.Containers) != 1 || len(built.Spec.Volumes) != 1 || len(desktop.VolumeMounts) != 1 ||
@@ -165,7 +165,7 @@ func TestDesktopEnvOrder(t *testing.T) {
 	ws := workspace()
 	ws.Spec.TemplateRef = tpl.Name
 	r, _ := newFixture(t, tpl, ws)
-	r.KasmVNCSidecar = testKasmVNCSidecar
+	r.Agent = testAgent
 	var got []string
 	for _, e := range r.buildPodTemplate(context.Background(), ws, tpl, "home").Spec.Containers[0].Env {
 		got = append(got, e.Name)

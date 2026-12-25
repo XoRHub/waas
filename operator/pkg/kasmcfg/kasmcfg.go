@@ -13,7 +13,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // ConfigKey is the key of the kasmvnc.yaml file in the per-workspace
@@ -159,7 +159,7 @@ var SideServiceEnv = []string{
 
 // ManagedEnv is every env name the controller stamps on kasmvnc
 // containers: the side-service toggles above, plus PULSE_SERVER, which
-// points the desktop's audio clients at the kasmvnc-sidecar's
+// points the desktop's audio clients at the waas-agent's
 // PulseAudio (the image's own daemon never starts: KASM_SVC_AUDIO=0
 // skips it). Same soft-control caveat as the toggles.
-var ManagedEnv = append(slices.Clone(SideServiceEnv), kasmvncsidecar.EnvPulseServer)
+var ManagedEnv = append(slices.Clone(SideServiceEnv), waasagent.EnvPulseServer)

@@ -70,7 +70,7 @@ var managedEnv = []struct {
 	names    []string
 	why      string
 }{
-	{string(waasv1alpha2.ProtocolKasmVNC), kasmcfg.ManagedEnv, "the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar"},
+	{string(waasv1alpha2.ProtocolKasmVNC), kasmcfg.ManagedEnv, "the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent"},
 	{string(waasv1alpha2.ProtocolSelkies), selkiescfg.ManagedEnv, "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection"},
 }
 
@@ -198,7 +198,7 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 const maxProfileID = 2147483647
 
 // validateImageProfile refuses a profile field nothing would read, as
-// for config and options: uid/gid only reach the kasmvnc sidecar, the
+// for config and options: uid/gid only reach the waas-agent, the
 // user only replaces a protocol's non-empty default user.
 func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	p := spec.ImageProfile
@@ -227,7 +227,7 @@ func validateImageProfile(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		}
 		if !served {
 			names := strings.Join(readers, "/")
-			return violation("imageProfile.uid/gid: only the %s sidecar reads them, and this template serves no %s", names, names)
+			return violation("imageProfile.uid/gid: only the waas-agent of the %s protocol reads them, and this template serves no %s", names, names)
 		}
 	}
 	if p.User != "" && !slices.ContainsFunc(spec.Protocols, func(e waasv1alpha2.WorkspaceProtocol) bool {

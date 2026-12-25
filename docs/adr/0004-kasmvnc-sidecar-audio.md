@@ -1,5 +1,10 @@
 # ADR 0004 — Audio on KasmVNC: PulseAudio inside the kasmvnc-sidecar
 
+> **Rename note:** the `kasmvnc-sidecar` component is now `waas-agent` (it is not
+> tied to KasmVNC): `shared/kasmvncsidecar` is `shared/waasagent`, the Helm key
+> `operator.kasmvncSidecar.*` is `operator.agent.*`, and the `WAAS_KASMVNC_SIDECAR_*`
+> / `KASMVNC_SIDECAR_*` envs are `WAAS_AGENT_*`. The text below keeps the names of its time.
+
 **Status**: accepted (2026-10-23). **Decider**: platform owner, on the
 Lot 4 restitution of the KasmVNC support plan.
 

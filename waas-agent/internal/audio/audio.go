@@ -30,7 +30,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Exec builds one child process; the default is exec.CommandContext, a
@@ -40,7 +40,7 @@ type Exec func(ctx context.Context, name string, args ...string) *exec.Cmd
 // Pulse supervises the PulseAudio daemon: one child, restarted with
 // backoff when it dies, for the sidecar's whole life.
 type Pulse struct {
-	// Dir is kasmvncsidecar.PulseDir: the socket, FIFO, runtime and state
+	// Dir is waasagent.PulseDir: the socket, FIFO, runtime and state
 	// paths are all under it (the emptyDir is root-owned and world-writable, and
 	// PulseAudio insists on owning its runtime directory, so it gets a
 	// subdirectory it creates itself).
@@ -69,9 +69,9 @@ func (p *Pulse) args() []string {
 		"--disallow-module-loading", "--disallow-exit", "-n",
 		"-L", fmt.Sprintf("module-native-protocol-unix socket=%s auth-anonymous=1 auth-cookie-enabled=0", socketPath(p.Dir)),
 		"-L", fmt.Sprintf("module-null-sink sink_name=%s format=s16le rate=%d channels=%d",
-			kasmvncsidecar.PulseSink, kasmvncsidecar.AudioRate, kasmvncsidecar.AudioChannels),
+			waasagent.PulseSink, waasagent.AudioRate, waasagent.AudioChannels),
 		"-L", fmt.Sprintf("module-pipe-source source_name=%s file=%s format=s16le rate=%d channels=%d",
-			kasmvncsidecar.PulseSource, fifoPath(p.Dir), kasmvncsidecar.AudioRate, kasmvncsidecar.MicChannels),
+			waasagent.PulseSource, fifoPath(p.Dir), waasagent.AudioRate, waasagent.MicChannels),
 	}
 }
 
@@ -125,8 +125,8 @@ type Handler struct {
 
 // Register mounts /audio and /mic on mux.
 func Register(mux *http.ServeMux, h *Handler) {
-	mux.HandleFunc("GET "+kasmvncsidecar.PathAudio, h.audio)
-	mux.HandleFunc("GET "+kasmvncsidecar.PathMic, h.mic)
+	mux.HandleFunc("GET "+waasagent.PathAudio, h.audio)
+	mux.HandleFunc("GET "+waasagent.PathMic, h.mic)
 }
 
 // upgrader: no origin check here — wwt is the only caller, after its
@@ -135,7 +135,7 @@ func Register(mux *http.ServeMux, h *Handler) {
 var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 const (
-	frameBytes = kasmvncsidecar.AudioRate * kasmvncsidecar.AudioFrameMillis / 1000 * kasmvncsidecar.AudioChannels * 2
+	frameBytes = waasagent.AudioRate * waasagent.AudioFrameMillis / 1000 * waasagent.AudioChannels * 2
 	// maxStreams bounds the parec processes one sidecar runs: the portal
 	// opens one per tab, a handful of tabs is plenty.
 	maxStreams = 4
@@ -166,9 +166,9 @@ func (h *Handler) audio(w http.ResponseWriter, r *http.Request) {
 	_ = c.Close()
 	ctx, cancel := context.WithCancel(r.Context())
 	cmd := h.Exec(ctx, "parec",
-		"--device="+kasmvncsidecar.PulseSink+".monitor", "--raw", "--format=s16le",
-		"--rate="+strconv.Itoa(kasmvncsidecar.AudioRate), "--channels="+strconv.Itoa(kasmvncsidecar.AudioChannels),
-		"--latency-msec="+strconv.Itoa(kasmvncsidecar.AudioFrameMillis))
+		"--device="+waasagent.PulseSink+".monitor", "--raw", "--format=s16le",
+		"--rate="+strconv.Itoa(waasagent.AudioRate), "--channels="+strconv.Itoa(waasagent.AudioChannels),
+		"--latency-msec="+strconv.Itoa(waasagent.AudioFrameMillis))
 	cmd.Env = h.clientEnv()
 	cmd.Stderr = os.Stderr
 	// Kill leaves the pipe to an orphan open at worst; don't wait on it.
@@ -263,15 +263,15 @@ func (h *Handler) mic(w http.ResponseWriter, r *http.Request) {
 // client cookie out of the session home.
 func (h *Handler) clientEnv() []string {
 	return append(os.Environ(),
-		kasmvncsidecar.EnvPulseServer+"=unix:"+socketPath(h.Dir),
+		waasagent.EnvPulseServer+"=unix:"+socketPath(h.Dir),
 		"PULSE_COOKIE="+filepath.Join(h.Dir, "client-cookie"))
 }
 
-// The socket and FIFO names are the contract's (kasmvncsidecar.PulseSocket,
-// kasmvncsidecar.PulseMicFIFO), under whatever directory the test chose.
+// The socket and FIFO names are the contract's (waasagent.PulseSocket,
+// waasagent.PulseMicFIFO), under whatever directory the test chose.
 func socketPath(dir string) string {
-	return filepath.Join(dir, filepath.Base(kasmvncsidecar.PulseSocket))
+	return filepath.Join(dir, filepath.Base(waasagent.PulseSocket))
 }
 func fifoPath(dir string) string {
-	return filepath.Join(dir, filepath.Base(kasmvncsidecar.PulseMicFIFO))
+	return filepath.Join(dir, filepath.Base(waasagent.PulseMicFIFO))
 }

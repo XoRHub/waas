@@ -26,7 +26,7 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	"github.com/xorhub/waas/operator/pkg/golden"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // goldenObjects is one fixture's produced state. PodTemplate is the exact
@@ -73,11 +73,11 @@ func selkiesTemplate() *waasv1alpha2.WorkspaceTemplate {
 }
 
 type goldenFixture struct {
-	name    string
-	tpl     func() *waasv1alpha2.WorkspaceTemplate
-	ws      func(*waasv1alpha2.Workspace)
-	policy  bool
-	sidecar bool
+	name   string
+	tpl    func() *waasv1alpha2.WorkspaceTemplate
+	ws     func(*waasv1alpha2.Workspace)
+	policy bool
+	agent  bool
 }
 
 func goldenFixtures() []goldenFixture {
@@ -123,21 +123,21 @@ func goldenFixtures() []goldenFixture {
 		}
 	}
 	return []goldenFixture{
-		{name: "kasmvnc-sidecar-on", tpl: withKasm(noop), sidecar: true},
-		{name: "kasmvnc-sidecar-on-policy", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		{name: "waas-agent-on", tpl: withKasm(noop), agent: true},
+		{name: "waas-agent-on-policy", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			// Admin config next to the policy: its unmanaged keys survive
 			// the merge, the policy stamps the managed ones.
 			tpl.Spec.Protocols[0].Config = "desktop:\n  resolution:\n    width: 1280\n    height: 720\n" +
 				"data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n"
-		}), policy: true, sidecar: true},
-		{name: "kasmvnc-sidecar-off", tpl: withKasm(noop)},
-		{name: "kasmvnc-sidecar-off-policy", tpl: withKasm(noop), policy: true},
+		}), policy: true, agent: true},
+		{name: "waas-agent-off", tpl: withKasm(noop)},
+		{name: "waas-agent-off-policy", tpl: withKasm(noop), policy: true},
 		{name: "kasmvnc-explicit-vnc-pw", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
-			tpl.Spec.Env = []corev1.EnvVar{{Name: kasmvncsidecar.EnvPassword, Value: "static-pw"}}
-		}), sidecar: true},
+			tpl.Spec.Env = []corev1.EnvVar{{Name: waasagent.EnvPassword, Value: "static-pw"}}
+		}), agent: true},
 		{name: "kasmvnc-credentials-secret-ref", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Protocols[0].CredentialsSecretRef = "my-kasm-creds"
-		}), sidecar: true},
+		}), agent: true},
 		{name: "kasmvnc-security-context", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 				PodSecurityContext: &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](2000), RunAsGroup: ptr.To[int64](3000), FSGroup: ptr.To[int64](3000)},
@@ -146,39 +146,39 @@ func goldenFixtures() []goldenFixture {
 			// The workspace's container override wins the uid; the gid
 			// still comes from the template's pod context.
 			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](1234)}}
-		}, sidecar: true},
+		}, agent: true},
 		{name: "kasmvnc-workspace-pod-security-context", tpl: withKasm(noop), ws: func(ws *waasv1alpha2.Workspace) {
 			// The workspace's pod context replaces the template's, and the
 			// sidecar identity follows it.
 			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{
 				PodSecurityContext: &corev1.PodSecurityContext{RunAsUser: ptr.To[int64](4000), RunAsGroup: ptr.To[int64](5000)},
 			}
-		}, sidecar: true},
+		}, agent: true},
 		{name: "kasmvnc-admin-dev-shm", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			// An admin /dev/shm mount suppresses the platform kasmvnc-shm volume.
 			tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{
 				Volumes:      []corev1.Volume{{Name: "big-shm", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}}}},
 				VolumeMounts: []corev1.VolumeMount{{Name: "big-shm", MountPath: "/dev/shm/"}},
 			}
-		}), sidecar: true},
+		}), agent: true},
 		{name: "kasmvnc-image-profile", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			// No security context anywhere: the profile's uid/gid replace
 			// only the sidecar's 1000/1000 fallback, the desktop and the
 			// pod get no runAsUser/runAsGroup.
 			tpl.Spec.ImageProfile = &waasv1alpha2.ImageProfile{User: "kasm-admin", UID: ptr.To[int64](1500), GID: ptr.To[int64](1600)}
-		}), sidecar: true},
+		}), agent: true},
 		{name: "kasmvnc-default-home", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.HomeVolume = nil
-		}), sidecar: true},
+		}), agent: true},
 		// Placed: resolver Secret in the CR namespace (owned), everything
 		// else in the target namespace (no cross-namespace owner refs).
-		{name: "kasmvnc-placed", tpl: withKasm(noop), ws: placed, sidecar: true},
-		{name: "vnc", tpl: vnc, sidecar: true},
+		{name: "kasmvnc-placed", tpl: withKasm(noop), ws: placed, agent: true},
+		{name: "vnc", tpl: vnc, agent: true},
 		// Policy must not leak into vnc pods (no printer env, no config
 		// hash). No rdp+policy fixture: ensureVirtualMachine reads neither
 		// the policy nor the catalog.
-		{name: "vnc-policy", tpl: vnc, policy: true, sidecar: true},
-		{name: "vnc-placed", tpl: vnc, ws: placed, sidecar: true},
+		{name: "vnc-policy", tpl: vnc, policy: true, agent: true},
+		{name: "vnc-placed", tpl: vnc, ws: placed, agent: true},
 		{name: "vnc-audio", tpl: func() *waasv1alpha2.WorkspaceTemplate {
 			tpl := linuxTemplate()
 			tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{
@@ -212,24 +212,24 @@ func goldenFixtures() []goldenFixture {
 			containers(tpl)
 			return tpl
 		}},
-		// Pins the container order: desktop, kasmvnc-sidecar, then the
+		// Pins the container order: desktop, waas-agent, then the
 		// template's sidecars.
-		{name: "kasmvnc-workload-sidecars", tpl: withKasm(containers), sidecar: true},
+		{name: "kasmvnc-workload-sidecars", tpl: withKasm(containers), agent: true},
 		{name: "grandfathered-kasmvnc-vnc", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
-		}), sidecar: true},
+		}), agent: true},
 		// The creator's protocol choice moves the probes to the vnc port.
 		{name: "grandfathered-kasmvnc-vnc-protocol-override", tpl: withKasm(func(tpl *waasv1alpha2.WorkspaceTemplate) {
 			tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901})
 		}), ws: func(ws *waasv1alpha2.Workspace) {
 			ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Protocol: "vnc"}
-		}, sidecar: true},
+		}, agent: true},
 		// selkies: the generated PASSWORD, /dev/shm and the fail-closed
 		// policy env; no sidecar although the image is configured, the
 		// home at the registry's /config.
-		{name: "selkies", tpl: selkiesTemplate, sidecar: true},
+		{name: "selkies", tpl: selkiesTemplate, agent: true},
 		// goldenPolicy: paste only, download (hence printing), no audio.
-		{name: "selkies-policy", tpl: selkiesTemplate, policy: true, sidecar: true},
+		{name: "selkies-policy", tpl: selkiesTemplate, policy: true, agent: true},
 		{name: "rdp-windows", tpl: windows(rdp)},
 		{name: "rdp-windows-resources", tpl: func() *waasv1alpha2.WorkspaceTemplate {
 			tpl := windows(rdp)()
@@ -265,8 +265,8 @@ func TestGoldenProducedObjects(t *testing.T) {
 			}
 			r, c := newFixture(t, objs...)
 			r.KubeVirtAvailable = true
-			if fx.sidecar {
-				r.KasmVNCSidecar = testKasmVNCSidecar
+			if fx.agent {
+				r.Agent = testAgent
 			}
 			reconcile(t, r, ws)
 

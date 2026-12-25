@@ -5,7 +5,7 @@ without the Kasm Workspaces platform; WaaS stays the broker. KasmVNC
 broke with RFB and is browser-only (HTTPS WebSocket on port 6901,
 self-signed cert, HTTP Basic auth), so guacd cannot connect to it and
 `kasmvnc` is a separate data plane. This page describes how that data
-plane, the `kasmvnc-sidecar` and the portal bridge work, and why. The
+plane, the `waas-agent` and the portal bridge work, and why. The
 decisions behind the sidecar are ADR 0003
 (`docs/adr/0003-kasmvnc-sidecar.md`) and ADR 0004
 (`docs/adr/0004-kasmvnc-sidecar-audio.md`).
@@ -63,11 +63,11 @@ authenticates before the handler runs.
 wwt never ends a kasmvnc session itself. While a `/websockify` stream is
 open, the replica holding it heartbeats the session
 (`POST /internal/v1/sessions/{id}/heartbeat` every 10 s,
-`kasmvncsidecar.HeartbeatInterval`), which stamps
+`waasagent.HeartbeatInterval`), which stamps
 `sessions.last_seen_at`; the api-server's SessionSweeper
 (`api-server/internal/service/session_sweeper.go`) ends an open session
 whose last heartbeat is older than the 30 s reconnect grace
-(`kasmvncsidecar.ReconnectGrace`), within one sweep interval
+(`waasagent.ReconnectGrace`), within one sweep interval
 (`WAAS_SESSION_SWEEP_INTERVAL`, 1 min by default). The row is stamped
 ended at its last heartbeat.
 
@@ -91,16 +91,16 @@ ended at its last heartbeat.
 The kasmweb images ship `network.ssl.require_ssl: true` with a
 self-signed certificate, so the proxy transport skips verification
 (`InsecureSkipVerify`, `kasm.go`). The hop is pod-to-pod inside the
-cluster and NetworkPolicy-guarded. The kasmvnc-sidecar hop is plain
+cluster and NetworkPolicy-guarded. The waas-agent hop is plain
 HTTP on the same path and posture.
 
-## kasmvnc-sidecar
+## waas-agent
 
-A small HTTP server (`kasmvnc-sidecar/`, stdlib plus `gorilla/websocket`)
+A small HTTP server (`waas-agent/`, stdlib plus `gorilla/websocket`)
 the operator injects as a sidecar of every kasmvnc workload
-(`operator/internal/protocol/kasmvnc/sidecar.go`). The contract the three
+(`operator/internal/protocol/kasmvnc/agent.go`). The contract the three
 modules share (port `4800`, env, route names, the PulseAudio paths and
-the audio wire format) lives in `shared/kasmvncsidecar`.
+the audio wire format) lives in `shared/waasagent`.
 
 ### File routes and statuses
 
@@ -154,8 +154,8 @@ An unreachable sidecar answers **503** (the desktop's own failure is
   string matching (unit-tested with escaping file and directory
   symlinks). Uploads never overwrite (`report (1).pdf`…), file names are
   reduced to their base, and a body above the cap
-  (`KASMVNC_SIDECAR_MAX_UPLOAD_BYTES`, from
-  `operator.kasmvncSidecar.maxUploadSize`) is 413 with no truncated file
+  (`WAAS_AGENT_MAX_UPLOAD_BYTES`, from
+  `operator.agent.maxUploadSize`) is 413 with no truncated file
   left behind.
 
 ### Pod shape
@@ -170,7 +170,7 @@ An unreachable sidecar answers **503** (the desktop's own failure is
   read-only rootfs, drop ALL, no privilege escalation, RuntimeDefault
   seccomp.
 - Resources 20m/32Mi requests, 500m/128Mi limits
-  (`shared/kasmvncsidecar`). The CPU limit is load-bearing: a policy
+  (`shared/waasagent`). The CPU limit is load-bearing: a policy
   `limits.aggregate` renders a namespace `ResourceQuota` with
   `limits.cpu`/`limits.memory` (`operator/internal/controller/placement.go`),
   and Kubernetes rejects any container without a CPU limit once that

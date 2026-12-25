@@ -1,4 +1,4 @@
-// kasmvnc-sidecar is the WaaS sidecar of kasmvnc workspaces: it serves the
+// waas-agent is the WaaS sidecar of kasmvnc workspaces: it serves the
 // session user's home directory (list / download / upload) and the
 // session's audio (playback and microphone WebSockets, backed by its own
 // PulseAudio daemon) to wwt, which gates every request on the connection
@@ -18,10 +18,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/xorhub/waas/kasmvnc-sidecar/internal/audio"
-	"github.com/xorhub/waas/kasmvnc-sidecar/internal/basicauth"
-	"github.com/xorhub/waas/kasmvnc-sidecar/internal/files"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
+	"github.com/xorhub/waas/waas-agent/internal/audio"
+	"github.com/xorhub/waas/waas-agent/internal/basicauth"
+	"github.com/xorhub/waas/waas-agent/internal/files"
 )
 
 func main() {
@@ -30,16 +30,16 @@ func main() {
 	// HOME is the directory served (the desktop's home mount, set by the
 	// operator); VNC_PW the one credential accepted. Fail closed on either.
 	home := os.Getenv("HOME")
-	password := os.Getenv(kasmvncsidecar.EnvPassword)
+	password := os.Getenv(waasagent.EnvPassword)
 	if home == "" || password == "" {
-		slog.Error("HOME and " + kasmvncsidecar.EnvPassword + " are required")
+		slog.Error("HOME and " + waasagent.EnvPassword + " are required")
 		os.Exit(1)
 	}
-	maxUpload := kasmvncsidecar.DefaultMaxUploadBytes
-	if v := os.Getenv(kasmvncsidecar.EnvMaxUploadBytes); v != "" {
+	maxUpload := waasagent.DefaultMaxUploadBytes
+	if v := os.Getenv(waasagent.EnvMaxUploadBytes); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || n <= 0 {
-			slog.Error("invalid "+kasmvncsidecar.EnvMaxUploadBytes, "value", v)
+			slog.Error("invalid "+waasagent.EnvMaxUploadBytes, "value", v)
 			os.Exit(1)
 		}
 		maxUpload = n
@@ -55,18 +55,18 @@ func main() {
 
 	mux := http.NewServeMux()
 	files.Register(mux, root, maxUpload)
-	audio.Register(mux, &audio.Handler{Dir: kasmvncsidecar.PulseDir, Exec: exec.CommandContext, WriteTimeout: 5 * time.Second})
+	audio.Register(mux, &audio.Handler{Dir: waasagent.PulseDir, Exec: exec.CommandContext, WriteTimeout: 5 * time.Second})
 	// The daemon is supervised for the sidecar's whole life; the routes
 	// answer 503 while it is down.
-	go (&audio.Pulse{Dir: kasmvncsidecar.PulseDir, Exec: exec.CommandContext, Backoff: time.Second}).Run(context.Background())
+	go (&audio.Pulse{Dir: waasagent.PulseDir, Exec: exec.CommandContext, Backoff: time.Second}).Run(context.Background())
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", kasmvncsidecar.Port),
+		Addr:              fmt.Sprintf(":%d", waasagent.Port),
 		Handler:           basicauth.Require(password, mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	slog.Info("kasmvnc-sidecar listening", "addr", srv.Addr, "home", home, "maxUploadBytes", maxUpload)
+	slog.Info("waas-agent listening", "addr", srv.Addr, "home", home, "maxUploadBytes", maxUpload)
 	err = srv.ListenAndServe()
-	slog.Error("kasmvnc-sidecar exited", "error", err)
+	slog.Error("waas-agent exited", "error", err)
 	os.Exit(1)
 }

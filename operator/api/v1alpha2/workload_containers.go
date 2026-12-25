@@ -7,7 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Names the workload builder owns in every workspace pod; a template
@@ -104,8 +104,8 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 		volumes[v.Name] = true
 	}
 	names := map[string]string{
-		DesktopContainerName:         "reserved for the desktop container",
-		kasmvncsidecar.ContainerName: "reserved for the kasmvnc sidecar",
+		DesktopContainerName:    "reserved for the desktop container",
+		waasagent.ContainerName: "reserved for the waas-agent",
 	}
 	// One network namespace per pod: a port is held once, per L4 protocol.
 	type portKey struct {
@@ -117,7 +117,7 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 		ports[portKey{corev1.ProtocolTCP, p.ContainerPort}] = fmt.Sprintf("the desktop's %s port", p.Name)
 	}
 	if spec.HasKasmVNC() {
-		ports[portKey{corev1.ProtocolTCP, kasmvncsidecar.Port}] = "the kasmvnc sidecar port"
+		ports[portKey{corev1.ProtocolTCP, waasagent.Port}] = "the waas-agent port"
 	}
 	// A hostPort is held on the node, whatever the container.
 	hostPorts := map[portKey]string{}

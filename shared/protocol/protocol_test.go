@@ -96,7 +96,7 @@ func TestConfigAndOptionDeclarations(t *testing.T) {
 	}
 }
 
-// Only the kasmvnc sidecar reads an image profile's uid/gid (its fallback
+// Only the waas-agent reads an image profile's uid/gid (its fallback
 // identity); the template webhook refuses them elsewhere off this flag.
 func TestReadsProfileIdentityDeclaration(t *testing.T) {
 	for _, p := range All() {

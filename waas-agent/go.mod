@@ -1,4 +1,4 @@
-module github.com/xorhub/waas/kasmvnc-sidecar
+module github.com/xorhub/waas/waas-agent
 
 go 1.26.0
 

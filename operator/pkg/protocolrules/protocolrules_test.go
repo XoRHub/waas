@@ -26,12 +26,12 @@ const (
 	msgConfigVNC  = "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params"
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
 	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
-	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the kasmvnc-sidecar)"
+	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent)"
 	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
 	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
 	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
 	msgIDBounds   = "imageProfile.%s: must be within 1..2147483647, got %d"
-	msgIDsNoKasm  = "imageProfile.uid/gid: only the kasmvnc sidecar reads them, and this template serves no kasmvnc"
+	msgIDsNoKasm  = "imageProfile.uid/gid: only the waas-agent of the kasmvnc protocol reads them, and this template serves no kasmvnc"
 	msgUserNoDef  = "imageProfile.user: no protocol of this template has a default user to replace"
 )
 

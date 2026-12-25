@@ -92,10 +92,10 @@ type WorkspaceReconciler struct {
 	// creates, per level a template leaves unset; see
 	// policy.EffectivePodSecurity.
 	DefaultPodSecurity waasv1alpha2.PodSecuritySpec
-	// KasmVNCSidecar configures the file-transfer sidecar of kasmvnc workloads
-	// (WAAS_KASMVNC_SIDECAR_* envs); an empty image disables it. Only
+	// Agent configures the file-transfer sidecar of kasmvnc workloads
+	// (WAAS_AGENT_* envs); an empty image disables it. Only
 	// handed to the protocol drivers (enabledDrivers).
-	KasmVNCSidecar kasmvnc.SidecarConfig
+	Agent kasmvnc.AgentConfig
 }
 
 func (r *WorkspaceReconciler) now() time.Time {

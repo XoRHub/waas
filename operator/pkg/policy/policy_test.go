@@ -9,7 +9,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 func qty(s string) *resource.Quantity { q := resource.MustParse(s); return &q }
@@ -231,13 +231,13 @@ func TestLoadOfPrecedence(t *testing.T) {
 	}
 }
 
-// A kasmvnc template's load must include the kasmvnc-sidecar's own
+// A kasmvnc template's load must include the waas-agent's own
 // footprint, not just the desktop container — otherwise the aggregate
 // caps and the portal's "used" numbers undercount what the namespace
 // ResourceQuota (derived from the same aggregate) actually sums across
 // every container, letting the admission pre-check pass a workspace the
 // cluster then rejects.
-func TestLoadOfCountsKasmVNCSidecar(t *testing.T) {
+func TestLoadOfCountsAgent(t *testing.T) {
 	kasmTpl := &waasv1alpha2.WorkspaceTemplate{
 		Spec: waasv1alpha2.WorkspaceTemplateSpec{
 			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
@@ -253,14 +253,14 @@ func TestLoadOfCountsKasmVNCSidecar(t *testing.T) {
 		t.Fatal("compute should be known from template requests")
 	}
 	wantCPU := resource.MustParse("500m")
-	wantCPU.Add(resource.MustParse(kasmvncsidecar.SidecarCPULimit))
+	wantCPU.Add(resource.MustParse(waasagent.CPULimit))
 	wantMem := resource.MustParse("1Gi")
-	wantMem.Add(resource.MustParse(kasmvncsidecar.SidecarMemoryLimit))
+	wantMem.Add(resource.MustParse(waasagent.MemoryLimit))
 	if load.CPU.Cmp(wantCPU) != 0 {
-		t.Fatalf("expected the desktop's cpu plus the sidecar's %s limit, got %s", kasmvncsidecar.SidecarCPULimit, &load.CPU)
+		t.Fatalf("expected the desktop's cpu plus the sidecar's %s limit, got %s", waasagent.CPULimit, &load.CPU)
 	}
 	if load.Memory.Cmp(wantMem) != 0 {
-		t.Fatalf("expected the desktop's memory plus the sidecar's %s limit, got %s", kasmvncsidecar.SidecarMemoryLimit, &load.Memory)
+		t.Fatalf("expected the desktop's memory plus the sidecar's %s limit, got %s", waasagent.MemoryLimit, &load.Memory)
 	}
 
 	// A non-kasmvnc template (e.g. guacd/vnc) never gets the sidecar.
@@ -557,7 +557,7 @@ func TestLoadOfCountsTemplateContainers(t *testing.T) {
 			Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: sidecars, InitContainers: inits},
 		}}
 	}
-	// The kasmvnc-sidecar (500m / 128Mi) is part of every case's sum.
+	// The waas-agent (500m / 128Mi) is part of every case's sum.
 	cases := []struct {
 		name             string
 		sidecars, inits  []corev1.Container
@@ -655,7 +655,7 @@ func TestCheckLimitsTemplateContainers(t *testing.T) {
 }
 
 // limits.perWorkspace.sidecars bounds max(Steady, PeakInit) of the
-// template's own containers: no desktop, no kasmvnc-sidecar in it.
+// template's own containers: no desktop, no waas-agent in it.
 func TestCheckLimitsSidecarsBound(t *testing.T) {
 	image := img("x", "r/x:1", true)
 	always := corev1.ContainerRestartPolicyAlways
@@ -686,7 +686,7 @@ func TestCheckLimitsSidecarsBound(t *testing.T) {
 		sidecars, inits []corev1.Container
 		deny            string // "" = admitted
 	}{
-		{name: "within the bound, kasmvnc sidecar not counted", bound: both, desktop: "1", sidecars: one},
+		{name: "within the bound, waas-agent not counted", bound: both, desktop: "1", sidecars: one},
 		{name: "the desktop's size does not matter", bound: both, desktop: "16", sidecars: one},
 		{name: "sidecars are summed", bound: both, desktop: "1", sidecars: []corev1.Container{sidecar, {Name: "b", Resources: limits("200m", "16Mi")}},
 			deny: `policy "quota" caps sidecars cpu at 500m per workspace (got 600m)`},
@@ -735,7 +735,7 @@ func TestCheckLimitsSidecarsBound(t *testing.T) {
 	}
 }
 
-func TestSidecarFootprintOverheadIncludesKasmVNC(t *testing.T) {
+func TestSidecarFootprintOverheadIncludesAgent(t *testing.T) {
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
 		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}},
 		Workload:  &waasv1alpha2.WorkspaceWorkload{Sidecars: []corev1.Container{{Name: "a", Resources: limits("250m", "64Mi")}}},
@@ -743,10 +743,10 @@ func TestSidecarFootprintOverheadIncludesKasmVNC(t *testing.T) {
 	f := SidecarFootprintOf(tpl)
 	cpu, mem := f.Overhead()
 	if cpu.String() != "750m" || mem.String() != "192Mi" {
-		t.Fatalf("overhead = kasmvnc sidecar + template sidecars, got %s / %s", &cpu, &mem)
+		t.Fatalf("overhead = waas-agent + template sidecars, got %s / %s", &cpu, &mem)
 	}
 	if cpu, mem := f.Declared(); cpu.String() != "250m" || mem.String() != "64Mi" {
-		t.Fatalf("declared leaves the kasmvnc sidecar out, got %s / %s", &cpu, &mem)
+		t.Fatalf("declared leaves the waas-agent out, got %s / %s", &cpu, &mem)
 	}
 }
 

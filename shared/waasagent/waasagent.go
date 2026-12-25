@@ -1,11 +1,11 @@
-// Package kasmvncsidecar is the contract between the kasmvnc-sidecar (which
+// Package waasagent is the contract between the waas-agent (which
 // serves it), the operator (which injects the sidecar next to kasmvnc
 // desktops) and wwt (which proxies the browser to it behind the policy
 // gate). The three live in separate Go modules, so the port, env and
 // route names are kept here once instead of three literals that drift.
 // It also holds the kasmvnc session-liveness timing that wwt and the
 // api-server must agree on.
-package kasmvncsidecar
+package waasagent
 
 import "time"
 
@@ -24,7 +24,7 @@ const PortName = "waas-files"
 
 // ContainerName names the sidecar in the workspace pod. Reserved: no
 // template container may take it.
-const ContainerName = "kasmvnc-sidecar"
+const ContainerName = "waas-agent"
 
 // EnvPassword is the kasmweb images' own password variable. The sidecar
 // accepts the exact Basic pair wwt already injects for KasmVNC
@@ -34,7 +34,7 @@ const EnvPassword = "VNC_PW"
 
 // EnvMaxUploadBytes caps one upload request's body; absent, the sidecar
 // applies DefaultMaxUploadBytes.
-const EnvMaxUploadBytes = "KASMVNC_SIDECAR_MAX_UPLOAD_BYTES"
+const EnvMaxUploadBytes = "WAAS_AGENT_MAX_UPLOAD_BYTES"
 
 // DefaultMaxUploadBytes is 1 GiB.
 const DefaultMaxUploadBytes int64 = 1 << 30
@@ -70,20 +70,20 @@ const (
 const DefaultUploadDir = "Uploads"
 
 // Sidecar resource shape: the single source for both the pod spec
-// (operator/internal/protocol/kasmvnc/sidecar.go) and the quota math
+// (operator/internal/protocol/kasmvnc/agent.go) and the quota math
 // (operator/pkg/policy.LoadOf) so the two can't drift apart. Every
 // container needs an explicit CPU limit once a policy's
 // limits.aggregate renders a namespace ResourceQuota with limits.cpu —
 // Kubernetes otherwise rejects the whole pod ("must specify limits.cpu
-// for: kasmvnc-sidecar"), which kept every non-admin kasmvnc workspace
+// for: waas-agent"), which kept every non-admin kasmvnc workspace
 // Provisioning. 500m comfortably covers one streamed upload plus the
 // daemon serving up to 4 concurrent audio connections (parec and a copy
 // loop each — not compute-heavy) with headroom to spare.
 const (
-	SidecarCPURequest    = "20m"
-	SidecarMemoryRequest = "32Mi"
-	SidecarCPULimit      = "500m"
-	SidecarMemoryLimit   = "128Mi"
+	CPURequest    = "20m"
+	MemoryRequest = "32Mi"
+	CPULimit      = "500m"
+	MemoryLimit   = "128Mi"
 )
 
 // PulseDir is the pod-local emptyDir the operator mounts in BOTH the

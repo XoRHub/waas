@@ -428,7 +428,7 @@
               "type": "integer"
             },
             "uid": {
-              "description": "UID replaces the kasmvnc sidecar's 1000 fallback identity. Ranks\nbelow every securityContext/podSecurityContext runAsUser (workspace\noverride, then template workload); never stamped on the desktop\ncontainer or the pod. kasmvnc templates only.",
+              "description": "UID replaces the waas-agent's 1000 fallback identity. Ranks\nbelow every securityContext/podSecurityContext runAsUser (workspace\noverride, then template workload); never stamped on the desktop\ncontainer or the pod. kasmvnc templates only.",
               "format": "int64",
               "maximum": 2147483647,
               "minimum": 1,

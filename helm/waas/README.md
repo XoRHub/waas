@@ -42,6 +42,22 @@ when the installed CRDs do not serve its API version or one of its kinds;
 when the old `v1alpha1` CRDs are still installed it says so instead:
 those cannot be upgraded in place.
 
+### `kasmvnc-sidecar` renamed to `waas-agent` (breaking)
+
+- `operator.kasmvncSidecar.*` is now `operator.agent.*` (same sub-keys), and
+  the operator envs `WAAS_KASMVNC_SIDECAR_*` are now `WAAS_AGENT_*` (rename
+  them if you set them through `operator.extraEnv` or `operator.extraEnvFrom`).
+  The chart refuses to render while `operator.kasmvncSidecar` still has a value.
+- `helm upgrade --reuse-values` carries the previous chart's defaults over, so
+  it trips that refusal even if you never set the key, and it lacks the new
+  `operator.agent` defaults: use `--reset-then-reuse-values` instead. If you
+  did set the old key, move it to `operator.agent` and add
+  `--set operator.kasmvncSidecar=null`.
+- The container name `waas-agent` is now reserved: a template declaring its own
+  container of that name must rename it before the upgrade.
+- This chart needs app version 0.9.0 or later: older operators ignore the new
+  envs and silently run without the agent.
+
 ### Upgrading from 0.7 to 0.8
 
 0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then
@@ -158,8 +174,8 @@ table is a quick *what*.
 | operator.desktopEgress.blockedCIDRs | list | `["169.254.169.254/32","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]` | CIDRs carved out of the internet allowance: the cloud IMDS /32 and the RFC1918 ranges (cluster and node networks; guacd/wwt reach INTO the desktops, which is ingress). Vanilla-Kubernetes scope — append your Service CIDR if your provider puts it outside RFC1918 (GKE does). An empty list carves out nothing and re-opens IMDS/kube-API. |
 | operator.desktopEgress.extraAllowedCIDRs | list | `[]` | Extra always-reachable CIDRs, each a dedicated allow rule that wins over blockedCIDRs (NetworkPolicy rules OR together). Also honored when allowInternet is false. |
 | operator.policyBypass | string | `"system:masters"` | Comma-separated users/groups exempt from workspace policy checks. |
-| operator.kasmvncSidecar.enabled | bool | `true` | Inject the kasmvnc-sidecar on kasmvnc workloads. false leaves kasmvnc file transfer unavailable whatever the policies grant. |
-| operator.kasmvncSidecar.maxUploadSize | string | `"1Gi"` | Largest upload request the sidecar accepts (Kubernetes quantity, an integer with a binary suffix — Ki/Mi/Gi); larger uploads answer 413. The Ingress derives its nginx `proxy-body-size` from it; another ingress controller needs its own body limit raised to this value. |
+| operator.agent.enabled | bool | `true` | Inject the waas-agent on kasmvnc workloads. false leaves kasmvnc file transfer unavailable whatever the policies grant. |
+| operator.agent.maxUploadSize | string | `"1Gi"` | Largest upload request the sidecar accepts (Kubernetes quantity, an integer with a binary suffix — Ki/Mi/Gi); larger uploads answer 413. The Ingress derives its nginx `proxy-body-size` from it; another ingress controller needs its own body limit raised to this value. |
 | operator.resources.requests.cpu | string | `"50m"` |  |
 | operator.resources.requests.memory | string | `"64Mi"` |  |
 | operator.resources.limits.memory | string | `"256Mi"` |  |

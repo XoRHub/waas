@@ -24,7 +24,7 @@ spec:
     # Plafond des sidecars et init containers déclarés par le template
     # (workload.sidecars / initContainers), indépendant de la taille du
     # desktop : max(somme des conteneurs qui tournent, plus gros init
-    # one-shot) par ressource ; le kasmvnc-sidecar de la plateforme n'est
+    # one-shot) par ressource ; le waas-agent de la plateforme n'est
     # pas compté. Absent = pas de plafond. Ex. :
     # perWorkspace: { cpu: "2", memory: 4Gi, home: 10Gi, sidecars: { cpu: 500m, memory: 256Mi } }
     aggregate:    { cpu: "2", memory: 4Gi, storage: 10Gi }

@@ -22,7 +22,7 @@
 // Session end: wwt never ends a kasmvnc session itself. While a desktop
 // stream is open it heartbeats the session to the api-server, from
 // whichever replica holds the stream; the api-server's SessionSweeper ends
-// the session once no heartbeat arrived for kasmvncsidecar.ReconnectGrace.
+// the session once no heartbeat arrived for waasagent.ReconnectGrace.
 // No per-replica state, so any number of replicas, and restarts, are safe.
 package kasm
 
@@ -38,7 +38,7 @@ import (
 	"time"
 
 	"github.com/xorhub/waas/shared/auth"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -51,7 +51,7 @@ const (
 	logName     = "kasm"
 	routePrefix = "/p/kasmvnc/"
 	// agentPrefix is the subtree of /p/kasmvnc/{sid}/ that is WaaS's own, not
-	// KasmVNC's: the kasmvnc-sidecar's policy-gated file transfer and
+	// KasmVNC's: the waas-agent's policy-gated file transfer and
 	// audio (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
 	// the same host on the sidecar's port). The cookie refresh
 	// (/waas/session) never gets here: the gateway mux answers it.
@@ -64,10 +64,10 @@ type Annex struct {
 	API proxy.APIClient
 
 	transport http.RoundTripper
-	// heartbeatEvery is kasmvncsidecar.HeartbeatInterval; a field so tests
+	// heartbeatEvery is waasagent.HeartbeatInterval; a field so tests
 	// can shorten it.
 	heartbeatEvery time.Duration
-	// agentPort is kasmvncsidecar.Port; a field so tests can point at a fake.
+	// agentPort is waasagent.Port; a field so tests can point at a fake.
 	agentPort int32
 }
 
@@ -84,8 +84,8 @@ func NewAnnex(api proxy.APIClient) *Annex {
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402
 			IdleConnTimeout: 90 * time.Second,
 		},
-		heartbeatEvery: kasmvncsidecar.HeartbeatInterval,
-		agentPort:      kasmvncsidecar.Port,
+		heartbeatEvery: waasagent.HeartbeatInterval,
+		agentPort:      waasagent.Port,
 	}
 }
 
@@ -107,7 +107,7 @@ func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) 
 func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
 	ctx := r.Context()
 
-	// File transfer and audio go through the kasmvnc-sidecar, gated on
+	// File transfer and audio go through the waas-agent, gated on
 	// the token's policy grants — the governed path. Same host (the
 	// workspace Service), the sidecar's port, the same injected Basic pair.
 	// The audio WebSockets ride ReverseProxy's upgrade handling like the
@@ -120,9 +120,9 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 			return
 		}
 		target := &url.URL{Scheme: "http", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(h.agentPort)))}
-		// 503 rather than 502: the sidecar is optional (operator.kasmvncSidecar
+		// 503 rather than 502: the sidecar is optional (operator.agent
 		// off, or a workspace started before it was enabled).
-		h.proxyTo(target, info, sid, agentPath, http.StatusServiceUnavailable, "the kasmvnc-sidecar is unavailable for this session").ServeHTTP(w, r)
+		h.proxyTo(target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session").ServeHTTP(w, r)
 		return
 	}
 
@@ -160,7 +160,7 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	serve()
 }
 
-// agentRouteStatus gates a kasmvnc-sidecar route on the connection token's
+// agentRouteStatus gates a waas-agent route on the connection token's
 // grants: 0 = allowed, otherwise the status and message to answer. Fail
 // closed — an unknown route is 404 whatever the grant, the file list
 // needs either direction, download and upload their own, playback and
@@ -171,15 +171,15 @@ func agentRouteStatus(claims *auth.ConnectionClaims, method, p string) (int, str
 	var want, denied string
 	files, audio := claims.FileTransfer, claims.Audio
 	switch p {
-	case kasmvncsidecar.PathList:
+	case waasagent.PathList:
 		allowed, want, denied = files.Upload || files.Download, http.MethodGet, "file transfer"
-	case kasmvncsidecar.PathDownload:
+	case waasagent.PathDownload:
 		allowed, want, denied = files.Download, http.MethodGet, "file transfer"
-	case kasmvncsidecar.PathUpload:
+	case waasagent.PathUpload:
 		allowed, want, denied = files.Upload, http.MethodPost, "file transfer"
-	case kasmvncsidecar.PathAudio:
+	case waasagent.PathAudio:
 		allowed, want, denied = audio.Playback, http.MethodGet, "audio"
-	case kasmvncsidecar.PathMic:
+	case waasagent.PathMic:
 		allowed, want, denied = audio.Microphone, http.MethodGet, "the microphone"
 	default:
 		return http.StatusNotFound, "not found"
@@ -193,7 +193,7 @@ func agentRouteStatus(claims *auth.ConnectionClaims, method, p string) (int, str
 	return 0, ""
 }
 
-// proxyTo relays one request to target (KasmVNC itself, or the kasmvnc-sidecar
+// proxyTo relays one request to target (KasmVNC itself, or the waas-agent
 // container on the same host) with the session's Basic pair injected
 // (gateway.Upstream).
 func (h *Annex) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest string, unreachableStatus int, unreachableMsg string) *httputil.ReverseProxy {

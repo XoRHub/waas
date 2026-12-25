@@ -1,7 +1,7 @@
 // Package kasmvnc is the operator driver of the kasmvnc protocol, the
 // web endpoint of the Linux kasmweb images: the generated VNC_PW, the
-// policy-enforcing kasmvnc.yaml (config.go) and the kasmvnc-sidecar
-// (sidecar.go).
+// policy-enforcing kasmvnc.yaml (config.go) and the waas-agent
+// (agent.go).
 package kasmvnc
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/policy"
-	"github.com/xorhub/waas/shared/kasmvncsidecar"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // The operator-managed /dev/shm of kasmvnc pods (protocol.Shm). 512Mi
@@ -24,12 +24,12 @@ const (
 )
 
 type driver struct {
-	sidecar SidecarConfig
+	agent AgentConfig
 }
 
 // New returns the kasmvnc driver; an empty sidecar image turns the
 // sidecar off.
-func New(sidecar SidecarConfig) protocol.Driver { return driver{sidecar: sidecar} }
+func New(agent AgentConfig) protocol.Driver { return driver{agent: agent} }
 
 func (driver) Name() string { return string(waasv1alpha2.ProtocolKasmVNC) }
 
@@ -51,31 +51,31 @@ func (driver) ManagedEnv() []string { return kasmcfg.ManagedEnv }
 // v1alpha2.KasmSecretName. Generated when the template serves kasmvnc
 // with no explicit password source for THIS workspace.
 func (d driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.Credential {
-	c := protocol.WebCredential(ws, tpl, d.Name(), kasmvncsidecar.EnvPassword, waasv1alpha2.KasmSecretName(ws.Name), "kasm")
+	c := protocol.WebCredential(ws, tpl, d.Name(), waasagent.EnvPassword, waasv1alpha2.KasmSecretName(ws.Name), "kasm")
 	c.Generated = c.Generated && tpl.Spec.OS != waasv1alpha2.OSWindows
 	return c
 }
 
-// sidecarEnabled says whether THIS workspace gets the sidecar: the image
+// agentEnabled says whether THIS workspace gets the sidecar: the image
 // is configured, the template serves kasmvnc, and the desktop container
 // carries the VNC_PW the sidecar authenticates with (set by the template
 // or override env, or generated). A kasm template whose password reaches
 // the image some other way gets no sidecar rather than one that cannot
 // start and keeps the pod from ever turning Ready.
-func (d driver) sidecarEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	return d.sidecar.Image != "" && d.Enabled(tpl) &&
-		(protocol.FindEnv(protocol.MergedEnv(ws, tpl), kasmvncsidecar.EnvPassword) != nil || d.Credentials(ws, tpl).Generated)
+func (d driver) agentEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
+	return d.agent.Image != "" && d.Enabled(tpl) &&
+		(protocol.FindEnv(protocol.MergedEnv(ws, tpl), waasagent.EnvPassword) != nil || d.Credentials(ws, tpl).Generated)
 }
 
 // ServicePorts is the sidecar's port, when the sidecar is injected.
 func (d driver) ServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
-	if !d.sidecarEnabled(ws, tpl) {
+	if !d.agentEnabled(ws, tpl) {
 		return nil
 	}
 	return []corev1.ServicePort{{
-		Name:       kasmvncsidecar.PortName,
-		Port:       kasmvncsidecar.Port,
-		TargetPort: intstr.FromInt32(kasmvncsidecar.Port),
+		Name:       waasagent.PortName,
+		Port:       waasagent.Port,
+		TargetPort: intstr.FromInt32(waasagent.Port),
 	}}
 }
 
@@ -141,11 +141,11 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	// The sidecar copies the desktop's own VNC_PW entry and shares a small
 	// emptyDir with it: its PulseAudio socket and microphone FIFO live
 	// there, and the desktop's audio clients are pointed at it.
-	if pw := protocol.FindEnv(in.Env, kasmvncsidecar.EnvPassword); pw != nil && d.sidecarEnabled(in.Workspace, in.Template) {
+	if pw := protocol.FindEnv(in.Env, waasagent.EnvPassword); pw != nil && d.agentEnabled(in.Workspace, in.Template) {
 		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
-		out.Env = append(out.Env, corev1.EnvVar{Name: kasmvncsidecar.EnvPulseServer, Value: kasmvncsidecar.PulseServer})
-		out.Sidecars = []corev1.Container{sidecarContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.sidecar)}
+		out.Env = append(out.Env, corev1.EnvVar{Name: waasagent.EnvPulseServer, Value: waasagent.PulseServer})
+		out.Sidecars = []corev1.Container{agentContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.agent)}
 	}
 	return out
 }

@@ -80,7 +80,7 @@ type WorkspacePolicySpec struct {
 	// Audio gates the session's sound, per direction. Absent = both
 	// denied (fail closed), like FileTransfer. Carried in the connection
 	// token and the session capabilities. Enforced on kasmvnc (wwt gates
-	// the kasmvnc-sidecar's /audio and /mic per direction) and on selkies
+	// the waas-agent's /audio and /mic per direction) and on selkies
 	// (the workspace owner's decision, set on the desktop's Selkies). On
 	// guacd vnc/rdp nothing applies the decision: a denial is surfaced to
 	// the user as unenforced (ADR 0005 § Unenforced decisions).
@@ -219,7 +219,7 @@ type PerWorkspaceCaps struct {
 	// workload.initContainers weigh, whatever the desktop's size: per
 	// resource, the larger of the containers running along (sidecars and
 	// restartable init containers, summed) and the largest init container
-	// running to completion. The kasmvnc sidecar the operator injects is
+	// running to completion. The waas-agent the operator injects is
 	// not counted. Absent = no cap; an unset cpu or memory leaves that
 	// resource uncapped, and 0 allows no such container with that resource.
 	// Whichever of the two is capped, every one of those containers must
