@@ -20,7 +20,7 @@ spec:
   displayName: "Ubuntu 24.04 — XFCE"
   description: "Full XFCE desktop over VNC (recommended protocol for Linux)."
   os: linux
-  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.8.1
+  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.8.2
   homeVolume:
     volumeClaimTemplate:
       spec:
@@ -96,7 +96,7 @@ spec:
   description: "Firefox durci, session jetable — avec audio (PulseAudio streamé par guacd)."
   # allowedGroups: [team-a]   # optional: only IdP group members (ANDed with the image's groups)
   os: linux
-  image: ghcr.io/xorhub/waas-workspace-images/firefox:0.8.1
+  image: ghcr.io/xorhub/waas-workspace-images/firefox:0.8.2
   homeVolume:
     volumeClaimTemplate:
       spec:
@@ -146,7 +146,7 @@ spec:
   displayName: "Ubuntu 24.04 — XFCE + sidecars"
   description: "XFCE desktop with an init container and a sidecar (exercises workload.sidecars/initContainers; smoke vnc-sidecars)."
   os: linux
-  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.8.1
+  image: ghcr.io/xorhub/waas-workspace-images/ubuntu-desktop-noble:0.8.2
   homeVolume:
     volumeClaimTemplate:
       spec:
