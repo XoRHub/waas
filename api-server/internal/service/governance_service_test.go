@@ -544,6 +544,7 @@ func TestUpsertImageCatalogValidation(t *testing.T) {
 				From: model.CatalogSourceFrom{
 					ConfigMapKeyRef: &model.CatalogConfigMapRef{},
 					SecretKeyRef:    &model.CatalogSecretRef{},
+					RegistryAPI:     &model.CatalogRegistryAPI{},
 				},
 				Auth: &model.CatalogSourceAuth{BearerToken: &model.CatalogBearerToken{}},
 			}, ""},
@@ -558,7 +559,25 @@ func TestUpsertImageCatalogValidation(t *testing.T) {
 			&model.CatalogSourceModel{From: model.CatalogSourceFrom{
 				URL:             "https://example.com/catalog.yaml",
 				ConfigMapKeyRef: &model.CatalogConfigMapRef{Name: "cm"},
-			}}, "exactly one of url, configMapKeyRef, or secretKeyRef"},
+			}}, "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI"},
+		{"registryAPI source is accepted",
+			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "kasm"}}}, ""},
+		{"registryAPI with an unknown type is rejected",
+			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "harbor"}}},
+			"registryAPI.type must be kasm"},
+		{"registryAPI without a type is rejected, not dropped",
+			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Channel: "1.19.0"}}},
+			"registryAPI.type must be kasm"},
+		{"registryAPI with another source is rejected",
+			&model.CatalogSourceModel{From: model.CatalogSourceFrom{
+				URL:         "https://example.com/catalog.yaml",
+				RegistryAPI: &model.CatalogRegistryAPI{Type: "kasm"},
+			}}, "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI"},
+		{"auth with registryAPI is rejected",
+			&model.CatalogSourceModel{
+				From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "kasm"}},
+				Auth: &model.CatalogSourceAuth{BearerToken: &model.CatalogBearerToken{SecretRef: "catalog-token"}},
+			}, "only meaningful when catalog.from.url is set"},
 		{"auth without any source is rejected",
 			&model.CatalogSourceModel{
 				Auth: &model.CatalogSourceAuth{BearerToken: &model.CatalogBearerToken{SecretRef: "catalog-token"}},
@@ -680,6 +699,19 @@ func TestUpsertImageCatalogRoundTrips(t *testing.T) {
 	if m.CatalogSource == nil || m.CatalogSource.From.ConfigMapKeyRef == nil ||
 		m.CatalogSource.From.ConfigMapKeyRef.Name != "waas-catalog" {
 		t.Fatalf("configMapKeyRef source must round-trip, got %+v", m.CatalogSource)
+	}
+
+	// So does a registry API source, channel included.
+	regIn := registryImageInput(&model.CatalogSourceModel{
+		From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "kasm", Channel: "1.19.0-rolling-weekly"}},
+	})
+	m, err = svc.AdminUpsertImage(ctx, Actor{ID: "admin"}, "kasm", regIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.CatalogSource == nil || m.CatalogSource.From.RegistryAPI == nil ||
+		*m.CatalogSource.From.RegistryAPI != *regIn.Catalog.From.RegistryAPI {
+		t.Fatalf("registryAPI source must round-trip, got %+v", m.CatalogSource)
 	}
 }
 

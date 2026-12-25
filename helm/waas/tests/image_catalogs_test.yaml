@@ -53,18 +53,43 @@ tests:
           path: spec.catalog.from.url
           value: https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/1.2/catalog.yaml
 
-  - it: derives the kasm catalog URL from the app minor when unset
-    chart:
-      appVersion: 1.2.3
+  - it: syncs the kasm catalog from the registry API on the pinned channel by default
     set:
       catalogs.waasImages.enabled: false
       catalogs.kasm.enabled: true
-      catalogs.kasm.catalogURL: ""
     documentIndex: 0
     asserts:
       - equal:
-          path: spec.catalog.from.url
-          value: https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/1.2/catalog-kasmweb.yaml
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: kasm
+              channel: 1.19.0-rolling-weekly
+
+  - it: leaves the kasm channel to the registry default when emptied
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: true
+      catalogs.kasm.channel: ""
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            registryAPI:
+              type: kasm
+
+  - it: keeps syncing a published kasm catalog when catalogURL is set
+    set:
+      catalogs.waasImages.enabled: false
+      catalogs.kasm.enabled: true
+      catalogs.kasm.catalogURL: https://example.com/kasm-catalog.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.catalog.from
+          value:
+            url: https://example.com/kasm-catalog.yaml
 
   - it: renders the kasm WorkspaceImage with tagPolicy when set
     set:

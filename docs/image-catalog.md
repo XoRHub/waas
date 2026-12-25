@@ -12,12 +12,18 @@ creation.
 
 - **Source**: `spec.catalog` (`operator/api/v1alpha2/workspaceimage_types.go`)
   names exactly one of `from.url`, `from.configMapKeyRef` (key defaults
-  to `catalog.yaml`) or `from.secretKeyRef` (key required), CEL-enforced.
-  There is no fallback or priority among them, and no embedded snapshot.
-  `auth.bearerToken.secretRef` is only valid with `from.url` and is
-  nested by method so another auth method is a sibling field, never a
-  reinterpretation. The api-server mirrors both CEL rules as
-  server-side validation.
+  to `catalog.yaml`), `from.secretKeyRef` (key required) or
+  `from.registryAPI`, CEL-enforced. There is no fallback or priority
+  among them, and no embedded snapshot. `from.registryAPI` reads a
+  third-party registry's own listing API and converts it, instead of a
+  manifest in the catalog wire format: `type` (required enum, `kasm`
+  only), `url` (empty = the type's public endpoint,
+  `https://registry.kasmweb.com/1.1/list.json`) and `channel` (empty =
+  the registry's default channel) — see [Kasm catalog](#kasm-catalog).
+  `auth.bearerToken.secretRef` is only valid with `from.url` (a
+  registry API is fetched unauthenticated) and is nested by method so
+  another auth method is a sibling field, never a reinterpretation. The
+  api-server mirrors both CEL rules as server-side validation.
 - **Entries** live in the api-server database table `catalog_entries`,
   keyed by `(workspace_image_name, image)`, **not** in `status.catalog`,
   which only keeps `source` (`Fetched`/`Static`), `lastSyncTime` and
@@ -47,8 +53,10 @@ the Kubernetes access to read `WorkspaceImage`/ConfigMap/Secret. For
 every `WorkspaceImage` with `spec.registry` + `spec.catalog`,
 independently (one registry outage never blocks the rest):
 
-- fetches (URL) or reads (ConfigMap/Secret) the manifest with a 10 s
-  timeout, parses it, and on success atomically **replaces** that
+- fetches (URL, registry API; a response over 8 MiB is a sync failure)
+  or reads (ConfigMap/Secret) the manifest with a 10 s timeout, parses
+  it (a registry API listing is converted to the same entries by
+  `shared/catalog`'s adapter), and on success atomically **replaces** that
   image's rows (`CatalogRepository.ReplaceEntries`, one all-or-nothing
   swap), then patches the **status subresource** (`source`,
   `lastSyncTime`, clears `lastSyncError`);
@@ -128,21 +136,62 @@ locally.
 The producer contract: `waas-workspace-images` publishes one catalog per
 waas minor at `catalogs/<X.Y>/catalog.yaml` on its `main`, referencing
 images by `X.Y.n` tag only (the tags are immutable by CI construction).
-The chart derives that URL from `.Chart.AppVersion`
+The chart derives that URL (`catalogs.waasImages`) from `.Chart.AppVersion`
 (`helm/waas/templates/image-catalogs.yaml`), so a release only reads a
 catalog generated for its own schema.
 
 ### Kasm catalog
 
-`docker.io/kasmweb/*` gets the same per-minor treatment, published as
-`catalogs/<X.Y>/catalog-kasmweb.yaml`, also by `waas-workspace-images`
-even though these are the only catalogued images that repo does not
-build. The split follows the reader/producer line: this repo owns the
-schema and reads catalogs, that one produces them, so there is one
-validator, one commit path and one per-minor layout instead of two. The
-kasm catalog tracks upstream Kasm releases rather than ours, so its
-refresh lives outside that repo's release workflow and is best-effort:
-it must never block a release.
+The chart's `catalogs.kasm` bootstrap syncs `docker.io/kasmweb/*`
+straight from the Kasm workspace registry API
+(`from.registryAPI: {type: kasm, channel: <catalogs.kasm.channel>}`):
+no intermediate file has to be generated and published for it.
+`shared/catalog/kasmregistry.go` converts the listing into the same
+entries a manifest yields, so everything downstream is unchanged.
+
+- **Channel.** The listing only names a moving tag per workspace
+  (`develop`, `…-rolling-daily`) and leaves the channel to its client —
+  the server ignores a `?channel=` parameter — so the adapter does the
+  substitution a Kasm client does: every workspace is referenced at
+  `docker.io/kasmweb/<app>:<channel>`, taken from its newest
+  compatibility entry that publishes the channel. A workspace that does
+  not publish it is skipped; a channel the registry does not list is a
+  sync failure. An empty `channel` follows the registry's
+  `default_channel`, which jumps to the next Kasm release when upstream
+  publishes it; the chart pins `1.19.0-rolling-weekly` instead.
+- **Moving tags, the accepted trade-off.** A channel is a rolling tag:
+  the image behind a synced reference changes without the reference
+  changing. Each entry therefore also lists, as a second `versions[]`
+  item, the `X.Y.Z` release its channel rolls from (`1.19.0` for
+  `1.19.0-rolling-weekly`) when the same compatibility entry publishes
+  it — the tag to pick for a reproducible template. A channel with no
+  such release (`develop`, or a release tag itself) yields a
+  single-version entry. Neither carries a `waas` range (Kasm release numbers say nothing about WaaS
+  versions), so their compatibility stays unknown.
+- **No icon, no hints.** The registry has no directly usable icon and
+  no `profile`, `recommended` or `kasmvnc` data, so these entries carry
+  none: no icon, no badge, no recommendation prefill, and the template
+  editor's KasmVNC section does not get the image's own defaults.
+- **Scope and trust.** Every reference is emitted under `docker.io`,
+  where the bare `kasmweb/<app>` repositories are published whatever
+  `docker_registry` their workspace declares; a repository that names
+  its own registry host (`kcr.kasmweb.com/kasmweb/…`, in some older
+  compatibility entries) is skipped. The listing's `signature` is
+  **not verified**: TLS to the registry is the only integrity
+  guarantee, which is acceptable for display-only data. Repositories
+  and tags are validated before being assembled into a reference, and
+  a malformed workspace is skipped rather than failing the sync; a
+  listing that yields no entry at all is a sync failure, so it never
+  wipes the picker.
+- **Upgrade.** Helm never upgrades `crds/`: apply the new CRDs before
+  `helm upgrade` (see the chart README), otherwise the kasm bootstrap
+  fails on the new `registryAPI` field and its CEL rule.
+
+Setting `catalogs.kasm.catalogURL` switches the bootstrap back to
+`from.url`. `waas-workspace-images`' kasm script stays for those users:
+it still publishes `catalogs/<X.Y>/catalog-kasmweb.yaml`, pinned to
+release tags and carrying the `profile`/`kasmvnc` hints the registry API
+lacks.
 
 ## Image versions (`versions[]`) — display hints only
 

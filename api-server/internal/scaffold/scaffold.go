@@ -84,9 +84,11 @@ var hints = map[string]hint{
 	"UpsertImageInput.min":           {comment: `e.g. {cpu: "1", memory: 2Gi}`},
 	"UpsertImageInput.max":           {comment: `e.g. {cpu: "4", memory: 16Gi}`},
 	"UpsertImageInput.catalog":       {comment: "catalog-manifest sync of a registry entry; leave empty for none"},
-	"CatalogSourceModel.from":        {comment: "exactly one of url | configMapKeyRef | secretKeyRef"},
+	"CatalogSourceModel.from":        {comment: "exactly one of url | configMapKeyRef | secretKeyRef | registryAPI"},
 	"CatalogSourceModel.auth":        {comment: "only meaningful with from.url"},
 	"CatalogConfigMapRef.key":        {comment: `empty reads "catalog.yaml"`},
+	"CatalogRegistryAPI.type":        {comment: "kasm"},
+	"CatalogRegistryAPI.channel":     {comment: "empty = the registry's default channel"},
 }
 
 // YAML renders the scaffold of the given payload type.

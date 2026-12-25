@@ -358,11 +358,11 @@ type UpsertImageInput struct {
 }
 
 // catalogSpecFromInput validates the admin catalog payload and maps it
-// onto the CRD block, mirroring the CRD's XValidations (exactly one
-// from source; auth only with from.url). Empty leaves (the scaffold's
-// zero values, or scaffold keys deep-merged into an edited entry) are
-// normalized away first, so an untouched block maps to nil instead of
-// failing validation.
+// onto the CRD block, mirroring the CRD's validations (exactly one
+// from source; auth only with from.url; a known registryAPI type).
+// Empty leaves (the scaffold's zero values, or scaffold keys deep-merged
+// into an edited entry) are normalized away first, so an untouched
+// block maps to nil instead of failing validation.
 func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCatalogSpec, error) {
 	if in == nil {
 		return nil, nil
@@ -376,13 +376,19 @@ func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCata
 	if sec != nil && sec.Name == "" {
 		sec = nil
 	}
+	reg := in.From.RegistryAPI
+	// A block with a url or channel but no type stays "set", so the type
+	// check below rejects it instead of silently dropping the catalog.
+	if reg != nil && *reg == (model.CatalogRegistryAPI{}) {
+		reg = nil
+	}
 	token := ""
 	if in.Auth != nil && in.Auth.BearerToken != nil {
 		token = in.Auth.BearerToken.SecretRef
 	}
 
 	sources := 0
-	for _, set := range []bool{url != "", cm != nil, sec != nil} {
+	for _, set := range []bool{url != "", cm != nil, sec != nil, reg != nil} {
 		if set {
 			sources++
 		}
@@ -394,13 +400,16 @@ func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCata
 		return nil, nil // untouched scaffold block = no catalog
 	}
 	if sources > 1 {
-		return nil, apierror.BadRequest("catalog.from must set exactly one of url, configMapKeyRef, or secretKeyRef")
+		return nil, apierror.BadRequest("catalog.from must set exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI")
 	}
 	if token != "" && url == "" {
 		return nil, apierror.BadRequest("catalog.auth is only meaningful when catalog.from.url is set")
 	}
 	if sec != nil && sec.Key == "" {
 		return nil, apierror.BadRequest("catalog.from.secretKeyRef.key is required")
+	}
+	if reg != nil && reg.Type != string(waasv1alpha2.CatalogRegistryAPIKasm) {
+		return nil, apierror.BadRequest("catalog.from.registryAPI.type must be " + string(waasv1alpha2.CatalogRegistryAPIKasm))
 	}
 
 	out := &waasv1alpha2.ImageCatalogSpec{}
@@ -409,8 +418,12 @@ func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCata
 		out.From.URL = url
 	case cm != nil:
 		out.From.ConfigMapKeyRef = &waasv1alpha2.CatalogConfigMapSource{Name: cm.Name, Key: cm.Key}
-	default:
+	case sec != nil:
 		out.From.SecretKeyRef = &waasv1alpha2.CatalogSecretSource{Name: sec.Name, Key: sec.Key}
+	default:
+		out.From.RegistryAPI = &waasv1alpha2.CatalogRegistryAPISource{
+			Type: waasv1alpha2.CatalogRegistryAPIType(reg.Type), URL: strings.TrimSpace(reg.URL), Channel: strings.TrimSpace(reg.Channel),
+		}
 	}
 	if token != "" {
 		out.Auth = &waasv1alpha2.ImageCatalogAuth{BearerToken: &waasv1alpha2.BearerTokenAuth{SecretRef: token}}
@@ -426,6 +439,9 @@ func catalogSourceToModel(c *waasv1alpha2.ImageCatalogSpec) *model.CatalogSource
 	}
 	if sec := c.From.SecretKeyRef; sec != nil {
 		out.From.SecretKeyRef = &model.CatalogSecretRef{Name: sec.Name, Key: sec.Key}
+	}
+	if reg := c.From.RegistryAPI; reg != nil {
+		out.From.RegistryAPI = &model.CatalogRegistryAPI{Type: string(reg.Type), URL: reg.URL, Channel: reg.Channel}
 	}
 	if c.Auth != nil && c.Auth.BearerToken != nil {
 		out.Auth = &model.CatalogSourceAuth{BearerToken: &model.CatalogBearerToken{SecretRef: c.Auth.BearerToken.SecretRef}}

@@ -559,8 +559,8 @@ export interface CatalogSyncStatus {
 export interface CatalogSourceModel {
   /**
    * From is the manifest source — exactly one of URL /
-   * ConfigMapKeyRef / SecretKeyRef (validated on upsert, mirroring
-   * the CRD's XValidation).
+   * ConfigMapKeyRef / SecretKeyRef / RegistryAPI (validated on
+   * upsert, mirroring the CRD's XValidation).
    */
   from: CatalogSourceFrom;
   /**
@@ -585,6 +585,29 @@ export interface CatalogSourceFrom {
    * SecretKeyRef reads the manifest from a Secret key instead.
    */
   secretKeyRef?: CatalogSecretRef;
+  /**
+   * RegistryAPI syncs from a third-party registry's listing API,
+   * converted by the api-server, instead of a catalog manifest.
+   */
+  registryAPI?: CatalogRegistryAPI;
+}
+/**
+ * CatalogRegistryAPI names a third-party registry listing API.
+ */
+export interface CatalogRegistryAPI {
+  /**
+   * Type is the listing format; only "kasm" exists.
+   */
+  type: string;
+  /**
+   * URL of the listing; empty uses the type's public endpoint.
+   */
+  url?: string;
+  /**
+   * Channel is the image tag the catalog references; empty follows
+   * the registry's default channel.
+   */
+  channel?: string;
 }
 /**
  * CatalogConfigMapRef names a ConfigMap key holding a catalog manifest.
