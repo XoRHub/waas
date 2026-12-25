@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+const kasmListURL = "https://registry.kasmweb.com/1.1/list.json"
+
 // kasmFixture is a real registry listing reduced to four workspaces, in
 // this order: Alpine 3.19 (dropped after 1.18, so absent from the
 // default 1.19 channel), Terminal, AlmaLinux 8, and Blender (declared
@@ -30,7 +32,7 @@ func entryImages(f *File) []string {
 }
 
 func TestParseKasmRegistryDefaultChannel(t *testing.T) {
-	f, err := ParseKasmRegistry(kasmFixture(t), "")
+	f, err := ParseKasmRegistry(kasmFixture(t), "", kasmListURL)
 	if err != nil {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
@@ -57,8 +59,11 @@ func TestParseKasmRegistryDefaultChannel(t *testing.T) {
 	if !reflect.DeepEqual(term.Architectures, []string{"amd64", "arm64"}) {
 		t.Errorf("architectures = %v", term.Architectures)
 	}
-	if term.Icon != "" || term.Profile != "" || term.Recommended != nil || term.KasmVNC != nil {
-		t.Errorf("the registry has no icon or hints to map: %+v", term)
+	if term.Icon != "https://registry.kasmweb.com/1.1/icons/terminal.png" {
+		t.Errorf("icon = %q", term.Icon)
+	}
+	if term.Profile != "" || term.Recommended != nil || term.KasmVNC != nil {
+		t.Errorf("the registry has no hints to map: %+v", term)
 	}
 	wantVersions := []Version{
 		{Version: "1.19.0-rolling-weekly", Image: "docker.io/kasmweb/terminal:1.19.0-rolling-weekly"},
@@ -68,7 +73,7 @@ func TestParseKasmRegistryDefaultChannel(t *testing.T) {
 		t.Errorf("versions = %+v, want %+v", term.Versions, wantVersions)
 	}
 
-	again, err := ParseKasmRegistry(kasmFixture(t), "")
+	again, err := ParseKasmRegistry(kasmFixture(t), "", kasmListURL)
 	if err != nil || !reflect.DeepEqual(f, again) {
 		t.Errorf("two parses of one listing must be identical (err %v)", err)
 	}
@@ -79,7 +84,7 @@ func TestParseKasmRegistryExplicitChannel(t *testing.T) {
 	// 1.17.0 compatibility entries: the newest one wins, so the release
 	// listed next to it is 1.17.0, not 1.16.1. Blender's newest entry on
 	// that channel names kcr.kasmweb.com in its repository: skipped.
-	f, err := ParseKasmRegistry(kasmFixture(t), "1.17.0-rolling-weekly")
+	f, err := ParseKasmRegistry(kasmFixture(t), "1.17.0-rolling-weekly", kasmListURL)
 	if err != nil {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
@@ -97,7 +102,7 @@ func TestParseKasmRegistryExplicitChannel(t *testing.T) {
 }
 
 func TestParseKasmRegistryChannelWithoutRelease(t *testing.T) {
-	f, err := ParseKasmRegistry(kasmFixture(t), "develop")
+	f, err := ParseKasmRegistry(kasmFixture(t), "develop", kasmListURL)
 	if err != nil {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
@@ -107,7 +112,7 @@ func TestParseKasmRegistryChannelWithoutRelease(t *testing.T) {
 		t.Errorf("alpine = %+v", alpine)
 	}
 	// A channel that is itself a release needs no second version.
-	f, err = ParseKasmRegistry(kasmFixture(t), "1.19.0")
+	f, err = ParseKasmRegistry(kasmFixture(t), "1.19.0", kasmListURL)
 	if err != nil {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
@@ -127,7 +132,7 @@ func TestParseKasmRegistryErrors(t *testing.T) {
 		"nothing matches":    {`{"channels":["develop"],"workspaces":[]}`, "develop", "no kasm registry workspace publishes"},
 	}
 	for name, tc := range cases {
-		if _, err := ParseKasmRegistry([]byte(tc.data), tc.channel); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := ParseKasmRegistry([]byte(tc.data), tc.channel, kasmListURL); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
 	}
@@ -151,7 +156,7 @@ func TestParseKasmRegistrySkipsMalformedWorkspaces(t *testing.T) {
 		` + ws("", "kasmweb/good:develop") + `,
 		{"friendly_name":"Duplicate","compatibility":[{"image":"kasmweb/good:1.0.0","available_tags":["develop"]}]}
 	]}`
-	f, err := ParseKasmRegistry([]byte(data), "")
+	f, err := ParseKasmRegistry([]byte(data), "", kasmListURL)
 	if err != nil {
 		t.Fatalf("ParseKasmRegistry: %v", err)
 	}
@@ -162,5 +167,33 @@ func TestParseKasmRegistrySkipsMalformedWorkspaces(t *testing.T) {
 	// Two workspaces yielding one image: the first in the listing wins.
 	if f.Images[1].DisplayName != "X" {
 		t.Errorf("duplicate image kept the wrong workspace: %+v", f.Images[1])
+	}
+}
+
+func TestParseKasmRegistryIcons(t *testing.T) {
+	const mirror = "https://mirror.example/kasm/list.json"
+	cases := map[string]struct{ listURL, src, want string }{
+		"mirror":              {mirror, "a.svg", "https://mirror.example/kasm/icons/a.svg"},
+		"escaped":             {mirror, "a b?#%2e.png", "https://mirror.example/kasm/icons/a%20b%3F%23%252e.png"},
+		"credentials dropped": {"https://u:p@mirror.example/list.json?t=1", "a.svg", "https://mirror.example/icons/a.svg"},
+		"http listing":        {"http://mirror.example/list.json", "a.svg", ""},
+		"empty":               {mirror, "", ""},
+		"slash":               {mirror, "x/a.svg", ""},
+		"backslash":           {mirror, `x\\a.svg`, ""},
+		"dot":                 {mirror, ".", ""},
+		"dot dot":             {mirror, "..", ""},
+		"absolute URL":        {mirror, "https://evil.example/a.svg", ""},
+		"too long":            {mirror, strings.Repeat("a", maxIconURL), ""},
+	}
+	for name, tc := range cases {
+		data := `{"channels":["develop"],"workspaces":[{"image_src":"` + tc.src +
+			`","compatibility":[{"image":"kasmweb/a","available_tags":["develop"]}]}]}`
+		f, err := ParseKasmRegistry([]byte(data), "develop", tc.listURL)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := f.Images[0].Icon; got != tc.want {
+			t.Errorf("%s: icon = %q, want %q", name, got, tc.want)
+		}
 	}
 }

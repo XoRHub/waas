@@ -55,9 +55,6 @@ var (
 	linuxserverBaseEnv = []string{"PUID", "PGID", "TZ"}
 )
 
-// maxIconURL bounds the icon URL; a longer one drops the icon only.
-const maxIconURL = 2048
-
 // ParseLinuxserverRegistry converts a linuxserver.io images API listing
 // into a catalog File, so the sync pipeline consumes it like any
 // manifest. Every image that passes linuxserverSelkies, is stable, not
@@ -152,9 +149,7 @@ func linuxserverEntry(img *linuxserverImage, tag string) (Entry, bool) {
 		Description: img.Description,
 		Protocols:   []string{"selkies"},
 	}
-	if strings.HasPrefix(img.ProjectLogo, "https://") && len(img.ProjectLogo) <= maxIconURL {
-		entry.Icon = img.ProjectLogo
-	}
+	entry.Icon = boundedIcon(img.ProjectLogo)
 	for c := range strings.SplitSeq(img.Category, ",") {
 		if c = strings.ToLower(strings.TrimSpace(c)); c != "" && !slices.Contains(entry.Categories, c) {
 			entry.Categories = append(entry.Categories, c)

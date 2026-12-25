@@ -42,3 +42,14 @@ const maxRepoLen = 255
 func legalRepo(repo string) bool {
 	return len(repo) <= maxRepoLen && repoRE.MatchString(repo)
 }
+
+// maxIconURL bounds the icon URL; a longer one drops the icon only.
+const maxIconURL = 2048
+
+// boundedIcon keeps an https icon URL within maxIconURL, "" otherwise.
+func boundedIcon(u string) string {
+	if !strings.HasPrefix(u, "https://") || len(u) > maxIconURL {
+		return ""
+	}
+	return u
+}

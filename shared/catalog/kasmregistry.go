@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -24,6 +25,7 @@ type kasmWorkspace struct {
 	FriendlyName  string   `json:"friendly_name"`
 	Description   string   `json:"description"`
 	Architecture  []string `json:"architecture"`
+	ImageSrc      string   `json:"image_src"`
 	Compatibility []struct {
 		Image         string   `json:"image"`
 		AvailableTags []string `json:"available_tags"`
@@ -51,10 +53,15 @@ var kasmReleaseRE = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 // repository is published whatever docker_registry its workspace
 // declares; a repository that names its own registry host is skipped.
 //
-// The listing carries no directly usable icon and no profile,
-// recommended or kasmvnc hint, so the entries have none. The order and
-// the result rules are registryFile's.
-func ParseKasmRegistry(data []byte, channel string) (*File, error) {
+// A workspace's image_src names its icon, served under icons/ next to the
+// listing: listURL, where data was fetched from, so a mirror serves its
+// own. The listing carries no profile, recommended or kasmvnc hint, so
+// the entries have none. The order and the result rules are registryFile's.
+func ParseKasmRegistry(data []byte, channel, listURL string) (*File, error) {
+	base, err := url.Parse(listURL)
+	if err != nil {
+		return nil, fmt.Errorf("parsing kasm registry listing URL: %w", err)
+	}
 	var reg kasmRegistry
 	if err := json.Unmarshal(data, &reg); err != nil {
 		return nil, fmt.Errorf("parsing kasm registry listing: %w", err)
@@ -76,6 +83,7 @@ func ParseKasmRegistry(data []byte, channel string) (*File, error) {
 			continue
 		}
 		if entry, ok := kasmEntry(&ws, channel); ok {
+			entry.Icon = kasmIcon(base, ws.ImageSrc)
 			entries = append(entries, entry)
 		}
 	}
@@ -119,6 +127,17 @@ func kasmEntry(ws *kasmWorkspace, channel string) (Entry, bool) {
 		return entry, true
 	}
 	return Entry{}, false
+}
+
+// kasmIcon is the URL of the icon file names, "" when it is not a bare
+// file name (the listing is untrusted).
+func kasmIcon(base *url.URL, file string) string {
+	if file == "" || file == "." || strings.Contains(file, "..") || strings.ContainsAny(file, `/\`) {
+		return ""
+	}
+	icon := base.ResolveReference(&url.URL{Path: "icons/" + file})
+	icon.User = nil // a mirror's credentials never reach the browser
+	return boundedIcon(icon.String())
 }
 
 // kasmRelease is the release channel rolls from ("1.19.0" for
