@@ -327,6 +327,13 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			withProfile(windowsTplWith(waasv1alpha2.WorkspaceProtocol{Name: "rdp", Port: 3389}), waasv1alpha2.ImageProfile{User: "alice"}),
 			"no protocol of this template has a default user",
 		},
+		{
+			// The linuxserver.io images have no authentication without
+			// PASSWORD, and a credentials Secret alone sets none.
+			"selkies credentialsSecretRef without a PASSWORD env",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "selkies", Port: 3000, CredentialsSecretRef: "creds"}),
+			"must set a non-empty PASSWORD env",
+		},
 	}
 	// The full user-visible messages (reason prefix included) are pinned
 	// verbatim in a golden: the protocol-driver refactor (docs/adr/0005)

@@ -19,6 +19,7 @@ import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
 import { ImageProfileFieldset } from './ImageProfileFieldset';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
+import { SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
 import { ProtocolsFieldset } from './ProtocolsFieldset';
@@ -37,7 +38,7 @@ import { validateWorkload } from './validate';
  * registry, never more (pinned by a test); the webhook stays the gate.
  */
 export const OS_PROTOCOLS: Record<string, string[]> = {
-  linux: ['vnc', 'kasmvnc'],
+  linux: ['vnc', 'kasmvnc', 'selkies'],
   windows: ['rdp'],
 };
 
@@ -407,6 +408,12 @@ export function TemplateDialog({
             content: (
               <IdentityFields
                 input={input}
+                // The operator's default (EffectiveHomeMountPath): the home
+                // of the images of a served protocol that has one.
+                defaultHome={
+                  metaData?.find((m) => m.homeDir && protocols.some((p) => p.name === m.name))
+                    ?.homeDir ?? '/home/waas_user'
+                }
                 onPatch={set}
                 onProtocols={isNew ? fillProtocols : undefined}
                 onApplyRecommendation={applyRecommendation}
@@ -469,6 +476,9 @@ export function TemplateDialog({
                       protocol={activeEntry.name}
                     />
                   )}
+                {activeEntry?.name === 'selkies' && (
+                  <SelkiesSettingsFieldset env={input.env} onChange={(env) => set({ env })} />
+                )}
               </>
             ),
           },
@@ -498,7 +508,9 @@ export function TemplateDialog({
               <EnvFieldset
                 env={input.env}
                 onChange={(env) => set({ env })}
-                suggestions={envSuggestions.filter((s) => !s.adopted)}
+                suggestions={envSuggestions.filter(
+                  (s) => !s.adopted && !input.env?.some((e) => e.name === s.name),
+                )}
                 onAdopt={adoptSuggestion}
                 valuePlaceholders={Object.fromEntries(
                   envSuggestions.filter((s) => s.description).map((s) => [s.name, s.description!]),

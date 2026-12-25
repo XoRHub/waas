@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -179,27 +180,32 @@ func TestRejectsWithoutValidTokenBeforeDialingGuacd(t *testing.T) {
 	}
 }
 
-func TestGuacPathRejectsKasmvncSessions(t *testing.T) {
-	guacdAddr, dials := newFakeGuacd(t)
-	api := &fakeAPI{info: &ConnectionInfo{Protocol: "kasmvnc", Hostname: "ws-kasm", Port: 6901, Password: "pw"}}
-	handler, signer := newTestHandler(t, api, guacdAddr)
-	server := httptest.NewServer(handler)
-	defer server.Close()
+// Every annex protocol has its own data plane (/p/<protocol>): guacd is
+// never dialed for one, whatever the token.
+func TestGuacPathRejectsAnnexSessions(t *testing.T) {
+	for _, name := range []string{"kasmvnc", "selkies"} {
+		guacdAddr, dials := newFakeGuacd(t)
+		api := &fakeAPI{info: &ConnectionInfo{Protocol: name, Hostname: "ws-annex", Port: 6901, Password: "pw"}}
+		handler, signer := newTestHandler(t, api, guacdAddr)
+		server := httptest.NewServer(handler)
+		defer server.Close()
 
-	token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "user-1", "sess-1", "ws-1", auth.ClipboardGrant{}, auth.FileTransferGrant{}, auth.AudioGrant{}, time.Minute))
-	if err != nil {
-		t.Fatalf("signing: %v", err)
-	}
-	resp, err := http.Get(server.URL + "/ws?token=" + token)
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("expected 409 for a kasmvnc session on the guacd path, got %d", resp.StatusCode)
-	}
-	if dials.Load() != 0 {
-		t.Fatalf("guacd must not be dialed for kasmvnc sessions; got %d dials", dials.Load())
+		token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "user-1", "sess-1", "ws-1", auth.ClipboardGrant{}, auth.FileTransferGrant{}, auth.AudioGrant{}, time.Minute))
+		if err != nil {
+			t.Fatalf("signing: %v", err)
+		}
+		resp, err := http.Get(server.URL + "/ws?token=" + token)
+		if err != nil {
+			t.Fatalf("GET: %v", err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if want := name + " sessions connect through /p/" + name + ", not /ws\n"; resp.StatusCode != http.StatusConflict || string(body) != want {
+			t.Fatalf("%s session on the guacd path: got %d %q, want 409 %q", name, resp.StatusCode, body, want)
+		}
+		if dials.Load() != 0 {
+			t.Fatalf("guacd must not be dialed for %s sessions; got %d dials", name, dials.Load())
+		}
 	}
 }
 

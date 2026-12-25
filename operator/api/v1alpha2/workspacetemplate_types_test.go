@@ -13,10 +13,12 @@ import (
 func TestEffectiveHomeMountPath(t *testing.T) {
 	kasm := WorkspaceProtocol{Name: string(ProtocolKasmVNC), Port: 6901, Default: true}
 	vnc := WorkspaceProtocol{Name: "vnc", Port: 5901}
+	selkies := WorkspaceProtocol{Name: string(ProtocolSelkies), Port: 3000}
 	for name, tc := range map[string]struct {
 		spec WorkspaceTemplateSpec
 		want string
 	}{
+		"selkies":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{selkies}}, "/config"},
 		"vnc":                   {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc}}, "/home/waas_user"},
 		"kasmvnc":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm}}, "/home/kasm-user"},
 		"grandfathered kasmvnc": {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm, vnc}}, "/home/kasm-user"},

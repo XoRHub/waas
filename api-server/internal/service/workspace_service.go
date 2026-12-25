@@ -815,28 +815,20 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 			}
 		}
 	}
-	// Generated KasmVNC credentials: when no explicit source provided a
-	// password (template/override env, credentialsSecretRef), the
-	// operator generated one; its resolver copy lives next to the CR.
-	// Resolution failure is a hard error — connecting with a password the
-	// pod does not run with would be worse.
-	if info.Protocol == string(waasv1alpha2.ProtocolKasmVNC) && info.Password == "" {
-		if err := s.applyCredentialsSecret(ctx, waasv1alpha2.KasmSecretName(ws.Name), info); err != nil {
-			return nil, err
-		}
-	}
-	// Generated desktop credentials (vnc/rdp): the sibling mechanism, own
-	// Secret prefix shared with the operator.
-	if (info.Protocol == string(waasv1alpha2.ProtocolVNC) || info.Protocol == string(waasv1alpha2.ProtocolRDP)) && info.Password == "" {
+	// Generated credentials: when no explicit source provided a password
+	// (credentialsSecretRef), the operator generated one; its resolver
+	// copy lives next to the CR, under the name the protocol's driver
+	// shares with the operator. Resolution failure is a hard error —
+	// connecting with a password the pod does not run with would be worse.
+	if secret := driver.For(info.Protocol).GeneratedSecretName(ws.Name); secret != "" && info.Password == "" {
 		// The operator never generates for a windows VM (it injects
-		// nothing into it — the guacd driver's Credentials reports no
-		// generated password there), so
-		// the Secret lookup below could only fail with a bare NotFound:
-		// name the actual fix instead.
+		// nothing into it — the drivers' Credentials report no generated
+		// password there), so the Secret lookup below could only fail
+		// with a bare NotFound: name the actual fix instead.
 		if tpl.Spec.OS == waasv1alpha2.OSWindows {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q declares %s on a windows VM without a credentialsSecretRef: the operator injects no credentials into a KubeVirt VM, so the protocol entry must name the Secret holding the VM's own account", tpl.Name, info.Protocol))
 		}
-		if err := s.applyCredentialsSecret(ctx, waasv1alpha2.DesktopSecretName(ws.Name), info); err != nil {
+		if err := s.applyCredentialsSecret(ctx, secret, info); err != nil {
 			return nil, err
 		}
 	}

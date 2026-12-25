@@ -408,8 +408,9 @@ func catalogSpecFromInput(in *model.CatalogSourceModel) (*waasv1alpha2.ImageCata
 	if sec != nil && sec.Key == "" {
 		return nil, apierror.BadRequest("catalog.from.secretKeyRef.key is required")
 	}
-	if reg != nil && reg.Type != string(waasv1alpha2.CatalogRegistryAPIKasm) {
-		return nil, apierror.BadRequest("catalog.from.registryAPI.type must be " + string(waasv1alpha2.CatalogRegistryAPIKasm))
+	if reg != nil && !slices.Contains(waasv1alpha2.CatalogRegistryAPITypes, waasv1alpha2.CatalogRegistryAPIType(reg.Type)) {
+		return nil, apierror.BadRequest("catalog.from.registryAPI.type must be one of " +
+			strings.Join(catalogRegistryAPITypeNames(), ", "))
 	}
 
 	out := &waasv1alpha2.ImageCatalogSpec{}
@@ -1206,4 +1207,12 @@ func parseSize(m map[string]string, field string) (*waasv1alpha2.ComputeSize, er
 		}
 	}
 	return cs, nil
+}
+
+func catalogRegistryAPITypeNames() []string {
+	names := make([]string, len(waasv1alpha2.CatalogRegistryAPITypes))
+	for i, t := range waasv1alpha2.CatalogRegistryAPITypes {
+		names[i] = string(t)
+	}
+	return names
 }

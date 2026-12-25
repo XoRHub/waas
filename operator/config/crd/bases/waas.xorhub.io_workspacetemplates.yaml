@@ -244,7 +244,8 @@ spec:
                     description: |-
                       MountPath is where the home volume is mounted in the pod.
                       Defaults to /home/kasm-user (the kasmweb/* images' home) when the
-                      template serves kasmvnc, /home/waas_user (the waas-core-images
+                      template serves kasmvnc, /config (the linuxserver.io images' home)
+                      when it serves selkies, /home/waas_user (the waas-core-images
                       convention) otherwise. Changing it on a template only
                       affects pods rolled out afterwards — the volume itself is
                       path-agnostic.
@@ -733,16 +734,19 @@ spec:
                         brokered by guacd, or kasmvnc — the web-native KasmVNC endpoint
                         of kasmweb/* images, reverse-proxied by wwt (guacd is not
                         involved; Params/UserParams are rejected for it, the registry has
-                        no kasmvnc entries). Which protocols a template may declare follows
-                        its OS (admission-enforced): a linux template serves vnc or
-                        kasmvnc — kasmvnc is exclusive, a template declaring it may
-                        declare no other protocol — while rdp exists only for windows
-                        templates (KubeVirt VMs). ssh is not an in-cluster protocol: it
-                        belongs to remote workspaces (off-cluster machines).
+                        no kasmvnc entries), or selkies — the native web endpoint of the
+                        linuxserver.io Selkies images, reverse-proxied the same way. Which
+                        protocols a template may declare follows its OS
+                        (admission-enforced): a linux template serves vnc, kasmvnc or
+                        selkies — kasmvnc and selkies are exclusive, a template declaring
+                        one may declare no other protocol — while rdp exists only for
+                        windows templates (KubeVirt VMs). ssh is not an in-cluster
+                        protocol: it belongs to remote workspaces (off-cluster machines).
                       enum:
                       - vnc
                       - rdp
                       - kasmvnc
+                      - selkies
                       type: string
                     options:
                       additionalProperties:

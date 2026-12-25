@@ -562,12 +562,14 @@ func TestUpsertImageCatalogValidation(t *testing.T) {
 			}}, "exactly one of url, configMapKeyRef, secretKeyRef, or registryAPI"},
 		{"registryAPI source is accepted",
 			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "kasm"}}}, ""},
+		{"linuxserver registryAPI source is accepted",
+			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "linuxserver"}}}, ""},
 		{"registryAPI with an unknown type is rejected",
 			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Type: "harbor"}}},
-			"registryAPI.type must be kasm"},
+			"registryAPI.type must be one of kasm, linuxserver"},
 		{"registryAPI without a type is rejected, not dropped",
 			&model.CatalogSourceModel{From: model.CatalogSourceFrom{RegistryAPI: &model.CatalogRegistryAPI{Channel: "1.19.0"}}},
-			"registryAPI.type must be kasm"},
+			"registryAPI.type must be one of kasm"},
 		{"registryAPI with another source is rejected",
 			&model.CatalogSourceModel{From: model.CatalogSourceFrom{
 				URL:         "https://example.com/catalog.yaml",
@@ -628,11 +630,11 @@ func TestUpsertImageRejectsNonClusterProtocols(t *testing.T) {
 		if m != nil || err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: expected a BadRequest containing %q, got (%+v, %v)", proto, want, m, err)
 		}
-		if !strings.Contains(err.Error(), "[vnc rdp kasmvnc]") {
+		if !strings.Contains(err.Error(), "[vnc rdp kasmvnc selkies]") {
 			t.Fatalf("%s: the message must list the in-cluster protocols, got %v", proto, err)
 		}
 	}
-	for _, proto := range []string{"vnc", "rdp", "kasmvnc"} {
+	for _, proto := range []string{"vnc", "rdp", "kasmvnc", "selkies"} {
 		in := registryImageInput(nil)
 		in.Protocols = []string{proto}
 		if _, err := svc.AdminUpsertImage(ctx, Actor{ID: "admin"}, "img-ok-"+proto, in); err != nil {

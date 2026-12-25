@@ -228,6 +228,42 @@ func TestKasmSideServicesForcedOff(t *testing.T) {
 	}
 }
 
+// The selkies equivalent: a template or user override that sets a name the
+// driver owns (admission refuses the template, not the override) is dropped
+// before the driver stamps, so the connection breakers never reach the pod.
+func TestSelkiesManagedEnvDroppedFromOverrides(t *testing.T) {
+	tpl := selkiesTemplate()
+	tpl.Spec.Env = []corev1.EnvVar{{Name: "SELKIES_BASIC_AUTH_PASSWORD", Value: "tpl"}, {Name: "SELKIES_ENABLE_BASIC_AUTH", Value: "false"}, {Name: "KEEP", Value: "1"}}
+	ws := workspace()
+	ws.Spec.TemplateRef = tpl.Name
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{
+		{Name: "SELKIES_MASTER_TOKEN", Value: "tok"}, {Name: "SELKIES_ENABLE_HTTPS", Value: "true"},
+		{Name: "SELKIES_ENABLE_BASIC_AUTH", Value: "false"}, {Name: "SELKIES_ENABLE_CLIPBOARD", Value: "true"},
+	}}
+
+	env := map[string]corev1.EnvVar{}
+	for _, e := range kasmDeployment(t, tpl, ws).Spec.Template.Spec.Containers[0].Env {
+		if _, dup := env[e.Name]; dup {
+			t.Fatalf("env %q set twice", e.Name)
+		}
+		env[e.Name] = e
+	}
+	for _, name := range []string{"SELKIES_BASIC_AUTH_PASSWORD", "SELKIES_MASTER_TOKEN", "SELKIES_ENABLE_HTTPS", "SELKIES_ENABLE_BASIC_AUTH"} {
+		if e, ok := env[name]; ok {
+			t.Errorf("%s must be dropped, got %+v", name, e)
+		}
+	}
+	if env["SELKIES_ENABLE_CLIPBOARD"].Value != "false" {
+		t.Errorf("a policy-stamped value must win over the override, got %+v", env["SELKIES_ENABLE_CLIPBOARD"])
+	}
+	if env["PASSWORD"].ValueFrom == nil || env["PASSWORD"].ValueFrom.SecretKeyRef == nil {
+		t.Errorf("the generated PASSWORD must survive, got %+v", env["PASSWORD"])
+	}
+	if env["KEEP"].Value != "1" {
+		t.Error("unmanaged env must survive")
+	}
+}
+
 // A legacy template stored before the webhook/api-server guard existed
 // could list a managed name twice; the env merge only replaces the first
 // entry of a name, so without dropping every existing entry first the

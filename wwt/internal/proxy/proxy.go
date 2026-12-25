@@ -21,6 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/protocol"
 	"github.com/xorhub/waas/wwt/internal/guac"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/metrics"
@@ -95,11 +96,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// kasmvnc sessions are reverse-proxied by the /p/kasmvnc endpoint — guacd
-	// cannot speak to a KasmVNC server. Refusing here keeps a stolen
-	// token from ever confusing one data path for the other.
-	if info.Protocol == "kasmvnc" {
-		http.Error(w, "kasmvnc sessions connect through /p/kasmvnc, not /ws", http.StatusConflict)
+	// An annex session (kasmvnc, selkies) is reverse-proxied by its
+	// /p/<protocol> endpoint — guacd cannot speak to its server. Refusing
+	// here keeps a stolen token from ever confusing one data path for the
+	// other.
+	if p, _ := protocol.Lookup(info.Protocol); p.Class == protocol.ClassAnnex {
+		http.Error(w, fmt.Sprintf("%s sessions connect through /p/%s, not /ws", p.Name, p.Name), http.StatusConflict)
 		return
 	}
 

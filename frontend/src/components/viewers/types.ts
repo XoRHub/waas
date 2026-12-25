@@ -37,7 +37,8 @@ export interface ViewerProps {
    *  identity freely: viewers read the latest one when the cause occurs. */
   onUpstreamUnreachable?: () => void;
   /** The session is over for good: DesktopPane unmounts the viewer and
-   *  reports `state` (idle: it ended on the client's own idle timeout). */
-  onEnd: (state: 'disconnected' | 'failed', idle?: boolean) => void;
+   *  reports `state` (idle: it ended on the client's own idle timeout;
+   *  detail: why it failed, shown under the generic message). */
+  onEnd: (state: 'disconnected' | 'failed', idle?: boolean, detail?: string) => void;
   autoFocus?: boolean;
 }

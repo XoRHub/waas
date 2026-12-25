@@ -62,6 +62,13 @@ spec:
               service:
                 name: {{ .Release.Name }}-wwt
                 port: { name: http }
+          # Selkies sessions: same, under /p/selkies/{sessionID}/.
+          - path: /p/selkies
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-wwt
+                port: { name: http }
           - path: /
             pathType: Prefix
             backend:

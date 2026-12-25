@@ -16,10 +16,11 @@ creation.
   `from.registryAPI`, CEL-enforced. There is no fallback or priority
   among them, and no embedded snapshot. `from.registryAPI` reads a
   third-party registry's own listing API and converts it, instead of a
-  manifest in the catalog wire format: `type` (required enum, `kasm`
-  only), `url` (empty = the type's public endpoint,
-  `https://registry.kasmweb.com/1.1/list.json`) and `channel` (empty =
-  the registry's default channel) — see [Kasm catalog](#kasm-catalog).
+  manifest in the catalog wire format: `type` (required enum, `kasm` or
+  `linuxserver`), `url` (empty = the type's public endpoint) and
+  `channel` (the tag referenced; empty = the type's default) — see
+  [Kasm catalog](#kasm-catalog) and
+  [linuxserver.io catalog](#linuxserverio-catalog-experimental).
   `auth.bearerToken.secretRef` is only valid with `from.url` (a
   registry API is fetched unauthenticated) and is nested by method so
   another auth method is a sibling field, never a reinterpretation. The
@@ -53,7 +54,8 @@ the Kubernetes access to read `WorkspaceImage`/ConfigMap/Secret. For
 every `WorkspaceImage` with `spec.registry` + `spec.catalog`,
 independently (one registry outage never blocks the rest):
 
-- fetches (URL, registry API; a response over 8 MiB is a sync failure)
+- fetches (URL, registry API; a response over 8 MiB is a sync failure —
+  the largest real one, the linuxserver.io listing, is ~420 KB)
   or reads (ConfigMap/Secret) the manifest with a 10 s timeout, parses
   it (a registry API listing is converted to the same entries by
   `shared/catalog`'s adapter), and on success atomically **replaces** that
@@ -172,7 +174,7 @@ Consequences of the unified registry, worth knowing at upgrade:
   `tagPolicy: tag`, `protocols: [vnc]`, e.g. through GitOps) carrying
   that `configMapKeyRef`. This applies to `catalogs.waasImages` only:
   `catalogs.kasm` reads the Kasm-native listing, mirrored with
-  `registryAPI.url`, not a catalog v1 file.
+  `catalogs.kasm.registryURL` (`registryAPI.url`), not a catalog v1 file.
 
 ### Kasm catalog
 
@@ -223,6 +225,11 @@ entries a manifest yields, so everything downstream is unchanged.
   `helm upgrade` (see the chart README), otherwise the kasm bootstrap
   fails on the new `registryAPI` field and its CEL rule.
 
+To read a mirror or self-hosted copy of the registry API, set
+`--set catalogs.kasm.registryURL=https://kasm-mirror.example/...`
+(rendered as `registryAPI.url`; empty uses the public registry). It only
+applies on the registry API branch: `catalogURL` wins when both are set.
+
 Setting `catalogs.kasm.catalogURL` switches the bootstrap back to
 `from.url`. `waas-workspace-images`' kasm script stays for those users:
 it still publishes `catalogs/<X.Y>/catalog-kasmweb.yaml`, pinned to
@@ -238,6 +245,82 @@ or `architectures`; an exact entry wins for its own ref (`1.19.0` is the
 release row the Kasm registry lists). Never enable it together with the
 chart's `catalogs.kasm` bootstrap (same name and same registry prefix: two registry entries
 with the same prefix tie in `FindImage` and the first in list order wins).
+
+### linuxserver.io catalog (EXPERIMENTAL)
+
+`from.registryAPI: {type: linuxserver, channel: <tag>}` syncs the
+Selkies desktops of `lscr.io/linuxserver/*` straight from the
+linuxserver.io images API. `shared/catalog/linuxserverregistry.go`
+converts the listing into the same entries a manifest yields.
+
+Enable the chart's bootstrap with `--set catalogs.linuxserver.enabled=true`
+(`catalogs.linuxserver.channel` sets the tag). It is **off by default**,
+EXPERIMENTAL, and needs egress to `api.linuxserver.io`. A policy that
+restricts `images` must name `linuxserver` (and `selkies-webtop` for the
+exact entry); a policy with `images: []` sees everything. With the
+chart's default policy (1 CPU / 1Gi per workspace) non-admin users cannot
+run these desktops (a Selkies desktop needs 2Gi): raise the policy
+limits. The dev seed (`hack/dev/images-dev.yaml`) carries the same
+registry-wide `linuxserver` entry; never enable the chart's bootstrap
+together with it (same name and same registry prefix). Unlike
+`catalogs.kasm` there is no `catalogURL`: no catalog file is published. To
+read a mirror or self-hosted copy of the API instead, set
+`--set catalogs.linuxserver.registryURL=https://mirror.example/api/v1/images?include_config=true`
+(rendered as `registryAPI.url`; empty, the default, uses the public API).
+
+- **Source.** The default `url` is
+  `https://api.linuxserver.io/api/v1/images?include_config=true`. The
+  `include_config=true` query is required: without it the listing has
+  no per-image `config` block (ports, env vars), no image can pass the
+  Selkies check below, and the sync fails with an explicit error rather
+  than wiping the picker. A custom `url` (a mirror) is used as given, so
+  it must keep that query.
+- **Tag.** `channel` is the image tag referenced (e.g. `ubuntu-xfce` for
+  `webtop`); empty means `latest`. Each entry is
+  `lscr.io/linuxserver/<name>:<tag>`, emitted only when the image's
+  `tags` list publishes that tag; an image that does not is skipped. The
+  listing names moving tags only (the pinned `<version>-ls<N>` form is
+  not part of it), so entries carry no `versions[]`: the image behind a
+  reference changes without the reference changing. Because of that the
+  chart defaults `catalogs.linuxserver.tagPolicy` to `any`: with `tag`,
+  the default `latest` is refused at workspace admission ("requires a
+  fixed tag"), and no single non-`latest` tag exists across linuxserver
+  images. To tighten it, pin `channel` (e.g. `ubuntu-xfce`) and set
+  `tagPolicy: tag`, accepting that only images publishing that tag are
+  offered.
+- **Selkies detection is a heuristic.** The API has no base-image field
+  and lists no `SELKIES_*` variable, so an image counts as a Selkies
+  desktop when its `config.ports` publish **both** internal ports
+  `3000` and `3001` (the Selkies baseimage's HTTP/HTTPS pair; 93 of the
+  202 images in December 2026). Web apps that serve on `3000` alone
+  (`hedgedoc`, `wikijs`, ...) and services with neither port are
+  skipped, as are `deprecated` images and those with `stable: false`.
+  Nothing guarantees a matching image is actually Selkies-based: the
+  approving `WorkspaceImage`'s `spec.protocols` and the policy stay the
+  real boundary, the catalog only decides what the picker shows.
+- **What the entries carry.** `os: linux`, `app` (the image name), a
+  title-cased `displayName`, `description`, `icon` (the `project_logo`,
+  only when it is an `https` URL of at most 2048 bytes), `architectures` (`x86_64` → `amd64`,
+  `arm64`; anything else dropped), and the image's documented env vars
+  as `recommended.env` hints (name and description, no default: the
+  listing's value is a docker-compose example, not the image default,
+  so a hint is only offered) — minus `PUID`, `PGID` and `TZ`, which
+  every linuxserver.io image documents for its baseimage. Hints are
+  bounded (at most 32 per image; an undecodable hint, one with an
+  illegal name or a description over 1 KB is dropped). No `profile`,
+  no volume or security-context recommendation, no `versions[]`. The
+  entries also carry `categories` and `protocols: [selkies]`, but the
+  sync does not store them yet (parsed but not stored, as for the
+  manifest below), so there is no category filtering. A repository name
+  over 255 bytes is skipped.
+- **Scope and trust.** The listing is third-party and fetched
+  unauthenticated: TLS is the only integrity guarantee, acceptable for
+  display-only data. Names and tags are validated before being
+  assembled into a reference, a malformed image is skipped rather than
+  failing the sync, and a listing that yields no entry at all is a sync
+  failure. Approval is registry-wide: the `WorkspaceImage` carrying this
+  catalog approves every image under `lscr.io/linuxserver` its
+  `tagPolicy` allows, not only the ones the heuristic keeps.
 
 ## Image versions (`versions[]`) — display hints only
 

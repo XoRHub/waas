@@ -81,18 +81,19 @@
                   "description": "RegistryAPI builds the catalog from a third-party workspace\nregistry's own listing API instead of a manifest in the catalog\nwire format: the api-server fetches the listing and converts it\nitself, so no intermediate catalog file has to be generated and\npublished for that registry. Fetched live on the same cadence as\nURL, always unauthenticated (the known registries are public), so\nAuth cannot combine with it.",
                   "properties": {
                     "channel": {
-                      "description": "Channel selects which image tag the catalog references (kasm: a\nregistry channel such as \"1.19.0-rolling-weekly\"). The registry\nonly lists moving tags and leaves the choice to its client, so it\nis made here. Empty follows the registry's own default channel,\nwhich moves when the registry publishes a new release line.",
+                      "description": "Channel selects which image tag the catalog references. Empty:\nkasm follows the registry's default channel (which moves when the\nregistry publishes a new release line); linuxserver uses \"latest\".\nkasm: a registry channel such as \"1.19.0-rolling-weekly\"; the\nregistry only lists moving tags and leaves the choice to its\nclient, so it is made here. linuxserver: the image tag itself,\nsuch as \"ubuntu-xfce\", an image not publishing it being skipped.",
                       "type": "string"
                     },
                     "type": {
                       "description": "Type is the listing format. An enum rather than a guess from the\nURL: a mirror serves the same format from any host.",
                       "enum": [
-                        "kasm"
+                        "kasm",
+                        "linuxserver"
                       ],
                       "type": "string"
                     },
                     "url": {
-                      "description": "URL of the listing; empty uses the type's public endpoint\n(kasm: https://registry.kasmweb.com/1.1/list.json). Set it for a\nmirror or a self-hosted registry.",
+                      "description": "URL of the listing; empty uses the type's public endpoint\n(kasm: https://registry.kasmweb.com/1.1/list.json; linuxserver:\nhttps://api.linuxserver.io/api/v1/images?include_config=true, a\ncustom linuxserver url must keep include_config=true). Set it for\na mirror or a self-hosted registry.",
                       "minLength": 1,
                       "type": "string"
                     }
@@ -174,11 +175,12 @@
         "protocols": {
           "description": "Protocols the image can serve. A template using this image must\npick a port whose protocol is listed here.",
           "items": {
-            "description": "Protocol is a desktop protocol a workspace image can serve. In-cluster\nworkspaces are desktops only: vnc/kasmvnc for linux images, rdp for\nwindows (KubeVirt) VMs. ssh is a remote-workspace protocol (guacd\nregistry, operator/pkg/params) and never an in-cluster one.",
+            "description": "Protocol is a desktop protocol a workspace image can serve. In-cluster\nworkspaces are desktops only: vnc/kasmvnc/selkies for linux images, rdp for\nwindows (KubeVirt) VMs. ssh is a remote-workspace protocol (guacd\nregistry, operator/pkg/params) and never an in-cluster one.",
             "enum": [
               "vnc",
               "rdp",
-              "kasmvnc"
+              "kasmvnc",
+              "selkies"
             ],
             "type": "string"
           },

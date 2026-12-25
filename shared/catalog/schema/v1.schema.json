@@ -98,7 +98,8 @@
             "enum": [
               "vnc",
               "rdp",
-              "kasmvnc"
+              "kasmvnc",
+              "selkies"
             ]
           },
           "type": "array"
@@ -130,7 +131,8 @@
             "enum": [
               "vnc",
               "rdp",
-              "kasmvnc"
+              "kasmvnc",
+              "selkies"
             ]
           },
           "type": "array"

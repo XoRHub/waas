@@ -17,3 +17,7 @@ func KasmSecretName(workspaceName string) string { return "waas-kasm-" + workspa
 // DesktopSecretName is the vnc/rdp sibling of KasmSecretName — one
 // session password for the whole workspace, never per protocol.
 func DesktopSecretName(workspaceName string) string { return "waas-desktop-" + workspaceName }
+
+// SelkiesSecretName is the selkies sibling of KasmSecretName: the
+// generated HTTP Basic password of a Selkies desktop (its PASSWORD env).
+func SelkiesSecretName(workspaceName string) string { return "waas-selkies-" + workspaceName }

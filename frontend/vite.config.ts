@@ -22,8 +22,9 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:8080',
       '/ws': { target: 'ws://localhost:8081', ws: true },
-      // KasmVNC sessions: whole client app + its WebSocket, see wwt.
+      // KasmVNC and Selkies sessions: whole client app + its WebSocket, see wwt.
       '/p/kasmvnc': { target: 'http://localhost:8081', ws: true },
+      '/p/selkies': { target: 'http://localhost:8081', ws: true },
     },
   },
 });

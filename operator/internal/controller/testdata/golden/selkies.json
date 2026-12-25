@@ -1,0 +1,253 @@
+{
+  "podTemplateHash": "da62ed438ee90913",
+  "podTemplate": {
+    "metadata": {
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "annotations": {
+        "waas.xorhub.io/pod-template-hash": "da62ed438ee90913"
+      }
+    },
+    "spec": {
+      "volumes": [
+        {
+          "name": "home",
+          "persistentVolumeClaim": {
+            "claimName": "ws-marc-home"
+          }
+        },
+        {
+          "name": "selkies-shm",
+          "emptyDir": {
+            "medium": "Memory",
+            "sizeLimit": "1Gi"
+          }
+        }
+      ],
+      "containers": [
+        {
+          "name": "desktop",
+          "image": "lscr.io/linuxserver/webtop:ubuntu-xfce",
+          "ports": [
+            {
+              "name": "selkies",
+              "containerPort": 3000
+            }
+          ],
+          "env": [
+            {
+              "name": "SELKIES_ENABLE_CLIPBOARD",
+              "value": "false"
+            },
+            {
+              "name": "SELKIES_FILE_TRANSFERS",
+              "value": "none"
+            },
+            {
+              "name": "SELKIES_AUDIO_ENABLED",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_MICROPHONE_ENABLED",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_PRINTING_ENABLED",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_ENABLE_SHARING",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_UI_SIDEBAR_SHOW_FILES",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS",
+              "value": "false|locked"
+            },
+            {
+              "name": "SELKIES_UI_SIDEBAR_SHOW_SHARING",
+              "value": "false|locked"
+            },
+            {
+              "name": "PASSWORD",
+              "valueFrom": {
+                "secretKeyRef": {
+                  "name": "ws-marc",
+                  "key": "password"
+                }
+              }
+            }
+          ],
+          "resources": {},
+          "volumeMounts": [
+            {
+              "name": "home",
+              "mountPath": "/config"
+            },
+            {
+              "name": "selkies-shm",
+              "mountPath": "/dev/shm"
+            }
+          ],
+          "livenessProbe": {
+            "tcpSocket": {
+              "port": 3000
+            },
+            "initialDelaySeconds": 30,
+            "periodSeconds": 10
+          },
+          "readinessProbe": {
+            "tcpSocket": {
+              "port": 3000
+            },
+            "initialDelaySeconds": 5,
+            "periodSeconds": 5
+          }
+        }
+      ],
+      "restartPolicy": "Always",
+      "automountServiceAccountToken": false
+    }
+  },
+  "deployment": {
+    "metadata": {
+      "annotations": {
+        "waas.xorhub.io/pod-template-hash": "da62ed438ee90913"
+      },
+      "labels": {
+        "app.kubernetes.io/managed-by": "waas-operator",
+        "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+        "waas.xorhub.io/workspace": "marc",
+        "waas.xorhub.io/workspace-namespace": "default"
+      },
+      "name": "ws-marc",
+      "namespace": "default",
+      "ownerReferences": [
+        {
+          "apiVersion": "waas.xorhub.io/v1alpha2",
+          "blockOwnerDeletion": true,
+          "controller": true,
+          "kind": "Workspace",
+          "name": "marc",
+          "uid": ""
+        }
+      ]
+    },
+    "spec": {
+      "replicas": 1,
+      "selector": {
+        "matchLabels": {
+          "waas.xorhub.io/workspace": "marc"
+        }
+      },
+      "strategy": {
+        "type": "Recreate"
+      }
+    },
+    "status": {}
+  },
+  "services": [
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha2",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "selkies",
+            "port": 3000,
+            "targetPort": 3000
+          }
+        ],
+        "selector": {
+          "waas.xorhub.io/workspace": "marc"
+        },
+        "type": "ClusterIP"
+      },
+      "status": {
+        "loadBalancer": {}
+      }
+    }
+  ],
+  "configMaps": [],
+  "secrets": [
+    {
+      "metadata": {
+        "name": "waas-selkies-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha2",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    },
+    {
+      "metadata": {
+        "name": "ws-marc",
+        "namespace": "default",
+        "labels": {
+          "app.kubernetes.io/managed-by": "waas-operator",
+          "waas.xorhub.io/owner": "8f4e1f1a-0000-4000-8000-000000000001",
+          "waas.xorhub.io/workspace": "marc",
+          "waas.xorhub.io/workspace-namespace": "default"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "waas.xorhub.io/v1alpha2",
+            "kind": "Workspace",
+            "name": "marc",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "stringData": {
+        "password": "REDACTED (generated, 32 hex chars)"
+      }
+    }
+  ]
+}

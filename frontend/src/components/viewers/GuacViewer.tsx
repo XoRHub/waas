@@ -18,7 +18,7 @@ const TUNNEL_CLOSED = 2;
 const UPSTREAM_UNREACHABLE_CODES = [0x0202, 0x0207];
 
 /**
- * The guacd-rendered desktop (every protocol but kasmvnc): a WebSocket
+ * The guacd-rendered desktop (every guacd protocol): a WebSocket
  * tunnel to wwt, the Guacamole display scaled to fit the pane, mouse and
  * pane-scoped keyboard. Renders nothing itself: it fills DesktopPane's
  * display host and tears everything down on unmount.

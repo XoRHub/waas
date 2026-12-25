@@ -66,7 +66,8 @@
     "configAllowed": false,
     "optionKeys": [],
     "defaultUser": "waas_user",
-    "readsProfileIdentity": false
+    "readsProfileIdentity": false,
+    "homeDir": ""
   },
   {
     "name": "rdp",
@@ -134,7 +135,8 @@
     "configAllowed": false,
     "optionKeys": [],
     "defaultUser": "",
-    "readsProfileIdentity": false
+    "readsProfileIdentity": false,
+    "homeDir": ""
   },
   {
     "name": "ssh",
@@ -200,7 +202,8 @@
     "configAllowed": false,
     "optionKeys": [],
     "defaultUser": "",
-    "readsProfileIdentity": false
+    "readsProfileIdentity": false,
+    "homeDir": ""
   },
   {
     "name": "kasmvnc",
@@ -276,6 +279,76 @@
       "showSidebar"
     ],
     "defaultUser": "kasm_user",
-    "readsProfileIdentity": true
+    "readsProfileIdentity": true,
+    "homeDir": "/home/kasm-user"
+  },
+  {
+    "name": "selkies",
+    "class": "annex",
+    "params": [],
+    "capabilities": [
+      {
+        "name": "clipboard",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      },
+      {
+        "name": "fileTransfer",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      },
+      {
+        "name": "audio",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      },
+      {
+        "name": "keyRemap",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the portal's key remap runs in the guacd client only; the Selkies client has no remap hook",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "resize",
+        "state": "supported",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "not-applicable"
+      },
+      {
+        "name": "watermark",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "WaaS does not drive the Selkies watermark (an image file, not a text): a policy watermark is not applied to this protocol",
+        "enforcement": "none"
+      },
+      {
+        "name": "printing",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
+      }
+    ],
+    "managedConfigKeys": [],
+    "exclusive": true,
+    "remoteAllowed": false,
+    "inClusterOs": [
+      "linux"
+    ],
+    "templateDefaultPort": 3000,
+    "remoteDefaultPort": 0,
+    "configAllowed": false,
+    "optionKeys": [],
+    "defaultUser": "abc",
+    "readsProfileIdentity": false,
+    "homeDir": "/config"
   }
 ]

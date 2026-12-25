@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useProtocolMeta } from '@/hooks/useApi';
 import { BoolField, ParamField, Segmented } from '@/components/ParamField';
@@ -19,7 +19,7 @@ import {
 import { findDiscovered } from '@/lib/templates';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { ParamMeta } from '@/types';
-import { fieldSm } from './fields';
+import { fieldSm, Row } from './fields';
 import { validateKasmVNCConfig } from './validate';
 
 /**
@@ -91,24 +91,6 @@ const ESSENTIALS: {
     ],
   },
 ];
-
-/** Label + control + hint, laid out like ParamField (which can't host
- * a friendly label: its label IS the parameter name). A labelled group,
- * so the segmented buttons inside read with their row's name. */
-function Row({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div className="block" role="group" aria-labelledby={id}>
-      <span id={id} className="text-xs text-slate-500 dark:text-slate-400">
-        {label}
-      </span>
-      {children}
-      <span className="mt-0.5 block font-mono text-[11px] leading-tight text-slate-400 dark:text-slate-500">
-        {hint}
-      </span>
-    </div>
-  );
-}
 
 /**
  * kasmvnc.yaml override editor: the `config` of the template's kasmvnc
@@ -199,7 +181,7 @@ export function KasmVNCConfigFieldset({
         const hint = keys.join(', ');
         if (known && !keys.every((k) => byKey.has(k))) {
           return (
-            <Row key={id} label={label} hint="">
+            <Row key={id} label={label}>
               <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
                 {t('admin.templatesPage.kasmvncUnavailable', {
                   key: keys.find((k) => !byKey.has(k)),

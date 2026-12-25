@@ -102,12 +102,29 @@ type Credential struct {
 	Generated bool
 	// SecretName is the copy next to the Workspace CR, which the
 	// api-server resolves at connect time (v1alpha2.KasmSecretName,
-	// v1alpha2.DesktopSecretName).
+	// v1alpha2.SelkiesSecretName, v1alpha2.DesktopSecretName).
 	SecretName string
 	// EnvName is the env var the desktop image reads the password from.
 	EnvName string
-	// Label names the credential in error texts: "kasm", "desktop".
+	// Label names the credential in error texts: "kasm", "selkies",
+	// "desktop".
 	Label string
+}
+
+// WebCredential is the credential of a protocol whose image authenticates
+// its own web endpoint with a password read from the env (kasmvnc,
+// selkies): generated when the template serves the protocol with no
+// explicit password source for THIS workspace, neither the entry's
+// credentialsSecretRef nor the env itself.
+func WebCredential(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name, envName, secretName, label string) Credential {
+	entry := tpl.Spec.ProtocolNamed(name)
+	return Credential{
+		Generated: entry != nil && entry.CredentialsSecretRef == "" &&
+			FindEnv(MergedEnv(ws, tpl), envName) == nil,
+		SecretName: secretName,
+		EnvName:    envName,
+		Label:      label,
+	}
 }
 
 // Env is the desktop container's injection of a generated password. It
@@ -130,8 +147,11 @@ func (c Credential) Env(workloadName string) corev1.EnvVar {
 // fail-closed outcome.
 type PolicyDecision struct {
 	ClipboardCopy, ClipboardPaste bool
-	// Download is the file-transfer download right (session to browser).
-	Download bool
+	// Upload and Download are the file-transfer rights (browser to
+	// session, session to browser).
+	Upload, Download bool
+	// AudioPlayback and Microphone are the audio rights.
+	AudioPlayback, Microphone bool
 	// Watermark is the policy's watermark template, empty for none, and
 	// Username the owner's name it may mention. Rendering one into the
 	// other is the driver's: what is safe to draw depends on the protocol.

@@ -96,7 +96,7 @@ table is a quick *what*.
 | defaultPolicy.clipboard | object | `{"copyFromWorkspace":true,"pasteToWorkspace":true}` | Clipboard bridge directions; empty = both allowed. |
 | defaultPolicy.clipboard.copyFromWorkspace | bool | `true` | Allow copying FROM the workspace to the local clipboard. |
 | defaultPolicy.clipboard.pasteToWorkspace | bool | `true` | Allow pasting the local clipboard INTO the workspace. |
-| defaultPolicy.fileTransfer | object | `{}` | File transfer directions (upload / download); empty = both denied. On kasmvnc, download also enables printing. |
+| defaultPolicy.fileTransfer | object | `{}` | File transfer directions (upload / download); empty = both denied. On kasmvnc and selkies, download also enables printing. |
 | defaultPolicy.audio | object | `{"playback":true}` | Audio directions on kasmvnc (playback: workspace sound in the browser; microphone: the browser's into the workspace); empty = both denied. Playback is on by default — plain usability, no egress; the microphone stays opt-in. |
 | defaultPolicy.watermark | string | `""` | KasmVNC desktop watermark text ({user} = owner's username, strftime directives); empty = none. |
 | defaultPolicy.overrides | object | `{"allowedFields":["env","resources","schedule"]}` | Template-override fields the matched user may set at instantiation time (intersected with the template's own allow-list); empty = no policy-level restriction, the template's allow-list alone applies. |
@@ -129,6 +129,15 @@ table is a quick *what*.
 | catalogs.kasm.protocols | list | `["kasmvnc"]` | Protocols this catalog's images support. |
 | catalogs.kasm.channel | string | `"1.19.0-rolling-weekly"` | Kasm registry channel the catalog is synced on, straight from the Kasm registry API (`spec.catalog.from.registryAPI`, https://registry.kasmweb.com): every image is referenced at this tag. Pinned to a release line on purpose — a rolling tag still moves within its line, but never across Kasm versions. Never `develop`. Empty follows the registry's own `default_channel`, which jumps to the next Kasm release when upstream publishes it. Entries synced this way carry no icon and no profile/recommended/kasmvnc hint. |
 | catalogs.kasm.catalogURL | string | `""` | URL of a published catalog.yaml to sync instead of the Kasm registry API (`spec.catalog.from.url`; `channel` is then unused) — e.g. the per-minor file waas-workspace-images still generates, `https://raw.githubusercontent.com/XoRHub/waas-workspace-images/main/catalogs/X.Y/catalog-kasmweb.yaml`, which carries the profile/kasmvnc hints the registry API does not. Empty (default) uses the registry API. |
+| catalogs.kasm.registryURL | string | `""` | URL of a mirror or self-hosted copy of the Kasm registry API (`spec.catalog.from.registryAPI.url`). Only applies on the registry API branch: when `catalogURL` is set it wins and this is ignored. Empty (default) uses https://registry.kasmweb.com. |
+| catalogs.linuxserver.enabled | bool | `false` | EXPERIMENTAL. Bootstrap the linuxserver.io Selkies desktops catalog on install (needs egress to api.linuxserver.io). A policy that restricts `images` must name `linuxserver` (and `selkies-webtop` for the exact entry); a policy with `images: []` sees everything. |
+| catalogs.linuxserver.name | string | `"linuxserver"` | Name of the bootstrap WorkspaceImage for this catalog. |
+| catalogs.linuxserver.displayName | string | `"linuxserver.io desktops (experimental)"` | Display name shown in the portal picker. |
+| catalogs.linuxserver.registry | string | `"lscr.io/linuxserver"` | Registry prefix this catalog approves images from. |
+| catalogs.linuxserver.tagPolicy | string | `"any"` | Tag discipline enforced for this registry (`tag` | `digest` | `any`). `any` because linuxserver images are published on moving tags and no single non-`latest` tag exists across them: the catalog defaults to `latest`, which `tag` refuses at workspace admission. To keep the discipline, pin `channel` (e.g. `ubuntu-xfce`) and set `tag`. |
+| catalogs.linuxserver.protocols | list | `["selkies"]` | Protocols this catalog's images support. |
+| catalogs.linuxserver.channel | string | `""` | Image tag the catalog is synced on (`spec.catalog.from.registryAPI`, https://api.linuxserver.io): every image is referenced at this tag, e.g. `ubuntu-xfce` for webtop. Empty means `latest`. |
+| catalogs.linuxserver.registryURL | string | `""` | URL of a mirror or self-hosted copy of the linuxserver.io images API (`spec.catalog.from.registryAPI.url`); it must keep the `include_config=true` query. Empty (default) uses `https://api.linuxserver.io/api/v1/images?include_config=true`. |
 | ingress.enabled | bool | `true` | Deploy an Ingress in front of the frontend/api-server/wwt. |
 | ingress.className | string | `""` | ingressClassName; empty uses the cluster default. |
 | ingress.host | string | `"waas.example.com"` | Public hostname routed to the platform. |

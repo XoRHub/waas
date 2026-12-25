@@ -17,7 +17,7 @@ spec:
   # listée ici — une image absente rend ses templates INVISIBLES à la
   # création (une image oubliée ici a déjà fait disparaître toute une
   # famille de templates du portail).
-  images: [ubuntu-firefox, ubuntu-xfce, kasm-terminal, kasm-firefox, kasm]
+  images: [ubuntu-firefox, ubuntu-xfce, kasm-terminal, kasm-firefox, kasm, selkies-webtop, linuxserver]
   limits:
     maxWorkspaces: 1
     perWorkspace: { cpu: "2", memory: 4Gi, home: 10Gi }

@@ -47,10 +47,14 @@ spec:
         - path:
             type: PathPrefix
             value: /ws
-        # KasmVNC sessions: client web app + WebSocket proxied by wwt.
+        # KasmVNC and Selkies sessions: client web app + WebSocket proxied
+        # by wwt.
         - path:
             type: PathPrefix
             value: /p/kasmvnc
+        - path:
+            type: PathPrefix
+            value: /p/selkies
       backendRefs:
         - name: {{ .Release.Name }}-wwt
           port: 8081
