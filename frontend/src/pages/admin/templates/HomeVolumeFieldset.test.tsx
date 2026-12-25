@@ -6,6 +6,7 @@ import { renderWithProviders } from '@/test/render';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 
 const blue = { volumeClaimTemplate: { metadata: { labels: { team: 'blue' } } } };
+const specProps = { specText: '', onSpecText: () => {}, specError: '' };
 
 describe('HomeVolumeFieldset', () => {
   it('shows existing metadata and reports the whole homeVolume on edit', async () => {
@@ -20,6 +21,7 @@ describe('HomeVolumeFieldset', () => {
           },
         }}
         onChange={onChange}
+        {...specProps}
       />,
     );
 
@@ -37,7 +39,9 @@ describe('HomeVolumeFieldset', () => {
 
   it('an emptied block leaves the payload (undefined, never {})', async () => {
     const onChange = vi.fn();
-    renderWithProviders(<HomeVolumeFieldset homeVolume={blue} onChange={onChange} />);
+    renderWithProviders(
+      <HomeVolumeFieldset homeVolume={blue} onChange={onChange} {...specProps} />,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -45,7 +49,9 @@ describe('HomeVolumeFieldset', () => {
 
   it('adding an annotation keeps the labels side intact', async () => {
     const onChange = vi.fn();
-    renderWithProviders(<HomeVolumeFieldset homeVolume={blue} onChange={onChange} />);
+    renderWithProviders(
+      <HomeVolumeFieldset homeVolume={blue} onChange={onChange} {...specProps} />,
+    );
 
     await userEvent.click(screen.getByRole('button', { name: '+ Add annotation' }));
     await userEvent.type(screen.getAllByPlaceholderText('key')[1], 'backup.example.com/tier');

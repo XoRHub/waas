@@ -677,8 +677,11 @@ const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 // through volumeMounts, and a Block claim needs volumeDevices. An
 // explicit empty storage class: Kubernetes reads "" as "no class", not as
 // the default class: no dynamic provisioning, only a pre-provisioned
-// class-less volume can bind, which the home volume does not support. An update keeping the Block mode or the empty
-// class its template already stores is admitted: such an object must stay
+// class-less volume can bind, which the home volume does not support. A
+// zero or negative storage request (an empty YAML value decodes as 0): no
+// volume can be provisioned from it. An update keeping the Block mode, the
+// empty class or such a size its template already stores is admitted: the
+// object must stay
 // updatable (finalizers, metadata, a deletion in progress). Returns ""
 // when admitted.
 func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
@@ -688,7 +691,7 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	if !spec.HomeEnabled() {
 		return "" // the claim is ignored
 	}
-	// Both rules grandfather what the object already stores: it must stay
+	// These rules grandfather what the object already stores: it must stay
 	// updatable (finalizers, metadata, a deletion in progress). A claim
 	// stored while disabled was never vetted.
 	if old != nil && !old.HomeEnabled() {
@@ -704,6 +707,13 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	}
 	if emptyClass(spec) && (old == nil || !emptyClass(old)) {
 		return fmt.Sprintf(`%s.storageClassName "": the home volume does not support an empty storage class (Kubernetes reads it as no class with static binding, not as the default); leave storageClassName unset to use the cluster's default class`, homeClaimSpecPath)
+	}
+	badSize := func(s *WorkspaceTemplateSpec) bool {
+		size, set := s.HomeClaimTemplate().Spec.Resources.Requests[corev1.ResourceStorage]
+		return set && size.Sign() <= 0
+	}
+	if badSize(spec) && (old == nil || !badSize(old)) {
+		return fmt.Sprintf("%s.resources.requests.storage must be greater than zero; leave it unset for the default (%s)", homeClaimSpecPath, DefaultHomeSize)
 	}
 	return ""
 }

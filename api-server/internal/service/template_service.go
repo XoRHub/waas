@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -105,7 +106,8 @@ type TemplateInput struct {
 // UnmarshalJSON also reads the pre-v1alpha2 homeVolume.labels/.annotations,
 // which the CR type would drop and so wipe the whole block on a stale
 // payload; specFromInput refuses them. The legacy keys stay out of
-// HomeVolume and of the read model.
+// HomeVolume and of the read model. The claim spec is free YAML in the
+// portal: an unknown (misspelled, misplaced) key is refused, not dropped.
 func (in *TemplateInput) UnmarshalJSON(b []byte) error {
 	type plain TemplateInput // no methods: no recursion
 	if err := json.Unmarshal(b, (*plain)(in)); err != nil {
@@ -118,6 +120,10 @@ func (in *TemplateInput) UnmarshalJSON(b []byte) error {
 		HomeVolume *struct {
 			Labels      json.RawMessage `json:"labels"`
 			Annotations json.RawMessage `json:"annotations"`
+
+			VolumeClaimTemplate *struct {
+				Spec json.RawMessage `json:"spec"`
+			} `json:"volumeClaimTemplate"`
 		} `json:"homeVolume"`
 	}
 	if err := json.Unmarshal(b, &legacy); err != nil {
@@ -125,6 +131,13 @@ func (in *TemplateInput) UnmarshalJSON(b []byte) error {
 	}
 	if legacy.HomeVolume != nil {
 		in.legacyHomeLabels, in.legacyHomeAnnotations = legacy.HomeVolume.Labels, legacy.HomeVolume.Annotations
+		if claim := legacy.HomeVolume.VolumeClaimTemplate; claim != nil && len(claim.Spec) > 0 {
+			strict := json.NewDecoder(bytes.NewReader(claim.Spec))
+			strict.DisallowUnknownFields()
+			if err := strict.Decode(&corev1.PersistentVolumeClaimSpec{}); err != nil {
+				return fmt.Errorf("homeVolume.volumeClaimTemplate.spec: %w", err)
+			}
+		}
 	}
 	return nil
 }
@@ -402,8 +415,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !strings.HasPrefix(spec.HomeVolume.MountPath, "/") {
 		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path")
 	}
-	// No previous spec to pass: it only grandfathers a stored empty
-	// storage class, which restHomeVolume has just unset.
+	// No previous spec to pass: the REST grandfathers nothing (a stored
+	// empty storage class has just been unset by restHomeVolume).
 	if violation := waasv1alpha2.HomeClaimViolation(nil, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}

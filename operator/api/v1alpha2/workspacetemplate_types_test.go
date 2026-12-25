@@ -176,6 +176,30 @@ func TestHomeClaimViolationRefusesAnEmptyClass(t *testing.T) {
 	}
 }
 
+// A zero or negative size is refused, except where already stored.
+func TestHomeClaimViolationRefusesANonPositiveSize(t *testing.T) {
+	withSize := func(size string) *WorkspaceTemplateSpec {
+		spec := &WorkspaceTemplateSpec{}
+		spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+		return spec
+	}
+	for name, tc := range map[string]struct {
+		old, next *WorkspaceTemplateSpec // old nil: a create
+		refused   bool
+	}{
+		"create, zero":            {nil, withSize("0"), true},
+		"create, negative":        {nil, withSize("-1Gi"), true},
+		"create, positive":        {nil, withSize("1Gi"), false},
+		"update, zero kept":       {withSize("0"), withSize("0"), false},
+		"update, positive to 0":   {withSize("1Gi"), withSize("0"), true},
+		"update, zero to a value": {withSize("0"), withSize("1Gi"), false},
+	} {
+		if got := HomeClaimViolation(tc.old, tc.next); tc.refused != strings.Contains(got, "greater than zero") || (!tc.refused && got != "") {
+			t.Errorf("%s: HomeClaimViolation() = %q, refused want %v", name, got, tc.refused)
+		}
+	}
+}
+
 // An empty storage class counts as unset for the immutability rule, like
 // an absent one: moving between the two is no change, and pinning a
 // class from either is the one allowed edit.

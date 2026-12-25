@@ -16,13 +16,48 @@ export function validateWorkload(value: unknown): YamlIssue[] {
   return [];
 }
 
-// Shape-only check for the kasmvnc entry's config: a mapping (or empty). The
-// clipboard-DLP key rejection stays webhook-only — its error message is
-// already explicit, no client-side duplicate.
-export function validateKasmVNCConfig(value: unknown): YamlIssue[] {
-  if (value === undefined || value === null) return [];
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    return [{ line: 0, message: i18n.t('admin.templatesPage.kasmvncConfigMustBeMapping') }];
-  }
-  return [];
+// Shape-only check: a mapping (or empty).
+const mappingOrEmpty =
+  (messageKey: string, field?: string) =>
+  (value: unknown): YamlIssue[] => {
+    if (value === undefined || value === null) return [];
+    if (typeof value !== 'object' || Array.isArray(value)) {
+      return [{ line: 0, message: i18n.t(messageKey, { field }) }];
+    }
+    return [];
+  };
+
+// The clipboard-DLP key rejection of the kasmvnc entry's config stays
+// webhook-only: its error message is already explicit.
+export const validateKasmVNCConfig = mappingOrEmpty(
+  'admin.templatesPage.kasmvncConfigMustBeMapping',
+);
+
+const claimSpecMapping = mappingOrEmpty('admin.templatesPage.homeClaimSpecMustBeMapping');
+
+// The home PVC spec is passed through as is, its fields being the server's to
+// judge, except the shape of those the General tab reads.
+export function validateClaimSpec(value: unknown): YamlIssue[] {
+  const issues = claimSpecMapping(value);
+  if (issues.length > 0 || !value) return issues;
+  const spec = value as Record<string, unknown>;
+  const mapping = (v: unknown, field: string) =>
+    mappingOrEmpty('admin.templatesPage.homeClaimSpecFieldMustBeMapping', field)(v);
+  const scalar = (v: unknown, field: string): YamlIssue[] =>
+    typeof v === 'object' && v !== null
+      ? [
+          {
+            line: 0,
+            message: i18n.t('admin.templatesPage.homeClaimSpecFieldMustBeScalar', { field }),
+          },
+        ]
+      : [];
+  const resources = spec.resources as { requests?: unknown } | null | undefined;
+  const requests = resources?.requests as { storage?: unknown } | null | undefined;
+  return [
+    ...scalar(spec.storageClassName, 'storageClassName'),
+    ...mapping(resources, 'resources'),
+    ...mapping(requests, 'resources.requests'),
+    ...scalar(requests?.storage, 'resources.requests.storage'),
+  ];
 }

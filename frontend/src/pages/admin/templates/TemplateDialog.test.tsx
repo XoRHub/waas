@@ -538,7 +538,7 @@ describe('TemplateDialog — sectioned form', () => {
       tp.workload,
       tp.overrides,
       tp.placement,
-      tp.homeVolume,
+      tp.homeVolumeGroup,
       tp.imageProfile,
     ]);
     for (const group of Object.values(en.tabs.groups)) {
@@ -695,5 +695,82 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
     await selectImage(/Chromium/);
     expect(workloadYaml()).toContain('zone: eu-west');
     expect(workloadYaml()).not.toContain('kubernetes.io/arch');
+  });
+});
+
+describe('TemplateDialog — home PVC spec YAML', () => {
+  const tp = en.admin.templatesPage;
+  const spec = {
+    storageClassName: 'fast',
+    accessModes: ['ReadWriteOnce'],
+    resources: { requests: { storage: '10Gi' } },
+    unknownField: { nested: true },
+  };
+  const withSpec: TemplateInput = {
+    ...withVnc,
+    image: 'img:1',
+    homeVolume: { volumeClaimTemplate: { spec } },
+  };
+
+  const yaml = () =>
+    document.querySelector('[data-panel="homeVolume"] textarea') as HTMLTextAreaElement;
+  const type = (value: string) => fireEvent.change(yaml(), { target: { value } });
+  const size = () => screen.getByLabelText(tp.homeSize);
+  const storageClass = () => screen.getByLabelText(tp.storageClass);
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const saved = () => apiMock.api.put.mock.calls.at(-1)?.[1] as TemplateInput;
+  const open = () => {
+    apiMock.api.put.mockClear();
+    renderWithProviders(<TemplateDialog isNew={false} initial={withSpec} onClose={() => {}} />);
+  };
+
+  it('saves unknown fields untouched', async () => {
+    open();
+    await save();
+    expect(saved().homeVolume).toEqual(withSpec.homeVolume);
+  });
+
+  it('syncs both ways without reformatting the typed text', async () => {
+    open();
+    const typed = 'storageClassName:   slow  # mine\nresources: {requests: {storage: 20Gi}}\n';
+    type(typed);
+    expect(yaml().value).toBe(typed);
+    expect(size()).toHaveValue('20Gi');
+    expect(storageClass()).toHaveValue('slow');
+
+    fireEvent.change(size(), { target: { value: '30Gi' } });
+    expect(yaml().value).toContain('storage: 30Gi');
+
+    type('');
+    expect(size()).toHaveValue('');
+    await save();
+    expect(saved().homeVolume).toBeUndefined();
+  });
+
+  it.each(['{bad', '- a list'])(
+    'invalid YAML %s blocks the save and locks General',
+    async (bad) => {
+      open();
+      type(bad);
+      expect(size()).toBeDisabled();
+      expect(storageClass()).toBeDisabled();
+      await save();
+      expect(apiMock.api.put).not.toHaveBeenCalled();
+      expect(entry(tp.homeVolumeGroup)).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByText(tp.homeClaimSpecInvalid)).toBeVisible();
+      expect(yaml().value).toBe(bad);
+    },
+  );
+
+  it('turning persistence off and on drops the invalid text', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    open();
+    type('{bad');
+    const toggle = screen.getByRole('checkbox', { name: tp.homePersistent });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    expect(yaml().value).toContain('storageClassName: fast');
+    expect(size()).toBeEnabled();
+    confirm.mockRestore();
   });
 });

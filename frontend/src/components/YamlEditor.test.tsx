@@ -23,6 +23,12 @@ describe('parseYaml', () => {
     expect(issues[0].line).toBeGreaterThanOrEqual(1);
   });
 
+  it('reports an unresolved alias instead of throwing', () => {
+    const { value, issues } = parseYaml('a: *nope\n');
+    expect(value).toBeUndefined();
+    expect(issues[0].message).toContain('nope');
+  });
+
   it('runs the semantic validator on parsed values', () => {
     const { issues } = parseYaml('priority: "high"\n', (v) => {
       const doc = v as { priority?: unknown };

@@ -6,6 +6,7 @@
 //                     migration plan in the T8 commit).
 import type {
   EnvVar,
+  PersistentVolumeClaimSpec,
   Role,
   Toleration,
   WorkspacePlacement,
@@ -44,6 +45,7 @@ import type {
 } from './types.gen';
 export type {
   EnvVar,
+  PersistentVolumeClaimSpec,
   Role,
   Toleration,
   WorkspacePlacement,

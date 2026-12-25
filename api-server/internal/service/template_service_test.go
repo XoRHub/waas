@@ -491,6 +491,20 @@ func TestTemplateInputRefusals(t *testing.T) {
 		}
 	}
 
+	// A misspelled or misplaced claim key is refused, never dropped.
+	for spec, unknown := range map[string]string{
+		`{"storageClass":"longhorn"}`:                 "storageClass",
+		`{"accessMode":["ReadWriteMany"]}`:            "accessMode",
+		`{"apiVersion":"v1","spec":{}}`:               "apiVersion",
+		`{"resources":{"request":{"storage":"1Gi"}}}`: "request",
+	} {
+		var in TemplateInput
+		err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":`+spec+`}}}`), &in)
+		if err == nil || !strings.Contains(err.Error(), `homeVolume.volumeClaimTemplate.spec: json: unknown field "`+unknown+`"`) {
+			t.Fatalf("%s must be refused naming %s, got %v", spec, unknown, err)
+		}
+	}
+
 	// ... with a reason naming the field, as the portal showed before.
 	for _, size := range []string{"10 GB", "ten"} {
 		err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":{"resources":{"requests":{"storage":"`+size+`"}}}}}}`), &in)
