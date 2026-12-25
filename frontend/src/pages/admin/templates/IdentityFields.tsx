@@ -64,6 +64,7 @@ export function IdentityFields({
   input,
   defaultHome,
   confirmEphemeral,
+  claimLocked,
   onPatch,
   onProtocols,
   onApplyRecommendation,
@@ -76,6 +77,9 @@ export function IdentityFields({
   /** The stored template keeps a persistent home: dropping it deletes
    *  data, so it asks first. */
   confirmEphemeral: boolean;
+  /** The PVC spec YAML does not parse: size and class wait for it, an
+   *  edit here would have to overwrite the admin's text. */
+  claimLocked?: boolean;
   onPatch: (patch: Partial<TemplateInput>) => void;
   /** See CatalogImageField.onProtocols. */
   onProtocols?: (imageProtocols: string[]) => void;
@@ -155,6 +159,7 @@ export function IdentityFields({
               <input
                 className={field}
                 value={claim?.resources?.requests?.storage ?? ''}
+                disabled={claimLocked}
                 onChange={(e) =>
                   setHome(
                     ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
@@ -170,12 +175,18 @@ export function IdentityFields({
               <input
                 className={field}
                 value={claim?.storageClassName ?? ''}
+                disabled={claimLocked}
                 onChange={(e) =>
                   setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
                 }
                 placeholder={t('admin.templatesPage.storageClassDefault')}
               />
             </label>
+            {claimLocked && (
+              <p className="col-span-2 text-xs text-amber-700 dark:text-amber-300">
+                {t('admin.templatesPage.homeClaimSpecLocked')}
+              </p>
+            )}
           </>
         ) : (
           <>

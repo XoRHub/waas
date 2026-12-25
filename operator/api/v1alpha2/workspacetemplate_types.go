@@ -2,6 +2,8 @@ package v1alpha2
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -677,10 +679,14 @@ const homeClaimSpecPath = "homeVolume.volumeClaimTemplate.spec"
 // through volumeMounts, and a Block claim needs volumeDevices. An
 // explicit empty storage class: Kubernetes reads "" as "no class", not as
 // the default class: no dynamic provisioning, only a pre-provisioned
-// class-less volume can bind, which the home volume does not support. An update keeping the Block mode or the empty
-// class its template already stores is admitted: such an object must stay
-// updatable (finalizers, metadata, a deletion in progress). Returns ""
-// when admitted.
+// class-less volume can bind, which the home volume does not support. A
+// zero or negative storage request (an empty YAML value decodes as 0): no
+// volume can be provisioned from it. A resource other than storage under
+// requests or limits: a PVC knows no other, and a typo there ("torage")
+// silently yields the default size. An update keeping the Block mode, the
+// empty class, such a size or such a key its template already stores is
+// admitted: the object must stay updatable (finalizers, metadata, a
+// deletion in progress). Returns "" when admitted.
 func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	if spec.OS == OSWindows && spec.HomeVolume != nil && !ptr.Deref(spec.HomeVolume.Enabled, true) {
 		return "homeVolume.enabled false is not supported for windows: the VM needs its home volume"
@@ -688,7 +694,7 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	if !spec.HomeEnabled() {
 		return "" // the claim is ignored
 	}
-	// Both rules grandfather what the object already stores: it must stay
+	// These rules grandfather what the object already stores: it must stay
 	// updatable (finalizers, metadata, a deletion in progress). A claim
 	// stored while disabled was never vetted.
 	if old != nil && !old.HomeEnabled() {
@@ -704,6 +710,28 @@ func HomeClaimViolation(old, spec *WorkspaceTemplateSpec) string {
 	}
 	if emptyClass(spec) && (old == nil || !emptyClass(old)) {
 		return fmt.Sprintf(`%s.storageClassName "": the home volume does not support an empty storage class (Kubernetes reads it as no class with static binding, not as the default); leave storageClassName unset to use the cluster's default class`, homeClaimSpecPath)
+	}
+	var stored corev1.VolumeResourceRequirements
+	if old != nil {
+		stored = old.HomeClaimTemplate().Spec.Resources
+	}
+	declared := spec.HomeClaimTemplate().Spec.Resources
+	for _, list := range []struct {
+		name      string
+		next, was corev1.ResourceList
+	}{{"requests", declared.Requests, stored.Requests}, {"limits", declared.Limits, stored.Limits}} {
+		for _, key := range slices.Sorted(maps.Keys(list.next)) {
+			if _, kept := list.was[key]; !kept && key != corev1.ResourceStorage {
+				return fmt.Sprintf("%s.resources.%s: unknown resource %q: a volume claim only has %q", homeClaimSpecPath, list.name, key, corev1.ResourceStorage)
+			}
+		}
+	}
+	badSize := func(s *WorkspaceTemplateSpec) bool {
+		size, set := s.HomeClaimTemplate().Spec.Resources.Requests[corev1.ResourceStorage]
+		return set && size.Sign() <= 0
+	}
+	if badSize(spec) && (old == nil || !badSize(old)) {
+		return fmt.Sprintf("%s.resources.requests.storage must be greater than zero; leave it unset for the default (%s)", homeClaimSpecPath, DefaultHomeSize)
 	}
 	return ""
 }

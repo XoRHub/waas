@@ -1,9 +1,10 @@
 package service
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -105,26 +106,79 @@ type TemplateInput struct {
 // UnmarshalJSON also reads the pre-v1alpha2 homeVolume.labels/.annotations,
 // which the CR type would drop and so wipe the whole block on a stale
 // payload; specFromInput refuses them. The legacy keys stay out of
-// HomeVolume and of the read model.
+// HomeVolume and of the read model. The home volume block is free YAML in
+// the portal: an unknown (misspelled, misplaced) key is refused, not
+// dropped. It is checked first, so that its errors carry their own path.
 func (in *TemplateInput) UnmarshalJSON(b []byte) error {
-	type plain TemplateInput // no methods: no recursion
-	if err := json.Unmarshal(b, (*plain)(in)); err != nil {
-		if errors.Is(err, resource.ErrFormatWrong) {
-			return errors.New("homeVolume.volumeClaimTemplate.spec.resources.requests.storage must be a valid quantity (e.g. 10Gi)")
+	var raw struct {
+		HomeVolume json.RawMessage `json:"homeVolume"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	// The raw fields shadow the embedded ones: one level is decoded at a time.
+	var home struct {
+		waasv1alpha2.WorkspaceHomeVolume
+		EmptyDir            json.RawMessage `json:"emptyDir"`
+		VolumeClaimTemplate json.RawMessage `json:"volumeClaimTemplate"`
+		Labels              json.RawMessage `json:"labels"`
+		Annotations         json.RawMessage `json:"annotations"`
+	}
+	if err := strictDecode("homeVolume", raw.HomeVolume, &home); err != nil {
+		return err
+	}
+	in.legacyHomeLabels, in.legacyHomeAnnotations = home.Labels, home.Annotations
+	if err := strictDecode("homeVolume.emptyDir", home.EmptyDir, &corev1.EmptyDirVolumeSource{}); err != nil {
+		var dir struct {
+			SizeLimit json.RawMessage `json:"sizeLimit"`
 		}
+		_ = json.Unmarshal(home.EmptyDir, &dir) // best effort: only to name the field
+		return cmp.Or(quantityError("homeVolume.emptyDir.sizeLimit", dir.SizeLimit), err)
+	}
+	var claim struct {
+		Metadata json.RawMessage `json:"metadata"`
+		Spec     json.RawMessage `json:"spec"`
+	}
+	if err := strictDecode("homeVolume.volumeClaimTemplate", home.VolumeClaimTemplate, &claim); err != nil {
 		return err
 	}
-	var legacy struct {
-		HomeVolume *struct {
-			Labels      json.RawMessage `json:"labels"`
-			Annotations json.RawMessage `json:"annotations"`
-		} `json:"homeVolume"`
-	}
-	if err := json.Unmarshal(b, &legacy); err != nil {
+	if err := strictDecode("homeVolume.volumeClaimTemplate.metadata", claim.Metadata, &waasv1alpha2.HomeVolumeMetadata{}); err != nil {
 		return err
 	}
-	if legacy.HomeVolume != nil {
-		in.legacyHomeLabels, in.legacyHomeAnnotations = legacy.HomeVolume.Labels, legacy.HomeVolume.Annotations
+	const specPath = "homeVolume.volumeClaimTemplate.spec"
+	if err := strictDecode(specPath, claim.Spec, &corev1.PersistentVolumeClaimSpec{}); err != nil {
+		var spec struct {
+			Resources struct {
+				Requests map[string]json.RawMessage `json:"requests"`
+				Limits   map[string]json.RawMessage `json:"limits"`
+			} `json:"resources"`
+		}
+		_ = json.Unmarshal(claim.Spec, &spec) // best effort: only to name the field
+		return cmp.Or(
+			quantityError(specPath+".resources.requests.storage", spec.Resources.Requests["storage"]),
+			quantityError(specPath+".resources.limits.storage", spec.Resources.Limits["storage"]),
+			err)
+	}
+	type plain TemplateInput // no methods: no recursion
+	return json.Unmarshal(b, (*plain)(in))
+}
+
+// strictDecode refuses a key v does not know; an absent block passes.
+func strictDecode(path string, raw json.RawMessage, v any) error {
+	if raw == nil {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func quantityError(path string, raw json.RawMessage) error {
+	if raw != nil && json.Unmarshal(raw, &resource.Quantity{}) != nil {
+		return fmt.Errorf("%s must be a valid quantity (e.g. 10Gi)", path)
 	}
 	return nil
 }
@@ -402,8 +456,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !strings.HasPrefix(spec.HomeVolume.MountPath, "/") {
 		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path")
 	}
-	// No previous spec to pass: it only grandfathers a stored empty
-	// storage class, which restHomeVolume has just unset.
+	// No previous spec to pass: the REST grandfathers nothing (a stored
+	// empty storage class has just been unset by restHomeVolume).
 	if violation := waasv1alpha2.HomeClaimViolation(nil, spec); violation != "" {
 		return nil, apierror.BadRequest(violation)
 	}

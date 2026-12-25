@@ -13,8 +13,13 @@ import { Dialog } from '@/components/Dialog';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml } from '@/components/YamlEditor';
 import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
-import type { DeploymentRecommendation, RecommendedEnvVar } from '@/types';
+import type {
+  DeploymentRecommendation,
+  PersistentVolumeClaimSpec,
+  RecommendedEnvVar,
+} from '@/types';
 import { EnvFieldset } from './EnvFieldset';
+import { setHomeVolumeKey } from './homeVolume';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
 import { ImageProfileFieldset } from './ImageProfileFieldset';
@@ -28,7 +33,7 @@ import { ScheduleFieldset } from './ScheduleFieldset';
 import { SidecarsFieldset } from './SidecarsFieldset';
 import { WorkloadSection } from './WorkloadSection';
 import { parseWorkload, readRows } from './sidecars';
-import { validateWorkload } from './validate';
+import { validateClaimSpec, validateWorkload } from './validate';
 
 /**
  * What the editor offers per template OS: an explicit editor choice,
@@ -108,7 +113,40 @@ export function TemplateDialog({
   );
   const prefillBadge = (key: keyof typeof touched) => (touched[key] ? badge : undefined);
 
-  const set = (patch: Partial<TemplateInput>) => setInput((prev) => ({ ...prev, ...patch }));
+  // Home PVC spec as YAML. Unlike the workload, `input` holds the value
+  // (the General tab edits its size and class): the typed text only stands
+  // while the spec is still the one it was parsed into, so typing is never
+  // reformatted and an edit made elsewhere re-renders the text.
+  const claimSpec = input.homeVolume?.volumeClaimTemplate?.spec;
+  const [specDraft, setSpecDraft] = useState<{ text: string; spec?: PersistentVolumeClaimSpec }>();
+  const [specError, setSpecError] = useState('');
+  const specText =
+    specDraft && specDraft.spec === claimSpec
+      ? specDraft.text
+      : claimSpec
+        ? yamlStringify(claimSpec)
+        : '';
+  const specInvalid = parseYaml(specText, validateClaimSpec).issues.length > 0;
+
+  const set = (patch: Partial<TemplateInput>) => {
+    // Dropping persistence drops the typed text with its tab.
+    if (patch.homeVolume?.enabled === false) setSpecDraft(undefined);
+    setInput((prev) => ({ ...prev, ...patch }));
+  };
+
+  const editSpecText = (text: string) => {
+    const { value, issues } = parseYaml(text, validateClaimSpec);
+    // Unparseable text leaves the spec as it was.
+    if (issues.length > 0) {
+      setSpecDraft({ text, spec: claimSpec });
+      return;
+    }
+    const spec = (value ?? undefined) as PersistentVolumeClaimSpec | undefined;
+    setSpecDraft({ text, spec });
+    set({
+      homeVolume: setHomeVolumeKey(input.homeVolume, ['volumeClaimTemplate', 'spec'], spec),
+    });
+  };
 
   // Env hints the catalog recommends WITHOUT a default: offered as
   // greyed suggestions in EnvFieldset instead of real env rows, so an
@@ -355,6 +393,12 @@ export function TemplateDialog({
       workload = value as Record<string, unknown>;
     }
     setWorkloadError('');
+    if (specInvalid && input.homeVolume?.enabled !== false) {
+      setSpecError(t('admin.templatesPage.homeClaimSpecInvalid'));
+      selectSection('homeVolume');
+      return;
+    }
+    setSpecError('');
     save.mutate(
       { isNew, input: { ...input, workload } },
       {
@@ -408,6 +452,7 @@ export function TemplateDialog({
             content: (
               <IdentityFields
                 input={input}
+                claimLocked={specInvalid}
                 // The operator's default (EffectiveHomeMountPath): the home
                 // of the images of a served protocol that has one.
                 confirmEphemeral={!isNew && initial.homeVolume?.enabled !== false}
@@ -571,18 +616,21 @@ export function TemplateDialog({
               />
             ),
           },
-          // PVC metadata: nothing to stamp without a persistent home.
+          // The claim template: nothing to shape without a persistent home.
           ...(input.homeVolume?.enabled === false
             ? []
             : [
                 {
                   id: 'homeVolume',
-                  label: t('admin.templatesPage.homeVolume'),
+                  label: t('admin.templatesPage.homeVolumeGroup'),
                   group: t('tabs.groups.placement'),
                   content: (
                     <HomeVolumeFieldset
                       homeVolume={input.homeVolume}
                       onChange={(homeVolume) => set({ homeVolume })}
+                      specText={specText}
+                      onSpecText={editSpecText}
+                      specError={specInvalid ? specError : ''}
                     />
                   ),
                 },

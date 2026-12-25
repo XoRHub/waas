@@ -491,6 +491,20 @@ func TestTemplateInputRefusals(t *testing.T) {
 		}
 	}
 
+	// A misspelled or misplaced claim key is refused, never dropped.
+	for spec, unknown := range map[string]string{
+		`{"storageClass":"longhorn"}`:                 "storageClass",
+		`{"accessMode":["ReadWriteMany"]}`:            "accessMode",
+		`{"apiVersion":"v1","spec":{}}`:               "apiVersion",
+		`{"resources":{"request":{"storage":"1Gi"}}}`: "request",
+	} {
+		var in TemplateInput
+		err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":`+spec+`}}}`), &in)
+		if err == nil || !strings.Contains(err.Error(), `homeVolume.volumeClaimTemplate.spec: json: unknown field "`+unknown+`"`) {
+			t.Fatalf("%s must be refused naming %s, got %v", spec, unknown, err)
+		}
+	}
+
 	// ... with a reason naming the field, as the portal showed before.
 	for _, size := range []string{"10 GB", "ten"} {
 		err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":{"resources":{"requests":{"storage":"`+size+`"}}}}}}`), &in)
@@ -500,6 +514,21 @@ func TestTemplateInputRefusals(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"homeVolume":{"volumeClaimTemplate":{"spec":{"resources":{"requests":{"storage":"10Gi"}}}}}}`), &in); err != nil {
 		t.Fatalf("a valid size must decode, got %v", err)
+	}
+
+	// The rest of the block is as strict, and every error names its own path.
+	for block, want := range map[string]string{
+		`{"volumeClaimTemplates":{}}`:                                                 `homeVolume: json: unknown field "volumeClaimTemplates"`,
+		`{"emptyDir":{"sizeLimt":"2Gi"}}`:                                             `homeVolume.emptyDir: json: unknown field "sizeLimt"`,
+		`{"volumeClaimTemplate":{"sepc":{}}}`:                                         `homeVolume.volumeClaimTemplate: json: unknown field "sepc"`,
+		`{"volumeClaimTemplate":{"metadata":{"label":{}}}}`:                           `homeVolume.volumeClaimTemplate.metadata: json: unknown field "label"`,
+		`{"emptyDir":{"sizeLimit":"ten"}}`:                                            `homeVolume.emptyDir.sizeLimit must be a valid quantity (e.g. 10Gi)`,
+		`{"volumeClaimTemplate":{"spec":{"resources":{"limits":{"storage":"ten"}}}}}`: `homeVolume.volumeClaimTemplate.spec.resources.limits.storage must be a valid quantity (e.g. 10Gi)`,
+	} {
+		err := json.Unmarshal([]byte(`{"homeVolume":`+block+`}`), &TemplateInput{})
+		if err == nil || err.Error() != want {
+			t.Fatalf("%s: got %v, want %s", block, err, want)
+		}
 	}
 
 	// The pre-v1alpha2 homeVolume.labels / .annotations would otherwise

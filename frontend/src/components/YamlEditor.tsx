@@ -32,7 +32,13 @@ export function parseYaml(
   if (issues.length > 0) {
     return { value: undefined, issues };
   }
-  const value: unknown = doc.toJS();
+  // toJS throws on what only resolution finds (an unknown alias).
+  let value: unknown;
+  try {
+    value = doc.toJS();
+  } catch (err) {
+    return { value: undefined, issues: [{ line: 0, message: (err as Error).message }] };
+  }
   return { value, issues: validate ? validate(value) : [] };
 }
 

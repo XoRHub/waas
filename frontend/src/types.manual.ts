@@ -74,9 +74,8 @@ export interface ImageProfile {
 }
 
 /** k8s corev1.PersistentVolumeClaimSpec passthrough, kept loose on
- * purpose: the UI edits the size and the class, and carries every other
- * key (accessModes, volumeName, selector, dataSource, ...) back as
- * received. */
+ * purpose: the UI has controls for the size and the class, and edits the
+ * rest (accessModes, volumeName, selector, dataSource, ...) as YAML. */
 export interface PersistentVolumeClaimSpec {
   storageClassName?: string;
   resources?: { requests?: Record<string, string>; limits?: Record<string, string> };
