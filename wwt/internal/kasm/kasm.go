@@ -119,6 +119,17 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 			http.Error(w, msg, status)
 			return
 		}
+		// The policy's cap on one upload request, on top of the agent's
+		// own (the template's): refused up front on a declared length,
+		// cut off mid-stream on a chunked body (gateway.Upstream answers
+		// 413 on that read error).
+		if limit := claims.FileTransfer.MaxUploadBytes; limit > 0 && agentPath == waasagent.PathUpload {
+			if r.ContentLength > limit {
+				http.Error(w, "upload exceeds the policy's size limit", http.StatusRequestEntityTooLarge)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
 		target := &url.URL{Scheme: "http", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(h.agentPort)))}
 		// 503 rather than 502: the sidecar is optional (the template's
 		// agent.enabled, or a workspace started before it was enabled).

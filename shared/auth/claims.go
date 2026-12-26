@@ -56,6 +56,9 @@ type FileTransferGrant struct {
 	Upload bool `json:"upload"`
 	// Download permits workspace → local files.
 	Download bool `json:"download"`
+	// MaxUploadBytes is the policy's cap on one upload request's body; 0
+	// = no policy limit (the template's own cap still applies).
+	MaxUploadBytes int64 `json:"maxUploadBytes,omitempty"`
 }
 
 // AudioGrant is the audio permission resolved from the user's

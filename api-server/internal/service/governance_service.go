@@ -751,7 +751,11 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 		}
 	}
 	if in.FileTransfer != nil {
-		spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: in.FileTransfer.Upload, Download: in.FileTransfer.Download}
+		// Mirrors the CRD Minimum with a clean 400.
+		if v := in.FileTransfer.MaxUploadBytes; v != nil && *v < 1024 {
+			return nil, apierror.BadRequest("fileTransfer.maxUploadBytes: must be at least 1024 (leave it empty for no limit)")
+		}
+		spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: in.FileTransfer.Upload, Download: in.FileTransfer.Download, MaxUploadBytes: in.FileTransfer.MaxUploadBytes}
 	}
 	if in.Audio != nil {
 		spec.Audio = &waasv1alpha2.AudioPolicy{Playback: in.Audio.Playback, Microphone: in.Audio.Microphone}
@@ -1129,7 +1133,7 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 		}
 	}
 	if ft := pol.Spec.FileTransfer; ft != nil {
-		m.FileTransfer = &model.FileTransferPolicyModel{Upload: ft.Upload, Download: ft.Download}
+		m.FileTransfer = &model.FileTransferPolicyModel{Upload: ft.Upload, Download: ft.Download, MaxUploadBytes: ft.MaxUploadBytes}
 	}
 	if a := pol.Spec.Audio; a != nil {
 		m.Audio = &model.AudioPolicyModel{Playback: a.Playback, Microphone: a.Microphone}

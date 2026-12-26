@@ -197,6 +197,16 @@ func FileTransferOf(pol *waasv1alpha2.WorkspacePolicy) (upload, download bool) {
 	return pol.Spec.FileTransfer.Upload, pol.Spec.FileTransfer.Download
 }
 
+// MaxUploadBytesOf returns the size cap a policy puts on one upload
+// request, in bytes; 0 (nil policy, absent block or field) means no
+// policy limit.
+func MaxUploadBytesOf(pol *waasv1alpha2.WorkspacePolicy) int64 {
+	if pol == nil || pol.Spec.FileTransfer == nil || pol.Spec.FileTransfer.MaxUploadBytes == nil {
+		return 0
+	}
+	return *pol.Spec.FileTransfer.MaxUploadBytes
+}
+
 // AudioOf returns the audio rights a policy grants: opt-in like file
 // transfer — a nil policy, an absent block or absent fields all mean
 // denied.

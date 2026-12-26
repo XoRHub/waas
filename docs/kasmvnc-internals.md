@@ -142,7 +142,9 @@ protocols:
 - Quota: the agent's limits always weigh in the aggregate caps; they
   count in `limits.perWorkspace.sidecars` only once the template sets
   `agent.resources` (the defaults stay the platform's to answer for).
-- The upload cap is the agent's own. The ingress or gateway in front of
+- The template's upload cap is the agent's own; a policy can lower it
+  per user (`fileTransfer.maxUploadBytes`, applied by wwt, see § Gate in
+  wwt). The ingress or gateway in front of
   wwt has its body limit too, which the chart no longer derives: set it
   through `ingress.annotations` (ingress-nginx:
   `nginx.ingress.kubernetes.io/proxy-body-size`, 1m by default).
@@ -185,6 +187,27 @@ is relayed, to `http://<workspace service>:4800` with the same injected
 Basic pair as KasmVNC; the browser never addresses the sidecar directly.
 An unreachable sidecar answers **503** (the desktop's own failure is
 502): the sidecar is optional.
+
+The upload route also carries the connecting user's policy cap,
+`WorkspacePolicy.spec.fileTransfer.maxUploadBytes` (1024 at least;
+absent = no policy limit), stamped in the token's file-transfer grant
+at `/connect` and at every token refresh. Like the agent's cap it
+counts one request's whole body, every file of the upload and the
+multipart framing together. wwt answers **413** before relaying when
+the declared `Content-Length` is over it, and cuts a body of unknown
+length (chunked) once it passes it (`http.MaxBytesReader`; the relay's
+error handler turns that read error into 413 instead of 503, and the
+agent drops the truncated file; files of the same upload completed
+before the cut stay stored). The agent keeps applying the
+template's cap behind it, so the smaller of the two wins;
+`/connect`'s `capabilities.fileUploadMaxBytes` carries that minimum
+for the Files panel, which shows it and refuses a larger selection
+before sending it. Upload has no other way in: the route is the only
+`POST` under `/waas`, the `/waas/mic` WebSocket only feeds PulseAudio,
+standalone KasmVNC has no upload (§ Capabilities vs the Kasm platform)
+and the images' `kasm_upload_server` is switched off and not proxied.
+On selkies and guacd the cap is not applied: the registry's
+`uploadLimit` capability says so (enforcement `none`).
 
 ### Auth and confinement
 

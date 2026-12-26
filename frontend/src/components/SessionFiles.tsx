@@ -41,8 +41,12 @@ function errorText(t: TFunction, status: number): string {
 // Every request rides the session cookie, which wwt only accepts while
 // the connection token inside it is valid: re-set it first, best-effort —
 // a refresh that fails leaves the request to answer 401 on its own.
+// Resolves to the new token's capabilities, undefined when it failed.
 const withFreshCookie = (workspaceId: string, sessionId: string) =>
-  refreshKasmCookie(workspaceId, sessionId).catch(() => undefined);
+  refreshKasmCookie(workspaceId, sessionId).then(
+    (r) => r.capabilities,
+    () => undefined,
+  );
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -67,13 +71,17 @@ export function SessionFiles({
   sessionId,
   canUpload,
   canDownload,
+  maxUploadBytes,
 }: {
   workspaceId: string;
   sessionId: string;
   canUpload: boolean;
   canDownload: boolean;
+  /** The cap on one upload at /connect; each token refresh updates it. */
+  maxUploadBytes?: number;
 }) {
   const { t } = useTranslation();
+  const [limit, setLimit] = useState(maxUploadBytes);
   const [dir, setDir] = useState('');
   const [entries, setEntries] = useState<Entry[] | null>(null);
   // Failures are kept as the status they came with and worded at render.
@@ -87,11 +95,12 @@ export function SessionFiles({
   useEffect(() => {
     let cancelled = false;
     withFreshCookie(workspaceId, sessionId)
-      .then(() =>
-        fetch(`${filesUrl(sessionId)}?path=${encodeURIComponent(dir)}`, {
+      .then((caps) => {
+        if (caps) setLimit(caps.fileUploadMaxBytes);
+        return fetch(`${filesUrl(sessionId)}?path=${encodeURIComponent(dir)}`, {
           credentials: 'same-origin',
-        }),
-      )
+        });
+      })
       .then(async (r) => {
         if (!r.ok) throw r.status;
         return (await r.json()) as Entry[];
@@ -115,11 +124,18 @@ export function SessionFiles({
     if (!files || files.length === 0) return;
     const form = new FormData();
     for (const f of Array.from(files)) form.append('files', f, f.name);
-    setBusy(true);
     setUploaded(null);
+    // Read before any await: the input is reset as soon as this returns.
+    const size = Array.from(files).reduce((n, f) => n + f.size, 0);
+    setBusy(true);
     setUploadError(null);
     try {
-      await withFreshCookie(workspaceId, sessionId);
+      const caps = await withFreshCookie(workspaceId, sessionId);
+      if (caps) setLimit(caps.fileUploadMaxBytes);
+      // Spares a doomed transfer. A lower bound only: the server counts the
+      // multipart framing too, and enforces the cap whatever happens here.
+      // No fresh cap (refresh failed) = no client-side refusal.
+      if (caps?.fileUploadMaxBytes && size > caps.fileUploadMaxBytes) throw 413;
       const r = await fetch(`${filesUrl(sessionId)}/upload`, {
         method: 'POST',
         body: form,
@@ -228,6 +244,7 @@ export function SessionFiles({
           : canUpload
             ? t('overlay.filesHintUploadOnly')
             : t('overlay.filesHintDownloadOnly')}
+        {canUpload && !!limit && ` ${t('overlay.filesUploadLimit', { size: formatSize(limit) })}`}
       </p>
     </div>
   );

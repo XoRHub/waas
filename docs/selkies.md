@@ -167,6 +167,7 @@ kasmvnc.
 | Key remap | unavailable | the portal's remap runs in the guacd client only |
 | Watermark | unavailable, **not enforced** | a policy watermark is not applied (Selkies takes an image file, `WATERMARK_PNG`, not a text) |
 | Clipboard size limit | unavailable, **not enforced** | the policy's `clipboard.maxCopyBytes` / `maxPasteBytes` are not applied |
+| Upload size limit | unavailable, **not enforced** | the policy's `fileTransfer.maxUploadBytes` is not applied: an allowed upload has no WaaS size cap |
 
 With no policy resolved everything is off (fail-closed). The session
 menu shows the clipboard state read-only and no Files or Audio section:

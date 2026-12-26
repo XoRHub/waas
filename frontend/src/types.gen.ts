@@ -932,6 +932,11 @@ export interface ClipboardPolicyModel {
 export interface FileTransferPolicyModel {
   upload: boolean;
   download: boolean;
+  /**
+   * MaxUploadBytes caps one upload request, in bytes (nil = no policy
+   * limit); applied on kasmvnc only.
+   */
+  maxUploadBytes?: number /* int64 */;
 }
 /**
  * AudioPolicyModel mirrors the CRD audio block (opt-in: nil or false =
@@ -1048,6 +1053,13 @@ export interface SessionCapabilities {
   clipboardPasteLock?: ClipboardLock;
   fileUpload: boolean;
   fileDownload: boolean;
+  /**
+   * FileUploadMaxBytes is the cap on one upload request (all its files
+   * together) where the session's protocol applies one: the smaller of
+   * the template's and the policy's. Absent when upload is denied or
+   * nothing caps it here.
+   */
+  fileUploadMaxBytes?: number /* int64 */;
   audioPlayback: boolean;
   microphone: boolean;
   /**

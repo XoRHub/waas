@@ -679,6 +679,7 @@
     "filesUploaded_one": "{{count}} file uploaded to Uploads",
     "filesUploaded_other": "{{count}} files uploaded to Uploads",
     "filesTooLarge": "Too large for this workspace's upload limit",
+    "filesUploadLimit": "Upload limit: {{size}} per upload.",
     "filesUnavailable": "File transfer is not available on this workspace yet — restart it to enable it",
     "filesError": "Could not reach the workspace files",
     "filesExpired": "Session expired — reopen Files",

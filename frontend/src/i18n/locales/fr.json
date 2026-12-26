@@ -679,6 +679,7 @@
     "filesUploaded_one": "{{count}} fichier envoyé dans Uploads",
     "filesUploaded_other": "{{count}} fichiers envoyés dans Uploads",
     "filesTooLarge": "Trop volumineux pour la limite d'envoi de ce workspace",
+    "filesUploadLimit": "Limite d'envoi : {{size}} par envoi.",
     "filesUnavailable": "Le transfert de fichiers n'est pas encore disponible sur ce workspace — redémarrez-le pour l'activer",
     "filesError": "Impossible d'atteindre les fichiers du workspace",
     "filesExpired": "Session expirée — rouvrez Fichiers",

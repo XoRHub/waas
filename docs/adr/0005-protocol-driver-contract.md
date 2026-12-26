@@ -695,6 +695,7 @@ it is neither exercised by CI nor checked in a live session.
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
 | Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `ClipboardFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
+| Upload size limit (obligation) | unavailable · **none**: file transfer is platform-blocked and no guacd route reads the grant, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
 
 Not modeled (Q10, protocol-specific until verified in a live session):
 multi-screen (kasmvnc: an upstream client capability, unverified through
@@ -747,6 +748,10 @@ change together.
   too: `clipboard.maxCopyBytes` / `maxPasteBytes` are applied only on
   kasmvnc; the other protocols transfer any size in an allowed
   direction.
+- **Upload size limit on vnc, rdp, ssh and selkies.** An obligation
+  too: `fileTransfer.maxUploadBytes` is applied only on kasmvnc, by wwt.
+  Selkies uploads any size once `upload` is allowed; guacd has no file
+  transfer to cap while its parameters stay platform-blocked.
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,

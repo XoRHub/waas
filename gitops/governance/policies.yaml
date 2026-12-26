@@ -51,6 +51,9 @@ spec:
   # fileTransfer:
   #   upload: false
   #   download: true
+  #   maxUploadBytes: 104857600  # taille max d'un envoi (tous ses fichiers),
+  #                              # en octets, sous la limite du template
+  #                              # (kasmvnc uniquement)
   # audio:
   #   playback: true
   #   microphone: false

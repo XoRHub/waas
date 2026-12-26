@@ -1,16 +1,19 @@
 package kasm
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -828,5 +831,77 @@ func TestFileRoutesAnswer503WithoutTheSidecar(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 without the sidecar, got %d", resp.StatusCode)
+	}
+}
+
+// The policy's upload cap rides the token: a declared length over it is
+// refused before the sidecar is reached, a chunked body is cut off once
+// it passes it, both 413; a body of exactly the cap goes through, and so
+// does any size without a cap.
+func TestUploadCappedByTheGrant(t *testing.T) {
+	upstream, _ := newFakeKasmVNC(t)
+	// Keyed by case: a cut-off request may reach the sidecar after its 413.
+	var reachedBy sync.Map
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reachedBy.Store(r.Header.Get("X-Case"), true)
+		n, err := io.Copy(io.Discard, r.Body)
+		if err != nil {
+			http.Error(w, "truncated", http.StatusBadRequest)
+			return
+		}
+		fmt.Fprintf(w, "AGENT %d", n)
+	}))
+	defer agent.Close()
+	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
+	agentURL, _ := url.Parse(agent.URL)
+	port, _ := strconv.Atoi(agentURL.Port())
+	handler.agentPort = int32(port)
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	const limit = 1024
+	cases := []struct {
+		name    string
+		limit   int64
+		size    int
+		chunked bool
+		want    int
+	}{
+		{"declared, at the cap", limit, limit, false, http.StatusOK},
+		{"declared, one byte over", limit, limit + 1, false, http.StatusRequestEntityTooLarge},
+		{"chunked, at the cap", limit, limit, true, http.StatusOK},
+		{"chunked, one byte over", limit, limit + 1, true, http.StatusRequestEntityTooLarge},
+		{"chunked, far over", limit, 64 * limit, true, http.StatusRequestEntityTooLarge},
+		{"no cap", 0, 64 * limit, false, http.StatusOK},
+		{"no cap, chunked", 0, 64 * limit, true, http.StatusOK},
+	}
+	for _, tc := range cases {
+		var body io.Reader = bytes.NewReader(make([]byte, tc.size))
+		if tc.chunked {
+			// Hides the length: the client sends Transfer-Encoding: chunked.
+			body = struct{ io.Reader }{body}
+		}
+		req, _ := http.NewRequest(http.MethodPost, server.URL+"/p/kasmvnc/sess-1/waas/files/upload", body)
+		if chunked := req.ContentLength <= 0; chunked != tc.chunked {
+			t.Fatalf("%s: chunked=%v", tc.name, chunked)
+		}
+		req.Header.Set("X-Case", tc.name)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", auth.FileTransferGrant{Upload: true, MaxUploadBytes: tc.limit})})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		got := readAll(t, resp)
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s: expected %d, got %d (%s)", tc.name, tc.want, resp.StatusCode, strings.TrimSpace(got))
+		}
+		if tc.want == http.StatusOK && got != fmt.Sprintf("AGENT %d", tc.size) {
+			t.Errorf("%s: the sidecar must get the whole body, got %q", tc.name, got)
+		}
+		// A chunked over-cap body is cut mid-relay: whether the sidecar saw
+		// the request by then is a race.
+		if _, reached := reachedBy.Load(tc.name); (!tc.chunked || tc.want == http.StatusOK) && reached != (tc.want == http.StatusOK) {
+			t.Errorf("%s: agent reached=%v", tc.name, reached)
+		}
 	}
 }

@@ -71,6 +71,7 @@ var hints = map[string]hint{
 	"ClipboardPolicyModel.maxPasteBytes":     {value: null(), comment: "max bytes of one paste, larger is dropped (applied on kasmvnc only); null = no limit"},
 	"FileTransferPolicyModel.upload":         {comment: "local → workspace files; absent block = both directions denied"},
 	"FileTransferPolicyModel.download":       {comment: "workspace → local files; on kasmvnc and selkies also enables printing"},
+	"FileTransferPolicyModel.maxUploadBytes": {value: null(), comment: "max bytes of one upload, all its files together (applied on kasmvnc only); null = the template's limit alone"},
 	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (enforced on kasmvnc and selkies only); absent block = both denied"},
 	"AudioPolicyModel.microphone":            {comment: "browser microphone into the workspace (enforced on kasmvnc and selkies only)"},
 	"UpsertPolicyInput.watermark":            {comment: "KasmVNC desktop watermark text; {user} = owner's username, strftime (%H:%M); empty = none"},

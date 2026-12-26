@@ -136,6 +136,16 @@ spec:
                       also enables printing — print-to-PDF then download, the same egress
                       class.
                     type: boolean
+                  maxUploadBytes:
+                    description: |-
+                      MaxUploadBytes caps one upload request (every file it carries,
+                      together), in bytes. Absent = no policy limit: the template's
+                      agent.files.maxUploadSize alone applies; with both, the smaller
+                      wins. Applied on kasmvnc only (by the gateway, from the connecting
+                      user's policy): on the other protocols the limit is not applied.
+                    format: int64
+                    minimum: 1024
+                    type: integer
                   upload:
                     description: |-
                       Upload permits sending files from the user's machine INTO the

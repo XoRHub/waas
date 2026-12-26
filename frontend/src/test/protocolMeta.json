@@ -60,6 +60,13 @@
         "handler": "",
         "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "uploadLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -139,6 +146,13 @@
         "handler": "",
         "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "uploadLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -217,6 +231,13 @@
         "handler": "",
         "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "uploadLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -293,6 +314,13 @@
         "handler": "native",
         "reason": "",
         "enforcement": "config"
+      },
+      {
+        "name": "uploadLimit",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
       }
     ],
     "managedConfigKeys": [
@@ -401,6 +429,13 @@
         "state": "unavailable",
         "handler": "",
         "reason": "WaaS does not drive a Selkies clipboard size cap: a policy clipboard size limit is not applied to this protocol",
+        "enforcement": "none"
+      },
+      {
+        "name": "uploadLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "WaaS does not drive a Selkies upload size cap: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
       }
     ],

@@ -128,8 +128,8 @@ func (d common) Capabilities(g Grants, session map[string]string) *model.Session
 
 // denies reports whether the grants deny a right the session carries on
 // the capability. Capabilities no session grant decides (key remap,
-// resize; the watermark and the clipboard size limit, obligations) are
-// never a denial.
+// resize; the watermark, the clipboard size limit and the upload limit,
+// obligations) are never a denial.
 func (d common) denies(g Grants, c protocol.CapabilityName, session map[string]string) bool {
 	switch c {
 	case protocol.Clipboard:
@@ -212,11 +212,30 @@ func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
 
 type kasmvnc struct{ common }
 
+// Capabilities adds the policy's upload cap, which wwt applies on the
+// agent's upload route.
+func (d kasmvnc) Capabilities(g Grants, session map[string]string) *model.SessionCapabilities {
+	caps := d.common.Capabilities(g, session)
+	if g.Files.Upload {
+		caps.FileUploadMaxBytes = g.Files.MaxUploadBytes
+	}
+	return caps
+}
+
 // Extras: showSidebar when the template's kasmvnc entry opts in to
-// KasmVNC's native sidebar in the viewer (options.showSidebar).
+// KasmVNC's native sidebar in the viewer (options.showSidebar), and the
+// upload cap lowered to the template's, which the agent applies: the
+// portal shows the smaller of the two.
 func (d kasmvnc) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.SessionCapabilities) {
-	if entry := tpl.Spec.ProtocolNamed(d.info.Name); entry != nil && entry.Options["showSidebar"] == "true" {
+	entry := tpl.Spec.ProtocolNamed(d.info.Name)
+	if entry == nil {
+		return
+	}
+	if entry.Options["showSidebar"] == "true" {
 		caps.Extras = map[string]string{"showSidebar": "true"}
+	}
+	if agentCap := entry.Agent.MaxUploadBytes(); caps.FileUpload && (caps.FileUploadMaxBytes == 0 || agentCap < caps.FileUploadMaxBytes) {
+		caps.FileUploadMaxBytes = agentCap
 	}
 }
 

@@ -7,10 +7,13 @@ import (
 	"strconv"
 	"testing"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // Every protocol, plus a name the registry does not know (a session row
@@ -241,6 +244,38 @@ func TestCapabilitiesJSON(t *testing.T) {
 		}
 		if string(raw) != tc.want {
 			t.Errorf("%s:\n got %s\nwant %s", tc.name, raw, tc.want)
+		}
+	}
+}
+
+// The upload cap the portal shows is the one applied: on kasmvnc the
+// smaller of the policy's (wwt) and the template's (the agent, 1Gi by
+// default), nothing without the upload right; no other protocol applies
+// the policy's.
+func TestUploadCap(t *testing.T) {
+	template := func(proto string, agent *waasv1alpha2.ProtocolAgent) *waasv1alpha2.WorkspaceTemplate {
+		return &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: proto, Agent: agent}}}}
+	}
+	small := &waasv1alpha2.ProtocolAgent{Files: &waasv1alpha2.AgentFiles{MaxUploadSize: new(resource.MustParse("1Ki"))}}
+	for _, tc := range []struct {
+		name  string
+		proto string
+		files auth.FileTransferGrant
+		agent *waasv1alpha2.ProtocolAgent
+		want  int64
+	}{
+		{"policy under the template", "kasmvnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 2048},
+		{"template under the policy", "kasmvnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, small, 1024},
+		{"no policy cap", "kasmvnc", auth.FileTransferGrant{Upload: true}, nil, waasagent.DefaultMaxUploadBytes},
+		{"upload denied", "kasmvnc", auth.FileTransferGrant{Download: true, MaxUploadBytes: 2048}, nil, 0},
+		{"selkies", "selkies", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
+		{"vnc", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
+	} {
+		d := For(tc.proto)
+		caps := d.Capabilities(Grants{Files: tc.files}, nil)
+		d.Extras(template(tc.proto, tc.agent), caps)
+		if caps.FileUploadMaxBytes != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, caps.FileUploadMaxBytes, tc.want)
 		}
 	}
 }
