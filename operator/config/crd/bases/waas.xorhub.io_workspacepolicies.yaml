@@ -94,6 +94,25 @@ spec:
                       CopyFromWorkspace permits copying FROM the workspace to the local
                       clipboard (data exfiltration direction).
                     type: boolean
+                  maxCopyBytes:
+                    description: |-
+                      MaxCopyBytes caps one copy FROM the workspace, in bytes, for each
+                      format the clipboard carries (plain text, HTML, an image), not
+                      their total; a format over the limit is dropped whole, not
+                      truncated. Absent = no limit. Applied on kasmvnc only (by Xvnc
+                      inside the container, a soft control like the watermark): on the
+                      other protocols the limit is not applied.
+                    format: int64
+                    maximum: 2147483647
+                    minimum: 1
+                    type: integer
+                  maxPasteBytes:
+                    description: MaxPasteBytes caps one paste INTO the workspace,
+                      like MaxCopyBytes.
+                    format: int64
+                    maximum: 2147483647
+                    minimum: 1
+                    type: integer
                   pasteToWorkspace:
                     description: |-
                       PasteToWorkspace permits pasting the local clipboard INTO the

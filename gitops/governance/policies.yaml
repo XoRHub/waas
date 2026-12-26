@@ -40,6 +40,8 @@ spec:
   # clipboard:
   #   copyFromWorkspace: false   # workspace → poste local
   #   pasteToWorkspace: true     # poste local → workspace
+  #   maxCopyBytes: 1048576      # taille max d'une copie, en octets (kasmvnc
+  #   maxPasteBytes: 1048576     # uniquement ; absent = pas de limite)
   # Transfert de fichiers, par direction — opt-in (absent = tout refusé).
   # Sur kasmvnc, download active aussi l'impression. Audio kasmvnc, par
   # direction — opt-in (absent = tout refusé) : playback = le son du

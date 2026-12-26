@@ -423,6 +423,20 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
       }
     }
   }
+  // Mirrors the CRD Minimum and Maximum (Xvnc reads the size into an int);
+  // the scaffold's empty key parses as null: no limit.
+  for (const field of ['maxCopyBytes', 'maxPasteBytes']) {
+    const max = (pol.clipboard as Record<string, unknown> | undefined | null)?.[field];
+    if (
+      max != null &&
+      !(Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 2147483647)
+    ) {
+      issues.push({
+        line: 0,
+        message: `clipboard.${field}: must be a whole number of bytes, from 1 to 2147483647 (empty = no limit)`,
+      });
+    }
+  }
   // limits.perWorkspace.sidecars: {cpu, memory}, each optional. The API
   // takes quantities as strings: an unquoted `cpu: 1` would be a number.
   const limits = pol.limits as Record<string, unknown> | undefined | null;

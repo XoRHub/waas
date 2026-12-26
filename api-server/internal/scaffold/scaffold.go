@@ -34,6 +34,8 @@ func str(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: 
 func boolean(v bool) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Value: fmt.Sprintf("%t", v), Tag: "!!bool"}
 }
+func null() *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: "null", Tag: "!!null"} }
+
 func integer(v int) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Value: fmt.Sprintf("%d", v), Tag: "!!int"}
 }
@@ -65,6 +67,8 @@ var hints = map[string]hint{
 	"PolicyLimitsModel.defaults":             {comment: `portal pre-selection (display-only); e.g. {cpu: "2", memory: 4Gi}`},
 	"ClipboardPolicyModel.copyFromWorkspace": {value: boolean(true), comment: "workspace → local clipboard"},
 	"ClipboardPolicyModel.pasteToWorkspace":  {value: boolean(true), comment: "local clipboard → workspace"},
+	"ClipboardPolicyModel.maxCopyBytes":      {value: null(), comment: "max bytes of one copy, larger is dropped (applied on kasmvnc only); null = no limit"},
+	"ClipboardPolicyModel.maxPasteBytes":     {value: null(), comment: "max bytes of one paste, larger is dropped (applied on kasmvnc only); null = no limit"},
 	"FileTransferPolicyModel.upload":         {comment: "local → workspace files; absent block = both directions denied"},
 	"FileTransferPolicyModel.download":       {comment: "workspace → local files; on kasmvnc and selkies also enables printing"},
 	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (enforced on kasmvnc and selkies only); absent block = both denied"},
@@ -109,7 +113,7 @@ func node(t reflect.Type, depth int) *yaml.Node {
 		t = t.Elem()
 	}
 	if depth > 8 {
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: "null", Tag: "!!null"}
+		return null()
 	}
 	switch t.Kind() {
 	case reflect.Struct:
@@ -147,6 +151,6 @@ func node(t reflect.Type, depth int) *yaml.Node {
 	case reflect.Float32, reflect.Float64:
 		return &yaml.Node{Kind: yaml.ScalarNode, Value: "0", Tag: "!!float"}
 	default:
-		return &yaml.Node{Kind: yaml.ScalarNode, Value: "null", Tag: "!!null"}
+		return null()
 	}
 }

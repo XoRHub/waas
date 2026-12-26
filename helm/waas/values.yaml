@@ -137,7 +137,7 @@ defaultPolicy:
     idleSuspendAfter: 2h
     # -- Delete a workspace (home included) this long after creation.
     maxLifetime: 336h
-  # -- Clipboard bridge directions; empty = both allowed.
+  # -- Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit).
   clipboard:
     # -- Allow copying FROM the workspace to the local clipboard.
     copyFromWorkspace: true
@@ -182,7 +182,7 @@ adminPolicy:
   limits: {}
   # -- Workspace longevity bounds; empty = never suspended/deleted.
   lifecycle: {}
-  # -- Clipboard bridge directions; empty = both allowed.
+  # -- Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit).
   clipboard: {}
   # -- File transfer directions; both granted — the point of this policy (empty would deny both).
   fileTransfer: { upload: true, download: true }

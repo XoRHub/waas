@@ -1,6 +1,6 @@
 {
-  "podTemplateHash": "20c590bb0cc360d6",
-  "kasmConfigHash": "355ca72d98e3c88f",
+  "podTemplateHash": "b767bfaf350ab0fd",
+  "kasmConfigHash": "3a68ff45a9335c02",
   "podTemplate": {
     "metadata": {
       "labels": {
@@ -10,8 +10,8 @@
         "waas.xorhub.io/workspace-namespace": "default"
       },
       "annotations": {
-        "waas.xorhub.io/kasmvnc-config-hash": "355ca72d98e3c88f",
-        "waas.xorhub.io/pod-template-hash": "20c590bb0cc360d6"
+        "waas.xorhub.io/kasmvnc-config-hash": "3a68ff45a9335c02",
+        "waas.xorhub.io/pod-template-hash": "b767bfaf350ab0fd"
       }
     },
     "spec": {
@@ -139,8 +139,8 @@
   "deployment": {
     "metadata": {
       "annotations": {
-        "waas.xorhub.io/kasmvnc-config-hash": "355ca72d98e3c88f",
-        "waas.xorhub.io/pod-template-hash": "20c590bb0cc360d6"
+        "waas.xorhub.io/kasmvnc-config-hash": "3a68ff45a9335c02",
+        "waas.xorhub.io/pod-template-hash": "b767bfaf350ab0fd"
       },
       "labels": {
         "app.kubernetes.io/managed-by": "waas-operator",
@@ -237,7 +237,7 @@
         ]
       },
       "data": {
-        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: true\n    server_to_client:\n      enabled: false\n  watermark:\n    text:\n      template: marc %H:%M\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n  allow_override_list:\n  - legacy.desktop_name\n  allow_override_standard_vnc_server_settings: true\n"
+        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: true\n      size: 4096\n    server_to_client:\n      enabled: false\n  watermark:\n    text:\n      template: marc %H:%M\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n  allow_override_list:\n  - legacy.desktop_name\n  allow_override_standard_vnc_server_settings: true\nuser_session:\n  new_session_disconnects_existing_exclusive_session: true\n  session_type: exclusive\n"
       }
     }
   ],

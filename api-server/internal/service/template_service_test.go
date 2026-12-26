@@ -246,7 +246,7 @@ func TestTemplateInputValidatesProtocolConfig(t *testing.T) {
 			base("runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n", kasm),
 			"WaaS owns these keys",
 		},
-		{"config with an unmanaged clipboard sub-key", base("data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n", kasm), ""},
+		{"config with an unmanaged clipboard sub-key", base("data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n", kasm), ""},
 		{
 			"config setting the policy-managed watermark text",
 			base("data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n", kasm),

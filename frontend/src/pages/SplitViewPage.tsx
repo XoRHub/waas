@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { DesktopPane } from '@/components/DesktopPane';
+import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
+import type { ConnectionState } from '@/components/viewers/types';
 import { useWorkspaces } from '@/hooks/useApi';
 import type { Workspace } from '@/types';
 
@@ -191,13 +192,27 @@ function Split({ split, ...actions }: { split: SplitNode } & PaneActions) {
 
 function Leaf({ leaf, canSplit, onSplit, onClose, onPick }: { leaf: LeafNode } & PaneActions) {
   const { t } = useTranslation();
+  const pane = useRef<DesktopPaneHandle>(null);
+  const [state, setState] = useState<ConnectionState>('connecting');
 
   return (
     <div className="group/pane relative h-full w-full">
       {leaf.workspaceId ? (
-        <DesktopPane workspaceId={leaf.workspaceId} />
+        <DesktopPane ref={pane} workspaceId={leaf.workspaceId} onStateChange={setState} />
       ) : (
         <WorkspacePicker onPick={(id) => onPick(leaf.id, id)} />
+      )}
+      {/* A pane does not reconnect by itself (a KasmVNC desktop goes to
+          the last connection): the user asks for it. */}
+      {leaf.workspaceId && (state === 'disconnected' || state === 'failed') && (
+        <div className="absolute inset-x-0 bottom-10 flex justify-center">
+          <button
+            onClick={() => pane.current?.reconnect()}
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            {t('app.retry')}
+          </button>
+        </div>
       )}
       {/* Hover toolbar: split horizontally/vertically, swap workspace, close. */}
       <div className="absolute right-2 top-2 z-10 flex gap-1 rounded-md bg-slate-900/85 p-1 opacity-0 shadow transition-opacity group-hover/pane:opacity-100">

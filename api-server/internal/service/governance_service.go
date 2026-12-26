@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -735,9 +736,18 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 		spec.Lifecycle = lc
 	}
 	if in.Clipboard != nil {
+		// Mirrors the CRD Minimum and Maximum markers with a clean 400:
+		// Xvnc reads the size into an int, a larger value wraps.
+		for field, v := range map[string]*int64{"maxCopyBytes": in.Clipboard.MaxCopyBytes, "maxPasteBytes": in.Clipboard.MaxPasteBytes} {
+			if v != nil && (*v < 1 || *v > math.MaxInt32) {
+				return nil, apierror.BadRequest("clipboard." + field + ": must be between 1 and 2147483647 (leave it empty for no limit)")
+			}
+		}
 		spec.Clipboard = &waasv1alpha2.ClipboardPolicy{
 			CopyFromWorkspace: in.Clipboard.CopyFromWorkspace,
 			PasteToWorkspace:  in.Clipboard.PasteToWorkspace,
+			MaxCopyBytes:      in.Clipboard.MaxCopyBytes,
+			MaxPasteBytes:     in.Clipboard.MaxPasteBytes,
 		}
 	}
 	if in.FileTransfer != nil {
@@ -1114,6 +1124,8 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 		m.Clipboard = &model.ClipboardPolicyModel{
 			CopyFromWorkspace: c.CopyFromWorkspace,
 			PasteToWorkspace:  c.PasteToWorkspace,
+			MaxCopyBytes:      c.MaxCopyBytes,
+			MaxPasteBytes:     c.MaxPasteBytes,
 		}
 	}
 	if ft := pol.Spec.FileTransfer; ft != nil {

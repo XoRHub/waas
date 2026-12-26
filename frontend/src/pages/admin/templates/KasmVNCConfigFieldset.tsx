@@ -29,7 +29,7 @@ import { validateKasmVNCConfig } from './validate';
  * defaults, hints — comes from the image's own kasmvnc_defaults.yaml.
  * An essential whose key the image lacks is not offered. Units checked
  * against KasmVNC 1.5.1's vncserver: idle_timeout in seconds (or
- * `never`), clipboard size in bytes (or `unlimited`).
+ * `never`).
  */
 const ESSENTIALS: {
   /** Suffix of the admin.templatesPage.kasmvnc* label key. */
@@ -79,17 +79,6 @@ const ESSENTIALS: {
   },
   { id: 'IgnoreNumlock', keys: ['keyboard.ignore_numlock'] },
   { id: 'GameMode', keys: ['pointer.game_mode'] },
-  {
-    id: 'ClipboardSize',
-    keys: [
-      'data_loss_prevention.clipboard.server_to_client.size',
-      'data_loss_prevention.clipboard.client_to_server.size',
-    ],
-    choices: [
-      { label: '1 MB', values: [1048576, 1048576] },
-      { label: '10 MB', values: [10485760, 10485760] },
-    ],
-  },
 ];
 
 /**

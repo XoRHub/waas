@@ -69,6 +69,12 @@ gate: one decision per reconcile, stamped together.
    (`docs/kasmvnc-internals.md` § Configuration). The keys live in
    `operator/pkg/kasmcfg`; the admission webhook and the api-server
    template validation reject a template setting them.
+   The policy's `clipboard.maxCopyBytes` and `maxPasteBytes`
+   (`policy.ClipboardLimitsOf`) are stamped with them when set, as
+   `…server_to_client.size` and `…client_to_server.size`: bytes per
+   MIME format (plain text, HTML, an image), not their total; a format
+   over the limit is dropped whole. Absent means no limit: the keys are
+   then removed from the rendered config.
 3. No delegation lever exists for kasmvnc, only the policy: an accepted
    structural asymmetry (there is no guacd tunnel to instrument).
 4. Separately, at connection time, the api-server computes
@@ -85,6 +91,20 @@ On a kasmvnc workspace shared between users with different policies,
 the container enforces the **owner's** policy while a guest's session
 menu reflects the guest's own: the menu can be more optimistic than
 the container, never more permissive.
+
+## Size limits
+
+`WorkspacePolicy.spec.clipboard.maxCopyBytes` and `maxPasteBytes` cap
+one transfer per direction, from 1 to 2147483647 bytes (Xvnc reads the
+size into an `int`: a larger value would wrap to unlimited or negative).
+The limit applies to each MIME format of a transfer, not to their total.
+Only `kasmvnc` applies them (step 2 above).
+On guacd (`vnc`/`rdp`/`ssh`) wwt's `ClipboardFilter` gates a direction
+but does not measure a stream, and WaaS drives no Selkies size cap: the
+registry's `clipboardLimit` capability says so per protocol
+(`shared/protocol/capability.go`, enforcement `none`), like the
+watermark. A limit is an obligation, not a grant, so it is not in the
+connection token nor in the session capabilities.
 
 ## Chain (and where each link applies)
 

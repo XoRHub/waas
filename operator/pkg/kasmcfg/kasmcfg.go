@@ -28,6 +28,21 @@ var (
 	// Clipboard DLP, from WorkspacePolicy.Clipboard.
 	KeyClipboardCopy  = []string{"data_loss_prevention", "clipboard", "server_to_client", "enabled"}
 	KeyClipboardPaste = []string{"data_loss_prevention", "clipboard", "client_to_server", "enabled"}
+	// Size caps of one transfer, in bytes per format, from the same
+	// policy block. Stamped when the policy sets a limit and removed
+	// otherwise: the image default (unlimited) then applies.
+	KeyClipboardCopySize  = []string{"data_loss_prevention", "clipboard", "server_to_client", "size"}
+	KeyClipboardPasteSize = []string{"data_loss_prevention", "clipboard", "client_to_server", "size"}
+	// Always forced to SessionExclusive: a desktop is not shared for now.
+	// Sharing will become a policy rule.
+	KeySessionType = []string{"user_session", "session_type"}
+	// Always forced on: the last connection wins. Refusing the second one
+	// instead locks the owner out for as long as a half-open first
+	// connection lingers (up to 16 minutes, measured).
+	KeySessionDisconnectsExisting = []string{"user_session", "new_session_disconnects_existing_exclusive_session"}
+	// Refused in templates (refusedKeys) and removed at render, for the
+	// templates stored before the refusal.
+	KeySessionPrompt = []string{"user_session", "concurrent_connections_prompt"}
 	// Always forced off: with it on, the KasmVNC client can re-enable at
 	// connect time what the server-side DLP closed.
 	KeyClientOverride = []string{"runtime_configuration", "allow_client_to_override_kasm_server_settings"}
@@ -49,6 +64,9 @@ var (
 	KeyWatermarkImage = []string{"data_loss_prevention", "watermark", "image"}
 )
 
+// SessionExclusive is the forced user_session.session_type.
+const SessionExclusive = "exclusive"
+
 // OverrideList is the forced allow_override_list: vncserver turns it into
 // -AllowOverride 'desktop', the desktop's name only.
 var OverrideList = []string{"legacy.desktop_name"}
@@ -57,7 +75,7 @@ var OverrideList = []string{"legacy.desktop_name"}
 // any of these in a template would be silently overwritten (or crash the
 // session, for the watermark image), so both the webhook and the
 // api-server refuse them, and the template editor shows them locked.
-var ManagedKeyPaths = [][]string{KeyClipboardCopy, KeyClipboardPaste, KeyClientOverride, KeyStandardOverride, KeyOverrideList, KeyEnvOverride, KeyWatermarkText, KeyWatermarkImage}
+var ManagedKeyPaths = [][]string{KeyClipboardCopy, KeyClipboardPaste, KeyClipboardCopySize, KeyClipboardPasteSize, KeySessionType, KeySessionDisconnectsExisting, KeyClientOverride, KeyStandardOverride, KeyOverrideList, KeyEnvOverride, KeyWatermarkText, KeyWatermarkImage}
 
 // refusedKeys are keys (or whole subtrees) a template may not set although
 // WaaS stamps nothing there: each would undo the governance or break the
@@ -75,6 +93,9 @@ var refusedKeys = []struct {
 	{[]string{"data_loss_prevention", "watermark", "text", "font"}, []any{"auto"}, "only auto: " + whyWatermark},
 	{[]string{"data_loss_prevention", "watermark", "text", "font_size"}, nil, whyWatermark},
 	{[]string{"data_loss_prevention", "watermark", "text", "angle"}, nil, whyWatermark},
+	// Verified on KasmVNC 1.5.1: it makes the desktop refuse every
+	// connection, whatever the session type.
+	{KeySessionPrompt, []any{false}, "only false: it breaks the exclusive session WaaS forces"},
 	{[]string{"network"}, nil, "it can cut the gateway off the desktop or expose it elsewhere"},
 	{[]string{"server", "http", "httpd_directory"}, nil, "it replaces the files the desktop serves"},
 	{[]string{"server", "advanced", "kasm_password_file"}, nil, "it replaces the session's authentication"},

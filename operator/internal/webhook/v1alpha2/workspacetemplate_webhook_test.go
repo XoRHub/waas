@@ -237,7 +237,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		{
 			// Non-managed clipboard sub-keys stay the admin's to tune.
 			"kasmvnc config with only unmanaged clipboard sub-keys",
-			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n"}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n"}),
 			"",
 		},
 		{

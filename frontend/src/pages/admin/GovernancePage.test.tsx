@@ -382,6 +382,21 @@ describe('policy editor', () => {
     expect(apiMock.api.put).not.toHaveBeenCalled();
   });
 
+  it('flags a clipboard size limit out of range live before submit', async () => {
+    const editor = await openEditor();
+    await userEvent.clear(editor);
+    await userEvent.type(editor, 'clipboard:\n  maxCopyBytes: 0\n  maxPasteBytes: 2147483648');
+    expect(
+      await screen.findByText(/clipboard\.maxCopyBytes: must be a whole number/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/clipboard\.maxPasteBytes: must be a whole number/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
   it('keeps the allowedFields chips and the YAML in sync (registry-driven)', async () => {
     const editor = await openEditor();
     // Chips come from GET /meta/override-fields, not a local list.

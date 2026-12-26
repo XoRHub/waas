@@ -50,13 +50,13 @@ var generatedPassword = regexp.MustCompile(`^[0-9a-f]{32}$`)
 const redactedPassword = "REDACTED (generated, 32 hex chars)"
 
 // goldenPolicy decides every kasmvnc knob away from its fail-closed
-// default: copy out denied but paste allowed, printing (download) on,
+// default: copy out denied but paste allowed and capped, printing (download) on,
 // a watermark with the owner's username.
 func goldenPolicy() *waasv1alpha2.WorkspacePolicy {
 	return &waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
 		Spec: waasv1alpha2.WorkspacePolicySpec{
-			Clipboard:    &waasv1alpha2.ClipboardPolicy{CopyFromWorkspace: ptr.To(false)},
+			Clipboard:    &waasv1alpha2.ClipboardPolicy{CopyFromWorkspace: ptr.To(false), MaxPasteBytes: ptr.To[int64](4096)},
 			FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true},
 			Watermark:    "{user} %H:%M",
 		},

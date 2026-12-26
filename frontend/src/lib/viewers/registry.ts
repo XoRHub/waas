@@ -89,6 +89,7 @@ export const capabilityNames = [
   'resize',
   'watermark',
   'printing',
+  'clipboardLimit',
 ] as const;
 export type CapabilityName = (typeof capabilityNames)[number];
 

@@ -86,6 +86,7 @@ func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha2.
 	}
 	d := protocol.PolicyDecision{Watermark: policy.WatermarkOf(pol), Username: id.Username}
 	d.ClipboardCopy, d.ClipboardPaste = policy.ClipboardOf(pol)
+	d.MaxCopyBytes, d.MaxPasteBytes = policy.ClipboardLimitsOf(pol)
 	d.Upload, d.Download = policy.FileTransferOf(pol)
 	d.AudioPlayback, d.Microphone = policy.AudioOf(pol)
 	return d

@@ -168,6 +168,22 @@ func ClipboardOf(pol *waasv1alpha2.WorkspacePolicy) (copyFromWorkspace, pasteToW
 		c.PasteToWorkspace == nil || *c.PasteToWorkspace
 }
 
+// ClipboardLimitsOf returns the size caps a policy puts on one clipboard
+// transfer, per direction, in bytes; 0 (nil policy, absent block or field)
+// means no limit.
+func ClipboardLimitsOf(pol *waasv1alpha2.WorkspacePolicy) (maxCopyBytes, maxPasteBytes int64) {
+	if pol == nil || pol.Spec.Clipboard == nil {
+		return 0, 0
+	}
+	if c := pol.Spec.Clipboard; c.MaxCopyBytes != nil {
+		maxCopyBytes = *c.MaxCopyBytes
+	}
+	if c := pol.Spec.Clipboard; c.MaxPasteBytes != nil {
+		maxPasteBytes = *c.MaxPasteBytes
+	}
+	return maxCopyBytes, maxPasteBytes
+}
+
 // FileTransferOf returns the file-transfer rights a policy grants. Unlike
 // the clipboard this is opt-in: a nil policy, an absent block or absent
 // fields all mean denied.

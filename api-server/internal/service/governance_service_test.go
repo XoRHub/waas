@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -513,6 +514,31 @@ func TestUpsertPolicyRoundTripsFileTransferAndWatermark(t *testing.T) {
 		_, err = svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{Watermark: bad})
 		if err == nil || !strings.Contains(err.Error(), "watermark:") {
 			t.Fatalf("watermark %q must be a 400, got %v", bad, err)
+		}
+	}
+}
+
+// The clipboard size limits round-trip through the editor; 0 (no limit
+// is the absent field) and anything over an int32 are a 400, mirroring
+// the CRD Minimum and Maximum.
+func TestUpsertPolicyClipboardLimits(t *testing.T) {
+	svc := newGovernanceFixture(t, nil, nil)
+	limit := int64(math.MaxInt32)
+	m, err := svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+		Clipboard: &model.ClipboardPolicyModel{MaxCopyBytes: &limit},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Clipboard == nil || m.Clipboard.MaxCopyBytes == nil || *m.Clipboard.MaxCopyBytes != limit || m.Clipboard.MaxPasteBytes != nil {
+		t.Fatalf("clipboard limits must round-trip through the admin editor, got %+v", m.Clipboard)
+	}
+	for _, bad := range []int64{0, math.MaxInt32 + 1} {
+		_, err = svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+			Clipboard: &model.ClipboardPolicyModel{MaxPasteBytes: &bad},
+		})
+		if err == nil || !strings.Contains(err.Error(), "clipboard.maxPasteBytes:") {
+			t.Fatalf("maxPasteBytes %d must be a 400, got %v", bad, err)
 		}
 	}
 }

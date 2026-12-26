@@ -651,6 +651,8 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     const q = new URL(frame.src).searchParams;
     expect(q.get('token')).toBe('tok');
     expect(q.get('autoconnect')).toBe('1');
+    // The last connection wins: the evicted client must not take it back.
+    expect(q.get('reconnect')).toBe('0');
     expect(q.get('resize')).toBe('remote');
     expect(q.get('clipboard_up')).toBe('1');
     expect(q.get('clipboard_down')).toBe('1');
@@ -823,6 +825,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
     expect(container.querySelector('iframe')).toBeNull();
     expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+    expect(screen.queryByText('connect.openedElsewhere')).toBeNull();
   });
 
   it('reports exhausted retries as a plain disconnect, not as idle', async () => {
@@ -833,6 +836,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     fromClient({ action: 'idle_session_timeout', value: 'Idle session timeout exceeded' });
 
     expect(screen.getByText('connect.disconnected')).toBeTruthy();
+    expect(screen.getByText('connect.openedElsewhere')).toBeTruthy();
   });
 
   it('ignores messages from another window or another origin', async () => {

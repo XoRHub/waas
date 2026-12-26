@@ -694,6 +694,7 @@ it is neither exercised by CI nor checked in a live session.
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
+| Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `ClipboardFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
 
 Not modeled (Q10, protocol-specific until verified in a live session):
 multi-screen (kasmvnc: an upstream client capability, unverified through
@@ -742,6 +743,10 @@ change together.
 - **Watermark on vnc, rdp, ssh and selkies.** An obligation (§ 4.5): a
   policy watermark is rendered only on kasmvnc; the same user's guacd
   and selkies sessions carry none (selkies: § Lot S-A amendment).
+- **Clipboard size limit on vnc, rdp, ssh and selkies.** An obligation
+  too: `clipboard.maxCopyBytes` / `maxPasteBytes` are applied only on
+  kasmvnc; the other protocols transfer any size in an allowed
+  direction.
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,

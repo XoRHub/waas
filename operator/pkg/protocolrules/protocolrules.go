@@ -155,19 +155,20 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 			}
 		}
 	}
-	// The operator derives the clipboard DLP directives and the watermark
-	// text from the WorkspacePolicy and stamps them over the config at
+	// The operator derives the clipboard DLP directives (size limits
+	// included) and the watermark text from the WorkspacePolicy, forces the
+	// exclusive session, and stamps them over the config at
 	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
 	// here for those exact keys would be silently overwritten, the same
 	// "silently ignored field" trap, so refuse them and point at the
 	// policy. Some keys WaaS does not stamp are refused too
-	// (kasmcfg.RefusedKeys); the rest (clipboard size, allow_mimetypes…)
+	// (kasmcfg.RefusedKeys); the rest (allow_mimetypes…)
 	// is left to the admin and untouched.
 	if kasm := spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); kasm != nil && kasm.Config != "" {
 		if bad, err := kasmcfg.PolicyManagedKeys(kasm.Config); err != nil {
 			return violation("protocols[kasmvnc].config is %v", err)
 		} else if len(bad) > 0 {
-			return violation("protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the override settings are forced), not the template",
+			return violation("protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the exclusive session and the override settings are forced), not the template",
 				strings.Join(bad, ", "))
 		}
 		// Already parsed above, so no error left to report.

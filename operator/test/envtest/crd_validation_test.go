@@ -2,6 +2,7 @@ package envtest
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -271,6 +273,40 @@ func TestWorkspacePolicyWatermarkPattern(t *testing.T) {
 	}
 	if err := adminCli.Create(ctx, ok); err != nil {
 		t.Fatalf("a plain watermark must be admitted: %v", err)
+	}
+}
+
+// The clipboard size limits are in the served schema, from 1 byte ("no
+// limit" is the absent field, never 0) to an int32: Xvnc reads the size
+// into an int, a larger value wraps to unlimited or negative.
+func TestWorkspacePolicyClipboardLimits(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-clip-limits")
+	ctx := context.Background()
+
+	pol := &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "zero", Namespace: ns},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Clipboard: &waasv1alpha2.ClipboardPolicy{MaxCopyBytes: ptr.To[int64](0)}},
+	}
+	if err := adminCli.Create(ctx, pol); err == nil {
+		t.Fatal("maxCopyBytes: 0 must be rejected by the schema")
+	}
+	pol.Name = "over"
+	pol.Spec.Clipboard = &waasv1alpha2.ClipboardPolicy{MaxPasteBytes: ptr.To[int64](math.MaxInt32 + 1)}
+	if err := adminCli.Create(ctx, pol); err == nil {
+		t.Fatal("maxPasteBytes over an int32 must be rejected by the schema")
+	}
+	pol.Name = "ok"
+	pol.Spec.Clipboard = &waasv1alpha2.ClipboardPolicy{MaxCopyBytes: ptr.To[int64](1), MaxPasteBytes: ptr.To[int64](math.MaxInt32)}
+	if err := adminCli.Create(ctx, pol); err != nil {
+		t.Fatalf("clipboard limits must be admitted: %v", err)
+	}
+	stored := &waasv1alpha2.WorkspacePolicy{}
+	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "ok"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	if c := stored.Spec.Clipboard; c == nil || ptr.Deref(c.MaxPasteBytes, 0) != math.MaxInt32 {
+		t.Fatalf("maxPasteBytes pruned from the stored policy: %+v", c)
 	}
 }
 

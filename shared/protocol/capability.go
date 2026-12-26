@@ -19,11 +19,14 @@ const (
 	Resize       CapabilityName = "resize"
 	Watermark    CapabilityName = "watermark"
 	Printing     CapabilityName = "printing"
+	// ClipboardLimit is the policy's size cap on one clipboard transfer:
+	// an obligation like the watermark, not a grant.
+	ClipboardLimit CapabilityName = "clipboardLimit"
 )
 
 // The catalogue order is part of the contract: every protocol lists its
 // capabilities in it.
-var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing}
+var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit}
 
 // CapabilityNames returns the catalogue, in order.
 func CapabilityNames() []CapabilityName { return append([]CapabilityName(nil), catalogue...) }
@@ -109,13 +112,15 @@ func unavailable(n CapabilityName, e Enforcement, reason string) Capability {
 // Shared by every guacd protocol: wwt's clipboard filter runs on every
 // guacd tunnel, the parameter registry bans file transfer for everyone,
 // the portal remaps keys before sendKeyEvent, and guacd draws no
-// watermark, so a policy watermark is not applied (an unenforced
-// obligation).
+// watermark and wwt's filter does not measure a clipboard stream, so a
+// policy watermark or clipboard size limit is not applied (unenforced
+// obligations).
 var (
-	guacdClipboard    = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
-	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
-	guacdKeyRemap     = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
-	guacdWatermark    = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
+	guacdClipboard      = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
+	guacdFileTransfer   = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
+	guacdKeyRemap       = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
+	guacdWatermark      = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
+	guacdClipboardLimit = unavailable(ClipboardLimit, EnforcementNone, "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol")
 )
 
 var vncCapabilities = []Capability{
@@ -136,6 +141,7 @@ var vncCapabilities = []Capability{
 	supported(Resize, HandlerWaaS, EnforcementNotApplicable),
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's vnc protocol has no printing"),
+	guacdClipboardLimit,
 }
 
 // The rdp column is not exercised by CI nor verified in a live session;
@@ -156,6 +162,7 @@ var rdpCapabilities = []Capability{
 	unavailable(Resize, EnforcementNotApplicable, "the portal does not resize an rdp session: there is no pod to run waas-resize in, and the portal never sends guacd a size instruction (it never calls sendSize); guacd's resize-method is unverified"),
 	guacdWatermark,
 	unavailable(Printing, EnforcedByParam, "guacd's enable-printing is not in the parameter registry, which refuses unknown names"),
+	guacdClipboardLimit,
 }
 
 var sshCapabilities = []Capability{
@@ -166,6 +173,7 @@ var sshCapabilities = []Capability{
 	unavailable(Resize, EnforcementNotApplicable, "the terminal size is sent once, at the handshake; guacd can resize an ssh session on a size instruction, but the portal never sends one (it never calls sendSize)"),
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's ssh protocol has no printing"),
+	guacdClipboardLimit,
 }
 
 var kasmvncCapabilities = []Capability{
@@ -186,6 +194,8 @@ var kasmvncCapabilities = []Capability{
 	enforced(Watermark, HandlerNative, EnforcedByConfig),
 	// KASM_SVC_PRINTER, on when the owner's policy allows download.
 	enforced(Printing, HandlerNative, EnforcedByConfig),
+	// Xvnc's DLP size keys in kasmvnc.yaml (owner's policy).
+	enforced(ClipboardLimit, HandlerNative, EnforcedByConfig),
 }
 
 // Selkies handles every capability in its own server and client; WaaS only
@@ -205,4 +215,5 @@ var selkiesCapabilities = []Capability{
 	unavailable(Watermark, EnforcementNone, "WaaS does not drive the Selkies watermark (an image file, not a text): a policy watermark is not applied to this protocol"),
 	// SELKIES_PRINTING_ENABLED, on when the owner's policy allows download.
 	enforced(Printing, HandlerNative, EnforcedByConfig),
+	unavailable(ClipboardLimit, EnforcementNone, "WaaS does not drive a Selkies clipboard size cap: a policy clipboard size limit is not applied to this protocol"),
 }

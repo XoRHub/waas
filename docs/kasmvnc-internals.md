@@ -37,8 +37,8 @@ authenticates before the handler runs.
   re-sets the cookie and answers 204 without touching the workspace.
   `frontend/src/components/viewers/KasmVNCViewer.tsx` does this through
   `lib/kasmCookie.ts` at half the token's remaining life (read from its
-  `exp`, `KASM_REFRESH_MIN_MS` 30 s floor), so KasmVNC's own
-  auto-reconnect keeps authenticating past the TTL. The Files section
+  `exp`, `KASM_REFRESH_MIN_MS` 30 s floor), so the
+  client's requests keep authenticating past the TTL. The Files section
   re-sets it before each listing and upload, and each audio link before
   opening its socket; downloads are plain `<a download>` links and ride
   whatever cookie is current. A failed refresh is retried at the next
@@ -77,8 +77,9 @@ ended at its last heartbeat.
 - Stream open/close are logged at info per wwt pod
   (`kasm stream opened` / `kasm stream closed`, with session and
   workspace).
-- The grace is what lets KasmVNC's auto-reconnect survive a network
-  blip; an ended session answers 409 on `ConnectionInfo`.
+- The grace is what lets a stream reopen in the same session after a
+  network blip (the client's auto-reconnect, which the portal turns
+  off, § Portal integration); an ended session answers 409 on `ConnectionInfo`.
 - A session that never opened a stream carries no heartbeat and is only
   reaped with its workspace.
 - Known limitation: if wwt cannot reach the api-server for longer than
@@ -289,7 +290,11 @@ Embedded in an iframe (`window.self !== window.top`, upstream
 Kasm platform: it hides its control bar unless `show_control_bar=1`,
 drops its own status notifications, turns its auto-reconnect on (5
 retries, 5 s apart) and talks to its parent with
-`postMessage({action, value})`. The portal
+`postMessage({action, value})`. The portal turns that auto-reconnect
+off (`reconnect=0` in the iframe URL): the last connection wins
+(§ Configuration), so the tab that lost the desktop must stay
+disconnected, not take it back. The pane then shows Retry, with a hint
+that the desktop may be open in another tab or device. The portal
 (`frontend/src/components/viewers/KasmVNCViewer.tsx`) provides what is
 hidden, using these messages, checked against the client served by
 `kasmweb/*:1.19.0`, which ships KasmVNC 1.5.1
@@ -297,8 +302,8 @@ hidden, using these messages, checked against the client served by
 
 | Direction | Message | What the portal does |
 |---|---|---|
-| client → portal | `connection_state` (`connecting`, `connected`, `reconnecting`, `disconnecting`, `disconnected`) | drives the pane state; `reconnecting` reads as connecting; `disconnected` is final (embedded, the client auto-reconnects whether the close was clean or not, and only sends it once retries are exhausted, on a graceful server notice, or when reconnect is inhibited): the iframe is unmounted and a retry opens a fresh session with a fresh token |
-| client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and** when auto-reconnect retries are exhausted (then right after `connection_state: disconnected`); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout and the pane says so |
+| client → portal | `connection_state` (`connecting`, `connected`, `reconnecting`, `disconnecting`, `disconnected`) | drives the pane state; `reconnecting` reads as connecting (not sent with `reconnect=0`); `disconnected` is final (with `reconnect=0` the client sends it on any close): the iframe is unmounted and a retry opens a fresh session with a fresh token |
+| client → portal | `idle_session_timeout` | final as well: sent on the client's own idle timeout **and**, with auto-reconnect on, when its retries are exhausted (then right after `connection_state: disconnected`); the client navigates itself to `disconnected.html` 10 s later. Received first, it is the idle timeout and the pane says so |
 | client → portal | `clipboardrx` (`value`: text) | desktop → portal clipboard: fills the session menu's manual exchange (and a best-effort `writeText`); dropped unless the session capabilities allow copy |
 | client → portal | `enable_audio` (`value`: null) | posted by the client's `_focusCanvas` on every click in the desktop, a user gesture: the playback link resumes an `AudioContext` the autoplay policy kept suspended; otherwise ignored |
 | client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted into the sidebar: toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`) so the menu stays reachable; ignored without the opt-in or a live user gesture |
@@ -435,6 +440,26 @@ already deep-merges the user file over the image's own
   locked in the editor, stamped over the template's config.
   - Clipboard DLP and watermark text: from the owner's policy. The
     watermark image is refused only (it conflicts with the text).
+  - `data_loss_prevention.clipboard.server_to_client.size` and
+    `…client_to_server.size`: the policy's `clipboard.maxCopyBytes` and
+    `maxPasteBytes`, stamped when set and removed otherwise (the image
+    default, `unlimited`, then applies, whatever a stored template
+    says). Verified on KasmVNC 1.5.1: the unit is bytes, the limit
+    applies to each MIME format of a transfer (plain text, HTML, an
+    image), not to their total, and a format over the limit is dropped
+    whole, not truncated. Xvnc reads the value with `strtol` into an
+    `int`, hence the policy maximum of 2147483647. Both keys exist
+    since KasmVNC 1.0.
+  - `user_session.session_type`: always `exclusive`, with
+    `user_session.new_session_disconnects_existing_exclusive_session`
+    always `true`. A desktop is not shared for now and the last
+    connection wins: a new connection takes the desktop and the previous
+    one is disconnected (verified on 1.5.1; both keys exist since
+    KasmVNC 1.0). Refusing the second connection instead locked the
+    owner out for as long as a half-open first connection lingered, up
+    to 16 minutes. The portal loads the client with `reconnect=0`
+    (§ Portal integration), or two tabs would disconnect each other
+    forever. Sharing will become a policy rule.
   - `runtime_configuration.allow_client_to_override_kasm_server_settings`:
     always `false`.
   - `…allow_override_standard_vnc_server_settings`: always `true`, with
@@ -451,6 +476,10 @@ already deep-merges the user file over the image's own
   - `data_loss_prevention.watermark.tint`, `.location`,
     `.repeat_spacing`, `.text.font_size`, `.text.angle`, and `.text.font`
     other than `auto`: they can hide the policy watermark.
+  - `user_session.concurrent_connections_prompt`, other than `false`.
+    Verified on 1.5.1: it makes the desktop refuse every connection,
+    even the first, whatever the session type. It is also removed at
+    render, for the templates stored before the refusal.
   - `network`: can cut wwt off the desktop or expose it elsewhere.
   - `server.http.httpd_directory`, `server.advanced.kasm_password_file`:
     replace the served files or the authentication.
