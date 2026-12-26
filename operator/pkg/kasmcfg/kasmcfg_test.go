@@ -54,7 +54,7 @@ func TestPolicyManagedKeys(t *testing.T) {
 		},
 		{
 			"unmanaged watermark sub-key only",
-			"data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n",
+			"data_loss_prevention:\n  watermark:\n    text:\n      font: auto\n",
 			nil,
 			false,
 		},

@@ -232,7 +232,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// sets them here would be silently overridden, so refuse.
 			"kasmvnc config setting a policy-managed clipboard key",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n"}),
-			"derived from the WorkspacePolicy",
+			"WaaS owns these keys",
 		},
 		{
 			// Non-managed clipboard sub-keys stay the admin's to tune.
@@ -246,11 +246,11 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// the policy's. Other watermark sub-keys stay the admin's.
 			"kasmvnc config setting the watermark image",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"}),
-			"derived from the WorkspacePolicy",
+			"WaaS owns these keys",
 		},
 		{
 			"kasmvnc config with only unmanaged watermark sub-keys",
-			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n"}),
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    text:\n      font: auto\n"}),
 			"",
 		},
 		{
@@ -275,7 +275,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		{
 			"kasmvnc config with the client-override flag",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"}),
-			"derived from the WorkspacePolicy",
+			"WaaS owns these keys",
 		},
 		{
 			"kasmvnc config with invalid YAML",
@@ -911,5 +911,24 @@ func TestTemplateWebhookWarnsOnEphemeralReCreate(t *testing.T) {
 		if err != nil || slices.Contains(warnings, homeDeletionWarning) != want {
 			t.Fatalf("want warning %v, got %v, %v", want, warnings, err)
 		}
+	}
+}
+
+// A template stored before a protocol rule stays updatable as long as
+// its spec does not change (finalizer removal).
+func TestTemplateWebhookKeepsAStoredSpecUpdatable(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	ctx := context.Background()
+	stored := homeClaim("longhorn", "20Gi")
+	stored.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Config: "network:\n  protocol: http\n"}}
+	relabeled := stored.DeepCopy()
+	relabeled.Labels = map[string]string{"a": "b"}
+	if _, err := v.ValidateUpdate(ctx, stored, relabeled); err != nil {
+		t.Fatalf("metadata update: %v", err)
+	}
+	edited := stored.DeepCopy()
+	edited.Spec.DisplayName = "edited"
+	if _, err := v.ValidateUpdate(ctx, stored, edited); err == nil || !strings.Contains(err.Error(), "must not set network") {
+		t.Fatalf("spec update: got %v", err)
 	}
 }

@@ -1,6 +1,6 @@
 {
-  "podTemplateHash": "625677d86cb743a0",
-  "kasmConfigHash": "54d8414b8563cb25",
+  "podTemplateHash": "5f39d857c7e1ef1f",
+  "kasmConfigHash": "d2a35041c84b960d",
   "podTemplate": {
     "metadata": {
       "labels": {
@@ -10,8 +10,8 @@
         "waas.xorhub.io/workspace-namespace": "default"
       },
       "annotations": {
-        "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "625677d86cb743a0"
+        "waas.xorhub.io/kasmvnc-config-hash": "d2a35041c84b960d",
+        "waas.xorhub.io/pod-template-hash": "5f39d857c7e1ef1f"
       }
     },
     "spec": {
@@ -215,8 +215,8 @@
   "deployment": {
     "metadata": {
       "annotations": {
-        "waas.xorhub.io/kasmvnc-config-hash": "54d8414b8563cb25",
-        "waas.xorhub.io/pod-template-hash": "625677d86cb743a0"
+        "waas.xorhub.io/kasmvnc-config-hash": "d2a35041c84b960d",
+        "waas.xorhub.io/pod-template-hash": "5f39d857c7e1ef1f"
       },
       "labels": {
         "app.kubernetes.io/managed-by": "waas-operator",
@@ -318,7 +318,7 @@
         ]
       },
       "data": {
-        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: false\n    server_to_client:\n      enabled: false\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n"
+        "kasmvnc.yaml": "data_loss_prevention:\n  clipboard:\n    client_to_server:\n      enabled: false\n    server_to_client:\n      enabled: false\nruntime_configuration:\n  allow_client_to_override_kasm_server_settings: false\n  allow_override_list:\n  - legacy.desktop_name\n  allow_override_standard_vnc_server_settings: true\n"
       }
     }
   ],

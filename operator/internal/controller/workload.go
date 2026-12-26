@@ -19,6 +19,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
@@ -122,6 +123,7 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	if protocols.credential.Generated {
 		in.Env = append(slices.Clone(env), protocols.credential.Env(in.WorkloadName))
 	}
+	kasm := tpl.Spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)) != nil
 	var managed []string
 	for _, d := range protocols.drivers {
 		managed = append(managed, d.ManagedEnv()...)
@@ -137,7 +139,9 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 		// could leave an empty-named env var in a later pod of a legacy
 		// template listing a managed name (TestDesktopEnvOrder pins it).
 		env = slices.DeleteFunc(slices.Clone(env), func(e corev1.EnvVar) bool {
-			return slices.Contains(managed, e.Name)
+			// Refused env too: admission is not the only way in (stored
+			// objects, webhook off).
+			return slices.Contains(managed, e.Name) || kasm && kasmcfg.IsRefusedEnv(e)
 		})
 	}
 	var sidecars []corev1.Container

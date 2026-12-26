@@ -1,6 +1,7 @@
 package kasmvnc
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -339,6 +340,28 @@ func clipboard(t *testing.T, content string) (copyEnabled, pasteEnabled, clientO
 	return out[0], out[1], out[2]
 }
 
+// The standard-settings override is always stamped on with the harmless
+// list (off would lock nothing); the env override only where the config sets it, since KasmVNC < 1.5 exits on the key.
+func TestForcedOverrideSwitches(t *testing.T) {
+	bare := render(t, "", protocol.PolicyDecision{})
+	loose := render(t, "runtime_configuration:\n  allow_override_standard_vnc_server_settings: false\n  allow_override_list: [data_loss_prevention.clipboard.server_to_client.enabled]\n", protocol.PolicyDecision{})
+	for _, content := range []string{bare, loose} {
+		if got := at(t, content, kasmcfg.KeyStandardOverride...); got != true {
+			t.Errorf("standard override = %v, want true", got)
+		}
+		if got := at(t, content, kasmcfg.KeyOverrideList...); !reflect.DeepEqual(got, []any{"legacy.desktop_name"}) {
+			t.Errorf("override list = %v, want [legacy.desktop_name]", got)
+		}
+	}
+	if got := at(t, bare, "server"); got != nil {
+		t.Errorf("no server block expected, got %v", got)
+	}
+	set := render(t, "server:\n  allow_environment_variables_to_override_config_settings: true\n", protocol.PolicyDecision{})
+	if got := at(t, set, kasmcfg.KeyEnvOverride...); got != false {
+		t.Errorf("env override = %v, want false", got)
+	}
+}
+
 // The unit-level contract of the merge: the policy decision lands on the
 // DLP directives regardless of what the admin's opaque config said, the
 // client override is always forced off, and unrelated admin directives
@@ -417,5 +440,15 @@ func TestWatermarkStamped(t *testing.T) {
 	}
 	if got := at(t, with, "data_loss_prevention", "watermark", "text", "font_size"); got != float64(24) {
 		t.Fatalf("admin watermark sub-key must survive, got %v", got)
+	}
+}
+
+// An unquoted off reads as false, which vncserver rejects.
+func TestRenderKeepsOff(t *testing.T) {
+	got := render(t, "data_loss_prevention:\n  logging:\n    level: off\nencoding:\n  compare_framebuffer: off\n  video_encoding_mode:\n    logging:\n      level: off\n", protocol.PolicyDecision{})
+	for _, path := range offEnumKeys {
+		if v := at(t, got, path...); v != "off" {
+			t.Errorf("%v = %#v, want \"off\"\n%s", path, v, got)
+		}
 	}
 }

@@ -421,11 +421,61 @@ owner-policy keys stamped last, with no WaaS defaults layer: KasmVNC
 already deep-merges the user file over the image's own
 `kasmvnc_defaults.yaml` (`operator/internal/protocol/kasmvnc/config.go:15-35`).
 
-- **The YAML wins over the image env.** The kasmweb `vnc_startup.sh`
-  passes env-derived flags to `vncserver`, which appends the
-  config-derived flags after them, and Xvnc keeps the last value. For
-  every key the YAML covers, `VNC_RESOLUTION`, `MAX_FRAME_RATE` and
-  `VNCOPTIONS` are effectively dead.
+- **YAML vs image env: it depends on how the flag is written.** The
+  kasmweb `vnc_startup.sh` passes env-derived flags to `vncserver`, which
+  adds a config-derived flag only for an option not already on its
+  command line, matching the whole argument. A flag written `-Flag value`
+  (`-depth`, `-httpd`, `-interface`, `-websocketPort`) therefore beats
+  the YAML. A flag written `-Flag=value` (`-FrameRate=…`) does not match:
+  the YAML one is appended after it and Xvnc keeps the last value.
+  `-geometry` is handled by `vncserver` itself, so the YAML resolution
+  wins over `VNC_RESOLUTION`. Anything added through `VNCOPTIONS` can
+  pre-empt a YAML key, which is why it is refused (below).
+- **Keys WaaS owns** (`kasmcfg.ManagedKeyPaths`): refused in templates,
+  locked in the editor, stamped over the template's config.
+  - Clipboard DLP and watermark text: from the owner's policy. The
+    watermark image is refused only (it conflicts with the text).
+  - `runtime_configuration.allow_client_to_override_kasm_server_settings`:
+    always `false`.
+  - `…allow_override_standard_vnc_server_settings`: always `true`, with
+    `…allow_override_list: [legacy.desktop_name]`, giving
+    `-AllowOverride 'desktop'`. `false` would lock nothing: `vncserver`
+    then omits `-AllowOverride` and Xvnc's default still lets `vncconfig`
+    change the clipboard settings. Both keys exist since KasmVNC 1.0.
+  - `server.allow_environment_variables_to_override_config_settings`:
+    stamped `false` only where the config sets it. It is off by default,
+    and KasmVNC < 1.5 exits on the unknown key.
+- **Refused, not stamped** (`kasmcfg.RefusedKeys`), in templates:
+  - `data_loss_prevention.logging.level`: only `off` and `info`
+    (`verbose` logs keystrokes and clipboard content).
+  - `data_loss_prevention.watermark.tint`, `.location`,
+    `.repeat_spacing`, `.text.font_size`, `.text.angle`, and `.text.font`
+    other than `auto`: they can hide the policy watermark.
+  - `network`: can cut wwt off the desktop or expose it elsewhere.
+  - `server.http.httpd_directory`, `server.advanced.kasm_password_file`:
+    replace the served files or the authentication.
+  - `server.auto_shutdown`: Xvnc would stop on its own.
+  - Any key or string value containing `'` or `${`: `vncserver` expands
+    `${NAME}` from its environment, then quotes the value without
+    escaping on a shell command line.
+- **Refused env** (`kasmcfg.IsRefusedEnv`), in a kasmvnc template's `env`
+  and a workspace's `overrides.env`, and dropped by the operator when it
+  builds the pod:
+  - `VNCOPTIONS`, `KASM_SVC_SEND_CUT_TEXT`, `KASM_SVC_ACCEPT_CUT_TEXT`:
+    raw Xvnc options.
+  - `KVNC_*`: replaces `kasmvnc.yaml` keys.
+  - `HOME`: KasmVNC reads `$HOME/.vnc/kasmvnc.yaml` and silently skips it
+    when absent.
+  - `DISPLAY`, `DRINODE`, `KASMVNC_HW3D`, `KASM_VNC_PATH`,
+    `MAX_FRAME_RATE`, `NO_VNC_PORT`, `VNC_COL_DEPTH`, `VNC_RESOLUTION`,
+    when the value has whitespace or `$(`, or comes from `valueFrom`:
+    `vnc_startup.sh` expands them unquoted.
+  A stored template is judged again only when its spec changes; a stored
+  workspace override only when the override env or template changes.
+  Like the rest of the config, this is a soft control: the occupant owns
+  Xvnc (§ Threat model).
+- **Unquoted `off`** reads as the boolean `false`, which `vncserver`
+  rejects; the operator renders it back as `"off"`.
 - **Unknown keys are fatal.** KasmVNC 1.5.1's `vncserver` exits 1 on any
   config key it does not support (`CheckForUnsupportedConfigKeys`): Xvnc
   never starts and the container exits. The api-server cannot check

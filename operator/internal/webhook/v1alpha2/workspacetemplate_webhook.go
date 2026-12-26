@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -83,8 +84,12 @@ func (v *WorkspaceTemplateValidator) ValidateDelete(context.Context, *waasv1alph
 // create.
 func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
 	// The protocol rules are shared with the api-server template service.
-	if violation := protocolrules.ValidateTemplate(&tpl.Spec); violation != nil {
-		return nil, v.deny(tpl, violation.Message)
+	// An unchanged spec is not judged again: a template stored before a
+	// rule must stay updatable (finalizers, metadata).
+	if old == nil || !equality.Semantic.DeepEqual(old.Spec, tpl.Spec) {
+		if violation := protocolrules.ValidateTemplate(&tpl.Spec); violation != nil {
+			return nil, v.deny(tpl, violation.Message)
+		}
 	}
 	if s := tpl.Spec.Schedule; s != nil {
 		if err := (schedule.Spec{Timezone: s.Timezone, Uptime: s.Uptime, Downtime: s.Downtime}).Validate(); err != nil {
