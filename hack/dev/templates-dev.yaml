@@ -224,7 +224,9 @@ spec:
         resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
-    limits: { cpu: "2", memory: 3Gi }
+    # 1500m, not 2: the waas-agent adds 500m and the default user policy caps
+    # the aggregate at 2 CPU.
+    limits: { cpu: 1500m, memory: 3Gi }
   workload:
     kind: Deployment
     podSecurityContext:

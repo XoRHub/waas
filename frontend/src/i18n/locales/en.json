@@ -99,7 +99,7 @@
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",
     "kasmvncManagedConfig": "KasmVNC configuration (managed by the administrator)",
     "kasmvncManagedConfigHintTemplate": "Defined by the administrator on this template; your clipboard policy is layered on top when the workspace starts. Informational — not editable here.",
-    "kasmvncManagedConfigHintEffective": "The configuration actually applied to this workspace (template plus your clipboard policy). Informational — not editable here.",
+    "kasmvncManagedConfigHintEffective": "The configuration actually applied to this workspace (template, your own settings and your policy). Informational — not editable here.",
     "kasmvncManagedConfigEmpty": "No custom configuration — the image defaults apply.",
     "connection": "Connection",
     "protocolLocked": "locked by template",
