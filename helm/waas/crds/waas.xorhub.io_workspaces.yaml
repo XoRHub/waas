@@ -492,6 +492,20 @@ spec:
                       Protocol picks this workspace's default protocol among the
                       template's declared protocols.
                     type: string
+                  protocolSettings:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      ProtocolSettings are the owner's own values for the settings of the
+                      desktop's protocol that the template opens to its users (the
+                      userParams of its protocol entry; kasmvnc: a closed list of
+                      kasmvnc.yaml keys such as encoding.max_frame_rate), setting name
+                      to value. They apply over the template's config at the desktop's
+                      next restart; what WaaS forces or derives from the WorkspacePolicy
+                      still wins. Setting or changing them needs the protocolParams right;
+                      a stored value that right or the template no longer admits is
+                      ignored (the ProtocolSettingsIgnored condition names it).
+                    type: object
                   schedule:
                     description: |-
                       Schedule replaces the template's uptime/downtime schedule for this

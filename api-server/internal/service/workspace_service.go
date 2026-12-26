@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -275,6 +277,9 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		return nil, err
 	}
 	ws.Spec.Resources = rr
+	if err := rejectUnknownSettings(ws, tpl); err != nil {
+		return nil, err
+	}
 	if err := s.kube.Create(ctx, ws); err != nil {
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("workspace %q already exists", name))
@@ -328,6 +333,9 @@ func overridesSummary(ov *waasv1alpha2.WorkspaceOverrides) string {
 	}
 	if ov.Protocol != "" {
 		parts = append(parts, "protocol="+ov.Protocol)
+	}
+	if len(ov.ProtocolSettings) > 0 {
+		parts = append(parts, "protocolSettings="+strings.Join(slices.Sorted(maps.Keys(ov.ProtocolSettings)), ","))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -961,25 +969,18 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 		phase = string(waasv1alpha2.PhaseTerminating)
 	}
 	m := model.Workspace{
-		ID:          string(ws.UID),
-		Name:        ws.Name,
-		DisplayName: ws.Spec.DisplayName,
-		TemplateRef: ws.Spec.TemplateRef,
-		OwnerID:     ws.Spec.Owner,
-		Phase:       phase,
-		OS:          string(ws.Status.OS),
-		Protocol:    ws.Status.Protocol,
-		Paused:      ws.Spec.Paused,
-		CreatedAt:   ws.CreationTimestamp.Time,
-		TemplateDrifted: func() bool {
-			for i := range ws.Status.Conditions {
-				c := &ws.Status.Conditions[i]
-				if c.Type == waasv1alpha2.ConditionTemplateDrifted {
-					return c.Status == metav1.ConditionTrue
-				}
-			}
-			return false
-		}(),
+		ID:                      string(ws.UID),
+		Name:                    ws.Name,
+		DisplayName:             ws.Spec.DisplayName,
+		TemplateRef:             ws.Spec.TemplateRef,
+		OwnerID:                 ws.Spec.Owner,
+		Phase:                   phase,
+		OS:                      string(ws.Status.OS),
+		Protocol:                ws.Status.Protocol,
+		Paused:                  ws.Spec.Paused,
+		CreatedAt:               ws.CreationTimestamp.Time,
+		TemplateDrifted:         meta.IsStatusConditionTrue(ws.Status.Conditions, waasv1alpha2.ConditionTemplateDrifted),
+		ProtocolSettingsIgnored: meta.IsStatusConditionTrue(ws.Status.Conditions, waasv1alpha2.ConditionProtocolSettingsIgnored),
 
 		Namespace:    ws.Spec.TargetNamespace,
 		WorkloadName: ws.Spec.WorkloadName,
@@ -1047,6 +1048,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 		runtime.Labels = ov.Labels
 		runtime.Annotations = ov.Annotations
 		runtime.Schedule = ov.Schedule
+		runtime.ProtocolSettings = ov.ProtocolSettings
 	}
 	if ws.Spec.Resources != nil {
 		runtime.Resources = map[string]string{}

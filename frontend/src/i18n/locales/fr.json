@@ -143,6 +143,10 @@
       "homeDeletionConfirm": "Redémarrer le bureau maintenant ? Votre volume home et TOUTES ses données seront DÉFINITIVEMENT SUPPRIMÉS. Cette action est irréversible.",
       "reloadConfirm": "Redémarrer le bureau maintenant pour appliquer les changements en attente ? Le travail non sauvegardé de la session en cours sera perdu."
     },
+    "settingsIgnored": {
+      "badge": "réglages non appliqués",
+      "full": "Certains de vos réglages d'affichage ne sont pas appliqués à ce bureau : le droit de les définir a été retiré, le modèle ne les ouvre plus, ou une valeur sort de ses bornes. Le bureau utilise les valeurs du modèle à la place."
+    },
     "settingsTabConnection": "Connexion",
     "runtime": {
       "hint": "Les modifications de ce workspace s'appliquent à son prochain arrêt/redémarrage ; d'ici là, la card affiche un badge « mise à jour en attente » sur lequel cliquer pour redémarrer immédiatement.",

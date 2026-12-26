@@ -143,6 +143,10 @@
       "homeDeletionConfirm": "Restart the desktop now? Your home volume and ALL its data will be PERMANENTLY DELETED. This cannot be undone.",
       "reloadConfirm": "Restart the desktop now to apply the pending changes? Unsaved work in the current session will be lost."
     },
+    "settingsIgnored": {
+      "badge": "settings not applied",
+      "full": "Some of your own display settings are not applied to this desktop: the right to set them was withdrawn, the template no longer opens them, or a value is out of its bounds. The desktop runs with the template's values instead."
+    },
     "settingsTabConnection": "Connection",
     "runtime": {
       "hint": "Changes to this workspace apply at its next stop/start; until then the card shows an \"update pending\" badge you can click to restart immediately.",

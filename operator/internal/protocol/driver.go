@@ -161,6 +161,10 @@ type PolicyDecision struct {
 	// Username the owner's name it may mention. Rendering one into the
 	// other is the driver's: what is safe to draw depends on the protocol.
 	Watermark, Username string
+	// Settings are the owner's own protocol settings
+	// (overrides.protocolSettings), name to value, reduced to what their
+	// template and their policy admit today.
+	Settings map[string]string
 }
 
 // BuildInput is what the workload builder hands a driver.

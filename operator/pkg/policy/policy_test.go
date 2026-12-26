@@ -793,3 +793,125 @@ func TestLoadOfCountsNoStorageWithoutAPersistentHome(t *testing.T) {
 		t.Fatalf("an emptyDir home must not weigh on storage, got %s", load.Storage.String())
 	}
 }
+
+// overrides.protocolSettings: the catalogue holds for everyone, the
+// protocolParams right and the template's userParams for everyone but an
+// admin and the template's owner; the render keeps what is still admitted.
+func TestProtocolSettings(t *testing.T) {
+	const fps, raw = "encoding.max_frame_rate", "keyboard.raw_keyboard"
+	const lowest, highest = "encoding.rect_encoding_mode.min_quality", "encoding.rect_encoding_mode.max_quality"
+	tpl := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "kasm"},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, UserParams: []string{fps, lowest}}},
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				Owner: "alice", AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
+			},
+		},
+	}
+	ws := func(role string, settings map[string]string) *waasv1alpha2.Workspace {
+		return &waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+				waasv1alpha2.AnnotationRole: role, waasv1alpha2.AnnotationUsername: "bob",
+			}},
+			Spec: waasv1alpha2.WorkspaceSpec{Overrides: &waasv1alpha2.WorkspaceOverrides{ProtocolSettings: settings}},
+		}
+	}
+	bob, alice := Identity{Username: "bob"}, Identity{Username: "alice"}
+	for _, tc := range []struct {
+		name          string
+		ws            *waasv1alpha2.Workspace
+		id            Identity
+		catalogueOnly bool
+		wantDeny      string
+	}{
+		{"delegated", ws("user", map[string]string{fps: "30"}), bob, false, ""},
+		{"not delegated", ws("user", map[string]string{raw: "true"}), bob, false, "not user-configurable"},
+		{"not delegated, admin", ws("admin", map[string]string{raw: "true"}), bob, false, ""},
+		{"not delegated, template owner", ws("user", map[string]string{raw: "true"}), alice, false, ""},
+		{"not delegated, catalogue only", ws("user", map[string]string{raw: "true"}), Identity{}, true, ""},
+		{"out of bounds", ws("user", map[string]string{fps: "0"}), bob, false, "must be >= 1"},
+		{"out of bounds, admin", ws("admin", map[string]string{fps: "121"}), bob, false, "must be <= 120"},
+		{"out of bounds, catalogue only", ws("user", map[string]string{fps: "0"}), Identity{}, true, "must be >= 1"},
+		{"unknown key, admin", ws("admin", map[string]string{"network.protocol": "http"}), bob, false, "not a registered kasmvnc parameter"},
+		{"first in name order", ws("user", map[string]string{raw: "true", fps: "0"}), bob, false, `"encoding.max_frame_rate"`},
+		{"none", ws("user", nil), bob, false, ""},
+		// The image's max_quality is 8: a min above it is a quality above it.
+		{"min at the image's max", ws("user", map[string]string{lowest: "8"}), bob, false, ""},
+		{"min above the image's max", ws("user", map[string]string{lowest: "9"}), bob, false, "must be <= 8, the max_quality in force"},
+		{"min above the image's max, admin", ws("admin", map[string]string{lowest: "9"}), bob, false, "must be <= 8"},
+		{"min under their own max", ws("admin", map[string]string{lowest: "9", highest: "9"}), bob, false, ""},
+		{"min above their own max", ws("admin", map[string]string{lowest: "7", highest: "3"}), bob, false, "must be <= 3"},
+	} {
+		d := CheckProtocolSettings(tc.ws, tpl, nil, tc.id, tc.catalogueOnly)
+		if (d == nil) != (tc.wantDeny == "") || d != nil && (d.Reason != ReasonOverrideNotAllowed || !strings.Contains(d.Message, tc.wantDeny)) {
+			t.Errorf("%s: got %v", tc.name, d)
+		}
+	}
+	guacd := tpl.DeepCopy()
+	guacd.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}}
+	if d := CheckProtocolSettings(ws("admin", map[string]string{fps: "30"}), guacd, nil, bob, false); d == nil {
+		t.Error("settings on a template without a protocol that has any must be refused")
+	}
+	// The template's own max_quality is the ceiling of a user's min.
+	capped := tpl.DeepCopy()
+	capped.Spec.Protocols[0].Config = "encoding: {rect_encoding_mode: {max_quality: 5}}"
+	if d := CheckProtocolSettings(ws("user", map[string]string{lowest: "6"}), capped, nil, bob, false); d == nil || !strings.Contains(d.Message, "must be <= 5") {
+		t.Errorf("min above the template's max: got %v", d)
+	}
+
+	// The right: the template's allowedFields (but for its owner) and the
+	// policy's, whatever the userParams say; not asked on the catalogue.
+	noRight := tpl.DeepCopy()
+	noRight.Spec.Overrides.AllowedFields = nil
+	denying := &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "strict"},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{Overrides: &waasv1alpha2.PolicyOverrides{}},
+	}
+	delegated := map[string]string{fps: "30"}
+	for _, tc := range []struct {
+		name          string
+		role          string
+		tpl           *waasv1alpha2.WorkspaceTemplate
+		pol           *waasv1alpha2.WorkspacePolicy
+		id            Identity
+		catalogueOnly bool
+		wantDeny      string
+	}{
+		{"template without the right", "user", noRight, nil, bob, false, `template "kasm" does not allow overriding "protocolParams"`},
+		{"template without the right, its owner", "user", noRight, nil, alice, false, ""},
+		{"template without the right, admin", "admin", noRight, nil, bob, false, ""},
+		{"template without the right, catalogue only", "user", noRight, nil, Identity{}, true, ""},
+		{"policy without the right", "user", tpl, denying, bob, false, `policy "strict" does not allow overriding "protocolParams"`},
+		{"policy without the right, template owner", "user", tpl, denying, alice, false, `policy "strict"`},
+		{"policy without the right, admin", "admin", tpl, denying, bob, false, ""},
+	} {
+		w := ws(tc.role, delegated)
+		d := CheckProtocolSettings(w, tc.tpl, tc.pol, tc.id, tc.catalogueOnly)
+		if (d == nil) != (tc.wantDeny == "") || d != nil && !strings.Contains(d.Message, tc.wantDeny) {
+			t.Errorf("%s: got %v", tc.name, d)
+		}
+		// Stored, the same settings are left out and block nothing.
+		if !tc.catalogueOnly && tc.id.Username == "bob" {
+			if d := CheckOverrides(w, tc.tpl, tc.pol, tc.id, ""); d != nil {
+				t.Errorf("%s: stored settings must not deny the workspace: %v", tc.name, d)
+			}
+			if got := AdmittedProtocolSettings(w, tc.tpl, tc.pol); (len(got) == 0) != (tc.wantDeny != "") {
+				t.Errorf("%s: admitted %v", tc.name, got)
+			}
+		}
+	}
+
+	// The render: a stored value the template no longer admits is left
+	// out, an out-of-bounds one too, without an error.
+	stored := map[string]string{fps: "30", raw: "true", "desktop.resolution.width": "1", lowest: "9"}
+	if got := AdmittedProtocolSettings(ws("user", stored), tpl, nil); len(got) != 1 || got[fps] != "30" {
+		t.Errorf("user: admitted %v", got)
+	}
+	if got := AdmittedProtocolSettings(ws("admin", stored), tpl, nil); len(got) != 2 || got[raw] != "true" {
+		t.Errorf("admin: admitted %v", got)
+	}
+	if got := AdmittedProtocolSettings(&waasv1alpha2.Workspace{}, tpl, nil); len(got) != 0 {
+		t.Errorf("no overrides: admitted %v", got)
+	}
+}

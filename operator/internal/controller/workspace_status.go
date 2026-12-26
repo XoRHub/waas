@@ -1,14 +1,16 @@
 package controller
 
 // Status: this file owns patching WorkspaceStatus and its conditions
-// (Ready, TemplateDrifted). Reconcile computes WHAT to report — phase
+// (Ready, TemplateDrifted, ProtocolSettingsIgnored). Reconcile computes WHAT to report — phase
 // transitions stay inline there — and calls these helpers for HOW the
 // status subresource gets written.
 
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -66,6 +68,18 @@ func setDriftCondition(st *waasv1alpha2.WorkspaceStatus, drifted bool, homeToDel
 	}
 	setTypedCondition(st, waasv1alpha2.ConditionTemplateDrifted, metav1.ConditionFalse,
 		"InSync", "the workload matches its desired configuration")
+}
+
+// setSettingsCondition tells the owner which of their
+// overrides.protocolSettings the desktop does not get; no condition when
+// it gets them all.
+func setSettingsCondition(st *waasv1alpha2.WorkspaceStatus, ignored []string) {
+	if len(ignored) == 0 {
+		meta.RemoveStatusCondition(&st.Conditions, waasv1alpha2.ConditionProtocolSettingsIgnored)
+		return
+	}
+	setTypedCondition(st, waasv1alpha2.ConditionProtocolSettingsIgnored, metav1.ConditionTrue, "NotAdmitted",
+		"these overrides.protocolSettings are not applied (the protocolParams right was withdrawn, the template no longer opens them to its users, or the value is out of its bounds): "+strings.Join(ignored, ", "))
 }
 
 func homeDeletionMessage(volume string) string {

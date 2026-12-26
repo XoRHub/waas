@@ -245,14 +245,29 @@ spec:
       # after the image's env-derived ones, so only the yaml is effective
       # (docs/kasmvnc-internals.md § Configuration). The sparse override
       # the template editor writes.
+      # The frame rate is one of the settings a template may open to its
+      # users: its value is bounded here too (1 to 120).
       config: |
         desktop:
           resolution:
             width: 1920
             height: 1080
+        encoding:
+          max_frame_rate: 30
+      # The kasmvnc.yaml settings users may set on their own workspace
+      # (overrides.protocolSettings, applied at the desktop's next
+      # restart), by name or by cat: selector — cat:input is
+      # keyboard.raw_keyboard today. Needs the protocolParams right below
+      # (and in the user's WorkspacePolicy).
+      userParams:
+        - encoding.max_frame_rate
+        - encoding.rect_encoding_mode.max_quality
+        - cat:input
       # Dev default: show the KasmVNC native menu (not a production default).
       options:
         showSidebar: "true"
+  overrides:
+    allowedFields: [protocolParams]
 ---
 # Selkies workspace: the linuxserver.io webtop image serves its own web
 # client (plain HTTP on 3000), reverse-proxied by wwt — guacd is not

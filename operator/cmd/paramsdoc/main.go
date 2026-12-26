@@ -42,6 +42,12 @@ parameters added to it later (resolved against this registry at
 validation time, never hardcoded in the template). Values themselves
 are never validated per category.
 
+kasmvnc has no guacd parameter: its table lists the kasmvnc.yaml
+settings a template may open to its users through ` + "`userParams`" + `. A
+user sets them on the workspace (` + "`overrides.protocolSettings`" + `), never
+at connect time, and a template sets them in the entry's ` + "`config`" + `,
+within the same bounds.
+
 "Live" parameters can be toggled mid-session (enforced client-side or by
 the wwt proxy); everything else requires a reconnect — guacd fixes its
 parameters at connect time.
@@ -51,7 +57,7 @@ parameters at connect time.
 		fmt.Fprintf(&b, "## %s\n\n", proto)
 		b.WriteString("| Parameter | Category | Tier | Type | Constraints | Default | Live | Description |\n")
 		b.WriteString("|---|---|---|---|---|---|---|---|\n")
-		for _, p := range params.ForProtocol(proto) {
+		for _, p := range append(params.ForProtocol(proto), params.DelegableSettings(proto)...) {
 			constraints := ""
 			switch {
 			case p.Kind == params.KindEnum:

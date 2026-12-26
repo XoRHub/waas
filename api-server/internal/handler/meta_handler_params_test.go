@@ -52,8 +52,8 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 	}
 }
 
-// The portal's /meta/protocols fixture is this payload, params emptied
-// (they have their own tests): a matrix change here turns this test red
+// The portal's /meta/protocols fixture is this payload, params and
+// settings emptied (they have their own tests): a matrix change here turns this test red
 // until the fixture is regenerated (UPDATE_GOLDEN=1), so the frontend
 // tests can never run against a stale hand copy.
 func TestMetaProtocolsFrontendFixture(t *testing.T) {
@@ -67,6 +67,7 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 	}
 	for i := range payload.Data {
 		payload.Data[i].Params = []params.Param{}
+		payload.Data[i].Settings = []params.Param{}
 	}
 	got, err := json.MarshalIndent(payload.Data, "", "  ")
 	if err != nil {
@@ -84,7 +85,9 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 // capability exactly name, state, handler, reason and enforcement, the
 // registry's values, in its order; then the image-profile identity facts
 // defaultUser (empty when the protocol has none),
-// readsProfileIdentity and homeDir (empty for the platform default). class, capabilities, managedConfigKeys
+// readsProfileIdentity and homeDir (empty for the platform default); then
+// settings, the delegable settings of the catalogue (never null, empty
+// off kasmvnc). class, capabilities, managedConfigKeys
 // and inClusterOs are never null; an unavailable capability says why.
 // managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
 // and an empty array on every other protocol.
@@ -119,8 +122,23 @@ func TestMetaProtocolsShape(t *testing.T) {
 			}
 			delete(entry, "agentDefaults")
 		}
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "templateDefaultPort"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "settings", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
+		}
+		// The settings a template may open to its users, described as the
+		// params are, and only where the catalogue has some: the editors
+		// hold no copy of the list.
+		var settings []params.Param
+		if err := json.Unmarshal(entry["settings"], &settings); err != nil || settings == nil {
+			t.Fatalf("%s: settings %s (%v)", want.Name, entry["settings"], err)
+		}
+		if delegable := params.DelegableSettings(want.Name); len(settings) != len(delegable) || (want.Name == "kasmvnc") != (len(settings) > 0) {
+			t.Errorf("%s: settings = %v, want %v", want.Name, settings, delegable)
+		}
+		for _, s := range settings {
+			if s.Name == "" || s.Kind == "" || s.Category == "" || s.Description == "" || params.Lookup(want.Name, s.Name) != nil {
+				t.Errorf("%s: incomplete setting %+v", want.Name, s)
+			}
 		}
 		var name, class, defaultUser, homeDir string
 		var caps []map[string]string

@@ -60,6 +60,9 @@ export interface SessionTarget {
   templateDrifted?: boolean;
   /** The pending restart permanently deletes the home volume. */
   homeDeletionPending?: boolean;
+  /** Some of the owner's own protocol settings are left out of the
+   *  desktop (right withdrawn, no longer opened, out of bounds). */
+  protocolSettingsIgnored?: boolean;
   /** OS family ("linux"/"windows") for the card logo; absent (remote
    *  machines) renders the linux fallback. */
   os?: string;
@@ -92,6 +95,7 @@ export function targetFromWorkspace(
     defaultProtocol: protocols.find((p) => p.default)?.name ?? ws.protocol ?? '',
     templateDrifted: ws.templateDrifted,
     homeDeletionPending: ws.homeDeletionPending,
+    protocolSettingsIgnored: ws.protocolSettingsIgnored,
     os: ws.os,
     icon,
     capabilities: {

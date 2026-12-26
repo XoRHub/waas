@@ -133,6 +133,12 @@ func TestValidateTemplate(t *testing.T) {
 			`protocols[kasmvnc].params: parameter "color-depth": not a registered kasmvnc parameter (see operator/docs/guacd-parameters.md to add one)`},
 		{"kasmvnc with delegated params", linux(user(kasm, "read-only")),
 			`protocols[kasmvnc].userParams: parameter "read-only": not a registered kasmvnc parameter`},
+		{"kasmvnc delegating its settings", linux(user(kasm, "encoding.max_frame_rate", "cat:input")), ""},
+		{"kasmvnc setting in params", linux(params(kasm, "encoding.max_frame_rate", "30")),
+			`protocols[kasmvnc].params: parameter "encoding.max_frame_rate": not a registered kasmvnc parameter (see operator/docs/guacd-parameters.md to add one)`},
+		{"kasmvnc config within the bounds", linux(withConfig(kasm, "encoding: {max_frame_rate: 30}\nkeyboard: {raw_keyboard: true}\n")), ""},
+		{"kasmvnc config out of bounds", linux(withConfig(kasm, "encoding: {max_frame_rate: 0, rect_encoding_mode: {max_quality: 10}}\n")),
+			msgKasmKey + `encoding.max_frame_rate (must be >= 1, got 0), encoding.rect_encoding_mode.max_quality (must be <= 9, got 10)`},
 
 		{"agent defaults spelled out", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Enabled: ptr.To(true), Files: &waasv1alpha2.AgentFiles{}, Resources: &corev1.ResourceRequirements{}})), ""},
 		{"agent disabled", linux(agent(kasm, waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)})), ""},
@@ -399,7 +405,11 @@ func TestValidateTemplateRefusesEverySetting(t *testing.T) {
 		for _, key := range slices.Backward(s.Path()) {
 			config = "{" + key + ": " + config + "}"
 		}
-		if v, want := ValidateTemplate(linux(withConfig(kasm, config))), fmt.Sprintf("protocols[kasmvnc].config must not set %s (%s)", s.Name, s.Reason); v == nil || v.Message != want {
+		reason := s.Reason
+		if s.Param != nil {
+			reason = catalogue.ValidateValue(s.Param, "x").Message
+		}
+		if v, want := ValidateTemplate(linux(withConfig(kasm, config))), fmt.Sprintf("protocols[kasmvnc].config must not set %s (%s)", s.Name, reason); v == nil || v.Message != want {
 			t.Errorf("key %s:\n got  %v\n want %s", s.Name, v, want)
 		}
 	}

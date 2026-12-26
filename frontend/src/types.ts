@@ -128,6 +128,10 @@ export interface ProtocolMeta {
   capabilities: ProtocolCapability[];
   /** Dotted keys of the protocol's config the policy owns (kasmvnc). */
   managedConfigKeys: string[];
+  /** The protocol's own settings a template may open to its users
+   * (userParams) for their workspace's protocolSettings; optional: a
+   * browser-cached older body lacks it. Never a key of `params`. */
+  settings?: ParamMeta[];
   // Lot-4 fields, optional: a browser-cached pre-lot-4 body lacks them.
   /** A template declaring it declares no other protocol (kasmvnc). */
   exclusive?: boolean;

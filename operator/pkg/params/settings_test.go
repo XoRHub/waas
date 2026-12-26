@@ -18,8 +18,18 @@ func TestSettingsAreCoherent(t *testing.T) {
 			bad("listed twice")
 		}
 		seen[id] = true
-		if s.Protocol == "" || s.Name == "" || s.Reason == "" {
-			bad("protocol, name and reason are required")
+		delegable := s.Status == StatusDelegable
+		// A delegable line is refused on its bounds, in ValidateValue's words.
+		if s.Protocol == "" || s.Name == "" || (s.Reason == "") != delegable {
+			bad("protocol and name are required, and a reason unless delegable")
+		}
+		if delegable != (s.Param != nil) {
+			bad("a Param is for a delegable setting, and a delegable setting needs one")
+		}
+		// The render and the config check only know these two kinds.
+		if p := s.Param; p != nil && (s.Target != TargetConfig || p.Kind != KindInt && p.Kind != KindBool ||
+			!knownCategory(p.Category) || p.Description == "" || p.Name != "" || p.Tier != "") {
+			bad("a delegable setting is an int or bool config key with a category and a description; its line names it")
 		}
 		if _, ok := sharedprotocol.Lookup(s.Protocol); !ok {
 			bad("unknown protocol")
@@ -35,7 +45,7 @@ func TestSettingsAreCoherent(t *testing.T) {
 			bad("only the kasmvnc and selkies drivers write a forced or policy env")
 		}
 		switch s.Status {
-		case StatusForbidden, StatusForced, StatusPolicy:
+		case StatusForbidden, StatusForced, StatusPolicy, StatusDelegable:
 		default:
 			bad("unknown status %q", s.Status)
 		}
@@ -100,6 +110,14 @@ func TestSettingsStatus(t *testing.T) {
 		"kasmvnc config server.advanced.kasm_password_file": StatusForbidden,
 		"kasmvnc config server.auto_shutdown":               StatusForbidden,
 
+		"kasmvnc config encoding.max_frame_rate":                 StatusDelegable,
+		"kasmvnc config encoding.rect_encoding_mode.min_quality": StatusDelegable,
+		"kasmvnc config encoding.rect_encoding_mode.max_quality": StatusDelegable,
+		"kasmvnc config desktop.resolution.width":                StatusDelegable,
+		"kasmvnc config desktop.resolution.height":               StatusDelegable,
+		"kasmvnc config desktop.allow_resize":                    StatusDelegable,
+		"kasmvnc config keyboard.raw_keyboard":                   StatusDelegable,
+
 		"kasmvnc env KASM_SVC_AUDIO":           StatusForced,
 		"kasmvnc env KASM_SVC_AUDIO_INPUT":     StatusForced,
 		"kasmvnc env KASM_SVC_UPLOADS":         StatusForced,
@@ -159,5 +177,58 @@ func TestSettingsStatus(t *testing.T) {
 		if _, ok := got[id]; !ok {
 			t.Errorf("%s left the catalogue: it is now free in the template", id)
 		}
+	}
+}
+
+// A delegable setting is delegated like a guacd parameter (by name or by
+// category) and checked by the same ValidateValue, but it is never a key
+// of a template's params nor of a connect.
+func TestDelegableSettings(t *testing.T) {
+	const fps, quality, raw = "encoding.max_frame_rate", "encoding.rect_encoding_mode.max_quality", "keyboard.raw_keyboard"
+	if v := ValidateUserParamNames(kasmvnc, []string{fps, "cat:input"}); v != nil {
+		t.Fatalf("userParams: %v", v)
+	}
+	if v := ValidateUserParamNames(kasmvnc, []string{"encoding.video_encoding_mode.jpeg_quality"}); v == nil {
+		t.Fatal("userParams accepts a key outside the closed list")
+	}
+	if got := ResolveUserParamNames(kasmvnc, []string{"cat:input", fps}); !equalStrings(got, []string{raw, fps}) {
+		t.Fatalf("resolved %v", got)
+	}
+	if got := ResolveUserParamNames("vnc", []string{"cat:input"}); len(got) != 0 {
+		t.Fatalf("a kasmvnc setting leaked into vnc: %v", got)
+	}
+	if ValidateTemplateParams(kasmvnc, map[string]string{fps: "30"}) == nil {
+		t.Error("a template's params accept a kasmvnc setting")
+	}
+	if ValidateUserOverrides(kasmvnc, map[string]string{fps: "30"}, []string{fps}, true) == nil {
+		t.Error("a connect accepts a kasmvnc setting")
+	}
+	if LookupSetting("vnc", "color-depth") != nil {
+		t.Error("a guacd parameter is not a setting")
+	}
+
+	allow := []string{fps, quality, raw}
+	for _, tc := range []struct {
+		name, value string
+		ok          bool
+	}{
+		{fps, "0", false}, {fps, "1", true}, {fps, "120", true}, {fps, "121", false}, {fps, "fast", false},
+		{quality, "-1", false}, {quality, "0", true}, {quality, "9", true}, {quality, "10", false},
+		{"desktop.resolution.width", "639", false}, {"desktop.resolution.height", "4321", false},
+		{raw, "true", true}, {raw, "false", true}, {raw, "True", false}, {raw, "1", false},
+	} {
+		// The bounds hold with the bypass too.
+		if v := ValidateUserSettings(kasmvnc, map[string]string{tc.name: tc.value}, allow, true); (v == nil) != tc.ok {
+			t.Errorf("%s=%s: got %v", tc.name, tc.value, v)
+		}
+	}
+	if ValidateUserSettings(kasmvnc, map[string]string{"desktop.allow_resize": "false"}, allow, false) == nil {
+		t.Error("a setting outside the template's userParams is accepted")
+	}
+	if v := ValidateUserSettings(kasmvnc, map[string]string{"desktop.allow_resize": "false"}, allow, true); v != nil {
+		t.Errorf("bypass: %v", v)
+	}
+	if ValidateUserSettings(kasmvnc, map[string]string{"network.protocol": "http"}, allow, true) == nil {
+		t.Error("a key outside the catalogue is accepted with the bypass")
 	}
 }

@@ -42,6 +42,12 @@ const (
 	// ReasonHomeDeletionPending is the TemplateDrifted reason of a running
 	// workspace whose home volume is deleted at its next restart.
 	ReasonHomeDeletionPending = "HomeVolumeDeletionPending"
+	// ConditionProtocolSettingsIgnored is present (and True) while some of
+	// the owner's overrides.protocolSettings are left out of the desktop's
+	// configuration: the protocolParams right was withdrawn, the template
+	// no longer opens them, or their value is out of bounds. The message
+	// names them; the portal shows a notice on the workspace's card.
+	ConditionProtocolSettingsIgnored = "ProtocolSettingsIgnored"
 	// ConditionConnectionReady says the desktop server actually LISTENS
 	// on the default protocol port (TCP probe by the operator) — pod
 	// readiness proves the container is up, not that the desktop
@@ -140,6 +146,18 @@ type WorkspaceOverrides struct {
 	// template's declared protocols.
 	// +optional
 	Protocol string `json:"protocol,omitempty"`
+
+	// ProtocolSettings are the owner's own values for the settings of the
+	// desktop's protocol that the template opens to its users (the
+	// userParams of its protocol entry; kasmvnc: a closed list of
+	// kasmvnc.yaml keys such as encoding.max_frame_rate), setting name
+	// to value. They apply over the template's config at the desktop's
+	// next restart; what WaaS forces or derives from the WorkspacePolicy
+	// still wins. Setting or changing them needs the protocolParams right;
+	// a stored value that right or the template no longer admits is
+	// ignored (the ProtocolSettingsIgnored condition names it).
+	// +optional
+	ProtocolSettings map[string]string `json:"protocolSettings,omitempty"`
 
 	// Schedule replaces the template's uptime/downtime schedule for this
 	// workspace (allowed only when the template delegates "schedule").

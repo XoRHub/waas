@@ -665,7 +665,7 @@
                 "type": "boolean"
               },
               "name": {
-                "description": "Name is the protocol identifier: a guacamole protocol (vnc, rdp)\nbrokered by guacd, or kasmvnc \u2014 the web-native KasmVNC endpoint\nof kasmweb/* images, reverse-proxied by wwt (guacd is not\ninvolved; Params/UserParams are rejected for it, the registry has\nno kasmvnc entries), or selkies \u2014 the native web endpoint of the\nlinuxserver.io Selkies images, reverse-proxied the same way. Which\nprotocols a template may declare follows its OS\n(admission-enforced): a linux template serves vnc, kasmvnc or\nselkies \u2014 kasmvnc and selkies are exclusive, a template declaring\none may declare no other protocol \u2014 while rdp exists only for\nwindows templates (KubeVirt VMs). ssh is not an in-cluster\nprotocol: it belongs to remote workspaces (off-cluster machines).",
+                "description": "Name is the protocol identifier: a guacamole protocol (vnc, rdp)\nbrokered by guacd, or kasmvnc \u2014 the web-native KasmVNC endpoint\nof kasmweb/* images, reverse-proxied by wwt (guacd is not\ninvolved; Params are rejected for it, the registry has no kasmvnc\nparameter, and UserParams names its delegable settings), or selkies \u2014 the native web endpoint of the\nlinuxserver.io Selkies images, reverse-proxied the same way. Which\nprotocols a template may declare follows its OS\n(admission-enforced): a linux template serves vnc, kasmvnc or\nselkies \u2014 kasmvnc and selkies are exclusive, a template declaring\none may declare no other protocol \u2014 while rdp exists only for\nwindows templates (KubeVirt VMs). ssh is not an in-cluster\nprotocol: it belongs to remote workspaces (off-cluster machines).",
                 "enum": [
                   "vnc",
                   "rdp",
@@ -696,7 +696,7 @@
                 "type": "integer"
               },
               "userParams": {
-                "description": "UserParams lists the guacd parameters users may set or override\nwhen connecting. Each entry is either an exact parameter name\n(color-depth) or a category selector (cat:audio) delegating every\nparameter of that registry category for this protocol \u2014 including\nparameters added to the category later, resolved dynamically at\nvalidation time. Entries are additive; anything not covered is\nlocked to Params. Delegation only takes effect when the template's\noverrides.allowedFields grants protocolParams (or for admins and\nthe template owner).",
+                "description": "UserParams lists the guacd parameters users may set or override\nwhen connecting. Each entry is either an exact parameter name\n(color-depth) or a category selector (cat:audio) delegating every\nparameter of that registry category for this protocol \u2014 including\nparameters added to the category later, resolved dynamically at\nvalidation time. Entries are additive; anything not covered is\nlocked to Params. On kasmvnc the entries name the settings users\nmay set on their own workspace (overrides.protocolSettings) over\nthis entry's Config, among a closed list:\nencoding.max_frame_rate, encoding.rect_encoding_mode.min_quality\nand max_quality, desktop.resolution.width and height,\ndesktop.allow_resize, keyboard.raw_keyboard. Delegation only takes\neffect when the template's\noverrides.allowedFields grants protocolParams (or for admins and\nthe template owner).",
                 "items": {
                   "type": "string"
                 },

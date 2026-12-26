@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -68,9 +69,9 @@ func TestOwnerPolicyFollowsOwner(t *testing.T) {
 		},
 	}
 	r, _ := newFixture(t, kasmTemplate(), ws, pol)
-	got := r.ownerPolicy(ctx, ws)
+	got := r.ownerPolicy(ctx, ws, kasmTemplate())
 	want := protocol.PolicyDecision{ClipboardCopy: true, ClipboardPaste: true, Download: true, Watermark: "{user} %H:%M", Username: "o'reilly"}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	config := r.resolveProtocols(ctx, ws, kasmTemplate()).configs[0][kasmcfg.ConfigKey]
@@ -80,8 +81,54 @@ func TestOwnerPolicyFollowsOwner(t *testing.T) {
 	}
 
 	r, _ = newFixture(t, kasmTemplate(), ws)
-	if got := r.ownerPolicy(ctx, ws); got != (protocol.PolicyDecision{}) {
+	if got := r.ownerPolicy(ctx, ws, kasmTemplate()); !reflect.DeepEqual(got, protocol.PolicyDecision{}) {
 		t.Fatalf("no policy must fail closed, got %+v", got)
+	}
+}
+
+// The owner's own settings reach the config while their template and
+// their policy admit them; the others are named for the status condition,
+// and never stop the reconcile.
+func TestProtocolSettingsFollowTheRight(t *testing.T) {
+	ctx := context.Background()
+	const fps, raw = "encoding.max_frame_rate", "keyboard.raw_keyboard"
+	ws := workspace()
+	ws.Spec.TemplateRef = "kasm-firefox"
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{ProtocolSettings: map[string]string{fps: "15", raw: "true"}}
+	tpl := kasmTemplate()
+	tpl.Spec.Protocols[0].UserParams = []string{fps}
+	tpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams}}
+	pol := &waasv1alpha2.WorkspacePolicy{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"}}
+
+	r, _ := newFixture(t, tpl, ws, pol)
+	got := r.resolveProtocols(ctx, ws, tpl)
+	if !reflect.DeepEqual(got.ignoredSettings, []string{raw}) || nestedFloat(t, got.configs[0][kasmcfg.ConfigKey], "encoding", "max_frame_rate") != 15 {
+		t.Fatalf("delegated: ignored %v, config:\n%s", got.ignoredSettings, got.configs[0][kasmcfg.ConfigKey])
+	}
+	st := &waasv1alpha2.WorkspaceStatus{}
+	setSettingsCondition(st, got.ignoredSettings)
+	if len(st.Conditions) != 1 || st.Conditions[0].Type != waasv1alpha2.ConditionProtocolSettingsIgnored || !strings.HasSuffix(st.Conditions[0].Message, ": "+raw) {
+		t.Fatalf("condition: %+v", st.Conditions)
+	}
+	setSettingsCondition(st, nil)
+	if len(st.Conditions) != 0 {
+		t.Fatalf("no ignored setting, no condition: %+v", st.Conditions)
+	}
+
+	// The right withdrawn, by the policy then by the template: nothing is
+	// applied, everything is named.
+	pol.Spec.Overrides = &waasv1alpha2.PolicyOverrides{}
+	withdrawn := tpl.DeepCopy()
+	withdrawn.Spec.Overrides = nil
+	for name, tc := range map[string]struct {
+		tpl *waasv1alpha2.WorkspaceTemplate
+		pol *waasv1alpha2.WorkspacePolicy
+	}{"policy": {tpl, pol}, "template": {withdrawn, &waasv1alpha2.WorkspacePolicy{ObjectMeta: pol.ObjectMeta}}} {
+		r, _ = newFixture(t, tc.tpl, ws, tc.pol)
+		got = r.resolveProtocols(ctx, ws, tc.tpl)
+		if !reflect.DeepEqual(got.ignoredSettings, []string{fps, raw}) || strings.Contains(got.configs[0][kasmcfg.ConfigKey], "max_frame_rate") {
+			t.Errorf("right withdrawn by the %s: ignored %v, config:\n%s", name, got.ignoredSettings, got.configs[0][kasmcfg.ConfigKey])
+		}
 	}
 }
 

@@ -3,6 +3,7 @@
     "name": "vnc",
     "class": "guacd",
     "params": [],
+    "settings": [],
     "capabilities": [
       {
         "name": "clipboard",
@@ -81,6 +82,7 @@
     "name": "rdp",
     "class": "guacd",
     "params": [],
+    "settings": [],
     "capabilities": [
       {
         "name": "clipboard",
@@ -158,6 +160,7 @@
     "name": "ssh",
     "class": "guacd",
     "params": [],
+    "settings": [],
     "capabilities": [
       {
         "name": "clipboard",
@@ -233,6 +236,7 @@
     "name": "kasmvnc",
     "class": "annex",
     "params": [],
+    "settings": [],
     "capabilities": [
       {
         "name": "clipboard",
@@ -341,6 +345,7 @@
     "name": "selkies",
     "class": "annex",
     "params": [],
+    "settings": [],
     "capabilities": [
       {
         "name": "clipboard",

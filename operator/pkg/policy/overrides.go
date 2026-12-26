@@ -27,6 +27,7 @@ var overrideClaims = map[string]waasv1alpha2.OverridableField{
 	"nodeSelector":       waasv1alpha2.FieldNodeSelector,
 	"tolerations":        waasv1alpha2.FieldTolerations,
 	"protocol":           waasv1alpha2.FieldProtocol,
+	"protocolSettings":   waasv1alpha2.FieldProtocolParams,
 	"schedule":           waasv1alpha2.FieldSchedule,
 	"labels":             waasv1alpha2.FieldMetadata,
 	"annotations":        waasv1alpha2.FieldMetadata,
@@ -57,6 +58,9 @@ var specExempt = map[string]string{
 
 // connectTimeRights are rights consumed outside the Workspace spec, at
 // session time; the api-server enforces them where the input arrives.
+// protocolParams is consumed in the spec too (overrides.protocolSettings),
+// where CheckProtocolSettings asks for it instead of CheckOverrides: only
+// of the request that brings the settings.
 var connectTimeRights = map[waasv1alpha2.OverridableField]string{
 	waasv1alpha2.FieldProtocolParams: "connect-time guacd parameter tweaks, enforced by the api-server on /connect (the template's userParams — names or cat: selectors, resolved against the registry — stays the fine-grained filter)",
 }

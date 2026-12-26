@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -95,7 +96,7 @@ func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
 	}
 	r, _ := policyListCounter(t, errors.New("apiserver unavailable"), tpl, ws, allowAll)
 	protocols := r.resolveProtocols(ctx, ws, tpl)
-	if protocols.policy != (protocol.PolicyDecision{}) {
+	if !reflect.DeepEqual(protocols.policy, protocol.PolicyDecision{}) {
 		t.Fatalf("a failed policy list must give the zero decision, got %+v", protocols.policy)
 	}
 	if copyE, pasteE, _ := clipboardEnabled(t, protocols.configs[0][kasmcfg.ConfigKey]); copyE || pasteE {

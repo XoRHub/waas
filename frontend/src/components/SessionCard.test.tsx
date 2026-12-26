@@ -69,6 +69,19 @@ describe('SessionCard description tooltip', () => {
   });
 });
 
+describe('SessionCard settings notice', () => {
+  it("says so when some of the user's protocol settings are not applied", () => {
+    renderCard(target({ templateDrifted: false, protocolSettingsIgnored: true }));
+    expect(screen.getByText('settings not applied')).toBeTruthy();
+    expect(screen.getByRole('tooltip').textContent).toContain('withdrawn');
+  });
+
+  it('stays silent otherwise', () => {
+    renderCard(target({ templateDrifted: false }));
+    expect(screen.queryByText('settings not applied')).toBeNull();
+  });
+});
+
 describe('SessionCard ref', () => {
   it('exposes the card root element (the open flow tags it for the view transition)', () => {
     signIn({ username: 'marc' });
