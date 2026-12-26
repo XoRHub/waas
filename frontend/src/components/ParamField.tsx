@@ -193,6 +193,9 @@ export function ParamField({
   disabled?: boolean;
 }) {
   const meta = inherited ? { ...registryMeta, default: inherited } : registryMeta;
+  // Settings are named after config keys: show words, keep the key on hover.
+  const { t } = useTranslation();
+  const label = t(`settingLabels.${meta.name}`, { defaultValue: '' });
   const input = (onChange: (value: string) => void) => {
     switch (meta.kind) {
       case 'enum':
@@ -263,7 +266,13 @@ export function ParamField({
   return (
     <Wrapper className="block">
       <span className="flex items-baseline justify-between">
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{meta.name}</span>
+        {label ? (
+          <span className="text-xs text-slate-600 dark:text-slate-300" title={meta.name}>
+            {label}
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{meta.name}</span>
+        )}
         {meta.live && (
           <span className="rounded bg-emerald-100 px-1 text-[10px] uppercase text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
             live

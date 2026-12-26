@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
-import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
+import { delegatedSettings, ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ProtocolMeta } from '@/types';
 import { fieldSm } from './fields';
@@ -52,9 +52,10 @@ export function ProtocolsFieldset({
   const currentProto = protocols.find((p) => p.name === active);
   // A protocol without connect-time params lists its delegable settings in
   // their place: same toggles, but no value (that goes in its config file).
-  const served = meta?.find((m) => m.name === currentProto?.name);
-  const settings = served?.params?.length ? [] : (served?.settings ?? []);
-  const formMeta = served && settings.length ? [{ ...served, params: settings }] : meta;
+  const settings = delegatedSettings(meta, currentProto?.name ?? '');
+  const formMeta = settings.length
+    ? meta?.map((m) => (m.name === currentProto?.name ? { ...m, params: settings } : m))
+    : meta;
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">

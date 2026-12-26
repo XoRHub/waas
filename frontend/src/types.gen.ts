@@ -260,6 +260,13 @@ export interface Workspace {
    */
   protocolSettingsIgnored?: boolean;
   /**
+   * SettableProtocolSettings names the settings the workspace's creator
+   * may set in runtime.protocolSettings today (their right, the policy
+   * and the template's userParams, as the admission webhook judges
+   * them). A stored name outside this list gets the whole map refused.
+   */
+  settableProtocolSettings?: string[];
+  /**
    * HomeDeletionPending: the home volume is permanently deleted at the
    * workspace's next restart (its template no longer keeps one).
    */

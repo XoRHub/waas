@@ -65,6 +65,7 @@ export function WorkspaceRuntimeForm({
   leadingTabs = [],
   active,
   onSelect,
+  hostHasSettings,
 }: {
   workspace: Workspace;
   /** The dialog footer's Apply button targets this form id. */
@@ -80,6 +81,8 @@ export function WorkspaceRuntimeForm({
   /** Controlled navigation, passed through to TabbedPanels. */
   active?: string;
   onSelect?: (id: string) => void;
+  /** The host's sections edit overrides of their own. */
+  hostHasSettings?: boolean;
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
@@ -551,7 +554,7 @@ export function WorkspaceRuntimeForm({
   // No runtime section at all: say so in the host's sections rather
   // than leave the user wondering where the settings went. Not while the
   // rights are still loading (they would flash the note).
-  const nothingEditable = tabs.length === 0 && templates.isSuccess;
+  const nothingEditable = tabs.length === 0 && templates.isSuccess && !hostHasSettings;
   const allTabs = [
     ...(nothingEditable
       ? leadingTabs.map((tab) => ({

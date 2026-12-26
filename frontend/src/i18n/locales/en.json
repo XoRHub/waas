@@ -95,6 +95,9 @@
     "protocol": "Protocol",
     "protocolDefault": "default",
     "protocolParams": "Connection parameters",
+    "userSettingsHint": "Your own settings for this desktop. Empty = the template's value. They apply at the desktop's next restart.",
+    "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
+    "staleSettingsRemove": "Remove them when I save",
     "protocolParamDefault": "template default",
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",
     "kasmvncManagedConfig": "KasmVNC configuration (managed by the administrator)",
@@ -750,5 +753,24 @@
     "attachExisting": "Start from an existing volume",
     "attachNone": "New empty volume",
     "attachHint": "Retained volumes compatible with the destination namespace."
+  },
+  "settingLabels": {
+    "encoding": {
+      "max_frame_rate": "Max frames per second",
+      "rect_encoding_mode": {
+        "min_quality": "Minimum image quality",
+        "max_quality": "Maximum image quality"
+      }
+    },
+    "desktop": {
+      "resolution": {
+        "width": "Desktop width",
+        "height": "Desktop height"
+      },
+      "allow_resize": "Resize to the browser window"
+    },
+    "keyboard": {
+      "raw_keyboard": "Raw keyboard"
+    }
   }
 }

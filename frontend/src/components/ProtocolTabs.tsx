@@ -232,6 +232,55 @@ export function KasmVNCConfigView({
 }
 
 /**
+ * The settings of a protocol that stand in for connect-time params (only
+ * protocols without any have them), narrowed to the delegated names
+ * (undefined = all of them: admins, template editor).
+ */
+export function delegatedSettings(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+  allowList?: string[],
+): ParamMeta[] {
+  const served = meta?.find((m) => m.name === protocol);
+  if (!served || served.params?.length) return [];
+  return (served.settings ?? []).filter((s) => !allowList || allowList.includes(s.name));
+}
+
+/**
+ * The user's own values for the delegated settings of a workspace (stored
+ * in its overrides, not in the profile). Nothing delegated = nothing shown.
+ */
+export function UserSettingsForm({
+  meta,
+  protocol,
+  allowList,
+  values,
+  onChange,
+}: {
+  meta: ProtocolMeta[] | undefined;
+  protocol: string;
+  allowList?: string[];
+  values: Record<string, string>;
+  onChange: (name: string, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const params = delegatedSettings(meta, protocol, allowList);
+  if (params.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-slate-500 dark:text-slate-400">{t('portal.userSettingsHint')}</p>
+      <ProtocolParamsForm
+        meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
+        protocol={protocol}
+        values={values}
+        onChange={onChange}
+        columns={1}
+      />
+    </div>
+  );
+}
+
+/**
  * The registry-driven parameter form of ONE protocol, grouped into the
  * registry's thematic sections (display, audio, …): within a section the
  * simple params are always visible and the advanced ones sit behind a

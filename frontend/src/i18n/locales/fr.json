@@ -95,6 +95,9 @@
     "protocol": "Protocole",
     "protocolDefault": "défaut",
     "protocolParams": "Paramètres de connexion",
+    "userSettingsHint": "Vos réglages pour ce bureau. Vide = la valeur du template. Ils s'appliquent au prochain redémarrage du bureau.",
+    "staleSettings": "Plus ouverts pour vous et ignorés par le bureau : {{list}}. Enregistrer une modification de vos réglages les supprime.",
+    "staleSettingsRemove": "Les supprimer à l'enregistrement",
     "protocolParamDefault": "valeur du modèle",
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",
     "kasmvncManagedConfig": "Configuration KasmVNC (gérée par l'administrateur)",
@@ -750,5 +753,24 @@
     "attachExisting": "Partir d’un volume existant",
     "attachNone": "Nouveau volume (vide)",
     "attachHint": "Volumes conservés compatibles avec le namespace de destination."
+  },
+  "settingLabels": {
+    "encoding": {
+      "max_frame_rate": "Images par seconde max.",
+      "rect_encoding_mode": {
+        "min_quality": "Qualité d’image minimale",
+        "max_quality": "Qualité d’image maximale"
+      }
+    },
+    "desktop": {
+      "resolution": {
+        "width": "Largeur du bureau",
+        "height": "Hauteur du bureau"
+      },
+      "allow_resize": "Adapter à la fenêtre du navigateur"
+    },
+    "keyboard": {
+      "raw_keyboard": "Clavier brut"
+    }
   }
 }

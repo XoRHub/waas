@@ -915,3 +915,43 @@ func TestProtocolSettings(t *testing.T) {
 		t.Errorf("no overrides: admitted %v", got)
 	}
 }
+
+// What the portal offers follows the rule that judges the request: the
+// userParams with the right, every delegable setting for an admin-created
+// workspace and the template's owner, nothing without the right.
+func TestSettableProtocolSettings(t *testing.T) {
+	const fps = "encoding.max_frame_rate"
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, UserParams: []string{fps}}},
+		Overrides: &waasv1alpha2.TemplateOverrides{
+			Owner: "alice", AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
+		},
+	}}
+	noRight := tpl.DeepCopy()
+	noRight.Spec.Overrides.AllowedFields = nil
+	denying := &waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{Overrides: &waasv1alpha2.PolicyOverrides{}}}
+	all := len(SettableProtocolSettings(&waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{waasv1alpha2.AnnotationRole: "admin"}}}, tpl, nil))
+	if all < 2 {
+		t.Fatalf("an admin-created workspace must get every delegable setting, got %d", all)
+	}
+	for _, tc := range []struct {
+		name, role, username string
+		tpl                  *waasv1alpha2.WorkspaceTemplate
+		pol                  *waasv1alpha2.WorkspacePolicy
+		want                 int
+	}{
+		{"user", "user", "bob", tpl, nil, 1},
+		{"admin-created", "admin", "bob", noRight, denying, all},
+		{"template owner", "user", "alice", noRight, nil, all},
+		{"template owner, policy without the right", "user", "alice", tpl, denying, 0},
+		{"template without the right", "user", "bob", noRight, nil, 0},
+		{"policy without the right", "user", "bob", tpl, denying, 0},
+	} {
+		ws := &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			waasv1alpha2.AnnotationRole: tc.role, waasv1alpha2.AnnotationUsername: tc.username,
+		}}}
+		if got := SettableProtocolSettings(ws, tc.tpl, tc.pol); len(got) != tc.want {
+			t.Errorf("%s: got %v, want %d names", tc.name, got, tc.want)
+		}
+	}
+}

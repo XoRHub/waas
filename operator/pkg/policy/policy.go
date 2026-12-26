@@ -903,20 +903,45 @@ func settingsEntry(tpl *waasv1alpha2.WorkspaceTemplate) *waasv1alpha2.WorkspaceP
 	return nil
 }
 
+// settableNames lists the names one protocol entry admits in the
+// workspace's overrides.protocolSettings: the entry's userParams, or every
+// delegable setting for a platform admin and the template's owner.
+func settableNames(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, id Identity) []string {
+	if !overridesTemplate(ws, tpl, id) {
+		return params.ResolveUserParamNames(entry.Name, entry.UserParams)
+	}
+	var names []string
+	for _, p := range params.DelegableSettings(entry.Name) {
+		names = append(names, p.Name)
+	}
+	return names
+}
+
+// SettableProtocolSettings lists the overrides.protocolSettings names the
+// workspace's creator may set today: none without the protocolParams
+// right. What the portal offers, from the rule that judges the request.
+func SettableProtocolSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy) []string {
+	entry := settingsEntry(tpl)
+	id := IdentityOf(ws)
+	if entry == nil || overrideRight(ws, tpl, pol, id, waasv1alpha2.FieldProtocolParams) != nil {
+		return nil
+	}
+	return settableNames(ws, tpl, entry, id)
+}
+
 // splitSettings splits the workspace's overrides.protocolSettings for one
 // protocol entry of its template: the values the entry admits, and the
 // violations of the others (in name order, then the quality rule). The
 // catalogue (names, kinds, bounds) holds for everyone; a platform admin
-// and the template's owner skip the entry's userParams. A bypass subject
-// does not: the render cannot tell who wrote a value.
+// and the template's owner skip the entry's userParams (settableNames). A
+// bypass subject does not: the render cannot tell who wrote a value.
 func splitSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, id Identity, catalogueOnly bool) (map[string]string, []*params.Violation) {
-	skipUserParams := catalogueOnly || overridesTemplate(ws, tpl, id)
-	allowList := params.ResolveUserParamNames(entry.Name, entry.UserParams)
+	allowList := settableNames(ws, tpl, entry, id)
 	admitted := map[string]string{}
 	var refused []*params.Violation
 	for _, name := range slices.Sorted(maps.Keys(ws.Spec.Overrides.ProtocolSettings)) {
 		value := ws.Spec.Overrides.ProtocolSettings[name]
-		if v := params.ValidateUserSettings(entry.Name, map[string]string{name: value}, allowList, skipUserParams); v != nil {
+		if v := params.ValidateUserSettings(entry.Name, map[string]string{name: value}, allowList, catalogueOnly); v != nil {
 			refused = append(refused, v)
 			continue
 		}

@@ -4,7 +4,12 @@ import { Dialog } from '@/components/Dialog';
 import { ImagePicker } from '@/components/ImagePicker';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
-import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
+import {
+  delegatedSettings,
+  ProtocolParamsForm,
+  ProtocolTabs,
+  UserSettingsForm,
+} from '@/components/ProtocolTabs';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import {
   useCatalog,
@@ -86,6 +91,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const [protoParamsByProto, setProtoParamsByProto] = useState<
     Record<string, Record<string, string>>
   >({});
+  const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
   const [envRows, setEnvRows] = useState<{ name: string; value: string }[]>([]);
   const [scheduleOverride, setScheduleOverride] = useState<WorkspaceSchedule | undefined>(
     undefined,
@@ -183,6 +189,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     setChosen('');
     setProtoTab('');
     setProtoParamsByProto({});
+    setSettingsDraft({});
     setEnvRows([]);
     setScheduleOverride(undefined);
     setLabelsOv({});
@@ -207,6 +214,16 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const effectiveProtocol = (protocolOverridable && chosen) || defaultProtocol;
   const tab = protoNames.includes(protoTab) ? protoTab : effectiveProtocol || protoNames[0] || '';
   const tabProto = tplProtocols.find((p) => p.name === tab);
+  // Mirrors the webhook: the template's owner skips the template's lists
+  // (allowedOverrides, userParams), not the policy's; an admin skips both.
+  const ownsTemplate = !!template?.overridesOwner && template.overridesOwner === user?.username;
+  const mayOverrideParams = canOverrideField('protocolParams', {
+    isAdmin,
+    templateAllows: ownsTemplate ? ['protocolParams'] : template?.allowedOverrides,
+    policyAllows: q?.allowedOverrides,
+  });
+  const settingsAllowList = (p: (typeof tplProtocols)[number]) =>
+    !mayOverrideParams ? [] : isAdmin || ownsTemplate ? undefined : (p.resolvedUserParams ?? []);
 
   const runningLimitReached =
     q?.maxRunningWorkspaces != null && (q.runningWorkspaces ?? 0) >= q.maxRunningWorkspaces;
@@ -240,14 +257,20 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       canOverride('metadata') && Object.keys(labelsOv).length > 0 ? labelsOv : undefined;
     const annotations =
       canOverride('metadata') && Object.keys(annotationsOv).length > 0 ? annotationsOv : undefined;
+    // Unset = not sent: the template's value applies.
+    const settings = tplProtocols
+      .flatMap((p) => delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)))
+      .flatMap((s) => (settingsDraft[s.name] ? [[s.name, settingsDraft[s.name]]] : []));
+    const protocolSettings = settings.length > 0 ? Object.fromEntries(settings) : undefined;
     const overrides =
-      chosenProtocol || env.length > 0 || scheduleOv || labels || annotations
+      chosenProtocol || env.length > 0 || scheduleOv || labels || annotations || protocolSettings
         ? {
             protocol: chosenProtocol,
             env: env.length > 0 ? env : undefined,
             schedule: scheduleOv,
             labels,
             annotations,
+            protocolSettings,
           }
         : undefined;
     create.mutate(
@@ -339,6 +362,15 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             and the admin template editor: template-locked values as
             placeholders, the server-resolved userParams allow-list
             (cat: expanded; admins bypass). */}
+      {tabProto && (
+        <UserSettingsForm
+          meta={meta.data?.data}
+          protocol={tabProto.name}
+          allowList={settingsAllowList(tabProto)}
+          values={settingsDraft}
+          onChange={(name, value) => setSettingsDraft((prev) => ({ ...prev, [name]: value }))}
+        />
+      )}
       {tabProto && (
         <ProtocolParamsForm
           key={tabProto.name}

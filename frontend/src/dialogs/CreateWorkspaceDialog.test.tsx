@@ -186,6 +186,65 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
+  // The template's owner skips its lists (allowedOverrides, userParams),
+  // like an admin; a plain user gets the delegated names with the right.
+  it.each([
+    ['its owner', 'marc', [], 'Raw keyboard'],
+    ['a user with the right', 'zoe', ['protocolParams'], undefined],
+    ['a user without the right', 'zoe', [], null],
+  ])('offers the template settings to %s', async (_who, owner, allowedOverrides, extra) => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const meta = await apiMock.api.get('/api/v1/meta/protocols');
+    const setting = (name: string) => ({ name, kind: 'int', tier: 'ui', category: 'display' });
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'kasmvnc',
+        params: [],
+        settings: [setting('encoding.max_frame_rate'), setting('keyboard.raw_keyboard')],
+      },
+    ]);
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides,
+        overridesOwner: owner,
+        protocols: [
+          {
+            name: 'kasmvnc',
+            port: 6901,
+            default: true,
+            resolvedUserParams: ['encoding.max_frame_rate'],
+          },
+        ],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      if (extra === null) {
+        expect(screen.queryByLabelText(/Max frames per second/)).toBeNull();
+        return;
+      }
+      await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+      expect(screen.queryByLabelText(/Raw keyboard/) !== null).toBe(extra !== undefined);
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
+        string,
+        { overrides?: unknown },
+      ];
+      expect(input.overrides).toEqual({ protocolSettings: { 'encoding.max_frame_rate': '30' } });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/meta/protocols', meta.data);
+    }
+  });
+
   it('the metadata tab is gated on the right and lands in the overrides', async () => {
     signIn({ username: 'marc' });
     renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
