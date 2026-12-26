@@ -217,7 +217,9 @@
     "connecting": "Connexion à votre bureau…",
     "disconnected": "La connexion a été fermée.",
     "openedElsewhere": "Ce bureau a peut-être été ouvert dans un autre onglet ou sur un autre appareil.",
-    "idleTimeout": "Déconnecté après 20 minutes sans activité.",
+    "idleTimeout": "Déconnecté pour inactivité.",
+    "idleWarning": "Aucune activité : cette session sera déconnectée dans moins d'une minute.",
+    "idleStay": "Rester connecté",
     "back": "Retour à mes espaces",
     "failed": "Impossible de se connecter au bureau.",
     "insecureContext": "Ce bureau nécessite une connexion sécurisée : ouvrez le portail en HTTPS.",
@@ -225,6 +227,7 @@
     "waking": "Réveil de votre workspace…",
     "starting": "Démarrage de votre bureau…",
     "wakeHint": "Cela peut prendre un instant, le temps que le workspace redémarre.",
+    "suspended": "« {{name}} » a été suspendu.",
     "wakeTimeout": "« {{name}} » n'est pas devenu prêt à temps. Il démarre peut-être encore — réessayez, ou vérifiez son état depuis le portail.",
     "notFound": "Ce workspace n'existe plus."
   },

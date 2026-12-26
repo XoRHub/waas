@@ -217,7 +217,9 @@
     "connecting": "Connecting to your desktop…",
     "disconnected": "The connection was closed.",
     "openedElsewhere": "This desktop may have been opened in another tab or on another device.",
-    "idleTimeout": "Disconnected after 20 minutes without activity.",
+    "idleTimeout": "Disconnected for inactivity.",
+    "idleWarning": "No activity: this session will be disconnected in less than a minute.",
+    "idleStay": "Stay connected",
     "back": "Back to my workspaces",
     "failed": "Could not connect to the desktop.",
     "insecureContext": "This desktop needs a secure connection: open the portal over HTTPS.",
@@ -225,6 +227,7 @@
     "waking": "Waking your workspace…",
     "starting": "Starting your desktop…",
     "wakeHint": "This can take a moment while the workspace scales back up.",
+    "suspended": "“{{name}}” has been suspended.",
     "wakeTimeout": "“{{name}}” did not become ready in time. It may still be starting — retry, or check its status from the portal.",
     "notFound": "This workspace no longer exists."
   },

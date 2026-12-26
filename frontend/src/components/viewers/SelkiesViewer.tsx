@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { keepAnnexCookieFresh, setAnnexCookie } from '@/lib/annexCookie';
 import { selkiesPath } from '@/lib/selkiesPath';
 import { forwardKey } from '@/components/viewers/forwardKey';
+import { watchActivity } from '@/components/viewers/activity';
 import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
 /**
@@ -13,7 +14,7 @@ import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
  * iframe closes its WebSocket: that is the session's disconnect.
  */
 export const SelkiesViewer = forwardRef<ViewerHandle, ViewerProps>(function SelkiesViewer(
-  { result, workspaceId, onStateChange, onEnd, autoFocus },
+  { result, workspaceId, onStateChange, onEnd, onActivity, autoFocus },
   ref,
 ) {
   const { t } = useTranslation();
@@ -80,6 +81,7 @@ export const SelkiesViewer = forwardRef<ViewerHandle, ViewerProps>(function Selk
         }
         // Bound to this document's window: it dies with it.
         frame.contentWindow?.addEventListener('keydown', forwardKey, true);
+        if (frame.contentWindow) watchActivity(frame.contentWindow, onActivity);
         onStateChange('connected');
         if (autoFocus) frame.focus();
       }}

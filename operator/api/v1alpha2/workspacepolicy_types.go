@@ -272,6 +272,16 @@ type PolicyLifecycle struct {
 	// +optional
 	IdleSuspendAfter *metav1.Duration `json:"idleSuspendAfter,omitempty"`
 
+	// IdleDisconnectAfter ends a session left without keyboard, pointer
+	// or touch input for this long, so the workspace can then count as
+	// idle for idleSuspendAfter. The portal applies it, after a
+	// one-minute warning, on every session protocol: a soft control (the
+	// user may reconnect at once, and watching a video is not input).
+	// Absent = a session is never ended for inactivity.
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('2m')",message="idleDisconnectAfter must be at least 2m"
+	// +optional
+	IdleDisconnectAfter *metav1.Duration `json:"idleDisconnectAfter,omitempty"`
+
 	// MaxLifetime deletes the workspace (home included) this long after
 	// creation. Zero/absent = never. Deletion is announced through the
 	// workspace's Events and status conditions.

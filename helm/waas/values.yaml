@@ -131,7 +131,7 @@ defaultPolicy:
     aggregate: { cpu: "2", memory: 3Gi, storage: 15Gi }
     # -- Sizing the portal proposes when the user doesn't choose; display-only, never enforced (a per-image default takes precedence).
     defaults: { cpu: 500m, memory: 512Mi }
-  # -- Workspace longevity bounds; empty = never suspended/deleted.
+  # -- Workspace longevity bounds; empty = never suspended/deleted. Optional `idleDisconnectAfter` (at least 2m) ends a session left without keyboard, pointer or touch input this long, after a one-minute warning in the portal (absent = never).
   lifecycle:
     # -- Pause (compute released, home kept) a workspace idle this long.
     idleSuspendAfter: 2h
@@ -180,7 +180,7 @@ adminPolicy:
   images: []
   # -- Caps on what an admin can consume; empty = unlimited (the point of this policy).
   limits: {}
-  # -- Workspace longevity bounds; empty = never suspended/deleted.
+  # -- Workspace longevity bounds; empty = never suspended/deleted. Optional `idleDisconnectAfter` (at least 2m) ends a session left without keyboard, pointer or touch input this long, after a one-minute warning in the portal (absent = never).
   lifecycle: {}
   # -- Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit).
   clipboard: {}

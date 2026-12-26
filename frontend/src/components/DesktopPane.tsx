@@ -13,10 +13,14 @@ import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
+import { watchActivity } from '@/components/viewers/activity';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
 export type { ConnectionState };
+
+// How long before the idle disconnect the pane warns.
+const IDLE_WARNING_MS = 60_000;
 
 export interface DesktopPaneHandle {
   disconnect: () => void;
@@ -31,6 +35,9 @@ export interface DesktopPaneHandle {
   /** KasmVNC only: the live session id (null off the kasm path) — the
    *  overlay's Files section addresses /p/kasmvnc/{id}/waas/… with it. */
   readSessionId: () => string | null;
+  /** Input outside the pane that belongs to its session (the session
+   *  menu, an upload in progress): feeds the pane's idle timer. */
+  markActive: () => void;
 }
 
 /**
@@ -82,8 +89,30 @@ export const DesktopPane = forwardRef<
   // WHY (quota, policy, phase); swallowing it left users with a bare
   // "connection failed". Also a viewer's own reason for an ended session.
   const [failDetail, setFailDetail] = useState<string | null>(null);
-  // The session ended on the client's own idle timeout.
+  // The session ended for inactivity (the policy's bound, or the
+  // client's own idle timeout).
   const [idle, setIdle] = useState(false);
+  const lastActivity = useRef(0);
+  const [idleWarning, setIdleWarning] = useState(false);
+  const idleBannerRef = useRef<HTMLDivElement>(null);
+  // What held the keyboard when the warning came up, through same-origin
+  // iframes: a client drops its inner focus once the page takes it away.
+  const desktopFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!idleWarning) return;
+    let el = document.activeElement;
+    if (!containerRef.current?.contains(el)) el = null;
+    for (;;) {
+      const inner = (el as HTMLIFrameElement | null)?.contentDocument?.activeElement;
+      if (!inner) break;
+      el = inner;
+    }
+    desktopFocus.current = el;
+  }, [idleWarning]);
+  const markActive = useCallback(() => {
+    lastActivity.current = Date.now();
+    setIdleWarning(false);
+  }, []);
   // Bumping the generation re-runs the connection effect: that IS the
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
@@ -133,6 +162,7 @@ export const DesktopPane = forwardRef<
     // The bridge outlives the viewers: read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
     readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
+    markActive,
   }));
 
   useEffect(() => {
@@ -196,6 +226,31 @@ export const DesktopPane = forwardRef<
     setBoth,
   ]);
 
+  // The policy's bound on a session without input, whatever the
+  // protocol. Absent, the pane never ends a session for inactivity.
+  const idleAfterMs = (session?.result.capabilities?.idleDisconnectSeconds ?? 0) * 1000;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!idleAfterMs || state !== 'connected' || !container) return;
+    markActive();
+    // Not the warning's own events: a press that removed it would land
+    // its click on the desktop underneath. Its button does the reset.
+    const unwatch = watchActivity(container, (e) => {
+      if (!idleBannerRef.current?.contains(e.target as Node)) markActive();
+    });
+    // Timestamps, not a countdown: a background tab throttles its timers.
+    const tick = setInterval(() => {
+      const left = lastActivity.current + idleAfterMs - Date.now();
+      if (left <= 0) endSession('disconnected', true);
+      else setIdleWarning(left <= IDLE_WARNING_MS);
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      unwatch();
+      setIdleWarning(false);
+    };
+  }, [idleAfterMs, state, markActive, endSession]);
+
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
   return (
@@ -223,9 +278,33 @@ export const DesktopPane = forwardRef<
           onStateChange={setBoth}
           onUpstreamUnreachable={onUpstreamUnreachable}
           onEnd={endSession}
+          onActivity={markActive}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
           autoFocus={autoFocus}
         />
+      )}
+      {state === 'connected' && idleWarning && (
+        <div
+          ref={idleBannerRef}
+          role="alert"
+          className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
+        >
+          <span>{t('connect.idleWarning')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              // The button unmounts focused: hand the keyboard back to the
+              // desktop (the viewer's iframe, else the pane guacd reads).
+              const container = containerRef.current;
+              (container?.querySelector('iframe') ?? container)?.focus();
+              (desktopFocus.current as HTMLElement | null)?.focus?.();
+              markActive();
+            }}
+            className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
+          >
+            {t('connect.idleStay')}
+          </button>
+        </div>
       )}
       {state !== 'connected' && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">

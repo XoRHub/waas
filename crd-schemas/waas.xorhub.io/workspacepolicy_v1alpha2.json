@@ -87,6 +87,16 @@
         "lifecycle": {
           "description": "Lifecycle bounds workspace longevity to fight accumulation.",
           "properties": {
+            "idleDisconnectAfter": {
+              "description": "IdleDisconnectAfter ends a session left without keyboard, pointer\nor touch input for this long, so the workspace can then count as\nidle for idleSuspendAfter. The portal applies it, after a\none-minute warning, on every session protocol: a soft control (the\nuser may reconnect at once, and watching a video is not input).\nAbsent = a session is never ended for inactivity.",
+              "type": "string",
+              "x-kubernetes-validations": [
+                {
+                  "message": "idleDisconnectAfter must be at least 2m",
+                  "rule": "duration(self) >= duration('2m')"
+                }
+              ]
+            },
             "idleSuspendAfter": {
               "description": "IdleSuspendAfter pauses a workspace with no active session for\nthis long (compute freed, home kept). Zero/absent = never.",
               "type": "string"

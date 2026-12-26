@@ -4,6 +4,7 @@ import { toggleFullscreen } from '@/lib/fullscreen';
 import { keepAnnexCookieFresh } from '@/lib/annexCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 import { forwardKey } from '@/components/viewers/forwardKey';
+import { watchActivity } from '@/components/viewers/activity';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
 // KasmVNC client connection_state → pane state. 'disconnected' is final:
@@ -22,7 +23,7 @@ const KASM_STATES: Record<string, ConnectionState> = {
  * disconnects cleanly on unload): that is the session's disconnect.
  */
 export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function KasmVNCViewer(
-  { result, workspaceId, clipboard, onStateChange, onEnd, autoFocus },
+  { result, workspaceId, clipboard, onStateChange, onEnd, onActivity, autoFocus },
   ref,
 ) {
   const { t } = useTranslation();
@@ -39,6 +40,11 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       // The last connection wins on the desktop: a client that reconnects
       // by itself takes it back, and two tabs evict each other forever.
       reconnect: '0',
+      // The client cuts a session after 20 minutes without input by
+      // itself, and has no "never": 0 or a non-number falls back to
+      // those 20 minutes. A year, in minutes, leaves idleness to the
+      // pane's timer, which follows the policy.
+      idle_disconnect: '525600',
       resize: 'remote',
       // Embedded (iframe) KasmVNC defaults clipboard_up/down/seamless
       // to OFF when show_control_bar is absent, killing copy-paste in
@@ -87,7 +93,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       if (next === 'disconnected' || action === 'idle_session_timeout') {
         // The client then navigates itself away: the session is over.
         // 'disconnected' unmounts the iframe (a later idle_session_timeout
-        // is dropped above): one that gets here is the real 20-min idle
+        // is dropped above): one that gets here is the client's own idle
         // timeout. Any other close may be another connection taking the
         // desktop, which the pane hints at.
         const idle = action === 'idle_session_timeout';
@@ -152,6 +158,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
         // Bound to this document's window: it dies with it, and the
         // next load (reload, disconnected.html) binds the new one.
         frame.contentWindow?.addEventListener('keydown', forwardKey, true);
+        if (frame.contentWindow) watchActivity(frame.contentWindow, onActivity);
       }}
     />
   );

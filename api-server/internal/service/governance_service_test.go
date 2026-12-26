@@ -567,6 +567,29 @@ func TestUpsertPolicyUploadLimit(t *testing.T) {
 	}
 }
 
+// The idle disconnect round-trips through the editor; under 2m is a 400,
+// mirroring the CRD rule.
+func TestUpsertPolicyIdleDisconnect(t *testing.T) {
+	svc := newGovernanceFixture(t, nil, nil)
+	m, err := svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+		Lifecycle: map[string]string{"idleDisconnectAfter": "15m"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Lifecycle["idleDisconnectAfter"] != "15m0s" {
+		t.Fatalf("idleDisconnectAfter must round-trip through the admin editor, got %+v", m.Lifecycle)
+	}
+	for _, bad := range []string{"1m59s", "soon"} {
+		_, err = svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+			Lifecycle: map[string]string{"idleDisconnectAfter": bad},
+		})
+		if err == nil || !strings.Contains(err.Error(), "lifecycle.idleDisconnectAfter:") {
+			t.Fatalf("idleDisconnectAfter %q must be a 400, got %v", bad, err)
+		}
+	}
+}
+
 // registryImageInput is a minimal valid registry-mode upsert payload
 // carrying the given catalog block.
 func registryImageInput(catalog *model.CatalogSourceModel) UpsertImageInput {

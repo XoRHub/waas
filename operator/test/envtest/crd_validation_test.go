@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -307,6 +308,36 @@ func TestWorkspacePolicyUploadLimit(t *testing.T) {
 	}
 	if ft := stored.Spec.FileTransfer; ft == nil || ptr.Deref(ft.MaxUploadBytes, 0) != 8<<30 {
 		t.Fatalf("maxUploadBytes pruned from the stored policy: %+v", ft)
+	}
+}
+
+// lifecycle.idleDisconnectAfter is in the served schema, from 2m up: the
+// portal warns one minute before it disconnects.
+func TestWorkspacePolicyIdleDisconnect(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-idle-disconnect")
+	ctx := context.Background()
+
+	pol := &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "under", Namespace: ns},
+		Spec: waasv1alpha2.WorkspacePolicySpec{Lifecycle: &waasv1alpha2.PolicyLifecycle{
+			IdleDisconnectAfter: &metav1.Duration{Duration: 119 * time.Second},
+		}},
+	}
+	if err := adminCli.Create(ctx, pol); err == nil {
+		t.Fatal("idleDisconnectAfter: 1m59s must be rejected by the schema")
+	}
+	pol.Name = "ok"
+	pol.Spec.Lifecycle.IdleDisconnectAfter = &metav1.Duration{Duration: 2 * time.Minute}
+	if err := adminCli.Create(ctx, pol); err != nil {
+		t.Fatalf("idleDisconnectAfter: 2m must be admitted: %v", err)
+	}
+	stored := &waasv1alpha2.WorkspacePolicy{}
+	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "ok"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	if lc := stored.Spec.Lifecycle; lc == nil || lc.IdleDisconnectAfter == nil || lc.IdleDisconnectAfter.Duration != 2*time.Minute {
+		t.Fatalf("idleDisconnectAfter pruned from the stored policy: %+v", lc)
 	}
 }
 

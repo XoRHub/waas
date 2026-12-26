@@ -186,6 +186,118 @@ describe('DesktopPane', () => {
   });
 });
 
+describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', () => {
+  const caps = (idleDisconnectSeconds?: number): SessionCapabilities => ({
+    clipboardCopy: true,
+    clipboardPaste: true,
+    fileUpload: false,
+    fileDownload: false,
+    audioPlayback: false,
+    microphone: false,
+    idleDisconnectSeconds,
+  });
+  // A connected guacd session under fake timers.
+  const renderConnected = async (capabilities: SessionCapabilities) => {
+    vi.useFakeTimers();
+    apiMock.api.post.mockResolvedValue({ data: { ...connectResult, capabilities } });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    return onStateChange;
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('never disconnects for inactivity when the policy declares nothing', async () => {
+    const onStateChange = await renderConnected(caps());
+
+    await act(() => vi.advanceTimersByTimeAsync(48 * 3600_000));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('warns one minute before, then ends the session as idle', async () => {
+    const onStateChange = await renderConnected(caps(300));
+
+    await act(() => vi.advanceTimersByTimeAsync(239_000));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByRole('alert').textContent).toContain('connect.idleWarning');
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+    expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('starts over on input in the pane and on the stay button', async () => {
+    const onStateChange = await renderConnected(caps(300));
+
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+    fireEvent.keyDown(screen.getByRole('application'));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+    const stay = screen.getByRole('button', { name: 'connect.idleStay' });
+    stay.focus();
+    fireEvent.click(stay);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('application'));
+
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    await act(() => vi.advanceTimersByTimeAsync(51_000));
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+  });
+
+  // A press that removed the warning would land its click on the desktop.
+  it('leaves a press on the warning to its button', async () => {
+    await renderConnected(caps(300));
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'connect.idleStay' }));
+
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('counts input outside the pane through its handle, and forgets the warning with the session', async () => {
+    vi.useFakeTimers();
+    apiMock.api.post.mockResolvedValue({ data: { ...connectResult, capabilities: caps(300) } });
+    const onStateChange = vi.fn();
+    const ref = createRef<DesktopPaneHandle>();
+    render(<DesktopPane ref={ref} workspaceId="w1" onStateChange={onStateChange} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => guac.instances[0].onstatechange?.(3));
+
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => ref.current!.markActive());
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(250_000));
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+
+    // The session drops under the warning, then comes back: no stale warning.
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => guac.instances[0].onstatechange?.(5));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('follows the clock, not the number of ticks (a background tab throttles timers)', async () => {
+    const onStateChange = await renderConnected(caps(300));
+
+    vi.setSystemTime(Date.now() + 301_000);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+  });
+});
+
 describe('DesktopPane key remap', () => {
   afterEach(() => useAuthStore.setState({ user: null }));
   const setRemap = (keyRemap: Record<string, string>) =>
@@ -653,6 +765,9 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(q.get('autoconnect')).toBe('1');
     // The last connection wins: the evicted client must not take it back.
     expect(q.get('reconnect')).toBe('0');
+    // The client's own 20-minute idle cut is pushed out of reach (it has
+    // no "never"): idleness is the pane's, and only under a policy.
+    expect(q.get('idle_disconnect')).toBe('525600');
     expect(q.get('resize')).toBe('remote');
     expect(q.get('clipboard_up')).toBe('1');
     expect(q.get('clipboard_down')).toBe('1');
@@ -815,6 +930,52 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     fromClient({ action: 'connection_state', value: 'connected' });
 
     expect(document.activeElement).toBe(frame);
+  });
+
+  it('counts input inside the client iframe as activity', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      const { onStateChange, frame, fromClient, loadClient } = await renderKasm({
+        clipboardCopy: true,
+        clipboardPaste: true,
+        fileUpload: false,
+        fileDownload: false,
+        audioPlayback: false,
+        microphone: false,
+        idleDisconnectSeconds: 300,
+      });
+      loadClient();
+      fromClient({ action: 'connection_state', value: 'connected' });
+
+      await act(() => vi.advanceTimersByTimeAsync(250_000));
+      expect(screen.getByRole('alert')).toBeTruthy();
+      act(() => {
+        frame.contentWindow!.dispatchEvent(new Event('pointermove'));
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+      const canvas = frame.contentDocument!.createElement('canvas');
+      canvas.tabIndex = -1;
+      frame.contentDocument!.getElementById('noVNC_container')!.appendChild(canvas);
+      frame.focus();
+      canvas.focus();
+      await act(() => vi.advanceTimersByTimeAsync(250_000));
+      expect(onStateChange).toHaveBeenLastCalledWith('connected');
+
+      // The stay button hands the keyboard back to the client, down to
+      // the element that held it (the client drops it with the page focus).
+      const stay = screen.getByRole('button', { name: 'connect.idleStay' });
+      stay.focus();
+      canvas.blur();
+      fireEvent.click(stay);
+      expect(document.activeElement).toBe(frame);
+      expect(frame.contentDocument!.activeElement).toBe(canvas);
+
+      await act(() => vi.advanceTimersByTimeAsync(301_000));
+      expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
+      expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ends the session on idle_session_timeout', async () => {

@@ -846,7 +846,7 @@ export interface QuotaStatus {
   used?: { [key: string]: string }; // current aggregates
   perWorkspace?: { [key: string]: string }; // desktop caps the sliders clamp to (cpu/memory/home)
   defaults?: { [key: string]: string }; // policy-proposed sizing (image defaults win)
-  lifecycle?: { [key: string]: string }; // idleSuspendAfter / maxLifetime
+  lifecycle?: { [key: string]: string }; // idleSuspendAfter / idleDisconnectAfter / maxLifetime
   /**
    * Features flags what the resolved policy opts the user into (e.g.
    * "remoteWorkspaces"); the UI hides gated tabs from it.
@@ -1062,6 +1062,12 @@ export interface SessionCapabilities {
   fileUploadMaxBytes?: number /* int64 */;
   audioPlayback: boolean;
   microphone: boolean;
+  /**
+   * IdleDisconnectSeconds is how long the session may stay without
+   * input before the portal ends it (the policy's
+   * lifecycle.idleDisconnectAfter). Absent: never.
+   */
+  idleDisconnectSeconds?: number /* int64 */;
   /**
    * Extras are the session protocol's own viewer preferences, read off
    * the template: a key is present when set, never carried as "false"

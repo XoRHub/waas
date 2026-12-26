@@ -679,7 +679,7 @@ type QuotaStatus struct {
 	Used                 map[string]string `json:"used,omitempty"`         // current aggregates
 	PerWorkspace         map[string]string `json:"perWorkspace,omitempty"` // desktop caps the sliders clamp to (cpu/memory/home)
 	Defaults             map[string]string `json:"defaults,omitempty"`     // policy-proposed sizing (image defaults win)
-	Lifecycle            map[string]string `json:"lifecycle,omitempty"`    // idleSuspendAfter / maxLifetime
+	Lifecycle            map[string]string `json:"lifecycle,omitempty"`    // idleSuspendAfter / idleDisconnectAfter / maxLifetime
 	// Features flags what the resolved policy opts the user into (e.g.
 	// "remoteWorkspaces"); the UI hides gated tabs from it.
 	Features map[string]bool `json:"features,omitempty"`
@@ -847,6 +847,10 @@ type SessionCapabilities struct {
 	FileUploadMaxBytes int64 `json:"fileUploadMaxBytes,omitempty"`
 	AudioPlayback      bool  `json:"audioPlayback"`
 	Microphone         bool  `json:"microphone"`
+	// IdleDisconnectSeconds is how long the session may stay without
+	// input before the portal ends it (the policy's
+	// lifecycle.idleDisconnectAfter). Absent: never.
+	IdleDisconnectSeconds int64 `json:"idleDisconnectSeconds,omitempty"`
 	// Extras are the session protocol's own viewer preferences, read off
 	// the template: a key is present when set, never carried as "false"
 	// (kasmvnc: showSidebar). Absent when there is none.

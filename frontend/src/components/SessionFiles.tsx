@@ -72,6 +72,7 @@ export function SessionFiles({
   canUpload,
   canDownload,
   maxUploadBytes,
+  onActivity,
 }: {
   workspaceId: string;
   sessionId: string;
@@ -79,6 +80,8 @@ export function SessionFiles({
   canDownload: boolean;
   /** The cap on one upload at /connect; each token refresh updates it. */
   maxUploadBytes?: number;
+  /** Feeds the session's idle timer while an upload runs. */
+  onActivity?: () => void;
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(maxUploadBytes);
@@ -129,6 +132,9 @@ export function SessionFiles({
     const size = Array.from(files).reduce((n, f) => n + f.size, 0);
     setBusy(true);
     setUploadError(null);
+    // A transfer in progress is not an idle session, however long it
+    // runs and whether or not the menu stays open.
+    const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
       const caps = await withFreshCookie(workspaceId, sessionId);
       if (caps) setLimit(caps.fileUploadMaxBytes);
@@ -150,6 +156,8 @@ export function SessionFiles({
     } catch (e: unknown) {
       setUploadError(typeof e === 'number' ? e : 0);
     } finally {
+      clearInterval(keepActive);
+      onActivity?.();
       setBusy(false);
     }
   };

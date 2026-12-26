@@ -95,14 +95,16 @@ function RemoteConnect({ id }: { id: string }) {
 }
 
 // WorkspaceConnect wakes a stopped/paused workspace on open, shows a
-// waiting screen until it is Running, then connects the session.
+// waiting screen until it is Running, then connects the session. A
+// workspace that goes down later is not woken again: the page asks.
+// Otherwise a forgotten tab would undo every idle suspension.
 function WorkspaceConnect({ id }: { id: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const workspaces = useWorkspaces();
   const resume = useWorkspaceAction();
   const wokeRef = useRef(false);
-  const [startedAt] = useState(() => Date.now());
+  const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
 
   const workspace = workspaces.data?.data.find((ws) => ws.id === id);
@@ -111,17 +113,24 @@ function WorkspaceConnect({ id }: { id: string }) {
   const isDown = phase === 'Paused' || phase === 'Stopped';
   const isFailed = phase === 'Failed' || phase === 'Terminating';
 
-  // Auto-resume a down workspace once, when the page is opened on it.
+  // Whether the page is bringing the workspace up: decided by the first
+  // phase it sees (null until then), afterwards only by the Resume button.
+  const [resuming, setResuming] = useState<boolean | null>(null);
+  if (phase && resuming === null) setResuming(isDown);
+  if (isRunning && resuming) setResuming(false);
+  const suspended = isDown && resuming === false;
+
+  // Resume a down workspace once per ask.
   useEffect(() => {
-    if (isDown && !wokeRef.current && !resume.isPending) {
+    if (resuming && isDown && !wokeRef.current && !resume.isPending) {
       wokeRef.current = true;
       resume.mutate({ id, action: 'resume' });
     }
-  }, [isDown, id, resume]);
+  }, [resuming, isDown, id, resume]);
 
   // While waking/starting, poll the workspace fast and enforce the timeout.
   useEffect(() => {
-    if (isRunning || isFailed || timedOut) return;
+    if (isRunning || isFailed || timedOut || suspended) return;
     if (!workspace) return;
     const timer = setInterval(() => {
       if (Date.now() - startedAt > WAKE_TIMEOUT_MS) {
@@ -131,12 +140,18 @@ function WorkspaceConnect({ id }: { id: string }) {
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, [isRunning, isFailed, timedOut, workspace, workspaces, startedAt]);
+  }, [isRunning, isFailed, timedOut, suspended, workspace, workspaces, startedAt]);
 
   const retry = () => {
     setTimedOut(false);
+    setStartedAt(Date.now());
     wokeRef.current = false;
     void workspaces.refetch();
+  };
+  const resumeNow = () => {
+    setStartedAt(Date.now());
+    wokeRef.current = false;
+    setResuming(true);
   };
 
   // Loading the list, or the workspace vanished.
@@ -174,6 +189,18 @@ function WorkspaceConnect({ id }: { id: string }) {
         message={workspace.message || t('connect.failed')}
         actionLabel={t('connect.back')}
         onAction={() => navigate('/')}
+      />
+    );
+  }
+
+  if (suspended) {
+    return (
+      <ErrorScreen
+        message={t('connect.suspended', { name: workspace.displayName || workspace.name })}
+        actionLabel={t('portal.resume')}
+        onAction={resumeNow}
+        secondaryLabel={t('connect.back')}
+        onSecondary={() => navigate('/')}
       />
     );
   }

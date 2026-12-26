@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
@@ -202,6 +203,19 @@ func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
 		}
 		if got := For(p.Name).Capabilities(allGranted, nil).UnenforcedDenials; len(got) != 0 {
 			t.Errorf("%s: a granted right is flagged: %v", p.Name, got)
+		}
+	}
+}
+
+// The policy's idle bound reaches the portal on every protocol, which
+// applies it; a policy that declares none sends nothing.
+func TestIdleDisconnectCapability(t *testing.T) {
+	for _, proto := range []string{"vnc", "rdp", "ssh", "kasmvnc", "selkies"} {
+		if got := For(proto).Capabilities(Grants{IdleDisconnectAfter: 15 * time.Minute}, nil).IdleDisconnectSeconds; got != 900 {
+			t.Errorf("%s: got %d, want 900", proto, got)
+		}
+		if got := For(proto).Capabilities(Grants{}, nil).IdleDisconnectSeconds; got != 0 {
+			t.Errorf("%s: no policy bound must stay absent, got %d", proto, got)
 		}
 	}
 }

@@ -229,6 +229,47 @@ Nothing else to touch: the CRD enum, the api-server validation, the
 admin editors (`GET /api/v1/meta/override-fields`) and the enforcement
 all derive from that single registry.
 
+## Idle disconnect (`lifecycle.idleDisconnectAfter`)
+
+An open session always counts as activity for
+`lifecycle.idleSuspendAfter`, so a desktop left open in a forgotten tab
+is never paused. `lifecycle.idleDisconnectAfter` (a duration, at least
+`2m`) ends a session left without input, which lets the idle sweeper
+then see the workspace as idle.
+
+- **Opt-in**: a policy that does not declare the field never ends a
+  session for inactivity, whatever the protocol. The KasmVNC client's
+  own 20-minute cut is pushed out of reach for that reason
+  ([kasmvnc-internals.md](kasmvnc-internals.md), § Portal integration).
+  A template that sets KasmVNC's server-side `user_session.idle_timeout`
+  has declared a timeout of its own, which keeps working.
+- **Path**: `/connect` resolves the connecting user's policy and sends
+  the bound as `capabilities.idleDisconnectSeconds`, for workspaces and
+  remote workspaces alike. `DesktopPane` runs the one timer, for every
+  viewer (guacd, kasmvnc, selkies): key, pointer, touch and wheel input
+  on the pane, and inside the same-origin iframe of the two clients that
+  have one. It compares timestamps, since a background tab throttles its
+  timers. One minute before the deadline the pane shows a warning with a
+  "stay connected" button (any input does the same); on expiry it
+  unmounts the viewer, the ordinary disconnect. In a split view each
+  pane counts for itself. Input in the session menu counts for its
+  pane, and so does a file upload from that menu for as long as it runs.
+- **No wake-up by a forgotten tab**: the connect page resumes a paused
+  workspace only when it is opened on one. A workspace paused under an
+  open page (the idle sweeper, after this disconnect) shows a
+  "suspended" screen with a Resume button. The split view never
+  resumes: a pane only offers Retry.
+- **A soft control**: the portal applies it, not the proxy. Retry
+  reconnects at once, and someone who bypasses the portal's script is
+  not disconnected. It bounds forgotten sessions, not a determined user.
+- **Input only**: output is not activity. Watching a video, or a long
+  build scrolling in a terminal, is an idle session.
+- **Known limits**: input the portal page never sees does not count.
+  A gamepad on Selkies (polled by its client, no DOM event), input in a
+  window the desktop client opened on a second screen, and an upload
+  made inside the Selkies client (its own transfer, which reports
+  nothing to the page) all leave the session idle.
+
 ## Threat model
 
 | Threat | Mitigation |

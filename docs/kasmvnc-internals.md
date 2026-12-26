@@ -346,10 +346,18 @@ hidden, using these messages, checked against the client served by
   the overlay shortcut never reaches the desktop, whereas guac sessions
   forward it as well. The listener dies with the iframe document; the
   next load binds the new one.
-- **Idle timeout**: the client disconnects after 20 minutes without
-  input; the portal never sends `set_idle_timeout`, and
-  `idle_disconnect=0` does not disable it (the client falls back to
-  1200 s).
+- **Idle timeout**: by default the client disconnects after 20 minutes
+  without input (`initSetting('idle_disconnect', 20)`, in minutes). It
+  has no "never": its 5 s check reads
+  `kasmIdleDisconnectInS || 1200`, so `idle_disconnect=0` or a
+  non-number falls back to 1200 s. The portal therefore loads the client
+  with `idle_disconnect=525600` (a year), which puts the client's timer
+  out of reach while its keep-alive goes on; it never sends
+  `set_idle_timeout`. Idleness is the pane's own timer, and only when
+  the policy declares `lifecycle.idleDisconnectAfter`. The server-side
+  `user_session.idle_timeout` of a template's KasmVNC config is
+  untouched: Xvnc closes the connection, and the pane reports a plain
+  disconnect.
 - **Load fallback**: the client reports its own state, so `onLoad` does
   not mean "connected". An iframe page without the client's
   `noVNC_container` element is an error page (wwt refusing the request
