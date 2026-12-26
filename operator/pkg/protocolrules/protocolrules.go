@@ -17,8 +17,10 @@
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
 //     its entry's config parsed, its policy-managed keys, its refused
-//     keys, then the managed env and the refused env; selkies: the managed env, then a PASSWORD env
-//     whenever the template brings its own credentials);
+//     keys, then the managed env and the refused env, each message
+//     generated from the settings catalogue of operator/pkg/params;
+//     selkies: the managed env, then a PASSWORD env whenever the
+//     template brings its own credentials);
 //  5. the image profile: the user's form, the uid then gid bounds, then
 //     the protocols it applies to (uid/gid: kasmvnc; user: a protocol
 //     with a default user).
@@ -66,16 +68,10 @@ var osRuleHint = map[string]string{
 	"rdp": ": in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies",
 }
 
-// The env each protocol's operator driver owns (its ManagedEnv), and why,
-// for the refusal. The kasmvnc text is pinned by the webhook golden.
-var managedEnv = []struct {
-	protocol string
-	names    []string
-	why      string
-}{
-	{string(waasv1alpha2.ProtocolKasmVNC), kasmcfg.ManagedEnv, "the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent"},
-	{string(waasv1alpha2.ProtocolSelkies), selkiescfg.ManagedEnv, "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection"},
-}
+// The env the selkies operator driver owns (its ManagedEnv), and why, for
+// the refusal. The kasmvnc refusals are generated from the settings
+// catalogue instead (operator/pkg/params, kasmcfg).
+const selkiesEnvWhy = "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection"
 
 // ValidateTemplate returns the first protocol rule the template breaks,
 // nil when it breaks none. The order is part of the contract (the
@@ -160,41 +156,42 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	// exclusive session, and stamps them over the config at
 	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
 	// here for those exact keys would be silently overwritten, the same
-	// "silently ignored field" trap, so refuse them and point at the
-	// policy. Some keys WaaS does not stamp are refused too
-	// (kasmcfg.RefusedKeys); the rest (allow_mimetypes…)
-	// is left to the admin and untouched.
-	if kasm := spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); kasm != nil && kasm.Config != "" {
-		if bad, err := kasmcfg.PolicyManagedKeys(kasm.Config); err != nil {
+	// "silently ignored field" trap, so refuse them. Some keys WaaS does
+	// not stamp are refused too (kasmcfg.RefusedKeys); the rest
+	// (allow_mimetypes…) is left to the admin and untouched. Same trap for
+	// the env the operator stamps on the containers (the driver's
+	// ManagedEnv), then the env that gets around what WaaS enforces. Each
+	// message names every offending key or env with the Reason of its
+	// catalogue line (operator/pkg/params/settings.go): no text here to
+	// keep in step with the catalogue.
+	if kasm := spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); kasm != nil {
+		bad, err := kasmcfg.PolicyManagedKeys(kasm.Config)
+		if err != nil {
 			return violation("protocols[kasmvnc].config is %v", err)
-		} else if len(bad) > 0 {
-			return violation("protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the exclusive session and the override settings are forced), not the template",
-				strings.Join(bad, ", "))
 		}
-		// Already parsed above, so no error left to report.
-		if bad, _ := kasmcfg.RefusedKeys(kasm.Config); len(bad) > 0 {
+		if len(bad) == 0 {
+			// Already parsed above, so no error left to report.
+			bad, _ = kasmcfg.RefusedKeys(kasm.Config)
+		}
+		if len(bad) > 0 {
 			return violation("protocols[kasmvnc].config must not set %s", strings.Join(bad, ", "))
 		}
-	}
-	// Same trap for the env the operator stamps on a protocol's containers
-	// (its driver's ManagedEnv).
-	for _, owned := range managedEnv {
-		if !seen[owned.protocol] {
-			continue
+		if bad = kasmcfg.ManagedEnvIn(spec.Env); len(bad) == 0 {
+			bad = kasmcfg.RefusedEnv(spec.Env)
 		}
+		if len(bad) > 0 {
+			return violation("env must not set %s", strings.Join(bad, ", "))
+		}
+	}
+	if seen[string(waasv1alpha2.ProtocolSelkies)] {
 		var bad []string
 		for _, e := range spec.Env {
-			if slices.Contains(owned.names, e.Name) {
+			if slices.Contains(selkiescfg.ManagedEnv, e.Name) {
 				bad = append(bad, e.Name)
 			}
 		}
 		if len(bad) > 0 {
-			return violation("env must not set %s: operator-owned on %s containers (%s)", strings.Join(bad, ", "), owned.protocol, owned.why)
-		}
-	}
-	if seen[string(waasv1alpha2.ProtocolKasmVNC)] {
-		if bad := kasmcfg.RefusedEnv(spec.Env); len(bad) > 0 {
-			return violation("env must not set %s: %s", strings.Join(bad, ", "), kasmcfg.RefusedEnvReason)
+			return violation("env must not set %s: operator-owned on selkies containers (%s)", strings.Join(bad, ", "), selkiesEnvWhy)
 		}
 	}
 	// The linuxserver.io images serve the desktop with no authentication

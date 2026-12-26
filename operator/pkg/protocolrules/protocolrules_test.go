@@ -11,7 +11,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	catalogue "github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 )
 
@@ -26,9 +26,9 @@ const (
 	msgCollision  = "protocols[%s].port: 4713 collides with the exposed PulseAudio port"
 	msgConfigVNC  = "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params"
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
-	msgManagedKey = "protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the exclusive session and the override settings are forced), not the template"
+	msgKasmKey    = "protocols[kasmvnc].config must not set "
 	whyShell      = "single quotes and ${ are refused: they inject into the vncserver command line"
-	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent)"
+	msgKasmEnv    = "env must not set "
 	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
 	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
 	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
@@ -69,6 +69,22 @@ func quantities(pairs ...string) corev1.ResourceList {
 		out[corev1.ResourceName(pairs[i])] = resource.MustParse(pairs[i+1])
 	}
 	return out
+}
+
+// keyWhy and envWhy are how a refusal names kasmvnc keys and env: each
+// with the Reason of its catalogue line, never a text written here.
+func keyWhy(names ...string) string { return why(catalogue.TargetConfig, names) }
+func envWhy(names ...string) string { return why(catalogue.TargetEnv, names) }
+
+func why(target catalogue.Target, names []string) string {
+	var out []string
+	for _, name := range names {
+		i := slices.IndexFunc(catalogue.SettingsFor("kasmvnc", target), func(s catalogue.Setting) bool {
+			return s.Name == name || s.Prefix && strings.HasPrefix(name, s.Name)
+		})
+		out = append(out, fmt.Sprintf("%s (%s)", name, catalogue.SettingsFor("kasmvnc", target)[i].Reason))
+	}
+	return strings.Join(out, ", ")
 }
 
 func withEnv(spec *waasv1alpha2.WorkspaceTemplateSpec, name string) *waasv1alpha2.WorkspaceTemplateSpec {
@@ -188,26 +204,26 @@ func TestValidateTemplate(t *testing.T) {
 		{"option that is not a boolean", linux(withOption(kasm, "showSidebar", "yes")),
 			`protocols[kasmvnc].options.showSidebar: must be "true" or "false", got "yes"`},
 		{"kasmvnc config setting a policy-managed clipboard key", linux(withConfig(kasm, clipboardKey)),
-			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
+			msgKasmKey + keyWhy("data_loss_prevention.clipboard.server_to_client.enabled")},
 		{"kasmvnc config with only unmanaged clipboard sub-keys",
 			linux(withConfig(kasm, "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n")), ""},
 		{"kasmvnc config setting the watermark image",
 			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n")),
-			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.image", 1)},
+			msgKasmKey + keyWhy("data_loss_prevention.watermark.image")},
 		{"kasmvnc config setting the policy-managed watermark text",
 			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n")),
-			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.text.template", 1)},
+			msgKasmKey + keyWhy("data_loss_prevention.watermark.text.template")},
 		{"kasmvnc config with only unmanaged watermark sub-keys",
 			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      font: auto\n      timezone_name: Europe/Paris\n")), ""},
 		{"kasmvnc config with the standard-settings override",
 			linux(withConfig(kasm, "runtime_configuration:\n  allow_override_standard_vnc_server_settings: true\n")),
-			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_override_standard_vnc_server_settings", 1)},
+			msgKasmKey + keyWhy("runtime_configuration.allow_override_standard_vnc_server_settings")},
 		{"kasmvnc config with its own override list",
 			linux(withConfig(kasm, "runtime_configuration:\n  allow_override_list: []\n")),
-			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_override_list", 1)},
+			msgKasmKey + keyWhy("runtime_configuration.allow_override_list")},
 		{"kasmvnc config with the env override switch",
 			linux(withConfig(kasm, "server:\n  allow_environment_variables_to_override_config_settings: false\n")),
-			strings.Replace(msgManagedKey, "%s", "server.allow_environment_variables_to_override_config_settings", 1)},
+			msgKasmKey + keyWhy("server.allow_environment_variables_to_override_config_settings")},
 		{"kasmvnc config with verbose DLP logging",
 			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: verbose\n")),
 			"protocols[kasmvnc].config must not set data_loss_prevention.logging.level (only off and info: verbose logs keystrokes and clipboard content)"},
@@ -234,25 +250,25 @@ func TestValidateTemplate(t *testing.T) {
 			"protocols[kasmvnc].config must not set network (it can cut the gateway off the desktop or expose it elsewhere), server.auto_shutdown (Xvnc would stop on its own)"},
 		{"kasmvnc env setting VNCOPTIONS and a KVNC_ override", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 			{Name: "VNCOPTIONS", Value: "-disableBasicAuth"}, {Name: "KVNC_NETWORK_PROTOCOL", Value: "http"}}},
-			fmt.Sprintf("env must not set VNCOPTIONS, KVNC_NETWORK_PROTOCOL: %s", kasmcfg.RefusedEnvReason)},
+			msgKasmEnv + envWhy("VNCOPTIONS", "KVNC_NETWORK_PROTOCOL")},
 		{"kasmvnc env with options hidden in values", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 			{Name: "KASM_SVC_SEND_CUT_TEXT", Value: "x"}, {Name: "KASM_SVC_ACCEPT_CUT_TEXT"}, {Name: "HOME", Value: "/tmp"},
 			{Name: "MAX_FRAME_RATE", Value: "60 -disableBasicAuth"}, {Name: "VNC_RESOLUTION", Value: "$(A)"}, {Name: "DISPLAY", Value: ":1\t-x"},
 			{Name: "VNC_COL_DEPTH", ValueFrom: &corev1.EnvVarSource{}}, {Name: "NO_VNC_PORT", Value: "6901"}, {Name: "KASM_VNC_PATH", Value: "/usr/share/kasmvnc"}}},
-			fmt.Sprintf("env must not set KASM_SVC_SEND_CUT_TEXT, KASM_SVC_ACCEPT_CUT_TEXT, HOME, MAX_FRAME_RATE, VNC_RESOLUTION, DISPLAY, VNC_COL_DEPTH: %s", kasmcfg.RefusedEnvReason)},
+			msgKasmEnv + envWhy("KASM_SVC_SEND_CUT_TEXT", "KASM_SVC_ACCEPT_CUT_TEXT", "HOME", "MAX_FRAME_RATE", "VNC_RESOLUTION", "DISPLAY", "VNC_COL_DEPTH")},
 		{"vnc env with VNCOPTIONS (inert there)", withEnv(linux(vnc), "VNCOPTIONS"), ""},
 		{"kasmvnc config with the client-override flag",
 			linux(withConfig(kasm, "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n")),
-			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_client_to_override_kasm_server_settings", 1)},
+			msgKasmKey + keyWhy("runtime_configuration.allow_client_to_override_kasm_server_settings")},
 
 		{"kasmvnc env setting an operator-owned side-service toggle", withEnv(linux(kasm), "KASM_SVC_PRINTER"),
-			strings.Replace(msgManagedEnv, "%s", "KASM_SVC_PRINTER", 1)},
+			msgKasmEnv + envWhy("KASM_SVC_PRINTER")},
 		{"kasmvnc env setting the operator-owned PULSE_SERVER", withEnv(linux(kasm), "PULSE_SERVER"),
-			strings.Replace(msgManagedEnv, "%s", "PULSE_SERVER", 1)},
+			msgKasmEnv + envWhy("PULSE_SERVER")},
 		{"kasmvnc env: every operator-owned name is listed, the others pass",
 			&waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 				{Name: "START_PULSEAUDIO", Value: "1"}, {Name: "KASM_SVC_UPLOADS", Value: "1"}, {Name: "KASM_SVC_SMARTCARD", Value: "0"}, {Name: "PULSE_SERVER", Value: "tcp:elsewhere"}}},
-			strings.Replace(msgManagedEnv, "%s", "KASM_SVC_UPLOADS, KASM_SVC_SMARTCARD, PULSE_SERVER", 1)},
+			msgKasmEnv + envWhy("KASM_SVC_UPLOADS", "KASM_SVC_SMARTCARD", "PULSE_SERVER")},
 		{"vnc env with a kasmweb toggle (inert, not operator-owned there)", withEnv(linux(vnc), "KASM_SVC_PRINTER"), ""},
 
 		{"clean selkies", linux(def(selkies)), ""},
@@ -337,13 +353,13 @@ func TestValidateTemplate(t *testing.T) {
 		{"order: unknown options in key order", linux(proto{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "yes", "aaa": "true"}}),
 			`protocols[kasmvnc].options: unknown option "aaa" (allowed: showSidebar)`},
 		{"order: managed env before the image profile", withProfile(withEnv(linux(kasm), "PULSE_SERVER"), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0)}),
-			strings.Replace(msgManagedEnv, "%s", "PULSE_SERVER", 1)},
+			msgKasmEnv + envWhy("PULSE_SERVER")},
 		{"order: user form before uid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a b", UID: ptr.To[int64](0)}), fmt.Sprintf(msgUserForm, "a b")},
 		{"order: uid before gid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0), GID: ptr.To[int64](0)}), fmt.Sprintf(msgIDBounds, "uid", 0)},
 		{"order: bounds before the kasmvnc-only rule", withProfile(linux(vnc), waasv1alpha2.ImageProfile{GID: ptr.To[int64](-1)}), fmt.Sprintf(msgIDBounds, "gid", -1)},
 		{"order: kasmvnc-only uid/gid before the default-user rule", withProfile(windows(rdp), waasv1alpha2.ImageProfile{User: "alice", UID: ptr.To[int64](1001)}), msgIDsNoKasm},
 		{"order: policy-managed keys before managed env", withEnv(linux(withConfig(kasm, clipboardKey)), "PULSE_SERVER"),
-			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
+			msgKasmKey + keyWhy("data_loss_prevention.clipboard.server_to_client.enabled")},
 	}
 	for _, tc := range cases {
 		got := ""
@@ -356,24 +372,32 @@ func TestValidateTemplate(t *testing.T) {
 	}
 }
 
-// What the kasmvnc driver stamps, a template may not set: EVERY managed
-// env name and EVERY policy-managed key is refused, not only the ones the
-// table above spells out.
-func TestValidateTemplateRefusesEverythingKasmVNCOwns(t *testing.T) {
+// EVERY line of the kasmvnc catalogue is refused, not only the ones the
+// table above spells out, and the refusal is the line's own Reason: a
+// line whose status or Reason changes needs no other text.
+func TestValidateTemplateRefusesEveryKasmVNCSetting(t *testing.T) {
 	kasm := proto{Name: "kasmvnc", Port: 6901}
-	for _, name := range kasmcfg.ManagedEnv {
-		if v := ValidateTemplate(withEnv(linux(kasm), name)); v == nil || v.Message != strings.Replace(msgManagedEnv, "%s", name, 1) {
-			t.Errorf("managed env %s: got %v", name, v)
+	for _, s := range catalogue.SettingsFor("kasmvnc", catalogue.TargetEnv) {
+		// A value no AllowWord line accepts, on a name a Prefix line matches.
+		name := s.Name
+		if s.Prefix {
+			name += "X"
+		}
+		spec := linux(kasm)
+		spec.Env = []corev1.EnvVar{{Name: name, Value: "a b"}}
+		if v, want := ValidateTemplate(spec), fmt.Sprintf("env must not set %s (%s)", name, s.Reason); v == nil || v.Message != want {
+			t.Errorf("env %s:\n got  %v\n want %s", name, v, want)
 		}
 	}
-	for _, path := range kasmcfg.ManagedKeyPaths {
-		// The key path as nested one-key flow mappings: {a: {b: x}}.
+	for _, s := range catalogue.SettingsFor("kasmvnc", catalogue.TargetConfig) {
+		// The key path as nested one-key flow mappings: {a: {b: x}}, x
+		// being a value no Allowed list holds.
 		config := "x"
-		for _, key := range slices.Backward(path) {
+		for _, key := range slices.Backward(s.Path()) {
 			config = "{" + key + ": " + config + "}"
 		}
-		if v := ValidateTemplate(linux(withConfig(kasm, config))); v == nil || v.Message != strings.Replace(msgManagedKey, "%s", strings.Join(path, "."), 1) {
-			t.Errorf("managed key %v: got %v", path, v)
+		if v, want := ValidateTemplate(linux(withConfig(kasm, config))), fmt.Sprintf("protocols[kasmvnc].config must not set %s (%s)", s.Name, s.Reason); v == nil || v.Message != want {
+			t.Errorf("key %s:\n got  %v\n want %s", s.Name, v, want)
 		}
 	}
 }

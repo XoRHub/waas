@@ -360,7 +360,8 @@ Verified against upstream docs and maintainer-settled issues:
   WaaS proxies none of them (only 6901 goes through wwt), yet the
   namespace NetworkPolicy is not port-scoped, so each would be an open
   listener. The operator stamps all seven toggles on kasmvnc containers
-  (single source `operator/pkg/kasmcfg.SideServiceEnv`), over the
+  (single source: the `KASM_SVC_*` lines of the settings catalogue,
+  `operator/pkg/params/settings.go`), over the
   template and override env: six to `"0"`, and `KASM_SVC_PRINTER` to
   `"1"` only when the owner's policy allows download (print-to-PDF then
   download is the same egress class). The admission webhook and the
@@ -436,7 +437,20 @@ already deep-merges the user file over the image's own
   `-geometry` is handled by `vncserver` itself, so the YAML resolution
   wins over `VNC_RESOLUTION`. Anything added through `VNCOPTIONS` can
   pre-empt a YAML key, which is why it is refused (below).
-- **Keys WaaS owns** (`kasmcfg.ManagedKeyPaths`): refused in templates,
+- **One catalogue** (`operator/pkg/params/settings.go`): every
+  `kasmvnc.yaml` key and container env listed below is one line of it,
+  with its status (forbidden, forced, policy). The refusals (`operator/pkg/kasmcfg`), the
+  rendering (the driver's `RenderConfig` and `Contribute`) and the
+  editor lock all read it, so changing a status is changing a line; the
+  package comment of `params` says how. A key or env without a line is
+  free in the template. No refusal text is written by hand: a message
+  names each offending key or env followed by its line's `Reason`
+  (`protocols[kasmvnc].config must not set <key> (<reason>), …`,
+  `env must not set <name> (<reason>), …`, and `overrides.env must not
+  set …` on a workspace), and the template editor's hints name no
+  setting.
+- **Keys WaaS owns** (the forced and policy lines, plus the watermark
+  image; `kasmcfg.ManagedKeyPaths`): refused in templates,
   locked in the editor, stamped over the template's config.
   - Clipboard DLP and watermark text: from the owner's policy. The
     watermark image is refused only (it conflicts with the text).
@@ -470,7 +484,8 @@ already deep-merges the user file over the image's own
   - `server.allow_environment_variables_to_override_config_settings`:
     stamped `false` only where the config sets it. It is off by default,
     and KasmVNC < 1.5 exits on the unknown key.
-- **Refused, not stamped** (`kasmcfg.RefusedKeys`), in templates:
+- **Refused, not stamped** (the other forbidden lines;
+  `kasmcfg.RefusedKeys`), in templates:
   - `data_loss_prevention.logging.level`: only `off` and `info`
     (`verbose` logs keystrokes and clipboard content).
   - `data_loss_prevention.watermark.tint`, `.location`,
@@ -487,7 +502,7 @@ already deep-merges the user file over the image's own
   - Any key or string value containing `'` or `${`: `vncserver` expands
     `${NAME}` from its environment, then quotes the value without
     escaping on a shell command line.
-- **Refused env** (`kasmcfg.IsRefusedEnv`), in a kasmvnc template's `env`
+- **Refused env** (the forbidden env lines; `kasmcfg.IsRefusedEnv`), in a kasmvnc template's `env`
   and a workspace's `overrides.env`, and dropped by the operator when it
   builds the pod:
   - `VNCOPTIONS`, `KASM_SVC_SEND_CUT_TEXT`, `KASM_SVC_ACCEPT_CUT_TEXT`:

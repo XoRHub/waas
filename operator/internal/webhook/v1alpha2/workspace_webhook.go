@@ -212,7 +212,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 		if bad := kasmcfg.RefusedEnv(ov.Env); len(bad) > 0 {
 			return denied(&policy.Denial{
 				Reason:  policy.ReasonOverrideNotAllowed,
-				Message: fmt.Sprintf("overrides.env must not set %s: %s", strings.Join(bad, ", "), kasmcfg.RefusedEnvReason),
+				Message: "overrides.env must not set " + strings.Join(bad, ", "),
 			})
 		}
 	}

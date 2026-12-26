@@ -239,18 +239,18 @@ func TestTemplateInputValidatesProtocolConfig(t *testing.T) {
 		{
 			"config setting a policy-managed clipboard key",
 			base("data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n", kasm),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{
 			"config with the client-override flag",
 			base("runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n", kasm),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{"config with an unmanaged clipboard sub-key", base("data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n", kasm), ""},
 		{
 			"config setting the policy-managed watermark text",
 			base("data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n", kasm),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{"config with an unmanaged watermark sub-key", base("data_loss_prevention:\n  watermark:\n    text:\n      font: auto\n", kasm), ""},
 		{"invalid YAML", base("data_loss_prevention: [unterminated\n", kasm), "not valid YAML"},

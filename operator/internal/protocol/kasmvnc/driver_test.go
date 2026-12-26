@@ -1,6 +1,7 @@
 package kasmvnc
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,8 +16,45 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/protocoltest"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/shared/waasagent"
 )
+
+// key is the path of a dotted kasmvnc.yaml key.
+func key(dotted string) []string { return strings.Split(dotted, ".") }
+
+// Every policy setting of the catalogue has its conversion, and nothing else does.
+func TestPolicyValuesCoverTheCatalogue(t *testing.T) {
+	var want []string
+	for _, target := range []params.Target{params.TargetConfig, params.TargetEnv} {
+		for _, s := range params.SettingsFor(protocolName, target) {
+			if s.Status == params.StatusPolicy {
+				want = append(want, s.Name)
+			}
+		}
+	}
+	slices.Sort(want)
+	if got := slices.Sorted(maps.Keys(policyValues)); !slices.Equal(got, want) {
+		t.Errorf("policyValues = %v, the catalogue's policy settings = %v", got, want)
+	}
+}
+
+// Every forced and policy env of the catalogue is stamped: a value that is
+// not a string would be skipped.
+func TestForcedAndPolicyEnvAreStamped(t *testing.T) {
+	d := New(testAgent)
+	for _, pol := range []protocol.PolicyDecision{{}, {Download: true}} {
+		got := map[string]bool{}
+		for _, e := range d.Contribute(input(t, d, workspace(), template(), pol)).Env {
+			got[e.Name] = true
+		}
+		for _, s := range params.SettingsFor(protocolName, params.TargetEnv) {
+			if stamped := s.Status == params.StatusForced || s.Status == params.StatusPolicy; got[s.Name] != stamped {
+				t.Errorf("policy %+v: %s (%s) stamped = %v, want %v", pol, s.Name, s.Status, got[s.Name], stamped)
+			}
+		}
+	}
+}
 
 var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
 
@@ -157,9 +195,12 @@ func TestPrinterFollowsPolicy(t *testing.T) {
 		for _, e := range d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{Download: printing})).Env {
 			got[e.Name] = e.Value
 		}
-		for _, name := range kasmcfg.SideServiceEnv {
+		for _, name := range kasmcfg.ManagedEnv {
+			if !strings.HasPrefix(name, "KASM_SVC_") {
+				continue
+			}
 			want := "0"
-			if name == kasmcfg.PrinterEnv && printing {
+			if name == "KASM_SVC_PRINTER" && printing {
 				want = "1"
 			}
 			if got[name] != want {
@@ -330,7 +371,7 @@ func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 func clipboard(t *testing.T, content string) (copyEnabled, pasteEnabled, clientOverride bool) {
 	t.Helper()
 	var out [3]bool
-	for i, path := range [][]string{kasmcfg.KeyClipboardCopy, kasmcfg.KeyClipboardPaste, kasmcfg.KeyClientOverride} {
+	for i, path := range [][]string{key("data_loss_prevention.clipboard.server_to_client.enabled"), key("data_loss_prevention.clipboard.client_to_server.enabled"), key("runtime_configuration.allow_client_to_override_kasm_server_settings")} {
 		b, ok := at(t, content, path...).(bool)
 		if !ok {
 			t.Fatalf("path %v is not a bool in:\n%s", path, content)
@@ -346,10 +387,10 @@ func TestForcedOverrideSwitches(t *testing.T) {
 	bare := render(t, "", protocol.PolicyDecision{})
 	loose := render(t, "runtime_configuration:\n  allow_override_standard_vnc_server_settings: false\n  allow_override_list: [data_loss_prevention.clipboard.server_to_client.enabled]\n", protocol.PolicyDecision{})
 	for _, content := range []string{bare, loose} {
-		if got := at(t, content, kasmcfg.KeyStandardOverride...); got != true {
+		if got := at(t, content, key("runtime_configuration.allow_override_standard_vnc_server_settings")...); got != true {
 			t.Errorf("standard override = %v, want true", got)
 		}
-		if got := at(t, content, kasmcfg.KeyOverrideList...); !reflect.DeepEqual(got, []any{"legacy.desktop_name"}) {
+		if got := at(t, content, key("runtime_configuration.allow_override_list")...); !reflect.DeepEqual(got, []any{"legacy.desktop_name"}) {
 			t.Errorf("override list = %v, want [legacy.desktop_name]", got)
 		}
 	}
@@ -357,7 +398,7 @@ func TestForcedOverrideSwitches(t *testing.T) {
 		t.Errorf("no server block expected, got %v", got)
 	}
 	set := render(t, "server:\n  allow_environment_variables_to_override_config_settings: true\n", protocol.PolicyDecision{})
-	if got := at(t, set, kasmcfg.KeyEnvOverride...); got != false {
+	if got := at(t, set, key("server.allow_environment_variables_to_override_config_settings")...); got != false {
 		t.Errorf("env override = %v, want false", got)
 	}
 }
@@ -431,11 +472,11 @@ func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
 func TestWatermarkStamped(t *testing.T) {
 	admin := "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n"
 	without := render(t, admin, protocol.PolicyDecision{Username: "alice"})
-	if got := at(t, without, kasmcfg.KeyWatermarkText...); got != nil {
+	if got := at(t, without, key("data_loss_prevention.watermark.text.template")...); got != nil {
 		t.Fatalf("no policy watermark must leave the template key absent, got %v", got)
 	}
 	with := render(t, admin, protocol.PolicyDecision{Watermark: "WaaS {user} %H:%M", Username: "o'reilly"})
-	if got := at(t, with, kasmcfg.KeyWatermarkText...); got != "WaaS o_reilly %H:%M" {
+	if got := at(t, with, key("data_loss_prevention.watermark.text.template")...); got != "WaaS o_reilly %H:%M" {
 		t.Fatalf("watermark text not stamped, got %v", got)
 	}
 	if got := at(t, with, "data_loss_prevention", "watermark", "text", "font_size"); got != float64(24) {
@@ -458,13 +499,13 @@ func TestClipboardLimitsAndExclusiveSession(t *testing.T) {
 		path    []string
 		want    any
 	}{
-		{without, kasmcfg.KeyClipboardCopySize, nil},
-		{without, kasmcfg.KeyClipboardPasteSize, nil},
-		{with, kasmcfg.KeyClipboardCopySize, float64(1024)},
-		{with, kasmcfg.KeyClipboardPasteSize, float64(2048)},
-		{without, kasmcfg.KeySessionType, "exclusive"},
-		{without, kasmcfg.KeySessionDisconnectsExisting, true},
-		{without, kasmcfg.KeySessionPrompt, nil},
+		{without, key("data_loss_prevention.clipboard.server_to_client.size"), nil},
+		{without, key("data_loss_prevention.clipboard.client_to_server.size"), nil},
+		{with, key("data_loss_prevention.clipboard.server_to_client.size"), float64(1024)},
+		{with, key("data_loss_prevention.clipboard.client_to_server.size"), float64(2048)},
+		{without, key("user_session.session_type"), "exclusive"},
+		{without, key("user_session.new_session_disconnects_existing_exclusive_session"), true},
+		{without, key("user_session.concurrent_connections_prompt"), nil},
 		{with, []string{"user_session", "idle_timeout"}, float64(900)},
 	} {
 		if got := at(t, tc.content, tc.path...); got != tc.want {

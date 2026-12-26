@@ -1,7 +1,8 @@
-// Package kasmcfg centralizes the kasmvnc.yaml keys and the container env
-// WaaS owns, so the controller (which stamps them), the admission webhook
-// and the api-server (which both reject an admin from setting them) can
-// never drift apart.
+// Package kasmcfg applies the settings catalogue (operator/pkg/params) to
+// kasmvnc: which kasmvnc.yaml keys and container env a template may not
+// set. The controller (which stamps them), the admission webhook and the
+// api-server (which both reject an admin from setting them) read the same
+// catalogue lines, so they can never drift apart.
 package kasmcfg
 
 import (
@@ -15,94 +16,47 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
-	"github.com/xorhub/waas/shared/waasagent"
+	"github.com/xorhub/waas/operator/pkg/params"
 )
 
 // ConfigKey is the key of the kasmvnc.yaml file in the per-workspace
 // ConfigMap: written by the operator, read back by the api-server.
 const ConfigKey = "kasmvnc.yaml"
 
-// The kasmvnc.yaml keys WaaS owns, stamped by the controller over the
-// admin's config (the kasmvnc protocol entry's) at reconcile.
-var (
-	// Clipboard DLP, from WorkspacePolicy.Clipboard.
-	KeyClipboardCopy  = []string{"data_loss_prevention", "clipboard", "server_to_client", "enabled"}
-	KeyClipboardPaste = []string{"data_loss_prevention", "clipboard", "client_to_server", "enabled"}
-	// Size caps of one transfer, in bytes per format, from the same
-	// policy block. Stamped when the policy sets a limit and removed
-	// otherwise: the image default (unlimited) then applies.
-	KeyClipboardCopySize  = []string{"data_loss_prevention", "clipboard", "server_to_client", "size"}
-	KeyClipboardPasteSize = []string{"data_loss_prevention", "clipboard", "client_to_server", "size"}
-	// Always forced to SessionExclusive: a desktop is not shared for now.
-	// Sharing will become a policy rule.
-	KeySessionType = []string{"user_session", "session_type"}
-	// Always forced on: the last connection wins. Refusing the second one
-	// instead locks the owner out for as long as a half-open first
-	// connection lingers (up to 16 minutes, measured).
-	KeySessionDisconnectsExisting = []string{"user_session", "new_session_disconnects_existing_exclusive_session"}
-	// Refused in templates (refusedKeys) and removed at render, for the
-	// templates stored before the refusal.
-	KeySessionPrompt = []string{"user_session", "concurrent_connections_prompt"}
-	// Always forced off: with it on, the KasmVNC client can re-enable at
-	// connect time what the server-side DLP closed.
-	KeyClientOverride = []string{"runtime_configuration", "allow_client_to_override_kasm_server_settings"}
-	// Which standard VNC settings (both clipboard directions among them)
-	// may change at runtime. Switching the first off locks nothing:
-	// vncserver then omits -AllowOverride and Xvnc's own default applies.
-	// So it is forced on, with a harmless list (OverrideList).
-	KeyStandardOverride = []string{"runtime_configuration", "allow_override_standard_vnc_server_settings"}
-	KeyOverrideList     = []string{"runtime_configuration", "allow_override_list"}
-	// With it on, KVNC_<PATH> env vars replace any key. Forced off only
-	// where the config sets it: it is off by default, and KasmVNC < 1.5
-	// exits on the unknown key.
-	KeyEnvOverride = []string{"server", "allow_environment_variables_to_override_config_settings"}
-	// Watermark text, from WorkspacePolicy.Watermark. The image variant
-	// is owned too but never stamped, only refused in templates: vncserver
-	// exits when both are set, so a template image would turn a policy
-	// watermark into a crash loop.
-	KeyWatermarkText  = []string{"data_loss_prevention", "watermark", "text", "template"}
-	KeyWatermarkImage = []string{"data_loss_prevention", "watermark", "image"}
-)
+const protocol = "kasmvnc"
 
-// SessionExclusive is the forced user_session.session_type.
-const SessionExclusive = "exclusive"
+// ManagedKeyPaths are the kasmvnc.yaml keys WaaS owns (the catalogue's
+// managed settings). An admin who sets any of these in a template would
+// be silently overwritten (or crash the session, for the watermark
+// image), so both the webhook and the api-server refuse them, and the
+// template editor shows them locked.
+var ManagedKeyPaths [][]string
 
-// OverrideList is the forced allow_override_list: vncserver turns it into
-// -AllowOverride 'desktop', the desktop's name only.
-var OverrideList = []string{"legacy.desktop_name"}
+// ManagedEnv is every env name the controller stamps on kasmvnc
+// containers: a template value would be silently overwritten, so the
+// webhook and the api-server refuse them.
+var ManagedEnv []string
 
-// ManagedKeyPaths are the kasmvnc.yaml keys WaaS owns. An admin who sets
-// any of these in a template would be silently overwritten (or crash the
-// session, for the watermark image), so both the webhook and the
-// api-server refuse them, and the template editor shows them locked.
-var ManagedKeyPaths = [][]string{KeyClipboardCopy, KeyClipboardPaste, KeyClipboardCopySize, KeyClipboardPasteSize, KeySessionType, KeySessionDisconnectsExisting, KeyClientOverride, KeyStandardOverride, KeyOverrideList, KeyEnvOverride, KeyWatermarkText, KeyWatermarkImage}
-
-// refusedKeys are keys (or whole subtrees) a template may not set although
-// WaaS stamps nothing there: each would undo the governance or break the
-// session. With allowed values, only the others are refused.
-var refusedKeys = []struct {
-	path    []string
-	allowed []any
-	why     string
-}{
-	// false is what an unquoted off reads as; the operator renders "off".
-	{[]string{"data_loss_prevention", "logging", "level"}, []any{"off", "info", false}, "only off and info: verbose logs keystrokes and clipboard content"},
-	{[]string{"data_loss_prevention", "watermark", "tint"}, nil, whyWatermark},
-	{[]string{"data_loss_prevention", "watermark", "location"}, nil, whyWatermark},
-	{[]string{"data_loss_prevention", "watermark", "repeat_spacing"}, nil, whyWatermark},
-	{[]string{"data_loss_prevention", "watermark", "text", "font"}, []any{"auto"}, "only auto: " + whyWatermark},
-	{[]string{"data_loss_prevention", "watermark", "text", "font_size"}, nil, whyWatermark},
-	{[]string{"data_loss_prevention", "watermark", "text", "angle"}, nil, whyWatermark},
-	// Verified on KasmVNC 1.5.1: it makes the desktop refuse every
-	// connection, whatever the session type.
-	{KeySessionPrompt, []any{false}, "only false: it breaks the exclusive session WaaS forces"},
-	{[]string{"network"}, nil, "it can cut the gateway off the desktop or expose it elsewhere"},
-	{[]string{"server", "http", "httpd_directory"}, nil, "it replaces the files the desktop serves"},
-	{[]string{"server", "advanced", "kasm_password_file"}, nil, "it replaces the session's authentication"},
-	{[]string{"server", "auto_shutdown"}, nil, "Xvnc would stop on its own"},
+func init() {
+	for _, s := range params.SettingsFor(protocol, params.TargetConfig) {
+		if s.IsManaged() {
+			ManagedKeyPaths = append(ManagedKeyPaths, s.Path())
+		}
+	}
+	for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
+		if s.IsManaged() {
+			ManagedEnv = append(ManagedEnv, s.Name)
+		}
+	}
 }
 
-const whyWatermark = "it can hide the policy watermark"
+// refused: a template may not set it although WaaS stamps nothing there.
+func refused(s params.Setting) bool { return s.Status == params.StatusForbidden && !s.Managed }
+
+// why words one refused key or env for a refusal message: its name and
+// the reason of its catalogue line. Every refusal is built from it, so a
+// line's Reason is the only text to write.
+func why(name, reason string) string { return fmt.Sprintf("%s (%s)", name, reason) }
 
 // vncserver puts values between single quotes on a shell command line
 // without escaping them, after expanding ${NAME} from its environment.
@@ -134,20 +88,11 @@ func unsafePaths(v any, path string) []string {
 	return slices.Compact(found)
 }
 
-// PolicyManagedKeys returns the dot-joined managed keys that the raw
-// kasmvnc.yaml sets, or an error if it is not valid YAML.
+// PolicyManagedKeys returns, each with its reason, the managed keys that
+// the raw kasmvnc.yaml sets, or an error if it is not valid YAML.
 func PolicyManagedKeys(raw string) ([]string, error) {
 	root, err := parse(raw)
-	if err != nil {
-		return nil, err
-	}
-	var found []string
-	for _, path := range ManagedKeyPaths {
-		if HasKey(root, path...) {
-			found = append(found, strings.Join(path, "."))
-		}
-	}
-	return found, nil
+	return keys(root, params.Setting.IsManaged), err
 }
 
 // RefusedKeys returns, each with its reason, the refused keys that the raw
@@ -157,56 +102,70 @@ func RefusedKeys(raw string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var found []string
-	for _, k := range refusedKeys {
-		v, ok := Lookup(root, k.path...)
-		if !ok || slices.Contains(k.allowed, v) {
-			continue
-		}
-		found = append(found, fmt.Sprintf("%s (%s)", strings.Join(k.path, "."), k.why))
-	}
+	found := keys(root, refused)
 	for _, path := range unsafePaths(root, "") {
-		found = append(found, fmt.Sprintf("%s (%s)", path, whyShell))
+		found = append(found, why(path, whyShell))
 	}
 	return found, nil
 }
 
-// The env the kasmweb vnc_startup.sh expands unquoted into the vncserver
-// command line: a value with whitespace adds options.
-var unquotedEnv = []string{
-	"DISPLAY", "DRINODE", "KASMVNC_HW3D", "KASM_VNC_PATH", "MAX_FRAME_RATE",
-	"NO_VNC_PORT", "VNC_COL_DEPTH", "VNC_RESOLUTION",
-}
-
-// IsRefusedEnv reports whether a kasmvnc desktop may not be given e.
-// Unlike ManagedEnv, the controller stamps none of these.
-func IsRefusedEnv(e corev1.EnvVar) bool {
-	switch {
-	// Raw Xvnc options; KasmVNC reads $HOME/.vnc/kasmvnc.yaml and skips
-	// it silently when absent.
-	case e.Name == "VNCOPTIONS", e.Name == "KASM_SVC_SEND_CUT_TEXT", e.Name == "KASM_SVC_ACCEPT_CUT_TEXT",
-		e.Name == "HOME", strings.HasPrefix(e.Name, "KVNC_"):
-		return true
-	case slices.Contains(unquotedEnv, e.Name):
-		// valueFrom and $(VAR) hide the value admission would judge.
-		return e.ValueFrom != nil || strings.ContainsAny(e.Value, " \t\r\n") || strings.Contains(e.Value, "$(")
-	}
-	return false
-}
-
-// RefusedEnv returns the names of env that IsRefusedEnv refuses.
-func RefusedEnv(env []corev1.EnvVar) []string {
+// keys returns the catalogue keys of one kind that the config sets to a
+// value their line does not allow.
+func keys(root map[string]any, kind func(params.Setting) bool) []string {
 	var found []string
-	for _, e := range env {
-		if IsRefusedEnv(e) {
-			found = append(found, e.Name)
+	for _, s := range params.SettingsFor(protocol, params.TargetConfig) {
+		if v, ok := Lookup(root, s.Path()...); ok && kind(s) && !slices.Contains(s.Allowed, v) {
+			found = append(found, why(s.Name, s.Reason))
 		}
 	}
 	return found
 }
 
-// RefusedEnvReason completes a refusal of RefusedEnv names.
-const RefusedEnvReason = "refused on kasmvnc containers, they get around what WaaS enforces (VNCOPTIONS and KASM_SVC_*_CUT_TEXT pass raw options to Xvnc, KVNC_* replaces kasmvnc.yaml keys, HOME hides kasmvnc.yaml, and DISPLAY, DRINODE, KASMVNC_HW3D, KASM_VNC_PATH, MAX_FRAME_RATE, NO_VNC_PORT, VNC_COL_DEPTH and VNC_RESOLUTION take a literal value without whitespace or $()"
+// refusedBy returns the catalogue line that refuses giving e to a kasmvnc
+// desktop, nil when none does.
+func refusedBy(e corev1.EnvVar) *params.Setting {
+	for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
+		if match := s.Name == e.Name || s.Prefix && strings.HasPrefix(e.Name, s.Name); !refused(s) || !match {
+			continue
+		}
+		// valueFrom and $(VAR) hide the value admission would judge.
+		if !s.AllowWord || e.ValueFrom != nil || strings.ContainsAny(e.Value, " \t\r\n") || strings.Contains(e.Value, "$(") {
+			return &s
+		}
+		return nil
+	}
+	return nil
+}
+
+// IsRefusedEnv reports whether a kasmvnc desktop may not be given e.
+// Unlike ManagedEnv, the controller stamps none of these.
+func IsRefusedEnv(e corev1.EnvVar) bool { return refusedBy(e) != nil }
+
+// RefusedEnv returns, each with its reason, the env that IsRefusedEnv
+// refuses.
+func RefusedEnv(env []corev1.EnvVar) []string {
+	var found []string
+	for _, e := range env {
+		if s := refusedBy(e); s != nil {
+			found = append(found, why(e.Name, s.Reason))
+		}
+	}
+	return found
+}
+
+// ManagedEnvIn returns, each with its reason, the env of ManagedEnv that
+// env sets.
+func ManagedEnvIn(env []corev1.EnvVar) []string {
+	var found []string
+	for _, e := range env {
+		for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
+			if s.IsManaged() && s.Name == e.Name {
+				found = append(found, why(e.Name, s.Reason))
+			}
+		}
+	}
+	return found
+}
 
 func parse(raw string) (map[string]any, error) {
 	root := map[string]any{}
@@ -219,14 +178,8 @@ func parse(raw string) (map[string]any, error) {
 	return root, nil
 }
 
-// HasKey reports whether the nested key path is present in the map (any
-// leaf value, including false/null).
-func HasKey(root map[string]any, keys ...string) bool {
-	_, ok := Lookup(root, keys...)
-	return ok
-}
-
-// Lookup returns the value at the nested key path.
+// Lookup returns the value at the nested key path (any leaf value,
+// including false/null).
 func Lookup(root map[string]any, keys ...string) (any, bool) {
 	var v any = root
 	for _, k := range keys {
@@ -283,42 +236,3 @@ func WatermarkText(template, username string) string {
 	}
 	return strings.ReplaceAll(template, "{user}", unsafeWatermarkRune.ReplaceAllString(username, "_"))
 }
-
-// PrinterEnv is the one side-service toggle a policy can turn on:
-// printing is session→browser file egress, so it follows
-// WorkspacePolicy.FileTransfer.Download.
-const PrinterEnv = "KASM_SVC_PRINTER"
-
-// SideServiceEnv are the kasmweb startup toggles of the image's
-// closed-source side services (audio out/in, uploads, gamepad, webcam,
-// printer, smartcard — vnc_startup.sh starts each unless set to 0).
-// WaaS proxies none of them, so the controller stamps every one on
-// kasmvnc containers: "0" as default-off hardening (fewer listeners,
-// fewer closed-source binaries running), PrinterEnv "1" when the owner's
-// policy allows download. This is NOT enforcement against the session
-// user — vnc_startup.sh sources the user's persistent $HOME/.bashrc
-// before starting Xvnc, and the user owns Xvnc itself, so `export
-// KASM_SVC_PRINTER=1` + restarting Xvnc undoes it from inside the
-// session. Nothing is a hard file-egress control against that occupant
-// (print jobs ride the RFB stream, not /Downloads; see
-// docs/kasmvnc-internals.md § Threat model):
-// the wwt path blocks (isDownloadsPath) only close the HTTP routes. Like
-// the managed keys, a template
-// value here would be silently overwritten, so the webhook and the
-// api-server refuse them.
-var SideServiceEnv = []string{
-	"KASM_SVC_AUDIO",
-	"KASM_SVC_AUDIO_INPUT",
-	"KASM_SVC_UPLOADS",
-	"KASM_SVC_GAMEPAD",
-	"KASM_SVC_WEBCAM",
-	PrinterEnv,
-	"KASM_SVC_SMARTCARD",
-}
-
-// ManagedEnv is every env name the controller stamps on kasmvnc
-// containers: the side-service toggles above, plus PULSE_SERVER, which
-// points the desktop's audio clients at the waas-agent's
-// PulseAudio (the image's own daemon never starts: KASM_SVC_AUDIO=0
-// skips it). Same soft-control caveat as the toggles.
-var ManagedEnv = append(slices.Clone(SideServiceEnv), waasagent.EnvPulseServer)
