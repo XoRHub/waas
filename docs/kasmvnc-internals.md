@@ -254,7 +254,7 @@ the sidecar is both the sound server and the transport:
   s16le 48 kHz mono, default source). `/run/waas-pulse` is a Memory
   emptyDir (8Mi) mounted in both containers; the desktop gets
   `PULSE_SERVER=unix:/run/waas-pulse/native`, an operator-owned env
-  (`kasmcfg.ManagedEnv`) refused in templates. Same uid on both sides, so
+  (`params.ManagedEnv`) refused in templates. Same uid on both sides, so
   `auth-anonymous=1` and no cookie. The modules are on the daemon's
   command line (no script in the desktop-writable emptyDir) and
   `--disallow-module-loading --disallow-exit` lock it: from the desktop,
@@ -502,7 +502,7 @@ already deep-merges the user file over the image's own
   - Any key or string value containing `'` or `${`: `vncserver` expands
     `${NAME}` from its environment, then quotes the value without
     escaping on a shell command line.
-- **Refused env** (the forbidden env lines; `kasmcfg.IsRefusedEnv`), in a kasmvnc template's `env`
+- **Refused env** (the forbidden env lines; `params.IsRefusedEnv`), in a kasmvnc template's `env`
   and a workspace's `overrides.env`, and dropped by the operator when it
   builds the pod:
   - `VNCOPTIONS`, `KASM_SVC_SEND_CUT_TEXT`, `KASM_SVC_ACCEPT_CUT_TEXT`:

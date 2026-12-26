@@ -10,12 +10,14 @@ import (
 type Status string
 
 const (
-	// StatusForbidden: refused in a template and in overrides; WaaS
-	// writes nothing.
+	// StatusForbidden: refused in a template and in a workspace's
+	// overrides; WaaS writes nothing. A Managed env is not refused in
+	// overrides: it is silently dropped there, like forced and policy ones.
 	StatusForbidden Status = "forbidden"
-	// StatusForced: refused, and WaaS writes Value.
+	// StatusForced: refused in a template, dropped from overrides, and WaaS
+	// writes Value.
 	StatusForced Status = "forced"
-	// StatusPolicy: refused, and the protocol's operator driver writes
+	// StatusPolicy: as forced, but the protocol's operator driver writes
 	// the value it derives from the owner's WorkspacePolicy (Source).
 	StatusPolicy Status = "policy"
 	// A delegable status (the template may open the setting to users, with
@@ -55,9 +57,11 @@ type Setting struct {
 
 	// The options below cover what a status alone cannot say.
 
-	// Managed: a forbidden setting refused with the forced and policy
-	// ones, before the other forbidden ones, and locked with them in the
-	// template editor.
+	// Managed: a forbidden setting treated as one WaaS writes: refused in a
+	// template with the forced and policy ones (before the other forbidden
+	// ones) and locked with them in the template editor; an env is silently
+	// dropped from a workspace's overrides. Without it the env would be
+	// refused there instead, and the key no longer locked in the editor.
 	Managed bool
 	// Allowed: a forbidden key is accepted with one of these values.
 	Allowed []any
@@ -79,11 +83,17 @@ func (s Setting) IsManaged() bool {
 	return s.Status == StatusForced || s.Status == StatusPolicy || s.Status == StatusForbidden && s.Managed
 }
 
+// Refused: a template may not set it although WaaS stamps nothing there.
+func (s Setting) Refused() bool { return s.Status == StatusForbidden && !s.Managed }
+
 // Path is the key path of a TargetConfig setting.
 func (s Setting) Path() []string { return strings.Split(s.Name, ".") }
 
 const (
 	kasmvnc = "kasmvnc"
+	selkies = "selkies"
+
+	whySubfolder = "a subfolder would break the gateway connection"
 
 	whyWatermark = "it can hide the policy watermark"
 	// The kasmweb vnc_startup.sh starts each side service unless its
@@ -192,6 +202,62 @@ var settings = []Setting{
 	{Protocol: kasmvnc, Target: TargetEnv, Name: "NO_VNC_PORT", Status: StatusForbidden, AllowWord: true, Reason: whyUnquoted},
 	{Protocol: kasmvnc, Target: TargetEnv, Name: "VNC_COL_DEPTH", Status: StatusForbidden, AllowWord: true, Reason: whyUnquoted},
 	{Protocol: kasmvnc, Target: TargetEnv, Name: "VNC_RESOLUTION", Status: StatusForbidden, AllowWord: true, Reason: whyUnquoted},
+
+	// --------------------------------------------- selkies: container env
+	// What the policy sets is soft enforcement: the session's occupant has
+	// sudo in these images and can restart Selkies with another
+	// environment. The stamp order is the table order (part of the pod
+	// hash). "|locked" (the client's own settings cannot change it) only
+	// exists on booleans: clipboard and file transfers are server policies
+	// no client can widen.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_ENABLE_CLIPBOARD",
+		Status: StatusPolicy, Source: "clipboard", Reason: "the clipboard follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_FILE_TRANSFERS",
+		Status: StatusPolicy, Source: "fileTransfer", Reason: "file transfer follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_AUDIO_ENABLED",
+		Status: StatusPolicy, Source: "audio.playback", Reason: "audio follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_MICROPHONE_ENABLED",
+		Status: StatusPolicy, Source: "audio.microphone", Reason: "the microphone follows the WorkspacePolicy"},
+	// Print jobs reach the browser as PDFs: session to browser file egress.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_PRINTING_ENABLED",
+		Status: StatusPolicy, Source: "fileTransfer.download", Reason: "printing follows the file download rule of the WorkspacePolicy"},
+	// Selkies' own session sharing: the page's URL plus #shared or
+	// #playerN, no credential of its own.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_ENABLE_SHARING",
+		Status: StatusForced, Value: "false|locked", Reason: "WaaS forces it off: a session is shared through the portal"},
+	// The sidebar sections of the client, hidden with the right they serve.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD",
+		Status: StatusPolicy, Source: "clipboard", Reason: "the clipboard section follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_UI_SIDEBAR_SHOW_FILES",
+		Status: StatusPolicy, Source: "fileTransfer", Reason: "the files section follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS",
+		Status: StatusPolicy, Source: "audio.playback", Reason: "the audio section follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_UI_SIDEBAR_SHOW_SHARING",
+		Status: StatusForced, Value: "false|locked", Reason: "WaaS hides the sharing section: sharing is forced off"},
+
+	// The legacy name of SELKIES_ENABLE_CLIPBOARD.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_CLIPBOARD_ENABLED",
+		Status: StatusForbidden, Managed: true, Reason: "the legacy clipboard name: the clipboard follows the WorkspacePolicy"},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_ENABLE_BASIC_AUTH",
+		Status: StatusForbidden, Managed: true, Reason: "basic auth follows PASSWORD: off would open the desktop"},
+	// wwt serves the client under /p/selkies/<session>/ and strips that
+	// prefix: the server stays at the root.
+	{Protocol: selkies, Target: TargetEnv, Name: "SUBFOLDER",
+		Status: StatusForbidden, Managed: true, Reason: whySubfolder},
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_SUBFOLDER",
+		Status: StatusForbidden, Managed: true, Reason: whySubfolder},
+	// The last three are connection breakers, not privilege escalations
+	// (measured with the generated PASSWORD set). Selkies reads this one
+	// before PASSWORD: 401 to the generated password.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_BASIC_AUTH_PASSWORD",
+		Status: StatusForbidden, Managed: true, Reason: "another basic auth password would break the gateway connection"},
+	// Secure mode ignores Basic on the WebSocket and wants a session
+	// token wwt never has.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_MASTER_TOKEN",
+		Status: StatusForbidden, Managed: true, Reason: "secure mode would break the gateway connection"},
+	// Port 3000 would serve HTTPS while wwt speaks plain HTTP.
+	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_ENABLE_HTTPS",
+		Status: StatusForbidden, Managed: true, Reason: "HTTPS would break the gateway connection"},
 }
 
 // SettingsFor returns the catalogue lines of one protocol and target, in

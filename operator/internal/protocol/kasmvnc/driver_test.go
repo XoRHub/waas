@@ -1,7 +1,6 @@
 package kasmvnc
 
 import (
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -23,37 +22,13 @@ import (
 // key is the path of a dotted kasmvnc.yaml key.
 func key(dotted string) []string { return strings.Split(dotted, ".") }
 
-// Every policy setting of the catalogue has its conversion, and nothing else does.
-func TestPolicyValuesCoverTheCatalogue(t *testing.T) {
-	var want []string
-	for _, target := range []params.Target{params.TargetConfig, params.TargetEnv} {
-		for _, s := range params.SettingsFor(protocolName, target) {
-			if s.Status == params.StatusPolicy {
-				want = append(want, s.Name)
-			}
-		}
-	}
-	slices.Sort(want)
-	if got := slices.Sorted(maps.Keys(policyValues)); !slices.Equal(got, want) {
-		t.Errorf("policyValues = %v, the catalogue's policy settings = %v", got, want)
-	}
-}
-
-// Every forced and policy env of the catalogue is stamped: a value that is
-// not a string would be skipped.
-func TestForcedAndPolicyEnvAreStamped(t *testing.T) {
+func TestCatalogueIsStamped(t *testing.T) {
 	d := New(testAgent)
-	for _, pol := range []protocol.PolicyDecision{{}, {Download: true}} {
-		got := map[string]bool{}
-		for _, e := range d.Contribute(input(t, d, workspace(), template(), pol)).Env {
-			got[e.Name] = true
-		}
-		for _, s := range params.SettingsFor(protocolName, params.TargetEnv) {
-			if stamped := s.Status == params.StatusForced || s.Status == params.StatusPolicy; got[s.Name] != stamped {
-				t.Errorf("policy %+v: %s (%s) stamped = %v, want %v", pol, s.Name, s.Status, got[s.Name], stamped)
-			}
-		}
+	stamped := func(pol protocol.PolicyDecision) []corev1.EnvVar {
+		return d.Contribute(input(t, d, workspace(), template(), pol)).Env
 	}
+	protocoltest.Catalogue(t, protocolName, policyValues,
+		stamped(protocol.PolicyDecision{}), stamped(protocol.PolicyDecision{Download: true}))
 }
 
 var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
@@ -158,7 +133,7 @@ func TestContributeOrder(t *testing.T) {
 		"kasmvnc-dir=/home/kasm-user/.vnc,kasmvnc-config=/home/kasm-user/.vnc/kasmvnc.yaml,kasmvnc-shm=/dev/shm,waas-pulse="+waasagent.PulseDir; m != want {
 		t.Errorf("mounts = %s, want %s", m, want)
 	}
-	if e, want := names(got.Env, func(e corev1.EnvVar) string { return e.Name }), strings.Join(kasmcfg.ManagedEnv, ","); e != want {
+	if e, want := names(got.Env, func(e corev1.EnvVar) string { return e.Name }), strings.Join(params.ManagedEnv("kasmvnc"), ","); e != want {
 		t.Errorf("env = %s, want %s", e, want)
 	}
 	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != AgentContainerName {
@@ -195,7 +170,7 @@ func TestPrinterFollowsPolicy(t *testing.T) {
 		for _, e := range d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{Download: printing})).Env {
 			got[e.Name] = e.Value
 		}
-		for _, name := range kasmcfg.ManagedEnv {
+		for _, name := range params.ManagedEnv("kasmvnc") {
 			if !strings.HasPrefix(name, "KASM_SVC_") {
 				continue
 			}

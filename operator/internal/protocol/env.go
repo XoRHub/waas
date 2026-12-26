@@ -4,6 +4,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/pkg/params"
 )
 
 // The desktop container's env, as the workload builder and the drivers
@@ -70,4 +71,26 @@ func FindEnv(env []corev1.EnvVar, name string) *corev1.EnvVar {
 		}
 	}
 	return nil
+}
+
+// CatalogueEnv is the env the settings catalogue has WaaS write on a
+// protocol's desktops, in table order: the forced values, and the policy
+// ones converted by policyValues. A forbidden line has nothing to write,
+// even when Managed; a value that is not a string is skipped (the drivers'
+// tests catch it before it ships).
+func CatalogueEnv(name string, p PolicyDecision, policyValues map[string]func(PolicyDecision) any) []corev1.EnvVar {
+	var out []corev1.EnvVar
+	for _, s := range params.SettingsFor(name, params.TargetEnv) {
+		var value any
+		switch s.Status {
+		case params.StatusForced:
+			value = s.Value
+		case params.StatusPolicy:
+			value = policyValues[s.Name](p)
+		}
+		if text, ok := value.(string); ok {
+			out = append(out, corev1.EnvVar{Name: s.Name, Value: text})
+		}
+	}
+	return out
 }

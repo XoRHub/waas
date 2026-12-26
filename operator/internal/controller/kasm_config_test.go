@@ -16,6 +16,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 )
 
 // nestedBool reads a nested boolean out of a kasmvnc.yaml document, failing
@@ -186,7 +187,7 @@ func TestKasmConfigAbsentForNonKasmWorkspace(t *testing.T) {
 		}
 	}
 	for _, e := range dep.Spec.Template.Spec.Containers[0].Env {
-		if slices.Contains(kasmcfg.ManagedEnv, e.Name) {
+		if slices.Contains(params.ManagedEnv("kasmvnc"), e.Name) {
 			t.Fatalf("non-kasmvnc workspace must not get kasmweb side-service env, found %q", e.Name)
 		}
 	}
@@ -219,7 +220,7 @@ func TestKasmSideServicesForcedOff(t *testing.T) {
 		}
 		env[e.Name] = e.Value
 	}
-	for _, name := range kasmcfg.ManagedEnv {
+	for _, name := range params.ManagedEnv("kasmvnc") {
 		if strings.HasPrefix(name, "KASM_SVC_") && env[name] != "0" {
 			t.Errorf("%s must be forced to 0, got %q", name, env[name])
 		}

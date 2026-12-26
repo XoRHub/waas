@@ -1,6 +1,10 @@
 package params
 
-import "testing"
+import (
+	"testing"
+
+	sharedprotocol "github.com/xorhub/waas/shared/protocol"
+)
 
 // A line that contradicts itself would be refused, written or ignored by
 // accident: each status needs its own field, and each option only means
@@ -17,11 +21,19 @@ func TestSettingsAreCoherent(t *testing.T) {
 		if s.Protocol == "" || s.Name == "" || s.Reason == "" {
 			bad("protocol, name and reason are required")
 		}
+		if _, ok := sharedprotocol.Lookup(s.Protocol); !ok {
+			bad("unknown protocol")
+		}
 		config, env := s.Target == TargetConfig, s.Target == TargetEnv
 		if !config && !env {
 			bad("unknown target %q", s.Target)
 		}
 		forbidden := s.Status == StatusForbidden
+		// Only these drivers write the catalogue's env: elsewhere the line
+		// would be refused in templates but never written.
+		if env && !forbidden && s.Protocol != kasmvnc && s.Protocol != selkies {
+			bad("only the kasmvnc and selkies drivers write a forced or policy env")
+		}
 		switch s.Status {
 		case StatusForbidden, StatusForced, StatusPolicy:
 		default:
@@ -58,8 +70,10 @@ func TestSettingsAreCoherent(t *testing.T) {
 }
 
 // The status of every line, written out: deleting a line or changing its
-// status opens what it protected, so it must show in this test's diff.
+// status or Managed flag changes what it protects, so it must show in this
+// test's diff.
 func TestSettingsStatus(t *testing.T) {
+	const managed = StatusForbidden + " managed"
 	want := map[string]Status{
 		"kasmvnc config data_loss_prevention.clipboard.server_to_client.enabled":             StatusPolicy,
 		"kasmvnc config data_loss_prevention.clipboard.client_to_server.enabled":             StatusPolicy,
@@ -72,7 +86,7 @@ func TestSettingsStatus(t *testing.T) {
 		"kasmvnc config runtime_configuration.allow_override_list":                           StatusForced,
 		"kasmvnc config server.allow_environment_variables_to_override_config_settings":      StatusForced,
 		"kasmvnc config data_loss_prevention.watermark.text.template":                        StatusPolicy,
-		"kasmvnc config data_loss_prevention.watermark.image":                                StatusForbidden,
+		"kasmvnc config data_loss_prevention.watermark.image":                                managed,
 		"kasmvnc config data_loss_prevention.logging.level":                                  StatusForbidden,
 		"kasmvnc config data_loss_prevention.watermark.tint":                                 StatusForbidden,
 		"kasmvnc config data_loss_prevention.watermark.location":                             StatusForbidden,
@@ -107,10 +121,32 @@ func TestSettingsStatus(t *testing.T) {
 		"kasmvnc env NO_VNC_PORT":              StatusForbidden,
 		"kasmvnc env VNC_COL_DEPTH":            StatusForbidden,
 		"kasmvnc env VNC_RESOLUTION":           StatusForbidden,
+
+		"selkies env SELKIES_ENABLE_CLIPBOARD":               StatusPolicy,
+		"selkies env SELKIES_FILE_TRANSFERS":                 StatusPolicy,
+		"selkies env SELKIES_AUDIO_ENABLED":                  StatusPolicy,
+		"selkies env SELKIES_MICROPHONE_ENABLED":             StatusPolicy,
+		"selkies env SELKIES_PRINTING_ENABLED":               StatusPolicy,
+		"selkies env SELKIES_ENABLE_SHARING":                 StatusForced,
+		"selkies env SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD":      StatusPolicy,
+		"selkies env SELKIES_UI_SIDEBAR_SHOW_FILES":          StatusPolicy,
+		"selkies env SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS": StatusPolicy,
+		"selkies env SELKIES_UI_SIDEBAR_SHOW_SHARING":        StatusForced,
+		"selkies env SELKIES_CLIPBOARD_ENABLED":              managed,
+		"selkies env SELKIES_ENABLE_BASIC_AUTH":              managed,
+		"selkies env SUBFOLDER":                              managed,
+		"selkies env SELKIES_SUBFOLDER":                      managed,
+		"selkies env SELKIES_BASIC_AUTH_PASSWORD":            managed,
+		"selkies env SELKIES_MASTER_TOKEN":                   managed,
+		"selkies env SELKIES_ENABLE_HTTPS":                   managed,
 	}
 	got := map[string]Status{}
 	for _, s := range settings {
-		got[s.Protocol+" "+string(s.Target)+" "+s.Name] = s.Status
+		status := s.Status
+		if s.Managed {
+			status = managed
+		}
+		got[s.Protocol+" "+string(s.Target)+" "+s.Name] = status
 	}
 	for id, status := range got {
 		if w, ok := want[id]; !ok {

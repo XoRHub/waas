@@ -46,7 +46,7 @@ sink and the only non-monitor source are what PulseAudio picks (verified
 with `pactl info` from the desktop). The desktop's audio clients reach it
 through `PULSE_SERVER=unix:…`,
 an operator-owned env stamped with the side-service toggles and refused
-in templates like them (`kasmcfg.ManagedEnv`). Both containers run as the
+in templates like them (`params.ManagedEnv`). Both containers run as the
 desktop's uid, so the socket and FIFO need no permission dance;
 `auth-anonymous=1` because the only path to the socket is the pod.
 

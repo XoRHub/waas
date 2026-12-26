@@ -5,6 +5,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import en from '@/i18n/locales/en.json';
+import catalogue from '../../../../../operator/pkg/params/settings.go?raw';
 import type { TemplateEnvVar } from '@/types';
 import { SELKIES_SETTING_NAMES, SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 
@@ -151,27 +152,14 @@ describe('SelkiesSettingsFieldset', () => {
   });
 
   it('never writes a name the operator owns', () => {
-    // Mirrors operator/pkg/selkiescfg/selkiescfg.go ManagedEnv (PolicyEnv + refused names).
+    // Read from the catalogue itself (operator/pkg/params/settings.go): every
+    // selkies line is a name WaaS refuses in a template.
     const managed = [
-      'SELKIES_ENABLE_CLIPBOARD',
-      'SELKIES_FILE_TRANSFERS',
-      'SELKIES_AUDIO_ENABLED',
-      'SELKIES_MICROPHONE_ENABLED',
-      'SELKIES_PRINTING_ENABLED',
-      'SELKIES_ENABLE_SHARING',
-      'SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD',
-      'SELKIES_UI_SIDEBAR_SHOW_FILES',
-      'SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS',
-      'SELKIES_UI_SIDEBAR_SHOW_SHARING',
-      'SELKIES_CLIPBOARD_ENABLED',
-      'SELKIES_ENABLE_BASIC_AUTH',
-      'SUBFOLDER',
-      'SELKIES_SUBFOLDER',
-      'SELKIES_BASIC_AUTH_PASSWORD',
-      'SELKIES_MASTER_TOKEN',
-      'SELKIES_ENABLE_HTTPS',
-    ];
-    expect(managed).toHaveLength(17);
+      ...catalogue.matchAll(/Protocol: selkies, Target: TargetEnv, Name: "([^"]+)"/g),
+    ].map((m) => m[1]);
+    // A line the pattern misses would go unchecked.
+    expect(managed).toHaveLength(catalogue.split('Protocol: selkies').length - 1);
+    expect(managed).toContain('SELKIES_ENABLE_CLIPBOARD');
     expect(SELKIES_SETTING_NAMES.filter((n) => managed.includes(n))).toEqual([]);
   });
 

@@ -61,6 +61,10 @@ func TestConformance(t *testing.T) {
 	)
 }
 
+func TestCatalogueIsStamped(t *testing.T) {
+	protocoltest.Catalogue(t, protocolName, policyValues, New().Contribute(input(template(), allow)).Env)
+}
+
 // The owner's policy reaches Selkies as its own settings, each direction
 // on its own; the zero decision (no policy resolved) closes everything.
 // The clipboard and file-transfer values carry no "|locked": they are

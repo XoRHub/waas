@@ -19,8 +19,8 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
@@ -123,27 +123,26 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	if protocols.credential.Generated {
 		in.Env = append(slices.Clone(env), protocols.credential.Env(in.WorkloadName))
 	}
-	kasm := tpl.Spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)) != nil
 	var managed []string
 	for _, d := range protocols.drivers {
 		managed = append(managed, d.ManagedEnv()...)
 	}
-	if len(managed) > 0 {
-		// The env merge (protocol.MergedEnv) only replaces the FIRST entry
-		// of a given name, so a stored template that lists a managed name
-		// twice (legacy data predating the webhook/api-server guard) would
-		// keep its second entry instead of the driver's stamp: drop every
-		// entry of these names. On a copy, so the template's own env slice
-		// (MergedEnv may alias it) is never edited in place: the old code
-		// deleted in place, which shifts and zeroes the template's tail and
-		// could leave an empty-named env var in a later pod of a legacy
-		// template listing a managed name (TestDesktopEnvOrder pins it).
-		env = slices.DeleteFunc(slices.Clone(env), func(e corev1.EnvVar) bool {
-			// Refused env too: admission is not the only way in (stored
-			// objects, webhook off).
-			return slices.Contains(managed, e.Name) || kasm && kasmcfg.IsRefusedEnv(e)
+	// The env merge (protocol.MergedEnv) only replaces the FIRST entry
+	// of a given name, so a stored template that lists a managed name
+	// twice (legacy data predating the webhook/api-server guard) would
+	// keep its second entry instead of the driver's stamp: drop every
+	// entry of these names. On a copy, so the template's own env slice
+	// (MergedEnv may alias it) is never edited in place: the old code
+	// deleted in place, which shifts and zeroes the template's tail and
+	// could leave an empty-named env var in a later pod of a legacy
+	// template listing a managed name (TestDesktopEnvOrder pins it).
+	env = slices.DeleteFunc(slices.Clone(env), func(e corev1.EnvVar) bool {
+		// Refused env too: admission is not the only way in (stored
+		// objects, webhook off).
+		return slices.Contains(managed, e.Name) || slices.ContainsFunc(tpl.Spec.Protocols, func(p waasv1alpha2.WorkspaceProtocol) bool {
+			return params.IsRefusedEnv(p.Name, e)
 		})
-	}
+	})
 	var sidecars []corev1.Container
 	for i, d := range protocols.drivers {
 		in.Config = protocols.configs[i]

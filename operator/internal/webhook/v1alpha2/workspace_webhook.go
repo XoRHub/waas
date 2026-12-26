@@ -17,9 +17,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 )
@@ -206,14 +206,16 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 	// Bypass included, like the same refusal on a template's env. Judged
 	// only when this request brings the env or the template: a workspace
 	// stored with such a name must still resume.
-	if ov := ws.Spec.Overrides; ov != nil && tpl.Spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)) != nil &&
+	if ov := ws.Spec.Overrides; ov != nil &&
 		(oldWS == nil || oldWS.Spec.TemplateRef != ws.Spec.TemplateRef ||
 			oldWS.Spec.Overrides == nil || !reflect.DeepEqual(oldWS.Spec.Overrides.Env, ov.Env)) {
-		if bad := kasmcfg.RefusedEnv(ov.Env); len(bad) > 0 {
-			return denied(&policy.Denial{
-				Reason:  policy.ReasonOverrideNotAllowed,
-				Message: "overrides.env must not set " + strings.Join(bad, ", "),
-			})
+		for _, p := range tpl.Spec.Protocols {
+			if bad := params.RefusedEnv(p.Name, ov.Env); len(bad) > 0 {
+				return denied(&policy.Denial{
+					Reason:  policy.ReasonOverrideNotAllowed,
+					Message: "overrides.env must not set " + strings.Join(bad, ", "),
+				})
+			}
 		}
 	}
 

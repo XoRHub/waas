@@ -68,11 +68,6 @@ var osRuleHint = map[string]string{
 	"rdp": ": in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies",
 }
 
-// The env the selkies operator driver owns (its ManagedEnv), and why, for
-// the refusal. The kasmvnc refusals are generated from the settings
-// catalogue instead (operator/pkg/params, kasmcfg).
-const selkiesEnvWhy = "the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection"
-
 // ValidateTemplate returns the first protocol rule the template breaks,
 // nil when it breaks none. The order is part of the contract (the
 // admission order, package doc): a template breaking several rules
@@ -158,9 +153,7 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	// here for those exact keys would be silently overwritten, the same
 	// "silently ignored field" trap, so refuse them. Some keys WaaS does
 	// not stamp are refused too (kasmcfg.RefusedKeys); the rest
-	// (allow_mimetypes…) is left to the admin and untouched. Same trap for
-	// the env the operator stamps on the containers (the driver's
-	// ManagedEnv), then the env that gets around what WaaS enforces. Each
+	// (allow_mimetypes…) is left to the admin and untouched. Each
 	// message names every offending key or env with the Reason of its
 	// catalogue line (operator/pkg/params/settings.go): no text here to
 	// keep in step with the catalogue.
@@ -176,22 +169,16 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		if len(bad) > 0 {
 			return violation("protocols[kasmvnc].config must not set %s", strings.Join(bad, ", "))
 		}
-		if bad = kasmcfg.ManagedEnvIn(spec.Env); len(bad) == 0 {
-			bad = kasmcfg.RefusedEnv(spec.Env)
+	}
+	// Same trap for the env WaaS stamps on the containers (the drivers'
+	// ManagedEnv), then the env that gets around what it enforces.
+	for _, entry := range spec.Protocols {
+		bad := params.ManagedEnvIn(entry.Name, spec.Env)
+		if len(bad) == 0 {
+			bad = params.RefusedEnv(entry.Name, spec.Env)
 		}
 		if len(bad) > 0 {
 			return violation("env must not set %s", strings.Join(bad, ", "))
-		}
-	}
-	if seen[string(waasv1alpha2.ProtocolSelkies)] {
-		var bad []string
-		for _, e := range spec.Env {
-			if slices.Contains(selkiescfg.ManagedEnv, e.Name) {
-				bad = append(bad, e.Name)
-			}
-		}
-		if len(bad) > 0 {
-			return violation("env must not set %s: operator-owned on selkies containers (%s)", strings.Join(bad, ", "), selkiesEnvWhy)
 		}
 	}
 	// The linuxserver.io images serve the desktop with no authentication

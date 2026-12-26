@@ -4,12 +4,14 @@ package protocoltest
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/protocolrules"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
@@ -138,6 +140,38 @@ func Conformance(t TB, d protocol.Driver, inputs ...protocol.BuildInput) {
 	// No Enabled input is already a failure of its own.
 	if enabled > 0 && admitted == 0 {
 		t.Errorf("%s: no input admission accepts: the ManagedEnv refusal goes unchecked", name)
+	}
+}
+
+// Catalogue checks a driver against its lines of the settings catalogue:
+// every policy setting has its conversion and nothing else does, and each
+// stamped env (one per policy tried) holds every forced and policy env, in
+// table order: a value that is not a string would be skipped.
+func Catalogue[V any](t TB, name string, policyValues map[string]V, stamped ...[]corev1.EnvVar) {
+	t.Helper()
+	var policy, env []string
+	for _, target := range []params.Target{params.TargetConfig, params.TargetEnv} {
+		for _, s := range params.SettingsFor(name, target) {
+			if s.Status == params.StatusPolicy {
+				policy = append(policy, s.Name)
+			}
+			if target == params.TargetEnv && (s.Status == params.StatusPolicy || s.Status == params.StatusForced) {
+				env = append(env, s.Name)
+			}
+		}
+	}
+	slices.Sort(policy)
+	if got := slices.Sorted(maps.Keys(policyValues)); !slices.Equal(got, policy) {
+		t.Errorf("%s: policyValues = %v, the catalogue's policy settings = %v", name, got, policy)
+	}
+	for i, vars := range stamped {
+		var got []string
+		for _, e := range vars {
+			got = append(got, e.Name)
+		}
+		if !slices.Equal(got, env) {
+			t.Errorf("%s: env %d: stamped %v, want %v", name, i, got, env)
+		}
 	}
 }
 
