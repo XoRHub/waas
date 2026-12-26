@@ -138,6 +138,43 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		assertConnect(t, f, res, vnc)
 	})
 
+	// The policy's upload cap rides the token, on a refreshed one too, and
+	// the capabilities carry it on kasmvnc only (the gateway applies it
+	// there); the template's own cap is larger here.
+	t.Run("kasmvnc upload cap", func(t *testing.T) {
+		pol := mixedPolicy()
+		pol.Spec.FileTransfer.MaxUploadBytes = ptr.To[int64](4096)
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{pol})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		capOf := func(res *ConnectResult) (token, shown int64) {
+			t.Helper()
+			claims, err := auth.VerifyConnectionToken(res.ConnectionToken, "waas-test", f.signer.Public())
+			if err != nil {
+				t.Fatalf("verifying connection token: %v", err)
+			}
+			return claims.FileTransfer.MaxUploadBytes, res.Capabilities.FileUploadMaxBytes
+		}
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		if token, shown := capOf(res); token != 4096 || shown != 4096 {
+			t.Fatalf("connect: token cap %d, capability %d, want 4096 both", token, shown)
+		}
+		if res, err = f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", res.SessionID); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+		if token, shown := capOf(res); token != 4096 || shown != 4096 {
+			t.Fatalf("refresh: token cap %d, capability %d, want 4096 both", token, shown)
+		}
+		if res, err = f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{}); err != nil {
+			t.Fatalf("connect vnc: %v", err)
+		}
+		if _, shown := capOf(res); shown != 0 {
+			t.Fatalf("vnc applies no upload cap, the capabilities carry %d", shown)
+		}
+	})
+
 	t.Run("remote rdp", func(t *testing.T) {
 		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp"})

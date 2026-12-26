@@ -543,6 +543,30 @@ func TestUpsertPolicyClipboardLimits(t *testing.T) {
 	}
 }
 
+// The upload cap round-trips through the editor; under 1024 is a 400,
+// mirroring the CRD Minimum.
+func TestUpsertPolicyUploadLimit(t *testing.T) {
+	svc := newGovernanceFixture(t, nil, nil)
+	limit := int64(1024)
+	m, err := svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+		FileTransfer: &model.FileTransferPolicyModel{Upload: true, MaxUploadBytes: &limit},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.FileTransfer == nil || m.FileTransfer.MaxUploadBytes == nil || *m.FileTransfer.MaxUploadBytes != limit {
+		t.Fatalf("the upload cap must round-trip through the admin editor, got %+v", m.FileTransfer)
+	}
+	for _, bad := range []int64{0, 1023} {
+		_, err = svc.AdminUpsertPolicy(context.Background(), Actor{ID: "admin"}, "p1", UpsertPolicyInput{
+			FileTransfer: &model.FileTransferPolicyModel{Upload: true, MaxUploadBytes: &bad},
+		})
+		if err == nil || !strings.Contains(err.Error(), "fileTransfer.maxUploadBytes:") {
+			t.Fatalf("maxUploadBytes %d must be a 400, got %v", bad, err)
+		}
+	}
+}
+
 // registryImageInput is a minimal valid registry-mode upsert payload
 // carrying the given catalog block.
 func registryImageInput(catalog *model.CatalogSourceModel) UpsertImageInput {

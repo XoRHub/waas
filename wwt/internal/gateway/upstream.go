@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -55,6 +56,12 @@ func Upstream(name string, transport http.RoundTripper, target *url.URL, info *p
 		// The desktop stream is latency-sensitive: flush every write.
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			// An annex capped the request body (http.MaxBytesReader) and
+			// the browser sent more: its fault, not the upstream's.
+			if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			slog.Error(name+" upstream error", "session", sid, "upstream", target.Host, "error", err)
 			http.Error(w, unreachableMsg, unreachableStatus)
 		},

@@ -39,19 +39,19 @@ export async function setAnnexCookie(path: string, token: string): Promise<void>
  * Re-sets an annex session's cookie from a fresh connection token: the
  * cookie IS the token, and a desktop outlives its TTL — without this the
  * client's requests and the Files routes start failing with 401 a
- * few minutes in. Returns the new token's remaining life, for the
- * caller's timer.
+ * few minutes in. Returns the minting's result: the new token and the
+ * capabilities it was signed with.
  */
 export async function refreshAnnexCookie(
   path: string,
   workspaceId: string,
   sessionId: string,
-): Promise<number> {
+): Promise<ConnectResult> {
   const { data } = await api.post<ConnectResult>(
     `/api/v1/workspaces/${workspaceId}/sessions/${sessionId}/token`,
   );
   await setAnnexCookie(path, data.connectionToken);
-  return tokenTTL(data.connectionToken);
+  return data;
 }
 
 /** refreshAnnexCookie for a kasmvnc session. */
@@ -79,7 +79,7 @@ export function keepAnnexCookieFresh(
   const refresh = async () => {
     if (stopped) return;
     try {
-      ttl = await refreshAnnexCookie(path, workspaceId, sessionId);
+      ttl = tokenTTL((await refreshAnnexCookie(path, workspaceId, sessionId)).connectionToken);
     } catch {
       // retried at the next tick
     }

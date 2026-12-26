@@ -39,14 +39,14 @@ describe('refreshKasmCookie', () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal('fetch', fetchMock);
 
-    const ttl = await refreshKasmCookie('w1', 's1');
+    const minted = await refreshKasmCookie('w1', 's1');
 
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
     expect(fetchMock).toHaveBeenCalledWith(
       `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
       expect.objectContaining({ credentials: 'same-origin' }),
     );
-    expect(ttl).toBeGreaterThan(290_000);
+    expect(minted.connectionToken).toBe(token);
   });
 
   it('fails when wwt refuses the token', async () => {

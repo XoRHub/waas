@@ -22,11 +22,14 @@ const (
 	// ClipboardLimit is the policy's size cap on one clipboard transfer:
 	// an obligation like the watermark, not a grant.
 	ClipboardLimit CapabilityName = "clipboardLimit"
+	// UploadLimit is the policy's size cap on one upload request: an
+	// obligation too.
+	UploadLimit CapabilityName = "uploadLimit"
 )
 
 // The catalogue order is part of the contract: every protocol lists its
 // capabilities in it.
-var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit}
+var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit, UploadLimit}
 
 // CapabilityNames returns the catalogue, in order.
 func CapabilityNames() []CapabilityName { return append([]CapabilityName(nil), catalogue...) }
@@ -121,6 +124,9 @@ var (
 	guacdKeyRemap       = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
 	guacdWatermark      = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
 	guacdClipboardLimit = unavailable(ClipboardLimit, EnforcementNone, "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol")
+	// Nothing to cap while guacd file transfer stays platform-blocked;
+	// "none" so that wiring it cannot pass for capped.
+	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
 )
 
 var vncCapabilities = []Capability{
@@ -142,6 +148,7 @@ var vncCapabilities = []Capability{
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's vnc protocol has no printing"),
 	guacdClipboardLimit,
+	guacdUploadLimit,
 }
 
 // The rdp column is not exercised by CI nor verified in a live session;
@@ -163,6 +170,7 @@ var rdpCapabilities = []Capability{
 	guacdWatermark,
 	unavailable(Printing, EnforcedByParam, "guacd's enable-printing is not in the parameter registry, which refuses unknown names"),
 	guacdClipboardLimit,
+	guacdUploadLimit,
 }
 
 var sshCapabilities = []Capability{
@@ -174,6 +182,7 @@ var sshCapabilities = []Capability{
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's ssh protocol has no printing"),
 	guacdClipboardLimit,
+	guacdUploadLimit,
 }
 
 var kasmvncCapabilities = []Capability{
@@ -196,6 +205,8 @@ var kasmvncCapabilities = []Capability{
 	enforced(Printing, HandlerNative, EnforcedByConfig),
 	// Xvnc's DLP size keys in kasmvnc.yaml (owner's policy).
 	enforced(ClipboardLimit, HandlerNative, EnforcedByConfig),
+	// wwt caps the upload route's body on the connecting user's grant.
+	enforced(UploadLimit, HandlerWaaS, EnforcedByGateway),
 }
 
 // Selkies handles every capability in its own server and client; WaaS only
@@ -216,4 +227,5 @@ var selkiesCapabilities = []Capability{
 	// SELKIES_PRINTING_ENABLED, on when the owner's policy allows download.
 	enforced(Printing, HandlerNative, EnforcedByConfig),
 	unavailable(ClipboardLimit, EnforcementNone, "WaaS does not drive a Selkies clipboard size cap: a policy clipboard size limit is not applied to this protocol"),
+	unavailable(UploadLimit, EnforcementNone, "WaaS does not drive a Selkies upload size cap: a policy upload size limit is not applied to this protocol"),
 }

@@ -741,6 +741,9 @@ type ClipboardPolicyModel struct {
 type FileTransferPolicyModel struct {
 	Upload   bool `json:"upload"`
 	Download bool `json:"download"`
+	// MaxUploadBytes caps one upload request, in bytes (nil = no policy
+	// limit); applied on kasmvnc only.
+	MaxUploadBytes *int64 `json:"maxUploadBytes,omitempty"`
 }
 
 // AudioPolicyModel mirrors the CRD audio block (opt-in: nil or false =
@@ -837,8 +840,13 @@ type SessionCapabilities struct {
 	ClipboardPasteLock ClipboardLock `json:"clipboardPasteLock,omitempty"`
 	FileUpload         bool          `json:"fileUpload"`
 	FileDownload       bool          `json:"fileDownload"`
-	AudioPlayback      bool          `json:"audioPlayback"`
-	Microphone         bool          `json:"microphone"`
+	// FileUploadMaxBytes is the cap on one upload request (all its files
+	// together) where the session's protocol applies one: the smaller of
+	// the template's and the policy's. Absent when upload is denied or
+	// nothing caps it here.
+	FileUploadMaxBytes int64 `json:"fileUploadMaxBytes,omitempty"`
+	AudioPlayback      bool  `json:"audioPlayback"`
+	Microphone         bool  `json:"microphone"`
 	// Extras are the session protocol's own viewer preferences, read off
 	// the template: a key is present when set, never carried as "false"
 	// (kasmvnc: showSidebar). Absent when there is none.

@@ -711,6 +711,7 @@ func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace stri
 	g.PolicyClipboard.Copy, g.PolicyClipboard.Paste = policy.ClipboardOf(pol)
 	g.Clipboard = g.PolicyClipboard
 	g.Files.Upload, g.Files.Download = policy.FileTransferOf(pol)
+	g.Files.MaxUploadBytes = policy.MaxUploadBytesOf(pol)
 	g.Audio.Playback, g.Audio.Microphone = policy.AudioOf(pol)
 	return g
 }

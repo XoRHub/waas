@@ -276,6 +276,40 @@ func TestWorkspacePolicyWatermarkPattern(t *testing.T) {
 	}
 }
 
+// The upload cap is in the served schema, from 1Ki up, past an int32.
+func TestWorkspacePolicyUploadLimit(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-upload-limit")
+	ctx := context.Background()
+
+	pol := &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "under", Namespace: ns},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{MaxUploadBytes: ptr.To[int64](1023)}},
+	}
+	if err := adminCli.Create(ctx, pol); err == nil {
+		t.Fatal("maxUploadBytes: 1023 must be rejected by the schema")
+	}
+	pol.Name = "ok"
+	pol.Spec.FileTransfer.MaxUploadBytes = ptr.To[int64](1024)
+	if err := adminCli.Create(ctx, pol); err != nil {
+		t.Fatalf("maxUploadBytes: 1024 must be admitted: %v", err)
+	}
+	pol = &waasv1alpha2.WorkspacePolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "large", Namespace: ns},
+		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{MaxUploadBytes: ptr.To[int64](8 << 30)}},
+	}
+	if err := adminCli.Create(ctx, pol); err != nil {
+		t.Fatalf("an 8Gi upload cap must be admitted: %v", err)
+	}
+	stored := &waasv1alpha2.WorkspacePolicy{}
+	if err := adminCli.Get(ctx, types.NamespacedName{Namespace: ns, Name: "large"}, stored); err != nil {
+		t.Fatal(err)
+	}
+	if ft := stored.Spec.FileTransfer; ft == nil || ptr.Deref(ft.MaxUploadBytes, 0) != 8<<30 {
+		t.Fatalf("maxUploadBytes pruned from the stored policy: %+v", ft)
+	}
+}
+
 // The clipboard size limits are in the served schema, from 1 byte ("no
 // limit" is the absent field, never 0) to an int32: Xvnc reads the size
 // into an int, a larger value wraps to unlimited or negative.

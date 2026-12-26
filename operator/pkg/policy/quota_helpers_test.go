@@ -99,6 +99,10 @@ func TestFileTransferOf(t *testing.T) {
 			t.Errorf("%s: got upload=%v download=%v, want %v/%v", tc.name, u, d, tc.upload, tc.download)
 		}
 	}
+	capped := &waasv1alpha2.WorkspacePolicy{Spec: waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{MaxUploadBytes: new(int64(2048))}}}
+	if got := [...]int64{MaxUploadBytesOf(nil), MaxUploadBytesOf(&waasv1alpha2.WorkspacePolicy{}), MaxUploadBytesOf(capped)}; got != [...]int64{0, 0, 2048} {
+		t.Errorf("MaxUploadBytesOf: got %v, want [0 0 2048]", got)
+	}
 	if got := WatermarkOf(nil); got != "" {
 		t.Errorf("nil policy must carry no watermark, got %q", got)
 	}

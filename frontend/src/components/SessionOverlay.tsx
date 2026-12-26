@@ -480,6 +480,7 @@ export function SessionOverlay({
                 sessionId={kasmSid!}
                 canUpload={s.upload}
                 canDownload={s.download}
+                maxUploadBytes={capabilities?.fileUploadMaxBytes}
               />
             )}
             {unenforcedWarning(s)}

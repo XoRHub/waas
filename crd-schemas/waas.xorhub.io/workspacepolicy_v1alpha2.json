@@ -64,6 +64,12 @@
               "description": "Download permits fetching files FROM the workspace to the user's\nmachine (data exfiltration direction). On kasmvnc and selkies it\nalso enables printing \u2014 print-to-PDF then download, the same egress\nclass.",
               "type": "boolean"
             },
+            "maxUploadBytes": {
+              "description": "MaxUploadBytes caps one upload request (every file it carries,\ntogether), in bytes. Absent = no policy limit: the template's\nagent.files.maxUploadSize alone applies; with both, the smaller\nwins. Applied on kasmvnc only (by the gateway, from the connecting\nuser's policy): on the other protocols the limit is not applied.",
+              "format": "int64",
+              "minimum": 1024,
+              "type": "integer"
+            },
             "upload": {
               "description": "Upload permits sending files from the user's machine INTO the\nworkspace (data injection direction).",
               "type": "boolean"

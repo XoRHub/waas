@@ -170,6 +170,14 @@ type FileTransferPolicy struct {
 	// class.
 	// +optional
 	Download bool `json:"download,omitempty"`
+	// MaxUploadBytes caps one upload request (every file it carries,
+	// together), in bytes. Absent = no policy limit: the template's
+	// agent.files.maxUploadSize alone applies; with both, the smaller
+	// wins. Applied on kasmvnc only (by the gateway, from the connecting
+	// user's policy): on the other protocols the limit is not applied.
+	// +kubebuilder:validation:Minimum=1024
+	// +optional
+	MaxUploadBytes *int64 `json:"maxUploadBytes,omitempty"`
 }
 
 // AudioPolicy decides the two audio directions independently. Absent

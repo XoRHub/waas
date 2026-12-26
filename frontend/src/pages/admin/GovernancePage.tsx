@@ -437,6 +437,16 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
       });
     }
   }
+  // Mirrors the CRD Minimum; the scaffold's empty key parses as null.
+  const maxUpload = (pol.fileTransfer as Record<string, unknown> | undefined | null)
+    ?.maxUploadBytes;
+  if (maxUpload != null && !(Number.isInteger(maxUpload) && (maxUpload as number) >= 1024)) {
+    issues.push({
+      line: 0,
+      message:
+        'fileTransfer.maxUploadBytes: must be a whole number of bytes, at least 1024 (empty = no limit)',
+    });
+  }
   // limits.perWorkspace.sidecars: {cpu, memory}, each optional. The API
   // takes quantities as strings: an unquoted `cpu: 1` would be a number.
   const limits = pol.limits as Record<string, unknown> | undefined | null;

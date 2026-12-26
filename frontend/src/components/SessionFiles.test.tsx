@@ -122,6 +122,50 @@ describe('SessionFiles', () => {
     expect((postCall[1]?.body as FormData).getAll('files')).toHaveLength(1);
   });
 
+  it('shows the upload cap and refuses a selection over it without sending it', async () => {
+    let answer = () => json({ stored: ['a.bin', 'b.bin'] });
+    const fetchMock = stubFiles({
+      'GET /p/kasmvnc/s1/waas/files?path=': () => json(home),
+      'GET /p/kasmvnc/s1/waas/files?path=Uploads': () => json([]),
+      'POST /p/kasmvnc/s1/waas/files/upload': () => answer(),
+    });
+    // The policy changed since /connect: the refreshed token's cap wins.
+    apiMock.api.post.mockResolvedValue({
+      data: { connectionToken: 'tok', capabilities: { fileUploadMaxBytes: 2048 } },
+    });
+    renderWithProviders(
+      <SessionFiles workspaceId="w1" sessionId="s1" canUpload canDownload maxUploadBytes={4096} />,
+    );
+    await screen.findByText('notes.txt');
+    expect(await screen.findByText(/Upload limit: 2 KiB per upload/)).toBeInTheDocument();
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').length;
+    const input = screen.getByLabelText('Upload files…');
+
+    // The cap is on the whole selection: 1024 + 1025 bytes is one over.
+    await userEvent.upload(input, [
+      new File(['x'.repeat(1024)], 'a.bin'),
+      new File(['x'.repeat(1025)], 'b.bin'),
+    ]);
+    expect(await screen.findByText(/Too large/)).toBeInTheDocument();
+    expect(posts()).toBe(0);
+
+    // File bytes at the cap pass the pre-check, but the server also counts
+    // the multipart framing and answers 413.
+    answer = () => new Response('too big', { status: 413 });
+    await userEvent.upload(input, [
+      new File(['x'.repeat(1024)], 'a.bin'),
+      new File(['x'.repeat(1024)], 'b.bin'),
+    ]);
+    await waitFor(() => expect(posts()).toBe(1));
+    expect(await screen.findByText(/Too large/)).toBeInTheDocument();
+
+    // Under the cap, framing included: stored, and the refusal clears.
+    answer = () => json({ stored: ['a.bin'] });
+    await userEvent.upload(input, new File(['x'], 'a.bin'));
+    expect(await screen.findByText('1 file uploaded to Uploads')).toBeInTheDocument();
+    expect(screen.queryByText(/Too large/)).toBeNull();
+  });
+
   it('names the gate on 403, the cap on 413, the sidecar on 503 and the cookie on 401', async () => {
     stubFiles({
       'GET /p/kasmvnc/s1/waas/files?path=': () => json(home),
