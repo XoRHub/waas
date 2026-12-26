@@ -23,9 +23,13 @@ type MetaHandler struct{}
 func NewMetaHandler() *MetaHandler { return &MetaHandler{} }
 
 type protocolMeta struct {
-	Name         string                     `json:"name"`
-	Class        string                     `json:"class"`
-	Params       []params.Param             `json:"params"`
+	Name   string         `json:"name"`
+	Class  string         `json:"class"`
+	Params []params.Param `json:"params"`
+	// Settings are the protocol's own settings a template may open to its
+	// users (userParams) for their workspace's protocolSettings, described
+	// as params are. Never a key of a template's params or of a connect.
+	Settings     []params.Param             `json:"settings"`
 	Capabilities []model.ProtocolCapability `json:"capabilities"`
 	// ManagedConfigKeys are the dotted keys of the protocol's config the
 	// operator owns (policy-derived or forced) over a template's own
@@ -97,6 +101,8 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		if list == nil {
 			list = []params.Param{}
 		}
+		// Same contract: an array for every protocol.
+		settings := append([]params.Param{}, params.DelegableSettings(proto.Name)...)
 		caps := make([]model.ProtocolCapability, 0, len(proto.Capabilities))
 		for _, c := range proto.Capabilities {
 			caps = append(caps, model.ProtocolCapability{Name: string(c.Name), State: string(c.State), Handler: string(c.Handler), Reason: c.Reason, Enforcement: string(c.Enforcement)})
@@ -109,7 +115,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			}
 		}
 		out = append(out, protocolMeta{
-			Name: proto.Name, Class: string(proto.Class), Params: list, Capabilities: caps, ManagedConfigKeys: managed,
+			Name: proto.Name, Class: string(proto.Class), Params: list, Settings: settings, Capabilities: caps, ManagedConfigKeys: managed,
 			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed,
 			// Same contract again: ssh (remote-only) has no in-cluster OS.
 			InClusterOS:         append([]string{}, proto.InClusterOS...),

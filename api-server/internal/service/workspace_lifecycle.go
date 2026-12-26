@@ -8,7 +8,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 // updateWithConflictRetry runs one fetch → mutate → Update cycle under
@@ -108,6 +111,10 @@ type UpdateOverridesInput struct {
 	// Schedule replaces the schedule override; a zero struct clears it
 	// (back to the template's schedule).
 	Schedule *waasv1alpha2.WorkspaceSchedule `json:"schedule,omitempty"`
+	// ProtocolSettings are the user's values for the settings the
+	// template opens to its users (the "protocolParams" right), applied
+	// at the desktop's next restart.
+	ProtocolSettings *map[string]string `json:"protocolSettings,omitempty"`
 }
 
 // UpdateOverrides reconfigures an instantiated workspace's runtime
@@ -119,8 +126,8 @@ type UpdateOverridesInput struct {
 // reload (docs/adr/0001); the drift badge flags it meanwhile.
 func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id string, in UpdateOverridesInput) (*model.Workspace, error) {
 	if in.Env == nil && in.NodeSelector == nil && in.Tolerations == nil && in.Resources == nil &&
-		in.Labels == nil && in.Annotations == nil && in.Schedule == nil {
-		return nil, apierror.BadRequest("no override field provided (env, nodeSelector, tolerations, resources, labels, annotations, schedule)")
+		in.Labels == nil && in.Annotations == nil && in.Schedule == nil && in.ProtocolSettings == nil {
+		return nil, apierror.BadRequest("no override field provided (env, nodeSelector, tolerations, resources, labels, annotations, schedule, protocolSettings)")
 	}
 	if in.Env != nil {
 		if err := rejectValueFromEnv(*in.Env); err != nil {
@@ -182,12 +189,25 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 				ov.Schedule = nil
 			}
 		}
+		if in.ProtocolSettings != nil {
+			ov.ProtocolSettings = *in.ProtocolSettings
+			if len(ov.ProtocolSettings) == 0 {
+				ov.ProtocolSettings = nil
+			}
+		}
 		// An all-empty overrides block means "no deviation": store nil, as a
 		// creation without overrides would.
 		if reflect.DeepEqual(*ov, waasv1alpha2.WorkspaceOverrides{}) {
 			ov = nil
 		}
 		ws.Spec.Overrides = ov
+		if in.ProtocolSettings != nil {
+			if tpl := s.templateOf(ctx, ws); tpl != nil {
+				if err := rejectUnknownSettings(ws, tpl); err != nil {
+					return err
+				}
+			}
+		}
 		if in.Resources != nil {
 			ws.Spec.Resources = rr
 		}
@@ -227,6 +247,16 @@ func rejectValueFromEnv(env []corev1.EnvVar) error {
 	return nil
 }
 
+// rejectUnknownSettings is the early 400 for an overrides.protocolSettings
+// name or value the settings catalogue refuses whoever asks. The right
+// and the template's userParams stay the admission webhook's to judge.
+func rejectUnknownSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) error {
+	if d := policy.CheckProtocolSettings(ws, tpl, nil, policy.Identity{}, true); d != nil {
+		return apierror.BadRequest(d.Message)
+	}
+	return nil
+}
+
 // updateOverridesSummary renders the audit-safe description of one
 // overrides update: the replaced fields and env var names, no values.
 func updateOverridesSummary(in UpdateOverridesInput) string {
@@ -255,6 +285,9 @@ func updateOverridesSummary(in UpdateOverridesInput) string {
 	}
 	if in.Schedule != nil {
 		parts = append(parts, "schedule")
+	}
+	if in.ProtocolSettings != nil {
+		parts = append(parts, "protocolSettings="+strings.Join(slices.Sorted(maps.Keys(*in.ProtocolSettings)), ","))
 	}
 	return "updated: " + strings.Join(parts, " ")
 }

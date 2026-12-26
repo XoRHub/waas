@@ -185,7 +185,7 @@ export function audioEnabled(
 
 /**
  * Read-only viewer of the admin-managed KasmVNC configuration. KasmVNC
- * deliberately has no userParams registry entry — its config does not
+ * deliberately has no connect-time parameter — its config does not
  * travel through guacd — but a config still exists and applies (that is
  * where a read-only session or a resolution lives), so users get to SEE
  * it instead of the misleading "no tunable parameters" message. Two

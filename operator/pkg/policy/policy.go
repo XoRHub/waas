@@ -7,6 +7,7 @@ package policy
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -16,7 +17,9 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/pkg/kasmcfg"
 	"github.com/xorhub/waas/operator/pkg/naming"
+	"github.com/xorhub/waas/operator/pkg/params"
 )
 
 // Identity is the resolved, trusted identity of a workspace owner.
@@ -794,36 +797,15 @@ func ResolvedDefaultNamespace(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Work
 }
 
 // CheckOverrides verifies that the creator is entitled to every override
-// the workspace carries. Platform admins (role annotation, only trusted
-// writers can set it) may override anything. The template owner bypasses
-// the template's allow-list but stays subject to the policy's. Everyone
-// else needs the field in BOTH lists: the template's allowedFields AND
-// the policy's overrides.allowedFields (a nil policy block = no policy
-// restriction; pol itself may be nil in policy-less clusters).
-// globalPattern is the operator-wide namespace pattern (env), needed to
-// tell a platform-resolved default from a user placement override.
+// the workspace carries (overrideRight). globalPattern is the
+// operator-wide namespace pattern (env), needed to tell a
+// platform-resolved default from a user placement override.
 func CheckOverrides(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy, id Identity, globalPattern string) *Denial {
-	if ws.Annotations[waasv1alpha2.AnnotationRole] == "admin" {
+	if isAdmin(ws) {
 		return nil
-	}
-	isOwner := tpl.Spec.Overrides != nil && tpl.Spec.Overrides.Owner != "" && tpl.Spec.Overrides.Owner == id.Username
-
-	policyAllows := func(field waasv1alpha2.OverridableField) bool {
-		if pol == nil || pol.Spec.Overrides == nil {
-			return true
-		}
-		return slices.Contains(pol.Spec.Overrides.AllowedFields, field)
 	}
 	checkField := func(field waasv1alpha2.OverridableField) *Denial {
-		if !isOwner && !tpl.Spec.FieldOverridable(field) {
-			return denyf(ReasonOverrideNotAllowed,
-				"template %q does not allow overriding %q (allowed: %v)", tpl.Name, field, allowedFields(tpl))
-		}
-		if !policyAllows(field) {
-			return denyf(ReasonOverrideNotAllowed,
-				"policy %q does not allow overriding %q (policy allows: %v)", pol.Name, field, pol.Spec.Overrides.AllowedFields)
-		}
-		return nil
+		return overrideRight(ws, tpl, pol, id, field)
 	}
 
 	// A target namespace deviating from the RESOLVED DEFAULT (template
@@ -855,6 +837,12 @@ func CheckOverrides(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTempl
 	// What the overrides block uses derives from the claims registry
 	// (overrides.go) by reflection — enforcement cannot drift from it.
 	for field := range overridesUsage(ov) {
+		// Stored protocolSettings whose right was withdrawn are left out
+		// of the render, never a reason to refuse a resume; the request
+		// that brings them is CheckProtocolSettings's.
+		if field == waasv1alpha2.FieldProtocolParams {
+			continue
+		}
 		if d := checkField(field); d != nil {
 			return d
 		}
@@ -864,6 +852,122 @@ func CheckOverrides(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTempl
 			"protocol %q is not declared by template %q", ov.Protocol, tpl.Name)
 	}
 	return nil
+}
+
+// isAdmin: the workspace was created by a platform admin (role
+// annotation, only trusted writers can set it).
+func isAdmin(ws *waasv1alpha2.Workspace) bool {
+	return ws.Annotations[waasv1alpha2.AnnotationRole] == "admin"
+}
+
+func ownsTemplate(tpl *waasv1alpha2.WorkspaceTemplate, id Identity) bool {
+	return tpl.Spec.Overrides != nil && tpl.Spec.Overrides.Owner != "" && tpl.Spec.Overrides.Owner == id.Username
+}
+
+// overridesTemplate: a platform admin and the template's owner may
+// override any field of the template, whatever it opens to its users.
+func overridesTemplate(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id Identity) bool {
+	return isAdmin(ws) || ownsTemplate(tpl, id)
+}
+
+// overrideRight is why the workspace's creator may not use one override
+// right, nil when they may. Platform admins may override anything. The
+// template owner bypasses the template's allow-list but stays subject to
+// the policy's. Everyone else needs the field in BOTH lists: the
+// template's allowedFields AND the policy's overrides.allowedFields (a
+// nil policy block = no policy restriction; pol itself may be nil in
+// policy-less clusters).
+func overrideRight(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy, id Identity, field waasv1alpha2.OverridableField) *Denial {
+	if isAdmin(ws) {
+		return nil
+	}
+	if !overridesTemplate(ws, tpl, id) && !tpl.Spec.FieldOverridable(field) {
+		return denyf(ReasonOverrideNotAllowed,
+			"template %q does not allow overriding %q (allowed: %v)", tpl.Name, field, allowedFields(tpl))
+	}
+	if pol != nil && pol.Spec.Overrides != nil && !slices.Contains(pol.Spec.Overrides.AllowedFields, field) {
+		return denyf(ReasonOverrideNotAllowed,
+			"policy %q does not allow overriding %q (policy allows: %v)", pol.Name, field, pol.Spec.Overrides.AllowedFields)
+	}
+	return nil
+}
+
+// settingsEntry is the template's protocol entry that a workspace's
+// overrides.protocolSettings set: the first one with user settings.
+func settingsEntry(tpl *waasv1alpha2.WorkspaceTemplate) *waasv1alpha2.WorkspaceProtocol {
+	for i := range tpl.Spec.Protocols {
+		if len(params.DelegableSettings(tpl.Spec.Protocols[i].Name)) > 0 {
+			return &tpl.Spec.Protocols[i]
+		}
+	}
+	return nil
+}
+
+// splitSettings splits the workspace's overrides.protocolSettings for one
+// protocol entry of its template: the values the entry admits, and the
+// violations of the others (in name order, then the quality rule). The
+// catalogue (names, kinds, bounds) holds for everyone; a platform admin
+// and the template's owner skip the entry's userParams. A bypass subject
+// does not: the render cannot tell who wrote a value.
+func splitSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, id Identity, catalogueOnly bool) (map[string]string, []*params.Violation) {
+	skipUserParams := catalogueOnly || overridesTemplate(ws, tpl, id)
+	allowList := params.ResolveUserParamNames(entry.Name, entry.UserParams)
+	admitted := map[string]string{}
+	var refused []*params.Violation
+	for _, name := range slices.Sorted(maps.Keys(ws.Spec.Overrides.ProtocolSettings)) {
+		value := ws.Spec.Overrides.ProtocolSettings[name]
+		if v := params.ValidateUserSettings(entry.Name, map[string]string{name: value}, allowList, skipUserParams); v != nil {
+			refused = append(refused, v)
+			continue
+		}
+		admitted[name] = value
+	}
+	if entry.Name == string(waasv1alpha2.ProtocolKasmVNC) {
+		if v := kasmcfg.QualityViolation(entry.Config, admitted); v != nil {
+			delete(admitted, v.Name)
+			refused = append(refused, v)
+		}
+	}
+	return admitted, refused
+}
+
+// CheckProtocolSettings judges the overrides.protocolSettings a request
+// brings: the protocolParams right (overrideRight), then every value
+// against the template (splitSettings). catalogueOnly keeps the names
+// and the values only, whoever asks: the api-server's early refusal.
+func CheckProtocolSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy, id Identity, catalogueOnly bool) *Denial {
+	if ws.Spec.Overrides == nil || len(ws.Spec.Overrides.ProtocolSettings) == 0 {
+		return nil
+	}
+	entry := settingsEntry(tpl)
+	if entry == nil {
+		return denyf(ReasonOverrideNotAllowed,
+			"overrides.protocolSettings: template %q serves no protocol with user settings", tpl.Name)
+	}
+	if !catalogueOnly {
+		if d := overrideRight(ws, tpl, pol, id, waasv1alpha2.FieldProtocolParams); d != nil {
+			return d
+		}
+	}
+	if _, refused := splitSettings(ws, tpl, entry, id, catalogueOnly); len(refused) > 0 {
+		return denyf(ReasonOverrideNotAllowed, "overrides.protocolSettings: %v", refused[0])
+	}
+	return nil
+}
+
+// AdmittedProtocolSettings returns the overrides.protocolSettings values
+// to render: what CheckProtocolSettings would accept today from the
+// workspace's creator. A value admitted when it was written and no longer
+// (the right, the template's userParams or its config changed since) is
+// left out, not an error.
+func AdmittedProtocolSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy) map[string]string {
+	entry := settingsEntry(tpl)
+	id := IdentityOf(ws)
+	if ws.Spec.Overrides == nil || len(ws.Spec.Overrides.ProtocolSettings) == 0 || entry == nil || overrideRight(ws, tpl, pol, id, waasv1alpha2.FieldProtocolParams) != nil {
+		return nil
+	}
+	admitted, _ := splitSettings(ws, tpl, entry, id, false)
+	return admitted
 }
 
 // RemoteWorkspacesAllowed reports whether the resolved policy opts its

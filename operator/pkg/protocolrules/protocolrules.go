@@ -17,7 +17,8 @@
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
 //     its entry's config parsed, its policy-managed keys, its refused
-//     keys, then the managed env and the refused env, each message
+//     keys with the delegable ones set out of their bounds, then the
+//     managed env and the refused env, each message
 //     generated from the settings catalogue of operator/pkg/params;
 //     selkies: the managed env, then a PASSWORD env whenever the
 //     template brings its own credentials);

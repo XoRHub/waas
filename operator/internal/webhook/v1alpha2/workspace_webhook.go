@@ -203,20 +203,26 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 			fmt.Sprintf("template %q requires a windows VM, but KubeVirt is not installed in this cluster", tpl.Name))
 	}
 
-	// Bypass included, like the same refusal on a template's env. Judged
-	// only when this request brings the env or the template: a workspace
-	// stored with such a name must still resume.
-	if ov := ws.Spec.Overrides; ov != nil &&
-		(oldWS == nil || oldWS.Spec.TemplateRef != ws.Spec.TemplateRef ||
-			oldWS.Spec.Overrides == nil || !reflect.DeepEqual(oldWS.Spec.Overrides.Env, ov.Env)) {
-		for _, p := range tpl.Spec.Protocols {
-			if bad := params.RefusedEnv(p.Name, ov.Env); len(bad) > 0 {
-				return denied(&policy.Denial{
-					Reason:  policy.ReasonOverrideNotAllowed,
-					Message: "overrides.env must not set " + strings.Join(bad, ", "),
-				})
+	// Bypass included, like the same refusal on a template's env. Each is
+	// judged only when this request brings it or the template: a workspace
+	// stored with such a name or value must still resume.
+	settingsBrought := false
+	if ov := ws.Spec.Overrides; ov != nil {
+		judged := &waasv1alpha2.WorkspaceOverrides{}
+		if oldWS != nil && oldWS.Spec.TemplateRef == ws.Spec.TemplateRef && oldWS.Spec.Overrides != nil {
+			judged = oldWS.Spec.Overrides
+		}
+		if !reflect.DeepEqual(judged.Env, ov.Env) {
+			for _, p := range tpl.Spec.Protocols {
+				if bad := params.RefusedEnv(p.Name, ov.Env); len(bad) > 0 {
+					return denied(&policy.Denial{
+						Reason:  policy.ReasonOverrideNotAllowed,
+						Message: "overrides.env must not set " + strings.Join(bad, ", "),
+					})
+				}
 			}
 		}
+		settingsBrought = !reflect.DeepEqual(judged.ProtocolSettings, ov.ProtocolSettings)
 	}
 
 	// Structural, bypass included: the volume would never be mounted.
@@ -232,11 +238,20 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 	}
 
 	if bypassed {
+		// The operator renders the settings its own judgment admits,
+		// whoever wrote them: what it would leave out is refused here, the
+		// policy's side of the right excepted (no policy is resolved for a
+		// bypass subject).
+		if settingsBrought {
+			if d := policy.CheckProtocolSettings(ws, tpl, nil, policy.IdentityOf(ws), false); d != nil {
+				return denied(d)
+			}
+		}
 		log.Info("policy enforcement bypassed", "caller", caller)
 		return append(homeWarnings, fmt.Sprintf("workspace policy enforcement bypassed for %q", caller)), nil
 	}
 
-	warnings, denial := v.enforce(ctx, ws, tpl, id)
+	warnings, denial := v.enforce(ctx, ws, tpl, id, settingsBrought)
 	if denial == nil {
 		return append(warnings, homeWarnings...), nil
 	}
@@ -420,7 +435,7 @@ func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws 
 }
 
 // enforce runs the full governance decision for one workspace.
-func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity) (admission.Warnings, *policy.Denial) {
+func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity, settingsBrought bool) (admission.Warnings, *policy.Denial) {
 	if d := v.checkPlacementOwnership(ctx, ws, tpl, id); d != nil {
 		return nil, d
 	}
@@ -464,6 +479,11 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 	}
 	if d := policy.CheckOverrides(ws, tpl, pol, id, v.DefaultNamespacePattern); d != nil {
 		return warnings, d
+	}
+	if settingsBrought {
+		if d := policy.CheckProtocolSettings(ws, tpl, pol, id, false); d != nil {
+			return warnings, d
+		}
 	}
 	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Schedule != nil {
 		s := ws.Spec.Overrides.Schedule

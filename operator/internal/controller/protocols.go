@@ -49,6 +49,9 @@ type workspaceProtocols struct {
 	configErr error
 	// credential is the workspace's one generated password, if any.
 	credential protocol.Credential
+	// ignoredSettings names the overrides.protocolSettings left out of
+	// the render (policy.Settings).
+	ignoredSettings []string
 }
 
 func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) workspaceProtocols {
@@ -56,7 +59,14 @@ func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1al
 	p.credential = generatedCredential(p.drivers, ws, tpl)
 	// One WorkspacePolicy list, only for the templates that pay for it.
 	if slices.ContainsFunc(p.drivers, protocol.Driver.NeedsPolicy) {
-		p.policy = r.ownerPolicy(ctx, ws)
+		p.policy = r.ownerPolicy(ctx, ws, tpl)
+	}
+	if ws.Spec.Overrides != nil {
+		for _, name := range slices.Sorted(maps.Keys(ws.Spec.Overrides.ProtocolSettings)) {
+			if _, admitted := p.policy.Settings[name]; !admitted {
+				p.ignoredSettings = append(p.ignoredSettings, name)
+			}
+		}
 	}
 	p.configs = make([]map[string]string, len(p.drivers))
 	for i, d := range p.drivers {
@@ -74,7 +84,7 @@ func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1al
 // it is the owner's (personal namespaces make owner == user in practice;
 // a shared workspace enforces the owner's policy for everyone).
 // Resolution failure fails closed: the zero decision.
-func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha2.Workspace) protocol.PolicyDecision {
+func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) protocol.PolicyDecision {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return protocol.PolicyDecision{}
@@ -89,6 +99,7 @@ func (r *WorkspaceReconciler) ownerPolicy(ctx context.Context, ws *waasv1alpha2.
 	d.MaxCopyBytes, d.MaxPasteBytes = policy.ClipboardLimitsOf(pol)
 	d.Upload, d.Download = policy.FileTransferOf(pol)
 	d.AudioPlayback, d.Microphone = policy.AudioOf(pol)
+	d.Settings = policy.AdmittedProtocolSettings(ws, tpl, pol)
 	return d
 }
 

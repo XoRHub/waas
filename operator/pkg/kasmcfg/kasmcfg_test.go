@@ -180,3 +180,38 @@ func TestWatermarkMarkersMatchCRD(t *testing.T) {
 			w.MaxLength, w.Pattern, WatermarkMaxLength, watermarkPattern.String())
 	}
 }
+
+// A template's config is held to the bounds of the delegable settings:
+// 0 images per second shows no picture, a quality of 10 crashes Xvnc.
+func TestRefusedKeysBoundsDelegableSettings(t *testing.T) {
+	for config, want := range map[string]string{
+		"encoding: {max_frame_rate: 0}":    `encoding.max_frame_rate (must be >= 1, got 0)`,
+		"encoding: {max_frame_rate: 1}":    "",
+		"encoding: {max_frame_rate: 120}":  "",
+		"encoding: {max_frame_rate: 121}":  `encoding.max_frame_rate (must be <= 120, got 121)`,
+		"encoding: {max_frame_rate: 24.5}": `encoding.max_frame_rate (must be an integer, got "24.5")`,
+		`encoding: {max_frame_rate: "30"}`: "",
+		// Atoi takes them, vncserver does not.
+		`encoding: {max_frame_rate: "+30"}`:                   `encoding.max_frame_rate (must be a plain integer, got "+30")`,
+		`encoding: {max_frame_rate: "030"}`:                   `encoding.max_frame_rate (must be a plain integer, got "030")`,
+		"encoding: {max_frame_rate: +30}":                     "",
+		"encoding: {max_frame_rate: }":                        `encoding.max_frame_rate (must have a value)`,
+		"keyboard: {raw_keyboard: }":                          `keyboard.raw_keyboard (must have a value)`,
+		"encoding: {rect_encoding_mode: {min_quality: 0}}":    "",
+		"encoding: {rect_encoding_mode: {max_quality: 9}}":    "",
+		"encoding: {rect_encoding_mode: {max_quality: 10}}":   `encoding.rect_encoding_mode.max_quality (must be <= 9, got 10)`,
+		"encoding: {rect_encoding_mode: {min_quality: -1}}":   `encoding.rect_encoding_mode.min_quality (must be >= 0, got -1)`,
+		"desktop: {resolution: {width: 1920, height: 1080}}":  "",
+		"desktop: {resolution: {width: 100}}":                 `desktop.resolution.width (must be >= 640, got 100)`,
+		"desktop: {allow_resize: false}":                      "",
+		"desktop: {allow_resize: yes}":                        "",
+		`keyboard: {raw_keyboard: "True"}`:                    `keyboard.raw_keyboard (must be true or false, got "True")`,
+		"keyboard: {raw_keyboard: 1}":                         `keyboard.raw_keyboard (must be true or false, got "1")`,
+		"encoding: {video_encoding_mode: {jpeg_quality: 99}}": "",
+	} {
+		got, err := RefusedKeys(config)
+		if err != nil || strings.Join(got, ", ") != want {
+			t.Errorf("%s: got %v, %v; want %q", config, got, err, want)
+		}
+	}
+}

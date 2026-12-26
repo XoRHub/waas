@@ -442,3 +442,54 @@ func TestOverrideEnvValueFromRejected(t *testing.T) {
 		t.Fatalf("literal override env must stay accepted, got %v", err)
 	}
 }
+
+// TestUpdateOverridesProtocolSettings: the settings land on the CR and in
+// the projection, the audit line names them without their values, an
+// empty map clears them, and a name or value the catalogue refuses is a
+// 400 before the webhook is asked.
+func TestUpdateOverridesProtocolSettings(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "marc"}}, nil)
+	actor := Actor{ID: "u1", Username: "marc", Role: "user"}
+	if err := f.kube.Create(ctx, &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := string(seedWorkspace(t, f, "marc-box", "u1").UID)
+
+	settings := map[string]string{"encoding.max_frame_rate": "30"}
+	got, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{ProtocolSettings: &settings})
+	if err != nil {
+		t.Fatalf("setting the frame rate: %v", err)
+	}
+	if got.Runtime == nil || got.Runtime.ProtocolSettings["encoding.max_frame_rate"] != "30" {
+		t.Fatalf("the projection must echo the settings, got %+v", got.Runtime)
+	}
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "workspace.overrides_updated"}, 1, 10)
+	if err != nil || len(logs) != 1 || !strings.HasSuffix(logs[0].Detail, "updated: protocolSettings=encoding.max_frame_rate") {
+		t.Fatalf("audit: %+v, %v", logs, err)
+	}
+
+	for name, value := range map[string]string{"encoding.max_frame_rate": "0", "network.protocol": "http"} {
+		bad := map[string]string{name: value}
+		if _, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{ProtocolSettings: &bad}); !apierror.IsBadRequest(err) {
+			t.Errorf("%s=%s must be a bad request, got %v", name, value, err)
+		}
+	}
+
+	none := map[string]string{}
+	if _, err := f.workspace.UpdateOverrides(ctx, actor, id, UpdateOverridesInput{ProtocolSettings: &none}); err != nil {
+		t.Fatalf("clearing: %v", err)
+	}
+	fresh := &waasv1alpha2.Workspace{}
+	if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Spec.Overrides != nil {
+		t.Fatalf("an empty map must clear the settings, got %+v", fresh.Spec.Overrides)
+	}
+}

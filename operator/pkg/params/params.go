@@ -19,7 +19,12 @@
 // line is free in the template. The refusals (webhook and api-server), what
 // the operator driver writes and the keys the template editor locks all
 // derive from it. A guacd parameter keeps its Tier: platform is forbidden
-// or forced, the others are delegable.
+// or forced, the others are delegable. A delegable setting of the catalogue
+// carries the same description as a parameter (its Param), so a template's
+// userParams, the value check and the meta API treat both alike; only the
+// channel differs: a parameter is set in params and at connect time, a
+// setting in the protocol's config and in a workspace's
+// overrides.protocolSettings.
 //
 // Changing a setting's status = changing its line, and nothing else: no
 // message is written by hand. Every refusal (template config, template env,
@@ -35,6 +40,8 @@
 //     conversion in that protocol's driver (its policyValues), and a new
 //     field of WorkspacePolicy and of the driver's PolicyDecision when the
 //     policy does not carry the value yet;
+//   - open to users: Status: StatusDelegable and the Param (kind, bounds,
+//     category, description), on an int or bool config key;
 //   - free: delete the line.
 //
 // A forced, policy or forbidden Managed env set in a workspace's overrides
@@ -563,9 +570,10 @@ func knownCategory(c Category) bool {
 // point of the selector). Entries are purely additive: "cat:audio" next
 // to "audio-servername" is a redundant duplicate, not a conflict — the
 // dedup absorbs it. A category with nothing to offer for the protocol
-// (only platform-tier entries, or none at all — every category on
-// kasmvnc) contributes nothing rather than erroring: an empty grant is
-// still fail-closed, and entry validity is ValidateUserParamNames's job.
+// (only platform-tier entries, or none at all) contributes nothing rather
+// than erroring: an empty grant is still fail-closed, and entry validity
+// is ValidateUserParamNames's job. The delegable settings of the
+// catalogue are names and category members like the parameters.
 func ResolveUserParamNames(protocol string, entries []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -581,7 +589,7 @@ func ResolveUserParamNames(protocol string, entries []string) []string {
 			add(entry)
 			continue
 		}
-		for _, p := range ForProtocol(protocol) {
+		for _, p := range append(ForProtocol(protocol), DelegableSettings(protocol)...) {
 			if p.Category == cat && p.Tier != TierPlatform {
 				add(p.Name)
 			}
@@ -648,7 +656,8 @@ func ValidateTemplateParams(protocol string, params map[string]string) *Violatio
 }
 
 // ValidateUserParamNames validates a template's userParams allow-list.
-// An entry is either a registered, non-platform parameter name, or a
+// An entry is either a registered, non-platform parameter name, a
+// delegable setting of the catalogue, or a
 // "cat:X" selector naming a known category — accepted even when the
 // category currently has no delegable parameter for the protocol, since
 // the selector resolves dynamically against the registry at connect
@@ -662,6 +671,9 @@ func ValidateUserParamNames(protocol string, names []string) *Violation {
 			continue
 		}
 		p := Lookup(protocol, name)
+		if p == nil {
+			p = LookupSetting(protocol, name)
+		}
 		if p == nil {
 			return &Violation{name, fmt.Sprintf("not a registered %s parameter", protocol)}
 		}
@@ -680,12 +692,23 @@ func ValidateUserParamNames(protocol string, names []string) *Violation {
 // adminBypass skips the allow-list (platform admins may tune anything
 // non-platform).
 func ValidateUserOverrides(protocol string, overrides map[string]string, allowList []string, adminBypass bool) *Violation {
+	return validateUserValues(Lookup, protocol, overrides, allowList, adminBypass)
+}
+
+// ValidateUserSettings is ValidateUserOverrides for a workspace's
+// overrides.protocolSettings: the names are the delegable settings of the
+// catalogue, never a guacd parameter.
+func ValidateUserSettings(protocol string, values map[string]string, allowList []string, adminBypass bool) *Violation {
+	return validateUserValues(LookupSetting, protocol, values, allowList, adminBypass)
+}
+
+func validateUserValues(lookup func(protocol, name string) *Param, protocol string, overrides map[string]string, allowList []string, adminBypass bool) *Violation {
 	allowed := map[string]bool{}
 	for _, name := range allowList {
 		allowed[name] = true
 	}
 	for name, value := range overrides {
-		p := Lookup(protocol, name)
+		p := lookup(protocol, name)
 		if p == nil {
 			return &Violation{name, fmt.Sprintf("not a registered %s parameter", protocol)}
 		}

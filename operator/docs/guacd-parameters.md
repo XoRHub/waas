@@ -26,6 +26,12 @@ parameters added to it later (resolved against this registry at
 validation time, never hardcoded in the template). Values themselves
 are never validated per category.
 
+kasmvnc has no guacd parameter: its table lists the kasmvnc.yaml
+settings a template may open to its users through `userParams`. A
+user sets them on the workspace (`overrides.protocolSettings`), never
+at connect time, and a template sets them in the entry's `config`,
+within the same bounds.
+
 "Live" parameters can be toggled mid-session (enforced client-side or by
 the wwt proxy); everything else requires a reconnect — guacd fixes its
 parameters at connect time.
@@ -143,6 +149,13 @@ parameters at connect time.
 
 | Parameter | Category | Tier | Type | Constraints | Default | Live | Description |
 |---|---|---|---|---|---|---|---|
+| `encoding.max_frame_rate` | display | ui | int | 1 – 120 |  |  | Images per second the desktop sends at most; lower saves bandwidth. |
+| `encoding.rect_encoding_mode.min_quality` | display | ui | int | 0 – 9 |  |  | Lowest image quality used while the screen changes fast (0 to 9); lower saves bandwidth. |
+| `encoding.rect_encoding_mode.max_quality` | display | ui | int | 0 – 9 |  |  | Highest image quality used once the screen settles (0 to 9); lower saves bandwidth. |
+| `desktop.resolution.width` | display | ui | int | 640 – 7680 |  |  | Desktop width in pixels when it does not follow the browser window. |
+| `desktop.resolution.height` | display | ui | int | 480 – 4320 |  |  | Desktop height in pixels when it does not follow the browser window. |
+| `desktop.allow_resize` | display | ui | bool |  |  |  | Resize the desktop to the browser window; off keeps the fixed resolution, scaled. |
+| `keyboard.raw_keyboard` | input | ui | bool |  |  |  | Send raw key codes instead of characters: the desktop's own keyboard layout then applies. |
 
 ## selkies
 

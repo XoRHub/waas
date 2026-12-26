@@ -381,6 +381,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			st.NextTransition = nextTransition
 			setCondition(st, metav1.ConditionFalse, condReason, condMsg)
 			setDriftCondition(st, drifted, homeToDelete)
+			setSettingsCondition(st, protocols.ignoredSettings)
 		}); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -446,6 +447,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// The status closure below has its own protocols.
+	ignoredSettings := protocols.ignoredSettings
 	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = phase
 		st.OS = tpl.Spec.OS
@@ -478,6 +481,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 		setTypedCondition(st, waasv1alpha2.ConditionConnectionReady, connStatus, connReason, connMsg)
 		setDriftCondition(st, drifted, homeToDelete)
+		setSettingsCondition(st, ignoredSettings)
 	}); err != nil {
 		return ctrl.Result{}, err
 	}

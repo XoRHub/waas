@@ -84,7 +84,7 @@ func OverridableFieldDescriptions() map[OverridableField]string {
 		FieldTolerations:        "append tolerations to the template's",
 		FieldResources:          "choose the workspace sizing (spec.resources present = override, bounded by the policy limits either way)",
 		FieldProtocol:           "pick the default protocol among the template's declared ones",
-		FieldProtocolParams:     "tune guacd parameters at connect time (within the template's per-protocol userParams allow-list — exact names or cat: category selectors)",
+		FieldProtocolParams:     "tune guacd parameters at connect time, and set the desktop's own protocol settings on the workspace (kasmvnc), within the template's per-protocol userParams allow-list — exact names or cat: category selectors",
 		FieldSchedule:           "replace the template's uptime/downtime cron schedule",
 		FieldPlacement:          "target a namespace deviating from the resolved default pattern (ownership still enforced)",
 		FieldMetadata:           "add labels/annotations on the workload (reserved keys always rejected)",
@@ -358,8 +358,8 @@ type WorkspaceProtocol struct {
 	// Name is the protocol identifier: a guacamole protocol (vnc, rdp)
 	// brokered by guacd, or kasmvnc — the web-native KasmVNC endpoint
 	// of kasmweb/* images, reverse-proxied by wwt (guacd is not
-	// involved; Params/UserParams are rejected for it, the registry has
-	// no kasmvnc entries), or selkies — the native web endpoint of the
+	// involved; Params are rejected for it, the registry has no kasmvnc
+	// parameter, and UserParams names its delegable settings), or selkies — the native web endpoint of the
 	// linuxserver.io Selkies images, reverse-proxied the same way. Which
 	// protocols a template may declare follows its OS
 	// (admission-enforced): a linux template serves vnc, kasmvnc or
@@ -395,7 +395,13 @@ type WorkspaceProtocol struct {
 	// parameter of that registry category for this protocol — including
 	// parameters added to the category later, resolved dynamically at
 	// validation time. Entries are additive; anything not covered is
-	// locked to Params. Delegation only takes effect when the template's
+	// locked to Params. On kasmvnc the entries name the settings users
+	// may set on their own workspace (overrides.protocolSettings) over
+	// this entry's Config, among a closed list:
+	// encoding.max_frame_rate, encoding.rect_encoding_mode.min_quality
+	// and max_quality, desktop.resolution.width and height,
+	// desktop.allow_resize, keyboard.raw_keyboard. Delegation only takes
+	// effect when the template's
 	// overrides.allowedFields grants protocolParams (or for admins and
 	// the template owner).
 	// +optional

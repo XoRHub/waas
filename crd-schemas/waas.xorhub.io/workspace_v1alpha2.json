@@ -348,6 +348,13 @@
               "description": "Protocol picks this workspace's default protocol among the\ntemplate's declared protocols.",
               "type": "string"
             },
+            "protocolSettings": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "ProtocolSettings are the owner's own values for the settings of the\ndesktop's protocol that the template opens to its users (the\nuserParams of its protocol entry; kasmvnc: a closed list of\nkasmvnc.yaml keys such as encoding.max_frame_rate), setting name\nto value. They apply over the template's config at the desktop's\nnext restart; what WaaS forces or derives from the WorkspacePolicy\nstill wins. Setting or changing them needs the protocolParams right;\na stored value that right or the template no longer admits is\nignored (the ProtocolSettingsIgnored condition names it).",
+              "type": "object"
+            },
             "schedule": {
               "description": "Schedule replaces the template's uptime/downtime schedule for this\nworkspace (allowed only when the template delegates \"schedule\").",
               "properties": {

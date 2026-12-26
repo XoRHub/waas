@@ -20,10 +20,12 @@ const (
 	// StatusPolicy: as forced, but the protocol's operator driver writes
 	// the value it derives from the owner's WorkspacePolicy (Source).
 	StatusPolicy Status = "policy"
-	// A delegable status (the template may open the setting to users, with
-	// the value type in a Kind field of Setting) comes here with the
-	// user-level settings, lot 3c. Until then a status the readers do not
-	// know would lift every protection of its line.
+	// StatusDelegable: free in a template within the bounds of its Param,
+	// and the template may open it to its users (userParams), who then set
+	// it on their own workspace (overrides.protocolSettings). The readers
+	// of the other statuses skip it: nothing is refused but a value out of
+	// bounds, and WaaS writes nothing but the user's value.
+	StatusDelegable Status = "delegable"
 )
 
 // Target says where a setting lives.
@@ -49,6 +51,12 @@ type Setting struct {
 	// Source is the WorkspacePolicy field the value follows
 	// (StatusPolicy). The driver holds the conversion.
 	Source string
+	// Param describes the value of a delegable setting as a guacd parameter
+	// is described (kind, bounds, category, description): one validation
+	// (ValidateValue) and one form for both. DelegableSettings fills its
+	// Name, Protocols and Tier from the line. Its refusal names the bound
+	// the value breaks, so the line has no Reason.
+	Param *Param
 	// Reason is why the status, and the only text of a refusal: every
 	// message names the setting followed by its Reason between
 	// parentheses. So it is written for the admin who reads the refusal:
@@ -172,6 +180,33 @@ var settings = []Setting{
 	{Protocol: kasmvnc, Target: TargetConfig, Name: "server.advanced.kasm_password_file", Status: StatusForbidden, Reason: "it replaces the session's authentication"},
 	{Protocol: kasmvnc, Target: TargetConfig, Name: "server.auto_shutdown", Status: StatusForbidden, Reason: "Xvnc would stop on its own"},
 
+	// What a template may open to its users, each verified on KasmVNC
+	// 1.5.1. The bounds hold for the template's own config too: at 0
+	// images per second the desktop never shows a picture, and Xvnc does
+	// not start with a quality outside 0..9. No Default: the kasmweb
+	// images start with their own.
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "encoding.max_frame_rate", Status: StatusDelegable,
+		Param: &Param{Kind: KindInt, Min: intp(1), Max: intp(120), Category: CategoryDisplay,
+			Description: "Images per second the desktop sends at most; lower saves bandwidth."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "encoding.rect_encoding_mode.min_quality", Status: StatusDelegable,
+		Param: &Param{Kind: KindInt, Min: intp(0), Max: intp(9), Category: CategoryDisplay,
+			Description: "Lowest image quality used while the screen changes fast (0 to 9); lower saves bandwidth."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "encoding.rect_encoding_mode.max_quality", Status: StatusDelegable,
+		Param: &Param{Kind: KindInt, Min: intp(0), Max: intp(9), Category: CategoryDisplay,
+			Description: "Highest image quality used once the screen settles (0 to 9); lower saves bandwidth."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "desktop.resolution.width", Status: StatusDelegable,
+		Param: &Param{Kind: KindInt, Min: intp(640), Max: intp(7680), Category: CategoryDisplay,
+			Description: "Desktop width in pixels when it does not follow the browser window."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "desktop.resolution.height", Status: StatusDelegable,
+		Param: &Param{Kind: KindInt, Min: intp(480), Max: intp(4320), Category: CategoryDisplay,
+			Description: "Desktop height in pixels when it does not follow the browser window."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "desktop.allow_resize", Status: StatusDelegable,
+		Param: &Param{Kind: KindBool, Category: CategoryDisplay,
+			Description: "Resize the desktop to the browser window; off keeps the fixed resolution, scaled."}},
+	{Protocol: kasmvnc, Target: TargetConfig, Name: "keyboard.raw_keyboard", Status: StatusDelegable,
+		Param: &Param{Kind: KindBool, Category: CategoryInput,
+			Description: "Send raw key codes instead of characters: the desktop's own keyboard layout then applies."}},
+
 	// --------------------------------------------- kasmvnc: container env
 	{Protocol: kasmvnc, Target: TargetEnv, Name: "KASM_SVC_AUDIO", Status: StatusForced, Value: "0", Reason: whySideService},
 	{Protocol: kasmvnc, Target: TargetEnv, Name: "KASM_SVC_AUDIO_INPUT", Status: StatusForced, Value: "0", Reason: whySideService},
@@ -270,4 +305,28 @@ func SettingsFor(protocol string, target Target) []Setting {
 		}
 	}
 	return out
+}
+
+// DelegableSettings returns, described as parameters, the settings of a
+// protocol that a template may open to its users, in table order.
+func DelegableSettings(protocol string) []Param {
+	var out []Param
+	for _, s := range settings {
+		if s.Protocol == protocol && s.Status == StatusDelegable {
+			p := *s.Param
+			p.Name, p.Protocols, p.Tier = s.Name, []string{protocol}, TierUI
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// LookupSetting finds one delegable setting of a protocol, or nil.
+func LookupSetting(protocol, name string) *Param {
+	for _, p := range DelegableSettings(protocol) {
+		if p.Name == name {
+			return &p
+		}
+	}
+	return nil
 }

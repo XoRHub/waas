@@ -498,3 +498,70 @@ func TestRenderKeepsOff(t *testing.T) {
 		}
 	}
 }
+
+// The owner's admitted settings go over the template's config, as YAML
+// integers and booleans, and next to what WaaS stamps.
+func TestRenderAppliesTheUserSettings(t *testing.T) {
+	tpl := template(func(tpl *waasv1alpha2.WorkspaceTemplate) {
+		tpl.Spec.Protocols[0].Config = "encoding: {max_frame_rate: 60, rect_encoding_mode: {max_quality: 8}}\ndesktop: {allow_resize: true}\n"
+	})
+	pol := protocol.PolicyDecision{ClipboardCopy: true, Settings: map[string]string{
+		"encoding.max_frame_rate": "15",
+		"keyboard.raw_keyboard":   "true",
+		"desktop.allow_resize":    "false",
+	}}
+	data, err := New(AgentConfig{}).RenderConfig(tpl, pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := data[kasmcfg.ConfigKey]
+	for dotted, want := range map[string]any{
+		"encoding.max_frame_rate":                 float64(15),
+		"keyboard.raw_keyboard":                   true,
+		"desktop.allow_resize":                    false,
+		"encoding.rect_encoding_mode.max_quality": float64(8),
+		"desktop.resolution":                      nil,
+		// What WaaS stamps is untouched.
+		"user_session.session_type":                               "exclusive",
+		"data_loss_prevention.clipboard.server_to_client.enabled": true,
+	} {
+		if got := at(t, content, key(dotted)...); got != want {
+			t.Errorf("%s = %v (%T), want %v\n%s", dotted, got, got, want, content)
+		}
+	}
+	if !strings.Contains(content, "raw_keyboard: true\n") || !strings.Contains(content, "max_frame_rate: 15\n") {
+		t.Errorf("the values must be a YAML boolean and integer:\n%s", content)
+	}
+	// A different user value is a different config, hence a different
+	// pod hash: it applies at the next restart.
+	pol.Settings["encoding.max_frame_rate"] = "30"
+	other, _ := New(AgentConfig{}).RenderConfig(tpl, pol)
+	if ConfigHash(other[kasmcfg.ConfigKey]) == ConfigHash(content) {
+		t.Error("the config hash must follow the user's settings")
+	}
+}
+
+// KasmVNC holds the quality at min_quality unless max_quality is above
+// it: a max the user lowers under the min in force (the template's, else
+// the image's 7) brings the min down with it.
+func TestRenderLowersMinQualityWithTheUsersMax(t *testing.T) {
+	const lowest, highest = "encoding.rect_encoding_mode.min_quality", "encoding.rect_encoding_mode.max_quality"
+	for _, tc := range []struct {
+		name, config string
+		user         map[string]string
+		min, max     any
+	}{
+		{"image's min", "", map[string]string{highest: "3"}, float64(3), float64(3)},
+		{"template's min", "encoding: {rect_encoding_mode: {min_quality: 5}}", map[string]string{highest: "3"}, float64(3), float64(3)},
+		{"min already under", "encoding: {rect_encoding_mode: {min_quality: 2}}", map[string]string{highest: "3"}, float64(2), float64(3)},
+		{"their own range", "", map[string]string{lowest: "1", highest: "3"}, float64(1), float64(3)},
+		{"max above the image's min", "", map[string]string{highest: "9"}, nil, float64(9)},
+		// The template's own range is the admin's to choose.
+		{"no user value", "encoding: {rect_encoding_mode: {min_quality: 9, max_quality: 3}}", nil, float64(9), float64(3)},
+	} {
+		content := render(t, tc.config, protocol.PolicyDecision{Settings: tc.user})
+		if gotMin, gotMax := at(t, content, key(lowest)...), at(t, content, key(highest)...); gotMin != tc.min || gotMax != tc.max {
+			t.Errorf("%s: min %v max %v, want %v and %v", tc.name, gotMin, gotMax, tc.min, tc.max)
+		}
+	}
+}

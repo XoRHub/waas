@@ -99,7 +99,7 @@
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",
     "kasmvncManagedConfig": "Configuration KasmVNC (gérée par l'administrateur)",
     "kasmvncManagedConfigHintTemplate": "Définie par l'administrateur sur ce modèle ; votre policy presse-papiers s'y superpose au démarrage du workspace. Informative — non modifiable ici.",
-    "kasmvncManagedConfigHintEffective": "La configuration réellement appliquée à ce workspace (modèle plus votre policy presse-papiers). Informative — non modifiable ici.",
+    "kasmvncManagedConfigHintEffective": "La configuration réellement appliquée à ce workspace (template, vos réglages et votre policy). Informative — non modifiable ici.",
     "kasmvncManagedConfigEmpty": "Aucune configuration personnalisée — les valeurs par défaut de l'image s'appliquent.",
     "connection": "Connexion",
     "protocolLocked": "verrouillé par le template",
@@ -142,6 +142,10 @@
       "homeDeletionPauseConfirm": "Mettre ce workspace en pause maintenant ? Son volume home et TOUTES ses données seront DÉFINITIVEMENT SUPPRIMÉS. Cette action est irréversible.",
       "homeDeletionConfirm": "Redémarrer le bureau maintenant ? Votre volume home et TOUTES ses données seront DÉFINITIVEMENT SUPPRIMÉS. Cette action est irréversible.",
       "reloadConfirm": "Redémarrer le bureau maintenant pour appliquer les changements en attente ? Le travail non sauvegardé de la session en cours sera perdu."
+    },
+    "settingsIgnored": {
+      "badge": "réglages non appliqués",
+      "full": "Certains de vos réglages d'affichage ne sont pas appliqués à ce bureau : le droit de les définir a été retiré, le modèle ne les ouvre plus, ou une valeur sort de ses bornes. Le bureau utilise les valeurs du modèle à la place."
     },
     "settingsTabConnection": "Connexion",
     "runtime": {

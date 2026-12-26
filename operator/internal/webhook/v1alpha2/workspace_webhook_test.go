@@ -562,3 +562,91 @@ func TestTemplateRefChangeToEphemeralWarns(t *testing.T) {
 		}
 	}
 }
+
+// TestOverrideProtocolSettings: the right, the template's userParams and
+// the catalogue's bounds gate a request that brings settings; a workspace
+// stored with one the template no longer admits still updates.
+func TestOverrideProtocolSettings(t *testing.T) {
+	const fps = "encoding.max_frame_rate"
+	kasmTpl := tpl()
+	kasmTpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, UserParams: []string{fps}}}
+	kasmTpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams},
+	}
+	kasmImage := catalogImage(func(i *waasv1alpha2.WorkspaceImage) {
+		i.Spec.Protocols = []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}
+	})
+	v := newValidator(t, kasmTpl, kasmImage, defaultPolicy())
+	with := func(name, value string) *waasv1alpha2.Workspace {
+		return workspace("w1", func(w *waasv1alpha2.Workspace) {
+			w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{ProtocolSettings: map[string]string{name: value}}
+		})
+	}
+	if _, err := v.ValidateCreate(asCaller(apiSA), with(fps, "30")); err != nil {
+		t.Fatalf("delegated setting: %v", err)
+	}
+	for _, tc := range []struct{ name, value, want string }{
+		{fps, "0", "must be >= 1"},
+		{fps, "121", "must be <= 120"},
+		{"keyboard.raw_keyboard", "true", "not user-configurable"},
+		{"network.protocol", "http", "not a registered kasmvnc parameter"},
+	} {
+		ws := with(tc.name, tc.value)
+		if _, err := v.ValidateCreate(asCaller(apiSA), ws); err == nil || !strings.Contains(err.Error(), "[OverrideNotAllowed] overrides.protocolSettings: ") || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("create with %s=%s: got %v", tc.name, tc.value, err)
+		}
+		if _, err := v.ValidateUpdate(asCaller(apiSA), workspace("w1"), ws); err == nil {
+			t.Errorf("update adding %s=%s must be refused", tc.name, tc.value)
+		}
+		renamed := ws.DeepCopy()
+		renamed.Spec.DisplayName = "renamed"
+		if _, err := v.ValidateUpdate(asCaller(apiSA), ws, renamed); err != nil {
+			t.Errorf("unrelated update of a workspace already holding %s=%s: %v", tc.name, tc.value, err)
+		}
+		resumed := ws.DeepCopy()
+		ws.Spec.Paused = true
+		if _, err := v.ValidateUpdate(asCaller(apiSA), ws, resumed); err != nil {
+			t.Errorf("resume of a workspace already holding %s=%s: %v", tc.name, tc.value, err)
+		}
+	}
+	// A bypass subject is held to the userParams and the bounds too: the
+	// operator would leave the value out.
+	if _, err := v.ValidateCreate(asCaller("gitops", "system:masters"), with(fps, "30")); err != nil {
+		t.Errorf("bypass subject, delegated setting: %v", err)
+	}
+	if _, err := v.ValidateCreate(asCaller("gitops", "system:masters"), with("keyboard.raw_keyboard", "true")); err == nil || !strings.Contains(err.Error(), "not user-configurable") {
+		t.Errorf("bypass subject, setting not delegated: got %v", err)
+	}
+	if _, err := v.ValidateCreate(asCaller("gitops", "system:masters"), with(fps, "0")); err == nil {
+		t.Error("bypass subject: 0 images per second must be refused")
+	}
+	// Without the protocolParams right no setting is added or changed, by
+	// a bypass subject either; a workspace that holds some still resumes,
+	// updates, and may drop them.
+	kasmTpl.Spec.Overrides = nil
+	v = newValidator(t, kasmTpl, kasmImage, defaultPolicy())
+	const refusal = `does not allow overriding "protocolParams"`
+	holding := with(fps, "30")
+	if _, err := v.ValidateCreate(asCaller(apiSA), holding); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Errorf("without the right: got %v", err)
+	}
+	if _, err := v.ValidateCreate(asCaller("gitops", "system:masters"), holding); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Errorf("bypass subject without the right: got %v", err)
+	}
+	if _, err := v.ValidateUpdate(asCaller(apiSA), holding, with(fps, "15")); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Errorf("changing a setting without the right: got %v", err)
+	}
+	paused := holding.DeepCopy()
+	paused.Spec.Paused = true
+	if _, err := v.ValidateUpdate(asCaller(apiSA), paused, holding); err != nil {
+		t.Errorf("resume with settings whose right was withdrawn: %v", err)
+	}
+	renamed := holding.DeepCopy()
+	renamed.Spec.DisplayName = "renamed"
+	if _, err := v.ValidateUpdate(asCaller(apiSA), holding, renamed); err != nil {
+		t.Errorf("unrelated update with settings whose right was withdrawn: %v", err)
+	}
+	if _, err := v.ValidateUpdate(asCaller(apiSA), holding, workspace("w1")); err != nil {
+		t.Errorf("dropping the settings without the right: %v", err)
+	}
+}

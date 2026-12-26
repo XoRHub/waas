@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"strconv"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -18,9 +20,11 @@ import (
 // protocol entry, spec.protocols[kasmvnc].config) plus policy-derived
 // enforcement.
 //
-// What WaaS writes into ~/.vnc/kasmvnc.yaml is TWO layers merged:
+// What WaaS writes into ~/.vnc/kasmvnc.yaml is THREE layers merged:
 //   1. the admin's opaque config (convenience config), then
-//   2. the keys derived from the owner's WorkspacePolicy (the security
+//   2. the owner's own values for the settings the template opens to its
+//      users (overrides.protocolSettings), then
+//   3. the keys derived from the owner's WorkspacePolicy (the security
 //      authority) — the clipboard DLP, its size limits and the watermark
 //      text — stamped last so denying clipboard in the policy actually
 //      disables copy/paste in the container instead of only greying out
@@ -72,6 +76,9 @@ func ConfigHash(content string) string {
 // live on kasmweb/terminal:1.19.0). What is stamped comes from the
 // settings catalogue (single source shared with the webhook/api-server
 // rejection).
+// The owner's own settings (the decision's Settings, already reduced to
+// what the template and the policy admit) go over the admin's config;
+// no key of theirs is one WaaS stamps.
 // The zero decision is the fail-closed outcome: clipboard off, no
 // watermark (there is no safe text to invent). The only error is an
 // admin config that is not valid YAML.
@@ -89,10 +96,32 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 			root = map[string]any{}
 		}
 	}
+	// A max_quality the user lowered under the min_quality in force
+	// brings the min down with it: KasmVNC would hold the quality at the
+	// min otherwise.
+	user := p.Settings
+	if _, lowered := user[kasmcfg.MaxQuality]; lowered {
+		if lowest, highest := kasmcfg.Quality(root, user); lowest > highest {
+			user = maps.Clone(user)
+			user[kasmcfg.MinQuality] = strconv.Itoa(highest)
+		}
+	}
 	for _, s := range params.SettingsFor(protocolName, params.TargetConfig) {
 		value, path := s.Value, s.Path()
-		if s.Status == params.StatusPolicy {
+		switch s.Status {
+		case params.StatusPolicy:
 			value = policyValues[s.Name](p)
+		case params.StatusDelegable:
+			text, set := user[s.Name]
+			if !set {
+				continue
+			}
+			// A YAML boolean or integer, never a string: vncserver takes
+			// true and false in lowercase only.
+			value = text == "true"
+			if s.Param.Kind == params.KindInt {
+				value, _ = strconv.Atoi(text)
+			}
 		}
 		_, set := kasmcfg.Lookup(root, path...)
 		switch {

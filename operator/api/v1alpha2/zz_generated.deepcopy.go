@@ -882,6 +882,13 @@ func (in *WorkspaceOverrides) DeepCopyInto(out *WorkspaceOverrides) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.ProtocolSettings != nil {
+		in, out := &in.ProtocolSettings, &out.ProtocolSettings
+		*out = make(map[string]string, len(*in))
+		for key, val := range *in {
+			(*out)[key] = val
+		}
+	}
 	if in.Schedule != nil {
 		in, out := &in.Schedule, &out.Schedule
 		*out = new(WorkspaceSchedule)

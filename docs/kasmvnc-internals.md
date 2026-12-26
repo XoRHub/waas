@@ -421,8 +421,9 @@ occupant, who owns Xvnc, the startup scripts and the screen:
 ## Configuration
 
 What WaaS writes into `~/.vnc/kasmvnc.yaml` (a per-workspace ConfigMap)
-is two layers, the template's opaque kasmvnc `config` then the
-owner-policy keys stamped last, with no WaaS defaults layer: KasmVNC
+is three layers, the template's opaque kasmvnc `config`, then the
+owner's own settings (below), then the forced and owner-policy keys
+stamped last, with no WaaS defaults layer: KasmVNC
 already deep-merges the user file over the image's own
 `kasmvnc_defaults.yaml` (`operator/internal/protocol/kasmvnc/config.go:15-35`).
 
@@ -438,7 +439,7 @@ already deep-merges the user file over the image's own
   pre-empt a YAML key, which is why it is refused (below).
 - **One catalogue** (`operator/pkg/params/settings.go`): every
   `kasmvnc.yaml` key and container env listed below is one line of it,
-  with its status (forbidden, forced, policy). The refusals (`operator/pkg/kasmcfg`), the
+  with its status (forbidden, forced, policy, delegable). The refusals (`operator/pkg/kasmcfg`), the
   rendering (the driver's `RenderConfig` and `Contribute`) and the
   editor lock all read it, so changing a status is changing a line; the
   package comment of `params` says how. A key or env without a line is
@@ -483,6 +484,76 @@ already deep-merges the user file over the image's own
   - `server.allow_environment_variables_to_override_config_settings`:
     stamped `false` only where the config sets it. It is off by default,
     and KasmVNC < 1.5 exits on the unknown key.
+- **Settings open to users** (the delegable lines;
+  `params.DelegableSettings`), a closed list, each verified on KasmVNC
+  1.5.1 (software encoding, headless Chrome):
+
+  | Key | Type and bounds |
+  |---|---|
+  | `encoding.max_frame_rate` | integer, 1 to 120 |
+  | `encoding.rect_encoding_mode.min_quality`, `.max_quality` | integer, 0 to 9 |
+  | `desktop.resolution.width` | integer, 640 to 7680 |
+  | `desktop.resolution.height` | integer, 480 to 4320 |
+  | `desktop.allow_resize` | boolean |
+  | `keyboard.raw_keyboard` | boolean |
+
+  - A line describes its value as a guacd parameter is described (a
+    `params.Param`: kind, bounds, category, description) and is checked
+    by the same `params.ValidateValue`. `GET /api/v1/meta/protocols`
+    serves the list as the protocol's `settings`, next to `params`.
+  - The bounds hold for the template's own `config`: at 0 images per
+    second the desktop starts and never shows a picture, and Xvnc does
+    not start with a quality outside 0..9 (CrashLoopBackOff, workspace
+    stuck in Provisioning). The refusal is `protocols[kasmvnc].config
+    must not set <key> (must be >= 1, got 0)`. A quoted integer must be
+    written plainly (`"+30"` and `"030"` are refused: `vncserver`
+    rejects what Go's `Atoi` takes), and a key left without a value is
+    refused (`must have a value`). A template stored before the bounds
+    keeps its value until its spec changes.
+  - A template opens them through `protocols[kasmvnc].userParams`, by
+    name or by `cat:` selector (`display`, `input`), as a guacd protocol
+    delegates its parameters. They are never a key of `params` nor of a
+    connect: kasmvnc reads them when Xvnc starts.
+  - A user sets them in the workspace's `overrides.protocolSettings`
+    (name to value, as strings: `"30"`, `"true"`). A request that adds
+    or changes them (`policy.CheckProtocolSettings`, in the webhook)
+    needs the `protocolParams` right, in the template's
+    `overrides.allowedFields` and in the user's WorkspacePolicy, and
+    every name in the template's `userParams`; a platform admin skips
+    both, the template's owner the template's side. A name outside the
+    list or a value out of bounds is refused for every caller. A bypass
+    subject is held to the same rules, judged with the identity the
+    workspace carries, the policy's side of the right excepted (no
+    policy is resolved for it): the operator cannot tell who wrote a
+    value, and would leave it out. The api-server answers 400 on the
+    list and the bounds before asking the webhook.
+  - **Quality.** KasmVNC uses the range `min_quality`..`max_quality`
+    only when the max is above the min, and holds the quality at the
+    min otherwise (the kasmweb images start with 7 and 8). So a user's
+    `min_quality` above the `max_quality` in force (theirs if they set
+    one, else the template's, else 8) is refused
+    (`kasmcfg.QualityViolation`): opening `min_quality` alone never
+    lets a user over the template's ceiling. And a `max_quality` a user
+    lowers under the min in force (the template's, else 7) makes the
+    operator write the same value as `min_quality`, or the quality
+    would stay at the min.
+  - The operator renders the template's config, then the user's values
+    as YAML integers and booleans (`vncserver` takes `true` and `false`
+    in lowercase only), then the keys WaaS owns. It renders only what
+    the webhook would accept today from the workspace's creator
+    (`policy.AdmittedProtocolSettings`, carried by the policy
+    decision's `Settings`). A stored value no longer admitted (the
+    right withdrawn in the template or the policy, the name out of
+    `userParams`, the value out of bounds) is left out without an error
+    and blocks neither a resume, a reload nor another update: the
+    webhook judges the settings only when a request changes them or the
+    template. The workspace then carries the `ProtocolSettingsIgnored`
+    status condition, whose message names the settings left out; the
+    api-server projects it as `protocolSettingsIgnored` and the portal
+    shows a "settings not applied" notice on the workspace's card.
+  - Measured and left out: `encoding.video_encoding_mode.jpeg_quality`
+    and `webp_quality` (no effect with the default `auto` codec) and
+    `keyboard.ignore_numlock` (no visible difference).
 - **Refused, not stamped** (the other forbidden lines;
   `kasmcfg.RefusedKeys`), in templates:
   - `data_loss_prevention.logging.level`: only `off` and `info`

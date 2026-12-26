@@ -253,6 +253,13 @@ export interface Workspace {
    */
   templateDrifted?: boolean;
   /**
+   * ProtocolSettingsIgnored: some of the owner's own protocol settings
+   * (runtime.protocolSettings) are left out of the desktop: their right
+   * was withdrawn, the template no longer opens them, or a value is out
+   * of its bounds. The card says so.
+   */
+  protocolSettingsIgnored?: boolean;
+  /**
    * HomeDeletionPending: the home volume is permanently deleted at the
    * workspace's next restart (its template no longer keeps one).
    */
@@ -296,6 +303,12 @@ export interface WorkspaceRuntime {
    * (the workspace-level Schedule field carries the effective one).
    */
   schedule?: WorkspaceSchedule;
+  /**
+   * ProtocolSettings are the user's values as stored, for the settings
+   * the template opens to its users; one it no longer opens is still
+   * listed, and ignored by the operator.
+   */
+  protocolSettings?: { [key: string]: string };
 }
 /**
  * HomeVolumeInfo is the display projection of a workspace's home volume.
@@ -370,10 +383,12 @@ export interface WorkspaceProtocol {
   userParams?: string[];
   /**
    * ResolvedUserParams is UserParams expanded server-side against the
-   * parameter registry into the flat set of names actually overridable
-   * at connect time (cat: selectors resolved, platform tier excluded).
-   * Connect-time forms consume THIS list — the frontend never parses
-   * cat: syntax itself.
+   * parameter registry and the settings catalogue into the flat set of
+   * names actually open to users (cat: selectors resolved, platform
+   * tier excluded): guacd parameters, overridable at connect time, or
+   * the protocol's own settings (kasmvnc), set on the workspace. The
+   * forms consume THIS list — the frontend never parses cat: syntax
+   * itself.
    */
   resolvedUserParams?: string[];
   /**

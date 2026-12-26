@@ -18,6 +18,10 @@ import type { SessionTarget } from '@/lib/target';
  * edit) come in as slots, gated by the target's capabilities where they
  * are rendered.
  */
+// The hover bubble under a card badge.
+const badgeTooltip =
+  'pointer-events-none absolute left-1/2 top-full z-30 mt-1 hidden w-64 -translate-x-1/2 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-hover:block dark:bg-slate-700';
+
 export function SessionCard({
   target,
   phase,
@@ -147,10 +151,7 @@ export function SessionCard({
               >
                 {t('portal.drift.badge')}
               </button>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 hidden w-64 -translate-x-1/2 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-hover:block dark:bg-slate-700"
-              >
+              <span role="tooltip" className={badgeTooltip}>
                 <ul className="list-disc space-y-1 pl-4 text-left">
                   {target.homeDeletionPending && (
                     <li className="font-semibold">{t('portal.drift.homeDeletion')}</li>
@@ -159,6 +160,16 @@ export function SessionCard({
                   <li>{t('portal.drift.when')}</li>
                   {canReload && <li>{t('portal.drift.how')}</li>}
                 </ul>
+              </span>
+            </span>
+          )}
+          {target.protocolSettingsIgnored && (
+            <span className="group relative inline-flex">
+              <span className="cursor-help rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                {t('portal.settingsIgnored.badge')}
+              </span>
+              <span role="tooltip" className={badgeTooltip}>
+                {t('portal.settingsIgnored.full')}
               </span>
             </span>
           )}

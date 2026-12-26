@@ -11,6 +11,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -78,17 +79,86 @@ func PolicyManagedKeys(raw string) ([]string, error) {
 }
 
 // RefusedKeys returns, each with its reason, the refused keys that the raw
-// kasmvnc.yaml sets, or an error if it is not valid YAML.
+// kasmvnc.yaml sets, then the delegable ones it sets out of their bounds
+// or to no value, or an error if it is not valid YAML.
 func RefusedKeys(raw string) ([]string, error) {
 	root, err := parse(raw)
 	if err != nil {
 		return nil, err
 	}
 	found := keys(root, params.Setting.Refused)
+	for _, s := range params.SettingsFor(protocol, params.TargetConfig) {
+		p := params.LookupSetting(protocol, s.Name)
+		v, ok := Lookup(root, s.Path()...)
+		if p == nil || !ok {
+			continue
+		}
+		text := valueText(v)
+		bad := params.ValidateValue(p, text)
+		switch n, err := strconv.Atoi(text); {
+		case v == nil:
+			bad = &params.Violation{Name: p.Name, Message: "must have a value"}
+		// vncserver rejects what Atoi tolerates in a quoted value ("+30").
+		case bad == nil && p.Kind == params.KindInt && err == nil && strconv.Itoa(n) != text:
+			bad = &params.Violation{Name: p.Name, Message: fmt.Sprintf("must be a plain integer, got %q", text)}
+		}
+		if bad != nil {
+			found = append(found, params.Refusal(p.Name, bad.Message))
+		}
+	}
 	for _, path := range unsafePaths(root, "") {
 		found = append(found, params.Refusal(path, whyShell))
 	}
 	return found, nil
+}
+
+// valueText is a config value as the settings catalogue judges it. A YAML
+// number arrives as a float64; a quoted value is judged as written.
+func valueText(v any) string {
+	if f, isNumber := v.(float64); isNumber {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
+}
+
+// KasmVNC uses the range min_quality..max_quality only when the max is
+// above the min, and holds the quality at the min otherwise: a min above
+// the max is a quality above the max. The kasmweb images start with 7
+// and 8.
+const (
+	MinQuality = "encoding.rect_encoding_mode.min_quality"
+	MaxQuality = "encoding.rect_encoding_mode.max_quality"
+)
+
+// Quality returns the min_quality and max_quality in force for a parsed
+// template config under a user's settings: the user's value, else the
+// config's, else the image's.
+func Quality(root map[string]any, user map[string]string) (lowest, highest int) {
+	read := func(name string, fallback int) int {
+		text, set := user[name]
+		if v, ok := Lookup(root, params.Setting{Name: name}.Path()...); ok && !set {
+			text = valueText(v)
+		}
+		if n, err := strconv.Atoi(text); err == nil {
+			return n
+		}
+		return fallback
+	}
+	return read(MinQuality, 7), read(MaxQuality, 8)
+}
+
+// QualityViolation refuses a user's min_quality above the max_quality in
+// force (theirs when they set one, else the template's, else the
+// image's): a user never raises the quality over the template's ceiling.
+func QualityViolation(rawConfig string, user map[string]string) *params.Violation {
+	if _, set := user[MinQuality]; !set {
+		return nil
+	}
+	root, _ := parse(rawConfig)
+	if lowest, highest := Quality(root, user); lowest > highest {
+		return &params.Violation{Name: MinQuality, Message: fmt.Sprintf("must be <= %d, the max_quality in force, got %d", highest, lowest)}
+	}
+	return nil
 }
 
 // keys returns the catalogue keys of one kind that the config sets to a
