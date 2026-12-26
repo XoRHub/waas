@@ -184,7 +184,7 @@ the sidebar in a browser):
 |---|---|---|
 | **Locked** | `SELKIES_AUDIO_ENABLED`, `SELKIES_MICROPHONE_ENABLED`, `SELKIES_PRINTING_ENABLED` (`true\|locked` / `false\|locked`) | The server reports them `locked`; the client overwrites its own stored value with the server's. |
 | **Server policy** | `SELKIES_ENABLE_CLIPBOARD`, `SELKIES_FILE_TRANSFERS` | Not client settings, so they take no `\|locked` (Selkies only knows the suffix on booleans) and need none: a client `SETTINGS` message asking for more is ignored, a clipboard write does not reach the desktop, a denied upload answers `403 uploads disabled`. |
-| **Disabled, always** | `SELKIES_ENABLE_SHARING=false\|locked` | Selkies' own sharing links (the page's URL plus `#shared` or `#player2`…, no credential of their own). A WaaS session is shared through the portal, under a policy. |
+| **Disabled, always** | `SELKIES_ENABLE_SHARING=false\|locked` | Selkies' own sharing links (the page's URL plus `#shared` or `#player2`…, no credential of their own). WaaS does not share sessions for now. |
 | **Hidden** | `SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD`, `…_SHOW_FILES`, `…_SHOW_AUDIO_SETTINGS` (off when the policy denies both directions of the right; playback for audio), `…_SHOW_SHARING` (always off) | The section is absent from the sidebar, not greyed. With one direction allowed the section stays. |
 
 Not governed by WaaS, and left as the image has them: the sidebar's

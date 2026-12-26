@@ -1379,7 +1379,7 @@
           "target": "env",
           "setting": "SELKIES_ENABLE_SHARING",
           "value": "false|locked",
-          "reason": "WaaS forces it off: a session is shared through the portal",
+          "reason": "WaaS forces it off: its links have no credential and a desktop is not shared for now",
           "condition": ""
         },
         {
