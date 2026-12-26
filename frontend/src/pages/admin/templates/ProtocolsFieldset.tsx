@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
-import { categoryDelegated, toggleCategory, toggleName } from '@/lib/userParams';
+import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ProtocolMeta } from '@/types';
 import { fieldSm } from './fields';
 
@@ -19,6 +19,7 @@ export function ProtocolsFieldset({
   onSelect,
   os,
   osRejected,
+  allowedFields,
   addable,
   onAdd,
   onRemove,
@@ -34,6 +35,9 @@ export function ProtocolsFieldset({
   /** Configured protocols the OS-bound rule rejects (TemplateDialog
    * decides; this only tells the admin which tabs to remove). */
   osRejected: string[];
+  /** The template's overrides.allowedFields: delegated settings need
+   * protocolParams in it. */
+  allowedFields?: string[];
   /** Registry protocols not configured yet (OS rule and exclusivity
    * already applied). */
   addable: string[];
@@ -46,6 +50,11 @@ export function ProtocolsFieldset({
 }) {
   const { t } = useTranslation();
   const currentProto = protocols.find((p) => p.name === active);
+  // A protocol without connect-time params lists its delegable settings in
+  // their place: same toggles, but no value (that goes in its config file).
+  const served = meta?.find((m) => m.name === currentProto?.name);
+  const settings = served?.params?.length ? [] : (served?.settings ?? []);
+  const formMeta = served && settings.length ? [{ ...served, params: settings }] : meta;
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -127,6 +136,18 @@ export function ProtocolsFieldset({
             />
           </label>
 
+          {settings.length > 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              {t('admin.templatesPage.settingsHint')}
+            </p>
+          )}
+          {settings.length > 0 &&
+            settings.some((s) => paramDelegated(currentProto.userParams, s.name, s.category)) &&
+            !allowedFields?.includes('protocolParams') && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                {t('admin.templatesPage.settingsNeedOverride')}
+              </p>
+            )}
           {/* Same registry-driven form as the user connection settings,
                 with the admin extras: a per-param delegation toggle
                 (locked / user) plus a per-section "allow the whole
@@ -137,15 +158,19 @@ export function ProtocolsFieldset({
                 resolves it for the connect-time forms. */}
           <ProtocolParamsForm
             key={currentProto.name}
-            meta={meta}
+            meta={formMeta}
             protocol={currentProto.name}
             values={currentProto.params ?? {}}
-            onChange={(name, value) => {
-              const params = { ...currentProto.params };
-              if (value === '') delete params[name];
-              else params[name] = value;
-              onPatchActive({ params });
-            }}
+            onChange={
+              settings.length
+                ? undefined
+                : (name, value) => {
+                    const params = { ...currentProto.params };
+                    if (value === '') delete params[name];
+                    else params[name] = value;
+                    onPatchActive({ params });
+                  }
+            }
             audioPortExposed={currentProto.exposeAudioPort ?? false}
             onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
             renderSectionExtra={(category) => {
@@ -161,9 +186,14 @@ export function ProtocolsFieldset({
                 >
                   <input
                     type="checkbox"
+                    aria-label={`${t(
+                      full
+                        ? 'admin.templatesPage.categoryAllowed'
+                        : 'admin.templatesPage.allowCategory',
+                    )} ${t(`protocolTabs.paramCategory.${category}`, category)}`}
                     checked={full}
                     onChange={(e) => {
-                      const categoryNames = (meta ?? [])
+                      const categoryNames = (formMeta ?? [])
                         .find((m) => m.name === currentProto.name)
                         ?.params?.filter((p) => p.category === category)
                         .map((p) => p.name);
@@ -193,6 +223,8 @@ export function ProtocolsFieldset({
               return (
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                   <span
+                    role="group"
+                    aria-label={pm.name}
                     className={`inline-flex divide-x divide-slate-300 overflow-hidden rounded border border-slate-300 dark:divide-slate-600 dark:border-slate-600 ${
                       viaCategory ? 'opacity-50' : ''
                     }`}

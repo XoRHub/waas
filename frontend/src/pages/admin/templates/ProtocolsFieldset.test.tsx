@@ -62,6 +62,23 @@ function renderFieldset(over: Partial<Parameters<typeof ProtocolsFieldset>[0]> =
   return { onPatchActive, onMakeDefault };
 }
 
+const kasm: ProtocolMeta = {
+  ...servedProtocol('kasmvnc'),
+  settings: [
+    {
+      name: 'encoding.max_frame_rate',
+      protocols: ['kasmvnc'],
+      kind: 'int',
+      min: 1,
+      max: 120,
+      tier: 'ui',
+      category: 'display',
+      live: false,
+      description: 'fps',
+    },
+  ],
+};
+
 describe('ProtocolsFieldset', () => {
   it('shows the empty-state hint when no protocol is configured', () => {
     renderFieldset({ protocols: [], active: '' });
@@ -98,7 +115,9 @@ describe('ProtocolsFieldset', () => {
       protocols: [{ ...vnc, userParams: ['color-depth'] }],
     });
     await userEvent.click(
-      screen.getByRole('checkbox', { name: en.admin.templatesPage.allowCategory }),
+      screen.getByRole('checkbox', {
+        name: `${en.admin.templatesPage.allowCategory} ${en.protocolTabs.paramCategory.display}`,
+      }),
     );
     // The individual name is absorbed by the selector, not kept alongside.
     expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['cat:display'] });
@@ -112,5 +131,63 @@ describe('ProtocolsFieldset', () => {
       expect(b).toBeDisabled();
       expect(b).toHaveAttribute('aria-pressed', 'true');
     }
+  });
+
+  it('delegates kasmvnc settings, with bounds and no value input', async () => {
+    const { onPatchActive } = renderFieldset({
+      protocols: [{ name: 'kasmvnc', port: 6901, userParams: ['cat:input'] }],
+      meta: [kasm],
+      active: 'kasmvnc',
+    });
+    expect(screen.getByText('fps')).toBeInTheDocument();
+    expect(screen.getByText('1–120')).toBeInTheDocument();
+    // The port is the only number input.
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(1);
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.overrideUser }),
+    );
+    expect(onPatchActive).toHaveBeenCalledWith({
+      userParams: ['cat:input', 'encoding.max_frame_rate'],
+    });
+    await userEvent.click(
+      screen.getByRole('checkbox', {
+        name: `${en.admin.templatesPage.allowCategory} ${en.protocolTabs.paramCategory.display}`,
+      }),
+    );
+    expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['cat:input', 'cat:display'] });
+  });
+
+  it('drops the override warning once protocolParams is allowed', () => {
+    renderFieldset({
+      protocols: [{ name: 'kasmvnc', port: 6901, userParams: ['cat:display'] }],
+      meta: [{ ...servedProtocol('kasmvnc'), settings: [{ ...meta[0].params![0] }] }],
+      active: 'kasmvnc',
+      allowedFields: ['protocolParams'],
+    });
+    expect(screen.queryByText(en.admin.templatesPage.settingsNeedOverride)).toBeNull();
+  });
+
+  it('does not warn when the delegated entries match no setting', () => {
+    renderFieldset({
+      protocols: [{ name: 'kasmvnc', port: 6901, userParams: ['cat:audio'] }],
+      meta: [kasm],
+      active: 'kasmvnc',
+    });
+    expect(screen.queryByText(en.admin.templatesPage.settingsNeedOverride)).toBeNull();
+  });
+
+  it('keeps a hidden userParams entry when a setting is un-delegated', async () => {
+    const { onPatchActive } = renderFieldset({
+      protocols: [
+        { name: 'kasmvnc', port: 6901, userParams: ['hidden.entry', 'encoding.max_frame_rate'] },
+      ],
+      meta: [kasm],
+      active: 'kasmvnc',
+    });
+    expect(screen.getByText(en.admin.templatesPage.settingsNeedOverride)).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.overrideLocked }),
+    );
+    expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['hidden.entry'] });
   });
 });

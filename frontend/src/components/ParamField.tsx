@@ -187,11 +187,13 @@ export function ParamField({
    * nothing sits above (template editor, remote machines). */
   inherited?: string;
   value: string;
-  onChange: (value: string) => void;
+  /** Absent: no value input, only the bounds (a setting the template
+   * delegates, whose value does not live in its params). */
+  onChange?: (value: string) => void;
   disabled?: boolean;
 }) {
   const meta = inherited ? { ...registryMeta, default: inherited } : registryMeta;
-  const input = () => {
+  const input = (onChange: (value: string) => void) => {
     switch (meta.kind) {
       case 'enum':
         return (
@@ -257,7 +259,7 @@ export function ParamField({
   // A <label> around the bool segments would forward every click on the
   // name/description to the first button (labels activate their first
   // labelable descendant), silently resetting the value to "Default".
-  const Wrapper = meta.kind === 'bool' ? 'div' : 'label';
+  const Wrapper = meta.kind === 'bool' || !onChange ? 'div' : 'label';
   return (
     <Wrapper className="block">
       <span className="flex items-baseline justify-between">
@@ -268,7 +270,13 @@ export function ParamField({
           </span>
         )}
       </span>
-      {input()}
+      {onChange
+        ? input(onChange)
+        : meta.min !== undefined && (
+            <span className="block text-xs text-slate-600 dark:text-slate-300">
+              {meta.min}–{meta.max}
+            </span>
+          )}
       <span className="mt-0.5 block text-[11px] leading-tight text-slate-400 dark:text-slate-500">
         {meta.description}
       </span>

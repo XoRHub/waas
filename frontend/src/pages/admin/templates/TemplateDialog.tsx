@@ -482,6 +482,7 @@ export function TemplateDialog({
                   onSelect={setActiveProto}
                   os={input.os}
                   osRejected={osRejected}
+                  allowedFields={input.overrides?.allowedFields}
                   addable={unusedProtocols}
                   onAdd={addProtocol}
                   onRemove={removeProtocol}
