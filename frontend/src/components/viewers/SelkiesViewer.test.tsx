@@ -40,6 +40,7 @@ const mount = (autoFocus = false) => {
     kind: 'workspace',
     onStateChange,
     onEnd,
+    onActivity: vi.fn(),
     autoFocus,
   } as unknown as ViewerProps;
   const { container, unmount } = render(<SelkiesViewer ref={ref} {...props} />);

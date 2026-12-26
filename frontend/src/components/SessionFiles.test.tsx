@@ -99,8 +99,15 @@ describe('SessionFiles', () => {
       'GET /p/kasmvnc/s1/waas/files?path=Uploads': () => json(uploads),
       'POST /p/kasmvnc/s1/waas/files/upload': () => json({ stored: ['a.txt'] }),
     });
+    const onActivity = vi.fn();
     renderWithProviders(
-      <SessionFiles workspaceId="w1" sessionId="s1" canUpload canDownload={false} />,
+      <SessionFiles
+        workspaceId="w1"
+        sessionId="s1"
+        canUpload
+        canDownload={false}
+        onActivity={onActivity}
+      />,
     );
 
     // Upload only: the file is listed, locked, not a link.
@@ -112,6 +119,8 @@ describe('SessionFiles', () => {
 
     expect(await screen.findByText('1 file uploaded to Uploads')).toBeInTheDocument();
     expect(await screen.findByText(/a.txt/)).toBeInTheDocument();
+    // A transfer is activity for the session's idle timer.
+    expect(onActivity).toHaveBeenCalled();
     const urls = fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url}`);
     const post = urls.indexOf('POST /p/kasmvnc/s1/waas/files/upload');
     expect(post).toBeGreaterThan(0);

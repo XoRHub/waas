@@ -232,6 +232,9 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 		if lc.IdleSuspendAfter != nil {
 			status.Lifecycle["idleSuspendAfter"] = lc.IdleSuspendAfter.Duration.String()
 		}
+		if lc.IdleDisconnectAfter != nil {
+			status.Lifecycle["idleDisconnectAfter"] = lc.IdleDisconnectAfter.Duration.String()
+		}
 		if lc.MaxLifetime != nil {
 			status.Lifecycle["maxLifetime"] = lc.MaxLifetime.Duration.String()
 		}
@@ -726,6 +729,15 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 			}
 			lc.IdleSuspendAfter = &metav1.Duration{Duration: d}
 		}
+		if v := in.Lifecycle["idleDisconnectAfter"]; v != "" {
+			// Mirrors the CRD rule with a clean 400: a warning precedes
+			// the disconnect by one minute.
+			d, err := time.ParseDuration(v)
+			if err != nil || d < 2*time.Minute {
+				return nil, apierror.BadRequest("lifecycle.idleDisconnectAfter: a duration of at least 2m")
+			}
+			lc.IdleDisconnectAfter = &metav1.Duration{Duration: d}
+		}
 		if v := in.Lifecycle["maxLifetime"]; v != "" {
 			d, err := time.ParseDuration(v)
 			if err != nil {
@@ -1143,6 +1155,9 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 		m.Lifecycle = map[string]string{}
 		if lc.IdleSuspendAfter != nil {
 			m.Lifecycle["idleSuspendAfter"] = lc.IdleSuspendAfter.Duration.String()
+		}
+		if lc.IdleDisconnectAfter != nil {
+			m.Lifecycle["idleDisconnectAfter"] = lc.IdleDisconnectAfter.Duration.String()
 		}
 		if lc.MaxLifetime != nil {
 			m.Lifecycle["maxLifetime"] = lc.MaxLifetime.Duration.String()

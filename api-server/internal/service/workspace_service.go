@@ -584,7 +584,9 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 	// resolve: the driver then assumes nothing about them.
 	var merged map[string]string
 	if tplErr != nil {
-		grants = driver.Grants{}
+		// Rights are dropped; the idle bound is an obligation and stays,
+		// when the policy resolved (none otherwise, see resolvePolicyGrants).
+		grants = driver.Grants{IdleDisconnectAfter: grants.IdleDisconnectAfter}
 	} else {
 		var locked map[string]string
 		if entry != nil {
@@ -693,7 +695,8 @@ func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1
 // workspace and remote-workspace connects. The clipboard comes back
 // unclamped (the caller applies the session's params). Resolution failure
 // (no user record, no matching policy) fails closed on the zero value:
-// session yes, rights no.
+// session yes, rights no. The idle bound goes with it, and that one
+// fails open: without a resolved policy nothing declares a bound.
 func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace string, users repository.UserRepository, actor Actor) driver.Grants {
 	user, err := users.FindByID(ctx, actor.ID)
 	if err != nil {
@@ -713,6 +716,7 @@ func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace stri
 	g.Files.Upload, g.Files.Download = policy.FileTransferOf(pol)
 	g.Files.MaxUploadBytes = policy.MaxUploadBytesOf(pol)
 	g.Audio.Playback, g.Audio.Microphone = policy.AudioOf(pol)
+	g.IdleDisconnectAfter = policy.IdleDisconnectOf(pol)
 	return g
 }
 

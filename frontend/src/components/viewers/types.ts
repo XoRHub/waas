@@ -36,5 +36,8 @@ export interface ViewerProps {
    *  reports `state` (idle: it ended on the client's own idle timeout;
    *  detail: why it failed, shown under the generic message). */
   onEnd: (state: 'disconnected' | 'failed', idle?: boolean, detail?: string) => void;
+  /** User input inside a viewer's own document (an iframe), which the
+   *  pane cannot see: feeds the pane's idle timer. Stable identity. */
+  onActivity: () => void;
   autoFocus?: boolean;
 }

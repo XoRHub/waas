@@ -124,7 +124,7 @@ table is a quick *what*.
 | defaultPolicy.limits.perWorkspace | object | `{"cpu":"1","home":"5Gi","memory":"1Gi"}` | Per-workspace caps (cpu/memory/home volume size). |
 | defaultPolicy.limits.aggregate | object | `{"cpu":"2","memory":"3Gi","storage":"15Gi"}` | Caps on the SUM across all of the matched user's workspaces (cpu/memory/home storage). |
 | defaultPolicy.limits.defaults | object | `{"cpu":"500m","memory":"512Mi"}` | Sizing the portal proposes when the user doesn't choose; display-only, never enforced (a per-image default takes precedence). |
-| defaultPolicy.lifecycle | object | `{"idleSuspendAfter":"2h","maxLifetime":"336h"}` | Workspace longevity bounds; empty = never suspended/deleted. |
+| defaultPolicy.lifecycle | object | `{"idleSuspendAfter":"2h","maxLifetime":"336h"}` | Workspace longevity bounds; empty = never suspended/deleted. Optional `idleDisconnectAfter` (at least 2m) ends a session left without keyboard, pointer or touch input this long, after a one-minute warning in the portal (absent = never). |
 | defaultPolicy.lifecycle.idleSuspendAfter | string | `"2h"` | Pause (compute released, home kept) a workspace idle this long. |
 | defaultPolicy.lifecycle.maxLifetime | string | `"336h"` | Delete a workspace (home included) this long after creation. |
 | defaultPolicy.clipboard | object | `{"copyFromWorkspace":true,"pasteToWorkspace":true}` | Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit). |
@@ -141,7 +141,7 @@ table is a quick *what*.
 | adminPolicy.subjects | list | `[{"kind":"User","name":"admin"}]` | Subjects (users/groups) granted the bootstrap admin policy. |
 | adminPolicy.images | list | `[]` | Catalog subset this policy allows; empty = the whole enabled catalog. |
 | adminPolicy.limits | object | `{}` | Caps on what an admin can consume; empty = unlimited (the point of this policy). |
-| adminPolicy.lifecycle | object | `{}` | Workspace longevity bounds; empty = never suspended/deleted. |
+| adminPolicy.lifecycle | object | `{}` | Workspace longevity bounds; empty = never suspended/deleted. Optional `idleDisconnectAfter` (at least 2m) ends a session left without keyboard, pointer or touch input this long, after a one-minute warning in the portal (absent = never). |
 | adminPolicy.clipboard | object | `{}` | Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit). |
 | adminPolicy.fileTransfer | object | `{"download":true,"upload":true}` | File transfer directions; both granted — the point of this policy (empty would deny both). Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc only; absent = no policy limit). |
 | adminPolicy.audio | object | `{"microphone":true,"playback":true}` | Audio directions; both granted (empty would deny both). |

@@ -11,6 +11,7 @@ import { KasmVNCConfigView } from '@/components/ProtocolTabs';
 import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
+import { watchActivity } from '@/components/viewers/activity';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
 import { toggleFullscreen } from '@/lib/fullscreen';
@@ -124,6 +125,10 @@ export function SessionOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEscape(open, () => setOpen(false));
+  // The menu is a sibling of the pane, which cannot see input here: it
+  // is the user's presence all the same, for this pane's session only.
+  const markActive = () => pane.current?.markActive();
+  const watchMenu = (el: HTMLDivElement | null) => (el ? watchActivity(el, markActive) : undefined);
   // The lock lets OS-reserved shortcuts (Alt+Tab, Cmd+Tab…) reach the remote desktop.
   useEffect(bindKeyboardLock, []);
 
@@ -481,6 +486,7 @@ export function SessionOverlay({
                 canUpload={s.upload}
                 canDownload={s.download}
                 maxUploadBytes={capabilities?.fileUploadMaxBytes}
+                onActivity={markActive}
               />
             )}
             {unenforcedWarning(s)}
@@ -563,7 +569,7 @@ export function SessionOverlay({
   };
 
   return (
-    <>
+    <div ref={watchMenu} className="contents">
       {/* Floating toggle: discreet until hovered. */}
       <button
         onClick={() => setOpen((o) => !o)}
@@ -582,7 +588,7 @@ export function SessionOverlay({
           {sections.map(renderSection)}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

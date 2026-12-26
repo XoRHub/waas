@@ -9,6 +9,7 @@ package driver
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -33,6 +34,9 @@ type Grants struct {
 	PolicyClipboard auth.ClipboardGrant
 	Files           auth.FileTransferGrant
 	Audio           auth.AudioGrant
+	// IdleDisconnectAfter is the policy's bound on a session without
+	// input, applied by the portal; 0 = none.
+	IdleDisconnectAfter time.Duration
 }
 
 // WithoutAgent drops the rights only the waas-agent serves on the entry's
@@ -123,6 +127,8 @@ func (d common) Capabilities(g Grants, session map[string]string) *model.Session
 		FileDownload:       g.Files.Download,
 		AudioPlayback:      g.Audio.Playback,
 		Microphone:         g.Audio.Microphone,
+
+		IdleDisconnectSeconds: int64(g.IdleDisconnectAfter.Seconds()),
 	}
 }
 

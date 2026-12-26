@@ -85,6 +85,8 @@ vi.mock('@/components/DesktopPane', () => ({
       readSessionId: () => null,
       // Read when the menu opens.
       readRemoteClipboard: () => '',
+      // Fed by input in the session menu.
+      markActive: () => undefined,
     }));
     return <div data-testid="desktop-pane" />;
   },
@@ -126,6 +128,44 @@ describe('closed/failed session', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back to my workspaces' })).toBeNull();
     pane.initial = 'connected';
+  });
+});
+
+describe('down workspace', () => {
+  const resumePath = '/api/v1/workspaces/w1/resume';
+  const paused = { ...workspace, phase: 'Paused', paused: true };
+  afterEach(() => {
+    apiMock.route('/api/v1/workspaces', [workspace]);
+    apiMock.api.post.mockClear();
+  });
+
+  it('resumes a workspace that is down when the page opens', async () => {
+    apiMock.route('/api/v1/workspaces', [paused]);
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+
+    expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledWith(resumePath);
+  });
+
+  // An idle disconnect lets the sweeper pause the workspace: the tab left
+  // open on it must not wake it again by itself.
+  it('asks before resuming a workspace suspended under the open page', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+    await screen.findByTestId('desktop-pane');
+
+    apiMock.route('/api/v1/workspaces', [paused]);
+    fireEvent(window, new Event('visibilitychange'));
+
+    expect(await screen.findByText('“w1” has been suspended.')).toBeInTheDocument();
+    expect(screen.queryByTestId('desktop-pane')).toBeNull();
+    expect(apiMock.api.post).not.toHaveBeenCalledWith(resumePath);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+
+    expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledWith(resumePath);
   });
 });
 

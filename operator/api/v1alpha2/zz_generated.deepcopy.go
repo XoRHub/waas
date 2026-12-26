@@ -473,6 +473,11 @@ func (in *PolicyLifecycle) DeepCopyInto(out *PolicyLifecycle) {
 		*out = new(metav1.Duration)
 		**out = **in
 	}
+	if in.IdleDisconnectAfter != nil {
+		in, out := &in.IdleDisconnectAfter, &out.IdleDisconnectAfter
+		*out = new(metav1.Duration)
+		**out = **in
+	}
 	if in.MaxLifetime != nil {
 		in, out := &in.MaxLifetime, &out.MaxLifetime
 		*out = new(metav1.Duration)

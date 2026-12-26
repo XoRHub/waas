@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -205,6 +206,16 @@ func MaxUploadBytesOf(pol *waasv1alpha2.WorkspacePolicy) int64 {
 		return 0
 	}
 	return *pol.Spec.FileTransfer.MaxUploadBytes
+}
+
+// IdleDisconnectOf returns how long a session may stay without input
+// before the portal ends it; 0 (nil policy, absent block or field) means
+// never.
+func IdleDisconnectOf(pol *waasv1alpha2.WorkspacePolicy) time.Duration {
+	if pol == nil || pol.Spec.Lifecycle == nil || pol.Spec.Lifecycle.IdleDisconnectAfter == nil {
+		return 0
+	}
+	return pol.Spec.Lifecycle.IdleDisconnectAfter.Duration
 }
 
 // AudioOf returns the audio rights a policy grants: opt-in like file

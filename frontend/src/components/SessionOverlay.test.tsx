@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -141,6 +141,28 @@ describe('SessionOverlay clipboard section by protocol', () => {
 
     expect(screen.getByTitle(/Disabled by your connection settings/)).toBeInTheDocument();
     expect(screen.getByTitle('Denied by your policy')).toBeInTheDocument();
+  });
+});
+
+describe('SessionOverlay activity', () => {
+  it('counts input in the menu as activity of its pane', async () => {
+    const markActive = vi.fn();
+    const pane = {
+      current: { markActive, readSessionId: () => null, readRemoteClipboard: () => '' },
+    } as unknown as React.RefObject<DesktopPaneHandle>;
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionOverlay
+        workspace={workspace('vnc')}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        protocol="vnc"
+        pane={pane}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByTitle(/session menu/i));
+
+    expect(markActive).toHaveBeenCalled();
   });
 });
 
@@ -532,6 +554,7 @@ describe('SessionOverlay kasmvnc files', () => {
     current: {
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
+      markActive: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
 
@@ -624,6 +647,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     current: {
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
+      markActive: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
   const overlay = (caps: Partial<SessionCapabilities>) => (

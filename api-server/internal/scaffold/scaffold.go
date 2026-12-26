@@ -56,7 +56,7 @@ var hints = map[string]hint{
 	"UpsertPolicyInput.priority":             {comment: "higher wins; 0 = default fallback"},
 	"UpsertPolicyInput.subjects":             {comment: `[] = every authenticated user; e.g. [{kind: User, name: alice}] — kind: User | Group`},
 	"UpsertPolicyInput.images":               {comment: "catalog entry names; [] = the whole enabled catalog"},
-	"UpsertPolicyInput.lifecycle":            {comment: `Go durations; e.g. {idleSuspendAfter: 30m, maxLifetime: 720h}`},
+	"UpsertPolicyInput.lifecycle":            {comment: `Go durations; e.g. {idleSuspendAfter: 30m, idleDisconnectAfter: 15m, maxLifetime: 720h}`},
 	"PolicyLimitsModel.maxWorkspaces":        {value: integer(3), comment: "simultaneous workspaces per user (paused included)"},
 	"PolicyLimitsModel.maxRunningWorkspaces": {comment: "running (compute active) workspaces per user; paused excluded"},
 	"PerWorkspaceModel.cpu":                  {comment: `desktop cap; e.g. "2" — empty = no cap`},
