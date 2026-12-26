@@ -12,8 +12,6 @@ export interface ViewerHandle {
   setClipboard?: (direction: 'copy' | 'paste', enabled: boolean) => void;
   /** Push text to the desktop clipboard (overlay manual fallback). */
   sendClipboard: (text: string) => void;
-  /** Viewers with a native quality preset: apply it live. */
-  setQuality?: (level: number) => void;
   /** Viewers whose session has portal-side routes (the overlay's Files). */
   readSessionId?: () => string | null;
 }
@@ -29,8 +27,6 @@ export interface ViewerProps {
   displayRef: RefObject<HTMLDivElement | null>;
   /** Owned by DesktopPane: its echo-guard state survives reconnects. */
   clipboard: ReturnType<typeof useClipboardBridge>;
-  /** The native quality preset to start with (viewers that have one). */
-  quality: number;
   onStateChange: (state: ConnectionState) => void;
   /** The cause of a `failed`, when it is the desktop host not answering
    *  (what a Wake-on-LAN can fix). Unlike onStateChange, it may change

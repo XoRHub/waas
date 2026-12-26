@@ -308,7 +308,6 @@ hidden, using these messages, checked against the client served by
 | client → portal | `enable_audio` (`value`: null) | posted by the client's `_focusCanvas` on every click in the desktop, a user gesture: the playback link resumes an `AudioContext` the autoplay policy kept suspended; otherwise ignored |
 | client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted into the sidebar: toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`) so the menu stays reachable; ignored without the opt-in or a live user gesture |
 | portal → client | `clipboardsnd` (`value`: text) | manual "send to workspace"; only posted when the capabilities allow paste (the client applies it only with `clipboard_up`) |
-| portal → client | `setvideoquality` (`value`: `1` low, `2` medium (client default), `3` high, `5` lossless) | session-menu quality presets, applied live; also handed to the next iframe URL as `video_quality`, so a reconnect keeps it |
 
 - **Security filter**: a message is accepted only when `event.source`
   is that pane's iframe window **and** `event.origin` is the portal's

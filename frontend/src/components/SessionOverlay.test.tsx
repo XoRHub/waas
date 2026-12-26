@@ -500,45 +500,6 @@ describe('SessionOverlay kasmvnc effective config', () => {
   });
 });
 
-describe('SessionOverlay kasmvnc image quality', () => {
-  it('shows the pane quality and applies a preset live', async () => {
-    const setQuality = vi.fn();
-    const pane = {
-      current: {
-        readQuality: () => 2,
-        setQuality,
-        readRemoteClipboard: () => '',
-        readSessionId: () => 's1',
-      },
-    } as unknown as React.RefObject<DesktopPaneHandle>;
-    signIn({ username: 'marc' });
-    renderWithProviders(
-      <SessionOverlay
-        workspace={workspace('kasmvnc')}
-        capabilities={{
-          clipboardCopy: true,
-          clipboardPaste: true,
-          ...noGrants,
-        }}
-        pane={pane}
-      />,
-    );
-    await userEvent.click(screen.getByTitle(/session menu/i));
-
-    expect(screen.getByRole('button', { name: 'Medium' }).className).toContain('bg-blue-600');
-    await userEvent.click(screen.getByRole('button', { name: 'High' }));
-
-    expect(setQuality).toHaveBeenCalledWith(3);
-    expect(screen.getByRole('button', { name: 'High' }).className).toContain('bg-blue-600');
-  });
-
-  it('has no quality control on guacd protocols', async () => {
-    await renderOverlay('vnc');
-
-    expect(screen.queryByText('Image quality')).toBeNull();
-  });
-});
-
 describe('SessionOverlay keyboard remap', () => {
   it.each(['vnc', 'rdp', 'ssh'])('shows the key remap editor on %s', async (protocol) => {
     await renderOverlay(protocol);
@@ -569,8 +530,6 @@ describe('SessionOverlay keyboard remap', () => {
 describe('SessionOverlay kasmvnc files', () => {
   const kasmPane = {
     current: {
-      readQuality: () => 2,
-      setQuality: vi.fn(),
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
     },
@@ -663,8 +622,6 @@ describe('SessionOverlay kasmvnc files', () => {
 describe('SessionOverlay kasmvnc audio', () => {
   const kasmPane = {
     current: {
-      readQuality: () => 2,
-      setQuality: vi.fn(),
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
     },
@@ -806,7 +763,9 @@ describe('SessionOverlay protocol of the live session', () => {
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
 
-    expect(screen.getByText('Image quality')).toBeInTheDocument();
+    expect(
+      screen.getByText('KasmVNC configuration (managed by the administrator)'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-blue-600');
     expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-blue-600');
   });

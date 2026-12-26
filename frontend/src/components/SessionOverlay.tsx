@@ -94,7 +94,6 @@ export function SessionOverlay({
   // Clipboard API). Refreshed each time the overlay opens.
   const [receivedClip, setReceivedClip] = useState('');
   const [clipDraft, setClipDraft] = useState('');
-  const [quality, setQuality] = useState<number>();
   // kasmvnc: the live session id the Files section and the audio links
   // address. Re-read on every (re)connect — capabilities is handed over
   // per connect — so an audio link follows the session it belongs to.
@@ -107,7 +106,6 @@ export function SessionOverlay({
     setKasmSid(pane.current?.readSessionId() ?? null);
     if (!open) return;
     setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
-    setQuality(pane.current?.readQuality());
   }, [open, pane, capabilities]);
   // kasmvnc: audio links, each alive while its toggle is on and the
   // session is up (lib/kasmAudio.ts).
@@ -292,41 +290,6 @@ export function SessionOverlay({
                 {t('overlay.fullscreen')}
               </button>
             )}
-          </section>
-        );
-
-      // The viewer's image quality preset (client-side, live).
-      case 'quality':
-        return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.quality')}
-            </h4>
-            <div className="flex gap-1">
-              {(
-                [
-                  [1, t('overlay.qualityLow')],
-                  [2, t('overlay.qualityMedium')],
-                  [3, t('overlay.qualityHigh')],
-                  [5, t('overlay.qualityLossless')],
-                ] as const
-              ).map(([level, label]) => (
-                <button
-                  key={level}
-                  onClick={() => {
-                    pane.current?.setQuality(level);
-                    setQuality(level);
-                  }}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium ${
-                    level === quality
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </section>
         );
 

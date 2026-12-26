@@ -13,7 +13,6 @@ import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
-import { defaultQuality } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -29,9 +28,6 @@ export interface DesktopPaneHandle {
   sendClipboard: (text: string) => void;
   /** Last text the desktop clipboard sent us (overlay manual fallback). */
   readRemoteClipboard: () => string;
-  /** KasmVNC only: video quality preset (the client's video_quality). */
-  setQuality: (level: number) => void;
-  readQuality: () => number;
   /** KasmVNC only: the live session id (null off the kasm path) — the
    *  overlay's Files section addresses /p/kasmvnc/{id}/waas/… with it. */
   readSessionId: () => string | null;
@@ -88,9 +84,6 @@ export const DesktopPane = forwardRef<
   const [failDetail, setFailDetail] = useState<string | null>(null);
   // The session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
-  // The native quality preset; handed over on every (re)connect so a
-  // reconnect keeps the user's choice.
-  const qualityRef = useRef(defaultQuality);
   // Bumping the generation re-runs the connection effect: that IS the
   // reconnect (used by the overlay to apply reconnect-scoped params).
   const [generation, setGeneration] = useState(0);
@@ -110,7 +103,6 @@ export const DesktopPane = forwardRef<
   const [session, setSession] = useState<{
     attempt: unknown[];
     result: ConnectResult;
-    quality: number;
   } | null>(null);
 
   const setBoth = useCallback(
@@ -140,11 +132,6 @@ export const DesktopPane = forwardRef<
     sendClipboard: (text) => viewerRef.current?.sendClipboard(text),
     // The bridge outlives the viewers: read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
-    setQuality: (level) => {
-      qualityRef.current = level;
-      viewerRef.current?.setQuality?.(level);
-    },
-    readQuality: () => qualityRef.current,
     readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
   }));
 
@@ -189,7 +176,7 @@ export const DesktopPane = forwardRef<
       if (cancelled) return;
       if (result.capabilities) onCapabilities?.(result.capabilities, result.protocol);
 
-      setSession({ attempt, result, quality: qualityRef.current });
+      setSession({ attempt, result });
     };
 
     void connect();
@@ -233,7 +220,6 @@ export const DesktopPane = forwardRef<
           containerRef={containerRef}
           displayRef={displayRef}
           clipboard={clipboard}
-          quality={session.quality}
           onStateChange={setBoth}
           onUpstreamUnreachable={onUpstreamUnreachable}
           onEnd={endSession}

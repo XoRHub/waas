@@ -38,7 +38,6 @@ describe('menu', () => {
     const all = caps({ fileUpload: true, audioPlayback: true });
     expect(ids(menu('kasmvnc', all, protocolMeta, inCluster))).toEqual([
       'view',
-      'quality',
       'keyRemap',
       'protocolSwitch',
       'clipboard',
@@ -52,7 +51,7 @@ describe('menu', () => {
   // Selkies brings its own sidebar (files, audio, quality): the portal
   // only shows what it knows, the policy-enforced clipboard state and why
   // there is no key remap, whatever the grants.
-  it('orders the selkies sections: no portal-side files, audio, quality or config', () => {
+  it('orders the selkies sections: no portal-side files, audio or config', () => {
     const all = caps({ fileUpload: true, fileDownload: true, audioPlayback: true });
     const m = menu('selkies', all, protocolMeta, inCluster);
     expect(ids(m)).toEqual(['view', 'keyRemap', 'protocolSwitch', 'clipboard', 'params']);
@@ -209,15 +208,6 @@ describe('menu', () => {
   });
 
   describe('protocol-native sections', () => {
-    it('quality: kasmvnc only, remote or not', () => {
-      expect(section(menu('kasmvnc', caps(), protocolMeta, { remote: true }), 'quality')).toEqual({
-        id: 'quality',
-      });
-      for (const p of ['vnc', 'rdp', 'ssh']) {
-        expect(section(menu(p, caps(), protocolMeta, inCluster), 'quality')).toBeUndefined();
-      }
-    });
-
     it('effective config: in-cluster kasmvnc only', () => {
       expect(section(menu('kasmvnc', caps(), protocolMeta, inCluster), 'config')).toEqual({
         id: 'config',
@@ -246,15 +236,7 @@ describe('menu', () => {
 
     it('keeps the kasmvnc clipboard read-only and the granted sidecar sections, without remap', () => {
       const m = menu('kasmvnc', caps({ fileUpload: true }), [], inCluster);
-      expect(ids(m)).toEqual([
-        'view',
-        'quality',
-        'protocolSwitch',
-        'clipboard',
-        'files',
-        'config',
-        'params',
-      ]);
+      expect(ids(m)).toEqual(['view', 'protocolSwitch', 'clipboard', 'files', 'config', 'params']);
       expect(section(m, 'clipboard')).toMatchObject({ state: 'unknown', live: false });
     });
 
