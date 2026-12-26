@@ -500,8 +500,8 @@
         "rawKept": "Custom value kept as is; clear it to go back to the image default.",
         "hardeningHint": "They narrow what the desktop offers; they are not a sandbox.",
         "hardeningDocLink": "Hardening (admin's responsibility)",
-        "managed": "Copy / paste, files, audio, sharing",
-        "managedHint": "Managed by the WorkspacePolicy — not editable here.",
+        "managed": "Settings WaaS controls",
+        "managedHint": "Forced, or set from the WorkspacePolicy — not editable here.",
         "settings": {
           "SELKIES_ENCODER": "Video encoder",
           "SELKIES_FRAMERATE": "Frame rate (fps)",

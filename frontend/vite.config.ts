@@ -19,6 +19,8 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
   },
   server: {
+    // A test reads the settings catalogue, outside this package.
+    fs: { allow: ['.', '../operator/pkg/params'] },
     proxy: {
       '/api': 'http://localhost:8080',
       '/ws': { target: 'ws://localhost:8081', ws: true },

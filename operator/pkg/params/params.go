@@ -13,37 +13,38 @@
 // Adding a parameter = adding one entry here (see the guide in
 // operator/docs/guacd-parameters.md).
 //
-// The settings of the other protocols (kasmvnc.yaml keys, container env)
-// are the catalogue of settings.go: one line per setting WaaS governs,
-// with its Status; a setting without a line is free in the template. The
-// refusals (webhook and api-server), what the operator driver writes and
-// the keys the template editor locks all derive from it. A guacd
-// parameter keeps its Tier: platform is forbidden or forced, the others
-// are delegable.
+// The settings of the other protocols (kasmvnc, selkies: their
+// kasmvnc.yaml keys and container env) are the catalogue of settings.go:
+// one line per setting WaaS governs, with its Status; a setting without a
+// line is free in the template. The refusals (webhook and api-server), what
+// the operator driver writes and the keys the template editor locks all
+// derive from it. A guacd parameter keeps its Tier: platform is forbidden
+// or forced, the others are delegable.
 //
 // Changing a setting's status = changing its line, and nothing else: no
-// message is written by hand. Every refusal (template config, template
-// env, workspace override env) names each offending setting followed by
-// its line's Reason, "name (reason), name (reason)", and the template
-// editor's hints name no setting. So the Reason is written for the admin
-// who reads the refusal, and reworded with the status when it states it:
+// message is written by hand. Every refusal (template config, template env,
+// workspace override env) names each offending setting followed by its
+// line's Reason, "name (reason), name (reason)", and the template editor's
+// hints name no setting. So the Reason is written for the admin who reads
+// the refusal, and reworded with the status when it states it:
 //   - forbid: Status: StatusForbidden. A forbidden config key is not
 //     locked in the template editor (Managed locks it), and a template
 //     stored before the refusal keeps it: Strip removes it at render;
 //   - force: Status: StatusForced and the Value;
 //   - follow the policy: Status: StatusPolicy and the Source, plus the
-//     conversion in the driver (its policyValues), and a new field of
-//     WorkspacePolicy and of the driver's PolicyDecision when the policy
-//     does not carry the value yet;
+//     conversion in that protocol's driver (its policyValues), and a new
+//     field of WorkspacePolicy and of the driver's PolicyDecision when the
+//     policy does not carry the value yet;
 //   - free: delete the line.
 //
-// A forced or policy env set in a workspace's overrides is not refused:
-// the operator drops it silently and writes its own value.
+// A forced, policy or forbidden Managed env set in a workspace's overrides
+// is not refused: the operator drops it silently. Removing Managed from a
+// line would have the webhook refuse it there.
 //
 // TestSettingsAreCoherent refuses a line that contradicts itself, and
-// TestSettingsStatus pins the status of every line: update it with the
-// table. TestValidateTemplateRefusesEveryKasmVNCSetting (protocolrules)
-// checks that every line is refused with its own Reason.
+// TestSettingsStatus pins the status and Managed flag of every line: update
+// it with the table. TestValidateTemplateRefusesEverySetting
+// (protocolrules) checks that every line is refused with its own Reason.
 package params
 
 import (

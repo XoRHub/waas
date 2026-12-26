@@ -1,8 +1,9 @@
 // Package kasmcfg applies the settings catalogue (operator/pkg/params) to
-// kasmvnc: which kasmvnc.yaml keys and container env a template may not
-// set. The controller (which stamps them), the admission webhook and the
-// api-server (which both reject an admin from setting them) read the same
-// catalogue lines, so they can never drift apart.
+// kasmvnc.yaml: which keys a template may not set (the env lines are
+// judged by params itself). The controller (which stamps them), the
+// admission webhook and the api-server (which both reject an admin from
+// setting them) read the same catalogue lines, so they can never drift
+// apart.
 package kasmcfg
 
 import (
@@ -13,7 +14,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/xorhub/waas/operator/pkg/params"
@@ -32,31 +32,13 @@ const protocol = "kasmvnc"
 // template editor shows them locked.
 var ManagedKeyPaths [][]string
 
-// ManagedEnv is every env name the controller stamps on kasmvnc
-// containers: a template value would be silently overwritten, so the
-// webhook and the api-server refuse them.
-var ManagedEnv []string
-
 func init() {
 	for _, s := range params.SettingsFor(protocol, params.TargetConfig) {
 		if s.IsManaged() {
 			ManagedKeyPaths = append(ManagedKeyPaths, s.Path())
 		}
 	}
-	for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
-		if s.IsManaged() {
-			ManagedEnv = append(ManagedEnv, s.Name)
-		}
-	}
 }
-
-// refused: a template may not set it although WaaS stamps nothing there.
-func refused(s params.Setting) bool { return s.Status == params.StatusForbidden && !s.Managed }
-
-// why words one refused key or env for a refusal message: its name and
-// the reason of its catalogue line. Every refusal is built from it, so a
-// line's Reason is the only text to write.
-func why(name, reason string) string { return fmt.Sprintf("%s (%s)", name, reason) }
 
 // vncserver puts values between single quotes on a shell command line
 // without escaping them, after expanding ${NAME} from its environment.
@@ -102,9 +84,9 @@ func RefusedKeys(raw string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := keys(root, refused)
+	found := keys(root, params.Setting.Refused)
 	for _, path := range unsafePaths(root, "") {
-		found = append(found, why(path, whyShell))
+		found = append(found, params.Refusal(path, whyShell))
 	}
 	return found, nil
 }
@@ -115,53 +97,7 @@ func keys(root map[string]any, kind func(params.Setting) bool) []string {
 	var found []string
 	for _, s := range params.SettingsFor(protocol, params.TargetConfig) {
 		if v, ok := Lookup(root, s.Path()...); ok && kind(s) && !slices.Contains(s.Allowed, v) {
-			found = append(found, why(s.Name, s.Reason))
-		}
-	}
-	return found
-}
-
-// refusedBy returns the catalogue line that refuses giving e to a kasmvnc
-// desktop, nil when none does.
-func refusedBy(e corev1.EnvVar) *params.Setting {
-	for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
-		if match := s.Name == e.Name || s.Prefix && strings.HasPrefix(e.Name, s.Name); !refused(s) || !match {
-			continue
-		}
-		// valueFrom and $(VAR) hide the value admission would judge.
-		if !s.AllowWord || e.ValueFrom != nil || strings.ContainsAny(e.Value, " \t\r\n") || strings.Contains(e.Value, "$(") {
-			return &s
-		}
-		return nil
-	}
-	return nil
-}
-
-// IsRefusedEnv reports whether a kasmvnc desktop may not be given e.
-// Unlike ManagedEnv, the controller stamps none of these.
-func IsRefusedEnv(e corev1.EnvVar) bool { return refusedBy(e) != nil }
-
-// RefusedEnv returns, each with its reason, the env that IsRefusedEnv
-// refuses.
-func RefusedEnv(env []corev1.EnvVar) []string {
-	var found []string
-	for _, e := range env {
-		if s := refusedBy(e); s != nil {
-			found = append(found, why(e.Name, s.Reason))
-		}
-	}
-	return found
-}
-
-// ManagedEnvIn returns, each with its reason, the env of ManagedEnv that
-// env sets.
-func ManagedEnvIn(env []corev1.EnvVar) []string {
-	var found []string
-	for _, e := range env {
-		for _, s := range params.SettingsFor(protocol, params.TargetEnv) {
-			if s.IsManaged() && s.Name == e.Name {
-				found = append(found, why(e.Name, s.Reason))
-			}
+			found = append(found, params.Refusal(s.Name, s.Reason))
 		}
 	}
 	return found

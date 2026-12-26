@@ -500,8 +500,8 @@
         "rawKept": "Valeur personnalisée conservée telle quelle ; videz-la pour revenir au défaut de l'image.",
         "hardeningHint": "Ils réduisent ce que le bureau offre ; ce n'est pas un bac à sable.",
         "hardeningDocLink": "Durcissement (responsabilité de l'admin)",
-        "managed": "Copier / coller, fichiers, audio, partage",
-        "managedHint": "Gérés par la WorkspacePolicy — non modifiables ici.",
+        "managed": "Réglages contrôlés par WaaS",
+        "managedHint": "Forcés, ou issus de la WorkspacePolicy — non modifiables ici.",
         "settings": {
           "SELKIES_ENCODER": "Encodeur vidéo",
           "SELKIES_FRAMERATE": "Fréquence d'images (fps)",

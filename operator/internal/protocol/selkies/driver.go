@@ -12,6 +12,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 )
 
@@ -22,12 +23,14 @@ const (
 	ShmSize   = "1Gi"
 )
 
+const protocolName = string(waasv1alpha2.ProtocolSelkies)
+
 type driver struct{}
 
 // New returns the selkies driver.
 func New() protocol.Driver { return driver{} }
 
-func (driver) Name() string { return string(waasv1alpha2.ProtocolSelkies) }
+func (driver) Name() string { return protocolName }
 
 func (d driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return tpl.Spec.ProtocolNamed(d.Name()) != nil
@@ -36,7 +39,7 @@ func (d driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 // NeedsPolicy: the owner's policy decides every setting Contribute stamps.
 func (driver) NeedsPolicy() bool { return true }
 
-func (driver) ManagedEnv() []string { return selkiescfg.ManagedEnv }
+func (driver) ManagedEnv() []string { return params.ManagedEnv(protocolName) }
 
 // Credentials: the images serve their web endpoint without any
 // authentication unless PASSWORD is set, then HTTP Basic (user
@@ -57,53 +60,52 @@ func (driver) ServicePorts(*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTempl
 	return nil
 }
 
-// Contribute adds /dev/shm and the owner's policy as Selkies settings, in
-// selkiescfg.PolicyEnv order. The clipboard and file-transfer values are
-// server policies the client cannot widen (checked on a live image: a
-// client SETTINGS message is ignored, an upload answers 403); "|locked"
-// only exists on booleans.
+// Contribute adds /dev/shm and the catalogue's env: the owner's policy as
+// Selkies settings, and what WaaS forces. The clipboard and file-transfer
+// values are server policies the client cannot widen (checked on a live
+// image: a client SETTINGS message is ignored, an upload answers 403).
 func (driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	var out protocol.PodContribution
 	out.Volumes, out.Mounts = protocol.Shm(in.Mounts, ShmVolume, ShmSize)
-
-	p := in.Policy
-	clipboard := "false"
-	switch {
-	case p.ClipboardCopy && p.ClipboardPaste:
-		clipboard = "true"
-	case p.ClipboardCopy:
-		clipboard = "out"
-	case p.ClipboardPaste:
-		clipboard = "in"
-	}
-	var transfers []string
-	if p.Upload {
-		transfers = append(transfers, "upload")
-	}
-	if p.Download {
-		transfers = append(transfers, "download")
-	}
-	if transfers == nil {
-		transfers = []string{"none"}
-	}
-	values := map[string]string{
-		selkiescfg.EnvClipboard:     clipboard,
-		selkiescfg.EnvFileTransfers: strings.Join(transfers, ","),
-		selkiescfg.EnvAudio:         locked(p.AudioPlayback),
-		// Selkies drops the microphone with the audio anyway.
-		selkiescfg.EnvMicrophone: locked(p.AudioPlayback && p.Microphone),
-		selkiescfg.EnvPrinting:   locked(p.Download),
-		selkiescfg.EnvSharing:    locked(false),
-		// A section with nothing left to offer is hidden.
-		selkiescfg.EnvShowClipboard: locked(p.ClipboardCopy || p.ClipboardPaste),
-		selkiescfg.EnvShowFiles:     locked(p.Upload || p.Download),
-		selkiescfg.EnvShowAudio:     locked(p.AudioPlayback),
-		selkiescfg.EnvShowSharing:   locked(false),
-	}
-	for _, name := range selkiescfg.PolicyEnv {
-		out.Env = append(out.Env, corev1.EnvVar{Name: name, Value: values[name]})
-	}
+	out.Env = protocol.CatalogueEnv(protocolName, in.Policy, policyValues)
 	return out
+}
+
+// policyValues converts the owner's policy decision into the value of each
+// policy setting of the catalogue.
+var policyValues = map[string]func(protocol.PolicyDecision) any{
+	"SELKIES_ENABLE_CLIPBOARD": func(p protocol.PolicyDecision) any {
+		switch {
+		case p.ClipboardCopy && p.ClipboardPaste:
+			return "true"
+		case p.ClipboardCopy:
+			return "out"
+		case p.ClipboardPaste:
+			return "in"
+		}
+		return "false"
+	},
+	"SELKIES_FILE_TRANSFERS": func(p protocol.PolicyDecision) any {
+		var transfers []string
+		if p.Upload {
+			transfers = append(transfers, "upload")
+		}
+		if p.Download {
+			transfers = append(transfers, "download")
+		}
+		if transfers == nil {
+			return "none"
+		}
+		return strings.Join(transfers, ",")
+	},
+	"SELKIES_AUDIO_ENABLED": func(p protocol.PolicyDecision) any { return locked(p.AudioPlayback) },
+	// Selkies drops the microphone with the audio anyway.
+	"SELKIES_MICROPHONE_ENABLED": func(p protocol.PolicyDecision) any { return locked(p.AudioPlayback && p.Microphone) },
+	"SELKIES_PRINTING_ENABLED":   func(p protocol.PolicyDecision) any { return locked(p.Download) },
+	// A sidebar section with nothing left to offer is hidden.
+	"SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD":      func(p protocol.PolicyDecision) any { return locked(p.ClipboardCopy || p.ClipboardPaste) },
+	"SELKIES_UI_SIDEBAR_SHOW_FILES":          func(p protocol.PolicyDecision) any { return locked(p.Upload || p.Download) },
+	"SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS": func(p protocol.PolicyDecision) any { return locked(p.AudioPlayback) },
 }
 
 // locked renders a Selkies boolean the client's own settings cannot change.

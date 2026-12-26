@@ -12,7 +12,6 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	catalogue "github.com/xorhub/waas/operator/pkg/params"
-	"github.com/xorhub/waas/operator/pkg/selkiescfg"
 )
 
 type proto = waasv1alpha2.WorkspaceProtocol
@@ -28,8 +27,7 @@ const (
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
 	msgKasmKey    = "protocols[kasmvnc].config must not set "
 	whyShell      = "single quotes and ${ are refused: they inject into the vncserver command line"
-	msgKasmEnv    = "env must not set "
-	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
+	msgEnv        = "env must not set "
 	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
 	msgUserForm   = "imageProfile.user: must be 1 to 64 printable characters without whitespace or ':' (it is sent as an HTTP Basic username), got %q"
 	msgIDBounds   = "imageProfile.%s: must be within 1..2147483647, got %d"
@@ -73,16 +71,19 @@ func quantities(pairs ...string) corev1.ResourceList {
 
 // keyWhy and envWhy are how a refusal names kasmvnc keys and env: each
 // with the Reason of its catalogue line, never a text written here.
-func keyWhy(names ...string) string { return why(catalogue.TargetConfig, names) }
-func envWhy(names ...string) string { return why(catalogue.TargetEnv, names) }
+func keyWhy(names ...string) string { return why("kasmvnc", catalogue.TargetConfig, names) }
+func envWhy(names ...string) string { return why("kasmvnc", catalogue.TargetEnv, names) }
+func selkiesWhy(names ...string) string {
+	return why("selkies", catalogue.TargetEnv, names)
+}
 
-func why(target catalogue.Target, names []string) string {
+func why(protocol string, target catalogue.Target, names []string) string {
 	var out []string
 	for _, name := range names {
-		i := slices.IndexFunc(catalogue.SettingsFor("kasmvnc", target), func(s catalogue.Setting) bool {
+		i := slices.IndexFunc(catalogue.SettingsFor(protocol, target), func(s catalogue.Setting) bool {
 			return s.Name == name || s.Prefix && strings.HasPrefix(name, s.Name)
 		})
-		out = append(out, fmt.Sprintf("%s (%s)", name, catalogue.SettingsFor("kasmvnc", target)[i].Reason))
+		out = append(out, fmt.Sprintf("%s (%s)", name, catalogue.SettingsFor(protocol, target)[i].Reason))
 	}
 	return strings.Join(out, ", ")
 }
@@ -250,25 +251,25 @@ func TestValidateTemplate(t *testing.T) {
 			"protocols[kasmvnc].config must not set network (it can cut the gateway off the desktop or expose it elsewhere), server.auto_shutdown (Xvnc would stop on its own)"},
 		{"kasmvnc env setting VNCOPTIONS and a KVNC_ override", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 			{Name: "VNCOPTIONS", Value: "-disableBasicAuth"}, {Name: "KVNC_NETWORK_PROTOCOL", Value: "http"}}},
-			msgKasmEnv + envWhy("VNCOPTIONS", "KVNC_NETWORK_PROTOCOL")},
+			msgEnv + envWhy("VNCOPTIONS", "KVNC_NETWORK_PROTOCOL")},
 		{"kasmvnc env with options hidden in values", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 			{Name: "KASM_SVC_SEND_CUT_TEXT", Value: "x"}, {Name: "KASM_SVC_ACCEPT_CUT_TEXT"}, {Name: "HOME", Value: "/tmp"},
 			{Name: "MAX_FRAME_RATE", Value: "60 -disableBasicAuth"}, {Name: "VNC_RESOLUTION", Value: "$(A)"}, {Name: "DISPLAY", Value: ":1\t-x"},
 			{Name: "VNC_COL_DEPTH", ValueFrom: &corev1.EnvVarSource{}}, {Name: "NO_VNC_PORT", Value: "6901"}, {Name: "KASM_VNC_PATH", Value: "/usr/share/kasmvnc"}}},
-			msgKasmEnv + envWhy("KASM_SVC_SEND_CUT_TEXT", "KASM_SVC_ACCEPT_CUT_TEXT", "HOME", "MAX_FRAME_RATE", "VNC_RESOLUTION", "DISPLAY", "VNC_COL_DEPTH")},
+			msgEnv + envWhy("KASM_SVC_SEND_CUT_TEXT", "KASM_SVC_ACCEPT_CUT_TEXT", "HOME", "MAX_FRAME_RATE", "VNC_RESOLUTION", "DISPLAY", "VNC_COL_DEPTH")},
 		{"vnc env with VNCOPTIONS (inert there)", withEnv(linux(vnc), "VNCOPTIONS"), ""},
 		{"kasmvnc config with the client-override flag",
 			linux(withConfig(kasm, "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n")),
 			msgKasmKey + keyWhy("runtime_configuration.allow_client_to_override_kasm_server_settings")},
 
 		{"kasmvnc env setting an operator-owned side-service toggle", withEnv(linux(kasm), "KASM_SVC_PRINTER"),
-			msgKasmEnv + envWhy("KASM_SVC_PRINTER")},
+			msgEnv + envWhy("KASM_SVC_PRINTER")},
 		{"kasmvnc env setting the operator-owned PULSE_SERVER", withEnv(linux(kasm), "PULSE_SERVER"),
-			msgKasmEnv + envWhy("PULSE_SERVER")},
+			msgEnv + envWhy("PULSE_SERVER")},
 		{"kasmvnc env: every operator-owned name is listed, the others pass",
 			&waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
 				{Name: "START_PULSEAUDIO", Value: "1"}, {Name: "KASM_SVC_UPLOADS", Value: "1"}, {Name: "KASM_SVC_SMARTCARD", Value: "0"}, {Name: "PULSE_SERVER", Value: "tcp:elsewhere"}}},
-			msgKasmEnv + envWhy("KASM_SVC_UPLOADS", "KASM_SVC_SMARTCARD", "PULSE_SERVER")},
+			msgEnv + envWhy("KASM_SVC_UPLOADS", "KASM_SVC_SMARTCARD", "PULSE_SERVER")},
 		{"vnc env with a kasmweb toggle (inert, not operator-owned there)", withEnv(linux(vnc), "KASM_SVC_PRINTER"), ""},
 
 		{"clean selkies", linux(def(selkies)), ""},
@@ -279,23 +280,23 @@ func TestValidateTemplate(t *testing.T) {
 		{"option on selkies", linux(withOption(selkies, "showSidebar", "true")),
 			`protocols[selkies].options: unknown option "showSidebar" (the selkies protocol takes no options)`},
 		{"selkies env setting a policy-derived setting", withEnv(linux(selkies), "SELKIES_ENABLE_CLIPBOARD"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_CLIPBOARD", 1)},
-		{"selkies env setting a subfolder", withEnv(linux(selkies), "SUBFOLDER"), strings.Replace(msgSelkiesEnv, "%s", "SUBFOLDER", 1)},
+			msgEnv + selkiesWhy("SELKIES_ENABLE_CLIPBOARD")},
+		{"selkies env setting a subfolder", withEnv(linux(selkies), "SUBFOLDER"), msgEnv + selkiesWhy("SUBFOLDER")},
 		{"selkies env with its own password", withEnv(linux(selkies), "PASSWORD"), ""},
 		{"selkies env setting the legacy clipboard name", withEnv(linux(selkies), "SELKIES_CLIPBOARD_ENABLED"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_CLIPBOARD_ENABLED", 1)},
+			msgEnv + selkiesWhy("SELKIES_CLIPBOARD_ENABLED")},
 		{"selkies env turning basic auth off", withEnv(linux(selkies), "SELKIES_ENABLE_BASIC_AUTH"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_BASIC_AUTH", 1)},
+			msgEnv + selkiesWhy("SELKIES_ENABLE_BASIC_AUTH")},
 		{"selkies env overriding the basic auth password", withEnv(linux(selkies), "SELKIES_BASIC_AUTH_PASSWORD"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_BASIC_AUTH_PASSWORD", 1)},
+			msgEnv + selkiesWhy("SELKIES_BASIC_AUTH_PASSWORD")},
 		{"selkies env switching to secure mode", withEnv(linux(selkies), "SELKIES_MASTER_TOKEN"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_MASTER_TOKEN", 1)},
+			msgEnv + selkiesWhy("SELKIES_MASTER_TOKEN")},
 		{"selkies env serving HTTPS", withEnv(linux(selkies), "SELKIES_ENABLE_HTTPS"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_HTTPS", 1)},
+			msgEnv + selkiesWhy("SELKIES_ENABLE_HTTPS")},
 		{"selkies env turning its own sharing on", withEnv(linux(selkies), "SELKIES_ENABLE_SHARING"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_ENABLE_SHARING", 1)},
+			msgEnv + selkiesWhy("SELKIES_ENABLE_SHARING")},
 		{"selkies env showing a sidebar section", withEnv(linux(selkies), "SELKIES_UI_SIDEBAR_SHOW_FILES"),
-			strings.Replace(msgSelkiesEnv, "%s", "SELKIES_UI_SIDEBAR_SHOW_FILES", 1)},
+			msgEnv + selkiesWhy("SELKIES_UI_SIDEBAR_SHOW_FILES")},
 		// The image has no authentication without PASSWORD, and nothing
 		// copies a credentials Secret into the pod.
 		{"selkies credentialsSecretRef without a PASSWORD env", linux(secretRef(selkies)), msgSelkiesPw},
@@ -353,7 +354,7 @@ func TestValidateTemplate(t *testing.T) {
 		{"order: unknown options in key order", linux(proto{Name: "kasmvnc", Port: 6901, Options: map[string]string{"showSidebar": "yes", "aaa": "true"}}),
 			`protocols[kasmvnc].options: unknown option "aaa" (allowed: showSidebar)`},
 		{"order: managed env before the image profile", withProfile(withEnv(linux(kasm), "PULSE_SERVER"), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0)}),
-			msgKasmEnv + envWhy("PULSE_SERVER")},
+			msgEnv + envWhy("PULSE_SERVER")},
 		{"order: user form before uid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{User: "a b", UID: ptr.To[int64](0)}), fmt.Sprintf(msgUserForm, "a b")},
 		{"order: uid before gid bounds", withProfile(linux(kasm), waasv1alpha2.ImageProfile{UID: ptr.To[int64](0), GID: ptr.To[int64](0)}), fmt.Sprintf(msgIDBounds, "uid", 0)},
 		{"order: bounds before the kasmvnc-only rule", withProfile(linux(vnc), waasv1alpha2.ImageProfile{GID: ptr.To[int64](-1)}), fmt.Sprintf(msgIDBounds, "gid", -1)},
@@ -372,21 +373,23 @@ func TestValidateTemplate(t *testing.T) {
 	}
 }
 
-// EVERY line of the kasmvnc catalogue is refused, not only the ones the
+// EVERY line of the catalogue is refused, not only the ones the
 // table above spells out, and the refusal is the line's own Reason: a
 // line whose status or Reason changes needs no other text.
-func TestValidateTemplateRefusesEveryKasmVNCSetting(t *testing.T) {
+func TestValidateTemplateRefusesEverySetting(t *testing.T) {
 	kasm := proto{Name: "kasmvnc", Port: 6901}
-	for _, s := range catalogue.SettingsFor("kasmvnc", catalogue.TargetEnv) {
-		// A value no AllowWord line accepts, on a name a Prefix line matches.
-		name := s.Name
-		if s.Prefix {
-			name += "X"
-		}
-		spec := linux(kasm)
-		spec.Env = []corev1.EnvVar{{Name: name, Value: "a b"}}
-		if v, want := ValidateTemplate(spec), fmt.Sprintf("env must not set %s (%s)", name, s.Reason); v == nil || v.Message != want {
-			t.Errorf("env %s:\n got  %v\n want %s", name, v, want)
+	for _, p := range []proto{kasm, {Name: "selkies", Port: 3000}} {
+		for _, s := range catalogue.SettingsFor(p.Name, catalogue.TargetEnv) {
+			// A value no AllowWord line accepts, on a name a Prefix line matches.
+			name := s.Name
+			if s.Prefix {
+				name += "X"
+			}
+			spec := linux(p)
+			spec.Env = []corev1.EnvVar{{Name: name, Value: "a b"}}
+			if v, want := ValidateTemplate(spec), fmt.Sprintf("env must not set %s (%s)", name, s.Reason); v == nil || v.Message != want {
+				t.Errorf("env %s:\n got  %v\n want %s", name, v, want)
+			}
 		}
 	}
 	for _, s := range catalogue.SettingsFor("kasmvnc", catalogue.TargetConfig) {
@@ -402,28 +405,7 @@ func TestValidateTemplateRefusesEveryKasmVNCSetting(t *testing.T) {
 	}
 }
 
-func TestValidateTemplateRefusesEverythingSelkiesOwns(t *testing.T) {
-	// Mirrors selkiescfg.ManagedEnv on purpose: looping over the list alone
-	// could not catch a name removed from it.
-	owned := []string{
-		"SELKIES_ENABLE_CLIPBOARD", "SELKIES_FILE_TRANSFERS", "SELKIES_AUDIO_ENABLED", "SELKIES_MICROPHONE_ENABLED",
-		"SELKIES_PRINTING_ENABLED", "SELKIES_ENABLE_SHARING", "SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD",
-		"SELKIES_UI_SIDEBAR_SHOW_FILES", "SELKIES_UI_SIDEBAR_SHOW_AUDIO_SETTINGS", "SELKIES_UI_SIDEBAR_SHOW_SHARING",
-		"SELKIES_CLIPBOARD_ENABLED", "SELKIES_ENABLE_BASIC_AUTH", "SUBFOLDER", "SELKIES_SUBFOLDER",
-		"SELKIES_BASIC_AUTH_PASSWORD", "SELKIES_MASTER_TOKEN", "SELKIES_ENABLE_HTTPS",
-	}
-	for _, name := range owned {
-		if v := ValidateTemplate(withEnv(linux(proto{Name: "selkies", Port: 3000}), name)); v == nil || v.Message != strings.Replace(msgSelkiesEnv, "%s", name, 1) {
-			t.Errorf("managed env %s: got %v", name, v)
-		}
-	}
-	got := slices.Sorted(slices.Values(selkiescfg.ManagedEnv))
-	if want := slices.Sorted(slices.Values(owned)); !slices.Equal(got, want) {
-		t.Errorf("selkiescfg.ManagedEnv drifted from the names this test expects:\n got  %v\n want %v", got, want)
-	}
-}
-
-// The names deliberately left out of selkiescfg.ManagedEnv stay accepted.
+// The names deliberately left out of the selkies catalogue stay accepted.
 func TestValidateTemplateAcceptsSelkiesEnvLeftToTheTemplate(t *testing.T) {
 	selkies := proto{Name: "selkies", Port: 3000}
 	for name, why := range map[string]string{

@@ -148,6 +148,8 @@ jobs:
             frontend:
               - *ci
               - 'frontend/**'
+              # A frontend test reads the settings catalogue.
+              - 'operator/pkg/params/settings.go'
             helm:
               - *ci
               - 'helm/**'

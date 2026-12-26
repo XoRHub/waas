@@ -5,6 +5,8 @@
 package kasmvnc
 
 import (
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
@@ -44,7 +46,7 @@ func (driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 // watermark (RenderConfig) and the printer toggle (Contribute).
 func (driver) NeedsPolicy() bool { return true }
 
-func (driver) ManagedEnv() []string { return kasmcfg.ManagedEnv }
+func (driver) ManagedEnv() []string { return params.ManagedEnv(protocolName) }
 
 // Credentials: kasmweb/* images authenticate their web endpoint with HTTP
 // Basic (fixed user kasm_user, password from the VNC_PW env —
@@ -139,24 +141,12 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	pw := protocol.FindEnv(in.Env, waasagent.EnvPassword)
 	sidecar := pw != nil && d.agentEnabled(in.Workspace, in.Template)
 
-	// The catalogue's managed env: the kasmweb side services off, except
-	// the printer when the owner's policy allows download.
-	for _, s := range params.SettingsFor(protocolName, params.TargetEnv) {
-		// A forbidden line has nothing to stamp, even when Managed.
-		var value any
-		switch {
-		case s.Name == waasagent.EnvPulseServer && !sidecar:
-		case s.Status == params.StatusForced:
-			value = s.Value
-		case s.Status == params.StatusPolicy:
-			value = policyValues[s.Name](in.Policy)
-		}
-		// Nothing to write, or not a string: TestForcedAndPolicyEnvAreStamped
-		// catches the second before it ships.
-		if text, ok := value.(string); ok {
-			out.Env = append(out.Env, corev1.EnvVar{Name: s.Name, Value: text})
-		}
-	}
+	// The catalogue's env: the kasmweb side services off, except the
+	// printer when the owner's policy allows download. PULSE_SERVER only
+	// with the sidecar.
+	out.Env = slices.DeleteFunc(protocol.CatalogueEnv(protocolName, in.Policy, policyValues), func(e corev1.EnvVar) bool {
+		return !sidecar && e.Name == waasagent.EnvPulseServer
+	})
 
 	if sidecar {
 		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))

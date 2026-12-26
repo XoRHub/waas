@@ -26,7 +26,7 @@ const bools = (names: string[]): Setting[] =>
  * The ONLY Selkies knowledge WaaS keeps here: which image env the
  * everyday controls write. One line per setting; the label is
  * admin.templatesPage.selkies.settings.<name>. Never list a name the
- * operator owns (selkiescfg.ManagedEnv: clipboard, files, audio, sharing…):
+ * operator owns (the selkies lines of operator/pkg/params/settings.go):
  * the webhook refuses them and the fieldset must never write one.
  */
 const GROUPS: { id: string; settings: Setting[] }[] = [

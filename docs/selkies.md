@@ -91,8 +91,11 @@ What the operator adds to the pod (`operator/internal/protocol/selkies`):
   `homeVolume.mountPath` says otherwise.
 - **The policy settings** below.
 
-The env names the operator owns are refused in a template (`env must not
-set …`): every setting of the next sections, the legacy
+The env names the operator owns are the `selkies` lines of the settings
+catalogue (`operator/pkg/params/settings.go`; how to change a status is in
+the package doc of `params.go`). A template setting one is refused, each
+name with its line's reason (`env must not set NAME (reason), …`): every
+setting of the next sections, the legacy
 `SELKIES_CLIPBOARD_ENABLED`, `SELKIES_ENABLE_BASIC_AUTH` (off would open
 the desktop), `SUBFOLDER` / `SELKIES_SUBFOLDER` (§ Data plane), and three
 that break the connection wwt makes: `SELKIES_BASIC_AUTH_PASSWORD`
