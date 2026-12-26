@@ -32,7 +32,7 @@ func TestPolicyManagedKeys(t *testing.T) {
 		},
 		{
 			"unmanaged sub-key only",
-			"data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n",
+			"data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n",
 			nil,
 			false,
 		},
@@ -58,6 +58,17 @@ func TestPolicyManagedKeys(t *testing.T) {
 			nil,
 			false,
 		},
+		{
+			"clipboard sizes and session keys",
+			"data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n    client_to_server:\n      size: 10\nuser_session:\n  session_type: shared\n  new_session_disconnects_existing_exclusive_session: false\n",
+			[]string{
+				"data_loss_prevention.clipboard.server_to_client.size",
+				"data_loss_prevention.clipboard.client_to_server.size",
+				"user_session.session_type",
+				"user_session.new_session_disconnects_existing_exclusive_session",
+			},
+			false,
+		},
 		{"invalid yaml", "data_loss_prevention: [unterminated\n", nil, true},
 	}
 	for _, tc := range cases {
@@ -75,6 +86,19 @@ func TestPolicyManagedKeys(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// The session key that breaks an exclusive session is refused unless it
+// restates the default.
+func TestRefusedSessionKeys(t *testing.T) {
+	got, err := RefusedKeys("user_session:\n  concurrent_connections_prompt: true\n  idle_timeout: 900\n")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("RefusedKeys = %v, %v; want the prompt key", got, err)
+	}
+	got, err = RefusedKeys("user_session:\n  concurrent_connections_prompt: false\n")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("RefusedKeys = %v, %v; want none for the default", got, err)
 	}
 }
 

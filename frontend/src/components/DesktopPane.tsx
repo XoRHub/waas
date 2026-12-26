@@ -84,7 +84,7 @@ export const DesktopPane = forwardRef<
   const [state, setState] = useState<ConnectionState>('connecting');
   // RFC 7807 detail of a failed /connect call — the api-server explains
   // WHY (quota, policy, phase); swallowing it left users with a bare
-  // "connection failed".
+  // "connection failed". Also a viewer's own reason for an ended session.
   const [failDetail, setFailDetail] = useState<string | null>(null);
   // The session ended on the client's own idle timeout.
   const [idle, setIdle] = useState(false);
@@ -248,7 +248,7 @@ export const DesktopPane = forwardRef<
             {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
             {state === 'failed' && t('connect.failed')}
           </p>
-          {state === 'failed' && failDetail && (
+          {failDetail && (
             <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
           )}
         </div>

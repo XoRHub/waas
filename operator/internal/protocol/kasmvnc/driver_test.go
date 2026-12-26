@@ -443,6 +443,36 @@ func TestWatermarkStamped(t *testing.T) {
 	}
 }
 
+// A clipboard size key is stamped only when the policy sets a limit, and
+// the session is always exclusive with the last connection winning,
+// whatever the admin's config says: a template stored before these keys
+// were refused keeps none of them.
+func TestClipboardLimitsAndExclusiveSession(t *testing.T) {
+	admin := "user_session:\n  session_type: shared\n  idle_timeout: 900\n" +
+		"  new_session_disconnects_existing_exclusive_session: false\n  concurrent_connections_prompt: true\n" +
+		"data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: 10\n    client_to_server:\n      size: unlimited\n"
+	without := render(t, admin, protocol.PolicyDecision{})
+	with := render(t, admin, protocol.PolicyDecision{MaxCopyBytes: 1024, MaxPasteBytes: 2048})
+	for _, tc := range []struct {
+		content string
+		path    []string
+		want    any
+	}{
+		{without, kasmcfg.KeyClipboardCopySize, nil},
+		{without, kasmcfg.KeyClipboardPasteSize, nil},
+		{with, kasmcfg.KeyClipboardCopySize, float64(1024)},
+		{with, kasmcfg.KeyClipboardPasteSize, float64(2048)},
+		{without, kasmcfg.KeySessionType, "exclusive"},
+		{without, kasmcfg.KeySessionDisconnectsExisting, true},
+		{without, kasmcfg.KeySessionPrompt, nil},
+		{with, []string{"user_session", "idle_timeout"}, float64(900)},
+	} {
+		if got := at(t, tc.content, tc.path...); got != tc.want {
+			t.Errorf("%v = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
 // An unquoted off reads as false, which vncserver rejects.
 func TestRenderKeepsOff(t *testing.T) {
 	got := render(t, "data_loss_prevention:\n  logging:\n    level: off\nencoding:\n  compare_framebuffer: off\n  video_encoding_mode:\n    logging:\n      level: off\n", protocol.PolicyDecision{})

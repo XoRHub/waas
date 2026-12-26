@@ -714,6 +714,10 @@ type PolicyOverridesModel struct {
 type ClipboardPolicyModel struct {
 	CopyFromWorkspace *bool `json:"copyFromWorkspace,omitempty"`
 	PasteToWorkspace  *bool `json:"pasteToWorkspace,omitempty"`
+	// MaxCopyBytes/MaxPasteBytes cap one transfer, in bytes (nil = no
+	// limit); applied on kasmvnc only.
+	MaxCopyBytes  *int64 `json:"maxCopyBytes,omitempty"`
+	MaxPasteBytes *int64 `json:"maxPasteBytes,omitempty"`
 }
 
 // FileTransferPolicyModel mirrors the CRD fileTransfer block (opt-in:

@@ -149,6 +149,9 @@ func (c Credential) Env(workloadName string) corev1.EnvVar {
 // fail-closed outcome.
 type PolicyDecision struct {
 	ClipboardCopy, ClipboardPaste bool
+	// MaxCopyBytes and MaxPasteBytes cap one clipboard transfer per
+	// direction; 0 means no limit.
+	MaxCopyBytes, MaxPasteBytes int64
 	// Upload and Download are the file-transfer rights (browser to
 	// session, session to browser).
 	Upload, Download bool

@@ -896,6 +896,12 @@ export interface PolicyOverridesModel {
 export interface ClipboardPolicyModel {
   copyFromWorkspace?: boolean;
   pasteToWorkspace?: boolean;
+  /**
+   * MaxCopyBytes/MaxPasteBytes cap one transfer, in bytes (nil = no
+   * limit); applied on kasmvnc only.
+   */
+  maxCopyBytes?: number /* int64 */;
+  maxPasteBytes?: number /* int64 */;
 }
 /**
  * FileTransferPolicyModel mirrors the CRD fileTransfer block (opt-in:

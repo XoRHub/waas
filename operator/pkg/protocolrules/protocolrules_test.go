@@ -26,7 +26,7 @@ const (
 	msgCollision  = "protocols[%s].port: 4713 collides with the exposed PulseAudio port"
 	msgConfigVNC  = "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params"
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
-	msgManagedKey = "protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the override settings are forced), not the template"
+	msgManagedKey = "protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the exclusive session and the override settings are forced), not the template"
 	whyShell      = "single quotes and ${ are refused: they inject into the vncserver command line"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent)"
 	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
@@ -190,7 +190,7 @@ func TestValidateTemplate(t *testing.T) {
 		{"kasmvnc config setting a policy-managed clipboard key", linux(withConfig(kasm, clipboardKey)),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.clipboard.server_to_client.enabled", 1)},
 		{"kasmvnc config with only unmanaged clipboard sub-keys",
-			linux(withConfig(kasm, "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      size: unlimited\n")), ""},
+			linux(withConfig(kasm, "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      primary_clipboard_enabled: true\n")), ""},
 		{"kasmvnc config setting the watermark image",
 			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n")),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.image", 1)},

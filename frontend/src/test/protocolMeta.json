@@ -52,6 +52,13 @@
         "handler": "",
         "reason": "guacd's vnc protocol has no printing",
         "enforcement": "not-applicable"
+      },
+      {
+        "name": "clipboardLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -123,6 +130,13 @@
         "handler": "",
         "reason": "guacd's enable-printing is not in the parameter registry, which refuses unknown names",
         "enforcement": "param"
+      },
+      {
+        "name": "clipboardLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -193,6 +207,13 @@
         "handler": "",
         "reason": "guacd's ssh protocol has no printing",
         "enforcement": "not-applicable"
+      },
+      {
+        "name": "clipboardLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],
@@ -261,11 +282,22 @@
         "handler": "native",
         "reason": "",
         "enforcement": "config"
+      },
+      {
+        "name": "clipboardLimit",
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "config"
       }
     ],
     "managedConfigKeys": [
       "data_loss_prevention.clipboard.server_to_client.enabled",
       "data_loss_prevention.clipboard.client_to_server.enabled",
+      "data_loss_prevention.clipboard.server_to_client.size",
+      "data_loss_prevention.clipboard.client_to_server.size",
+      "user_session.session_type",
+      "user_session.new_session_disconnects_existing_exclusive_session",
       "runtime_configuration.allow_client_to_override_kasm_server_settings",
       "runtime_configuration.allow_override_standard_vnc_server_settings",
       "runtime_configuration.allow_override_list",
@@ -358,6 +390,13 @@
         "handler": "native",
         "reason": "",
         "enforcement": "config"
+      },
+      {
+        "name": "clipboardLimit",
+        "state": "unavailable",
+        "handler": "",
+        "reason": "WaaS does not drive a Selkies clipboard size cap: a policy clipboard size limit is not applied to this protocol",
+        "enforcement": "none"
       }
     ],
     "managedConfigKeys": [],

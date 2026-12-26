@@ -7,9 +7,7 @@ import { forwardKey } from '@/components/viewers/forwardKey';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
 // KasmVNC client connection_state → pane state. 'disconnected' is final:
-// embedded, the client auto-reconnects on its own ('reconnecting'), clean
-// close or not, and only reports 'disconnected' once retries are
-// exhausted, on a graceful server notice, or when reconnect is inhibited.
+// its auto-reconnect ('reconnecting') is turned off in the URL below.
 const KASM_STATES: Record<string, ConnectionState> = {
   connecting: 'connecting',
   reconnecting: 'connecting',
@@ -38,6 +36,9 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
   const src = useMemo(() => {
     const q = new URLSearchParams({
       autoconnect: '1',
+      // The last connection wins on the desktop: a client that reconnects
+      // by itself takes it back, and two tabs evict each other forever.
+      reconnect: '0',
       resize: 'remote',
       // Embedded (iframe) KasmVNC defaults clipboard_up/down/seamless
       // to OFF when show_control_bar is absent, killing copy-paste in
@@ -84,10 +85,12 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       const next = action === 'connection_state' && typeof value === 'string' && KASM_STATES[value];
       if (next === 'disconnected' || action === 'idle_session_timeout') {
         // The client then navigates itself away: the session is over.
-        // Retries exhausted send 'disconnected' first, which unmounts the
-        // iframe (its later idle_session_timeout is dropped above): one
-        // that gets here is the real 20-min idle timeout.
-        onEnd('disconnected', action === 'idle_session_timeout');
+        // 'disconnected' unmounts the iframe (a later idle_session_timeout
+        // is dropped above): one that gets here is the real 20-min idle
+        // timeout. Any other close may be another connection taking the
+        // desktop, which the pane hints at.
+        const idle = action === 'idle_session_timeout';
+        onEnd('disconnected', idle, idle ? undefined : t('connect.openedElsewhere'));
       } else if (next) {
         onStateChange(next);
         if (next === 'connected' && autoFocus) iframeRef.current?.focus();
@@ -110,8 +113,8 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     window.addEventListener('message', onMessage);
 
     // That cookie IS the token, and the desktop outlives its TTL: re-set
-    // it for as long as the session is up, so the client's own
-    // auto-reconnect and the Files routes keep authenticating.
+    // it for as long as the session is up, so the client's requests and
+    // the Files routes keep authenticating.
     const stopRefresh = keepAnnexCookieFresh(
       kasmvncPath(encodeURIComponent(result.sessionId)),
       workspaceId,
@@ -123,7 +126,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       stopRefresh();
       window.removeEventListener('message', onMessage);
     };
-  }, [result, caps, workspaceId, clipboard, onStateChange, onEnd, autoFocus]);
+  }, [result, caps, workspaceId, clipboard, onStateChange, onEnd, autoFocus, t]);
 
   return (
     // Never hidden: the client sizes the remote desktop (resize=remote)

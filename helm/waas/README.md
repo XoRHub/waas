@@ -127,7 +127,7 @@ table is a quick *what*.
 | defaultPolicy.lifecycle | object | `{"idleSuspendAfter":"2h","maxLifetime":"336h"}` | Workspace longevity bounds; empty = never suspended/deleted. |
 | defaultPolicy.lifecycle.idleSuspendAfter | string | `"2h"` | Pause (compute released, home kept) a workspace idle this long. |
 | defaultPolicy.lifecycle.maxLifetime | string | `"336h"` | Delete a workspace (home included) this long after creation. |
-| defaultPolicy.clipboard | object | `{"copyFromWorkspace":true,"pasteToWorkspace":true}` | Clipboard bridge directions; empty = both allowed. |
+| defaultPolicy.clipboard | object | `{"copyFromWorkspace":true,"pasteToWorkspace":true}` | Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit). |
 | defaultPolicy.clipboard.copyFromWorkspace | bool | `true` | Allow copying FROM the workspace to the local clipboard. |
 | defaultPolicy.clipboard.pasteToWorkspace | bool | `true` | Allow pasting the local clipboard INTO the workspace. |
 | defaultPolicy.fileTransfer | object | `{}` | File transfer directions (upload / download); empty = both denied. On kasmvnc and selkies, download also enables printing. |
@@ -142,7 +142,7 @@ table is a quick *what*.
 | adminPolicy.images | list | `[]` | Catalog subset this policy allows; empty = the whole enabled catalog. |
 | adminPolicy.limits | object | `{}` | Caps on what an admin can consume; empty = unlimited (the point of this policy). |
 | adminPolicy.lifecycle | object | `{}` | Workspace longevity bounds; empty = never suspended/deleted. |
-| adminPolicy.clipboard | object | `{}` | Clipboard bridge directions; empty = both allowed. |
+| adminPolicy.clipboard | object | `{}` | Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit). |
 | adminPolicy.fileTransfer | object | `{"download":true,"upload":true}` | File transfer directions; both granted — the point of this policy (empty would deny both). |
 | adminPolicy.audio | object | `{"microphone":true,"playback":true}` | Audio directions; both granted (empty would deny both). |
 | adminPolicy.watermark | string | `""` | KasmVNC desktop watermark text; empty = none. |

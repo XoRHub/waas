@@ -38,7 +38,7 @@ export async function setAnnexCookie(path: string, token: string): Promise<void>
 /**
  * Re-sets an annex session's cookie from a fresh connection token: the
  * cookie IS the token, and a desktop outlives its TTL — without this the
- * client's own reconnect and the Files routes start failing with 401 a
+ * client's requests and the Files routes start failing with 401 a
  * few minutes in. Returns the new token's remaining life, for the
  * caller's timer.
  */

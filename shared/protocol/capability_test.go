@@ -8,7 +8,7 @@ import (
 // The catalogue order is a contract: every protocol lists its
 // capabilities in it, and GET /meta/protocols serves them that way.
 func TestCapabilityNamesKeepTheirOrder(t *testing.T) {
-	want := []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing}
+	want := []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit}
 	if got := CapabilityNames(); !slices.Equal(got, want) {
 		t.Fatalf("CapabilityNames() = %v, want %v", got, want)
 	}
@@ -79,7 +79,12 @@ func TestUnenforcedDecisions(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"vnc/audio", "vnc/watermark", "rdp/audio", "rdp/watermark", "ssh/watermark", "selkies/watermark"}
+	want := []string{
+		"vnc/audio", "vnc/watermark", "vnc/clipboardLimit",
+		"rdp/audio", "rdp/watermark", "rdp/clipboardLimit",
+		"ssh/watermark", "ssh/clipboardLimit",
+		"selkies/watermark", "selkies/clipboardLimit",
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("unenforced decisions = %v, want %v", got, want)
 	}

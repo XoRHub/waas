@@ -20,10 +20,10 @@ import (
 // What WaaS writes into ~/.vnc/kasmvnc.yaml is TWO layers merged:
 //   1. the admin's opaque config (convenience config), then
 //   2. the keys derived from the owner's WorkspacePolicy (the security
-//      authority) — the clipboard DLP and the watermark text — stamped
-//      last so denying clipboard in the policy actually disables
-//      copy/paste in the container instead of only greying out a button
-//      (docs/kasmvnc-internals.md § Configuration).
+//      authority) — the clipboard DLP, its size limits and the watermark
+//      text — stamped last so denying clipboard in the policy actually
+//      disables copy/paste in the container instead of only greying out
+//      a button (docs/kasmvnc-internals.md § Configuration).
 // Everything else the admin wrote is preserved.
 //
 // WaaS does NOT add a base/defaults layer of its own. KasmVNC already
@@ -60,9 +60,14 @@ func ConfigHash(content string) string {
 // kasmvnc.yaml, preserving every other directive. The policy is
 // authoritative, so the runtime override settings are forced —
 // KasmVNC's DLP directives are ignored otherwise and the client could
-// re-enable clipboard at connect time. The watermark key is
-// only written when there is text: KasmVNC 1.5.1 needs nothing else for a
-// text watermark (font, size, tint, angle have Xvnc defaults; verified
+// re-enable clipboard at connect time. The session is always exclusive
+// (no sharing for now), and the two session keys that break it are
+// removed: a template stored before they were refused may still carry
+// them. A clipboard size key is written when the policy sets a limit
+// and removed otherwise, so that no limit in the policy is no limit in
+// the desktop, whatever a stored template says. The watermark key is
+// written only when there is text: KasmVNC 1.5.1 needs nothing else for
+// a text watermark (font, size, tint, angle have Xvnc defaults; verified
 // live on kasmweb/terminal:1.19.0). The stamped paths come from
 // kasmcfg (single source shared with the webhook/api-server rejection).
 // The zero decision is the fail-closed outcome: clipboard off, no
@@ -84,6 +89,19 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 	}
 	setNested(root, p.ClipboardCopy, kasmcfg.KeyClipboardCopy...)
 	setNested(root, p.ClipboardPaste, kasmcfg.KeyClipboardPaste...)
+	for _, size := range []struct {
+		limit int64
+		path  []string
+	}{{p.MaxCopyBytes, kasmcfg.KeyClipboardCopySize}, {p.MaxPasteBytes, kasmcfg.KeyClipboardPasteSize}} {
+		if size.limit > 0 {
+			setNested(root, size.limit, size.path...)
+		} else {
+			deleteNested(root, size.path...)
+		}
+	}
+	setNested(root, kasmcfg.SessionExclusive, kasmcfg.KeySessionType...)
+	setNested(root, true, kasmcfg.KeySessionDisconnectsExisting...)
+	deleteNested(root, kasmcfg.KeySessionPrompt...)
 	setNested(root, false, kasmcfg.KeyClientOverride...)
 	setNested(root, true, kasmcfg.KeyStandardOverride...)
 	setNested(root, kasmcfg.OverrideList, kasmcfg.KeyOverrideList...)
@@ -130,4 +148,13 @@ func setNested(root map[string]any, value any, keys ...string) {
 		m = next
 	}
 	m[keys[len(keys)-1]] = value
+}
+
+// deleteNested removes the key at the nested map path, if present.
+func deleteNested(root map[string]any, keys ...string) {
+	if parent, ok := kasmcfg.Lookup(root, keys[:len(keys)-1]...); ok {
+		if m, ok := parent.(map[string]any); ok {
+			delete(m, keys[len(keys)-1])
+		}
+	}
 }

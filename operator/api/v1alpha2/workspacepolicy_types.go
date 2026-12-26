@@ -140,6 +140,21 @@ type ClipboardPolicy struct {
 	// workspace (data injection direction).
 	// +optional
 	PasteToWorkspace *bool `json:"pasteToWorkspace,omitempty"`
+	// MaxCopyBytes caps one copy FROM the workspace, in bytes, for each
+	// format the clipboard carries (plain text, HTML, an image), not
+	// their total; a format over the limit is dropped whole, not
+	// truncated. Absent = no limit. Applied on kasmvnc only (by Xvnc
+	// inside the container, a soft control like the watermark): on the
+	// other protocols the limit is not applied.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	// +optional
+	MaxCopyBytes *int64 `json:"maxCopyBytes,omitempty"`
+	// MaxPasteBytes caps one paste INTO the workspace, like MaxCopyBytes.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	// +optional
+	MaxPasteBytes *int64 `json:"maxPasteBytes,omitempty"`
 }
 
 // FileTransferPolicy gates the two file-transfer directions
