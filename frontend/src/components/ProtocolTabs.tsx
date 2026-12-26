@@ -258,7 +258,8 @@ export function ProtocolParamsForm({
   meta: ProtocolMeta[] | undefined;
   protocol: string;
   values: Record<string, string>;
-  onChange: (name: string, value: string) => void;
+  /** Absent: the params are listed without value inputs. */
+  onChange?: (name: string, value: string) => void;
   /** Tunable names — pass the server-resolved flat list
    * (resolvedUserParams: cat: selectors already expanded); undefined =
    * every non-platform parameter (admin/owner). */
@@ -332,7 +333,7 @@ export function ProtocolParamsForm({
         meta={pm}
         inherited={placeholders?.[pm.name]}
         value={values[pm.name] ?? ''}
-        onChange={(value) => onChange(pm.name, value)}
+        onChange={onChange && ((value) => onChange(pm.name, value))}
       />
       {renderParamExtra?.(pm)}
     </div>

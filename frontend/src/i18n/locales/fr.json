@@ -387,6 +387,8 @@
       "overrideUser": "utilisateur",
       "allowCategory": "autoriser toute la catégorie",
       "categoryAllowed": "catégorie entière autorisée",
+      "settingsHint": "Les réglages délégués sont fixés par les utilisateurs sur leur propre workspace, si leur WorkspacePolicy l'autorise aussi ; pour l'instant, via l'API ou le YAML. Les valeurs du template se mettent dans le fichier de configuration ci-dessous.",
+      "settingsNeedOverride": "Les utilisateurs ne peuvent pas modifier les réglages délégués tant que protocolParams n'est pas coché dans l'onglet Overrides utilisateur.",
       "allowCategoryHint": "Délègue tous les paramètres de cette catégorie — y compris ceux ajoutés plus tard au registre de la plateforme, sans modifier le template.",
       "advanced": "avancé",
       "addProtocol": "Ajouter un protocole",
