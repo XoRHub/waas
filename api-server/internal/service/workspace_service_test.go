@@ -35,10 +35,27 @@ func TestWorkspaceViewCarriesTheTemplateLockedParams(t *testing.T) {
 	provisioned := &waasv1alpha2.Workspace{}
 	provisioned.Status.Protocols = []waasv1alpha2.WorkspaceProtocolStatus{{Name: "vnc", Port: 5901, Default: true}}
 	for name, ws := range map[string]*waasv1alpha2.Workspace{"provisioned": provisioned, "pending": {}} {
-		m := workspaceToModel(ws, tpl)
+		m := workspaceToModel(ws, tpl, nil)
 		if len(m.Protocols) != 1 || m.Protocols[0].Params["enable-audio"] != "true" {
 			t.Errorf("%s: protocols = %+v, want vnc with the template's enable-audio=true", name, m.Protocols)
 		}
+	}
+}
+
+// The settable settings are the owner's, under the owner's policy: none
+// while no policy matches (the operator renders none either).
+func TestWorkspaceViewListsTheSettableSettings(t *testing.T) {
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+		Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, UserParams: []string{"encoding.max_frame_rate"}}},
+		Overrides: &waasv1alpha2.TemplateOverrides{AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams}},
+	}}
+	ws := &waasv1alpha2.Workspace{}
+	if got := workspaceToModel(ws, tpl, nil).SettableProtocolSettings; len(got) != 0 {
+		t.Errorf("without a policy: got %v", got)
+	}
+	got := workspaceToModel(ws, tpl, []waasv1alpha2.WorkspacePolicy{{}}).SettableProtocolSettings
+	if len(got) != 1 || got[0] != "encoding.max_frame_rate" {
+		t.Errorf("with the right: got %v", got)
 	}
 }
 

@@ -335,3 +335,133 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 });
+
+describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
+  const FPS = 'encoding.max_frame_rate';
+  const WIDTH = 'desktop.resolution.width';
+  const RESIZE = 'desktop.allow_resize';
+  // What is settable is the server's judgment, carried by the workspace.
+  const kasm = (settable: string[], stored: Record<string, string>) =>
+    ({
+      ...workspace,
+      id: 'w3',
+      protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      settableProtocolSettings: settable,
+      runtime: { protocolSettings: stored },
+    }) as unknown as Workspace;
+  const setting = (name: string, kind: string) => ({
+    name,
+    kind,
+    tier: 'ui',
+    category: 'display',
+    description: '',
+  });
+  const open = (settable: string[], stored: Record<string, string>) => {
+    apiMock.api.patch.mockClear();
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'kasmvnc',
+        params: [],
+        settings: [setting(FPS, 'int'), setting(WIDTH, 'int'), setting(RESIZE, 'bool')],
+      },
+    ]);
+    apiMock.route('/api/v1/workspaces/w3/protocols/kasmvnc/config', { config: '' });
+    signIn({ username: 'marc' });
+    return renderWithProviders(
+      <ConnectionSettingsDialog workspace={kasm(settable, stored)} onClose={() => {}} />,
+    );
+  };
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const overridesPatch = (protocolSettings: Record<string, string>) => [
+    '/api/v1/workspaces/w3/overrides',
+    { protocolSettings },
+  ];
+
+  it('announces a stored value that is no longer settable and drops it on save', async () => {
+    open([FPS, WIDTH], { [RESIZE]: 'false' });
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    expect(screen.queryByText('Resize to the browser window')).toBeNull();
+    expect(screen.getByText(/desktop\.allow_resize = false/)).toBeInTheDocument();
+    await save();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({ [FPS]: '30' }));
+  });
+
+  it('keeps the values of a workspace an admin created, whoever edits it', async () => {
+    // The signed-in user is no admin: the workspace's own role decides.
+    open([FPS, WIDTH, RESIZE], { [RESIZE]: 'false' });
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    expect(screen.queryByText(/No longer open to you/)).toBeNull();
+    await save();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(
+      overridesPatch({ [RESIZE]: 'false', [FPS]: '30' }),
+    );
+  });
+
+  it('clearing the last value sends an empty map', async () => {
+    open([FPS], { [FPS]: '30' });
+    await userEvent.clear(await screen.findByLabelText(/Max frames per second/));
+    await save();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({}));
+  });
+
+  it('a refused PATCH keeps the profile unsaved', async () => {
+    open([FPS], {});
+    apiMock.api.patch.mockRejectedValueOnce(new Error('denied by policy'));
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await save();
+
+    expect(await screen.findByText('denied by policy')).toBeInTheDocument();
+    expect(apiMock.api.patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a value polled while open is not overwritten by the draft', async () => {
+    const { rerender } = open([FPS, WIDTH], { [FPS]: '30' });
+    await userEvent.type(await screen.findByLabelText(/Desktop width/), '1280');
+    rerender(
+      <ConnectionSettingsDialog
+        workspace={kasm([FPS, WIDTH], { [FPS]: '60' })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText(/Max frames per second/)).toHaveValue(60);
+    await save();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(
+      overridesPatch({ [FPS]: '60', [WIDTH]: '1280' }),
+    );
+  });
+
+  it('lets the user clear stored values when no name is settable any more', async () => {
+    open([], { [FPS]: '30' });
+    expect(await screen.findByText(/encoding\.max_frame_rate = 30/)).toBeInTheDocument();
+    expect(screen.queryByText(/delegates no runtime setting/)).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Remove them when I save' }));
+    await save();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({}));
+  });
+
+  it('offers nothing when nothing is settable', async () => {
+    const templates = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [{ name: 'xfce' }]);
+    try {
+      open([], {});
+      await screen.findByText(/delegates no runtime setting/);
+      expect(screen.queryByText('Max frames per second')).toBeNull();
+      await save();
+
+      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(1));
+      expect(apiMock.api.patch.mock.calls[0]).toEqual(['/api/v1/me', expect.anything()]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', templates.data);
+    }
+  });
+});

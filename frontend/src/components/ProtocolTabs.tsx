@@ -5,6 +5,8 @@ import { ParamField, sectionedParams } from '@/components/ParamField';
 import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
 import { hasNativeConfig } from '@/lib/viewers/registry';
+import { leaves, scalarText, type Tree } from '@/lib/kasmvnc';
+import { parseDocument } from 'yaml';
 import type { ParamMeta, ProtocolMeta } from '@/types';
 
 /**
@@ -232,6 +234,69 @@ export function KasmVNCConfigView({
 }
 
 /**
+ * The settings of a protocol that stand in for connect-time params (only
+ * protocols without any have them), narrowed to the delegated names
+ * (undefined = all of them: admins, template editor).
+ */
+export function delegatedSettings(
+  meta: ProtocolMeta[] | undefined,
+  protocol: string,
+  allowList?: string[],
+): ParamMeta[] {
+  const served = meta?.find((m) => m.name === protocol);
+  if (!served || served.params?.length) return [];
+  return (served.settings ?? []).filter((s) => !allowList || allowList.includes(s.name));
+}
+
+/**
+ * The user's own values for the delegated settings of a workspace (stored
+ * in its overrides, not in the profile). Nothing delegated = nothing shown.
+ */
+export function UserSettingsForm({
+  meta,
+  protocol,
+  allowList,
+  templateConfig,
+  values,
+  onChange,
+}: {
+  meta: ProtocolMeta[] | undefined;
+  protocol: string;
+  allowList?: string[];
+  /** The template's native config, what an unset value falls back to;
+   * undefined = template unknown, nothing is claimed. */
+  templateConfig?: string;
+  values: Record<string, string>;
+  onChange: (name: string, value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const params = delegatedSettings(meta, protocol, allowList);
+  if (params.length === 0) return null;
+  const inForce = Object.fromEntries(
+    Object.entries(leaves((parseDocument(templateConfig ?? '').toJS() ?? {}) as Tree)).map(
+      ([key, value]) => [key, scalarText(value)],
+    ),
+  );
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
+        {t('portal.userSettings')}
+      </h4>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{t('portal.userSettingsHint')}</p>
+      <ProtocolParamsForm
+        meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
+        protocol={protocol}
+        values={values}
+        onChange={onChange}
+        placeholders={inForce}
+        unset={templateConfig === undefined ? undefined : t('paramField.imageDefault')}
+        columns={1}
+      />
+    </div>
+  );
+}
+
+/**
  * The registry-driven parameter form of ONE protocol, grouped into the
  * registry's thematic sections (display, audio, …): within a section the
  * simple params are always visible and the advanced ones sit behind a
@@ -248,6 +313,7 @@ export function ProtocolParamsForm({
   onChange,
   allowList,
   placeholders,
+  unset,
   columns = 2,
   renderParamExtra,
   renderSectionExtra,
@@ -266,6 +332,8 @@ export function ProtocolParamsForm({
   allowList?: string[];
   /** Defaults shown as placeholders (e.g. the template's locked params). */
   placeholders?: Record<string, string>;
+  /** See ParamField. */
+  unset?: string;
   columns?: 1 | 2;
   renderParamExtra?: (param: ParamMeta) => ReactNode;
   /** Template editor only: extra control in a section's heading row
@@ -332,6 +400,7 @@ export function ProtocolParamsForm({
       <ParamField
         meta={pm}
         inherited={placeholders?.[pm.name]}
+        unset={unset}
         value={values[pm.name] ?? ''}
         onChange={onChange && ((value) => onChange(pm.name, value))}
       />

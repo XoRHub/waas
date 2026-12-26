@@ -86,7 +86,7 @@ func (s *WorkspaceService) SetPaused(ctx context.Context, actor Actor, id string
 		action = "workspace.paused"
 	}
 	s.audit.Record(ctx, actor, action, "workspace", id, "name="+ws.Name)
-	m := workspaceToModel(ws, s.templateOf(ctx, ws))
+	m := workspaceToModel(ws, s.templateOf(ctx, ws), s.policies(ctx))
 	return &m, nil
 }
 
@@ -225,7 +225,7 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 	// carry a credential).
 	s.audit.Record(ctx, actor, "workspace.overrides_updated", "workspace", id,
 		"name="+ws.Name+" "+updateOverridesSummary(in))
-	m := workspaceToModel(ws, s.templateOf(ctx, ws))
+	m := workspaceToModel(ws, s.templateOf(ctx, ws), s.policies(ctx))
 	return &m, nil
 }
 
@@ -315,6 +315,6 @@ func (s *WorkspaceService) Reload(ctx context.Context, actor Actor, id string) (
 		return nil, err
 	}
 	s.audit.Record(ctx, actor, "workspace.reloaded", "workspace", id, "name="+ws.Name)
-	m := workspaceToModel(ws, s.templateOf(ctx, ws))
+	m := workspaceToModel(ws, s.templateOf(ctx, ws), s.policies(ctx))
 	return &m, nil
 }

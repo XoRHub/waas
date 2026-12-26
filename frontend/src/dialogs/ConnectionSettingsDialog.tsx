@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
-import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
+import {
+  delegatedSettings,
+  ProtocolParamsForm,
+  ProtocolTabs,
+  UserSettingsForm,
+} from '@/components/ProtocolTabs';
 import {
   useProtocolMeta,
+  useTemplates,
   useUpdateProfile,
   useUpdateWorkspaceOverrides,
   useWorkspaceKasmVNCConfig,
@@ -18,7 +24,8 @@ const RUNTIME_FORM_ID = 'workspace-runtime-form';
 // ConnectionSettingsDialog: one navigation, two kinds of sections.
 // "Connection" tunes the guacd parameters per protocol (VNC/RDP/SSH) and
 // the connection choice, saved in the profile and re-validated
-// server-side at connect time. The runtime sections (WorkspaceRuntimeForm)
+// server-side at connect time. A protocol's delegated settings (KasmVNC)
+// sit there too but are workspace overrides. The runtime sections (WorkspaceRuntimeForm)
 // reconfigure the instantiated workspace itself (env, node placement,
 // sizing) through PATCH /workspaces/{id}/overrides — applied at the next
 // stop/start boundary or via the drift badge reload.
@@ -62,7 +69,42 @@ export function ConnectionSettingsDialog({
     protocols.some((p) => hasNativeConfig(p.name)),
   );
 
+  const template = useTemplates().data?.data.find((tpl) => tpl.name === workspace.templateRef);
+  const storedSettings = workspace.runtime?.protocolSettings ?? {};
+  // Only what the user touched: the workspace prop is polled, a full copy
+  // would write stale values back over it.
+  const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
+  const settingsShown = { ...storedSettings, ...settingsDraft };
+  // The server's own judgment (role frozen on the workspace, template
+  // owner, policy): the current user's role says nothing here.
+  const settable = workspace.settableProtocolSettings ?? [];
+  const settingNames = protocols.flatMap((p) =>
+    delegatedSettings(meta.data?.data, p.name, settable).map((s) => s.name),
+  );
+  // Stored but no longer settable: one of them gets the whole map refused.
+  const staleNames = Object.keys(storedSettings).filter((n) => !settable.includes(n));
+  const [dropStale, setDropStale] = useState(false);
+
   const onSave = () => {
+    updateOverrides.reset();
+    const touched = Object.keys(settingsDraft).some(
+      (n) => settingsDraft[n] !== (storedSettings[n] ?? ''),
+    );
+    if (touched || (dropStale && staleNames.length > 0)) {
+      // PATCH replaces the whole map. Unset = not sent.
+      const protocolSettings = Object.fromEntries(
+        Object.entries(settingsShown).filter(([n, v]) => v && settable.includes(n)),
+      );
+      updateOverrides.mutate(
+        { id: workspace.id, input: { protocolSettings } },
+        { onSuccess: saveProfile },
+      );
+      return;
+    }
+    saveProfile();
+  };
+
+  const saveProfile = () => {
     const cleanedByProto: Record<string, Record<string, string>> = {};
     for (const [proto, params] of Object.entries(paramsByProto)) {
       const cleaned = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== ''));
@@ -103,13 +145,15 @@ export function ConnectionSettingsDialog({
       footer={
         onConnection ? (
           <>
-            {updateProfile.isError && (
-              <p className="mr-auto text-sm text-red-600">{updateProfile.error.message}</p>
+            {(updateOverrides.error ?? updateProfile.error) && (
+              <p className="mr-auto text-sm text-red-600">
+                {(updateOverrides.error ?? updateProfile.error)?.message}
+              </p>
             )}
             {cancelButton}
             <button
               onClick={onSave}
-              disabled={updateProfile.isPending}
+              disabled={updateProfile.isPending || updateOverrides.isPending}
               className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {t('app.save')}
@@ -140,14 +184,19 @@ export function ConnectionSettingsDialog({
       <WorkspaceRuntimeForm
         workspace={workspace}
         formId={RUNTIME_FORM_ID}
+        hostHasSettings={meta.isPending || settingNames.length > 0 || staleNames.length > 0}
         active={section}
-        onSelect={setSection}
+        onSelect={(next) => {
+          // The two kinds of sections share the mutation, not its error.
+          updateOverrides.reset();
+          setSection(next);
+        }}
         onApply={(input) => {
           // Enter in a Connection field submits the hosting form too:
           // there it means what the visible button says — disabled
           // while a save is in flight, like the button.
           if (onConnection) {
-            if (!updateProfile.isPending) onSave();
+            if (!updateProfile.isPending && !updateOverrides.isPending) onSave();
             return;
           }
           if (!input) {
@@ -186,6 +235,36 @@ export function ConnectionSettingsDialog({
                           </span>
                         )}
                       </label>
+                      <UserSettingsForm
+                        meta={meta.data?.data}
+                        protocol={tab}
+                        allowList={settable}
+                        templateConfig={
+                          template &&
+                          (template.protocols?.find((p) => p.name === tab)?.config ?? '')
+                        }
+                        values={settingsShown}
+                        onChange={(name, value) =>
+                          setSettingsDraft((prev) => ({ ...prev, [name]: value }))
+                        }
+                      />
+                      {staleNames.length > 0 && (
+                        <div className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
+                          <p>
+                            {t('portal.staleSettings', {
+                              list: staleNames.map((n) => `${n} = ${storedSettings[n]}`).join(', '),
+                            })}
+                          </p>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={dropStale}
+                              onChange={(e) => setDropStale(e.target.checked)}
+                            />
+                            {t('portal.staleSettingsRemove')}
+                          </label>
+                        </div>
+                      )}
                       <ProtocolParamsForm
                         key={tab}
                         meta={meta.data?.data}

@@ -123,6 +123,7 @@ export function useCreateWorkspace() {
         schedule?: { timezone?: string; uptime?: string[]; downtime?: string[] };
         labels?: Record<string, string>;
         annotations?: Record<string, string>;
+        protocolSettings?: Record<string, string>;
       };
       /** Reattach a retained volume as home (webhook-vetted). */
       homeVolumeName?: string;
@@ -211,6 +212,8 @@ export interface UpdateOverridesInput {
   annotations?: Record<string, string>;
   /** An empty struct clears the override (back to the template's). */
   schedule?: WorkspaceSchedule;
+  /** Replaces the whole map: send only the names currently delegated. */
+  protocolSettings?: Record<string, string>;
 }
 
 // Reconfigures an instantiated workspace (env, node placement, sizing).

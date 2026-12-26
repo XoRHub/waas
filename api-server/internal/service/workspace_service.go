@@ -161,6 +161,7 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 			templates[tplList.Items[i].Name] = &tplList.Items[i]
 		}
 	}
+	policies := s.policies(ctx)
 	// Owner usernames are resolved for the fleet listing only (it groups
 	// by owner); the personal listing is single-owner by construction.
 	// Best-effort per owner, cached per request — a deleted owner just
@@ -168,7 +169,7 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 	usernames := map[string]string{}
 	out := make([]model.Workspace, 0, len(list.Items))
 	for i := range list.Items {
-		ws := workspaceToModel(&list.Items[i], templates[list.Items[i].Spec.TemplateRef])
+		ws := workspaceToModel(&list.Items[i], templates[list.Items[i].Spec.TemplateRef], policies)
 		if all {
 			name, ok := usernames[ws.OwnerID]
 			if !ok {
@@ -298,7 +299,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		s.audit.Record(ctx, actor, "workspace.overrides_applied", "workspace", string(ws.UID),
 			"name="+name+" "+summary)
 	}
-	m := workspaceToModel(ws, tpl)
+	m := workspaceToModel(ws, tpl, s.policies(ctx))
 	return &m, nil
 }
 
@@ -349,7 +350,7 @@ func (s *WorkspaceService) Get(ctx context.Context, actor Actor, id string) (*mo
 	if err != nil {
 		return nil, err
 	}
-	m := workspaceToModel(ws, s.templateOf(ctx, ws))
+	m := workspaceToModel(ws, s.templateOf(ctx, ws), s.policies(ctx))
 	return &m, nil
 }
 
@@ -360,6 +361,15 @@ func (s *WorkspaceService) templateOf(ctx context.Context, ws *waasv1alpha2.Work
 		return nil
 	}
 	return tpl
+}
+
+// policies lists the namespace's policies, best-effort like templateOf.
+func (s *WorkspaceService) policies(ctx context.Context) []waasv1alpha2.WorkspacePolicy {
+	list := &waasv1alpha2.WorkspacePolicyList{}
+	if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
+		return nil
+	}
+	return list.Items
 }
 
 // Delete removes the Workspace CR. The operator tears down compute; the home
@@ -960,7 +970,7 @@ func (s *WorkspaceService) findByUID(ctx context.Context, uid string) (*waasv1al
 	return nil, apierror.NotFound("workspace not found")
 }
 
-func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) model.Workspace {
+func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, policies []waasv1alpha2.WorkspacePolicy) model.Workspace {
 	phase := string(ws.Status.Phase)
 	// A CR being deleted keeps its last phase until the finalizer/GC
 	// finishes: surface the truth so the portal shows "Terminating"
@@ -1027,6 +1037,10 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				m.Protocols[i].ResolvedUserParams = params.ResolveUserParamNames(entry.Name, entry.UserParams)
 				m.Protocols[i].ExposeAudioPort = entry.ExposeAudioPort
 			}
+		}
+		// No policy resolved = no setting rendered by the operator either.
+		if pol, _, denial := policy.Resolve(policies, policy.IdentityOf(ws)); denial == nil {
+			m.SettableProtocolSettings = policy.SettableProtocolSettings(ws, tpl, pol)
 		}
 		// Effective schedule: the workspace override wins over the
 		// template's (the webhook vetted the override right).

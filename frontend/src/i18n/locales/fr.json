@@ -32,6 +32,7 @@
     "ssoCookieBlocked": "Connexion réussie, mais ce navigateur n'a pas conservé le cookie de session. Vérifiez que les cookies sont autorisés pour ce site."
   },
   "paramField": {
+    "imageDefault": "Défaut de l'image",
     "boolDefault": "Défaut ({{value}})",
     "boolOn": "Activé",
     "boolOff": "Désactivé",
@@ -95,6 +96,10 @@
     "protocol": "Protocole",
     "protocolDefault": "défaut",
     "protocolParams": "Paramètres de connexion",
+    "userSettings": "Vos réglages",
+    "userSettingsHint": "Pour ce bureau uniquement. Vide = la valeur du template. Ils s'appliquent au prochain redémarrage du bureau.",
+    "staleSettings": "Plus ouverts pour vous et ignorés par le bureau : {{list}}. Enregistrer une modification de vos réglages les supprime.",
+    "staleSettingsRemove": "Les supprimer à l'enregistrement",
     "protocolParamDefault": "valeur du modèle",
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",
     "kasmvncManagedConfig": "Configuration KasmVNC (gérée par l'administrateur)",
@@ -387,7 +392,7 @@
       "overrideUser": "utilisateur",
       "allowCategory": "autoriser toute la catégorie",
       "categoryAllowed": "catégorie entière autorisée",
-      "settingsHint": "Les réglages délégués sont fixés par les utilisateurs sur leur propre workspace, si leur WorkspacePolicy l'autorise aussi ; pour l'instant, via l'API ou le YAML. Les valeurs du template se mettent dans le fichier de configuration ci-dessous.",
+      "settingsHint": "Les réglages délégués sont fixés par les utilisateurs sur leur propre workspace, si leur WorkspacePolicy l'autorise aussi, à sa création ou dans ses réglages de connexion. Les valeurs du template se mettent dans le fichier de configuration ci-dessous.",
       "settingsNeedOverride": "Les utilisateurs ne peuvent pas modifier les réglages délégués tant que protocolParams n'est pas coché dans l'onglet Overrides utilisateur.",
       "allowCategoryHint": "Délègue tous les paramètres de cette catégorie — y compris ceux ajoutés plus tard au registre de la plateforme, sans modifier le template.",
       "advanced": "avancé",
@@ -750,5 +755,24 @@
     "attachExisting": "Partir d’un volume existant",
     "attachNone": "Nouveau volume (vide)",
     "attachHint": "Volumes conservés compatibles avec le namespace de destination."
+  },
+  "settingLabels": {
+    "encoding": {
+      "max_frame_rate": "Images par seconde max.",
+      "rect_encoding_mode": {
+        "min_quality": "Qualité d’image minimale",
+        "max_quality": "Qualité d’image maximale"
+      }
+    },
+    "desktop": {
+      "resolution": {
+        "width": "Largeur du bureau",
+        "height": "Hauteur du bureau"
+      },
+      "allow_resize": "Adapter à la fenêtre du navigateur"
+    },
+    "keyboard": {
+      "raw_keyboard": "Clavier brut"
+    }
   }
 }
