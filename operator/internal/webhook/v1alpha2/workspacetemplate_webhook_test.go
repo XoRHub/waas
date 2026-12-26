@@ -232,7 +232,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// sets them here would be silently overridden, so refuse.
 			"kasmvnc config setting a policy-managed clipboard key",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  clipboard:\n    server_to_client:\n      enabled: true\n"}),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{
 			// Non-managed clipboard sub-keys stay the admin's to tune.
@@ -246,7 +246,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 			// the policy's. Other watermark sub-keys stay the admin's.
 			"kasmvnc config setting the watermark image",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "data_loss_prevention:\n  watermark:\n    image: /etc/kasmvnc/logo.png\n"}),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{
 			"kasmvnc config with only unmanaged watermark sub-keys",
@@ -275,7 +275,7 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		{
 			"kasmvnc config with the client-override flag",
 			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "kasmvnc", Port: 6901, Config: "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n"}),
-			"WaaS owns these keys",
+			"protocols[kasmvnc].config must not set ",
 		},
 		{
 			"kasmvnc config with invalid YAML",

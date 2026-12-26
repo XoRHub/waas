@@ -11,6 +11,7 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/waasagent"
 )
@@ -31,7 +32,9 @@ type driver struct {
 // sidecar off.
 func New(agent AgentConfig) protocol.Driver { return driver{agent: agent} }
 
-func (driver) Name() string { return string(waasv1alpha2.ProtocolKasmVNC) }
+const protocolName = string(waasv1alpha2.ProtocolKasmVNC)
+
+func (driver) Name() string { return protocolName }
 
 func (driver) Enabled(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	return policy.TemplateHasKasmVNC(tpl)
@@ -130,23 +133,34 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	out.Volumes = append(out.Volumes, shmVolumes...)
 	out.Mounts = append(out.Mounts, shmMounts...)
 
-	// The kasmweb side services are stamped off, except the printer when
-	// the owner's policy allows download (kasmcfg.SideServiceEnv).
-	for _, name := range kasmcfg.SideServiceEnv {
-		value := "0"
-		if name == kasmcfg.PrinterEnv && in.Policy.Download {
-			value = "1"
-		}
-		out.Env = append(out.Env, corev1.EnvVar{Name: name, Value: value})
-	}
-
 	// The sidecar copies the desktop's own VNC_PW entry and shares a small
 	// emptyDir with it: its PulseAudio socket and microphone FIFO live
 	// there, and the desktop's audio clients are pointed at it.
-	if pw := protocol.FindEnv(in.Env, waasagent.EnvPassword); pw != nil && d.agentEnabled(in.Workspace, in.Template) {
+	pw := protocol.FindEnv(in.Env, waasagent.EnvPassword)
+	sidecar := pw != nil && d.agentEnabled(in.Workspace, in.Template)
+
+	// The catalogue's managed env: the kasmweb side services off, except
+	// the printer when the owner's policy allows download.
+	for _, s := range params.SettingsFor(protocolName, params.TargetEnv) {
+		// A forbidden line has nothing to stamp, even when Managed.
+		var value any
+		switch {
+		case s.Name == waasagent.EnvPulseServer && !sidecar:
+		case s.Status == params.StatusForced:
+			value = s.Value
+		case s.Status == params.StatusPolicy:
+			value = policyValues[s.Name](in.Policy)
+		}
+		// Nothing to write, or not a string: TestForcedAndPolicyEnvAreStamped
+		// catches the second before it ships.
+		if text, ok := value.(string); ok {
+			out.Env = append(out.Env, corev1.EnvVar{Name: s.Name, Value: text})
+		}
+	}
+
+	if sidecar {
 		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
-		out.Env = append(out.Env, corev1.EnvVar{Name: waasagent.EnvPulseServer, Value: waasagent.PulseServer})
 		out.Sidecars = []corev1.Container{agentContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.agent.Image, in.Template.Spec.AgentEntry().Agent)}
 	}
 	return out

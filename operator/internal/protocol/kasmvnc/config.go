@@ -11,6 +11,7 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/params"
 )
 
 // User-level KasmVNC configuration (the config of the template's kasmvnc
@@ -68,8 +69,9 @@ func ConfigHash(content string) string {
 // the desktop, whatever a stored template says. The watermark key is
 // written only when there is text: KasmVNC 1.5.1 needs nothing else for
 // a text watermark (font, size, tint, angle have Xvnc defaults; verified
-// live on kasmweb/terminal:1.19.0). The stamped paths come from
-// kasmcfg (single source shared with the webhook/api-server rejection).
+// live on kasmweb/terminal:1.19.0). What is stamped comes from the
+// settings catalogue (single source shared with the webhook/api-server
+// rejection).
 // The zero decision is the fail-closed outcome: clipboard off, no
 // watermark (there is no safe text to invent). The only error is an
 // admin config that is not valid YAML.
@@ -87,29 +89,18 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 			root = map[string]any{}
 		}
 	}
-	setNested(root, p.ClipboardCopy, kasmcfg.KeyClipboardCopy...)
-	setNested(root, p.ClipboardPaste, kasmcfg.KeyClipboardPaste...)
-	for _, size := range []struct {
-		limit int64
-		path  []string
-	}{{p.MaxCopyBytes, kasmcfg.KeyClipboardCopySize}, {p.MaxPasteBytes, kasmcfg.KeyClipboardPasteSize}} {
-		if size.limit > 0 {
-			setNested(root, size.limit, size.path...)
-		} else {
-			deleteNested(root, size.path...)
+	for _, s := range params.SettingsFor(protocolName, params.TargetConfig) {
+		value, path := s.Value, s.Path()
+		if s.Status == params.StatusPolicy {
+			value = policyValues[s.Name](p)
 		}
-	}
-	setNested(root, kasmcfg.SessionExclusive, kasmcfg.KeySessionType...)
-	setNested(root, true, kasmcfg.KeySessionDisconnectsExisting...)
-	deleteNested(root, kasmcfg.KeySessionPrompt...)
-	setNested(root, false, kasmcfg.KeyClientOverride...)
-	setNested(root, true, kasmcfg.KeyStandardOverride...)
-	setNested(root, kasmcfg.OverrideList, kasmcfg.KeyOverrideList...)
-	if kasmcfg.HasKey(root, kasmcfg.KeyEnvOverride...) {
-		setNested(root, false, kasmcfg.KeyEnvOverride...)
-	}
-	if watermark := kasmcfg.WatermarkText(p.Watermark, p.Username); watermark != "" {
-		setNested(root, watermark, kasmcfg.KeyWatermarkText...)
+		_, set := kasmcfg.Lookup(root, path...)
+		switch {
+		case value != nil && (set || !s.IfSet):
+			setNested(root, value, path...)
+		case value == nil && s.Strip:
+			deleteNested(root, path...)
+		}
 	}
 
 	// An unquoted off is read as false, which vncserver rejects (exit 1).
@@ -124,6 +115,35 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 		return nil, fmt.Errorf("serializing kasmvnc config: %w", err)
 	}
 	return map[string]string{kasmcfg.ConfigKey: string(out)}, nil
+}
+
+// policyValues converts the owner's policy decision into the value of each
+// policy setting of the catalogue (config keys and env), nil for none.
+var policyValues = map[string]func(protocol.PolicyDecision) any{
+	"data_loss_prevention.clipboard.server_to_client.enabled": func(p protocol.PolicyDecision) any { return p.ClipboardCopy },
+	"data_loss_prevention.clipboard.client_to_server.enabled": func(p protocol.PolicyDecision) any { return p.ClipboardPaste },
+	"data_loss_prevention.clipboard.server_to_client.size":    func(p protocol.PolicyDecision) any { return positive(p.MaxCopyBytes) },
+	"data_loss_prevention.clipboard.client_to_server.size":    func(p protocol.PolicyDecision) any { return positive(p.MaxPasteBytes) },
+	"data_loss_prevention.watermark.text.template": func(p protocol.PolicyDecision) any {
+		if text := kasmcfg.WatermarkText(p.Watermark, p.Username); text != "" {
+			return text
+		}
+		return nil
+	},
+	// Printing is session to browser file egress: it follows download.
+	"KASM_SVC_PRINTER": func(p protocol.PolicyDecision) any {
+		if p.Download {
+			return "1"
+		}
+		return "0"
+	},
+}
+
+func positive(limit int64) any {
+	if limit > 0 {
+		return limit
+	}
+	return nil
 }
 
 // The keys whose KasmVNC value list includes "off".

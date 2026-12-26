@@ -83,6 +83,10 @@ func TestPolicyManagedKeys(t *testing.T) {
 			t.Errorf("%s: unexpected error: %v", tc.name, err)
 			continue
 		}
+		// Each key comes with its reason: "key (reason)".
+		for i := range got {
+			got[i], _, _ = strings.Cut(got[i], " (")
+		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}

@@ -17,7 +17,7 @@ Kasm Workspaces (proprietary platform) exclusive. The `kasmweb/*` images
 do ship the platform's helpers (`kasm_audio_out`, a PulseAudio + ffmpeg
 pipeline into an MPEG-TS WebSocket, and `kasm_audio_input_server`), but
 they are closed binaries of that platform: the operator keeps them off
-(`KASM_SVC_AUDIO=0`, `KASM_SVC_AUDIO_INPUT=0`, `kasmcfg.SideServiceEnv`),
+(`KASM_SVC_AUDIO=0`, `KASM_SVC_AUDIO_INPUT=0`, the `KASM_SVC_*` lines of the settings catalogue, `operator/pkg/params/settings.go`),
 and running them is exactly what the "never install a Kasm agent" rule
 forbids. With `KASM_SVC_AUDIO=0` the image does not even start its own
 PulseAudio (`pulseaudio --start` is nested in that service's block of

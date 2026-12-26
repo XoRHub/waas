@@ -66,9 +66,10 @@ gate: one decision per reconcile, stamped together.
    `runtime_configuration.allow_client_to_override_kasm_server_settings:
    false` (otherwise the KasmVNC client can reopen what the server
    closed). The other runtime override settings are forced with it
-   (`docs/kasmvnc-internals.md` § Configuration). The keys live in
-   `operator/pkg/kasmcfg`; the admission webhook and the api-server
-   template validation reject a template setting them.
+   (`docs/kasmvnc-internals.md` § Configuration). The keys are lines of
+   the settings catalogue (`operator/pkg/params/settings.go`); the
+   admission webhook and the api-server template validation reject a
+   template setting them.
    The policy's `clipboard.maxCopyBytes` and `maxPasteBytes`
    (`policy.ClipboardLimitsOf`) are stamped with them when set, as
    `…server_to_client.size` and `…client_to_server.size`: bytes per

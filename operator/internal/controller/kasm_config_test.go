@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -185,7 +186,7 @@ func TestKasmConfigAbsentForNonKasmWorkspace(t *testing.T) {
 		}
 	}
 	for _, e := range dep.Spec.Template.Spec.Containers[0].Env {
-		if slices.Contains(kasmcfg.SideServiceEnv, e.Name) {
+		if slices.Contains(kasmcfg.ManagedEnv, e.Name) {
 			t.Fatalf("non-kasmvnc workspace must not get kasmweb side-service env, found %q", e.Name)
 		}
 	}
@@ -218,8 +219,8 @@ func TestKasmSideServicesForcedOff(t *testing.T) {
 		}
 		env[e.Name] = e.Value
 	}
-	for _, name := range kasmcfg.SideServiceEnv {
-		if env[name] != "0" {
+	for _, name := range kasmcfg.ManagedEnv {
+		if strings.HasPrefix(name, "KASM_SVC_") && env[name] != "0" {
 			t.Errorf("%s must be forced to 0, got %q", name, env[name])
 		}
 	}
