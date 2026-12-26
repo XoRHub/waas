@@ -243,8 +243,11 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     expect(screen.queryByRole('alert')).toBeNull();
 
     await act(() => vi.advanceTimersByTimeAsync(250_000));
-    fireEvent.click(screen.getByRole('button', { name: 'connect.idleStay' }));
+    const stay = screen.getByRole('button', { name: 'connect.idleStay' });
+    stay.focus();
+    fireEvent.click(stay);
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('application'));
 
     await act(() => vi.advanceTimersByTimeAsync(250_000));
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
@@ -953,7 +956,13 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
-      await act(() => vi.advanceTimersByTimeAsync(51_000));
+      // The stay button hands the keyboard back to the client.
+      const stay = screen.getByRole('button', { name: 'connect.idleStay' });
+      stay.focus();
+      fireEvent.click(stay);
+      expect(document.activeElement).toBe(frame);
+
+      await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
       expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
     } finally {

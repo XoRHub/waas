@@ -278,7 +278,13 @@ export const DesktopPane = forwardRef<
           <span>{t('connect.idleWarning')}</span>
           <button
             type="button"
-            onClick={markActive}
+            onClick={() => {
+              // The button unmounts focused: hand the keyboard back to the
+              // desktop (the viewer's iframe, else the pane guacd reads).
+              const container = containerRef.current;
+              (container?.querySelector('iframe') ?? container)?.focus();
+              markActive();
+            }}
             className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
           >
             {t('connect.idleStay')}
