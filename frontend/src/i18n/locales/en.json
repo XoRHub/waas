@@ -32,6 +32,7 @@
     "ssoCookieBlocked": "Sign-in succeeded but this browser did not keep the session cookie. Check that cookies are allowed for this site."
   },
   "paramField": {
+    "imageDefault": "Image default",
     "boolDefault": "Default ({{value}})",
     "boolOn": "On",
     "boolOff": "Off",
@@ -95,6 +96,7 @@
     "protocol": "Protocol",
     "protocolDefault": "default",
     "protocolParams": "Connection parameters",
+    "userSettings": "Your settings",
     "userSettingsHint": "Your own settings for this desktop. Empty = the template's value. They apply at the desktop's next restart.",
     "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
     "staleSettingsRemove": "Remove them when I save",

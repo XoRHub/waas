@@ -65,19 +65,28 @@ export function Segmented({
  */
 export function BoolField({
   defaultValue,
+  unset,
   value,
   onChange,
   disabled,
 }: {
   /** Shown in the Default segment; empty renders as "—". */
   defaultValue?: string;
+  /** Replaces the whole Default label when there is no default value. */
+  unset?: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const segments = [
-    { value: '', label: t('paramField.boolDefault', { value: defaultValue || '—' }) },
+    {
+      value: '',
+      label:
+        !defaultValue && unset
+          ? unset
+          : t('paramField.boolDefault', { value: defaultValue || '—' }),
+    },
     { value: 'true', label: t('paramField.boolOn') },
     { value: 'false', label: t('paramField.boolOff') },
   ];
@@ -176,6 +185,7 @@ function DefaultingField({
 export function ParamField({
   meta: registryMeta,
   inherited,
+  unset,
   value,
   onChange,
   disabled,
@@ -186,6 +196,8 @@ export function ParamField({
    * really inherits, shown in place of the registry's. Leave unset where
    * nothing sits above (template editor, remote machines). */
   inherited?: string;
+  /** What an empty bool or number input says when there is no default. */
+  unset?: string;
   value: string;
   /** Absent: no value input, only the bounds (a setting the template
    * delegates, whose value does not live in its params). */
@@ -218,6 +230,7 @@ export function ParamField({
         return (
           <BoolField
             defaultValue={meta.default}
+            unset={unset}
             value={value}
             onChange={onChange}
             disabled={disabled}
@@ -236,7 +249,7 @@ export function ParamField({
             value={value}
             min={meta.min}
             max={meta.max}
-            placeholder={meta.default}
+            placeholder={unset}
             onChange={(e) => onChange(e.target.value)}
             disabled={disabled}
           />

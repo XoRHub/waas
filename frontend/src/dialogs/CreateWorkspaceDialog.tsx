@@ -367,6 +367,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           meta={meta.data?.data}
           protocol={tabProto.name}
           allowList={settingsAllowList(tabProto)}
+          templateConfig={tabProto.config ?? ''}
           values={settingsDraft}
           onChange={(name, value) => setSettingsDraft((prev) => ({ ...prev, [name]: value }))}
         />
@@ -679,7 +680,13 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             })}
           </p>
         )}
-        {sectioned && <TabbedPanels tabs={sections} />}
+        {/* Grows with its content so the dialog body is the only scroll:
+            below the template fields the panel got too short to use. */}
+        {sectioned && (
+          <div className="contents [&>[data-sidenav]]:flex-[1_0_auto]">
+            <TabbedPanels tabs={sections} />
+          </div>
+        )}
       </Dialog>
       {/* Sibling, never a child: the base Dialog is a <form> and forms
           cannot nest. */}

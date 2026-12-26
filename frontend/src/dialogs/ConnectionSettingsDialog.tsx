@@ -9,6 +9,7 @@ import {
 } from '@/components/ProtocolTabs';
 import {
   useProtocolMeta,
+  useTemplates,
   useUpdateProfile,
   useUpdateWorkspaceOverrides,
   useWorkspaceKasmVNCConfig,
@@ -68,6 +69,7 @@ export function ConnectionSettingsDialog({
     protocols.some((p) => hasNativeConfig(p.name)),
   );
 
+  const template = useTemplates().data?.data.find((tpl) => tpl.name === workspace.templateRef);
   const storedSettings = workspace.runtime?.protocolSettings ?? {};
   // Only what the user touched: the workspace prop is polled, a full copy
   // would write stale values back over it.
@@ -237,6 +239,10 @@ export function ConnectionSettingsDialog({
                         meta={meta.data?.data}
                         protocol={tab}
                         allowList={settable}
+                        templateConfig={
+                          template &&
+                          (template.protocols?.find((p) => p.name === tab)?.config ?? '')
+                        }
                         values={settingsShown}
                         onChange={(name, value) =>
                           setSettingsDraft((prev) => ({ ...prev, [name]: value }))
