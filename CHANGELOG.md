@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.9.0](https://github.com/XoRHub/waas/compare/v0.8.0...v0.9.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* a kasmvnc WorkspaceTemplate setting the clipboard size, session type or connection prompt keys is rejected at its next spec change. A second connection now closes the first one, and every KasmVNC workspace reports TemplateDrifted after the upgrade.
+* a kasmvnc WorkspaceTemplate using a refused key, value or env var is rejected at its next spec change. Every KasmVNC workspace reports TemplateDrifted after the upgrade and is protected once resumed or reloaded.
+* operator.agent.enabled and operator.agent.maxUploadSize are gone from the chart, set them per template. The Ingress no longer computes nginx proxy-body-size: with ingress-nginx, uploads above 1m fail until you set it in ingress.annotations (e.g. nginx.ingress.kubernetes.io/proxy-body-size: "1g").
+* Helm operator.kasmvncSidecar.* is replaced, WAAS_KASMVNC_SIDECAR_* env is now WAAS_AGENT_*, the image and container are named waas-agent (a reserved container name in templates), and the chart requires app version 0.9.0 or later.
+
+### Features
+
+* add the registryAPI catalog source (Kasm registry adapter) ([#432](https://github.com/XoRHub/waas/issues/432)) ([6e0db80](https://github.com/XoRHub/waas/commit/6e0db805ebf07a14dfed1a246a9ef7f9bb2237a3))
+* configure waas-agent per template ([#443](https://github.com/XoRHub/waas/issues/443)) ([71879b5](https://github.com/XoRHub/waas/commit/71879b538bf4c3001f58f7c3806f6a4a84a68e26)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* **frontend:** edit the home PVC spec as YAML in the template editor ([#441](https://github.com/XoRHub/waas/issues/441)) ([a4aa767](https://github.com/XoRHub/waas/commit/a4aa767ebe1ac23d4891532d804ee44220b2203d))
+* **helm:** read the WaaS images catalog from the unified registry ([#435](https://github.com/XoRHub/waas/issues/435)) ([7546cd2](https://github.com/XoRHub/waas/commit/7546cd2098a5f8a5400d0c52abcc850f8df2d14f))
+* let users set a bounded list of KasmVNC settings on their workspace ([#449](https://github.com/XoRHub/waas/issues/449)) ([15158c7](https://github.com/XoRHub/waas/commit/15158c70dc5127503959d19205a30395b8d913c0))
+* limit the KasmVNC clipboard size per policy, one live session per desktop ([#445](https://github.com/XoRHub/waas/issues/445)) ([907eee3](https://github.com/XoRHub/waas/commit/907eee3ddcc37751f54b3e143c6d843f94bce108)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* lock down the KasmVNC options that get around the WorkspacePolicy ([#444](https://github.com/XoRHub/waas/issues/444)) ([da21c80](https://github.com/XoRHub/waas/commit/da21c80f8c0a545ebf831ccbc7cfdc623d11524f)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* optional persistent home for workspace templates ([#440](https://github.com/XoRHub/waas/issues/440)) ([60fb27b](https://github.com/XoRHub/waas/commit/60fb27b2eca11998cb64151edb4533ba4e507249)), refs [#436](https://github.com/XoRHub/waas/issues/436)
+* per-version catalog entries (versions[], waas ranges, admin picker) ([#430](https://github.com/XoRHub/waas/issues/430)) ([f62494c](https://github.com/XoRHub/waas/commit/f62494c5b864a473d180ab78316c15c0bb901dcc))
+* Selkies protocol driver, linuxserver.io catalog source and template settings ([#426](https://github.com/XoRHub/waas/issues/426)) ([b3d58c0](https://github.com/XoRHub/waas/commit/b3d58c0e1fba4219635ddb255fb17badd30eae04))
+* set the delegated KasmVNC settings from the portal ([#453](https://github.com/XoRHub/waas/issues/453)) ([fea460a](https://github.com/XoRHub/waas/commit/fea460a0536837074053721758146c7e4119eeee))
+* tick the KasmVNC settings users may set in the template editor ([#452](https://github.com/XoRHub/waas/issues/452)) ([8fa7755](https://github.com/XoRHub/waas/commit/8fa7755cd86ad72ac738c481b7048e8634dee260)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+
+
+### Bug Fixes
+
+* **frontend:** serve index.html with Cache-Control: no-cache ([#428](https://github.com/XoRHub/waas/issues/428)) ([2a23aeb](https://github.com/XoRHub/waas/commit/2a23aebc7106478b6106fd86e8454b30f8c4eaf7))
+* remove the KasmVNC session quality menu ([#448](https://github.com/XoRHub/waas/issues/448)) ([8f32d69](https://github.com/XoRHub/waas/commit/8f32d698da3e5c7fca747e64a75044346d83f6b2)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* show icons for Kasm registryAPI catalog entries ([#439](https://github.com/XoRHub/waas/issues/439)) ([0e327af](https://github.com/XoRHub/waas/commit/0e327af8edea20df9f75d7bc165f0697fe9ec478))
+
+
+### Code Refactoring
+
+* rename kasmvnc-sidecar to waas-agent ([#442](https://github.com/XoRHub/waas/issues/442)) ([eec51fb](https://github.com/XoRHub/waas/commit/eec51fbfb021a792f4fbf7580362282a09fe5917)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+
 ## [0.8.0](https://github.com/XoRHub/waas/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 
