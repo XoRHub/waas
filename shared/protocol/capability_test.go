@@ -2,13 +2,14 @@ package protocol
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
 // The catalogue order is a contract: every protocol lists its
 // capabilities in it, and GET /meta/protocols serves them that way.
 func TestCapabilityNamesKeepTheirOrder(t *testing.T) {
-	want := []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit, UploadLimit}
+	want := []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit, UploadLimit, IdleDisconnect}
 	if got := CapabilityNames(); !slices.Equal(got, want) {
 		t.Fatalf("CapabilityNames() = %v, want %v", got, want)
 	}
@@ -51,7 +52,7 @@ func TestCapabilityEntriesAreConsistent(t *testing.T) {
 				}
 				applied := []Enforcement{EnforcementNone, EnforcementNotApplicable}
 				if c.State == StateEnforcedByPolicy {
-					applied = []Enforcement{EnforcedByGateway, EnforcedByConfig}
+					applied = []Enforcement{EnforcedByGateway, EnforcedByConfig, EnforcedByPortal}
 				}
 				if !slices.Contains(applied, c.Enforcement) {
 					t.Errorf("%s: %s cannot be enforced by %q", where, c.State, c.Enforcement)
@@ -87,6 +88,29 @@ func TestUnenforcedDecisions(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("unenforced decisions = %v, want %v", got, want)
+	}
+}
+
+// The website's support matrix prints these: none may be missing.
+func TestEveryCapabilityIsDocumented(t *testing.T) {
+	for _, n := range CapabilityNames() {
+		if d := DocOf(n); d.Label == "" || d.Description == "" {
+			t.Errorf("%s: no label or description", n)
+		}
+	}
+}
+
+// A supported cell nothing enforces must say the policy is not applied.
+func TestNoteOfNamesTheUnenforcedPolicy(t *testing.T) {
+	vnc, _ := Lookup("vnc")
+	for _, c := range vnc.Capabilities {
+		got := NoteOf("vnc", c)
+		if c.Name == Audio && !strings.HasPrefix(got, "the WorkspacePolicy's audio decision is not applied to this protocol; playback only") {
+			t.Errorf("audio note = %q", got)
+		}
+		if c.Name == Clipboard && got != "" {
+			t.Errorf("clipboard note = %q, want none", got)
+		}
 	}
 }
 

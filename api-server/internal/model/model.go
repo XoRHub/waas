@@ -867,7 +867,7 @@ type SessionCapabilities struct {
 // matrix (GET /meta/protocols), copied from shared/protocol: State is
 // supported, enforced-by-policy or unavailable; Handler (native, waas)
 // is empty when unavailable, Reason set only then; Enforcement is how
-// the policy decision is applied (gateway, config, param), "none" for a
+// the policy decision is applied (gateway, config, portal, param), "none" for a
 // decision nothing applies, or "not-applicable". Every field is always
 // present.
 type ProtocolCapability struct {

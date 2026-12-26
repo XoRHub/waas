@@ -134,8 +134,8 @@ func (d common) Capabilities(g Grants, session map[string]string) *model.Session
 
 // denies reports whether the grants deny a right the session carries on
 // the capability. Capabilities no session grant decides (key remap,
-// resize; the watermark, the clipboard size limit and the upload limit,
-// obligations) are never a denial.
+// resize; the watermark, the clipboard size limit, the upload limit and
+// the idle disconnect, obligations) are never a denial.
 func (d common) denies(g Grants, c protocol.CapabilityName, session map[string]string) bool {
 	switch c {
 	case protocol.Clipboard:

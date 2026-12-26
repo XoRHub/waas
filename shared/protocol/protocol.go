@@ -32,6 +32,12 @@ const (
 type Info struct {
 	Name  string
 	Class Class
+	// Experimental: the protocol may change without a migration path;
+	// the documentation says so wherever it presents it.
+	Experimental bool
+	// Unverified: the capability cells follow the code paths; neither CI
+	// nor a live session exercises the protocol.
+	Unverified bool
 	// Exclusive: a template that declares this protocol declares no
 	// other one.
 	Exclusive bool
@@ -107,17 +113,17 @@ var registry = []Info{
 	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", TemplateDefaultPort: 5901, RemoteDefaultPort: 5900, Capabilities: vncCapabilities},
 	// In-cluster RDP is only served by the KubeVirt Windows VMs, which
 	// have no waas_user: the credentials Secret is the only source.
-	{Name: "rdp", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSWindows}, TemplateDefaultPort: 3389, RemoteDefaultPort: 3389, Capabilities: rdpCapabilities},
+	{Name: "rdp", Class: ClassGuacd, Unverified: true, RemoteAllowed: true, InClusterOS: []string{OSWindows}, TemplateDefaultPort: 3389, RemoteDefaultPort: 3389, Capabilities: rdpCapabilities},
 	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true, RemoteDefaultPort: 22, Capabilities: sshCapabilities},
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.
-	{Name: "kasmvnc", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", HomeDir: "/home/kasm-user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, AgentFeatures: []AgentFeature{AgentFiles, AgentAudio}, Capabilities: kasmvncCapabilities},
+	{Name: "kasmvnc", Class: ClassAnnex, Experimental: true, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "kasm_user", HomeDir: "/home/kasm-user", TemplateDefaultPort: 6901, ConfigAllowed: true, OptionKeys: []string{"showSidebar"}, ReadsProfileIdentity: true, AgentFeatures: []AgentFeature{AgentFiles, AgentAudio}, Capabilities: kasmvncCapabilities},
 	// The native web endpoint of the linuxserver.io Selkies images
 	// (plain HTTP on CUSTOM_PORT), reverse-proxied by wwt like kasmvnc.
 	// They authenticate HTTP Basic as CUSTOM_USER (abc) once PASSWORD is
 	// set, and keep the user's files under /config.
-	{Name: "selkies", Class: ClassAnnex, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "abc", HomeDir: "/config", TemplateDefaultPort: 3000, Capabilities: selkiesCapabilities},
+	{Name: "selkies", Class: ClassAnnex, Experimental: true, Exclusive: true, InClusterOS: []string{OSLinux}, DefaultUser: "abc", HomeDir: "/config", TemplateDefaultPort: 3000, Capabilities: selkiesCapabilities},
 }
 
 func clone(i Info) Info {

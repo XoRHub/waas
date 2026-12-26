@@ -67,6 +67,13 @@
         "handler": "",
         "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "idleDisconnect",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "portal"
       }
     ],
     "managedConfigKeys": [],
@@ -153,6 +160,13 @@
         "handler": "",
         "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "idleDisconnect",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "portal"
       }
     ],
     "managedConfigKeys": [],
@@ -238,6 +252,13 @@
         "handler": "",
         "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "idleDisconnect",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "portal"
       }
     ],
     "managedConfigKeys": [],
@@ -321,6 +342,13 @@
         "handler": "waas",
         "reason": "",
         "enforcement": "gateway"
+      },
+      {
+        "name": "idleDisconnect",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "portal"
       }
     ],
     "managedConfigKeys": [
@@ -437,6 +465,13 @@
         "handler": "",
         "reason": "WaaS does not drive a Selkies upload size cap: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
+      },
+      {
+        "name": "idleDisconnect",
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "portal"
       }
     ],
     "managedConfigKeys": [],
