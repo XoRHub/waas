@@ -384,6 +384,36 @@ func TestOverrideEnvLiteralStillAllowed(t *testing.T) {
 	}
 }
 
+// TestOverrideEnvRefusedOnKasmVNC: VNCOPTIONS and KVNC_* are refused when
+// a request brings them, never on a workspace already stored with one.
+func TestOverrideEnvRefusedOnKasmVNC(t *testing.T) {
+	kasmTpl := tpl()
+	kasmTpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901}}
+	kasmTpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+		AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv},
+	}
+	kasmImage := catalogImage(func(i *waasv1alpha2.WorkspaceImage) {
+		i.Spec.Protocols = []waasv1alpha2.Protocol{waasv1alpha2.ProtocolKasmVNC}
+	})
+	v := newValidator(t, kasmTpl, kasmImage, defaultPolicy())
+	for _, name := range []string{"VNCOPTIONS", "KVNC_NETWORK_PROTOCOL"} {
+		ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+			w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: name, Value: "x"}}}
+		})
+		if _, err := v.ValidateCreate(asCaller(apiSA), ws); err == nil || !strings.Contains(err.Error(), "must not set "+name) {
+			t.Errorf("create with %s: got %v", name, err)
+		}
+		if _, err := v.ValidateUpdate(asCaller(apiSA), workspace("w1"), ws); err == nil {
+			t.Errorf("update adding %s must be refused", name)
+		}
+		renamed := ws.DeepCopy()
+		renamed.Spec.DisplayName = "renamed"
+		if _, err := v.ValidateUpdate(asCaller(apiSA), ws, renamed); err != nil {
+			t.Errorf("unrelated update of a workspace already holding %s: %v", name, err)
+		}
+	}
+}
+
 // TestTemplateEnvValueFromStillAllowed pins the admin channel: a
 // TEMPLATE env entry sourced from a Secret (a password the admin ships
 // out-of-band) is untouched by the override guard — workspaces stamped

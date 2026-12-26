@@ -26,7 +26,8 @@ const (
 	msgCollision  = "protocols[%s].port: 4713 collides with the exposed PulseAudio port"
 	msgConfigVNC  = "protocols[vnc].config: the vnc protocol reads no config file; set its guacd connection parameters in protocols[vnc].params"
 	msgOptionVNC  = `protocols[vnc].options: unknown option "showSidebar" (the vnc protocol takes no options)`
-	msgManagedKey = "protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template"
+	msgManagedKey = "protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the override settings are forced), not the template"
+	whyShell      = "single quotes and ${ are refused: they inject into the vncserver command line"
 	msgManagedEnv = "env must not set %s: operator-owned on kasmvnc containers (the kasmweb side services are forced off, PULSE_SERVER points at the waas-agent)"
 	msgSelkiesEnv = "env must not set %s: operator-owned on selkies containers (the clipboard, file transfer, audio, printing and sharing settings and the sidebar sections they show follow the WorkspacePolicy, basic auth follows PASSWORD, and a subfolder, another basic auth password, secure mode or HTTPS would break the gateway connection)"
 	msgSelkiesPw  = "protocols[selkies]: a template bringing its own credentials (credentialsSecretRef or a PASSWORD env) must set a non-empty PASSWORD env: without it the image serves the desktop with no authentication"
@@ -197,7 +198,49 @@ func TestValidateTemplate(t *testing.T) {
 			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      template: hello\n")),
 			strings.Replace(msgManagedKey, "%s", "data_loss_prevention.watermark.text.template", 1)},
 		{"kasmvnc config with only unmanaged watermark sub-keys",
-			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      font_size: 24\n      angle: 30\n")), ""},
+			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      font: auto\n      timezone_name: Europe/Paris\n")), ""},
+		{"kasmvnc config with the standard-settings override",
+			linux(withConfig(kasm, "runtime_configuration:\n  allow_override_standard_vnc_server_settings: true\n")),
+			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_override_standard_vnc_server_settings", 1)},
+		{"kasmvnc config with its own override list",
+			linux(withConfig(kasm, "runtime_configuration:\n  allow_override_list: []\n")),
+			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_override_list", 1)},
+		{"kasmvnc config with the env override switch",
+			linux(withConfig(kasm, "server:\n  allow_environment_variables_to_override_config_settings: false\n")),
+			strings.Replace(msgManagedKey, "%s", "server.allow_environment_variables_to_override_config_settings", 1)},
+		{"kasmvnc config with verbose DLP logging",
+			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: verbose\n")),
+			"protocols[kasmvnc].config must not set data_loss_prevention.logging.level (only off and info: verbose logs keystrokes and clipboard content)"},
+		{"kasmvnc config with a listed DLP logging level",
+			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: [verbose]\n")),
+			"protocols[kasmvnc].config must not set data_loss_prevention.logging.level (only off and info: verbose logs keystrokes and clipboard content)"},
+		{"kasmvnc config with DLP logging info",
+			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: info\n")), ""},
+		{"kasmvnc config with DLP logging unquoted off",
+			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: off\n")), ""},
+		{"kasmvnc config with DLP logging quoted off",
+			linux(withConfig(kasm, "data_loss_prevention:\n  logging:\n    level: \"off\"\n")), ""},
+		{"kasmvnc config with another watermark font",
+			linux(withConfig(kasm, "data_loss_prevention:\n  watermark:\n    text:\n      font: /tmp/blank.ttf\n")),
+			"protocols[kasmvnc].config must not set data_loss_prevention.watermark.text.font (only auto: it can hide the policy watermark)"},
+		{"kasmvnc config quoting out of a value",
+			linux(withConfig(kasm, "legacy:\n  desktop_name: \"x' -disableBasicAuth '\"\n")),
+			"protocols[kasmvnc].config must not set legacy.desktop_name (" + whyShell + ")"},
+		{"kasmvnc config interpolating env, in a list and in a key",
+			linux(withConfig(kasm, "a:\n  - ok\n  - ${VNC_PW}\nb:\n  \"c'\": 1\n")),
+			"protocols[kasmvnc].config must not set a (" + whyShell + "), b.c' (" + whyShell + ")"},
+		{"kasmvnc config with refused subtrees, in list order",
+			linux(withConfig(kasm, "server:\n  auto_shutdown:\n    no_user_session_timeout: 10\nnetwork:\n")),
+			"protocols[kasmvnc].config must not set network (it can cut the gateway off the desktop or expose it elsewhere), server.auto_shutdown (Xvnc would stop on its own)"},
+		{"kasmvnc env setting VNCOPTIONS and a KVNC_ override", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
+			{Name: "VNCOPTIONS", Value: "-disableBasicAuth"}, {Name: "KVNC_NETWORK_PROTOCOL", Value: "http"}}},
+			fmt.Sprintf("env must not set VNCOPTIONS, KVNC_NETWORK_PROTOCOL: %s", kasmcfg.RefusedEnvReason)},
+		{"kasmvnc env with options hidden in values", &waasv1alpha2.WorkspaceTemplateSpec{OS: waasv1alpha2.OSLinux, Protocols: []proto{kasm}, Env: []corev1.EnvVar{
+			{Name: "KASM_SVC_SEND_CUT_TEXT", Value: "x"}, {Name: "KASM_SVC_ACCEPT_CUT_TEXT"}, {Name: "HOME", Value: "/tmp"},
+			{Name: "MAX_FRAME_RATE", Value: "60 -disableBasicAuth"}, {Name: "VNC_RESOLUTION", Value: "$(A)"}, {Name: "DISPLAY", Value: ":1\t-x"},
+			{Name: "VNC_COL_DEPTH", ValueFrom: &corev1.EnvVarSource{}}, {Name: "NO_VNC_PORT", Value: "6901"}, {Name: "KASM_VNC_PATH", Value: "/usr/share/kasmvnc"}}},
+			fmt.Sprintf("env must not set KASM_SVC_SEND_CUT_TEXT, KASM_SVC_ACCEPT_CUT_TEXT, HOME, MAX_FRAME_RATE, VNC_RESOLUTION, DISPLAY, VNC_COL_DEPTH: %s", kasmcfg.RefusedEnvReason)},
+		{"vnc env with VNCOPTIONS (inert there)", withEnv(linux(vnc), "VNCOPTIONS"), ""},
 		{"kasmvnc config with the client-override flag",
 			linux(withConfig(kasm, "runtime_configuration:\n  allow_client_to_override_kasm_server_settings: true\n")),
 			strings.Replace(msgManagedKey, "%s", "runtime_configuration.allow_client_to_override_kasm_server_settings", 1)},

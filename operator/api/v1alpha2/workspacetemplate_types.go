@@ -427,16 +427,16 @@ type WorkspaceProtocol struct {
 	// read-only at <homeVolume.mountPath>/.vnc/kasmvnc.yaml (a per-workspace
 	// ConfigMap mounted with subPath — the .vnc directory itself stays
 	// writable for the runtime artifacts KasmVNC generates there). The
-	// string is opaque to the operator EXCEPT for the policy-managed keys
-	// (clipboard DLP, watermark, the client-override flag), which the
-	// operator derives from the owner's WorkspacePolicy and stamps over
-	// it at reconcile; the webhook refuses a config that sets them
-	// (kasmcfg.PolicyManagedKeys). Every other upstream option passes
-	// through unparsed, so no schema churn.
+	// string is opaque to the operator EXCEPT for the keys it owns
+	// (clipboard DLP and watermark, derived from the owner's
+	// WorkspacePolicy, and the runtime override settings, forced),
+	// which it stamps over the config at reconcile. The webhook refuses a
+	// config that sets them, or one of the keys that would undo the
+	// governance (network, verbose DLP logging, watermark geometry, the
+	// served directory and password file, auto shutdown). Every other
+	// upstream option passes through unparsed, so no schema churn.
 	//
-	// This is admin-only surface (templates are admin-managed CRs); note
-	// it can loosen security-relevant settings (require_ssl, auth file
-	// paths), which is the admin's call.
+	// This is admin-only surface (templates are admin-managed CRs).
 	//
 	// Unspecified keys are NOT lost: KasmVNC deep-merges this user file
 	// over the image's own defaults (/usr/share/kasmvnc/kasmvnc_defaults.yaml

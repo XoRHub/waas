@@ -58,9 +58,9 @@ func ConfigHash(content string) string {
 
 // RenderConfig merges the policy decision into the admin's opaque
 // kasmvnc.yaml, preserving every other directive. The policy is
-// authoritative, so allow_client_to_override_kasm_server_settings is
-// forced off — KasmVNC's DLP directives are ignored otherwise and the
-// client could re-enable clipboard at connect time. The watermark key is
+// authoritative, so the runtime override settings are forced —
+// KasmVNC's DLP directives are ignored otherwise and the client could
+// re-enable clipboard at connect time. The watermark key is
 // only written when there is text: KasmVNC 1.5.1 needs nothing else for a
 // text watermark (font, size, tint, angle have Xvnc defaults; verified
 // live on kasmweb/terminal:1.19.0). The stamped paths come from
@@ -85,8 +85,20 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 	setNested(root, p.ClipboardCopy, kasmcfg.KeyClipboardCopy...)
 	setNested(root, p.ClipboardPaste, kasmcfg.KeyClipboardPaste...)
 	setNested(root, false, kasmcfg.KeyClientOverride...)
+	setNested(root, true, kasmcfg.KeyStandardOverride...)
+	setNested(root, kasmcfg.OverrideList, kasmcfg.KeyOverrideList...)
+	if kasmcfg.HasKey(root, kasmcfg.KeyEnvOverride...) {
+		setNested(root, false, kasmcfg.KeyEnvOverride...)
+	}
 	if watermark := kasmcfg.WatermarkText(p.Watermark, p.Username); watermark != "" {
 		setNested(root, watermark, kasmcfg.KeyWatermarkText...)
+	}
+
+	// An unquoted off is read as false, which vncserver rejects (exit 1).
+	for _, path := range offEnumKeys {
+		if v, _ := kasmcfg.Lookup(root, path...); v == false {
+			setNested(root, "off", path...)
+		}
 	}
 
 	out, err := yaml.Marshal(root)
@@ -94,6 +106,13 @@ func (driver) RenderConfig(tpl *waasv1alpha2.WorkspaceTemplate, p protocol.Polic
 		return nil, fmt.Errorf("serializing kasmvnc config: %w", err)
 	}
 	return map[string]string{kasmcfg.ConfigKey: string(out)}, nil
+}
+
+// The keys whose KasmVNC value list includes "off".
+var offEnumKeys = [][]string{
+	{"data_loss_prevention", "logging", "level"},
+	{"encoding", "video_encoding_mode", "logging", "level"},
+	{"encoding", "compare_framebuffer"},
 }
 
 // setNested assigns value at the nested map path, creating intermediate

@@ -28,7 +28,7 @@ type protocolMeta struct {
 	Params       []params.Param             `json:"params"`
 	Capabilities []model.ProtocolCapability `json:"capabilities"`
 	// ManagedConfigKeys are the dotted keys of the protocol's config the
-	// operator derives from the policy and stamps over a template's own
+	// operator owns (policy-derived or forced) over a template's own
 	// (kasmvnc: kasmcfg.ManagedKeyPaths, the same list the template
 	// validation rejects). The template editor shows them locked, from
 	// this single source rather than its own copy.
@@ -84,7 +84,7 @@ func agentDefaultsOf(info protocol.Info) *agentDefaults {
 
 // Protocols handles GET /api/v1/meta/protocols: the shared registry's
 // protocols, in its order, with the guacd parameters, the static
-// capability matrix and the policy-managed config keys of each.
+// capability matrix and the operator-managed config keys of each.
 func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 	all := protocol.All()
 	out := make([]protocolMeta, 0, len(all))

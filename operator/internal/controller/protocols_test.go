@@ -184,3 +184,26 @@ func TestDesktopEnvOrder(t *testing.T) {
 		t.Fatalf("the builder modified the template env: %+v", tpl.Spec.Env)
 	}
 }
+
+// Admission is not the only way in: the builder drops refused env too.
+func TestRefusedEnvDropped(t *testing.T) {
+	tpl := kasmTemplate()
+	tpl.Spec.Env = []corev1.EnvVar{{Name: "VNCOPTIONS", Value: "-x"}, {Name: "HOME", Value: "/tmp"}, {Name: "MAX_FRAME_RATE", Value: "60 -x"}}
+	tpl.Spec.Overrides = &waasv1alpha2.TemplateOverrides{AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv}}
+	ws := workspace()
+	ws.Spec.TemplateRef = tpl.Name
+	ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Env: []corev1.EnvVar{{Name: "KVNC_NETWORK_PROTOCOL", Value: "http"}, {Name: "VNC_RESOLUTION", Value: "800x600"}}}
+	r, _ := newFixture(t, tpl, ws)
+	got := map[string]bool{}
+	for _, e := range r.buildPodTemplate(context.Background(), ws, tpl, "home").Spec.Containers[0].Env {
+		got[e.Name] = true
+	}
+	for _, name := range []string{"VNCOPTIONS", "HOME", "MAX_FRAME_RATE", "KVNC_NETWORK_PROTOCOL"} {
+		if got[name] {
+			t.Errorf("%s reached the desktop", name)
+		}
+	}
+	if !got["VNC_RESOLUTION"] {
+		t.Error("an acceptable override must stay")
+	}
+}

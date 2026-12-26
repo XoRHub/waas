@@ -183,7 +183,7 @@ describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
     await tab(en.admin.templatesPage.kasmvncTabAdvanced);
     const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
     const managed = rowOf('runtime_configuration.allow_client_to_override_kasm_server_settings');
-    expect(within(managed).getByText(/managed by policy/)).toBeInTheDocument();
+    expect(within(managed).getByText(/managed by WaaS/)).toBeInTheDocument();
     for (const button of within(managed).getAllByRole('button')) expect(button).toBeDisabled();
     // An unmanaged bool stays editable and writes through the tree.
     await userEvent.click(

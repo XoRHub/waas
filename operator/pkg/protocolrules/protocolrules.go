@@ -16,8 +16,8 @@
 //  2. the PulseAudio port collision, then "at most one default";
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
-//     its entry's config parsed and its policy-managed keys, then the
-//     managed env; selkies: the managed env, then a PASSWORD env
+//     its entry's config parsed, its policy-managed keys, its refused
+//     keys, then the managed env and the refused env; selkies: the managed env, then a PASSWORD env
 //     whenever the template brings its own credentials);
 //  5. the image profile: the user's form, the uid then gid bounds, then
 //     the protocols it applies to (uid/gid: kasmvnc; user: a protocol
@@ -160,14 +160,19 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 	// reconcile (the kasmvnc driver's RenderConfig). Directives an admin writes
 	// here for those exact keys would be silently overwritten, the same
 	// "silently ignored field" trap, so refuse them and point at the
-	// policy. Other clipboard/watermark sub-keys (size, allow_mimetypes,
-	// font_size, angle…) are left to the admin and untouched.
+	// policy. Some keys WaaS does not stamp are refused too
+	// (kasmcfg.RefusedKeys); the rest (clipboard size, allow_mimetypes…)
+	// is left to the admin and untouched.
 	if kasm := spec.ProtocolNamed(string(waasv1alpha2.ProtocolKasmVNC)); kasm != nil && kasm.Config != "" {
 		if bad, err := kasmcfg.PolicyManagedKeys(kasm.Config); err != nil {
 			return violation("protocols[kasmvnc].config is %v", err)
 		} else if len(bad) > 0 {
-			return violation("protocols[kasmvnc].config must not set %s: these keys are derived from the WorkspacePolicy (clipboard, watermark), not the template",
+			return violation("protocols[kasmvnc].config must not set %s: WaaS owns these keys (clipboard and watermark follow the WorkspacePolicy, the override settings are forced), not the template",
 				strings.Join(bad, ", "))
+		}
+		// Already parsed above, so no error left to report.
+		if bad, _ := kasmcfg.RefusedKeys(kasm.Config); len(bad) > 0 {
+			return violation("protocols[kasmvnc].config must not set %s", strings.Join(bad, ", "))
 		}
 	}
 	// Same trap for the env the operator stamps on a protocol's containers
@@ -184,6 +189,11 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		}
 		if len(bad) > 0 {
 			return violation("env must not set %s: operator-owned on %s containers (%s)", strings.Join(bad, ", "), owned.protocol, owned.why)
+		}
+	}
+	if seen[string(waasv1alpha2.ProtocolKasmVNC)] {
+		if bad := kasmcfg.RefusedEnv(spec.Env); len(bad) > 0 {
+			return violation("env must not set %s: %s", strings.Join(bad, ", "), kasmcfg.RefusedEnvReason)
 		}
 	}
 	// The linuxserver.io images serve the desktop with no authentication
