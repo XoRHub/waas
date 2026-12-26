@@ -953,14 +953,22 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         frame.contentWindow!.dispatchEvent(new Event('pointermove'));
       });
       expect(screen.queryByRole('alert')).toBeNull();
+      const canvas = frame.contentDocument!.createElement('canvas');
+      canvas.tabIndex = -1;
+      frame.contentDocument!.getElementById('noVNC_container')!.appendChild(canvas);
+      frame.focus();
+      canvas.focus();
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
-      // The stay button hands the keyboard back to the client.
+      // The stay button hands the keyboard back to the client, down to
+      // the element that held it (the client drops it with the page focus).
       const stay = screen.getByRole('button', { name: 'connect.idleStay' });
       stay.focus();
+      canvas.blur();
       fireEvent.click(stay);
       expect(document.activeElement).toBe(frame);
+      expect(frame.contentDocument!.activeElement).toBe(canvas);
 
       await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');

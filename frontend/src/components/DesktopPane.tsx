@@ -95,6 +95,20 @@ export const DesktopPane = forwardRef<
   const lastActivity = useRef(0);
   const [idleWarning, setIdleWarning] = useState(false);
   const idleBannerRef = useRef<HTMLDivElement>(null);
+  // What held the keyboard when the warning came up, through same-origin
+  // iframes: a client drops its inner focus once the page takes it away.
+  const desktopFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!idleWarning) return;
+    let el = document.activeElement;
+    if (!containerRef.current?.contains(el)) el = null;
+    for (;;) {
+      const inner = (el as HTMLIFrameElement | null)?.contentDocument?.activeElement;
+      if (!inner) break;
+      el = inner;
+    }
+    desktopFocus.current = el;
+  }, [idleWarning]);
   const markActive = useCallback(() => {
     lastActivity.current = Date.now();
     setIdleWarning(false);
@@ -283,6 +297,7 @@ export const DesktopPane = forwardRef<
               // desktop (the viewer's iframe, else the pane guacd reads).
               const container = containerRef.current;
               (container?.querySelector('iframe') ?? container)?.focus();
+              (desktopFocus.current as HTMLElement | null)?.focus?.();
               markActive();
             }}
             className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
