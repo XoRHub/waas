@@ -85,7 +85,6 @@ vi.mock('@/components/DesktopPane', () => ({
       readSessionId: () => null,
       // Read when the menu opens.
       readRemoteClipboard: () => '',
-      readQuality: () => 2,
     }));
     return <div data-testid="desktop-pane" />;
   },
@@ -221,7 +220,9 @@ describe('session menu protocol', () => {
 
       await userEvent.click(await screen.findByTitle(/session menu/i));
 
-      expect(screen.getByText('Image quality')).toBeInTheDocument();
+      expect(
+        screen.getByText('KasmVNC configuration (managed by the administrator)'),
+      ).toBeInTheDocument();
     } finally {
       pane.protocol = 'vnc';
       apiMock.route('/api/v1/workspaces', [workspace]);

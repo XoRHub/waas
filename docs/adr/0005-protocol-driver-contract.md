@@ -1255,7 +1255,7 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   kasmvnc branches are now `components/viewers/GuacViewer.tsx` and
   `KasmVNCViewer.tsx`, behind one `ViewerHandle`
   (`components/viewers/types.ts`): `disconnect`, `sendClipboard`, and
-  the optional `setClipboard`, `setQuality`, `readSessionId`, which the
+  the optional `setClipboard` and `readSessionId`, which the
   pane's own handle delegates to. A viewer is mounted per `/connect`
   answer and rendered only for the attempt that mounted it, so it
   unmounts in the very commit that re-runs the connection effect.
@@ -1270,8 +1270,7 @@ frontend-only sub-lot and tracked here rather than fixed in it.
   `registry.ts` so the dialogs and the session menu that read the
   registry do not import the viewer clients (true of the module graph
   only: the app builds as a single chunk, so the bundle still ships
-  them); the native quality's start preset is `defaultQuality` in
-  `registry.ts`. Known follow-ups seen in live checks, predating this
+  them). Known follow-ups seen in live checks, predating this
   lot: Apply & reconnect sends two `/connect` POSTs (the profile save
   re-runs the connection effect, then `reconnect()` runs it again), and
   a guac tunnel closed client-side without a guacd error leaves the

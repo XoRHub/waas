@@ -22,7 +22,7 @@ const KASM_STATES: Record<string, ConnectionState> = {
  * disconnects cleanly on unload): that is the session's disconnect.
  */
 export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function KasmVNCViewer(
-  { result, workspaceId, clipboard, quality, onStateChange, onEnd, autoFocus },
+  { result, workspaceId, clipboard, onStateChange, onEnd, autoFocus },
   ref,
 ) {
   const { t } = useTranslation();
@@ -49,7 +49,9 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       clipboard_down: '1',
       clipboard_seamless: '1',
       path: `${kasmvncPath(result.sessionId)}/websockify`,
-      video_quality: String(quality),
+      // Medium, always: the removed quality menu (or the native sidebar)
+      // may have stored lossless in localStorage (10-17x the bandwidth).
+      video_quality: '2',
       token: result.connectionToken,
     });
     // The stock embedded client hides its control bar when the
@@ -57,7 +59,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     // makes the controls visible; DLP remains enforced server-side.
     if (result.capabilities?.extras?.showSidebar === 'true') q.set('show_control_bar', '1');
     return `/${kasmvncPath(result.sessionId)}/vnc.html?${q.toString()}`;
-  }, [result, quality]);
+  }, [result]);
 
   // The client only trusts messages from its parent window; same origin
   // either way (wwt serves it under /p/kasmvnc/), so never post to '*'.
@@ -69,7 +71,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     sendClipboard: (text) => {
       if (caps?.clipboardPaste) postToKasm('clipboardsnd', text);
     },
-    setQuality: (level) => postToKasm('setvideoquality', level),
     readSessionId: () => result.sessionId,
   }));
 

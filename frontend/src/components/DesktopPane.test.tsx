@@ -660,7 +660,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     // The client WebSocket, in the same subtree. KasmVNC prefixes this
     // with the origin root itself: no leading slash.
     expect(q.get('path')).toBe('p/kasmvnc/s1/websockify');
-    // Nothing chosen yet: the client's own default preset (medium).
+    // Pinned: a stored client preference must not turn lossless on.
     expect(q.get('video_quality')).toBe('2');
   });
 
@@ -897,24 +897,6 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     } else {
       expect(post).not.toHaveBeenCalled();
     }
-  });
-
-  it('applies the quality live and keeps it across a reconnect', async () => {
-    const { pane, frame, container } = await renderKasm();
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
-
-    pane.current!.setQuality(3);
-    expect(post).toHaveBeenCalledWith(
-      { action: 'setvideoquality', value: 3 },
-      window.location.origin,
-    );
-    expect(pane.current!.readQuality()).toBe(3);
-
-    act(() => pane.current!.reconnect());
-    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledTimes(2));
-    await waitFor(() =>
-      expect(container.querySelector('iframe')?.getAttribute('src')).toContain('video_quality=3'),
-    );
   });
 
   it('reconnect after a final disconnect opens a fresh session', async () => {

@@ -9,9 +9,9 @@ import type { ProtocolCapability, ProtocolMeta } from '@/types';
  */
 export type ViewerKind = 'guacamole' | 'kasmvnc' | 'selkies';
 
-/** Protocol-own session-menu sections: the client's image quality preset,
- * the effective (operator-materialized) config view. */
-export type NativeCapability = 'quality' | 'config';
+/** Protocol-own session-menu sections: the effective
+ * (operator-materialized) config view. */
+export type NativeCapability = 'config';
 
 export interface Viewer {
   kind: ViewerKind;
@@ -32,7 +32,7 @@ const viewers = new Map<string, Viewer>([
     'kasmvnc',
     {
       kind: 'kasmvnc',
-      nativeCapabilities: ['quality', 'config'],
+      nativeCapabilities: ['config'],
       manualClipboard: true,
       nativeClient: 'KasmVNC',
     },
@@ -45,10 +45,6 @@ const viewers = new Map<string, Viewer>([
     { kind: 'selkies', nativeCapabilities: [], manualClipboard: false, nativeClient: 'Selkies' },
   ],
 ]);
-
-/** The 'quality' capability's start preset, before the user picks one:
- * kasm's own default (medium). */
-export const defaultQuality = 2;
 
 /** The viewer of a protocol; every other protocol goes through guacd. */
 export function viewerFor(protocol: string): Viewer {

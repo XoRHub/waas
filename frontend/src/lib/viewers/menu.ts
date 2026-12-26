@@ -35,7 +35,6 @@ interface Transfer extends Availability {
 
 export type MenuSection =
   | { id: 'view' }
-  | { id: 'quality' }
   | ({ id: 'keyRemap' } & Availability)
   | { id: 'protocolSwitch' }
   | ({
@@ -109,7 +108,6 @@ export function menu(
 
   const sections: (MenuSection | undefined | false)[] = [
     { id: 'view' },
-    viewer.nativeCapabilities.includes('quality') && { id: 'quality' },
     // The guacd client remaps keys itself: shown before the matrix says so.
     section('keyRemap', (c) => (!!c || guacd) && { id: 'keyRemap' as const }),
     { id: 'protocolSwitch' },

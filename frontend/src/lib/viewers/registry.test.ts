@@ -7,7 +7,7 @@ describe('viewerFor', () => {
   it('serves kasmvnc with its own client and native menus', () => {
     expect(viewerFor('kasmvnc')).toEqual({
       kind: 'kasmvnc',
-      nativeCapabilities: ['quality', 'config'],
+      nativeCapabilities: ['config'],
       manualClipboard: true,
       nativeClient: 'KasmVNC',
     });
