@@ -25,14 +25,73 @@ const (
 	// UploadLimit is the policy's size cap on one upload request: an
 	// obligation too.
 	UploadLimit CapabilityName = "uploadLimit"
+	// IdleDisconnect is the policy's bound on a session without input:
+	// an obligation too.
+	IdleDisconnect CapabilityName = "idleDisconnect"
 )
 
 // The catalogue order is part of the contract: every protocol lists its
 // capabilities in it.
-var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit, UploadLimit}
+var catalogue = []CapabilityName{Clipboard, FileTransfer, Audio, KeyRemap, Resize, Watermark, Printing, ClipboardLimit, UploadLimit, IdleDisconnect}
 
 // CapabilityNames returns the catalogue, in order.
 func CapabilityNames() []CapabilityName { return append([]CapabilityName(nil), catalogue...) }
+
+// CapabilityDoc is how a capability is presented outside the portal (the
+// website's support matrix, generated from this package).
+type CapabilityDoc struct {
+	Label       string
+	Description string
+	// PolicyField is the WorkspacePolicy spec field that decides it; empty
+	// when the capability carries no policy decision.
+	PolicyField string
+}
+
+var capabilityDocs = map[CapabilityName]CapabilityDoc{
+	Clipboard:      {"Clipboard", "Copy from and paste to the workspace.", "clipboard"},
+	FileTransfer:   {"File transfer", "Upload files to and download files from the workspace.", "fileTransfer"},
+	Audio:          {"Audio", "The workspace's sound in the browser; a cell's note says where the browser's microphone is carried too.", "audio"},
+	KeyRemap:       {"Key remapping", "The user's own key remapping, applied by the portal.", ""},
+	Resize:         {"Dynamic resize", "The desktop follows the size of the browser window.", ""},
+	Watermark:      {"Watermark", "A text drawn over the session.", "watermark"},
+	Printing:       {"Printing", "Print from the workspace to a PDF the browser downloads.", "fileTransfer.download"},
+	ClipboardLimit: {"Clipboard size limit", "A cap on the size of one clipboard transfer.", "clipboard.maxCopyBytes, clipboard.maxPasteBytes"},
+	UploadLimit:    {"Upload size limit", "A cap on the size of one upload.", "fileTransfer.maxUploadBytes"},
+	IdleDisconnect: {"Idle disconnect", "End a session left without keyboard, pointer or touch input.", "lifecycle.idleDisconnectAfter"},
+}
+
+// DocOf returns the presentation of a capability.
+func DocOf(n CapabilityName) CapabilityDoc { return capabilityDocs[n] }
+
+// capabilityNotes are the caveats of one protocol's cell that its state
+// alone hides, for the same reader as capabilityDocs. Each restates the
+// comment on the cell below.
+var capabilityNotes = map[string]map[CapabilityName]string{
+	"vnc": {
+		Audio:  "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port",
+		Resize: "in-cluster workspaces only: a remote vnc machine is never resized",
+	},
+	"rdp": {
+		Audio: "playback only in the portal, on unless disable-audio is set; the portal opens no microphone stream",
+	},
+	"kasmvnc": {Audio: "playback and the browser's microphone, each on its own grant (audio.playback, audio.microphone)"},
+	"selkies": {Audio: "playback and the browser's microphone, each on its own rule (audio.playback, audio.microphone)"},
+}
+
+// NoteOf returns the caveat of a protocol's cell, empty when it has none.
+// A supported cell nothing enforces always has one: the policy's decision
+// is not applied.
+func NoteOf(protocol string, c Capability) string {
+	note := capabilityNotes[protocol][c.Name]
+	if c.State != StateSupported || c.Enforcement != EnforcementNone {
+		return note
+	}
+	gap := "the WorkspacePolicy's " + DocOf(c.Name).PolicyField + " decision is not applied to this protocol"
+	if note == "" {
+		return gap
+	}
+	return gap + "; " + note
+}
 
 // State is what the admin and the user are shown.
 type State string
@@ -42,7 +101,7 @@ const (
 	// (an ungoverned capability, or a gap: Enforcement says which).
 	StateSupported State = "supported"
 	// StateEnforcedByPolicy: available, and the policy decision on it is
-	// applied (Enforcement gateway or config).
+	// applied (Enforcement gateway, config or portal).
 	StateEnforcedByPolicy State = "enforced-by-policy"
 	// StateUnavailable: the protocol does not offer it; Reason says why.
 	StateUnavailable State = "unavailable"
@@ -72,6 +131,10 @@ const (
 	// occupant, who owns the processes that read it
 	// (docs/kasmvnc-internals.md § Threat model).
 	EnforcedByConfig Enforcement = "config"
+	// EnforcedByPortal: the portal's own page applies the connecting
+	// user's decision. Soft: a client that bypasses the page's script is
+	// not bound by it.
+	EnforcedByPortal Enforcement = "portal"
 	// EnforcedByParam: the guacd parameter registry refuses, for everyone,
 	// the connection parameter that would enable the capability.
 	EnforcedByParam Enforcement = "param"
@@ -129,6 +192,10 @@ var (
 	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
 )
 
+// Shared by every protocol: the portal's session pane runs the one idle
+// timer, whatever the viewer.
+var portalIdleDisconnect = enforced(IdleDisconnect, HandlerWaaS, EnforcedByPortal)
+
 var vncCapabilities = []Capability{
 	guacdClipboard,
 	guacdFileTransfer,
@@ -149,10 +216,11 @@ var vncCapabilities = []Capability{
 	unavailable(Printing, EnforcementNotApplicable, "guacd's vnc protocol has no printing"),
 	guacdClipboardLimit,
 	guacdUploadLimit,
+	portalIdleDisconnect,
 }
 
 // The rdp column is not exercised by CI nor verified in a live session;
-// the cells follow the code paths.
+// the cells follow the code paths (Info.Unverified).
 var rdpCapabilities = []Capability{
 	guacdClipboard,
 	guacdFileTransfer,
@@ -171,6 +239,7 @@ var rdpCapabilities = []Capability{
 	unavailable(Printing, EnforcedByParam, "guacd's enable-printing is not in the parameter registry, which refuses unknown names"),
 	guacdClipboardLimit,
 	guacdUploadLimit,
+	portalIdleDisconnect,
 }
 
 var sshCapabilities = []Capability{
@@ -183,6 +252,7 @@ var sshCapabilities = []Capability{
 	unavailable(Printing, EnforcementNotApplicable, "guacd's ssh protocol has no printing"),
 	guacdClipboardLimit,
 	guacdUploadLimit,
+	portalIdleDisconnect,
 }
 
 var kasmvncCapabilities = []Capability{
@@ -207,6 +277,7 @@ var kasmvncCapabilities = []Capability{
 	enforced(ClipboardLimit, HandlerNative, EnforcedByConfig),
 	// wwt caps the upload route's body on the connecting user's grant.
 	enforced(UploadLimit, HandlerWaaS, EnforcedByGateway),
+	portalIdleDisconnect,
 }
 
 // Selkies handles every capability in its own server and client; WaaS only
@@ -228,4 +299,5 @@ var selkiesCapabilities = []Capability{
 	enforced(Printing, HandlerNative, EnforcedByConfig),
 	unavailable(ClipboardLimit, EnforcementNone, "WaaS does not drive a Selkies clipboard size cap: a policy clipboard size limit is not applied to this protocol"),
 	unavailable(UploadLimit, EnforcementNone, "WaaS does not drive a Selkies upload size cap: a policy upload size limit is not applied to this protocol"),
+	portalIdleDisconnect,
 }

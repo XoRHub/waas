@@ -114,12 +114,15 @@ format:
 # crd-schemas/ is the committed copy of the CRD JSON Schemas — it feeds
 # yaml-language-server CRD completion in editors, so it must follow the
 # CRDs. Regenerated in place and drift-checked below like the rest.
+# support-matrix.json sits next to them for the same reader: the website
+# syncs this directory and renders its protocol support table from it.
 crd-schemas:
 	uv run hack/ci/crd_to_jsonschema.py helm/waas/crds crd-schemas
+	cd operator && go run ./cmd/supportmatrix ../crd-schemas/support-matrix.json
 
 # Generated code must be committed: regenerating is a no-op or the CI
 # drift gate fails (CRDs, RBAC, deepcopy, guacd docs, types.gen.ts,
-# editor CRD schemas).
+# editor CRD schemas, support matrix).
 generate-check: generate manifests docs-params generate-types crd-schemas
 	git diff --exit-code -- operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
 

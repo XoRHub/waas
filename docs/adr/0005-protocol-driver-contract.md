@@ -674,7 +674,9 @@ its shape and consistency tests and `TestUnenforcedDecisions`. It gives
 the state, the default handler and the **enforcement**: how the
 policy decision reaches the session — `gateway` (wwt applies the
 connecting user's grant), `config` (the operator bakes the owner's
-decision into the workload; soft against the occupant), `param` (the
+decision into the workload; soft against the occupant), `portal` (the
+portal's page applies the connecting user's decision; soft against a
+client that bypasses it), `param` (the
 guacd parameter registry refuses the parameter that would enable it, for
 everyone), `none` (a decision exists and nothing applies it: see
 § Unenforced decisions), `n/a` (no decision to apply). Cells read
@@ -696,6 +698,14 @@ it is neither exercised by CI nor checked in a live session.
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
 | Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `ClipboardFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
 | Upload size limit (obligation) | unavailable · **none**: file transfer is platform-blocked and no guacd route reads the grant, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
+| Idle disconnect (obligation) | enforced-by-policy · `waas` · portal: `/connect` sends `lifecycle.idleDisconnectAfter` as `capabilities.idleDisconnectSeconds` on every protocol (`api-server/internal/driver/driver.go`, `common.Capabilities`) and the session pane runs the one timer whatever the viewer (`frontend/src/components/DesktopPane.tsx`), soft | same as vnc | same as vnc | same as vnc |
+
+The same data, with each capability's label and policy field, the
+protocols' experimental and unverified markers and where they run
+(remote, in-cluster OS), each cell's caveat, the settings WaaS writes
+or refuses and those a template may open to its users, is exported to
+`crd-schemas/support-matrix.json` (`make crd-schemas`, drift-checked):
+the website renders its support table from that file.
 
 Not modeled (Q10, protocol-specific until verified in a live session):
 multi-screen (kasmvnc: an upstream client capability, unverified through

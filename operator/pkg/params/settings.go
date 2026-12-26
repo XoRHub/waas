@@ -259,7 +259,7 @@ var settings = []Setting{
 	// Selkies' own session sharing: the page's URL plus #shared or
 	// #playerN, no credential of its own.
 	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_ENABLE_SHARING",
-		Status: StatusForced, Value: "false|locked", Reason: "WaaS forces it off: a session is shared through the portal"},
+		Status: StatusForced, Value: "false|locked", Reason: "WaaS forces it off: its links have no credential and a desktop is not shared for now"},
 	// The sidebar sections of the client, hidden with the right they serve.
 	{Protocol: selkies, Target: TargetEnv, Name: "SELKIES_UI_SIDEBAR_SHOW_CLIPBOARD",
 		Status: StatusPolicy, Source: "clipboard", Reason: "the clipboard section follows the WorkspacePolicy"},

@@ -87,6 +87,7 @@ export const capabilityNames = [
   'printing',
   'clipboardLimit',
   'uploadLimit',
+  'idleDisconnect',
 ] as const;
 export type CapabilityName = (typeof capabilityNames)[number];
 

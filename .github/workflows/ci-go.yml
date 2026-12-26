@@ -135,9 +135,11 @@ jobs:
         if: matrix.module == 'operator'
         run: hack/ci/coverage-ratchet.sh operator/coverage.out pkg/policy:84
 
-  # zz_generated.deepcopy.go, CRDs, operator/docs/guacd-parameters.md and
-  # the editor CRD schemas (crd-schemas/, yaml-language-server completion)
-  # are generated and committed; regenerating must be a no-op.
+  # zz_generated.deepcopy.go, CRDs, operator/docs/guacd-parameters.md,
+  # frontend/src/types.gen.ts, the editor CRD schemas (crd-schemas/,
+  # yaml-language-server completion) and the website's protocol support
+  # matrix (crd-schemas/support-matrix.json) are generated and committed;
+  # regenerating must be a no-op.
   go-generated-drift:
     if: inputs.drift
     runs-on: ubuntu-latest
