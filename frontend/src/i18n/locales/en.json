@@ -392,7 +392,7 @@
       "overrideUser": "user",
       "allowCategory": "allow whole category",
       "categoryAllowed": "whole category allowed",
-      "settingsHint": "Delegated settings are set by users on their own workspace, if their WorkspacePolicy also allows it; for now, through the API or YAML. The template's values go in the configuration file below.",
+      "settingsHint": "Delegated settings are set by users on their own workspace, if their WorkspacePolicy also allows it, when they create it or in its connection settings. The template's values go in the configuration file below.",
       "settingsNeedOverride": "Users cannot set the delegated settings until protocolParams is ticked in the User overrides tab.",
       "allowCategoryHint": "Delegates every parameter of this category — including parameters added to the platform registry later, without editing the template.",
       "advanced": "advanced",
