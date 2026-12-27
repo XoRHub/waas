@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { useEffect, useImperativeHandle, type Ref } from 'react';
+import { useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { ConnectionState } from '@/components/DesktopPane';
+import { PullDownTab } from '@/components/PullDownTab';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 import { ConnectPage } from './ConnectPage';
 
@@ -55,7 +56,9 @@ vi.mock('@/components/DesktopPane', () => ({
     onCapabilities,
     onUpstreamUnreachable,
     ref,
+    tabActions,
   }: {
+    tabActions?: ReactNode;
     onStateChange: (s: ConnectionState) => void;
     onUpstreamUnreachable?: () => void;
     onCapabilities: (caps: SessionCapabilities, protocol: string) => void;
@@ -88,7 +91,14 @@ vi.mock('@/components/DesktopPane', () => ({
       // Fed by input in the session menu.
       markActive: () => undefined,
     }));
-    return <div data-testid="desktop-pane" />;
+    return (
+      <>
+        <div data-testid="desktop-pane" />
+        {pane.initial === 'connected' && (
+          <PullDownTab actions={tabActions} warnings={[]} onDismiss={() => undefined} />
+        )}
+      </>
+    );
   },
 }));
 

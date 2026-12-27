@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
@@ -14,7 +15,7 @@ import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { watchActivity } from '@/components/viewers/activity';
-import { WarningList } from '@/components/WarningList';
+import { PullDownTab } from '@/components/PullDownTab';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -65,6 +66,8 @@ export const DesktopPane = forwardRef<
      *  (the preference may name another). */
     onCapabilities?: (caps: SessionCapabilities, protocol: string) => void;
     autoFocus?: boolean;
+    /** The page's own buttons, in the pull-down next to the warnings. */
+    tabActions?: ReactNode;
   }
 >(function DesktopPane(
   {
@@ -75,6 +78,7 @@ export const DesktopPane = forwardRef<
     onUpstreamUnreachable,
     onCapabilities,
     autoFocus,
+    tabActions,
   },
   ref,
 ) {
@@ -267,79 +271,79 @@ export const DesktopPane = forwardRef<
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
   return (
-    <div
-      ref={containerRef}
-      // A remote-desktop surface: focusable on purpose (keyboard input
-      // is forwarded to the desktop) — role application tells assistive
-      // tech that keys are consumed here, not by the page. isolate: the
-      // status overlay's z-index stays inside the pane, under the page's
-      // own controls (Retry).
-      role="application"
-      tabIndex={0}
-      className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
-    >
-      <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
-      {Viewer && session?.attempt === attempt && (
-        <Viewer
-          ref={viewerRef}
-          result={session.result}
-          workspaceId={workspaceId}
-          kind={kind}
-          containerRef={containerRef}
-          displayRef={displayRef}
-          clipboard={clipboard}
-          onStateChange={setBoth}
-          onUpstreamUnreachable={onUpstreamUnreachable}
-          onEnd={endSession}
-          onActivity={markActive}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
-          autoFocus={autoFocus}
+    <>
+      <div
+        ref={containerRef}
+        // A remote-desktop surface: focusable on purpose (keyboard input
+        // is forwarded to the desktop) — role application tells assistive
+        // tech that keys are consumed here, not by the page. isolate: the
+        // status overlay's z-index stays inside the pane, under the page's
+        // own controls (Retry).
+        role="application"
+        tabIndex={0}
+        className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
+      >
+        <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
+        {Viewer && session?.attempt === attempt && (
+          <Viewer
+            ref={viewerRef}
+            result={session.result}
+            workspaceId={workspaceId}
+            kind={kind}
+            containerRef={containerRef}
+            displayRef={displayRef}
+            clipboard={clipboard}
+            onStateChange={setBoth}
+            onUpstreamUnreachable={onUpstreamUnreachable}
+            onEnd={endSession}
+            onActivity={markActive}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
+            autoFocus={autoFocus}
+          />
+        )}
+        {state === 'connected' && idleWarning && (
+          <div
+            ref={idleBannerRef}
+            role="alert"
+            className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
+          >
+            <span>{t('connect.idleWarning')}</span>
+            <button
+              type="button"
+              onClick={() => {
+                focusDesktop();
+                markActive();
+              }}
+              className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
+            >
+              {t('connect.idleStay')}
+            </button>
+          </div>
+        )}
+        {state !== 'connected' && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
+            <p>
+              {state === 'connecting' && t('connect.connecting')}
+              {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
+              {state === 'failed' && t('connect.failed')}
+            </p>
+            {failDetail && (
+              <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
+            )}
+          </div>
+        )}
+      </div>
+      {/* Outside the pane: its keys and pointer are not the desktop's. */}
+      {state === 'connected' && (
+        <PullDownTab
+          actions={tabActions}
+          warnings={warnings}
+          onDismiss={() => {
+            focusDesktop();
+            setWarnings([]);
+          }}
         />
       )}
-      {state === 'connected' && idleWarning && (
-        <div
-          ref={idleBannerRef}
-          role="alert"
-          className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
-        >
-          <span>{t('connect.idleWarning')}</span>
-          <button
-            type="button"
-            onClick={() => {
-              focusDesktop();
-              markActive();
-            }}
-            className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
-          >
-            {t('connect.idleStay')}
-          </button>
-        </div>
-      )}
-      {state === 'connected' && warnings.length > 0 && (
-        // Opaque backdrop: the list's dark tint is translucent, unreadable over a white desktop.
-        <div className="dark absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-md bg-slate-900 shadow-lg">
-          <WarningList
-            title={t('connect.warnings')}
-            warnings={warnings}
-            onClose={() => {
-              focusDesktop();
-              setWarnings([]);
-            }}
-          />
-        </div>
-      )}
-      {state !== 'connected' && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
-          <p>
-            {state === 'connecting' && t('connect.connecting')}
-            {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
-            {state === 'failed' && t('connect.failed')}
-          </p>
-          {failDetail && (
-            <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
-          )}
-        </div>
-      )}
-    </div>
+    </>
   );
 });
