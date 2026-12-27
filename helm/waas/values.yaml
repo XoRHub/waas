@@ -395,7 +395,7 @@ operator:
   # privileged, baseline, restricted; empty = the built-in (enforce
   # baseline, warn restricted, no audit label) — use "privileged" to
   # neutralise a mode. Create-only: existing namespaces keep their
-  # labels. An unknown level makes the operator refuse to start.
+  # Pod Security labels. An unknown level makes the operator refuse to start.
   podSecurity:
     # -- Default enforce level of operator-created namespaces.
     enforce: baseline

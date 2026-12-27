@@ -512,7 +512,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "NamespaceLabels/NamespaceAnnotations are stamped on namespaces the\noperator creates. Reserved keys (kubernetes.io, the platform\ndomain, injectors...) are rejected at admission; operator-owned\nlabels always win.",
+              "description": "NamespaceLabels/NamespaceAnnotations are stamped on namespaces the\noperator creates and kept in sync on those it still manages: added,\nchanged and removed keys follow the template, keys the template never\ndeclared are left alone. In a shared namespace the template of the oldest live\nworkspace decides. Reserved keys (kubernetes.io, the platform\ndomain, injectors...) are rejected at admission; operator-owned\nlabels always win.",
               "type": "object"
             },
             "podSecurity": {

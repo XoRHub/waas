@@ -481,7 +481,7 @@
       "placementMetaValue": "value",
       "placementAddLabel": "Add label",
       "placementAddAnnotation": "Add annotation",
-      "placementMetaHint": "Stamped only on namespaces the operator CREATES — existing namespaces are never re-stamped. Reserved domains are rejected server-side.",
+      "placementMetaHint": "Applied to namespaces the operator manages, existing ones included. In a shared namespace, the template of the oldest workspace wins. Reserved domains are rejected server-side.",
       "tabGeneral": "General",
       "tabSchedule": "Schedule",
       "prefillBadge": "Prefilled by the catalog — review before saving",

@@ -1,18 +1,20 @@
 package controller
 
 // Template-driven metadata on the home PVC
-// (spec.homeVolume.volumeClaimTemplate.metadata): stamped at
+// (spec.homeVolume.volumeClaimTemplate.metadata) and on placed
+// namespaces (spec.placement.namespaceLabels/Annotations): stamped at
 // creation, re-synced on every reconcile so template edits — including
-// key REMOVALS — propagate to already-provisioned volumes. The driving
-// use case is Longhorn recurring-job enrollment, which is driven by
-// labels on the PVC. Deliberately outside the pod-template fingerprint:
-// enabling a backup never rolls a desktop.
+// key REMOVALS — reach existing objects. The driving PVC use case is
+// Longhorn recurring-job enrollment, which is driven by labels on the
+// PVC. Deliberately outside the pod-template fingerprint: enabling a
+// backup never rolls a desktop.
 
 import (
 	"encoding/json"
 	"sort"
 
 	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
@@ -26,45 +28,50 @@ type templateMetaLedger struct {
 	Annotations []string `json:"annotations,omitempty"`
 }
 
-// syncHomeVolumeMeta converges the home PVC's template-driven metadata:
-// desired keys are stamped (denylist-filtered — platform keys can never
-// be overwritten since the platform domain itself is denied), keys
-// recorded in the ledger but absent from the template are removed, and
-// the ledger annotation is rewritten (dropped when empty). Admin-set
-// keys, never in the ledger, are left alone. Returns true when the PVC
-// changed and needs an Update.
+// syncHomeVolumeMeta converges the home PVC's template-driven metadata.
+// Returns true when the PVC changed and needs an Update.
 func syncHomeVolumeMeta(pvc *corev1.PersistentVolumeClaim, tpl *waasv1alpha2.WorkspaceTemplate) bool {
 	var desired waasv1alpha2.HomeVolumeMetadata
 	if tpl != nil {
 		desired = tpl.Spec.HomeClaimTemplate().Meta()
 	}
+	return syncTemplateMeta(pvc, desired.Labels, desired.Annotations)
+}
+
+// syncTemplateMeta converges obj's template-driven metadata: desired keys
+// are stamped (denylist-filtered — platform keys can never be overwritten
+// since the platform domain itself is denied), keys recorded in the ledger
+// but absent from the template are removed, and the ledger annotation is
+// rewritten (dropped when empty). Keys the template never declared are
+// not in the ledger and are left alone. Returns true when obj changed and needs an Update.
+func syncTemplateMeta(obj client.Object, desiredLabels, desiredAnnotations map[string]string) bool {
+	labels, annotations := obj.GetLabels(), obj.GetAnnotations()
 	// Absent or invalid JSON = empty ledger: a corrupted ledger must
 	// never fail the reconcile — it repairs itself when rewritten below.
 	var ledger templateMetaLedger
-	if raw, ok := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]; ok {
+	if raw, ok := annotations[waasv1alpha2.AnnotationTemplateMeta]; ok {
 		_ = json.Unmarshal([]byte(raw), &ledger)
 	}
 
 	changed := false
-	pvc.Labels, ledger.Labels, changed = syncMetaSide(pvc.Labels, desired.Labels, ledger.Labels, changed)
-	pvc.Annotations, ledger.Annotations, changed = syncMetaSide(pvc.Annotations, desired.Annotations, ledger.Annotations, changed)
+	labels, ledger.Labels, changed = syncMetaSide(labels, desiredLabels, ledger.Labels, changed)
+	annotations, ledger.Annotations, changed = syncMetaSide(annotations, desiredAnnotations, ledger.Annotations, changed)
 
-	prev, hadLedger := pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta]
+	prev, hadLedger := annotations[waasv1alpha2.AnnotationTemplateMeta]
 	if len(ledger.Labels) == 0 && len(ledger.Annotations) == 0 {
 		if hadLedger {
-			delete(pvc.Annotations, waasv1alpha2.AnnotationTemplateMeta)
+			delete(annotations, waasv1alpha2.AnnotationTemplateMeta)
 			changed = true
 		}
-		return changed
-	}
-	next, _ := json.Marshal(ledger)
-	if !hadLedger || prev != string(next) {
-		if pvc.Annotations == nil {
-			pvc.Annotations = map[string]string{}
+	} else if next, _ := json.Marshal(ledger); !hadLedger || prev != string(next) {
+		if annotations == nil {
+			annotations = map[string]string{}
 		}
-		pvc.Annotations[waasv1alpha2.AnnotationTemplateMeta] = string(next)
+		annotations[waasv1alpha2.AnnotationTemplateMeta] = string(next)
 		changed = true
 	}
+	obj.SetLabels(labels)
+	obj.SetAnnotations(annotations)
 	return changed
 }
 
