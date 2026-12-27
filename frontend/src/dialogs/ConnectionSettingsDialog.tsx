@@ -110,7 +110,7 @@ export function ConnectionSettingsDialog({
     for (const [proto, params] of Object.entries(paramsByProto)) {
       const allowList = isAdmin
         ? undefined
-        : (protocols.find((p) => p.name === proto)?.resolvedUserParams ?? []);
+        : protocols.find((p) => p.name === proto)?.resolvedUserParams;
       const cleaned = allowedParams(params, allowList);
       if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
     }

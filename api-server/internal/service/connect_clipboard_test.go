@@ -139,6 +139,20 @@ func TestConnectClipboardClampedByParams(t *testing.T) {
 	}
 }
 
+// A dropped permissive value leaves the template's lock in force.
+func TestConnectDroppedParamKeepsTheTemplateLock(t *testing.T) {
+	pol := clipboardPolicy(true, true)
+	pol.Spec.Overrides.AllowedFields = nil
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{pol})
+	seedRunningWorkspace(t, f, "uid-1", clipboardTemplate(map[string]string{"disable-copy": "true"}))
+	res, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)},
+		"uid-1", ConnectInput{Params: map[string]string{"disable-copy": "false"}})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	assertClipboard(t, f, res, false, true, model.ClipboardLockParams, "")
+}
+
 func TestRemoteConnectClipboardClampedByParams(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},

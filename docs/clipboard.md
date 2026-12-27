@@ -43,6 +43,8 @@ the driver's `Capabilities` (`api-server/internal/driver/driver.go`).
    template's `params` value if present; otherwise absent. A param the
    user may not override is dropped with a response warning naming it,
    never a refused connect.
+   A dropped restrictive param (e.g. `disable-copy=true`) therefore no longer
+   restricts the session; rights stay bounded by the policy and the template.
 3. `effectiveGrant.direction = policyGrant.direction AND NOT(effective
    value == true)`: a param can only restrict, never widen beyond the
    policy (guarded by `api-server/internal/service/connect_clipboard_test.go`).

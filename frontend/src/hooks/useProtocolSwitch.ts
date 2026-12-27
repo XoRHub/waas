@@ -36,7 +36,7 @@ export function useProtocolSwitch(
   const allowList = (protocol: string) =>
     user?.role === 'admin' || target.kind === 'remote'
       ? undefined
-      : (target.protocols.find((p) => p.name === protocol)?.resolvedUserParams ?? []);
+      : target.protocols.find((p) => p.name === protocol)?.resolvedUserParams;
 
   const switchTo = (next: string) => {
     if (next === active || updateProfile.isPending) return;

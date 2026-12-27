@@ -205,7 +205,8 @@ export function SessionOverlay({
 
   const applyAndReconnect = () => {
     const merged = { ...savedParams, ...paramDraft };
-    const cleaned = allowedParams(merged, allowList);
+    // An absent list is unknown, not "nothing": purge nothing then.
+    const cleaned = allowedParams(merged, allowList && entry?.resolvedUserParams);
     if (isRemote) {
       // Remote params live server-side on the entry itself; omitting the
       // credentials keeps the stored Secret untouched. The tweaks land on

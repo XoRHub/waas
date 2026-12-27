@@ -199,6 +199,7 @@ describe('DesktopPane', () => {
     expect(screen.getByRole('status').textContent).toContain('not applied: enable-audio');
     fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
     expect(screen.queryByRole('status')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('application'));
   });
 });
 

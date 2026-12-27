@@ -351,9 +351,9 @@ type WorkspaceProtocol struct {
 	// tier excluded): guacd parameters, overridable at connect time, or
 	// the protocol's own settings (kasmvnc), set on the workspace. The
 	// forms consume THIS list — the frontend never parses cat: syntax
-	// itself. A workspace view leaves it empty when the owner lacks the
-	// protocolParams right.
-	ResolvedUserParams []string `json:"resolvedUserParams,omitempty"`
+	// itself. A workspace view sends it empty when the owner may override
+	// nothing, and omits it when that could not be resolved.
+	ResolvedUserParams []string `json:"resolvedUserParams,omitzero"`
 	// CredentialsSecretRef names the credentials Secret (reference only,
 	// never its content).
 	CredentialsSecretRef string `json:"credentialsSecretRef,omitempty"`

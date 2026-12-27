@@ -157,6 +157,14 @@ export const DesktopPane = forwardRef<
     [setBoth],
   );
 
+  // A banner button unmounts focused: hand the keyboard back to the desktop
+  // (the viewer's iframe, else the pane guacd reads).
+  const focusDesktop = () => {
+    const container = containerRef.current;
+    (container?.querySelector('iframe') ?? container)?.focus();
+    (desktopFocus.current as HTMLElement | null)?.focus?.();
+  };
+
   useImperativeHandle(ref, () => ({
     disconnect: () => viewerRef.current?.disconnect(),
     reconnect: () => setGeneration((g) => g + 1),
@@ -298,11 +306,7 @@ export const DesktopPane = forwardRef<
           <button
             type="button"
             onClick={() => {
-              // The button unmounts focused: hand the keyboard back to the
-              // desktop (the viewer's iframe, else the pane guacd reads).
-              const container = containerRef.current;
-              (container?.querySelector('iframe') ?? container)?.focus();
-              (desktopFocus.current as HTMLElement | null)?.focus?.();
+              focusDesktop();
               markActive();
             }}
             className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
@@ -316,7 +320,10 @@ export const DesktopPane = forwardRef<
           <WarningList
             title={t('connect.warnings')}
             warnings={warnings}
-            onClose={() => setWarnings([])}
+            onClose={() => {
+              focusDesktop();
+              setWarnings([]);
+            }}
           />
         </div>
       )}

@@ -80,7 +80,15 @@ describe('ConnectionSettingsDialog', () => {
     expect(body.preferences.workspaceSettings).not.toHaveProperty('w1');
   });
 
-  it('saves only the params the workspace still lets the user override', async () => {
+  it.each([
+    ['only the params the user may still override', ['color-depth'], { 'color-depth': '16' }],
+    ['no param when none may be overridden', [], undefined],
+    [
+      'every param when the rights are unknown',
+      undefined,
+      { 'enable-audio': 'true', 'color-depth': '16' },
+    ],
+  ])('saves %s', async (_, resolvedUserParams, want) => {
     apiMock.api.patch.mockClear();
     signIn({
       username: 'marc',
@@ -93,9 +101,7 @@ describe('ConnectionSettingsDialog', () => {
         workspace={
           {
             ...workspace,
-            protocols: [
-              { name: 'vnc', port: 5901, default: true, resolvedUserParams: ['color-depth'] },
-            ],
+            protocols: [{ name: 'vnc', port: 5901, default: true, resolvedUserParams }],
           } as Workspace
         }
         onClose={() => {}}
@@ -108,7 +114,7 @@ describe('ConnectionSettingsDialog', () => {
       string,
       { preferences: { workspaceSettings: Record<string, { params?: object }> } },
     ];
-    expect(body.preferences.workspaceSettings.w1.params).toEqual({ 'color-depth': '16' });
+    expect(body.preferences.workspaceSettings.w1?.params).toEqual(want);
   });
 
   it('shows the effective config read-only on the kasmvnc tab only', async () => {

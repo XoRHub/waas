@@ -163,25 +163,24 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 			templates[tplList.Items[i].Name] = &tplList.Items[i]
 		}
 	}
-	policies := s.policies(ctx)
-	// Owner usernames are resolved for the fleet listing only (it groups
-	// by owner); the personal listing is single-owner by construction.
-	// Best-effort per owner, cached per request — a deleted owner just
-	// leaves the field empty, same as RemoteWorkspaceService.AdminList.
-	usernames := map[string]string{}
+	policies, policiesErr := s.policies(ctx)
+	// Owners are looked up once per request, for their rights and (fleet
+	// listing only, it groups by owner) their username. Best-effort: a
+	// deleted owner just leaves the field empty, same as
+	// RemoteWorkspaceService.AdminList.
+	owners := map[string]*model.User{}
 	out := make([]model.Workspace, 0, len(list.Items))
 	for i := range list.Items {
 		ws := workspaceToModel(&list.Items[i], templates[list.Items[i].Spec.TemplateRef], policies)
-		if all {
-			name, ok := usernames[ws.OwnerID]
-			if !ok {
-				if u, err := s.users.FindByID(ctx, ws.OwnerID); err == nil {
-					name = u.Username
-				}
-				usernames[ws.OwnerID] = name
-			}
-			ws.OwnerUsername = name
+		owner, ok := owners[ws.OwnerID]
+		if !ok {
+			owner, _ = s.users.FindByID(ctx, ws.OwnerID)
+			owners[ws.OwnerID] = owner
 		}
+		if all && owner != nil {
+			ws.OwnerUsername = owner.Username
+		}
+		offerUserParams(&ws, templates[list.Items[i].Spec.TemplateRef], paramRightsOf(owner, policies, policiesErr))
 		out = append(out, ws)
 	}
 	return out, nil
@@ -301,7 +300,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		s.audit.Record(ctx, actor, "workspace.overrides_applied", "workspace", string(ws.UID),
 			"name="+name+" "+summary)
 	}
-	m := workspaceToModel(ws, tpl, s.policies(ctx))
+	m := s.view(ctx, ws, tpl)
 	return &m, nil
 }
 
@@ -352,7 +351,7 @@ func (s *WorkspaceService) Get(ctx context.Context, actor Actor, id string) (*mo
 	if err != nil {
 		return nil, err
 	}
-	m := workspaceToModel(ws, s.templateOf(ctx, ws), s.policies(ctx))
+	m := s.view(ctx, ws, s.templateOf(ctx, ws))
 	return &m, nil
 }
 
@@ -365,13 +364,22 @@ func (s *WorkspaceService) templateOf(ctx context.Context, ws *waasv1alpha2.Work
 	return tpl
 }
 
-// policies lists the namespace's policies, best-effort like templateOf.
-func (s *WorkspaceService) policies(ctx context.Context) []waasv1alpha2.WorkspacePolicy {
+// policies lists the namespace's policies.
+func (s *WorkspaceService) policies(ctx context.Context) ([]waasv1alpha2.WorkspacePolicy, error) {
 	list := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, list, client.InNamespace(s.namespace)); err != nil {
-		return nil
+		return nil, fmt.Errorf("listing policies: %w", err)
 	}
-	return list.Items
+	return list.Items, nil
+}
+
+// view is the model of one workspace, with the params its owner may override.
+func (s *WorkspaceService) view(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) model.Workspace {
+	policies, policiesErr := s.policies(ctx)
+	owner, _ := s.users.FindByID(ctx, ws.Spec.Owner)
+	m := workspaceToModel(ws, tpl, policies)
+	offerUserParams(&m, tpl, paramRightsOf(owner, policies, policiesErr))
+	return m
 }
 
 // Delete removes the Workspace CR. The operator tears down compute; the home
@@ -637,9 +645,13 @@ func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Ac
 // params and names the rest in a warning. Dropped, not refused: a saved
 // preference outlives its grant, and must not make the desktop unreachable.
 func (s *WorkspaceService) delegatedParams(ctx context.Context, actor Actor, tpl *waasv1alpha2.WorkspaceTemplate, protocol string, allowList []string, requested map[string]string) (map[string]string, []string) {
-	id, pol := s.actorPolicy(ctx, actor)
+	policies, policiesErr := s.policies(ctx)
+	user, userErr := s.users.FindByID(ctx, actor.ID)
 	reason := "not user-configurable for protocol " + protocol
-	if denial := policy.ConnectParamsRight(tpl, pol, id); denial != nil {
+	if rights := paramRightsOf(user, policies, policiesErr); rights == nil {
+		slog.Error("resolving connection parameter rights failed", "user", actor.ID, "error", errors.Join(userErr, policiesErr))
+		allowList, reason = nil, "your rights could not be verified"
+	} else if denial := policy.ConnectParamsRight(tpl, rights.pol, rights.id); denial != nil {
 		allowList, reason = nil, denial.Message
 	}
 	kept := map[string]string{}
@@ -657,21 +669,46 @@ func (s *WorkspaceService) delegatedParams(ctx context.Context, actor Actor, tpl
 	return kept, []string{fmt.Sprintf("connection parameters not applied: %s (%s)", strings.Join(dropped, ", "), reason)}
 }
 
-// actorPolicy resolves the caller's identity and WorkspacePolicy. An unknown
-// user owns no template; a nil policy (none resolved) means no restriction
-// beyond the template — the same contract as CheckOverrides.
-func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) (policy.Identity, *waasv1alpha2.WorkspacePolicy) {
-	user, err := s.users.FindByID(ctx, actor.ID)
-	if err != nil {
-		return policy.Identity{}, nil
+// paramRights is what the protocolParams right is judged on: the user as
+// they are now, never the identity frozen on a workspace. Shared by connect
+// and the workspace views.
+type paramRights struct {
+	id  policy.Identity
+	pol *waasv1alpha2.WorkspacePolicy
+}
+
+// paramRightsOf returns nil when the rights are unknown (user or policy
+// lookup failed). A nil pol (none matches) means no restriction beyond the
+// template, the same contract as CheckOverrides.
+func paramRightsOf(user *model.User, policies []waasv1alpha2.WorkspacePolicy, policiesErr error) *paramRights {
+	if user == nil || policiesErr != nil {
+		return nil
 	}
-	id := policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups}
-	policies := &waasv1alpha2.WorkspacePolicyList{}
-	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
-		return id, nil
+	id := userIdentity(user)
+	pol, _, _ := policy.Resolve(policies, id)
+	return &paramRights{id: id, pol: pol}
+}
+
+func userIdentity(u *model.User) policy.Identity {
+	return policy.Identity{Owner: u.ID, Username: u.Username, Groups: u.Groups}
+}
+
+// offerUserParams fills each protocol's connect-time allow-list. Left nil
+// (omitted from the JSON) when unknown, so the portal purges nothing; empty
+// when nothing is allowed. Judged as the non-admin owner: the portal ignores
+// the list for admins.
+func offerUserParams(m *model.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, rights *paramRights) {
+	if tpl == nil || rights == nil {
+		return
 	}
-	pol, _, _ := policy.Resolve(policies.Items, id)
-	return id, pol
+	mayTune := policy.ConnectParamsRight(tpl, rights.pol, rights.id) == nil
+	for i := range m.Protocols {
+		offered := []string{}
+		if entry := tpl.Spec.ProtocolNamed(m.Protocols[i].Name); entry != nil && mayTune {
+			offered = append(offered, params.ResolveUserParamNames(entry.Name, entry.UserParams)...)
+		}
+		m.Protocols[i].ResolvedUserParams = offered
+	}
 }
 
 // resolvePolicyGrants reads the connecting user's session rights off
@@ -690,7 +727,7 @@ func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace stri
 	if err := kube.List(ctx, policies, client.InNamespace(namespace)); err != nil {
 		return driver.Grants{}
 	}
-	pol, _, denial := policy.Resolve(policies.Items, policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups})
+	pol, _, denial := policy.Resolve(policies.Items, userIdentity(user))
 	if denial != nil {
 		return driver.Grants{}
 	}
@@ -1013,10 +1050,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				})
 			}
 		}
-		id := policy.IdentityOf(ws)
-		pol, _, denial := policy.Resolve(policies, id)
-		// Judged as the non-admin owner: the portal ignores the list for admins.
-		mayTune := policy.ConnectParamsRight(tpl, pol, id) == nil
+		pol, _, denial := policy.Resolve(policies, policy.IdentityOf(ws))
 		for i := range m.Protocols {
 			if entry := tpl.Spec.ProtocolNamed(m.Protocols[i].Name); entry != nil {
 				// Connect-time forms get the RESOLVED allow-list (flat
@@ -1027,9 +1061,6 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				// the forms label their "Default" option with them.
 				m.Protocols[i].Params = entry.Params
 				m.Protocols[i].UserParams = entry.UserParams
-				if mayTune {
-					m.Protocols[i].ResolvedUserParams = params.ResolveUserParamNames(entry.Name, entry.UserParams)
-				}
 				m.Protocols[i].ExposeAudioPort = entry.ExposeAudioPort
 			}
 		}

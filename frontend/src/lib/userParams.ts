@@ -61,7 +61,7 @@ export function toggleName(
 }
 
 /** What a form may save: unset values and names outside `allowList` are
- * left out (undefined = everything: admins, remote machines). */
+ * left out (undefined = everything: admins, remote machines, unknown rights). */
 export function allowedParams(
   params: Record<string, string>,
   allowList: string[] | undefined,

@@ -10,14 +10,17 @@ package service
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/model"
+	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
@@ -271,4 +274,36 @@ func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
 	seedRunningWorkspace(t, f3, "uid-1", ownedTemplate())
 	connectDropping(t, f3, map[string]string{"color-depth": "16"}, nil,
 		"color-depth", `policy "restricted" does not allow overriding`)
+}
+
+// failingPolicyList is a cluster where the policies cannot be listed.
+type failingPolicyList struct{ client.Client }
+
+func (c failingPolicyList) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*waasv1alpha2.WorkspacePolicyList); ok {
+		return errors.New("apiserver unavailable")
+	}
+	return c.Client.List(ctx, list, opts...)
+}
+
+// failingUserLookup is a user store that cannot be read.
+type failingUserLookup struct{ repository.UserRepository }
+
+func (failingUserLookup) FindByID(context.Context, string) (*model.User, error) {
+	return nil, errors.New("database unavailable")
+}
+
+// Rights that cannot be read are not "unrestricted".
+func TestConnectParamsFailClosed(t *testing.T) {
+	requested := map[string]string{"color-depth": "16"}
+
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	runningWorkspace(t, f, "uid-1")
+	f.workspace.kube = failingPolicyList{f.workspace.kube}
+	connectDropping(t, f, requested, nil, "color-depth", "could not be verified")
+
+	noUser := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	runningWorkspace(t, noUser, "uid-1")
+	noUser.workspace.users = failingUserLookup{noUser.workspace.users}
+	connectDropping(t, noUser, requested, nil, "color-depth", "could not be verified")
 }
