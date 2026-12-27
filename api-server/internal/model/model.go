@@ -263,11 +263,17 @@ type Workspace struct {
 	// was withdrawn, the template no longer opens them, or a value is out
 	// of its bounds. The card says so.
 	ProtocolSettingsIgnored bool `json:"protocolSettingsIgnored,omitempty"`
-	// SettableProtocolSettings names the settings the workspace's creator
-	// may set in runtime.protocolSettings today (their right, the policy
-	// and the template's userParams, as the admission webhook judges
-	// them). A stored name outside this list gets the whole map refused.
+	// SettableProtocolSettings names the settings the workspace's owner
+	// may add or change in runtime.protocolSettings today: their right,
+	// the policy and the template's userParams, under the role the
+	// workspace carries unless that is an admin role its owner lost. A
+	// stored name outside this list gets the whole map refused, the kept
+	// ones excepted.
 	SettableProtocolSettings []string `json:"settableProtocolSettings,omitempty"`
+	// KeptProtocolSettings names the stored settings an admin set and the
+	// owner, no longer one, may not change: still applied, and accepted
+	// back unchanged or removed.
+	KeptProtocolSettings []string `json:"keptProtocolSettings,omitempty"`
 	// HomeDeletionPending: the home volume is permanently deleted at the
 	// workspace's next restart (its template no longer keeps one).
 	HomeDeletionPending bool `json:"homeDeletionPending,omitempty"`

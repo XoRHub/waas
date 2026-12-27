@@ -99,6 +99,7 @@
     "userSettings": "Vos réglages",
     "userSettingsHint": "Pour ce bureau uniquement. Vide = la valeur du template. Ils s'appliquent au prochain redémarrage du bureau.",
     "staleSettings": "Plus ouverts pour vous et ignorés par le bureau : {{list}}. Enregistrer une modification de vos réglages les supprime.",
+    "keptSettings": "Définis par un administrateur et toujours appliqués : {{list}}. Vous pouvez les supprimer, pas les modifier.",
     "staleSettingsRemove": "Les supprimer à l'enregistrement",
     "protocolParamDefault": "valeur du modèle",
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",

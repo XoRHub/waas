@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -18,6 +20,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // seedWorkspace creates a Workspace CR straight in the fake cluster (the
@@ -491,5 +494,171 @@ func TestUpdateOverridesProtocolSettings(t *testing.T) {
 	}
 	if fresh.Spec.Overrides != nil {
 		t.Fatalf("an empty map must clear the settings, got %+v", fresh.Spec.Overrides)
+	}
+}
+
+// unreadableTemplates fails every template read, like an API server
+// that does not answer.
+type unreadableTemplates struct{ client.Client }
+
+func (c unreadableTemplates) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if _, ok := obj.(*waasv1alpha2.WorkspaceTemplate); ok {
+		return errors.New("apiserver unreachable")
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+
+// TestUpdateOverridesJudgedByCurrentRole: the admin role frozen on a
+// workspace no longer opens every override once its owner is a plain
+// user. What the admin stored stays and never blocks an allowed edit;
+// changing it needs the right, removing it does not.
+func TestUpdateOverridesJudgedByCurrentRole(t *testing.T) {
+	const minQuality, maxQuality = "encoding.rect_encoding_mode.min_quality", "encoding.rect_encoding_mode.max_quality"
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "marc"}},
+		[]waasv1alpha2.WorkspacePolicy{{ObjectMeta: metav1.ObjectMeta{Name: "everyone"}}})
+	tpl := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901,
+				Config:     "encoding: {rect_encoding_mode: {max_quality: 5}}",
+				UserParams: []string{"encoding.max_frame_rate", minQuality}}},
+			Overrides: &waasv1alpha2.TemplateOverrides{
+				AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldEnv, waasv1alpha2.FieldProtocolParams},
+			},
+		},
+	}
+	if err := f.kube.Create(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	adminSel := map[string]string{"pool": "gpu"}
+	twoCPU := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")}
+	ws := &waasv1alpha2.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Name: "marc-box", Namespace: testNS,
+			Labels:      map[string]string{ownerLabel: "u1"},
+			Annotations: map[string]string{waasv1alpha2.AnnotationRole: "admin"}},
+		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1",
+			Resources: &corev1.ResourceRequirements{Requests: twoCPU, Limits: twoCPU},
+			Overrides: &waasv1alpha2.WorkspaceOverrides{
+				NodeSelector:     adminSel,
+				ProtocolSettings: map[string]string{"desktop.resolution.width": "1920", maxQuality: "9"},
+			}},
+	}
+	if err := f.kube.Create(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	id := string(ws.UID)
+	demoted := Actor{ID: "u1", Username: "marc", Role: "user"}
+
+	// The portal is told what the owner may still set, and what is kept.
+	list, err := f.workspace.List(ctx, demoted, false)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("listing: %v", err)
+	}
+	view, err := f.workspace.Get(ctx, demoted, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []model.Workspace{*view, list[0]} {
+		if !slices.Equal(m.SettableProtocolSettings, []string{"encoding.max_frame_rate", minQuality}) ||
+			!slices.Equal(m.KeptProtocolSettings, []string{"desktop.resolution.width", maxQuality}) {
+			t.Fatalf("settable = %v, kept = %v", m.SettableProtocolSettings, m.KeptProtocolSettings)
+		}
+	}
+	stored := func() *waasv1alpha2.Workspace {
+		t.Helper()
+		fresh := &waasv1alpha2.Workspace{}
+		if err := f.kube.Get(ctx, types.NamespacedName{Namespace: testNS, Name: "marc-box"}, fresh); err != nil {
+			t.Fatal(err)
+		}
+		return fresh
+	}
+
+	for name, in := range map[string]UpdateOverridesInput{
+		"nodeSelector":     {NodeSelector: &map[string]string{"node-role.kubernetes.io/control-plane": ""}},
+		"tolerations":      {Tolerations: &[]corev1.Toleration{{Operator: corev1.TolerationOpExists}}},
+		"resources":        {Resources: &map[string]string{"cpu": "8"}},
+		"protocolSettings": {ProtocolSettings: &map[string]string{"desktop.resolution.width": "1920", "desktop.resolution.height": "1080"}},
+	} {
+		if _, err := f.workspace.UpdateOverrides(ctx, demoted, id, in); !apierror.IsForbidden(err) ||
+			!strings.Contains(err.Error(), "[OverrideNotAllowed]") {
+			t.Errorf("%s: a demoted admin must be refused with the policy denial, got %v", name, err)
+		}
+	}
+	if got := stored(); got.Spec.Overrides.NodeSelector["pool"] != "gpu" || len(got.Spec.Overrides.Tolerations) != 0 ||
+		got.Spec.Resources.Requests.Cpu().String() != "2" || len(got.Spec.Overrides.ProtocolSettings) != 2 {
+		t.Fatalf("a refused change must leave the workspace untouched: %+v", got.Spec)
+	}
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "workspace.denied"}, 1, 10)
+	if err != nil || len(logs) != 4 {
+		t.Fatalf("every refusal must be audited, got %d entries (%v)", len(logs), err)
+	}
+
+	// The portal form resends what it shows: the stored admin overrides,
+	// unchanged, ride along with an edit the user is entitled to. The
+	// quality rule is judged on the whole map: a min of 7 stands under
+	// the admin's stored max of 9, whatever the template's own max.
+	env := []corev1.EnvVar{{Name: "HTTP_PROXY", Value: "http://proxy:3128"}}
+	if _, err := f.workspace.UpdateOverrides(ctx, demoted, id, UpdateOverridesInput{
+		Env: &env, NodeSelector: &adminSel, Resources: &map[string]string{"cpu": "2000m"},
+		ProtocolSettings: &map[string]string{"desktop.resolution.width": "1920", maxQuality: "9", "encoding.max_frame_rate": "30", minQuality: "7"},
+	}); err != nil {
+		t.Fatalf("an allowed edit must pass beside the stored admin overrides: %v", err)
+	}
+	if got := stored(); len(got.Spec.Overrides.Env) != 1 || got.Spec.Overrides.NodeSelector["pool"] != "gpu" ||
+		len(got.Spec.Overrides.ProtocolSettings) != 4 {
+		t.Fatalf("the edit must land and the admin overrides stay: %+v", got.Spec.Overrides)
+	}
+
+	// A template that cannot be read is no verdict; a template that is
+	// gone refuses a change, never a removal (nothing is left to judge).
+	change := UpdateOverridesInput{Env: &[]corev1.EnvVar{{Name: "NO_PROXY", Value: "*"}}}
+	unreadable := NewWorkspaceService(unreadableTemplates{f.kube}, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
+	if _, err := unreadable.UpdateOverrides(ctx, demoted, id, change); err == nil || apierror.IsConflict(err) {
+		t.Fatalf("an unreadable template must surface as the failure it is, got %v", err)
+	}
+	if err := f.kube.Delete(ctx, tpl); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.workspace.UpdateOverrides(ctx, demoted, id, change); !apierror.IsConflict(err) {
+		t.Fatalf("a change cannot be judged without its template, got %v", err)
+	}
+	none := map[string]string{}
+	if _, err := f.workspace.UpdateOverrides(ctx, demoted, id, UpdateOverridesInput{NodeSelector: &none, Resources: &none}); err != nil {
+		t.Fatalf("giving an admin override up needs no right: %v", err)
+	}
+
+	// Still an admin: the webhook judges, on the role the workspace carries.
+	admin := Actor{ID: "u1", Username: "marc", Role: "admin"}
+	if _, err := f.workspace.UpdateOverrides(ctx, admin, id, UpdateOverridesInput{NodeSelector: &adminSel}); err != nil {
+		t.Fatalf("an admin keeps every override: %v", err)
+	}
+}
+
+// TestCreateRefusesAnotherOwner: nobody creates a workspace for someone
+// else, an admin included, and the request fails instead of landing on
+// the caller.
+func TestCreateRefusesAnotherOwner(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "a1", Username: "root", Role: auth.RoleAdmin}, {ID: "u2", Username: "alice"}}, nil)
+	admin := Actor{ID: "a1", Username: "root", Role: "admin"}
+	if err := f.kube.Create(ctx, &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", OwnerID: "u2"}); !apierror.IsBadRequest(err) ||
+		!strings.Contains(err.Error(), "ownerId") {
+		t.Fatalf("creating for another user must be a bad request naming ownerId, got %v", err)
+	}
+	all := &waasv1alpha2.WorkspaceList{}
+	if err := f.kube.List(ctx, all, client.InNamespace(testNS)); err != nil || len(all.Items) != 0 {
+		t.Fatalf("nothing must be created, got %d (%v)", len(all.Items), err)
+	}
+	// Naming oneself is the default spelled out.
+	own, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", OwnerID: "a1"})
+	if err != nil || own.OwnerID != "a1" {
+		t.Fatalf("creating for oneself must succeed, got %+v, %v", own, err)
 	}
 }

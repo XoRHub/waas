@@ -947,8 +947,10 @@ func settableNames(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTempla
 }
 
 // SettableProtocolSettings lists the overrides.protocolSettings names the
-// workspace's creator may set today: none without the protocolParams
-// right. What the portal offers, from the rule that judges the request.
+// identity and role ws carries may set today: none without the
+// protocolParams right. What the portal offers, from the rule that judges
+// the request. The api-server passes a copy under the owner's current
+// identity, without the role, once the owner lost the admin role.
 func SettableProtocolSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy) []string {
 	entry := settingsEntry(tpl)
 	id := IdentityOf(ws)
