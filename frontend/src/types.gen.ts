@@ -43,7 +43,7 @@ export interface UserPreferences {
   workspaceFolders?: { [key: string]: string };
   /**
    * WorkspaceSettings stores per-workspace connection choices; the
-   * server still validates them against the template at connect time.
+   * server judges them at connect time and ignores what no longer fits.
    */
   workspaceSettings?: { [key: string]: WorkspaceConnectionPrefs };
   /**
@@ -395,7 +395,8 @@ export interface WorkspaceProtocol {
    * tier excluded): guacd parameters, overridable at connect time, or
    * the protocol's own settings (kasmvnc), set on the workspace. The
    * forms consume THIS list — the frontend never parses cat: syntax
-   * itself.
+   * itself. A workspace view sends it empty when the owner may override
+   * nothing, and omits it when that could not be resolved.
    */
   resolvedUserParams?: string[];
   /**

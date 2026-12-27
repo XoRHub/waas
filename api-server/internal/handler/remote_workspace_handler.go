@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/xorhub/waas/api-server/internal/middleware"
+	"github.com/xorhub/waas/api-server/internal/response"
 	"github.com/xorhub/waas/api-server/internal/service"
 )
 
@@ -112,5 +113,5 @@ func (h *RemoteWorkspaceHandler) Connect(w http.ResponseWriter, r *http.Request)
 		fail(w, r, err)
 		return
 	}
-	ok(w, res)
+	response.JSONWithWarnings(w, http.StatusOK, res, res.Warnings)
 }

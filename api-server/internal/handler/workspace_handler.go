@@ -8,6 +8,7 @@ import (
 
 	"github.com/xorhub/waas/api-server/internal/middleware"
 	"github.com/xorhub/waas/api-server/internal/model"
+	"github.com/xorhub/waas/api-server/internal/response"
 	"github.com/xorhub/waas/api-server/internal/service"
 )
 
@@ -276,7 +277,7 @@ func (h *WorkspaceHandler) Connect(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	created(w, result)
+	response.JSONWithWarnings(w, http.StatusCreated, result, result.Warnings)
 }
 
 // SessionToken handles POST /api/v1/workspaces/{id}/sessions/{sid}/token:

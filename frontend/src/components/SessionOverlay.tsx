@@ -14,6 +14,7 @@ import { SessionFiles } from '@/components/SessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
+import { allowedParams } from '@/lib/userParams';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import {
@@ -167,7 +168,10 @@ export function SessionOverlay({
   const allowList = isRemote || isAdmin ? undefined : (entry?.resolvedUserParams ?? []);
   // In-cluster tuning lives in the profile; remote tuning lives on the
   // chosen endpoint server-side.
-  const savedParams = isRemote ? (entry?.params ?? {}) : (saved?.params ?? {});
+  // saved.params belong to the preferred protocol; the session may run another.
+  const profileParams =
+    protocol === protoSwitch.preferred ? saved?.params : saved?.paramsByProtocol?.[protocol];
+  const savedParams = (isRemote ? entry?.params : profileParams) ?? {};
   // Template-locked values are the session's inherited defaults: surfaced
   // on the "Default" segment exactly like the connection-settings dialog
   // does (ProtocolParamsForm placeholders) — otherwise the two menus show
@@ -204,7 +208,8 @@ export function SessionOverlay({
 
   const applyAndReconnect = () => {
     const merged = { ...savedParams, ...paramDraft };
-    const cleaned = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== ''));
+    // An absent list is unknown, not "nothing": purge nothing then.
+    const cleaned = allowedParams(merged, allowList && entry?.resolvedUserParams);
     if (isRemote) {
       // Remote params live server-side on the entry itself; omitting the
       // credentials keeps the stored Secret untouched. The tweaks land on
@@ -246,7 +251,11 @@ export function SessionOverlay({
       // as that other protocol's.
       ...(protocol !== protoSwitch.preferred && { protocol }),
       params: cleaned,
-      paramsByProtocol: { ...saved?.paramsByProtocol, [protocol]: cleaned },
+      paramsByProtocol: {
+        ...saved?.paramsByProtocol,
+        ...(saved?.params && { [protoSwitch.preferred]: saved.params }),
+        [protocol]: cleaned,
+      },
     };
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },

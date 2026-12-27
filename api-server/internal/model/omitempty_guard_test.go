@@ -15,7 +15,8 @@ import (
 // exact root cause of the "params is null" crash. The generated
 // TypeScript (types.gen.ts) emits arrays, never nullables — this guard
 // keeps that promise true. (Nil maps/slices with omitempty are OMITTED,
-// and the frontend's `?? []` defaults handle absence honestly.)
+// and the frontend's `?? []` defaults handle absence honestly. omitzero
+// also omits nil, but sends an empty one, for when that differs.)
 func TestModelSlicesAndMapsCarryOmitempty(t *testing.T) {
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -56,7 +57,7 @@ func TestModelSlicesAndMapsCarryOmitempty(t *testing.T) {
 				if tag == "" || tag == "-" {
 					continue
 				}
-				if !strings.Contains(tag, "omitempty") {
+				if !strings.Contains(tag, "omitempty") && !strings.Contains(tag, "omitzero") {
 					pos := fset.Position(field.Pos())
 					violations = append(violations, pos.String()+" json:\""+tag+"\"")
 				}

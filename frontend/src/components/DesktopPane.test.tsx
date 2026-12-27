@@ -184,6 +184,23 @@ describe('DesktopPane', () => {
 
     await waitFor(() => expect(onCapabilities).toHaveBeenCalledWith(capabilities, 'rdp'));
   });
+
+  it('shows the warnings of /connect over the session until dismissed', async () => {
+    const answer = {
+      data: connectResult,
+      warnings: ['connection parameters not applied: enable-audio'],
+    };
+    apiMock.api.post.mockResolvedValue(answer);
+
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+
+    expect(screen.getByRole('status').textContent).toContain('not applied: enable-audio');
+    fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('application'));
+  });
 });
 
 describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', () => {
@@ -226,7 +243,11 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     await act(() => vi.advanceTimersByTimeAsync(239_000));
     expect(screen.queryByRole('alert')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(2_000));
-    expect(screen.getByRole('alert').textContent).toContain('connect.idleWarning');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('connect.idleWarning');
+    // Outside the pane's stacking context, above the pull-down tab (z-20).
+    expect(screen.getByRole('application').contains(alert)).toBe(false);
+    expect(alert.className).toContain('z-30');
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     await act(() => vi.advanceTimersByTimeAsync(60_000));

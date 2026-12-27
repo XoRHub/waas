@@ -80,6 +80,89 @@ describe('ConnectionSettingsDialog', () => {
     expect(body.preferences.workspaceSettings).not.toHaveProperty('w1');
   });
 
+  it('does not save back a protocol the workspace no longer offers', async () => {
+    apiMock.api.patch.mockClear();
+    const params = { 'color-depth': '16' };
+    signIn({
+      username: 'marc',
+      preferences: { workspaceSettings: { w1: { protocol: 'rdp', params } } },
+    });
+    renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
+      string,
+      { preferences: { workspaceSettings: Record<string, object> } },
+    ];
+    // Its params stay filed under it, never under the default.
+    expect(body.preferences.workspaceSettings.w1).toEqual({ paramsByProtocol: { rdp: params } });
+  });
+
+  it('keeps the saved protocol when the workspace lists none', async () => {
+    apiMock.api.patch.mockClear();
+    const params = { 'color-depth': '16' };
+    signIn({
+      username: 'marc',
+      preferences: { workspaceSettings: { w1: { protocol: 'rdp', params } } },
+    });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        workspace={{ ...workspace, protocols: undefined } as Workspace}
+        onClose={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
+      string,
+      { preferences: { workspaceSettings: Record<string, object> } },
+    ];
+    expect(body.preferences.workspaceSettings.w1).toEqual({
+      protocol: 'rdp',
+      params,
+      paramsByProtocol: { rdp: params },
+    });
+  });
+
+  it.each([
+    ['only the params the user may still override', ['color-depth'], { 'color-depth': '16' }],
+    ['no param when none may be overridden', [], undefined],
+    [
+      'every param when the rights are unknown',
+      undefined,
+      { 'enable-audio': 'true', 'color-depth': '16' },
+    ],
+  ])('saves %s', async (_, resolvedUserParams, want) => {
+    apiMock.api.patch.mockClear();
+    signIn({
+      username: 'marc',
+      preferences: {
+        workspaceSettings: { w1: { params: { 'enable-audio': 'true', 'color-depth': '16' } } },
+      },
+    });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        workspace={
+          {
+            ...workspace,
+            protocols: [{ name: 'vnc', port: 5901, default: true, resolvedUserParams }],
+          } as Workspace
+        }
+        onClose={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
+      string,
+      { preferences: { workspaceSettings: Record<string, { params?: object }> } },
+    ];
+    expect(body.preferences.workspaceSettings.w1?.params).toEqual(want);
+  });
+
   it('shows the effective config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.

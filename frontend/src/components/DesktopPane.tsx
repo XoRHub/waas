@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
@@ -14,6 +15,7 @@ import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { watchActivity } from '@/components/viewers/activity';
+import { PullDownTab } from '@/components/PullDownTab';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -64,6 +66,8 @@ export const DesktopPane = forwardRef<
      *  (the preference may name another). */
     onCapabilities?: (caps: SessionCapabilities, protocol: string) => void;
     autoFocus?: boolean;
+    /** The page's own buttons, in the pull-down next to the warnings. */
+    tabActions?: ReactNode;
   }
 >(function DesktopPane(
   {
@@ -74,6 +78,7 @@ export const DesktopPane = forwardRef<
     onUpstreamUnreachable,
     onCapabilities,
     autoFocus,
+    tabActions,
   },
   ref,
 ) {
@@ -94,7 +99,8 @@ export const DesktopPane = forwardRef<
   const [idle, setIdle] = useState(false);
   const lastActivity = useRef(0);
   const [idleWarning, setIdleWarning] = useState(false);
-  const idleBannerRef = useRef<HTMLDivElement>(null);
+  // What /connect did not grant as asked (dropped parameters).
+  const [warnings, setWarnings] = useState<string[]>([]);
   // What held the keyboard when the warning came up, through same-origin
   // iframes: a client drops its inner focus once the page takes it away.
   const desktopFocus = useRef<Element | null>(null);
@@ -154,6 +160,14 @@ export const DesktopPane = forwardRef<
     [setBoth],
   );
 
+  // A banner button unmounts focused: hand the keyboard back to the desktop
+  // (the viewer's iframe, else the pane guacd reads).
+  const focusDesktop = () => {
+    const container = containerRef.current;
+    (container?.querySelector('iframe') ?? container)?.focus();
+    (desktopFocus.current as HTMLElement | null)?.focus?.();
+  };
+
   useImperativeHandle(ref, () => ({
     disconnect: () => viewerRef.current?.disconnect(),
     reconnect: () => setGeneration((g) => g + 1),
@@ -179,6 +193,7 @@ export const DesktopPane = forwardRef<
     // a guac client reports while being torn down).
     setFailDetail(null);
     setIdle(false);
+    setWarnings([]);
     setBoth('connecting');
 
     const connect = async () => {
@@ -196,6 +211,7 @@ export const DesktopPane = forwardRef<
           Object.keys(body).length > 0 ? body : undefined,
         );
         result = response.data;
+        if (!cancelled) setWarnings(response.warnings ?? []);
       } catch (e) {
         if (!cancelled) {
           setFailDetail(e instanceof ApiError ? e.message : null);
@@ -233,11 +249,7 @@ export const DesktopPane = forwardRef<
     const container = containerRef.current;
     if (!idleAfterMs || state !== 'connected' || !container) return;
     markActive();
-    // Not the warning's own events: a press that removed it would land
-    // its click on the desktop underneath. Its button does the reset.
-    const unwatch = watchActivity(container, (e) => {
-      if (!idleBannerRef.current?.contains(e.target as Node)) markActive();
-    });
+    const unwatch = watchActivity(container, markActive);
     // Timestamps, not a countdown: a background tab throttles its timers.
     const tick = setInterval(() => {
       const left = lastActivity.current + idleAfterMs - Date.now();
@@ -254,50 +266,65 @@ export const DesktopPane = forwardRef<
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
   return (
-    <div
-      ref={containerRef}
-      // A remote-desktop surface: focusable on purpose (keyboard input
-      // is forwarded to the desktop) — role application tells assistive
-      // tech that keys are consumed here, not by the page. isolate: the
-      // status overlay's z-index stays inside the pane, under the page's
-      // own controls (Retry).
-      role="application"
-      tabIndex={0}
-      className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
-    >
-      <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
-      {Viewer && session?.attempt === attempt && (
-        <Viewer
-          ref={viewerRef}
-          result={session.result}
-          workspaceId={workspaceId}
-          kind={kind}
-          containerRef={containerRef}
-          displayRef={displayRef}
-          clipboard={clipboard}
-          onStateChange={setBoth}
-          onUpstreamUnreachable={onUpstreamUnreachable}
-          onEnd={endSession}
-          onActivity={markActive}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
-          autoFocus={autoFocus}
-        />
-      )}
+    <>
+      <div
+        ref={containerRef}
+        // A remote-desktop surface: focusable on purpose (keyboard input
+        // is forwarded to the desktop) — role application tells assistive
+        // tech that keys are consumed here, not by the page. isolate: the
+        // status overlay's z-index stays inside the pane, under the page's
+        // own controls (Retry).
+        role="application"
+        tabIndex={0}
+        className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
+      >
+        <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
+        {Viewer && session?.attempt === attempt && (
+          <Viewer
+            ref={viewerRef}
+            result={session.result}
+            workspaceId={workspaceId}
+            kind={kind}
+            containerRef={containerRef}
+            displayRef={displayRef}
+            clipboard={clipboard}
+            onStateChange={setBoth}
+            onUpstreamUnreachable={onUpstreamUnreachable}
+            onEnd={endSession}
+            onActivity={markActive}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
+            autoFocus={autoFocus}
+          />
+        )}
+        {state !== 'connected' && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
+            <p>
+              {state === 'connecting' && t('connect.connecting')}
+              {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
+              {state === 'failed' && t('connect.failed')}
+            </p>
+            {failDetail && (
+              <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
+            )}
+          </div>
+        )}
+      </div>
+      {/* Outside the pane: its keys and pointer are not the desktop's (nor
+          activity: a press that removed the warning would land its click on
+          the desktop underneath). Above the pull-down tab, and at the bottom
+          so as not to cover its actions. */}
       {state === 'connected' && idleWarning && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keeps focus where it is
         <div
-          ref={idleBannerRef}
           role="alert"
-          className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
         >
           <span>{t('connect.idleWarning')}</span>
           <button
             type="button"
             onClick={() => {
-              // The button unmounts focused: hand the keyboard back to the
-              // desktop (the viewer's iframe, else the pane guacd reads).
-              const container = containerRef.current;
-              (container?.querySelector('iframe') ?? container)?.focus();
-              (desktopFocus.current as HTMLElement | null)?.focus?.();
+              focusDesktop();
               markActive();
             }}
             className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
@@ -306,18 +333,16 @@ export const DesktopPane = forwardRef<
           </button>
         </div>
       )}
-      {state !== 'connected' && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
-          <p>
-            {state === 'connecting' && t('connect.connecting')}
-            {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
-            {state === 'failed' && t('connect.failed')}
-          </p>
-          {failDetail && (
-            <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
-          )}
-        </div>
+      {state === 'connected' && (
+        <PullDownTab
+          actions={tabActions}
+          warnings={warnings}
+          onDismiss={() => {
+            focusDesktop();
+            setWarnings([]);
+          }}
+        />
       )}
-    </div>
+    </>
   );
 });

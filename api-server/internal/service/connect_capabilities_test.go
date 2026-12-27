@@ -187,13 +187,29 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		assertConnect(t, f, res, granted)
 	})
 
-	// The template is gone: the session still opens, every right is denied
-	// and no template preference is read.
+	// Deleted before the workspace left Running: the session still opens,
+	// every right is denied and no template preference is read.
 	t.Run("unresolved template fails closed", func(t *testing.T) {
 		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		tpl := grandfatheredTemplate()
 		seedRunningWorkspace(t, f, "uid-1", tpl)
 		if err := f.kube.Delete(ctx, tpl); err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		assertConnect(t, f, res, capsView{copyLock: model.ClipboardLockPolicy, pasteLock: model.ClipboardLockPolicy})
+	})
+
+	// The pod still serves vnc, but its locked params are no longer known.
+	t.Run("running protocol removed from the template fails closed", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "rdp", Port: 3389, Default: true}}
+		if err := f.kube.Update(ctx, tpl); err != nil {
 			t.Fatal(err)
 		}
 		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})

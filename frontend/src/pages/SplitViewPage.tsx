@@ -215,7 +215,7 @@ function Leaf({ leaf, canSplit, onSplit, onClose, onPick }: { leaf: LeafNode } &
         </div>
       )}
       {/* Hover toolbar: split horizontally/vertically, swap workspace, close. */}
-      <div className="absolute right-2 top-2 z-10 flex gap-1 rounded-md bg-slate-900/85 p-1 opacity-0 shadow transition-opacity group-hover/pane:opacity-100">
+      <div className="absolute right-2 top-2 z-30 flex gap-1 rounded-md bg-slate-900/85 p-1 opacity-0 shadow transition-opacity group-hover/pane:opacity-100">
         {canSplit && (
           <>
             <ToolButton title={t('splitView.splitRight')} onClick={() => onSplit(leaf.id, 'row')}>

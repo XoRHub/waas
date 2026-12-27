@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +58,70 @@ func TestWorkspaceViewListsTheSettableSettings(t *testing.T) {
 	got := workspaceToModel(ws, tpl, []waasv1alpha2.WorkspacePolicy{{}}).SettableProtocolSettings
 	if len(got) != 1 || got[0] != "encoding.max_frame_rate" {
 		t.Errorf("with the right: got %v", got)
+	}
+}
+
+// The offered connect params are what the owner may override: empty without
+// the protocolParams right (which the template's owner holds without the
+// template's field), nil when that cannot be known.
+func TestWorkspaceViewOffersOnlyTheOverridableParams(t *testing.T) {
+	granted := []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams}
+	denying := []waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)}
+	alice := &model.User{ID: "u1", Username: "alice"}
+	for _, tc := range []struct {
+		name      string
+		overrides *waasv1alpha2.TemplateOverrides
+		policies  []waasv1alpha2.WorkspacePolicy
+		listErr   error
+		owner     *model.User
+		want      []string
+	}{
+		{"granted", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, nil, nil, alice, []string{"enable-audio"}},
+		{"template denies", nil, nil, nil, alice, []string{}},
+		{"template owner", &waasv1alpha2.TemplateOverrides{Owner: "alice"}, nil, nil, alice, []string{"enable-audio"}},
+		{"template owner, policy denies", &waasv1alpha2.TemplateOverrides{Owner: "alice"}, denying, nil, alice, []string{}},
+		{"policy denies", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, denying, nil, alice, []string{}},
+		{"unknown owner", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, nil, nil, nil, nil},
+		{"policy list failed", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, nil, errors.New("boom"), alice, nil},
+	} {
+		tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, UserParams: []string{"enable-audio"}}},
+			Overrides: tc.overrides,
+		}}
+		m := workspaceToModel(&waasv1alpha2.Workspace{}, tpl, tc.policies)
+		offerUserParams(&m, tpl, paramRightsOf(tc.owner, tc.policies, tc.listErr))
+		if got := m.Protocols[0].ResolvedUserParams; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: offered %#v, want %#v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The views judge the owner's CURRENT groups, as /connect does, not the
+// identity frozen on the workspace (none at all on a kubectl-created one).
+func TestWorkspaceViewJudgesTheOwnersCurrentGroups(t *testing.T) {
+	devs := restrictivePolicy(waasv1alpha2.FieldProtocolParams)
+	devs.Name = "devs"
+	devs.Spec.Subjects = []waasv1alpha2.PolicySubject{{Kind: "Group", Name: "devs"}}
+	devs.Spec.Priority = 10
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice", Groups: []string{"devs"}}},
+		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv), devs})
+	runningWorkspace(t, f, "uid-1")
+	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
+
+	one, err := f.workspace.Get(context.Background(), actor, "uid-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(one.Protocols[0].ResolvedUserParams) == 0 {
+		t.Fatal("Get: the owner's current groups grant protocolParams, nothing offered")
+	}
+	// The personal listing selects on the owner label, unset by the seed.
+	all, err := f.workspace.List(context.Background(), actor, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all[0].Protocols[0].ResolvedUserParams) == 0 {
+		t.Fatal("List: the owner's current groups grant protocolParams, nothing offered")
 	}
 }
 
