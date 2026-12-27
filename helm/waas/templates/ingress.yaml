@@ -73,8 +73,8 @@ spec:
               service:
                 name: {{ .Release.Name }}-wwt
                 port: { name: http }
-          # The waas-agent's file routes of a vnc session, whose
-          # desktop stream is the /ws WebSocket alone.
+          # The waas-agent's routes: files of a vnc or kasmvnc session,
+          # audio WebSockets of a kasmvnc one.
           - path: /p/agent
             pathType: Prefix
             backend:

@@ -1,19 +1,16 @@
 package kasm
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,7 +19,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/xorhub/waas/shared/auth"
-	"github.com/xorhub/waas/shared/waasagent"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -443,280 +439,35 @@ func TestFreshQueryTokenBeatsExpiredCookie(t *testing.T) {
 	}
 }
 
-// newFakeAgent mimics the waas-agent: plain HTTP, the same Basic
-// pair as KasmVNC, echoing method and path (in the body, and in the
-// X-Fake-Agent header even on an error) — and, on the audio routes, a
-// WebSocket that speaks one binary frame then echoes. Like
-// newFakeKasmVNC it asserts nothing of the platform's leaks upstream.
-func newFakeAgent(t *testing.T) (*httptest.Server, *atomic.Int32) {
-	t.Helper()
-	var hits atomic.Int32
-	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.Header().Set("X-Fake-Agent", r.URL.Path)
-		if u, p, ok := r.BasicAuth(); !ok || u != "kasm_user" || p != "vnc-pw-1" {
-			http.Error(w, "401", http.StatusUnauthorized)
-			return
-		}
-		if r.Header.Get("Cookie") != "" {
-			t.Errorf("platform cookie leaked to the agent: %q", r.Header.Get("Cookie"))
-		}
-		if r.URL.Path == waasagent.PathAudio || r.URL.Path == waasagent.PathMic {
-			ws, err := upgrader.Upgrade(w, r, nil)
-			if err != nil {
-				return
-			}
-			defer ws.Close()
-			_ = ws.WriteMessage(websocket.BinaryMessage, []byte("PCM "+r.URL.Path))
-			for {
-				mt, msg, err := ws.ReadMessage()
-				if err != nil {
-					return
-				}
-				if err := ws.WriteMessage(mt, msg); err != nil {
-					return
-				}
-			}
-		}
-		fmt.Fprintf(w, "AGENT %s %s", r.Method, r.URL.RequestURI())
-	}))
-	t.Cleanup(srv.Close)
-	return srv, &hits
-}
-
-func filesToken(t *testing.T, signer *auth.Signer, sid string, grant auth.FileTransferGrant) string {
-	t.Helper()
-	return grantsToken(t, signer, sid, grant, auth.AudioGrant{})
-}
-
-func grantsToken(t *testing.T, signer *auth.Signer, sid string, files auth.FileTransferGrant, audio auth.AudioGrant) string {
-	t.Helper()
-	token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "u1", sid, "ws1", auth.ClipboardGrant{}, files, audio, time.Minute))
-	if err != nil {
-		t.Fatalf("signing: %v", err)
-	}
-	return token
-}
-
-// Every file route is gated on the token's grant, each with exactly one
-// method, and only an allowed request reaches the sidecar — with the
-// injected Basic pair and its query intact.
-func TestFileRoutesGatedOnTheGrant(t *testing.T) {
-	upstream, kasmHits := newFakeKasmVNC(t)
-	agent, agentHits := newFakeAgent(t)
-	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
-	server := httptest.NewServer(handler)
-	defer server.Close()
-
-	none := auth.FileTransferGrant{}
-	down := auth.FileTransferGrant{Download: true}
-	up := auth.FileTransferGrant{Upload: true}
-	both := auth.FileTransferGrant{Upload: true, Download: true}
-	cases := []struct {
-		grant  auth.FileTransferGrant
-		method string
-		path   string
-		want   int
-		body   string
-	}{
-		// No grant: everything 403, nothing reaches the sidecar.
-		{none, http.MethodGet, "/waas/files", http.StatusForbidden, ""},
-		{none, http.MethodGet, "/waas/files/download?path=a.txt", http.StatusForbidden, ""},
-		{none, http.MethodPost, "/waas/files/upload", http.StatusForbidden, ""},
-		// Download only: list and download, no upload.
-		{down, http.MethodGet, "/waas/files?path=Documents", http.StatusOK, "AGENT GET /files?path=Documents"},
-		{down, http.MethodGet, "/waas/files/download?path=a.txt", http.StatusOK, "AGENT GET /files/download?path=a.txt"},
-		{down, http.MethodPost, "/waas/files/upload", http.StatusForbidden, ""},
-		// Upload only: list and upload, no download.
-		{up, http.MethodGet, "/waas/files", http.StatusOK, "AGENT GET /files"},
-		{up, http.MethodPost, "/waas/files/upload?dir=in", http.StatusOK, "AGENT POST /files/upload?dir=in"},
-		{up, http.MethodGet, "/waas/files/download?path=a.txt", http.StatusForbidden, ""},
-		// One method per route, whatever the grant.
-		{both, http.MethodPost, "/waas/files", http.StatusMethodNotAllowed, ""},
-		{both, http.MethodPost, "/waas/files/download?path=a.txt", http.StatusMethodNotAllowed, ""},
-		{both, http.MethodGet, "/waas/files/upload", http.StatusMethodNotAllowed, ""},
-		{both, http.MethodDelete, "/waas/files/download?path=a.txt", http.StatusMethodNotAllowed, ""},
-		// Unknown agent routes, including normalization tricks that must
-		// not resolve to a gated one.
-		{both, http.MethodGet, "/waas", http.StatusNotFound, ""},
-		{both, http.MethodGet, "/waas/", http.StatusNotFound, ""},
-		{both, http.MethodGet, "/waas/other", http.StatusNotFound, ""},
-		{both, http.MethodGet, "/waas/files/../files/download/../../../api/downloads", http.StatusNotFound, ""},
-		// Trailing-slash and dot variants normalize onto the gated route.
-		{down, http.MethodGet, "/waas/files/", http.StatusOK, "AGENT GET /files"},
-		{none, http.MethodGet, "/waas//files/./download?path=a.txt", http.StatusForbidden, ""},
-	}
-	for _, tc := range cases {
-		agentBefore := agentHits.Load()
-		req, _ := http.NewRequest(tc.method, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
-		req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", tc.grant)})
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("%s %s: %v", tc.method, tc.path, err)
-		}
-		body := readAll(t, resp)
-		if resp.StatusCode != tc.want {
-			t.Errorf("%+v %s %s: expected %d, got %d (%s)", tc.grant, tc.method, tc.path, tc.want, resp.StatusCode, strings.TrimSpace(body))
-		}
-		if tc.body != "" && body != tc.body {
-			t.Errorf("%s %s: expected upstream %q, got %q", tc.method, tc.path, tc.body, body)
-		}
-		if reached := agentHits.Load() > agentBefore; reached != (tc.want == http.StatusOK) {
-			t.Errorf("%+v %s %s: agent reached=%v for status %d", tc.grant, tc.method, tc.path, reached, resp.StatusCode)
-		}
-	}
-	if kasmHits.Load() != 0 {
-		t.Fatalf("no file route may reach KasmVNC itself; got %d hits", kasmHits.Load())
-	}
-
-	// A sibling path that merely starts with the prefix letters is KasmVNC's.
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waasx.js", nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", none)})
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if body := readAll(t, resp); resp.StatusCode != http.StatusOK || body != "KASM_PAGE /waasx.js" {
-		t.Fatalf("expected the KasmVNC page for /waasx.js, got %d %q", resp.StatusCode, body)
-	}
-}
-
-// The audio routes are gated on the audio grant, each direction its own,
-// and a full file-transfer grant opens neither. The gate table is
-// exercised with plain GETs: an allowed one reaches the sidecar's route
-// (its X-Fake-Agent header names it), whose upgrader answers 400 to a
-// non-WebSocket request.
-func TestAudioRoutesGatedOnTheGrant(t *testing.T) {
-	upstream, kasmHits := newFakeKasmVNC(t)
-	agent, agentHits := newFakeAgent(t)
-	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
-	server := httptest.NewServer(handler)
-	defer server.Close()
-
-	files := auth.FileTransferGrant{Upload: true, Download: true}
-	playback := auth.AudioGrant{Playback: true}
-	mic := auth.AudioGrant{Microphone: true}
-	for _, tc := range []struct {
-		files   auth.FileTransferGrant
-		audio   auth.AudioGrant
-		method  string
-		path    string
-		want    int
-		reached bool
-	}{
-		{files, auth.AudioGrant{}, http.MethodGet, "/waas/audio", http.StatusForbidden, false},
-		{files, auth.AudioGrant{}, http.MethodGet, "/waas/mic", http.StatusForbidden, false},
-		{auth.FileTransferGrant{}, playback, http.MethodGet, "/waas/mic", http.StatusForbidden, false},
-		{auth.FileTransferGrant{}, mic, http.MethodGet, "/waas/audio", http.StatusForbidden, false},
-		{auth.FileTransferGrant{}, playback, http.MethodPost, "/waas/audio", http.StatusMethodNotAllowed, false},
-		{auth.FileTransferGrant{}, mic, http.MethodPost, "/waas/mic", http.StatusMethodNotAllowed, false},
-		{auth.FileTransferGrant{}, playback, http.MethodGet, "/waas/audio", http.StatusBadRequest, true},
-		{auth.FileTransferGrant{}, mic, http.MethodGet, "/waas/mic", http.StatusBadRequest, true},
-		// An audio grant opens no file route.
-		{auth.FileTransferGrant{}, auth.AudioGrant{Playback: true, Microphone: true}, http.MethodGet, "/waas/files", http.StatusForbidden, false},
-	} {
-		agentBefore := agentHits.Load()
-		req, _ := http.NewRequest(tc.method, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
-		req.AddCookie(&http.Cookie{Name: cookieName, Value: grantsToken(t, signer, "sess-1", tc.files, tc.audio)})
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body := readAll(t, resp)
-		if resp.StatusCode != tc.want {
-			t.Errorf("%+v/%+v %s %s: expected %d, got %d (%s)", tc.files, tc.audio, tc.method, tc.path, tc.want, resp.StatusCode, strings.TrimSpace(body))
-		}
-		if reached := agentHits.Load() > agentBefore; reached != tc.reached {
-			t.Errorf("%+v %s %s: agent reached=%v for status %d", tc.audio, tc.method, tc.path, reached, resp.StatusCode)
-		}
-		if want := strings.TrimPrefix(tc.path, "/waas"); tc.reached && resp.Header.Get("X-Fake-Agent") != want {
-			t.Errorf("%s: expected the agent's %s route to answer, got %q", tc.path, want, resp.Header.Get("X-Fake-Agent"))
-		}
-	}
-	if kasmHits.Load() != 0 {
-		t.Fatalf("no audio route may reach KasmVNC itself; got %d hits", kasmHits.Load())
-	}
-}
-
 // A WebSocket upgrade whose Origin is another site (or opaque) is refused
-// before anything upstream — desktop stream and agent sockets alike; a
-// same-origin one and an Origin-less one (health probes) go through.
+// before anything upstream; a same-origin one and an Origin-less one
+// (health probes) go through.
 func TestCrossOriginUpgradeRefused(t *testing.T) {
 	upstream, kasmHits := newFakeKasmVNC(t)
-	agent, agentHits := newFakeAgent(t)
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	token := grantsToken(t, signer, "sess-1", auth.FileTransferGrant{}, auth.AudioGrant{Playback: true})
+	token := connectionToken(t, signer, "sess-1")
 	dialer := websocket.Dialer{Subprotocols: []string{"binary"}}
-	for _, p := range []string{"/websockify", "/waas/audio"} {
-		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1" + p + "?token=" + token
-		for _, origin := range []string{"https://evil.example", "null", "http://127.0.0.1.evil.example"} {
-			before := kasmHits.Load() + agentHits.Load()
-			_, resp, err := dialer.Dial(wsURL, http.Header{"Origin": []string{origin}})
-			if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
-				t.Errorf("%s from %s: expected 403, got err=%v resp=%v", p, origin, err, resp)
-			}
-			if kasmHits.Load()+agentHits.Load() != before {
-				t.Errorf("%s from %s: a cross-origin upgrade must reach nothing upstream", p, origin)
-			}
+	const p = "/websockify"
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1" + p + "?token=" + token
+	for _, origin := range []string{"https://evil.example", "null", "http://127.0.0.1.evil.example"} {
+		before := kasmHits.Load()
+		_, resp, err := dialer.Dial(wsURL, http.Header{"Origin": []string{origin}})
+		if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s from %s: expected 403, got err=%v resp=%v", p, origin, err, resp)
 		}
-		for _, h := range []http.Header{{"Origin": []string{server.URL}}, nil} {
-			ws, _, err := dialer.Dial(wsURL, h)
-			if err != nil {
-				t.Fatalf("%s with Origin %v: %v", p, h, err)
-			}
-			ws.Close()
+		if kasmHits.Load() != before {
+			t.Errorf("%s from %s: a cross-origin upgrade must reach nothing upstream", p, origin)
 		}
 	}
-}
-
-// The audio WebSocket is relayed to the sidecar end to end, and it is
-// not a desktop stream: it never heartbeats nor ends the session.
-func TestAudioWebsocketPassthroughIsNotADesktopStream(t *testing.T) {
-	upstream, _ := newFakeKasmVNC(t)
-	agent, _ := newFakeAgent(t)
-	api := &fakeAPI{info: kasmInfo(t, upstream)}
-	handler, signer := newTestHandler(t, api)
-	handler.heartbeatEvery = time.Millisecond
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
-	server := httptest.NewServer(handler)
-	defer server.Close()
-
-	token := grantsToken(t, signer, "sess-1", auth.FileTransferGrant{}, auth.AudioGrant{Playback: true, Microphone: true})
-	for _, p := range []string{"/waas/audio", "/waas/mic"} {
-		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/p/kasmvnc/sess-1" + p + "?token=" + token
-		ws, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Origin": []string{server.URL}})
+	for _, h := range []http.Header{{"Origin": []string{server.URL}}, nil} {
+		ws, _, err := dialer.Dial(wsURL, h)
 		if err != nil {
-			t.Fatalf("dialing %s through the proxy: %v", p, err)
-		}
-		if _, msg, err := ws.ReadMessage(); err != nil || string(msg) != "PCM "+strings.TrimPrefix(p, "/waas") {
-			t.Fatalf("%s: expected the agent's first frame, got %q err=%v", p, msg, err)
-		}
-		if err := ws.WriteMessage(websocket.BinaryMessage, []byte("frame-1")); err != nil {
-			t.Fatal(err)
-		}
-		if _, msg, err := ws.ReadMessage(); err != nil || string(msg) != "frame-1" {
-			t.Fatalf("%s: expected the echo, got %q err=%v", p, msg, err)
+			t.Fatalf("%s with Origin %v: %v", p, h, err)
 		}
 		ws.Close()
-	}
-	time.Sleep(20 * time.Millisecond)
-	if api.beats.Load() != 0 || api.ended.Load() != 0 {
-		t.Fatalf("audio sockets must not count as desktop streams: beats=%d ended=%d", api.beats.Load(), api.ended.Load())
 	}
 }
 
@@ -728,7 +479,10 @@ func TestDownloadsPathsStayBlockedWithGrant(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	token := filesToken(t, signer, "sess-1", auth.FileTransferGrant{Upload: true, Download: true})
+	token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "u1", "sess-1", "ws1", auth.ClipboardGrant{}, auth.FileTransferGrant{Upload: true, Download: true}, auth.AudioGrant{}, time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{"/api/downloads", "/Downloads/Downloads/secret.txt"} {
 		req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1"+p, nil)
 		req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
@@ -747,15 +501,11 @@ func TestDownloadsPathsStayBlockedWithGrant(t *testing.T) {
 }
 
 // The cookie refresh: a fresh query token re-sets the session cookie and
-// answers 204 without touching KasmVNC or the sidecar; a bad or
+// answers 204 without touching KasmVNC; a bad or
 // mismatched token is refused exactly like any kasm request.
 func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	upstream, kasmHits := newFakeKasmVNC(t)
-	agent, agentHits := newFakeAgent(t)
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -783,8 +533,8 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	if cookie == nil || cookie.Value != fresh || cookie.Path != "/p/kasmvnc/sess-1" || !cookie.HttpOnly {
 		t.Fatalf("expected the scoped session cookie re-set from the fresh token, got %+v", cookie)
 	}
-	if kasmHits.Load() != 0 || agentHits.Load() != 0 {
-		t.Fatalf("the refresh must touch nothing upstream; kasm=%d agent=%d", kasmHits.Load(), agentHits.Load())
+	if kasmHits.Load() != 0 {
+		t.Fatalf("the refresh must touch nothing upstream; kasm=%d", kasmHits.Load())
 	}
 
 	for _, tc := range []struct {
@@ -809,99 +559,54 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	}
 }
 
-// Sidecar absent (the template's agent.enabled off, or a workspace started
-// before it was enabled): 503, not the desktop's 502.
-func TestFileRoutesAnswer503WithoutTheSidecar(t *testing.T) {
-	upstream, _ := newFakeKasmVNC(t)
+// The waas-agent's routes moved to /p/agent: under the kasmvnc session
+// they are a 404 whatever the token grants, answered here — neither the
+// sidecar (nothing relays to it from this annex any more) nor the
+// desktop, which could serve anything under that name, is reached.
+func TestFormerAgentRoutesAreGone(t *testing.T) {
+	upstream, hits := newFakeKasmVNC(t)
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closedURL, _ := url.Parse(closed.URL)
-	closed.Close()
-	port, _ := strconv.Atoi(closedURL.Port())
-	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waas/files", nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", auth.FileTransferGrant{Download: true})})
+	token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "u1", "sess-1", "ws1", auth.ClipboardGrant{},
+		auth.FileTransferGrant{Upload: true, Download: true}, auth.AudioGrant{Playback: true, Microphone: true}, time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/waas/files"},
+		{http.MethodGet, "/waas/files/download?path=a.txt"},
+		{http.MethodPost, "/waas/files/upload"},
+		{http.MethodGet, "/waas/audio"},
+		{http.MethodGet, "/waas/mic"},
+		{http.MethodGet, "/waas"},
+		{http.MethodGet, "/waas/"},
+		{http.MethodGet, "/waas/anything"},
+		{http.MethodGet, "//waas/./files"},
+	} {
+		req, _ := http.NewRequest(tc.method, server.URL+"/p/kasmvnc/sess-1"+tc.path, nil)
+		req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s %s: expected 404, got %d", tc.method, tc.path, resp.StatusCode)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("a former agent route must not reach the desktop; got %d hits", hits.Load())
+	}
+	// A sibling path that merely starts with the prefix letters is KasmVNC's.
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/waasx.js", nil)
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503 without the sidecar, got %d", resp.StatusCode)
-	}
-}
-
-// The policy's upload cap rides the token: a declared length over it is
-// refused before the sidecar is reached, a chunked body is cut off once
-// it passes it, both 413; a body of exactly the cap goes through, and so
-// does any size without a cap.
-func TestUploadCappedByTheGrant(t *testing.T) {
-	upstream, _ := newFakeKasmVNC(t)
-	// Keyed by case: a cut-off request may reach the sidecar after its 413.
-	var reachedBy sync.Map
-	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reachedBy.Store(r.Header.Get("X-Case"), true)
-		n, err := io.Copy(io.Discard, r.Body)
-		if err != nil {
-			http.Error(w, "truncated", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprintf(w, "AGENT %d", n)
-	}))
-	defer agent.Close()
-	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
-	agentURL, _ := url.Parse(agent.URL)
-	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agent.Port = int32(port)
-	server := httptest.NewServer(handler)
-	defer server.Close()
-
-	const limit = 1024
-	cases := []struct {
-		name    string
-		limit   int64
-		size    int
-		chunked bool
-		want    int
-	}{
-		{"declared, at the cap", limit, limit, false, http.StatusOK},
-		{"declared, one byte over", limit, limit + 1, false, http.StatusRequestEntityTooLarge},
-		{"chunked, at the cap", limit, limit, true, http.StatusOK},
-		{"chunked, one byte over", limit, limit + 1, true, http.StatusRequestEntityTooLarge},
-		{"chunked, far over", limit, 64 * limit, true, http.StatusRequestEntityTooLarge},
-		{"no cap", 0, 64 * limit, false, http.StatusOK},
-		{"no cap, chunked", 0, 64 * limit, true, http.StatusOK},
-	}
-	for _, tc := range cases {
-		var body io.Reader = bytes.NewReader(make([]byte, tc.size))
-		if tc.chunked {
-			// Hides the length: the client sends Transfer-Encoding: chunked.
-			body = struct{ io.Reader }{body}
-		}
-		req, _ := http.NewRequest(http.MethodPost, server.URL+"/p/kasmvnc/sess-1/waas/files/upload", body)
-		if chunked := req.ContentLength <= 0; chunked != tc.chunked {
-			t.Fatalf("%s: chunked=%v", tc.name, chunked)
-		}
-		req.Header.Set("X-Case", tc.name)
-		req.AddCookie(&http.Cookie{Name: cookieName, Value: filesToken(t, signer, "sess-1", auth.FileTransferGrant{Upload: true, MaxUploadBytes: tc.limit})})
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		got := readAll(t, resp)
-		if resp.StatusCode != tc.want {
-			t.Errorf("%s: expected %d, got %d (%s)", tc.name, tc.want, resp.StatusCode, strings.TrimSpace(got))
-		}
-		if tc.want == http.StatusOK && got != fmt.Sprintf("AGENT %d", tc.size) {
-			t.Errorf("%s: the sidecar must get the whole body, got %q", tc.name, got)
-		}
-		// A chunked over-cap body is cut mid-relay: whether the sidecar saw
-		// the request by then is a race.
-		if _, reached := reachedBy.Load(tc.name); (!tc.chunked || tc.want == http.StatusOK) && reached != (tc.want == http.StatusOK) {
-			t.Errorf("%s: agent reached=%v", tc.name, reached)
-		}
+	if body := readAll(t, resp); resp.StatusCode != http.StatusOK || body != "KASM_PAGE /waasx.js" {
+		t.Fatalf("expected the KasmVNC page for /waasx.js, got %d %q", resp.StatusCode, body)
 	}
 }

@@ -46,9 +46,9 @@ type ConnectionInfo struct {
 	// user overrides), resolved server-side.
 	Params map[string]string `json:"params,omitempty"`
 	// Agent: the api-server marks a desktop pod of this cluster whose
-	// template runs the waas-agent for this session's protocol and, on
-	// vnc, that carries the sidecar; never a remote machine. The guacd
-	// sessions' file routes need it.
+	// template runs the waas-agent for this session's protocol and that
+	// carries the sidecar; never a remote machine. The agent routes
+	// (/p/agent) need it.
 	Agent bool `json:"agent,omitempty"`
 	// SFTP: a remote endpoint that opted in to guacd's SFTP. Without it
 	// the session gets no SFTP whatever its token grants.

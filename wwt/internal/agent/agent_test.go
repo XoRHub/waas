@@ -20,18 +20,19 @@ import (
 	"github.com/xorhub/waas/wwt/internal/proxy"
 )
 
-// The full gate table (grants, methods, path tricks, the upload cap) is
-// pinned through the kasmvnc mount, which shares Proxy.Serve
-// (internal/kasm). What is tested here is the /p/agent/ mount's own:
-// which sessions it serves, that it serves the file routes alone, and
-// that the shared gate does stand in front of it.
+// What is tested here is which sessions the mount serves, what it serves
+// to a guacd one (the file routes alone) and that the gate stands in
+// front of it; the full gate table is pinned on a kasmvnc session.
 
-type fakeAPI struct{ info *proxy.ConnectionInfo }
+type fakeAPI struct {
+	info  *proxy.ConnectionInfo
+	ended atomic.Int32
+}
 
 func (f *fakeAPI) ConnectionInfo(context.Context, string) (*proxy.ConnectionInfo, error) {
 	return f.info, nil
 }
-func (f *fakeAPI) EndSession(context.Context, string) {}
+func (f *fakeAPI) EndSession(context.Context, string) { f.ended.Add(1) }
 func (f *fakeAPI) Heartbeat(context.Context, string)  {}
 
 // fixture mounts the annex behind the real gateway mux, in front of a
@@ -54,7 +55,15 @@ func fixture(t *testing.T, info proxy.ConnectionInfo) (server *httptest.Server, 
 		fmt.Fprintf(w, "AGENT %s %s", r.Method, r.URL.RequestURI())
 	}))
 	t.Cleanup(sidecar.Close)
-	u, _ := url.Parse(sidecar.URL)
+	server, signer, _ = mount(t, info, sidecar.URL)
+	return server, signer, hits
+}
+
+// mount puts the annex behind the real gateway mux, in front of the
+// sidecar at the given URL.
+func mount(t *testing.T, info proxy.ConnectionInfo, sidecarURL string) (*httptest.Server, *auth.Signer, *fakeAPI) {
+	t.Helper()
+	u, _ := url.Parse(sidecarURL)
 	port, _ := strconv.Atoi(u.Port())
 	info.Hostname, info.Password = u.Hostname(), "desktop-pw"
 
@@ -68,9 +77,10 @@ func fixture(t *testing.T, info proxy.ConnectionInfo) (server *httptest.Server, 
 	t.Cleanup(keys.Close)
 	annex := NewAnnex()
 	annex.Port = int32(port)
-	server = httptest.NewServer(gateway.NewMux("waas-test", jwks.NewClient(keys.URL), &fakeAPI{info: &info}, annex))
+	api := &fakeAPI{info: &info}
+	server := httptest.NewServer(gateway.NewMux("waas-test", jwks.NewClient(keys.URL), api, annex))
 	t.Cleanup(server.Close)
-	return server, signer, hits
+	return server, signer, api
 }
 
 var everything = auth.NewConnectionClaims("waas-test", "u1", "sess-1", "ws1", auth.ClipboardGrant{},
@@ -206,13 +216,14 @@ func TestServesTheFileRoutesAlone(t *testing.T) {
 }
 
 // Nothing is dialed for a session the api-server did not mark (a remote
-// machine, a desktop without the sidecar) nor for an annex protocol's:
-// the session password never goes to port 4800 of an unmarked host.
+// machine, a desktop without the sidecar, kasmvnc included) nor for a
+// protocol the agent does not serve: the session password never goes to
+// port 4800 of an unmarked host.
 func TestRefusesSessionsWithoutTheAgent(t *testing.T) {
 	for name, info := range map[string]proxy.ConnectionInfo{
 		"remote or undeclared vnc": {Protocol: "vnc", Port: 5900},
 		"remote ssh":               {Protocol: "ssh", Port: 22},
-		"kasmvnc, its own route":   {Protocol: "kasmvnc", Port: 6901, Agent: true},
+		"kasmvnc, no sidecar":      {Protocol: "kasmvnc", Port: 6901},
 		"selkies":                  {Protocol: "selkies", Port: 3000, Agent: true},
 		"unknown protocol":         {Protocol: "telnet", Port: 23, Agent: true},
 	} {

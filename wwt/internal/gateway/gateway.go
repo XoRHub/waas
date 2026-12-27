@@ -58,6 +58,15 @@ type Annex interface {
 	ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string)
 }
 
+// PortalOnly is an Annex whose routes only the portal's own pages call
+// (fetch, links, sockets): the mux refuses its requests a browser marks
+// as coming from another page, the session route included. A GET the
+// user started themselves (Sec-Fetch-Site: none: a pasted or bookmarked
+// download link, a download manager) still passes: no page sees its
+// answer. The desktop clients' annexes cannot be portal-only: their
+// pages are loaded by navigation.
+type PortalOnly interface{ PortalOnly() }
+
 // Mux serves {prefix}{sessionID}/… for each registered Annex.
 type Mux struct {
 	issuer  string
@@ -109,6 +118,14 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// absent Origin is a non-browser client (health probes) and passes.
 	if IsWebSocketUpgrade(r) && !sameOrigin(r) {
 		http.Error(w, "cross-origin WebSocket refused", http.StatusForbidden)
+		return
+	}
+	// The cookie is SameSite=Strict, which a sibling subdomain (same site)
+	// still gets attached. A WebSocket handshake is left to the Origin
+	// check above, stricter and sent by every browser.
+	userGET := r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") == "none"
+	if _, only := annex.(PortalOnly); only && !IsWebSocketUpgrade(r) && !userGET && !auth.SameOriginRequest(r) {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
 	}
 

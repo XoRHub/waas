@@ -55,8 +55,8 @@ spec:
         - path:
             type: PathPrefix
             value: /p/selkies
-        # The waas-agent's file routes of a vnc session, whose
-        # desktop stream is the /ws WebSocket alone.
+        # The waas-agent's routes: files of a vnc or kasmvnc session,
+        # audio WebSockets of a kasmvnc one.
         - path:
             type: PathPrefix
             value: /p/agent

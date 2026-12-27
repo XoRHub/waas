@@ -1,5 +1,5 @@
 import { api, ApiError } from '@/lib/api';
-import { kasmvncPath } from '@/lib/kasmvncPath';
+import { agentPath } from '@/lib/agentPath';
 import type { ConnectResult } from '@/types';
 
 /**
@@ -39,34 +39,41 @@ export async function setAnnexCookie(path: string, token: string): Promise<void>
  * Re-sets an annex session's cookie from a fresh connection token: the
  * cookie IS the token, and a desktop outlives its TTL — without this the
  * client's requests and the Files routes start failing with 401 a
- * few minutes in. Returns the minting's result: the new token and the
- * capabilities it was signed with.
+ * few minutes in. Each route of the session has its own cookie (wwt
+ * scopes it to the route): `paths` names every one to re-set from that
+ * one token, each attempted whatever the others answer. Returns the
+ * minting's result: the new token and the capabilities it was signed with.
  */
 export async function refreshAnnexCookie(
-  path: string,
+  paths: string | string[],
   workspaceId: string,
   sessionId: string,
 ): Promise<ConnectResult> {
   const { data } = await api.post<ConnectResult>(
     `/api/v1/workspaces/${workspaceId}/sessions/${sessionId}/token`,
   );
-  await setAnnexCookie(path, data.connectionToken);
+  const set = await Promise.allSettled(
+    [paths].flat().map((p) => setAnnexCookie(p, data.connectionToken)),
+  );
+  const failed = set.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
   return data;
 }
 
-/** refreshAnnexCookie for a kasmvnc session. */
-export const refreshKasmCookie = (workspaceId: string, sessionId: string) =>
-  refreshAnnexCookie(kasmvncPath(encodeURIComponent(sessionId)), workspaceId, sessionId);
+/** refreshAnnexCookie for a session's waas-agent routes. */
+export const refreshAgentCookie = (workspaceId: string, sessionId: string) =>
+  refreshAnnexCookie(agentPath(encodeURIComponent(sessionId)), workspaceId, sessionId);
 
 /**
- * Re-sets an annex session's cookie at half the token life for as long as
- * the session is up, starting from the token the session was opened
- * with. A failed refresh is retried at the next tick, unless the server
- * says the session is over (404, 409): its id is dead, and so is the
- * loop. Returns the stop function (the session ended).
+ * Re-sets an annex session's cookies (refreshAnnexCookie's `paths`) at
+ * half the token life for as long as the session is up, starting from
+ * the token the session was opened with. A failed refresh is retried at
+ * the next tick, unless the server says the session is over (404, 409):
+ * its id is dead, and so is the loop. Returns the stop function (the
+ * session ended).
  */
 export function keepAnnexCookieFresh(
-  path: string,
+  paths: string | string[],
   workspaceId: string,
   sessionId: string,
   token: string,
@@ -80,7 +87,7 @@ export function keepAnnexCookieFresh(
   const refresh = async () => {
     if (stopped) return;
     try {
-      ttl = tokenTTL((await refreshAnnexCookie(path, workspaceId, sessionId)).connectionToken);
+      ttl = tokenTTL((await refreshAnnexCookie(paths, workspaceId, sessionId)).connectionToken);
     } catch (e) {
       // The session ended or is gone: no later tick can revive its id.
       if (e instanceof ApiError && [404, 409].includes(e.problem.status)) return;

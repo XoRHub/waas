@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toggleFullscreen } from '@/lib/fullscreen';
+import { agentPath } from '@/lib/agentPath';
 import { keepAnnexCookieFresh } from '@/lib/annexCookie';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 import { forwardKey } from '@/components/viewers/forwardKey';
@@ -120,10 +121,15 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     window.addEventListener('message', onMessage);
 
     // That cookie IS the token, and the desktop outlives its TTL: re-set
-    // it for as long as the session is up, so the client's requests and
-    // the Files routes keep authenticating.
+    // it for as long as the session is up, so the client's requests keep
+    // authenticating. The waas-agent's routes (files, audio) have their
+    // own cookie, kept alongside when the session has any of them: wwt
+    // answers 409 there for a desktop without the agent.
+    const sid = encodeURIComponent(result.sessionId);
+    const usesAgent =
+      caps?.fileUpload || caps?.fileDownload || caps?.audioPlayback || caps?.microphone;
     const stopRefresh = keepAnnexCookieFresh(
-      kasmvncPath(encodeURIComponent(result.sessionId)),
+      usesAgent ? [kasmvncPath(sid), agentPath(sid)] : kasmvncPath(sid),
       workspaceId,
       result.sessionId,
       result.connectionToken,

@@ -2,7 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { createApiMock } from '@/test/apiMock';
-import { keepAnnexCookieFresh, refreshKasmCookie, setAnnexCookie, tokenTTL } from './annexCookie';
+import {
+  keepAnnexCookieFresh,
+  refreshAgentCookie,
+  refreshAnnexCookie,
+  setAnnexCookie,
+  tokenTTL,
+} from './annexCookie';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -31,7 +37,7 @@ describe('tokenTTL', () => {
   });
 });
 
-describe('refreshKasmCookie', () => {
+describe('refreshAgentCookie', () => {
   it('mints a token for the open session and hands it to wwt', async () => {
     const token = jwt(Math.floor(Date.now() / 1000) + 300);
     apiMock.api.post.mockResolvedValue({
@@ -40,11 +46,11 @@ describe('refreshKasmCookie', () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal('fetch', fetchMock);
 
-    const minted = await refreshKasmCookie('w1', 's1');
+    const minted = await refreshAgentCookie('w1', 's1');
 
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/sessions/s1/token');
     expect(fetchMock).toHaveBeenCalledWith(
-      `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
+      `/p/agent/s1/waas/session?token=${encodeURIComponent(token)}`,
       expect.objectContaining({ credentials: 'same-origin' }),
     );
     expect(minted.connectionToken).toBe(token);
@@ -59,7 +65,29 @@ describe('refreshKasmCookie', () => {
       vi.fn(() => Promise.resolve(new Response('no', { status: 401 }))),
     );
 
-    await expect(refreshKasmCookie('w1', 's1')).rejects.toBe(401);
+    await expect(refreshAgentCookie('w1', 's1')).rejects.toBe(401);
+  });
+});
+
+describe('refreshAnnexCookie', () => {
+  // A kasmvnc session: the desktop client's route and the agent's each
+  // have their own cookie, set from the one token minted.
+  it('re-sets every route of the session, each whatever the others answer', async () => {
+    apiMock.api.post.mockResolvedValue({
+      data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
+    });
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(new Response(null, { status: url.startsWith('/p/kasmvnc/') ? 409 : 204 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(refreshAnnexCookie(['p/kasmvnc/s1', 'p/agent/s1'], 'w1', 's1')).rejects.toBe(409);
+
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/p/kasmvnc/s1/waas/session?token=tok',
+      '/p/agent/s1/waas/session?token=tok',
+    ]);
   });
 });
 
@@ -146,6 +174,30 @@ describe('keepAnnexCookieFresh', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(apiMock.api.post).toHaveBeenCalledTimes(2);
     expect(fetchMock).not.toHaveBeenCalled();
+    stop();
+  });
+
+  // A kasmvnc session whose desktop has no agent: wwt answers 409 on the
+  // agent route (a status, not the api-server's verdict on the session),
+  // and the client's own cookie must still be kept alive.
+  it('keeps re-setting every route while the agent one is refused', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(new Response(null, { status: url.startsWith('/p/agent/') ? 409 : 204 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    mint(300);
+    const stop = keepAnnexCookieFresh(['p/kasmvnc/s1', 'p/agent/s1'], 'w1', 's1', 'garbage');
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(([url]) => url.split('/waas/')[0])).toEqual([
+      '/p/kasmvnc/s1',
+      '/p/agent/s1',
+      '/p/kasmvnc/s1',
+      '/p/agent/s1',
+    ]);
     stop();
   });
 

@@ -1,4 +1,3 @@
-import { kasmvncPath } from '@/lib/kasmvncPath';
 import type { ProtocolCapability, ProtocolMeta } from '@/types';
 
 /**
@@ -50,16 +49,6 @@ const viewers = new Map<string, Viewer>([
 /** The viewer of a protocol; every other protocol goes through guacd. */
 export function viewerFor(protocol: string): Viewer {
   return viewers.get(protocol) ?? guacamole;
-}
-
-/**
- * wwt's route to the waas-agent of a session's desktop, with no leading
- * slash (as kasmvncPath): the kasmvnc session's own route, and /p/agent
- * for a guacd session, whose only route is the /ws WebSocket. Callers
- * encode `sessionId` themselves.
- */
-export function agentPath(protocol: string, sessionId: string): string {
-  return viewerFor(protocol).kind === 'kasmvnc' ? kasmvncPath(sessionId) : `p/agent/${sessionId}`;
 }
 
 /** The viewer shows the protocol's own (admin-managed) config read-only. */

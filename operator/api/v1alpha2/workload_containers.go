@@ -108,6 +108,8 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 	names := map[string]string{
 		DesktopContainerName:    "reserved for the desktop container",
 		waasagent.ContainerName: "reserved for the waas-agent",
+		// The api-server still takes it for the agent on a kasmvnc pod.
+		waasagent.LegacyKasmVNCContainerName: "reserved for the waas-agent (its former name)",
 	}
 	// One network namespace per pod: a port is held once, per L4 protocol.
 	type portKey struct {

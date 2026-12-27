@@ -589,7 +589,7 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.W
 // serve the session (turned off on kasmvnc, not declared on vnc)
 // drops the rights the agent alone serves (file transfer and audio on
 // kasmvnc, file transfer on vnc), from the token as from the
-// capabilities; so does a vnc desktop whose pod runs without the sidecar.
+// capabilities; so does a desktop whose pod runs without the sidecar.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	if entry == nil {

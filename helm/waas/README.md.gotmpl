@@ -71,8 +71,17 @@ those cannot be upgraded in place.
   it trips that refusal even if you never set the key: use
   `--reset-then-reuse-values` instead, and add
   `--set operator.kasmvncSidecar=null` if you did set it.
-- The container name `waas-agent` is now reserved: a template declaring its own
-  container of that name must rename it before the upgrade.
+- The files and audio of a kasmvnc session moved from `/p/kasmvnc/…/waas/` to
+  `/p/agent/`, next to the files of a vnc one. The chart's Ingress and
+  HTTPRoute already route it; if you maintain your own ingress, gateway or WAF
+  rules, give `/p/agent` what `/p/kasmvnc` has: the wwt backend, WebSocket
+  upgrades, the long proxy timeouts (audio sockets stay open for the whole
+  session) and the upload body limit above. Without it, file transfer and
+  audio of kasmvnc sessions stop working after the upgrade.
+- The container names `waas-agent` and `kasmvnc-sidecar` are reserved: a
+  template declaring its own container of either name must rename it before
+  the upgrade. A kasmvnc desktop started before the upgrade keeps its sidecar
+  under the former name, files and audio included, until it restarts.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
   envs and silently run without the agent.
 

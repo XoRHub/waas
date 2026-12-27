@@ -66,7 +66,7 @@ tests:
           path: metadata.annotations["cert-manager.io/cluster-issuer"]
 
   # Each annex protocol's client is reverse-proxied by wwt under its own
-  # /p/<protocol> prefix, the guacd sessions' file routes under /p/agent;
+  # /p/<protocol> prefix, the waas-agent's routes under /p/agent;
   # everything else under / stays the frontend's.
   - it: routes every annex protocol prefix to wwt
     set:

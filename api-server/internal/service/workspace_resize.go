@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
@@ -127,26 +128,33 @@ func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha2.Wo
 
 // agentServes reports whether a waas-agent serves the workspace's
 // sessions of the named protocol: its template runs the agent for it
-// and, on an opt-in protocol (vnc), every running pod of the workspace
-// carries the sidecar. The template alone is not enough there: a pod
-// started before the block was declared, an operator without the agent
-// image or a password the sidecar cannot read leave port 4800 to
-// whatever the desktop runs, and wwt would hand it the session password.
-// Fails closed (no pod, a list error). kasmvnc keeps answering by its
-// template, as before the opt-in protocols existed.
+// and every running pod of the workspace carries the sidecar. The
+// template alone is not enough: a pod started before the agent was
+// declared (or existed), an operator without the agent image or a
+// password the sidecar cannot read leave port 4800 to whatever the
+// desktop runs, and wwt would hand it the session password.
+// Fails closed (no pod, a list error). On kasmvnc the sidecar also
+// counts under the name v0.8.0 gave it, until those pods restart.
 func (s *WorkspaceService) agentServes(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) bool {
 	if !tpl.Spec.AgentServes(name) {
 		return false
 	}
-	if info, _ := protocol.Lookup(name); !info.AgentOptIn {
-		return true
-	}
 	pods, err := s.workspacePods(ctx, ws)
-	if err != nil || len(pods) == 0 {
+	if err != nil {
+		slog.ErrorContext(ctx, "listing the workspace's pods failed; its sessions get no waas-agent", "workspace", ws.Name, "error", err)
 		return false
 	}
+	if len(pods) == 0 {
+		return false
+	}
+	names := []string{waasagent.ContainerName}
+	// The protocols whose agent is on by default (kasmvnc) are the ones
+	// v0.8.0 already ran it for.
+	if info, _ := protocol.Lookup(name); !info.AgentOptIn {
+		names = append(names, waasagent.LegacyKasmVNCContainerName)
+	}
 	for _, p := range pods {
-		if !slices.ContainsFunc(p.Spec.Containers, func(c corev1.Container) bool { return c.Name == waasagent.ContainerName }) {
+		if !slices.ContainsFunc(p.Spec.Containers, func(c corev1.Container) bool { return slices.Contains(names, c.Name) }) {
 			return false
 		}
 	}

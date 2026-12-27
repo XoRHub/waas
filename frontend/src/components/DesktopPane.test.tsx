@@ -904,6 +904,43 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(container.querySelector('iframe')).toBeNull();
   });
 
+  // Files and sound ride the agent route's own cookie: left to expire,
+  // they die a few minutes into the session.
+  it.each(['fileUpload', 'fileDownload', 'audioPlayback', 'microphone'] as const)(
+    "also re-sets the agent route's cookie on a session granted %s",
+    async (grant) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const fetchMock = vi.fn<typeof fetch>(() =>
+        Promise.resolve(new Response(null, { status: 204 })),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const exp = Math.floor(Date.now() / 1000) + 600;
+        const token = `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.s`;
+        const none = {
+          clipboardCopy: true,
+          clipboardPaste: true,
+          fileUpload: false,
+          fileDownload: false,
+          audioPlayback: false,
+          microphone: false,
+        };
+        await renderKasm({ ...none, [grant]: true }, false, token);
+        apiMock.api.post.mockClear();
+
+        await vi.advanceTimersByTimeAsync(301_000);
+        expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+          `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
+          `/p/agent/s1/waas/session?token=${encodeURIComponent(token)}`,
+        ]);
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it('re-sets the session cookie at half the token life while the session is up', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
@@ -925,6 +962,9 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         `/p/kasmvnc/s1/waas/session?token=${encodeURIComponent(token)}`,
         expect.anything(),
       );
+
+      // No agent right on this session: its route is left alone.
+      expect(fetchMock).toHaveBeenCalledTimes(1);
 
       // The session is over: no more refreshes.
       fromClient({ action: 'connection_state', value: 'disconnected' });
