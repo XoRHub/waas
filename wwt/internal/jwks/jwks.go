@@ -20,12 +20,24 @@ type Client struct {
 	url        string
 	httpClient *http.Client
 
-	mu      sync.Mutex
+	// fetchMu serialises fetches and is held across HTTP; mu is not.
+	fetchMu   sync.Mutex
+	attempted time.Time // end of the last fetch attempt, guarded by fetchMu
+	lastErr   error     // its outcome, guarded by fetchMu
+
+	mu      sync.Mutex // guards keys and fetched
 	keys    map[string]*rsa.PublicKey
 	fetched time.Time
 }
 
-const cacheTTL = 5 * time.Minute
+const (
+	cacheTTL = 5 * time.Minute
+	// The kid is read before the signature is checked, so junk tokens must
+	// not be able to drive fetches. A key rotated within this delay of the
+	// last attempt is refused until it elapses, and so is every uncached kid
+	// after a failed fetch, the very first one at startup included.
+	retryDelay = 10 * time.Second
+)
 
 func NewClient(url string) *Client {
 	return &Client{
@@ -37,27 +49,46 @@ func NewClient(url string) *Client {
 
 // Key returns the RSA public key for the given key ID.
 func (c *Client) Key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if key, ok := c.keys[kid]; ok && time.Since(c.fetched) < cacheTTL {
+	key, fresh := c.cached(kid)
+	if fresh {
 		return key, nil
 	}
-	if err := c.refreshLocked(ctx); err != nil {
-		// Serve a stale key rather than dropping connections on a blip.
-		if key, ok := c.keys[kid]; ok {
+	if !c.fetchMu.TryLock() {
+		// A known key never waits behind someone else's fetch.
+		if key != nil {
 			return key, nil
 		}
-		return nil, err
+		c.fetchMu.Lock()
 	}
-	key, ok := c.keys[kid]
-	if !ok {
-		return nil, fmt.Errorf("no key with id %q in JWKS", kid)
+	defer c.fetchMu.Unlock()
+
+	// The fetch we may have waited for can have settled it: it just set
+	// attempted, so no second one follows.
+	if time.Since(c.attempted) >= retryDelay {
+		// One caller hanging up must not fail the fetch everyone relies on;
+		// the HTTP client timeout still bounds it.
+		c.lastErr = c.refresh(context.WithoutCancel(ctx))
+		c.attempted = time.Now()
 	}
-	return key, nil
+	// Serve a stale key rather than dropping connections on a blip.
+	if key, _ = c.cached(kid); key != nil {
+		return key, nil
+	}
+	if c.lastErr != nil {
+		return nil, c.lastErr
+	}
+	return nil, fmt.Errorf("no key with id %q in JWKS", kid)
 }
 
-func (c *Client) refreshLocked(ctx context.Context) error {
+// cached returns the key if known, and whether it is within the TTL.
+func (c *Client) cached(kid string) (*rsa.PublicKey, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := c.keys[kid]
+	return key, key != nil && time.Since(c.fetched) < cacheTTL
+}
+
+func (c *Client) refresh(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
 		return fmt.Errorf("building JWKS request: %w", err)
@@ -101,6 +132,8 @@ func (c *Client) refreshLocked(ctx context.Context) error {
 			E: int(new(big.Int).SetBytes(e).Int64()),
 		}
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.keys = keys
 	c.fetched = time.Now()
 	return nil
