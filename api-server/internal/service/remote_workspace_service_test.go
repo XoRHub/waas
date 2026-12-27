@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -520,6 +521,60 @@ func TestValidateRemoteProtocolNameFollowsTheRegistry(t *testing.T) {
 			t.Errorf("%q must be accepted, got %v", name, err)
 		case msg != "" && (!apierror.IsBadRequest(err) || !strings.Contains(err.Error(), msg)):
 			t.Errorf("%q: got %v, want a 400 containing %q", name, err, msg)
+		}
+	}
+}
+
+// Files (SFTP) is an opt-in of the endpoint: without it, or on a protocol
+// that has no SFTP, a remote session carries no file grant whatever the
+// policy says, and the resolver never asks wwt for SFTP.
+func TestRemoteWorkspaceFilesOptIn(t *testing.T) {
+	ctx := context.Background()
+	limit := int64(1 << 20)
+	pol := remotePolicy(true)
+	pol.Spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: true, MaxUploadBytes: &limit}
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{pol})
+	actor := Actor{ID: "u1", Username: "u1"}
+
+	if _, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{
+		Name: "no-sftp", Hostname: "203.0.113.11",
+		Protocols: []RemoteProtocolInput{{Name: "rdp", Port: 3389, Files: true}},
+	}); !apierror.IsBadRequest(err) {
+		t.Fatalf("files on a protocol without SFTP must be rejected, got %v", err)
+	}
+
+	for _, optIn := range []bool{false, true} {
+		rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{
+			Name: fmt.Sprintf("box-%t", optIn), Hostname: "203.0.113.10",
+			Protocols: []RemoteProtocolInput{{Name: "ssh", Port: 22, Files: optIn}},
+		})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		claims, err := auth.VerifyConnectionToken(res.ConnectionToken, "waas-test", f.signer.Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := auth.FileTransferGrant{}
+		if optIn {
+			want = auth.FileTransferGrant{Upload: true, MaxUploadBytes: 1 << 20}
+		}
+		if claims.FileTransfer != want {
+			t.Fatalf("optIn=%t: token grant = %+v, want %+v", optIn, claims.FileTransfer, want)
+		}
+		if c := res.Capabilities; c.FileUpload != optIn || c.FileDownload || c.FileUploadMaxBytes != want.MaxUploadBytes {
+			t.Fatalf("optIn=%t: capabilities = %+v", optIn, c)
+		}
+		info, err := f.workspace.ConnectionInfo(ctx, res.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.SFTP != optIn {
+			t.Fatalf("optIn=%t: connection info sftp = %t", optIn, info.SFTP)
 		}
 	}
 }

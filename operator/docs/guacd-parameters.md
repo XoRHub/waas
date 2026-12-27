@@ -51,7 +51,7 @@ parameters at connect time.
 | `disable-paste` | clipboard | ui | bool |  | false | yes | Block pasting FROM the local clipboard to the remote desktop. Enforced by the wwt proxy, live-toggleable. |
 | `clipboard-encoding` | clipboard | advanced | enum | ISO8859-1, UTF-8, UTF-16, CP1252 | ISO8859-1 |  | Character encoding the VNC server uses for clipboard data. |
 | `create-recording-path` | session | platform | bool |  |  |  | Session recording — platform-owned (see recording-path). |
-| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned until the file-transfer feature ships with its own policy gate. |
+| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant. |
 | `recording-name` | session | platform | string |  |  |  | Session recording — platform-owned (see recording-path). |
 | `recording-path` | session | platform | string |  |  |  | Session recording — platform-owned until the recording feature ships with its own policy gate. |
 | `read-only` | security | ui | bool |  | false |  | View-only session: display without mouse/keyboard input. |
@@ -61,7 +61,7 @@ parameters at connect time.
 | `hostname` | connection | platform | string |  |  |  | Always the workspace service address, resolved by the operator. |
 | `password` | connection | platform | string |  |  |  | Desktop credential — comes from the protocol's credentials Secret, never from a CR param. |
 | `port` | connection | platform | int |  |  |  | Always the workspace protocol port, resolved by the operator. |
-| `sftp-hostname` | connection | platform | string |  |  |  | SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose). |
+| `sftp-hostname` | connection | platform | string |  |  |  | SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it). |
 | `username` | connection | platform | string |  |  |  | Desktop credential — comes from the protocol's credentials Secret, never from a CR param. |
 | `wol-send-packet` | connection | platform | bool |  |  |  | Wake-on-LAN — meaningless in-cluster, banned. |
 
@@ -93,7 +93,7 @@ parameters at connect time.
 | `timezone` | session | advanced | string |  |  |  | IANA timezone forwarded to the session (e.g. Europe/Paris). |
 | `create-recording-path` | session | platform | bool |  |  |  | Session recording — platform-owned (see recording-path). |
 | `enable-drive` | session | platform | bool |  |  |  | Drive redirection — platform-owned until the file-transfer feature ships with its own policy gate. |
-| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned until the file-transfer feature ships with its own policy gate. |
+| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant. |
 | `recording-name` | session | platform | string |  |  |  | Session recording — platform-owned (see recording-path). |
 | `recording-path` | session | platform | string |  |  |  | Session recording — platform-owned until the recording feature ships with its own policy gate. |
 | `static-channels` | session | platform | string |  |  |  | Raw static virtual channel pass-through — banned: uncontrolled side channel. |
@@ -110,7 +110,7 @@ parameters at connect time.
 | `load-balance-info` | connection | platform | string |  |  |  | RDP broker routing token — platform topology concern, banned in CRs. |
 | `password` | connection | platform | string |  |  |  | Desktop credential — comes from the protocol's credentials Secret, never from a CR param. |
 | `port` | connection | platform | int |  |  |  | Always the workspace protocol port, resolved by the operator. |
-| `sftp-hostname` | connection | platform | string |  |  |  | SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose). |
+| `sftp-hostname` | connection | platform | string |  |  |  | SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it). |
 | `username` | connection | platform | string |  |  |  | Desktop credential — comes from the protocol's credentials Secret, never from a CR param. |
 | `wol-send-packet` | connection | platform | bool |  |  |  | Wake-on-LAN — meaningless in-cluster, banned. |
 
@@ -130,7 +130,7 @@ parameters at connect time.
 | `terminal-type` | session | advanced | string |  | linux |  | TERM value announced to the SSH server. |
 | `timezone` | session | advanced | string |  |  |  | IANA timezone forwarded to the session (e.g. Europe/Paris). |
 | `create-recording-path` | session | platform | bool |  |  |  | Session recording — platform-owned (see recording-path). |
-| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned until the file-transfer feature ships with its own policy gate. |
+| `enable-sftp` | session | platform | bool |  |  |  | File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant. |
 | `recording-name` | session | platform | string |  |  |  | Session recording — platform-owned (see recording-path). |
 | `recording-path` | session | platform | string |  |  |  | Session recording — platform-owned until the recording feature ships with its own policy gate. |
 | `typescript-path` | session | platform | string |  |  |  | Terminal typescript recording — platform-owned (see recording-path). |

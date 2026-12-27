@@ -94,8 +94,9 @@ export function menu(
       : { allowed: false, deniedBy: lock === ClipboardLockParams ? 'settings' : 'policy' };
   // A WaaS-handled transfer (the sidecar, in-cluster only: kasmvnc, and
   // the files of a vnc desktop whose template declares the agent,
-  // which the grants alone tell) shows its granted directions; an
-  // unenforced denial shows wherever it happens.
+  // which the grants alone tell) shows its granted directions; so do the
+  // files of a remote guacd endpoint that enabled SFTP, which the grants
+  // alone tell too. An unenforced denial shows wherever it happens.
   const transfer = <I extends 'files' | 'audio', T extends Record<string, boolean>>(
     id: I,
     name: CapabilityName,
@@ -103,8 +104,8 @@ export function menu(
   ) =>
     section(name, (c) => {
       // A missing matrix cell must not disable the controls: grants alone decide.
-      const controls =
-        !remote && (c ? c.handler === 'waas' : true) && Object.values(grants).some(Boolean);
+      const served = remote ? id === 'files' && guacd : c ? c.handler === 'waas' : true;
+      const controls = served && Object.values(grants).some(Boolean);
       return (controls || unenforced(name)) && { id, controls, ...grants };
     });
 

@@ -86,6 +86,7 @@ vi.mock('@/components/DesktopPane', () => ({
       },
       // The overlay reads the session id on every (re)connect.
       readSessionId: () => null,
+      readFiles: () => null,
       // Read when the menu opens.
       readRemoteClipboard: () => '',
       // Fed by input in the session menu.

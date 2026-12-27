@@ -17,6 +17,8 @@ export interface TargetProtocol {
   default?: boolean;
   /** Locked params (template/registered values) — placeholders in forms. */
   params?: Record<string, string>;
+  /** A remote endpoint that enabled Files (SFTP). */
+  files?: boolean;
   /** Flat connect-time allow-list for non-admins, resolved server-side
    * (the template's userParams with cat: selectors already expanded);
    * undefined = every non-platform param (remote machines). */

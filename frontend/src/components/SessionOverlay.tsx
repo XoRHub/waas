@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -11,6 +11,7 @@ import { KasmVNCConfigView } from '@/components/ProtocolTabs';
 import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
+import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
@@ -101,12 +102,15 @@ export function SessionOverlay({
   // address. Re-read on every (re)connect — capabilities is handed over
   // per connect — so an audio link follows the session it belongs to.
   const [sid, setSid] = useState<string | null>(null);
+  // A remote machine's files: the transport of the live viewer.
+  const [sftp, setSftp] = useState<FilesTransport | null>(null);
   useEffect(() => {
     // Reading an imperative handle: the value is not reactive state, and
     // reading it at every toggle CALL SITE would duplicate this line
     // across the app.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSid(pane.current?.readSessionId() ?? null);
+    setSftp(pane.current?.readFiles() ?? null);
     if (!open) return;
     setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
   }, [open, pane, capabilities]);
@@ -146,6 +150,11 @@ export function SessionOverlay({
     live: sessionProtocol,
   });
   const protocol = protoSwitch.active;
+  // In-cluster: the waas-agent's routes, addressed by the live session id.
+  const agent = useMemo(
+    () => (sid ? agentFiles(agentPath(protocol, encodeURIComponent(sid)), workspaceId, sid) : null),
+    [protocol, workspaceId, sid],
+  );
   const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator
@@ -225,6 +234,7 @@ export function SessionOverlay({
               name: p.name,
               port: p.port ?? 0,
               default: p.default,
+              files: p.files,
               params:
                 p.name === protocol
                   ? Object.keys(cleaned).length > 0
@@ -482,18 +492,16 @@ export function SessionOverlay({
         );
       }
 
-      // Sidecar transfers (waas-agent) address the live session id.
       case 'files': {
-        const controls = s.controls && !!sid;
+        const transport = remote ? sftp : agent;
+        const controls = s.controls && !!transport;
         if (!controls && !s.unenforced) return null;
         return (
           <section key={s.id} className="space-y-2">
             <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
             {controls && (
               <SessionFiles
-                path={agentPath(protocol, encodeURIComponent(sid!))}
-                workspaceId={workspaceId}
-                sessionId={sid!}
+                transport={transport}
                 canUpload={s.upload}
                 canDownload={s.download}
                 maxUploadBytes={capabilities?.fileUploadMaxBytes}

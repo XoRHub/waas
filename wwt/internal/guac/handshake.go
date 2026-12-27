@@ -23,13 +23,23 @@ type ConnectionParams struct {
 	// API server (template params merged with vetted user overrides).
 	// They win over the built-in defaults but never over the
 	// platform-managed hostname/port/audio-servername, nor over a denial
-	// of Audio.
+	// of Audio or of Clipboard, nor over the sftp parameters.
 	Extra map[string]string
 
 	// Audio is the connecting user's grant: a denied direction is switched
 	// off whatever Extra says, a granted one forces nothing. The zero value
 	// denies both.
 	Audio auth.AudioGrant
+
+	// Clipboard is the connecting user's grant: guacd is told of a denied
+	// direction too, behind the stream filter that enforces it. The zero
+	// value denies both.
+	Clipboard auth.ClipboardGrant
+
+	// Files is the connecting user's grant on guacd's own SFTP, the zero
+	// value unless the session's endpoint opted in to it: SFTP is on only
+	// with a granted direction, and each denied one is switched off.
+	Files auth.FileTransferGrant
 
 	Width  int
 	Height int
@@ -131,6 +141,25 @@ func paramValue(name string, params ConnectionParams) string {
 		return "true"
 	case name == "enable-audio-input" && !params.Audio.Microphone:
 		return "false"
+	// Defence in depth: the stream filter is what enforces the clipboard
+	// grant, live toggles included; a denied direction never reopens.
+	case name == "disable-copy" && !params.Clipboard.Copy:
+		return "true"
+	case name == "disable-paste" && !params.Clipboard.Paste:
+		return "true"
+	// guacd's SFTP is the platform's alone, whatever Extra says: on within
+	// the Files grant, with the session's host and credentials (guacd
+	// opens a second SSH connection for it).
+	case name == "enable-sftp":
+		return strconv.FormatBool(params.Files.Upload || params.Files.Download)
+	case name == "sftp-disable-upload":
+		return strconv.FormatBool(!params.Files.Upload)
+	case name == "sftp-disable-download":
+		return strconv.FormatBool(!params.Files.Download)
+	// The rest of the family (another host, other credentials, a root
+	// directory) keeps guacd's defaults.
+	case strings.HasPrefix(name, "sftp-"):
+		return ""
 	}
 	if v, ok := params.Extra[name]; ok {
 		return v

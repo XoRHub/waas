@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
+import type { FilesTransport } from '@/lib/sessionFiles';
 import { useClipboardBridge } from '@/hooks/useClipboardBridge';
 import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
@@ -38,6 +39,9 @@ export interface DesktopPaneHandle {
    *  route, or before it connected) — the overlay's Files section
    *  addresses the session's waas-agent with it. */
   readSessionId: () => string | null;
+  /** The live viewer's own file transport (guacd's SFTP, which a remote
+   *  endpoint may enable); null where the viewer has none. */
+  readFiles: () => FilesTransport | null;
   /** Input outside the pane that belongs to its session (the session
    *  menu, an upload in progress): feeds the pane's idle timer. */
   markActive: () => void;
@@ -177,6 +181,7 @@ export const DesktopPane = forwardRef<
     // The bridge outlives the viewers: read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
     readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
+    readFiles: () => viewerRef.current?.files ?? null,
     markActive,
   }));
 

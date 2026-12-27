@@ -80,6 +80,10 @@ type Info struct {
 	// profile's uid/gid (its fallback identity), so a template may set
 	// them only when it declares such a protocol.
 	ReadsProfileIdentity bool
+	// RemoteSFTP: a remote workspace's endpoint of this protocol may opt
+	// in to guacd's SFTP file transfer (off unless the endpoint declares
+	// it); wwt sets the parameters from the connecting user's grant.
+	RemoteSFTP bool
 	// AgentFeatures are what the waas-agent serves next to a workload of
 	// this protocol. Empty: the protocol has no agent, and a template
 	// entry may carry no `agent` block.
@@ -119,7 +123,7 @@ var registry = []Info{
 	// In-cluster RDP is only served by the KubeVirt Windows VMs, which
 	// have no waas_user: the credentials Secret is the only source.
 	{Name: "rdp", Class: ClassGuacd, Unverified: true, RemoteAllowed: true, InClusterOS: []string{OSWindows}, TemplateDefaultPort: 3389, RemoteDefaultPort: 3389, Capabilities: rdpCapabilities},
-	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true, RemoteDefaultPort: 22, Capabilities: sshCapabilities},
+	{Name: "ssh", Class: ClassGuacd, RemoteAllowed: true, RemoteDefaultPort: 22, RemoteSFTP: true, Capabilities: sshCapabilities},
 	// The web endpoint of the Linux kasmweb images; wwt proxies a server
 	// co-located in the cluster, so there is no remote equivalent. The
 	// kasmweb images authenticate HTTP Basic as the fixed kasm_user.

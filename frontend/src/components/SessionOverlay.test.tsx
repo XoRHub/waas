@@ -148,7 +148,12 @@ describe('SessionOverlay activity', () => {
   it('counts input in the menu as activity of its pane', async () => {
     const markActive = vi.fn();
     const pane = {
-      current: { markActive, readSessionId: () => null, readRemoteClipboard: () => '' },
+      current: {
+        markActive,
+        readSessionId: () => null,
+        readFiles: () => null,
+        readRemoteClipboard: () => '',
+      },
     } as unknown as React.RefObject<DesktopPaneHandle>;
     signIn({ username: 'marc' });
     renderWithProviders(
@@ -565,6 +570,7 @@ describe('SessionOverlay kasmvnc files', () => {
     current: {
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
+      readFiles: () => null,
       markActive: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
@@ -668,6 +674,82 @@ describe('SessionOverlay kasmvnc files', () => {
     await renderOverlay('vnc');
     expect(screen.queryByText('Files')).toBeNull();
   });
+
+  // A remote machine has no agent: its files come over the viewer's own
+  // transport (guacd's SFTP), and uploads go to the folder shown.
+  it('browses a remote machine over the viewer transport, never the agent routes', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    let downloaded = () => {};
+    const transport = {
+      sftp: true as const,
+      list: vi.fn((dir: string) =>
+        Promise.resolve(dir ? [{ name: 'notes.txt', dir: false }] : [{ name: 'srv', dir: true }]),
+      ),
+      download: vi.fn(() => new Promise<void>((resolve) => (downloaded = resolve))),
+      upload: vi.fn((files: File[], dir: string) => Promise.resolve({ stored: files.length, dir })),
+    };
+    signIn({ username: 'marc' });
+    const { container } = renderWithProviders(
+      <SessionOverlay
+        remote={{
+          id: 'r1',
+          ownerId: 'u1',
+          name: 'box',
+          hostname: '203.0.113.10',
+          port: 22,
+          protocol: 'ssh',
+          createdAt: '',
+          updatedAt: '',
+        }}
+        protocol="ssh"
+        capabilities={{
+          clipboardCopy: true,
+          clipboardPaste: true,
+          ...noGrants,
+          fileUpload: true,
+          fileDownload: true,
+          fileUploadMaxBytes: 2048,
+        }}
+        pane={
+          {
+            current: { ...kasmPane.current, readFiles: () => transport },
+          } as unknown as React.RefObject<DesktopPaneHandle>
+        }
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    await userEvent.click(await screen.findByText(/srv/));
+    await userEvent.click(await screen.findByText('notes.txt'));
+    expect(transport.download).toHaveBeenCalledWith('srv/notes.txt', 'notes.txt');
+    // The transfer runs through the session: it shows, and blocks another.
+    expect(await screen.findByText('Downloading…')).toBeInTheDocument();
+    expect(screen.getByText('notes.txt')).toBeDisabled();
+    downloaded();
+    await waitFor(() => expect(screen.queryByText('Downloading…')).toBeNull());
+    expect(screen.getByText(/Upload limit: 2 KiB per file/)).toBeInTheDocument();
+
+    const input = container.querySelector('input[type=file]') as HTMLInputElement;
+    // Over the per-file cap: refused before any transfer.
+    await userEvent.upload(input, new File([new Uint8Array(4096)], 'big.bin'));
+    expect(await screen.findByText(/Too large/)).toBeInTheDocument();
+    expect(transport.upload).not.toHaveBeenCalled();
+    const small = new File(['hello'], 'a.txt');
+    await userEvent.upload(input, small);
+    expect(await screen.findByText('1 file uploaded')).toBeInTheDocument();
+    expect(transport.upload).toHaveBeenCalledWith([small], 'srv');
+
+    // SFTP empties a file of the same name: only once confirmed.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const same = new File(['new'], 'notes.txt');
+    await userEvent.upload(input, same);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('notes.txt'));
+    expect(transport.upload).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    await userEvent.upload(input, same);
+    await waitFor(() => expect(transport.upload).toHaveBeenCalledTimes(2));
+    confirm.mockRestore();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('SessionOverlay kasmvnc audio', () => {
@@ -675,6 +757,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     current: {
       readRemoteClipboard: () => '',
       readSessionId: () => 's1',
+      readFiles: () => null,
       markActive: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;

@@ -1,22 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { keepAnnexCookieFresh, refreshAnnexCookie } from '@/lib/annexCookie';
-
-interface Entry {
-  name: string;
-  dir: boolean;
-  size: number;
-  mtime: string;
-}
-
-// Routes wwt serves under the session's agent path (lib/viewers
-// agentPath) and relays to the waas-agent container, each gated on the
-// connection token's file-transfer grant.
-// Plain fetch, not the api client: the body is the sidecar's own JSON (no
-// envelope), and a 401 here — a session cookie wwt no longer accepts —
-// must not sign the user out of the portal the way an api-server 401 does.
-const filesUrl = (path: string) => `/${path}/waas/files`;
+import type { FileEntry, FilesTransport } from '@/lib/sessionFiles';
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -38,16 +23,6 @@ function errorText(t: TFunction, status: number): string {
   }
 }
 
-// Every request rides the session cookie, which wwt only accepts while
-// the connection token inside it is valid: re-set it first, best-effort —
-// a refresh that fails leaves the request to answer 401 on its own.
-// Resolves to the new token's capabilities, undefined when it failed.
-const withFreshCookie = (path: string, workspaceId: string, sessionId: string) =>
-  refreshAnnexCookie(path, workspaceId, sessionId).then(
-    (r) => r.capabilities,
-    () => undefined,
-  );
-
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KiB', 'MiB', 'GiB', 'TiB'];
@@ -61,64 +36,51 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * Files section of the session menu, where the waas-agent serves the
- * session's desktop (kasmvnc; vnc once the template declares the
- * agent): browse the workspace home,
- * download files, upload into Uploads — exactly what the user's policy
- * grants (the overlay only mounts it with at least one direction; wwt
- * enforces each request regardless of what is rendered).
+ * Files section of the session menu: browse, download and upload over the
+ * session's transport — the waas-agent next to an in-cluster desktop
+ * (kasmvnc; vnc once the template declares the agent: the workspace home,
+ * uploads into Uploads), or guacd's SFTP on a remote machine (its whole
+ * filesystem, uploads into the folder shown). Exactly what the user's
+ * policy grants (the overlay only mounts it with at least one direction;
+ * wwt enforces each transfer regardless of what is rendered).
  */
 export function SessionFiles({
-  path,
-  workspaceId,
-  sessionId,
+  transport,
   canUpload,
   canDownload,
   maxUploadBytes,
   onActivity,
 }: {
-  /** The session's agent route (agentPath), its session id encoded. */
-  path: string;
-  workspaceId: string;
-  sessionId: string;
+  /** Stable for the session: a new one restarts the listing. */
+  transport: FilesTransport;
   canUpload: boolean;
   canDownload: boolean;
   /** The cap on one upload at /connect; each token refresh updates it. */
   maxUploadBytes?: number;
-  /** Feeds the session's idle timer while an upload runs. */
+  /** Feeds the session's idle timer while a transfer runs. */
   onActivity?: () => void;
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(maxUploadBytes);
   const [dir, setDir] = useState('');
-  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [entries, setEntries] = useState<FileEntry[] | null>(null);
   // Failures are kept as the status they came with and worded at render.
   const [error, setError] = useState<number | null>(null);
+  // Of the last transfer, either way.
   const [uploadError, setUploadError] = useState<number | null>(null);
   const [uploaded, setUploaded] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'upload' | 'download' | null>(null);
   // Bumped after an upload so the listing shows the new files.
   const [generation, setGeneration] = useState(0);
 
-  // The download links are plain navigations riding the cookie, and a
-  // guacd session has no viewer keeping it valid: do it while shown.
-  useEffect(
-    () => keepAnnexCookieFresh(path, workspaceId, sessionId, ''),
-    [path, workspaceId, sessionId],
-  );
+  useEffect(() => transport.keepFresh?.(), [transport]);
 
   useEffect(() => {
     let cancelled = false;
-    withFreshCookie(path, workspaceId, sessionId)
+    Promise.resolve(transport.refresh?.())
       .then((caps) => {
         if (caps) setLimit(caps.fileUploadMaxBytes);
-        return fetch(`${filesUrl(path)}?path=${encodeURIComponent(dir)}`, {
-          credentials: 'same-origin',
-        });
-      })
-      .then(async (r) => {
-        if (!r.ok) throw r.status;
-        return (await r.json()) as Entry[];
+        return transport.list(dir);
       })
       .then((list) => {
         if (cancelled) return;
@@ -133,45 +95,60 @@ export function SessionFiles({
     return () => {
       cancelled = true;
     };
-  }, [path, workspaceId, sessionId, dir, generation]);
+  }, [transport, dir, generation]);
 
-  const upload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const form = new FormData();
-    for (const f of Array.from(files)) form.append('files', f, f.name);
-    setUploaded(null);
-    // Read before any await: the input is reset as soon as this returns.
-    const size = Array.from(files).reduce((n, f) => n + f.size, 0);
-    setBusy(true);
+  // Runs one transfer, its failure shown under the listing.
+  const transfer = async (kind: 'upload' | 'download', run: () => Promise<void>) => {
+    setBusy(kind);
     setUploadError(null);
     // A transfer in progress is not an idle session, however long it
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
-      const caps = await withFreshCookie(path, workspaceId, sessionId);
-      if (caps) setLimit(caps.fileUploadMaxBytes);
-      // Spares a doomed transfer. A lower bound only: the server counts the
-      // multipart framing too, and enforces the cap whatever happens here.
-      // No fresh cap (refresh failed) = no client-side refusal.
-      if (caps?.fileUploadMaxBytes && size > caps.fileUploadMaxBytes) throw 413;
-      const r = await fetch(`${filesUrl(path)}/upload`, {
-        method: 'POST',
-        body: form,
-        credentials: 'same-origin',
-      });
-      if (!r.ok) throw r.status;
-      const { stored } = (await r.json()) as { stored: string[] };
-      setUploaded(stored.length);
-      // Uploads land in ~/Uploads (the sidecar's default): show them.
-      setDir('Uploads');
-      setGeneration((g) => g + 1);
+      await run();
     } catch (e: unknown) {
       setUploadError(typeof e === 'number' ? e : 0);
     } finally {
       clearInterval(keepActive);
       onActivity?.();
-      setBusy(false);
+      setBusy(null);
     }
+  };
+
+  const upload = (picked: FileList | null) => {
+    if (!picked || picked.length === 0) return;
+    // Read before any await: the input is reset as soon as this returns.
+    const files = Array.from(picked);
+    // SFTP writes over a file of the same name, emptying it first. The
+    // listing shown is all the portal knows of the folder.
+    const replaced = transport.sftp
+      ? files.filter((f) => entries?.some((e) => e.name === f.name)).map((f) => f.name)
+      : [];
+    if (
+      replaced.length > 0 &&
+      !window.confirm(t('overlay.filesReplaceConfirm', { names: replaced.join(', ') }))
+    ) {
+      return;
+    }
+    setUploaded(null);
+    // What the cap bounds: the whole request, or each file over SFTP.
+    const sizes = files.map((f) => f.size);
+    const size = transport.sftp ? Math.max(...sizes) : sizes.reduce((n, s) => n + s, 0);
+    void transfer('upload', async () => {
+      const caps = await transport.refresh?.();
+      if (caps) setLimit(caps.fileUploadMaxBytes);
+      // Spares a doomed transfer. A lower bound only: the agent's route
+      // counts the multipart framing too, and wwt enforces the cap
+      // whatever happens here. A transport that refreshes checks the fresh
+      // cap alone: none (refresh failed) = no client-side refusal.
+      const cap = transport.refresh ? caps?.fileUploadMaxBytes : limit;
+      if (cap && size > cap) throw 413;
+      const done = await transport.upload(files, dir);
+      setUploaded(done.stored);
+      // Show where they landed.
+      setDir(done.dir);
+      setGeneration((g) => g + 1);
+    });
   };
 
   const segments = dir ? dir.split('/') : [];
@@ -184,7 +161,7 @@ export function SessionFiles({
           onClick={() => setDir('')}
           className={segments.length ? 'hover:underline' : 'font-medium text-white'}
         >
-          {t('overlay.filesHome')}
+          {transport.sftp ? '/' : t('overlay.filesHome')}
         </button>
         {segments.map((s, i) => (
           <span key={i} className="flex items-center gap-1">
@@ -216,20 +193,34 @@ export function SessionFiles({
                 >
                   📁 {e.name}
                 </button>
-              ) : canDownload ? (
+              ) : canDownload && transport.href ? (
                 <a
-                  href={`${filesUrl(path)}/download?path=${encodeURIComponent(join(dir, e.name))}`}
+                  href={transport.href(join(dir, e.name))}
                   download={e.name}
                   className="truncate hover:underline"
                 >
                   {e.name}
                 </a>
+              ) : canDownload ? (
+                <button
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void transfer('download', async () =>
+                      transport.download?.(join(dir, e.name), e.name),
+                    )
+                  }
+                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {e.name}
+                </button>
               ) : (
                 <span className="truncate text-slate-400" title={t('overlay.deniedByPolicy')}>
                   {e.name} 🔒
                 </span>
               )}
-              {!e.dir && <span className="shrink-0 text-slate-500">{formatSize(e.size)}</span>}
+              {!e.dir && e.size !== undefined && (
+                <span className="shrink-0 text-slate-500">{formatSize(e.size)}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -241,30 +232,37 @@ export function SessionFiles({
             type="file"
             multiple
             className="hidden"
-            disabled={busy}
+            disabled={busy !== null}
             onChange={(e) => {
-              void upload(e.target.files);
+              upload(e.target.files);
               e.target.value = '';
             }}
           />
-          {busy ? t('overlay.filesUploading') : t('overlay.filesUpload')}
+          {busy === 'upload' ? t('overlay.filesUploading') : t('overlay.filesUpload')}
         </label>
+      )}
+      {busy === 'download' && (
+        <p className="text-[11px] text-slate-400">{t('overlay.filesDownloading')}</p>
       )}
       {uploaded !== null && (
         <p className="text-[11px] text-slate-400">
-          {t('overlay.filesUploaded', { count: uploaded })}
+          {t(transport.sftp ? 'overlay.filesUploadedHere' : 'overlay.filesUploaded', {
+            count: uploaded,
+          })}
         </p>
       )}
       {uploadError !== null && (
         <p className="text-[11px] text-slate-400">{errorText(t, uploadError)}</p>
       )}
       <p className="text-[11px] text-slate-500">
-        {canUpload && canDownload
-          ? t('overlay.filesHint')
-          : canUpload
-            ? t('overlay.filesHintUploadOnly')
-            : t('overlay.filesHintDownloadOnly')}
-        {canUpload && !!limit && ` ${t('overlay.filesUploadLimit', { size: formatSize(limit) })}`}
+        {t(
+          `overlay.filesHint${transport.sftp ? 'Remote' : ''}${
+            canUpload && canDownload ? '' : canUpload ? 'UploadOnly' : 'DownloadOnly'
+          }`,
+        )}
+        {canUpload &&
+          !!limit &&
+          ` ${t(transport.sftp ? 'overlay.filesUploadLimitPerFile' : 'overlay.filesUploadLimit', { size: formatSize(limit) })}`}
       </p>
     </div>
   );

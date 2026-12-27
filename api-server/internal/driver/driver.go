@@ -98,8 +98,8 @@ type common struct{ info protocol.Info }
 // (admin-imposed, the user cannot undo it) or the disable-* params (the
 // user's own connection setting, undoable + reconnect). File transfer and
 // audio are reported as resolved — nothing clamps them — with the
-// policy's upload cap where the waas-agent serves the files: wwt applies
-// it on the agent's upload route.
+// policy's upload cap where wwt applies it: on the waas-agent's upload
+// route, and on the upload streams of a remote endpoint's SFTP.
 //
 // UnenforcedDenials surfaces what the booleans alone would hide (ADR 0005
 // § 4.2): a right the grants deny on a capability whose registry cell
@@ -115,7 +115,7 @@ func (d common) Capabilities(g Grants) *model.SessionCapabilities {
 		}
 	}
 	var uploadCap int64
-	if g.Files.Upload && d.info.HasAgent(protocol.AgentFiles) {
+	if g.Files.Upload && (d.info.HasAgent(protocol.AgentFiles) || d.info.RemoteSFTP) {
 		uploadCap = g.Files.MaxUploadBytes
 	}
 	return &model.SessionCapabilities{

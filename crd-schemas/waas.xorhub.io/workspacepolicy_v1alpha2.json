@@ -58,14 +58,14 @@
           "type": "object"
         },
         "fileTransfer": {
-          "description": "FileTransfer gates file movement between the user's machine and\ntheir workspace sessions, per direction. Absent = both directions\ndenied (fail closed): a wider channel than the clipboard, so it is\nopt-in. Carried in the connection token and the session\ncapabilities; it reaches the kasmvnc and selkies data planes\n(printing follows download) and, through the waas-agent, the\nin-cluster linux vnc desktops whose template declares the agent\n(protocols[].agent) \u2014 the guacd sftp/drive parameters stay\nplatform-blocked, so a remote workspace transfers no file.",
+          "description": "FileTransfer gates file movement between the user's machine and\ntheir workspace sessions, per direction. Absent = both directions\ndenied (fail closed): a wider channel than the clipboard, so it is\nopt-in. Carried in the connection token and the session\ncapabilities; it reaches the kasmvnc and selkies data planes\n(printing follows download) and, through the waas-agent, the\nin-cluster linux vnc desktops whose template declares the agent\n(protocols[].agent). A remote workspace transfers files only over\nguacd's SFTP, on an ssh endpoint whose owner enabled it; the guacd\nsftp/drive parameters stay platform-owned everywhere.",
           "properties": {
             "download": {
               "description": "Download permits fetching files FROM the workspace to the user's\nmachine (data exfiltration direction). On kasmvnc and selkies it\nalso enables printing \u2014 print-to-PDF then download, the same egress\nclass.",
               "type": "boolean"
             },
             "maxUploadBytes": {
-              "description": "MaxUploadBytes caps one upload request (every file it carries,\ntogether), in bytes. Absent = no policy limit: the template's\nagent.files.maxUploadSize alone applies; with both, the smaller\nwins. Applied on kasmvnc only (by the gateway, from the connecting\nuser's policy): on the other protocols the limit is not applied.",
+              "description": "MaxUploadBytes caps one upload, in bytes: one request (every file\nit carries, together) through the waas-agent, one file over a\nremote ssh endpoint's SFTP. Absent = no policy limit: the template's\nagent.files.maxUploadSize alone applies; with both, the smaller\nwins. Applied by the gateway, from the connecting user's policy,\nwhere it relays the files (kasmvnc, agent-served vnc, remote ssh);\non the other protocols the limit is not applied.",
               "format": "int64",
               "minimum": 1024,
               "type": "integer"

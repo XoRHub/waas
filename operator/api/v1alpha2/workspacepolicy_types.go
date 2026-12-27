@@ -74,8 +74,9 @@ type WorkspacePolicySpec struct {
 	// capabilities; it reaches the kasmvnc and selkies data planes
 	// (printing follows download) and, through the waas-agent, the
 	// in-cluster linux vnc desktops whose template declares the agent
-	// (protocols[].agent) — the guacd sftp/drive parameters stay
-	// platform-blocked, so a remote workspace transfers no file.
+	// (protocols[].agent). A remote workspace transfers files only over
+	// guacd's SFTP, on an ssh endpoint whose owner enabled it; the guacd
+	// sftp/drive parameters stay platform-owned everywhere.
 	// +optional
 	FileTransfer *FileTransferPolicy `json:"fileTransfer,omitempty"`
 
@@ -173,11 +174,13 @@ type FileTransferPolicy struct {
 	// class.
 	// +optional
 	Download bool `json:"download,omitempty"`
-	// MaxUploadBytes caps one upload request (every file it carries,
-	// together), in bytes. Absent = no policy limit: the template's
+	// MaxUploadBytes caps one upload, in bytes: one request (every file
+	// it carries, together) through the waas-agent, one file over a
+	// remote ssh endpoint's SFTP. Absent = no policy limit: the template's
 	// agent.files.maxUploadSize alone applies; with both, the smaller
-	// wins. Applied on kasmvnc only (by the gateway, from the connecting
-	// user's policy): on the other protocols the limit is not applied.
+	// wins. Applied by the gateway, from the connecting user's policy,
+	// where it relays the files (kasmvnc, agent-served vnc, remote ssh);
+	// on the other protocols the limit is not applied.
 	// +kubebuilder:validation:Minimum=1024
 	// +optional
 	MaxUploadBytes *int64 `json:"maxUploadBytes,omitempty"`

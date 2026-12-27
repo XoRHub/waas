@@ -79,6 +79,7 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
+    "remoteSftp": false,
     "inClusterOs": [
       "linux",
       "windows"
@@ -125,7 +126,7 @@
         "name": "fileTransfer",
         "state": "unavailable",
         "handler": "",
-        "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
+        "reason": "guacd file transfer (enable-sftp, enable-drive) is platform-blocked on rdp: no route of an rdp session reads the fileTransfer grant",
         "enforcement": "param"
       },
       {
@@ -174,7 +175,7 @@
         "name": "uploadLimit",
         "state": "unavailable",
         "handler": "",
-        "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "reason": "no route of an rdp session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
       },
       {
@@ -188,6 +189,7 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
+    "remoteSftp": false,
     "inClusterOs": [
       "windows"
     ],
@@ -216,10 +218,10 @@
       },
       {
         "name": "fileTransfer",
-        "state": "unavailable",
-        "handler": "",
-        "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
-        "enforcement": "param"
+        "state": "enforced-by-policy",
+        "handler": "native",
+        "reason": "",
+        "enforcement": "gateway"
       },
       {
         "name": "audio",
@@ -265,10 +267,10 @@
       },
       {
         "name": "uploadLimit",
-        "state": "unavailable",
-        "handler": "",
-        "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
-        "enforcement": "none"
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
       },
       {
         "name": "idleDisconnect",
@@ -281,6 +283,7 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
+    "remoteSftp": true,
     "inClusterOs": [],
     "templateDefaultPort": 0,
     "remoteDefaultPort": 22,
@@ -385,6 +388,7 @@
     ],
     "exclusive": true,
     "remoteAllowed": false,
+    "remoteSftp": false,
     "inClusterOs": [
       "linux"
     ],
@@ -496,6 +500,7 @@
     "managedConfigKeys": [],
     "exclusive": true,
     "remoteAllowed": false,
+    "remoteSftp": false,
     "inClusterOs": [
       "linux"
     ],

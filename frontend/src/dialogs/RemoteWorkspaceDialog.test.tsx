@@ -130,6 +130,45 @@ describe('RemoteWorkspaceDialog', () => {
     expect(input.macAddress).toBeUndefined();
   });
 
+  // Files (SFTP) is the endpoint's opt-in, offered where the registry
+  // says so, and it says that an unset host key leaves the server unverified.
+  it('enables Files (SFTP) on an ssh endpoint and keeps it across an edit', async () => {
+    signIn({ username: 'marc' });
+    const { unmount } = renderWithProviders(
+      <RemoteWorkspaceDialog remote={lab} onClose={() => {}} />,
+    );
+    const files = await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
+    expect(files).not.toBeChecked();
+    expect(screen.queryByText(/identity is not verified/)).toBeNull();
+    await userEvent.click(files);
+    expect(screen.getByText(/identity is not verified/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.protocols).toEqual([
+      { name: 'ssh', port: 22, default: true, params: undefined, files: true },
+    ]);
+    unmount();
+
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{
+          ...lab,
+          protocols: [
+            { name: 'ssh', port: 22, default: true, files: true, params: { 'host-key': 'AAAA' } },
+            { name: 'rdp', port: 3389 },
+          ],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    expect(await screen.findByRole('checkbox', { name: 'Files (SFTP)' })).toBeChecked();
+    expect(screen.queryByText(/identity is not verified/)).toBeNull();
+    // rdp has no SFTP: no box.
+    await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+    expect(screen.queryByRole('checkbox', { name: 'Files (SFTP)' })).toBeNull();
+  });
+
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {
     signIn({ username: 'marc' });
     const remote = {

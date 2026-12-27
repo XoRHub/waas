@@ -132,6 +132,10 @@ type RemoteProtocol struct {
 	Default bool `json:"default,omitempty"`
 	// Params are guacd parameters for THIS protocol (registry-gated).
 	Params map[string]string `json:"params,omitempty"`
+	// Files opts the endpoint in to guacd's SFTP file transfer (protocols
+	// whose registry entry has RemoteSFTP). Off by default; the connecting
+	// user's fileTransfer grant still decides each direction.
+	Files bool `json:"files,omitempty"`
 }
 
 type RemoteWorkspace struct {
@@ -841,10 +845,11 @@ type SessionCapabilities struct {
 	ClipboardPasteLock ClipboardLock `json:"clipboardPasteLock,omitempty"`
 	FileUpload         bool          `json:"fileUpload"`
 	FileDownload       bool          `json:"fileDownload"`
-	// FileUploadMaxBytes is the cap on one upload request (all its files
-	// together) where the session's protocol applies one: the smaller of
-	// the template's and the policy's. Absent when upload is denied or
-	// nothing caps it here.
+	// FileUploadMaxBytes is the cap on one upload where the session's
+	// protocol applies one: on one request (all its files together)
+	// through the waas-agent, the smaller of the template's and the
+	// policy's; on one file over a remote endpoint's SFTP, the policy's.
+	// Absent when upload is denied or nothing caps it here.
 	FileUploadMaxBytes int64 `json:"fileUploadMaxBytes,omitempty"`
 	AudioPlayback      bool  `json:"audioPlayback"`
 	Microphone         bool  `json:"microphone"`
@@ -924,4 +929,8 @@ type ConnectionInfo struct {
 	// session's file routes to the sidecar with it; never set for a
 	// remote workspace.
 	Agent bool `json:"agent,omitempty"`
+	// SFTP: the session targets a remote endpoint that opted in to guacd's
+	// SFTP. wwt only enables it, within the token's fileTransfer grant,
+	// with this; never set for an in-cluster workspace.
+	SFTP bool `json:"sftp,omitempty"`
 }

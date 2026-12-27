@@ -295,6 +295,46 @@ func TestHandshakeCarriesTheAudioGrant(t *testing.T) {
 	}
 }
 
+// guacd's SFTP needs both the endpoint's opt-in (the connection info) and
+// the token's grant: without the first, a granted token (an in-cluster
+// session's, meant for the waas-agent) enables nothing.
+func TestHandshakeEnablesSFTPOnlyOnAnOptedInEndpoint(t *testing.T) {
+	grant := auth.FileTransferGrant{Upload: true}
+	for _, tc := range []struct {
+		name  string
+		sftp  bool
+		grant auth.FileTransferGrant
+		want  []string
+	}{
+		{"in-cluster", false, grant, []string{"false", "true", "true"}},
+		{"opted in, denied", true, auth.FileTransferGrant{}, []string{"false", "true", "true"}},
+		{"opted in, upload", true, grant, []string{"true", "false", "true"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			guacdAddr, _, connects := newFakeGuacd(t, "enable-sftp", "sftp-disable-upload", "sftp-disable-download")
+			api := &fakeAPI{info: &ConnectionInfo{Protocol: "ssh", Hostname: "203.0.113.10", Port: 22, SFTP: tc.sftp,
+				Params: map[string]string{"enable-sftp": "true", "sftp-disable-upload": "false", "sftp-disable-download": "false"}}}
+			handler, signer := newTestHandler(t, api, guacdAddr)
+			server := httptest.NewServer(handler)
+			defer server.Close()
+
+			token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "user-1", "sess-1", "ws-1", auth.ClipboardGrant{}, tc.grant, auth.AudioGrant{}, time.Minute))
+			if err != nil {
+				t.Fatalf("signing: %v", err)
+			}
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws?token="+token, nil)
+			if err != nil {
+				t.Fatalf("dialing ws: %v", err)
+			}
+			defer ws.Close()
+
+			if got := (<-connects)[4:]; !slices.Equal(got, tc.want) {
+				t.Fatalf("sftp params: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // newDribblingGuacd handshakes, then streams a large instruction in tiny TCP
 // writes followed by a sync — reproducing the arbitrary segmentation that
 // corrupted VNC sessions. It also records everything the proxy sends it.

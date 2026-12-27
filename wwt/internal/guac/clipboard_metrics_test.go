@@ -8,6 +8,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 )
 
@@ -17,7 +18,7 @@ func TestClipboardBlockCountsOncePerStream(t *testing.T) {
 	beforeCopy := testutil.ToFloat64(copyCounter)
 	beforePaste := testutil.ToFloat64(pasteCounter)
 
-	f := NewClipboardFilter(false, false)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: false, Paste: false}, auth.FileTransferGrant{})
 	if _, err := f.FilterToBrowser(wire(
 		Instruction{Opcode: "clipboard", Args: []string{"3", "text/plain"}},
 		Instruction{Opcode: "blob", Args: []string{"3", "c2VjcmV0"}},
@@ -43,7 +44,7 @@ func TestClipboardAllowedDoesNotCount(t *testing.T) {
 	copyCounter := metrics.ClipboardBlocked.WithLabelValues("copy")
 	before := testutil.ToFloat64(copyCounter)
 
-	f := NewClipboardFilter(true, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: true}, auth.FileTransferGrant{})
 	if _, err := f.FilterToBrowser(wire(
 		Instruction{Opcode: "clipboard", Args: []string{"3", "text/plain"}},
 	)); err != nil {
