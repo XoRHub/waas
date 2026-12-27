@@ -19,7 +19,7 @@ vi.mock('@/lib/api', () => ({
 const target = {
   id: 'w1',
   kind: 'workspace',
-  protocols: [{ name: 'vnc', default: true }, { name: 'rdp' }],
+  protocols: [{ name: 'vnc', default: true, resolvedUserParams: ['color-depth'] }, { name: 'rdp' }],
   defaultProtocol: 'vnc',
 } as SessionTarget;
 

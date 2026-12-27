@@ -913,6 +913,14 @@ func overrideRight(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTempla
 	return nil
 }
 
+// ConnectParamsRight is why the connecting user may not tune connection
+// parameters (the protocolParams right), nil when they may. The admin
+// bypass is the caller's: a connect goes by the user's current role, never
+// the one frozen on the workspace.
+func ConnectParamsRight(tpl *waasv1alpha2.WorkspaceTemplate, pol *waasv1alpha2.WorkspacePolicy, id Identity) *Denial {
+	return overrideRight(&waasv1alpha2.Workspace{}, tpl, pol, id, waasv1alpha2.FieldProtocolParams)
+}
+
 // settingsEntry is the template's protocol entry that a workspace's
 // overrides.protocolSettings set: the first one with user settings.
 func settingsEntry(tpl *waasv1alpha2.WorkspaceTemplate) *waasv1alpha2.WorkspaceProtocol {

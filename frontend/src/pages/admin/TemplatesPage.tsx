@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WarningList } from '@/components/WarningList';
 import { useDeleteTemplate, useTemplates, type TemplateInput } from '@/hooks/useApi';
 import { TemplateDialog } from './templates/TemplateDialog';
 import { ContainerPills } from './templates/ContainerPills';
@@ -42,22 +43,11 @@ export function TemplatesPage() {
       </div>
 
       {warnings.length > 0 && (
-        <div
-          role="status"
-          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <p className="font-medium">{t('admin.templatesPage.savedWithWarnings')}</p>
-            <button type="button" onClick={() => setWarnings([])} className="text-xs underline">
-              {t('app.close')}
-            </button>
-          </div>
-          <ul className="mt-1 list-disc pl-5">
-            {warnings.map((warning, i) => (
-              <li key={`${i}-${warning}`}>{warning}</li>
-            ))}
-          </ul>
-        </div>
+        <WarningList
+          title={t('admin.templatesPage.savedWithWarnings')}
+          warnings={warnings}
+          onClose={() => setWarnings([])}
+        />
       )}
 
       {templates.isPending && <p className="text-slate-500">{t('app.loading')}</p>}

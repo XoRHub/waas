@@ -80,6 +80,37 @@ describe('ConnectionSettingsDialog', () => {
     expect(body.preferences.workspaceSettings).not.toHaveProperty('w1');
   });
 
+  it('saves only the params the workspace still lets the user override', async () => {
+    apiMock.api.patch.mockClear();
+    signIn({
+      username: 'marc',
+      preferences: {
+        workspaceSettings: { w1: { params: { 'enable-audio': 'true', 'color-depth': '16' } } },
+      },
+    });
+    renderWithProviders(
+      <ConnectionSettingsDialog
+        workspace={
+          {
+            ...workspace,
+            protocols: [
+              { name: 'vnc', port: 5901, default: true, resolvedUserParams: ['color-depth'] },
+            ],
+          } as Workspace
+        }
+        onClose={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
+      string,
+      { preferences: { workspaceSettings: Record<string, { params?: object }> } },
+    ];
+    expect(body.preferences.workspaceSettings.w1.params).toEqual({ 'color-depth': '16' });
+  });
+
   it('shows the effective config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.

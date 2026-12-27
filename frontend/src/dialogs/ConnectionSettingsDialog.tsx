@@ -15,6 +15,7 @@ import {
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
 import { WorkspaceRuntimeForm } from '@/dialogs/WorkspaceRuntimeForm';
+import { allowedParams } from '@/lib/userParams';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { Workspace } from '@/types';
@@ -107,7 +108,10 @@ export function ConnectionSettingsDialog({
   const saveProfile = () => {
     const cleanedByProto: Record<string, Record<string, string>> = {};
     for (const [proto, params] of Object.entries(paramsByProto)) {
-      const cleaned = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== ''));
+      const allowList = isAdmin
+        ? undefined
+        : (protocols.find((p) => p.name === proto)?.resolvedUserParams ?? []);
+      const cleaned = allowedParams(params, allowList);
       if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
     }
     const chosenParams = cleanedByProto[chosen];

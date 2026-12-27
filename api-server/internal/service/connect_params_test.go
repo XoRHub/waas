@@ -10,6 +10,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 
@@ -71,6 +72,28 @@ func runningWorkspace(t *testing.T, f *remoteFixture, uid string) {
 	})
 }
 
+// connectDropping connects and checks that the session stores exactly
+// `kept` and that the warnings name `dropped` and the reason.
+func connectDropping(t *testing.T, f *remoteFixture, requested, kept map[string]string, dropped, reason string) {
+	t.Helper()
+	ctx := context.Background()
+	res, err := f.workspace.Connect(ctx, Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1", ConnectInput{Params: requested})
+	if err != nil {
+		t.Fatalf("a forbidden param must not block the connect: %v", err)
+	}
+	session, err := f.sessionsDB.FindByID(ctx, res.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(session.Params, kept) {
+		t.Fatalf("session params = %v, want %v", session.Params, kept)
+	}
+	got := strings.Join(res.Warnings, "\n")
+	if !strings.Contains(got, "not applied: "+dropped+" (") || !strings.Contains(got, reason) {
+		t.Fatalf("warnings = %q, want %q dropped because %q", got, dropped, reason)
+	}
+}
+
 func restrictivePolicy(fields ...waasv1alpha2.OverridableField) waasv1alpha2.WorkspacePolicy {
 	return waasv1alpha2.WorkspacePolicy{
 		ObjectMeta: metav1.ObjectMeta{Name: "restricted"},
@@ -87,12 +110,9 @@ func TestConnectParamsDeniedWithoutPolicyRight(t *testing.T) {
 	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
 
 	// Params allowed by the TEMPLATE (userParams + allowedFields) but the
-	// POLICY does not grant protocolParams: denied.
-	_, err := f.workspace.Connect(context.Background(), actor, "uid-1",
-		ConnectInput{Params: map[string]string{"color-depth": "16"}})
-	if err == nil || !strings.Contains(err.Error(), "protocolParams") {
-		t.Fatalf("params without the policy right must be denied, got %v", err)
-	}
+	// POLICY does not grant protocolParams: dropped, even malformed ones.
+	connectDropping(t, f, map[string]string{"color-depth": "batman"}, nil,
+		"color-depth", `policy "restricted" does not allow overriding "protocolParams"`)
 
 	// No params: plain connect stays allowed under the same policy.
 	if _, err := f.workspace.Connect(context.Background(), actor, "uid-1", ConnectInput{}); err != nil {
@@ -128,11 +148,15 @@ func TestConnectParamsCategorySelector(t *testing.T) {
 		ConnectInput{Params: map[string]string{"enable-audio": "true", "color-depth": "16"}}); err != nil {
 		t.Fatalf("plain name + cat: names must pass: %v", err)
 	}
-	// A registered name outside the resolved list: still locked.
-	_, err := f.workspace.Connect(context.Background(), actor, "uid-1",
-		ConnectInput{Params: map[string]string{"read-only": "true"}})
-	if err == nil || !strings.Contains(err.Error(), "not user-configurable") {
-		t.Fatalf("param outside the resolved list must stay locked, got %v", err)
+	// A registered name outside the resolved list stays locked, and so does
+	// a platform-owned one; the allowed one still applies.
+	connectDropping(t, f,
+		map[string]string{"read-only": "true", "password": "x", "color-depth": "16"},
+		map[string]string{"color-depth": "16"}, "password, read-only", "not user-configurable")
+	// A malformed value of an allowed param is still refused.
+	if _, err := f.workspace.Connect(context.Background(), actor, "uid-1",
+		ConnectInput{Params: map[string]string{"color-depth": "batman"}}); err == nil {
+		t.Fatal("a malformed allowed param must be refused")
 	}
 }
 
@@ -194,11 +218,8 @@ func TestConnectParamsDeniedWithoutTemplateRight(t *testing.T) {
 	})
 	actor := Actor{ID: "u1", Role: string(auth.RoleUser)}
 
-	_, err := f.workspace.Connect(context.Background(), actor, "uid-1",
-		ConnectInput{Params: map[string]string{"color-depth": "16"}})
-	if err == nil || !strings.Contains(err.Error(), "does not allow overriding") {
-		t.Fatalf("params against a template without the protocolParams right must be denied, got %v", err)
-	}
+	connectDropping(t, f, map[string]string{"color-depth": "16"}, nil,
+		"color-depth", `template "firefox" does not allow overriding "protocolParams"`)
 
 	// No params: plain connect is untouched by the gate.
 	if _, err := f.workspace.Connect(context.Background(), actor, "uid-1", ConnectInput{}); err != nil {
@@ -240,20 +261,14 @@ func TestConnectParamsTemplateOwnerBypass(t *testing.T) {
 	f2 := newRemoteFixture(t, []model.User{{ID: "u1", Username: "carol"}},
 		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldProtocolParams)})
 	seedRunningWorkspace(t, f2, "uid-1", ownedTemplate())
-	_, err := f2.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
-		ConnectInput{Params: map[string]string{"color-depth": "16"}})
-	if err == nil || !strings.Contains(err.Error(), "does not allow overriding") {
-		t.Fatalf("a non-owner must not bypass the template gate, got %v", err)
-	}
+	connectDropping(t, f2, map[string]string{"color-depth": "16"}, nil,
+		"color-depth", `template "owned" does not allow overriding`)
 
 	// Owner whose policy does NOT grant protocolParams: the policy gate
 	// still applies to the owner.
 	f3 := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}},
 		[]waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)})
 	seedRunningWorkspace(t, f3, "uid-1", ownedTemplate())
-	_, err = f3.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
-		ConnectInput{Params: map[string]string{"color-depth": "16"}})
-	if err == nil || !strings.Contains(err.Error(), "policy") {
-		t.Fatalf("the policy gate must still bind the template owner, got %v", err)
-	}
+	connectDropping(t, f3, map[string]string{"color-depth": "16"}, nil,
+		"color-depth", `policy "restricted" does not allow overriding`)
 }

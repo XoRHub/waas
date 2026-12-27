@@ -184,6 +184,22 @@ describe('DesktopPane', () => {
 
     await waitFor(() => expect(onCapabilities).toHaveBeenCalledWith(capabilities, 'rdp'));
   });
+
+  it('shows the warnings of /connect over the session until dismissed', async () => {
+    const answer = {
+      data: connectResult,
+      warnings: ['connection parameters not applied: enable-audio'],
+    };
+    apiMock.api.post.mockResolvedValue(answer);
+
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+
+    expect(screen.getByRole('status').textContent).toContain('not applied: enable-audio');
+    fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });
 
 describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', () => {

@@ -137,6 +137,8 @@ type ConnectResult struct {
 	// Capabilities mirror what the token/policy actually enforce, so the
 	// in-session overlay can show or grey out its toggles truthfully.
 	Capabilities *model.SessionCapabilities `json:"capabilities,omitempty"`
+	// Warnings travel in the response envelope, not in the result.
+	Warnings []string `json:"-"`
 }
 
 // List returns the caller's own workspaces (all=false — the personal
@@ -446,6 +448,8 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	// need vetting: its locked params (disable-copy/disable-paste) feed
 	// the clipboard clamp below even on a plain no-override connect.
 	tpl, entry, tplErr := s.templateEntry(ctx, ws, protocol)
+	applied := in.Params
+	var warnings []string
 	if len(in.Params) > 0 || in.Protocol != "" {
 		if tplErr != nil {
 			return nil, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, tplErr)
@@ -453,40 +457,17 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 		if entry == nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q is not offered by this workspace", protocol))
 		}
-		// The registry gates names AND values: locked parameters stay
-		// locked (the template's userParams expanded to flat names —
-		// cat: selectors resolved — admins bypass it) and platform-owned
-		// parameters are rejected for everyone.
+		// Locked parameters stay locked (the template's userParams expanded
+		// to flat names — cat: selectors resolved — admins bypass it).
 		isAdmin := actor.Role == string(auth.RoleAdmin)
 		allowList := params.ResolveUserParamNames(protocol, entry.UserParams)
-		if violation := params.ValidateUserOverrides(protocol, in.Params, allowList, isAdmin); violation != nil {
-			return nil, apierror.Forbidden(violation.Error())
+		if !isAdmin && len(in.Params) > 0 {
+			applied, warnings = s.delegatedParams(ctx, actor, tpl, protocol, allowList, in.Params)
 		}
-		// Rights check, mirroring policy.CheckOverrides at creation time:
-		// the field must be granted by BOTH the template's
-		// overrides.allowedFields AND the policy's — userParams alone
-		// delegates nothing while the template never opened
-		// protocolParams. The template owner bypasses the template gate
-		// ("may override any field ... like an admin") but stays subject
-		// to the policy one; enforced here because the input arrives at
-		// session time, not on the CR.
-		if len(in.Params) > 0 && !isAdmin {
-			if !s.actorIsTemplateOwner(ctx, actor, tpl) &&
-				!tpl.Spec.FieldOverridable(waasv1alpha2.FieldProtocolParams) {
-				var allowed []waasv1alpha2.OverridableField
-				if tpl.Spec.Overrides != nil {
-					allowed = tpl.Spec.Overrides.AllowedFields
-				}
-				return nil, apierror.Forbidden(fmt.Sprintf(
-					"template %q does not allow overriding %q (allowed: %v)",
-					tpl.Name, waasv1alpha2.FieldProtocolParams, allowed))
-			}
-			if pol := s.actorPolicy(ctx, actor); pol != nil && pol.Spec.Overrides != nil &&
-				!slices.Contains(pol.Spec.Overrides.AllowedFields, waasv1alpha2.FieldProtocolParams) {
-				return nil, apierror.Forbidden(fmt.Sprintf(
-					"policy %q does not allow overriding %q (policy allows: %v)",
-					pol.Name, waasv1alpha2.FieldProtocolParams, pol.Spec.Overrides.AllowedFields))
-			}
+		// The registry gates what remains, names AND values: platform-owned
+		// parameters are rejected for everyone.
+		if violation := params.ValidateUserOverrides(protocol, applied, allowList, isAdmin); violation != nil {
+			return nil, apierror.Forbidden(violation.Error())
 		}
 	}
 
@@ -498,7 +479,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 		Protocol:      protocol,
 		ClientIP:      actor.ClientIP,
 		StartedAt:     time.Now().UTC(),
-		Params:        in.Params,
+		Params:        applied,
 	}
 	if err := s.sessions.Create(ctx, session); err != nil {
 		return nil, fmt.Errorf("recording session: %w", err)
@@ -507,6 +488,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	if err != nil {
 		return nil, err
 	}
+	result.Warnings = warnings
 	s.audit.Record(ctx, actor, "session.started", "session", session.ID, "workspace="+ws.Name+" protocol="+protocol)
 	return result, nil
 }
@@ -651,39 +633,45 @@ func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Ac
 	return content, nil
 }
 
-// actorIsTemplateOwner reports whether the caller is the template's
-// declared owner — the identity that may override any field on
-// workspaces stamped from it, like an admin (CheckOverrides applies the
-// same bypass at creation time). Resolution failure = not owner, fail
-// closed; same identity chain as actorPolicy (FindByID → Username).
-func (s *WorkspaceService) actorIsTemplateOwner(ctx context.Context, actor Actor, tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	if tpl.Spec.Overrides == nil || tpl.Spec.Overrides.Owner == "" {
-		return false
+// delegatedParams keeps what a non-admin may override among a connect's
+// params and names the rest in a warning. Dropped, not refused: a saved
+// preference outlives its grant, and must not make the desktop unreachable.
+func (s *WorkspaceService) delegatedParams(ctx context.Context, actor Actor, tpl *waasv1alpha2.WorkspaceTemplate, protocol string, allowList []string, requested map[string]string) (map[string]string, []string) {
+	id, pol := s.actorPolicy(ctx, actor)
+	reason := "not user-configurable for protocol " + protocol
+	if denial := policy.ConnectParamsRight(tpl, pol, id); denial != nil {
+		allowList, reason = nil, denial.Message
 	}
-	user, err := s.users.FindByID(ctx, actor.ID)
-	if err != nil {
-		return false
+	kept := map[string]string{}
+	var dropped []string
+	for _, name := range slices.Sorted(maps.Keys(requested)) {
+		if slices.Contains(allowList, name) {
+			kept[name] = requested[name]
+		} else {
+			dropped = append(dropped, name)
+		}
 	}
-	return user.Username == tpl.Spec.Overrides.Owner
+	if len(dropped) == 0 {
+		return kept, nil
+	}
+	return kept, []string{fmt.Sprintf("connection parameters not applied: %s (%s)", strings.Join(dropped, ", "), reason)}
 }
 
-// actorPolicy resolves the caller's WorkspacePolicy; nil when the user or
-// a matching policy cannot be resolved (callers treat nil as "no policy
-// restriction beyond the template" — the same contract as CheckOverrides).
-func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) *waasv1alpha2.WorkspacePolicy {
+// actorPolicy resolves the caller's identity and WorkspacePolicy. An unknown
+// user owns no template; a nil policy (none resolved) means no restriction
+// beyond the template — the same contract as CheckOverrides.
+func (s *WorkspaceService) actorPolicy(ctx context.Context, actor Actor) (policy.Identity, *waasv1alpha2.WorkspacePolicy) {
 	user, err := s.users.FindByID(ctx, actor.ID)
 	if err != nil {
-		return nil
+		return policy.Identity{}, nil
 	}
+	id := policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups}
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
-		return nil
+		return id, nil
 	}
-	pol, _, denial := policy.Resolve(policies.Items, policy.Identity{Owner: user.ID, Username: user.Username, Groups: user.Groups})
-	if denial != nil {
-		return nil
-	}
-	return pol
+	pol, _, _ := policy.Resolve(policies.Items, id)
+	return id, pol
 }
 
 // resolvePolicyGrants reads the connecting user's session rights off
@@ -1025,6 +1013,10 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				})
 			}
 		}
+		id := policy.IdentityOf(ws)
+		pol, _, denial := policy.Resolve(policies, id)
+		// Judged as the non-admin owner: the portal ignores the list for admins.
+		mayTune := policy.ConnectParamsRight(tpl, pol, id) == nil
 		for i := range m.Protocols {
 			if entry := tpl.Spec.ProtocolNamed(m.Protocols[i].Name); entry != nil {
 				// Connect-time forms get the RESOLVED allow-list (flat
@@ -1035,12 +1027,14 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				// the forms label their "Default" option with them.
 				m.Protocols[i].Params = entry.Params
 				m.Protocols[i].UserParams = entry.UserParams
-				m.Protocols[i].ResolvedUserParams = params.ResolveUserParamNames(entry.Name, entry.UserParams)
+				if mayTune {
+					m.Protocols[i].ResolvedUserParams = params.ResolveUserParamNames(entry.Name, entry.UserParams)
+				}
 				m.Protocols[i].ExposeAudioPort = entry.ExposeAudioPort
 			}
 		}
 		// No policy resolved = no setting rendered by the operator either.
-		if pol, _, denial := policy.Resolve(policies, policy.IdentityOf(ws)); denial == nil {
+		if denial == nil {
 			m.SettableProtocolSettings = policy.SettableProtocolSettings(ws, tpl, pol)
 		}
 		// Effective schedule: the workspace override wins over the

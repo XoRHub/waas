@@ -59,6 +59,39 @@ func TestWorkspaceViewListsTheSettableSettings(t *testing.T) {
 	}
 }
 
+// The offered connect params are what the owner may override: none without
+// the protocolParams right, which the template's owner holds without the
+// template's field. An admin role frozen on the workspace widens nothing.
+func TestWorkspaceViewOffersOnlyTheOverridableParams(t *testing.T) {
+	granted := []waasv1alpha2.OverridableField{waasv1alpha2.FieldProtocolParams}
+	denying := []waasv1alpha2.WorkspacePolicy{restrictivePolicy(waasv1alpha2.FieldEnv)}
+	for _, tc := range []struct {
+		name      string
+		overrides *waasv1alpha2.TemplateOverrides
+		policies  []waasv1alpha2.WorkspacePolicy
+		role      auth.Role
+		want      int
+	}{
+		{"granted", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, nil, auth.RoleUser, 1},
+		{"template denies", nil, nil, auth.RoleUser, 0},
+		{"template denies, admin-created", nil, nil, auth.RoleAdmin, 0},
+		{"template owner", &waasv1alpha2.TemplateOverrides{Owner: "alice"}, nil, auth.RoleUser, 1},
+		{"template owner, policy denies", &waasv1alpha2.TemplateOverrides{Owner: "alice"}, denying, auth.RoleUser, 0},
+		{"policy denies", &waasv1alpha2.TemplateOverrides{AllowedFields: granted}, denying, auth.RoleUser, 0},
+	} {
+		tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, UserParams: []string{"enable-audio"}}},
+			Overrides: tc.overrides,
+		}}
+		ws := &waasv1alpha2.Workspace{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			waasv1alpha2.AnnotationUsername: "alice", waasv1alpha2.AnnotationRole: string(tc.role),
+		}}}
+		if got := workspaceToModel(ws, tpl, tc.policies).Protocols[0].ResolvedUserParams; len(got) != tc.want {
+			t.Errorf("%s: offered %v, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestOverridesSummaryIsAuditSafe pins the audit contract: field names
 // and env var NAMES appear, env VALUES never do (they may carry
 // credentials like WAAS_DESKTOP_PASSWORD).

@@ -220,6 +220,7 @@
     "idleTimeout": "Déconnecté pour inactivité.",
     "idleWarning": "Aucune activité : cette session sera déconnectée dans moins d'une minute.",
     "idleStay": "Rester connecté",
+    "warnings": "Connecté, avec des avertissements",
     "back": "Retour à mes espaces",
     "failed": "Impossible de se connecter au bureau.",
     "insecureContext": "Ce bureau nécessite une connexion sécurisée : ouvrez le portail en HTTPS.",

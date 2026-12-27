@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useUpdateProfile } from '@/hooks/useApi';
+import { allowedParams } from '@/lib/userParams';
 import { useAuthStore } from '@/stores/authStore';
 import type { SessionTarget } from '@/lib/target';
 
@@ -32,6 +33,11 @@ export function useProtocolSwitch(
   const savedProtocol = saved?.protocol ?? target.defaultProtocol;
   const active = opts?.live ?? savedProtocol;
 
+  const allowList = (protocol: string) =>
+    user?.role === 'admin' || target.kind === 'remote'
+      ? undefined
+      : (target.protocols.find((p) => p.name === protocol)?.resolvedUserParams ?? []);
+
   const switchTo = (next: string) => {
     if (next === active || updateProfile.isPending) return;
     if (
@@ -49,7 +55,7 @@ export function useProtocolSwitch(
       // preference already resolves to (the session runs another one):
       // only a CHANGED preference reconnects, so pin it by name.
       protocol: next !== target.defaultProtocol || next === savedProtocol ? next : undefined,
-      params: byProto[next],
+      params: byProto[next] && allowedParams(byProto[next], allowList(next)),
       paramsByProtocol: Object.keys(byProto).length > 0 ? byProto : undefined,
     };
     updateProfile.mutate({ preferences: { ...user?.preferences, workspaceSettings: settings } });

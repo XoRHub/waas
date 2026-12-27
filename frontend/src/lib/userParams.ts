@@ -59,3 +59,14 @@ export function toggleName(
   const without = (userParams ?? []).filter((entry) => entry !== name);
   return delegate ? [...without, name] : without;
 }
+
+/** What a form may save: unset values and names outside `allowList` are
+ * left out (undefined = everything: admins, remote machines). */
+export function allowedParams(
+  params: Record<string, string>,
+  allowList: string[] | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(params).filter(([n, v]) => v !== '' && (!allowList || allowList.includes(n))),
+  );
+}

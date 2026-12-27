@@ -14,6 +14,7 @@ import { SessionFiles } from '@/components/SessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
+import { allowedParams } from '@/lib/userParams';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import {
@@ -204,7 +205,7 @@ export function SessionOverlay({
 
   const applyAndReconnect = () => {
     const merged = { ...savedParams, ...paramDraft };
-    const cleaned = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== ''));
+    const cleaned = allowedParams(merged, allowList);
     if (isRemote) {
       // Remote params live server-side on the entry itself; omitting the
       // credentials keeps the stored Secret untouched. The tweaks land on

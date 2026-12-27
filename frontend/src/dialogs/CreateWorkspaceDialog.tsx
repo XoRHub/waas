@@ -10,6 +10,7 @@ import {
   ProtocolTabs,
   UserSettingsForm,
 } from '@/components/ProtocolTabs';
+import { allowedParams } from '@/lib/userParams';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import {
   useCatalog,
@@ -224,6 +225,9 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   });
   const settingsAllowList = (p: (typeof tplProtocols)[number]) =>
     !mayOverrideParams ? [] : isAdmin || ownsTemplate ? undefined : (p.resolvedUserParams ?? []);
+  // Connection params: the template's owner stays bound by userParams.
+  const paramsAllowList = (p: (typeof tplProtocols)[number] | undefined) =>
+    isAdmin ? undefined : mayOverrideParams ? (p?.resolvedUserParams ?? []) : [];
 
   const runningLimitReached =
     q?.maxRunningWorkspaces != null && (q.runningWorkspaces ?? 0) >= q.maxRunningWorkspaces;
@@ -246,7 +250,10 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       protocolOverridable && effectiveProtocol !== defaultProtocol ? effectiveProtocol : undefined;
     const cleanedByProto: Record<string, Record<string, string>> = {};
     for (const [proto, draft] of Object.entries(protoParamsByProto)) {
-      const cleaned = Object.fromEntries(Object.entries(draft).filter(([, v]) => v !== ''));
+      const cleaned = allowedParams(
+        draft,
+        paramsAllowList(tplProtocols.find((p) => p.name === proto)),
+      );
       if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
     }
     const env: TemplateEnvVar[] = envRows
@@ -384,7 +391,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
               [tabProto.name]: { ...prev[tabProto.name], [name]: value },
             }))
           }
-          allowList={isAdmin ? undefined : (tabProto.resolvedUserParams ?? [])}
+          allowList={paramsAllowList(tabProto)}
           placeholders={tabProto.params}
           audioPortExposed={tabProto.exposeAudioPort ?? false}
           // kasmvnc: nothing is set at connect time, but the admin's config

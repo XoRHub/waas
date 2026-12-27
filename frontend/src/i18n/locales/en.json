@@ -220,6 +220,7 @@
     "idleTimeout": "Disconnected for inactivity.",
     "idleWarning": "No activity: this session will be disconnected in less than a minute.",
     "idleStay": "Stay connected",
+    "warnings": "Connected, with warnings",
     "back": "Back to my workspaces",
     "failed": "Could not connect to the desktop.",
     "insecureContext": "This desktop needs a secure connection: open the portal over HTTPS.",

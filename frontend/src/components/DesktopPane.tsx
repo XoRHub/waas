@@ -14,6 +14,7 @@ import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { watchActivity } from '@/components/viewers/activity';
+import { WarningList } from '@/components/WarningList';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -94,6 +95,8 @@ export const DesktopPane = forwardRef<
   const [idle, setIdle] = useState(false);
   const lastActivity = useRef(0);
   const [idleWarning, setIdleWarning] = useState(false);
+  // What /connect did not grant as asked (dropped parameters).
+  const [warnings, setWarnings] = useState<string[]>([]);
   const idleBannerRef = useRef<HTMLDivElement>(null);
   // What held the keyboard when the warning came up, through same-origin
   // iframes: a client drops its inner focus once the page takes it away.
@@ -179,6 +182,7 @@ export const DesktopPane = forwardRef<
     // a guac client reports while being torn down).
     setFailDetail(null);
     setIdle(false);
+    setWarnings([]);
     setBoth('connecting');
 
     const connect = async () => {
@@ -196,6 +200,7 @@ export const DesktopPane = forwardRef<
           Object.keys(body).length > 0 ? body : undefined,
         );
         result = response.data;
+        if (!cancelled) setWarnings(response.warnings ?? []);
       } catch (e) {
         if (!cancelled) {
           setFailDetail(e instanceof ApiError ? e.message : null);
@@ -304,6 +309,15 @@ export const DesktopPane = forwardRef<
           >
             {t('connect.idleStay')}
           </button>
+        </div>
+      )}
+      {state === 'connected' && warnings.length > 0 && (
+        <div className="dark absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2">
+          <WarningList
+            title={t('connect.warnings')}
+            warnings={warnings}
+            onClose={() => setWarnings([])}
+          />
         </div>
       )}
       {state !== 'connected' && (

@@ -36,10 +36,13 @@ the driver's `Capabilities` (`api-server/internal/driver/driver.go`).
    user)`. Resolution failure (no user, no matched policy) fails closed,
    `(false, false)`.
 2. For each direction, the effective param value is the user's
-   `ConnectInput.Params` value if the name is delegated (`userParams`,
-   or the actor is admin / declared template owner) AND the policy
-   allows the `protocolParams` override field; otherwise the template's
-   `params` value if present; otherwise absent.
+   `ConnectInput.Params` value if the actor is admin, or the name is
+   delegated by `userParams` AND both the template and the policy allow
+   the `protocolParams` override field (the declared template owner
+   skips the template's side of that field only); otherwise the
+   template's `params` value if present; otherwise absent. A param the
+   user may not override is dropped with a response warning naming it,
+   never a refused connect.
 3. `effectiveGrant.direction = policyGrant.direction AND NOT(effective
    value == true)`: a param can only restrict, never widen beyond the
    policy (guarded by `api-server/internal/service/connect_clipboard_test.go`).
