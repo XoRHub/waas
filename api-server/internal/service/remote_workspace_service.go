@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -102,6 +103,12 @@ type RemoteCredentialsInput struct {
 	Password   *string `json:"password,omitempty"`
 	PrivateKey *string `json:"privateKey,omitempty"`
 	Passphrase *string `json:"passphrase,omitempty"`
+	// The SSH login of the Files (SFTP) of an endpoint whose own login is
+	// not SSH's (vnc): never the screen's password.
+	SFTPUsername   *string `json:"sftpUsername,omitempty"`
+	SFTPPassword   *string `json:"sftpPassword,omitempty"`
+	SFTPPrivateKey *string `json:"sftpPrivateKey,omitempty"`
+	SFTPPassphrase *string `json:"sftpPassphrase,omitempty"`
 }
 
 // secretKeys maps input fields onto the guacd credential vocabulary used
@@ -115,7 +122,28 @@ func (c *RemoteCredentialsInput) secretKeys() map[string]*string {
 		"password":    c.Password,
 		"private-key": c.PrivateKey,
 		"passphrase":  c.Passphrase,
+
+		sftpUsernameKey:   c.SFTPUsername,
+		sftpPasswordKey:   c.SFTPPassword,
+		sftpPrivateKeyKey: c.SFTPPrivateKey,
+		sftpPassphraseKey: c.SFTPPassphrase,
 	}
+}
+
+// The Secret keys of an endpoint's SFTP login, apart from the session's
+// own credentials.
+const (
+	sftpUsernameKey   = "sftp-username"
+	sftpPasswordKey   = "sftp-password"
+	sftpPrivateKeyKey = "sftp-private-key"
+	sftpPassphraseKey = "sftp-passphrase"
+)
+
+// sftpLoginStored: a username and a password or key. Anything less and
+// guacd would attempt SSH with an empty username or password and abort
+// the whole session.
+func sftpLoginStored(has func(key string) bool) bool {
+	return has(sftpUsernameKey) && (has(sftpPasswordKey) || has(sftpPrivateKeyKey))
 }
 
 // RemoteProtocolInput is one endpoint of the machine.
@@ -126,6 +154,9 @@ type RemoteProtocolInput struct {
 	Params  map[string]string `json:"params,omitempty"`
 	// Files enables guacd's SFTP file transfer on the endpoint.
 	Files bool `json:"files,omitempty"`
+	// SFTP is the SSH server of those files, where the protocol needs one
+	// of its own (vnc); ignored elsewhere and without Files.
+	SFTP *model.RemoteSFTP `json:"sftp,omitempty"`
 }
 
 // RemoteWorkspaceInput is the create/update payload. Protocols is the
@@ -226,10 +257,31 @@ func normalizeRemoteProtocols(in RemoteWorkspaceInput) ([]model.RemoteProtocol, 
 		if e.Files && !remoteSFTP(e.Name) {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s]: file transfer (SFTP) is not available on this protocol", e.Name))
 		}
+		var sftp *model.RemoteSFTP
+		if info, _ := protocol.Lookup(e.Name); e.Files && info.RemoteSFTPLogin && e.SFTP != nil {
+			sftp = &model.RemoteSFTP{Port: e.SFTP.Port, HostKey: strings.TrimSpace(e.SFTP.HostKey)}
+			if sftp.Port < 0 || sftp.Port > 65535 {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: port must be between 1 and 65535", e.Name))
+			}
+			// guacd reads one known-hosts entry: [@marker] hosts keytype key.
+			if strings.ContainsAny(sftp.HostKey, "\r\n") {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: hostKey must be a single line", e.Name))
+			}
+			fields := strings.Fields(sftp.HostKey)
+			if len(fields) > 0 && strings.HasPrefix(fields[0], "@") {
+				fields = fields[1:]
+			}
+			if sftp.HostKey != "" && len(fields) < 3 {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: hostKey must be a known_hosts line (host, key type, key), such as \"203.0.113.10 ssh-ed25519 AAAA…\"", e.Name))
+			}
+			if *sftp == (model.RemoteSFTP{}) {
+				sftp = nil
+			}
+		}
 		if e.Default {
 			defaults++
 		}
-		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params, Files: e.Files})
+		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params, Files: e.Files, SFTP: sftp})
 	}
 	if defaults > 1 {
 		return nil, apierror.BadRequest("at most one protocol may be marked default")
@@ -248,8 +300,45 @@ func remoteSFTP(name string) bool {
 }
 
 // servesFiles: the endpoint opted in to SFTP, on a protocol that still
-// offers it (a stored row may outlive the registry's rule).
-func servesFiles(e model.RemoteProtocol) bool { return e.Files && remoteSFTP(e.Name) }
+// offers it (a stored row may outlive the registry's rule) and, where
+// the protocol's own login is not SSH's, with an SSH login stored for it:
+// it fails closed without one.
+func servesFiles(rw *model.RemoteWorkspace, e model.RemoteProtocol) bool {
+	info, _ := protocol.Lookup(e.Name)
+	if !e.Files || !info.RemoteSFTP {
+		return false
+	}
+	return !info.RemoteSFTPLogin || sftpLoginStored(func(key string) bool { return slices.Contains(rw.CredentialKeys, key) })
+}
+
+// staleSecretKeys: the stored secrets that must not follow the entry to a
+// server they were not typed for. Another host (names ignore case) makes
+// every one stale, another SSH port only the SFTP login. The screen's
+// username is no secret and stays.
+func staleSecretKeys(rw *model.RemoteWorkspace, hostname string, protocols []model.RemoteProtocol) []string {
+	sftp := []string{sftpUsernameKey, sftpPasswordKey, sftpPrivateKeyKey, sftpPassphraseKey}
+	if !strings.EqualFold(hostname, rw.Hostname) {
+		return append(sftp, "password", "private-key", "passphrase")
+	}
+	for i := range protocols {
+		if info, _ := protocol.Lookup(protocols[i].Name); info.RemoteSFTPLogin && sftpPort(rw.ProtocolNamed(protocols[i].Name)) != sftpPort(&protocols[i]) {
+			return sftp
+		}
+	}
+	return nil
+}
+
+// sftpPort is the SSH port an endpoint's SFTP connects to (22 unset).
+func sftpPort(e *model.RemoteProtocol) int32 {
+	if e == nil || e.SFTP == nil || e.SFTP.Port == 0 {
+		return 22
+	}
+	return e.SFTP.Port
+}
+
+func duplicateRemoteName(name string) error {
+	return apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", name))
+}
 
 // validateRemoteInput is a method (not a free function) to reach the
 // host guard: the hostname is user-chosen and must not target the
@@ -329,7 +418,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 	rw.SecretName = "waas-remote-" + rw.ID
 
 	// Secret first (rollback is trivial), row second.
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +431,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 				"secret", rw.SecretName, "error", delErr)
 		}
 		if errors.Is(err, repository.ErrDuplicate) {
-			return nil, apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", rw.Name))
+			return nil, duplicateRemoteName(rw.Name)
 		}
 		return nil, err
 	}
@@ -376,21 +465,34 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 	if err != nil {
 		return nil, err
 	}
-	rw.Name = strings.TrimSpace(in.Name)
-	rw.Hostname = strings.TrimSpace(in.Hostname)
+	name, hostname := strings.TrimSpace(in.Name), strings.TrimSpace(in.Hostname)
+	// Before the Secret is written: a refused rename must not leave new
+	// credentials stored for the old host.
+	if name != rw.Name {
+		mine, err := s.remotes.ListByOwner(ctx, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(mine, func(o model.RemoteWorkspace) bool { return o.Name == name }) {
+			return nil, duplicateRemoteName(name)
+		}
+	}
+	stale := staleSecretKeys(rw, hostname, protocols)
+	rw.Name = name
+	rw.Hostname = hostname
 	rw.Protocols = protocols
 	rw.MACAddress = canonicalMAC(in.MACAddress)
 	rw.UpdatedAt = time.Now().UTC()
 	syncLegacyProtocolFields(rw)
 
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false, stale)
 	if err != nil {
 		return nil, err
 	}
 	rw.CredentialKeys = keys
 	if err := s.remotes.Update(ctx, rw); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
-			return nil, apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", rw.Name))
+			return nil, duplicateRemoteName(rw.Name)
 		}
 		return nil, err
 	}
@@ -491,7 +593,10 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// A remote machine has no waas-agent: its files are only served by
 	// guacd's SFTP, on an endpoint that opted in. Elsewhere the token and
 	// the capabilities must not carry a right nothing could honor.
-	if !servesFiles(entry) {
+	if !servesFiles(rw, entry) {
+		if entry.Files && remoteSFTP(entry.Name) && (grants.Files.Upload || grants.Files.Download) {
+			warnings = append(warnings, "Files (SFTP) is enabled on this endpoint but no SSH username with a password or private key is stored for it: file transfer is off")
+		}
 		grants.Files = auth.FileTransferGrant{}
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
@@ -607,8 +712,9 @@ func (s *RemoteWorkspaceService) fetchOwned(ctx context.Context, actor Actor, id
 
 // writeCredentials creates or patches the credentials Secret and returns
 // the sorted list of keys it now holds. On create, a Secret always
-// exists (possibly empty) so delete/rotate logic stays uniform.
-func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew bool) ([]string, error) {
+// exists (possibly empty) so delete/rotate logic stays uniform. The stale
+// keys the input does not supply again are deleted (staleSecretKeys).
+func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew bool, stale []string) ([]string, error) {
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: rw.SecretName}}
 	if !isNew {
 		if err := s.kube.Get(ctx, client.ObjectKeyFromObject(secret), secret); err != nil && !apierrors.IsNotFound(err) {
@@ -627,7 +733,13 @@ func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model
 	secret.Labels["waas.xorhub.io/remote-workspace"] = rw.ID
 	secret.Labels[ownerLabel] = rw.OwnerID
 
-	for key, value := range (in).secretKeys() {
+	supplied := in.secretKeys()
+	for _, key := range stale {
+		if supplied[key] == nil {
+			delete(secret.Data, key)
+		}
+	}
+	for key, value := range supplied {
 		switch {
 		case value == nil:
 			// keep stored value

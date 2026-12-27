@@ -169,6 +169,102 @@ describe('RemoteWorkspaceDialog', () => {
     expect(screen.queryByRole('checkbox', { name: 'Files (SFTP)' })).toBeNull();
   });
 
+  // vnc's files go over SSH with a login of their own: the form asks for
+  // it once Files is on, warns while none is set, and sends it apart from
+  // the screen's credentials.
+  it('asks a vnc endpoint with Files for its own SSH login', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{ ...lab, protocol: 'vnc', port: 5900, protocols: [{ name: 'vnc', port: 5900 }] }}
+        onClose={() => {}}
+      />,
+    );
+    const files = await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
+    expect(screen.queryByLabelText('SFTP username')).toBeNull();
+    await userEvent.click(files);
+    expect(screen.getByText(/SSH server's identity is not verified/)).toBeInTheDocument();
+    expect(screen.getByText(/Files stay off until/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('SSH port'), '2222');
+    expect(screen.getByLabelText(/SSH host key/)).toHaveAttribute(
+      'placeholder',
+      '203.0.113.10 ssh-ed25519 AAAA…',
+    );
+    await userEvent.type(screen.getByLabelText(/SSH host key/), 'AAAA');
+    await userEvent.type(screen.getByLabelText('SFTP username'), 'ops');
+    await userEvent.type(screen.getByLabelText('SFTP password'), 'pw');
+    expect(screen.queryByText(/Files stay off until/)).toBeNull();
+    expect(screen.queryByText(/SSH server's identity is not verified/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.protocols).toEqual([
+      {
+        name: 'vnc',
+        port: 5900,
+        default: undefined,
+        params: undefined,
+        files: true,
+        sftp: { port: 2222, hostKey: 'AAAA' },
+      },
+    ]);
+    // A password without a key replaces a stored key: guacd would use the key.
+    expect(input.credentials).toEqual({
+      sftpUsername: 'ops',
+      sftpPassword: 'pw',
+      sftpPrivateKey: '',
+      sftpPassphrase: '',
+    });
+  });
+
+  // A stored SSH login belongs to one server, and one typed into a
+  // fieldset that is gone is not sent.
+  it('warns that a moved machine loses its SSH login and sends none once Files is off', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{
+          ...lab,
+          protocol: 'vnc',
+          port: 5900,
+          protocols: [{ name: 'vnc', port: 5900, files: true }],
+          credentialKeys: ['sftp-password', 'sftp-username'],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
+    expect(screen.queryByText(/stored SSH login is deleted/)).toBeNull();
+    expect(screen.queryByText(/Files stay off until/)).toBeNull();
+    await userEvent.type(screen.getByLabelText('SSH port'), '2222');
+    expect(screen.getByText(/stored SSH login is deleted/)).toBeInTheDocument();
+    expect(screen.getByText(/Files stay off until/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('SFTP password'), 'pw');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Files (SFTP)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.credentials).toBeUndefined();
+  });
+
+  it('asks for the stored password again only when the host really changed', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{ ...lab, hostname: 'lab.example', credentialKeys: ['password'] }}
+        onClose={() => {}}
+      />,
+    );
+    const host = screen.getByRole('textbox', { name: 'Host or IP' });
+    await userEvent.clear(host);
+    await userEvent.type(host, ' LAB.example ');
+    expect(screen.queryByText(/Type them again/)).toBeNull();
+    await userEvent.type(host, '2');
+    expect(screen.getByText(/Type them again/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('placeholder', '');
+  });
+
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {
     signIn({ username: 'marc' });
     const remote = {

@@ -690,14 +690,14 @@ it is neither exercised by CI nor checked in a live session.
 | Capability | vnc | rdp | ssh | kasmvnc |
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `StreamFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
-| File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent; unavailable elsewhere (a remote machine, an undeclared template): `enable-sftp` stays `TierPlatform` (§ waas-agent on vnc amendment) | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | enforced-by-policy · `native` · gateway: guacd's SFTP with the session's host and credentials (a second SSH connection), on a remote endpoint that enables Files (SFTP); wwt sets `enable-sftp` and `sftp-disable-upload` / `sftp-disable-download` in the handshake from the connecting user's grant and its `StreamFilter` drops the file instructions of a denied direction (§ Remote SFTP amendment). `enable-sftp` stays `TierPlatform` | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
+| File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent (§ waas-agent on vnc amendment); on a remote machine, `native`: guacd's SFTP as on ssh, to the same host with the SSH login stored for the endpoint, where it enables Files (SFTP) (§ Remote SFTP amendment); unavailable elsewhere (an undeclared template, an endpoint without Files or without a stored SSH login). `enable-sftp` stays `TierPlatform` | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | enforced-by-policy · `native` · gateway: guacd's SFTP with the session's host and credentials (a second SSH connection), on a remote endpoint that enables Files (SFTP); wwt sets `enable-sftp` and `sftp-disable-upload` / `sftp-disable-download` in the handshake from the connecting user's grant and its `StreamFilter` drops the file instructions of a denied direction (§ Remote SFTP amendment). `enable-sftp` stays `TierPlatform` | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
 | Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (same `routeStatus`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:73`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
 | Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `StreamFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
-| Upload size limit (obligation) | enforced-by-policy · `waas` · gateway: as kasmvnc, wherever the file transfer cell applies | unavailable · **none**: no route of an rdp session reads the grant, so a policy limit is not applied | enforced-by-policy · `waas` · gateway: wwt's `StreamFilter` counts the bytes of each upload stream and ends the one that passes `fileTransfer.maxUploadBytes` (per file) | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
+| Upload size limit (obligation) | enforced-by-policy · `waas` · gateway: as kasmvnc through the agent, as ssh over a remote endpoint's SFTP, wherever the file transfer cell applies | unavailable · **none**: no route of an rdp session reads the grant, so a policy limit is not applied | enforced-by-policy · `waas` · gateway: wwt's `StreamFilter` counts the bytes of each upload stream and ends the one that passes `fileTransfer.maxUploadBytes` (per file) | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
 | Idle disconnect (obligation) | enforced-by-policy · `waas` · portal: `/connect` sends `lifecycle.idleDisconnectAfter` as `capabilities.idleDisconnectSeconds` on every protocol (`api-server/internal/driver/driver.go`, `common.Capabilities`) and the session pane runs the one timer whatever the viewer (`frontend/src/components/DesktopPane.tsx`), soft | same as vnc | same as vnc | same as vnc |
 
 The same data, with each capability's label and policy field, the
@@ -739,7 +739,7 @@ is on the list today, so `unenforcedDenials` is currently never set.
 - **Upload size limit on rdp and selkies.** An obligation too:
   `fileTransfer.maxUploadBytes` is applied by wwt on the waas-agent's
   upload route (kasmvnc; vnc where the agent serves it) and on the
-  upload streams of a remote ssh endpoint's SFTP. Selkies uploads any
+  upload streams of a remote ssh or vnc endpoint's SFTP. Selkies uploads any
   size once `upload` is allowed; rdp has no file transfer to cap while
   guacd's parameters stay platform-blocked there.
 
@@ -1630,8 +1630,8 @@ cluster, which have no waas-agent) through guacd's own SFTP. First
 protocol: ssh, where SFTP uses the terminal's host, port and
 credentials. guacd opens a second SSH connection for it: a machine that
 asks for a one-time password or limits the connections of an account
-may refuse it, and guacd then ends the whole session. vnc, with its own SSH
-credentials, is the next batch; rdp is not covered.
+may refuse it, and guacd then ends the whole session. Second protocol:
+vnc, with an SSH login of its own (last point below); rdp is not covered.
 
 - **Opt-in per endpoint.** A remote endpoint carries `files` (the form's
   "Files (SFTP)" box), off by default: nothing is enabled unless
@@ -1649,7 +1649,8 @@ credentials, is the next batch; rdp is not covered.
   template, owner or user sets them. In the handshake wwt sends
   `enable-sftp` (true only with `sftp` and at least one granted
   direction), `sftp-disable-upload` and `sftp-disable-download` from the
-  grant, and leaves every other `sftp-*` parameter empty, over whatever
+  grant, and leaves every other `sftp-*` parameter empty (but the SSH
+  login of a vnc endpoint, last point below), over whatever
   the resolved parameters hold (`wwt/internal/guac/handshake.go`,
   `paramValue`). It fails closed: without `sftp`, a granted token (an
   in-cluster session's, meant for the agent) enables nothing.
@@ -1703,3 +1704,35 @@ credentials, is the next batch; rdp is not covered.
   through the terminal (type or paste encoded content into a pipe, print
   a file and read or copy it) and from the machine itself (`scp`, `curl`).
   The clipboard grant bounds pasting and copying only.
+- **vnc: an SSH login apart from the screen's.** The VNC password is not
+  an SSH credential, and guacd's vnc does not reuse it: without a login
+  it would attempt SSH with an empty username and password and abort the
+  whole session. So a vnc endpoint's SFTP has
+  its own login (`Info.RemoteSFTPLogin`, served as `remoteSftpLogin`):
+  - the SSH port (22 when unset) and optional host key are stored with
+    the endpoint (`sftp` in its entry of the `protocols` column, no
+    migration); the form warns when the host key is empty;
+  - the SSH username, password, private key and passphrase are stored
+    write-only in the machine's credentials Secret under `sftp-username`,
+    `sftp-password`, `sftp-private-key`, `sftp-passphrase`, with the
+    same keep / replace / delete rule as the others; a response only
+    names the stored keys (`credentialKeys`);
+  - a stored secret is never sent to a server it was not typed for: an
+    update that changes the hostname (case aside) deletes the password,
+    private key, passphrase and `sftp-*` keys it does not supply again
+    (the username stays); a changed SSH port deletes the `sftp-*` keys;
+  - it fails closed: without a stored username and a password or key the
+    endpoint serves no files (no grant in the token, `sftp` unset, a
+    connect warning says why), and wwt enables no SFTP on such a
+    protocol without the login, whatever the token grants;
+  - the api-server resolves the login into `ConnectionInfo.sftpLogin`
+    and wwt alone writes guacd's parameters from it: `sftp-hostname` is
+    always the session's own host (the registered machine, behind the
+    host guard), `sftp-port`, `sftp-host-key` and the four credentials
+    come from the login, and every other `sftp-*` stays empty. The
+    resolved parameters are still ignored for the whole family.
+
+  The rest is as on ssh: same grant, same stream filter and per-file
+  cap, same portal transport (guacd's vnc exposes the same filesystem
+  object, rooted at `/`). A failed SSH connection ends the vnc session
+  too.

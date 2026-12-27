@@ -335,6 +335,43 @@ func TestHandshakeEnablesSFTPOnlyOnAnOptedInEndpoint(t *testing.T) {
 	}
 }
 
+// On vnc the SSH login is not the screen's: an opted-in session without
+// one gets no SFTP (guacd would attempt SSH with an empty login and abort the session),
+// and with one guacd is sent it, towards the session's own host.
+func TestHandshakeVNCSFTPNeedsItsOwnLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		login *guac.SFTPLogin
+		want  []string // enable-sftp, sftp-hostname, sftp-username, sftp-password
+	}{
+		{"no login", nil, []string{"false", "", "", ""}},
+		{"login", &guac.SFTPLogin{Username: "ops", Password: "ssh-secret"}, []string{"true", "203.0.113.10", "ops", "ssh-secret"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			guacdAddr, _, connects := newFakeGuacd(t, "enable-sftp", "sftp-hostname", "sftp-username", "sftp-password")
+			api := &fakeAPI{info: &ConnectionInfo{Protocol: "vnc", Hostname: "203.0.113.10", Port: 5900, Password: "vnc-secret", SFTP: true, SFTPLogin: tc.login,
+				Params: map[string]string{"sftp-hostname": "evil"}}}
+			handler, signer := newTestHandler(t, api, guacdAddr)
+			server := httptest.NewServer(handler)
+			defer server.Close()
+
+			token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "user-1", "sess-1", "ws-1", auth.ClipboardGrant{}, auth.FileTransferGrant{Upload: true}, auth.AudioGrant{}, time.Minute))
+			if err != nil {
+				t.Fatalf("signing: %v", err)
+			}
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws?token="+token, nil)
+			if err != nil {
+				t.Fatalf("dialing ws: %v", err)
+			}
+			defer ws.Close()
+
+			if got := (<-connects)[4:]; !slices.Equal(got, tc.want) {
+				t.Fatalf("sftp params: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // newDribblingGuacd handshakes, then streams a large instruction in tiny TCP
 // writes followed by a sync — reproducing the arbitrary segmentation that
 // corrupted VNC sessions. It also records everything the proxy sends it.

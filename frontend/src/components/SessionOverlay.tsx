@@ -235,6 +235,7 @@ export function SessionOverlay({
               port: p.port ?? 0,
               default: p.default,
               files: p.files,
+              sftp: p.sftp,
               params:
                 p.name === protocol
                   ? Object.keys(cleaned).length > 0

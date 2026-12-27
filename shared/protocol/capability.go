@@ -68,10 +68,10 @@ func DocOf(n CapabilityName) CapabilityDoc { return capabilityDocs[n] }
 // comment on the cell below.
 var capabilityNotes = map[string]map[CapabilityName]string{
 	"vnc": {
-		FileTransfer: agentFilesNote,
+		FileTransfer: agentFilesNote + "; " + vncSFTPFilesNote + "; unavailable elsewhere",
 		Audio:        "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port",
 		Resize:       "in-cluster workspaces only: a remote vnc machine is never resized",
-		UploadLimit:  agentFilesNote,
+		UploadLimit:  agentFilesNote + "; " + vncSFTPFilesNote + " (the limit is per file there); unavailable elsewhere",
 	},
 	"ssh": {
 		FileTransfer: sftpFilesNote,
@@ -85,7 +85,10 @@ var capabilityNotes = map[string]map[CapabilityName]string{
 }
 
 // Where the waas-agent serves the files of a vnc session.
-const agentFilesNote = "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
+const agentFilesNote = "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent)"
+
+// Where guacd's SFTP serves the files of a vnc session.
+const vncSFTPFilesNote = "remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP"
 
 // Where guacd's SFTP serves the files of an ssh session.
 const sftpFilesNote = "remote workspaces whose ssh endpoint enables Files (SFTP) only, over the terminal's own SSH credentials"
@@ -198,7 +201,9 @@ var (
 	// vnc: the waas-agent routes, gated by wwt on the connecting user's
 	// grant, next to an in-cluster linux desktop whose template declares
 	// the agent (Info.AgentOptIn); a session without it gets no grant.
-	// guacd's own enable-sftp stays platform-blocked.
+	// On a remote machine, guacd's SFTP as on ssh (guacdSFTPFileTransfer),
+	// to the same host with the SSH credentials stored for it
+	// (Info.RemoteSFTPLogin). guacd's own enable-sftp stays platform-blocked.
 	guacdAgentFileTransfer = enforced(FileTransfer, HandlerWaaS, EnforcedByGateway)
 	// rdp has no agent (in-cluster rdp is a windows VM) and no SFTP wiring.
 	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp, enable-drive) is platform-blocked on rdp: no route of an rdp session reads the fileTransfer grant")
@@ -216,7 +221,8 @@ var (
 	guacdWatermark      = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
 	guacdClipboardLimit = unavailable(ClipboardLimit, EnforcementNone, "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol")
 	// wwt caps the upload route's body on the connecting user's grant,
-	// wherever guacdAgentFileTransfer applies.
+	// wherever guacdAgentFileTransfer applies; over a remote machine's
+	// SFTP, as guacdSFTPUploadLimit.
 	guacdAgentUploadLimit = enforced(UploadLimit, HandlerWaaS, EnforcedByGateway)
 	// guacd has no cap of its own: wwt's stream filter counts the bytes of
 	// each upload stream and ends the one that passes the grant's cap,

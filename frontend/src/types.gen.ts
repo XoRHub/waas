@@ -161,6 +161,27 @@ export interface RemoteProtocol {
    * user's fileTransfer grant still decides each direction.
    */
   files?: boolean;
+  /**
+   * SFTP is where that SFTP connects on a protocol whose own login is
+   * not SSH's (registry RemoteSFTPLogin: vnc); nil elsewhere. Its
+   * credentials are in the Secret, under the sftp-* keys.
+   */
+  sftp?: RemoteSFTP;
+}
+/**
+ * RemoteSFTP is the SSH server of an endpoint's SFTP, on the machine's
+ * own hostname.
+ */
+export interface RemoteSFTP {
+  /**
+   * Port of the SSH server; 0 is 22.
+   */
+  port?: number /* int32 */;
+  /**
+   * HostKey is the server's known-hosts entry; empty leaves its
+   * identity unverified.
+   */
+  hostKey?: string;
 }
 export interface RemoteWorkspace {
   id: string;
@@ -190,7 +211,8 @@ export interface RemoteWorkspace {
   params?: { [key: string]: string };
   /**
    * CredentialKeys lists which credential fields are stored
-   * (username/password/private-key/passphrase), so the UI can display
+   * (username/password/private-key/passphrase, and the same under
+   * sftp- for the SSH login of an endpoint's SFTP), so the UI can display
    * "credentials stored" without any Secret access.
    */
   credentialKeys?: string[];
@@ -1169,4 +1191,21 @@ export interface ConnectionInfo {
    * with this; never set for an in-cluster workspace.
    */
   sftp?: boolean;
+  /**
+   * SFTPLogin: the SSH server and credentials of that SFTP where the
+   * session's own are not SSH's (vnc). wwt sends them to guacd with the
+   * session's hostname; without it such a session gets no SFTP.
+   */
+  sftpLogin?: SFTPLogin;
+}
+/**
+ * SFTPLogin is the SSH side of a remote endpoint's SFTP.
+ */
+export interface SFTPLogin {
+  port?: number /* int32 */;
+  hostKey?: string;
+  username: string;
+  password?: string;
+  privateKey?: string;
+  passphrase?: string;
 }

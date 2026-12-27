@@ -139,6 +139,8 @@ export interface ProtocolMeta {
   remoteAllowed?: boolean;
   /** A remote endpoint of it may enable Files (SFTP). */
   remoteSftp?: boolean;
+  /** That SFTP needs its own SSH port, host key and credentials. */
+  remoteSftpLogin?: boolean;
   /** Template OSes the admission webhook accepts it on; empty = remote-only. */
   inClusterOs?: string[];
   /** Port a new template entry starts with; 0 when templates cannot declare it. */
@@ -205,6 +207,11 @@ export interface RemoteCredentialsInput {
   password?: string;
   privateKey?: string;
   passphrase?: string;
+  /** The SSH login of an endpoint's Files (SFTP), where it needs its own. */
+  sftpUsername?: string;
+  sftpPassword?: string;
+  sftpPrivateKey?: string;
+  sftpPassphrase?: string;
 }
 
 export interface RemoteWorkspaceInput {

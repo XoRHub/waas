@@ -53,6 +53,9 @@ type ConnectionInfo struct {
 	// SFTP: a remote endpoint that opted in to guacd's SFTP. Without it
 	// the session gets no SFTP whatever its token grants.
 	SFTP bool `json:"sftp,omitempty"`
+	// SFTPLogin: the SSH login of that SFTP where the session's own is not
+	// SSH's (vnc).
+	SFTPLogin *guac.SFTPLogin `json:"sftpLogin,omitempty"`
 }
 
 // Handler upgrades /ws requests and relays them to guacd.
@@ -108,7 +111,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// /p/<protocol> endpoint — guacd cannot speak to its server. Refusing
 	// here keeps a stolen token from ever confusing one data path for the
 	// other.
-	if p, _ := protocol.Lookup(info.Protocol); p.Class == protocol.ClassAnnex {
+	p, _ := protocol.Lookup(info.Protocol)
+	if p.Class == protocol.ClassAnnex {
 		http.Error(w, fmt.Sprintf("%s sessions connect through /p/%s, not /ws", p.Name, p.Name), http.StatusConflict)
 		return
 	}
@@ -123,10 +127,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// guacd's own file transfer only exists where the endpoint opted in;
 	// everywhere else (every in-cluster session) the grant is the
-	// waas-agent's and must not reach guacd.
+	// waas-agent's and must not reach guacd. Where the protocol's login is
+	// not SSH's, no SSH login means no SFTP: guacd would attempt SSH
+	// with an empty username and password and abort the session.
 	var files auth.FileTransferGrant
-	if info.SFTP {
+	var sftpLogin *guac.SFTPLogin
+	if info.SFTP && (!p.RemoteSFTPLogin || info.SFTPLogin != nil) {
 		files = claims.FileTransfer
+		if files.Upload || files.Download {
+			sftpLogin = info.SFTPLogin
+		}
 	}
 
 	params := guac.ConnectionParams{
@@ -139,6 +149,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Clipboard:    claims.Clipboard,
 		Audio:        claims.Audio,
 		Files:        files,
+		SFTPLogin:    sftpLogin,
 		Width:        intQuery(r, "width"),
 		Height:       intQuery(r, "height"),
 		DPI:          intQuery(r, "dpi"),

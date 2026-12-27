@@ -122,7 +122,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 			}
 			delete(entry, "agentDefaults")
 		}
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "agentOptIn", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "remoteSftp", "settings", "templateDefaultPort"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "agentOptIn", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "remoteSftp", "remoteSftpLogin", "settings", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		// The settings a template may open to its users, described as the

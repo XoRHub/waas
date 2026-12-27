@@ -357,17 +357,10 @@ describe('SessionOverlay apply & reconnect', () => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
     apiMock.api.post.mockReset();
     apiMock.api.patch.mockReset();
+    apiMock.api.put.mockReset();
   });
 
-  const connects = () =>
-    apiMock.api.post.mock.calls.filter(([path]) => path === '/api/v1/workspaces/w1/connect');
-
-  // With the REAL DesktopPane: the saved params re-run its connection
-  // effect on their own; the explicit reconnect on top minted a second
-  // session for the same click.
-  // `live` is the protocol the session runs; the workspace still
-  // declares vnc as its default.
-  const openWithAudioParam = async (saved?: WorkspaceConnectionPrefs, live = 'vnc') => {
+  const routeAudioParam = (live: string) =>
     apiMock.route('/api/v1/meta/protocols', [
       {
         ...servedProtocol(live),
@@ -385,6 +378,16 @@ describe('SessionOverlay apply & reconnect', () => {
         ],
       },
     ]);
+  const connects = () =>
+    apiMock.api.post.mock.calls.filter(([path]) => path === '/api/v1/workspaces/w1/connect');
+
+  // With the REAL DesktopPane: the saved params re-run its connection
+  // effect on their own; the explicit reconnect on top minted a second
+  // session for the same click.
+  // `live` is the protocol the session runs; the workspace still
+  // declares vnc as its default.
+  const openWithAudioParam = async (saved?: WorkspaceConnectionPrefs, live = 'vnc') => {
+    routeAudioParam(live);
     apiMock.api.post.mockImplementation(() => Promise.reject(new Error('halt at connect')));
     apiMock.api.patch.mockImplementation((_path, input) =>
       Promise.resolve({
@@ -428,6 +431,52 @@ describe('SessionOverlay apply & reconnect', () => {
     // Let every reconnect the click caused reach its POST.
     await act(async () => {});
   };
+
+  // A remote's tweaks are saved with its whole endpoint list: the Files
+  // opt-in and its SSH server go back as they were, or the save would turn
+  // the files off and move the SSH port (which drops the stored login).
+  it('keeps files and sftp of a remote endpoint', async () => {
+    routeAudioParam('vnc');
+    apiMock.api.put.mockResolvedValue({ data: {} });
+    signIn({ username: 'marc' });
+    const sftp = { port: 2222, hostKey: '203.0.113.10 ssh-ed25519 AAAA' };
+    renderWithProviders(
+      <SessionOverlay
+        remote={{
+          id: 'r1',
+          ownerId: 'u1',
+          name: 'box',
+          hostname: '203.0.113.10',
+          port: 5900,
+          protocol: 'vnc',
+          protocols: [{ name: 'vnc', port: 5900, default: true, files: true, sftp }],
+          createdAt: '',
+          updatedAt: '',
+        }}
+        protocol="vnc"
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        pane={createRef<DesktopPaneHandle>()}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply & reconnect' }));
+
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalledOnce());
+    expect(apiMock.api.put.mock.calls[0][1]).toMatchObject({
+      hostname: '203.0.113.10',
+      protocols: [
+        {
+          name: 'vnc',
+          port: 5900,
+          default: true,
+          files: true,
+          sftp,
+          params: { 'enable-audio': 'true' },
+        },
+      ],
+    });
+  });
 
   it('reconnects exactly once when the saved params change', async () => {
     await openWithAudioParam();
