@@ -316,7 +316,8 @@ export const DesktopPane = forwardRef<
         </div>
       )}
       {state === 'connected' && warnings.length > 0 && (
-        <div className="dark absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2">
+        // Opaque backdrop: the list's dark tint is translucent, unreadable over a white desktop.
+        <div className="dark absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-md bg-slate-900 shadow-lg">
           <WarningList
             title={t('connect.warnings')}
             warnings={warnings}
