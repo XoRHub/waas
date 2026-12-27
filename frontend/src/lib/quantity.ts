@@ -7,6 +7,7 @@ const MEMORY_UNITS: Record<string, number> = {
   Mi: 1024 ** 2,
   Gi: 1024 ** 3,
   Ti: 1024 ** 4,
+  k: 1000 ** 1,
   K: 1000 ** 1,
   M: 1000 ** 2,
   G: 1000 ** 3,
@@ -39,11 +40,12 @@ export function parseMemory(q: string): number {
   return Math.round(Number(num) * (unit ? (MEMORY_UNITS[unit] ?? NaN) : 1));
 }
 
-/** Formats bytes into the tightest binary suffix ("2Gi", "1536Mi"). */
+/** Formats bytes into the tightest exact binary suffix, else plain bytes. Never rounds. */
 export function formatMemory(bytes: number): string {
   if (bytes % MEMORY_UNITS.Gi === 0) return `${bytes / MEMORY_UNITS.Gi}Gi`;
   if (bytes % MEMORY_UNITS.Mi === 0) return `${bytes / MEMORY_UNITS.Mi}Mi`;
-  return `${Math.round(bytes / MEMORY_UNITS.Ki)}Ki`;
+  if (bytes % MEMORY_UNITS.Ki === 0) return `${bytes / MEMORY_UNITS.Ki}Ki`;
+  return String(bytes);
 }
 
 /** Renders bytes for display in Gi with one decimal ("1610612736" -> "1.5 Gi"). */

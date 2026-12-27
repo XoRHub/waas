@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -46,22 +46,22 @@ vi.mock('@/lib/api', () => ({
 
 describe('clampRange', () => {
   it('caps the max at the tightest of image/policy/remaining', () => {
-    const b = clampRange({ min: 500, maxes: [4000, 2000, 3000], defaults: [] }, 250, 250);
+    const b = clampRange({ min: 500, maxes: [4000, 2000, 3000], defaults: [] }, 250);
     expect(b).toEqual({ min: 500, max: 2000, initial: 500 });
   });
 
   it('never lets the max fall below the min (over-consumed quota)', () => {
-    const b = clampRange({ min: 1000, maxes: [500], defaults: [] }, 250, 250);
+    const b = clampRange({ min: 1000, maxes: [500], defaults: [] }, 250);
     expect(b.max).toBe(1000);
   });
 
-  it('first defined default wins, rounded to the step and clamped', () => {
-    const b = clampRange({ maxes: [2000], defaults: [undefined, 1100] }, 250, 250);
-    expect(b.initial).toBe(1000); // 1100 → nearest 250-step within bounds
+  it('first defined default wins, clamped but not rounded to the slider step', () => {
+    const b = clampRange({ maxes: [2000], defaults: [undefined, 1100] }, 250);
+    expect(b.initial).toBe(1100);
   });
 
   it('falls back to floor*16 when nothing caps the resource', () => {
-    expect(clampRange({ maxes: [], defaults: [] }, 250, 250).max).toBe(4000);
+    expect(clampRange({ maxes: [], defaults: [] }, 250).max).toBe(4000);
   });
 });
 
@@ -138,6 +138,31 @@ describe('CreateWorkspaceDialog', () => {
     // No protocol/env/schedule touched: no overrides block at all.
     expect(input.overrides).toBeUndefined();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('posts an off-step default as is, not snapped to the slider step', async () => {
+    const quota = await apiMock.api.get('/api/v1/me/quota');
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      defaults: { cpu: '350m', memory: '556Mi' },
+    });
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      // jsdom does not snap a range value to its step like browsers do, and would
+      // block a click on the submit button.
+      fireEvent.submit(screen.getByRole('button', { name: 'Create' }).closest('form')!);
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0]).toMatchObject([
+        '/api/v1/workspaces',
+        { resources: { cpu: '350m', memory: '556Mi' } },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/me/quota', quota.data);
+    }
   });
 
   // The overhead is the template's own (waas-agent, its sidecars):
