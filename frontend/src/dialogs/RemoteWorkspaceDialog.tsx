@@ -43,6 +43,7 @@ export function RemoteWorkspaceDialog({
           default: p.default,
           params: p.params,
           files: p.files,
+          sftp: p.sftp,
         }))
       : [{ name: 'ssh', port: portOf('ssh'), default: true }]);
   const setProtocols = (update: (prev: RemoteProtocol[]) => RemoteProtocol[]) =>
@@ -53,10 +54,25 @@ export function RemoteWorkspaceDialog({
     password: '',
     privateKey: '',
     passphrase: '',
+    sftpUsername: '',
+    sftpPassword: '',
+    sftpPrivateKey: '',
+    sftpPassphrase: '',
   });
 
   const names = protocols.map((p) => p.name);
   const current = protocols.find((p) => p.name === tab);
+  const metaOf = (name?: string) => metaData?.find((p) => p.name === name);
+  // The endpoints whose Files (SFTP) need an SSH login of their own (vnc:
+  // the screen's password is not an SSH one).
+  const sftpLogin = protocols.some((p) => p.files && metaOf(p.name)?.remoteSftpLogin);
+  // Stored or being typed: a username and a password or key, the rule the
+  // server applies before it serves any file.
+  const hasCred = (key: keyof typeof creds, stored: string) =>
+    creds[key] !== '' || !!remote?.credentialKeys?.includes(stored);
+  const sftpLoginSet =
+    hasCred('sftpUsername', 'sftp-username') &&
+    (hasCred('sftpPassword', 'sftp-password') || hasCred('sftpPrivateKey', 'sftp-private-key'));
   // A pre-lot-4 body the browser still caches has no remoteAllowed.
   const unused = (metaData ?? [])
     .filter((p) => (p.remoteAllowed ?? false) && !names.includes(p.name))
@@ -98,6 +114,20 @@ export function RemoteWorkspaceDialog({
     save.mutate({ id: remote?.id, input }, { onSuccess: onClose });
   };
 
+  const keyField = (key: keyof typeof creds, label: string) => (
+    <label className="block">
+      <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <textarea
+        rows={3}
+        autoComplete="off"
+        spellCheck={false}
+        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+        placeholder={remote ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
+        value={creds[key]}
+        onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
+      />
+    </label>
+  );
   const credField = (key: keyof typeof creds, label: string, type = 'text') => (
     <label className="block">
       <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
@@ -220,7 +250,7 @@ export function RemoteWorkspaceDialog({
                 {t('portal.protocolDefault')}
               </label>
             </div>
-            {metaData?.find((p) => p.name === current.name)?.remoteSftp && (
+            {metaOf(current.name)?.remoteSftp && (
               <div>
                 <label className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
                   <input
@@ -231,13 +261,62 @@ export function RemoteWorkspaceDialog({
                   {t('remote.files')}
                 </label>
                 <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                  {t('remote.filesHint')}
+                  {t(
+                    metaOf(current.name)?.remoteSftpLogin
+                      ? 'remote.filesHintLogin'
+                      : 'remote.filesHint',
+                  )}
                 </p>
-                {current.files && !current.params?.['host-key'] && (
-                  <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    {t('remote.filesNoHostKey')}
-                  </p>
+                {current.files && metaOf(current.name)?.remoteSftpLogin && (
+                  <div className="mt-2 flex items-end gap-3">
+                    <label className="block w-28">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {t('remote.sftpPort')}
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        placeholder="22"
+                        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                        value={current.sftp?.port || ''}
+                        onChange={(e) =>
+                          patchCurrent({
+                            sftp: { ...current.sftp, port: Number(e.target.value) || undefined },
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="block flex-1">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {t('remote.sftpHostKey')}
+                      </span>
+                      <input
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                        value={current.sftp?.hostKey ?? ''}
+                        onChange={(e) =>
+                          patchCurrent({
+                            sftp: { ...current.sftp, hostKey: e.target.value || undefined },
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
                 )}
+                {current.files &&
+                  !(metaOf(current.name)?.remoteSftpLogin
+                    ? current.sftp?.hostKey
+                    : current.params?.['host-key']) && (
+                    <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                      {t(
+                        metaOf(current.name)?.remoteSftpLogin
+                          ? 'remote.filesNoSftpHostKey'
+                          : 'remote.filesNoHostKey',
+                      )}
+                    </p>
+                  )}
               </div>
             )}
             <ProtocolParamsForm
@@ -264,26 +343,29 @@ export function RemoteWorkspaceDialog({
         {credField('password', t('remote.password'), 'password')}
         {names.includes('ssh') && (
           <>
-            <label className="block">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('remote.privateKey')}
-              </span>
-              <textarea
-                rows={3}
-                autoComplete="off"
-                spellCheck={false}
-                className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                placeholder={
-                  remote ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'
-                }
-                value={creds.privateKey}
-                onChange={(e) => setCreds((c) => ({ ...c, privateKey: e.target.value }))}
-              />
-            </label>
+            {keyField('privateKey', t('remote.privateKey'))}
             {credField('passphrase', t('remote.passphrase'), 'password')}
           </>
         )}
       </fieldset>
+
+      {sftpLogin && (
+        <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+          <legend className="px-1 text-sm text-slate-600 dark:text-slate-300">
+            {t('remote.sftpLogin')}
+          </legend>
+          <p className="text-xs text-slate-400 dark:text-slate-500">{t('remote.sftpLoginHint')}</p>
+          {!sftpLoginSet && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {t('remote.sftpLoginMissing')}
+            </p>
+          )}
+          {credField('sftpUsername', t('remote.sftpUsername'))}
+          {credField('sftpPassword', t('remote.sftpPassword'), 'password')}
+          {keyField('sftpPrivateKey', t('remote.sftpPrivateKey'))}
+          {credField('sftpPassphrase', t('remote.sftpPassphrase'), 'password')}
+        </fieldset>
+      )}
     </Dialog>
   );
 }

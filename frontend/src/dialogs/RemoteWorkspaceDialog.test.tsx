@@ -169,6 +169,44 @@ describe('RemoteWorkspaceDialog', () => {
     expect(screen.queryByRole('checkbox', { name: 'Files (SFTP)' })).toBeNull();
   });
 
+  // vnc's files go over SSH with a login of their own: the form asks for
+  // it once Files is on, warns while none is set, and sends it apart from
+  // the screen's credentials.
+  it('asks a vnc endpoint with Files for its own SSH login', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{ ...lab, protocol: 'vnc', port: 5900, protocols: [{ name: 'vnc', port: 5900 }] }}
+        onClose={() => {}}
+      />,
+    );
+    const files = await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
+    expect(screen.queryByLabelText('SFTP username')).toBeNull();
+    await userEvent.click(files);
+    expect(screen.getByText(/SSH server's identity is not verified/)).toBeInTheDocument();
+    expect(screen.getByText(/Files stay off until/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('SSH port'), '2222');
+    await userEvent.type(screen.getByLabelText(/SSH host key/), 'AAAA');
+    await userEvent.type(screen.getByLabelText('SFTP username'), 'ops');
+    await userEvent.type(screen.getByLabelText('SFTP password'), 'pw');
+    expect(screen.queryByText(/Files stay off until/)).toBeNull();
+    expect(screen.queryByText(/SSH server's identity is not verified/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.protocols).toEqual([
+      {
+        name: 'vnc',
+        port: 5900,
+        default: undefined,
+        params: undefined,
+        files: true,
+        sftp: { port: 2222, hostKey: 'AAAA' },
+      },
+    ]);
+    expect(input.credentials).toEqual({ sftpUsername: 'ops', sftpPassword: 'pw' });
+  });
+
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {
     signIn({ username: 'marc' });
     const remote = {

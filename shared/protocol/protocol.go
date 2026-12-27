@@ -84,6 +84,10 @@ type Info struct {
 	// in to guacd's SFTP file transfer (off unless the endpoint declares
 	// it); wwt sets the parameters from the connecting user's grant.
 	RemoteSFTP bool
+	// RemoteSFTPLogin: the protocol's own login is not an SSH one, so its
+	// SFTP needs an SSH port, host key and credentials of its own, stored
+	// with the endpoint. Without them the endpoint serves no files.
+	RemoteSFTPLogin bool
 	// AgentFeatures are what the waas-agent serves next to a workload of
 	// this protocol. Empty: the protocol has no agent, and a template
 	// entry may carry no `agent` block.
@@ -119,7 +123,7 @@ func (i Info) InCluster() bool { return len(i.InClusterOS) > 0 }
 // image catalog's canonical protocol order follow it.
 var registry = []Info{
 	// waas_user is the waas-core-images system account.
-	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", TemplateDefaultPort: 5901, RemoteDefaultPort: 5900, AgentFeatures: []AgentFeature{AgentFiles}, AgentOptIn: true, Capabilities: vncCapabilities},
+	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", TemplateDefaultPort: 5901, RemoteDefaultPort: 5900, RemoteSFTP: true, RemoteSFTPLogin: true, AgentFeatures: []AgentFeature{AgentFiles}, AgentOptIn: true, Capabilities: vncCapabilities},
 	// In-cluster RDP is only served by the KubeVirt Windows VMs, which
 	// have no waas_user: the credentials Secret is the only source.
 	{Name: "rdp", Class: ClassGuacd, Unverified: true, RemoteAllowed: true, InClusterOS: []string{OSWindows}, TemplateDefaultPort: 3389, RemoteDefaultPort: 3389, Capabilities: rdpCapabilities},

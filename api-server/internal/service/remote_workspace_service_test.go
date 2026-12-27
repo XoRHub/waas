@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -576,5 +577,78 @@ func TestRemoteWorkspaceFilesOptIn(t *testing.T) {
 		if info.SFTP != optIn {
 			t.Fatalf("optIn=%t: connection info sftp = %t", optIn, info.SFTP)
 		}
+	}
+}
+
+// On vnc the SSH login of the files is not the screen's: the endpoint
+// serves files only once a username and a password or key are stored
+// under the sftp- keys, which never come back in a response, and the
+// resolver hands wwt that login, never the VNC password.
+func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
+	ctx := context.Background()
+	pol := remotePolicy(true)
+	pol.Spec.FileTransfer = &waasv1alpha2.FileTransferPolicy{Upload: true, Download: true}
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{pol})
+	actor := Actor{ID: "u1", Username: "u1"}
+	str := func(s string) *string { return &s }
+
+	in := RemoteWorkspaceInput{
+		Name: "desk", Hostname: "203.0.113.20",
+		Protocols:   []RemoteProtocolInput{{Name: "vnc", Port: 5900, Files: true, SFTP: &model.RemoteSFTP{Port: 2222, HostKey: " AAAA "}}},
+		Credentials: &RemoteCredentialsInput{Password: str("vnc-secret"), SFTPUsername: str("ops")},
+	}
+	rw, err := f.remote.Create(ctx, actor, in)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if got := rw.Protocols[0].SFTP; got == nil || got.Port != 2222 || got.HostKey != "AAAA" {
+		t.Fatalf("stored sftp = %+v", got)
+	}
+
+	connect := func() (*ConnectResult, *model.ConnectionInfo) {
+		t.Helper()
+		res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		info, err := f.workspace.ConnectionInfo(ctx, res.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, info
+	}
+
+	// A username alone is no login: fail closed, and say so.
+	res, info := connect()
+	if c := res.Capabilities; c.FileUpload || c.FileDownload || info.SFTP || info.SFTPLogin != nil {
+		t.Fatalf("no SSH login: capabilities %+v, info sftp=%t login=%+v", c, info.SFTP, info.SFTPLogin)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "Files (SFTP)") {
+		t.Fatalf("warnings = %v", res.Warnings)
+	}
+
+	in.Credentials = &RemoteCredentialsInput{SFTPPassword: str("ssh-secret")}
+	if rw, err = f.remote.Update(ctx, actor, rw.ID, in); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if want := []string{"password", "sftp-password", "sftp-username"}; !slices.Equal(rw.CredentialKeys, want) {
+		t.Fatalf("credential keys = %v, want %v", rw.CredentialKeys, want)
+	}
+	res, info = connect()
+	if c := res.Capabilities; !c.FileUpload || !c.FileDownload || len(res.Warnings) != 0 {
+		t.Fatalf("with a login: capabilities %+v, warnings %v", c, res.Warnings)
+	}
+	want := model.SFTPLogin{Port: 2222, HostKey: "AAAA", Username: "ops", Password: "ssh-secret"}
+	if !info.SFTP || info.SFTPLogin == nil || *info.SFTPLogin != want || info.Password != "vnc-secret" {
+		t.Fatalf("info sftp=%t login=%+v password=%q", info.SFTP, info.SFTPLogin, info.Password)
+	}
+
+	// Clearing the password takes the files away again.
+	in.Credentials = &RemoteCredentialsInput{SFTPPassword: str("")}
+	if _, err = f.remote.Update(ctx, actor, rw.ID, in); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if _, info = connect(); info.SFTP || info.SFTPLogin != nil {
+		t.Fatalf("cleared login: info sftp=%t login=%+v", info.SFTP, info.SFTPLogin)
 	}
 }

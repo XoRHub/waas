@@ -444,7 +444,7 @@ var registry = []Param{
 	},
 	{
 		Name: "enable-sftp", Protocols: []string{"vnc", "rdp", "ssh"}, Kind: KindBool, Tier: TierPlatform, Category: CategorySession,
-		Description: "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
+		Description: "File transfer — platform-owned: the gateway alone sets it, on a remote ssh or vnc endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
 	},
 	{
 		Name: "enable-drive", Protocols: []string{"rdp"}, Kind: KindBool, Tier: TierPlatform, Category: CategorySession,
@@ -488,7 +488,7 @@ var registry = []Param{
 	},
 	{
 		Name: "sftp-hostname", Protocols: []string{"vnc", "rdp"}, Kind: KindString, Tier: TierPlatform, Category: CategoryConnection,
-		Description: "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it).",
+		Description: "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it, to the registered machine).",
 	},
 }
 

@@ -136,6 +136,20 @@ type RemoteProtocol struct {
 	// whose registry entry has RemoteSFTP). Off by default; the connecting
 	// user's fileTransfer grant still decides each direction.
 	Files bool `json:"files,omitempty"`
+	// SFTP is where that SFTP connects on a protocol whose own login is
+	// not SSH's (registry RemoteSFTPLogin: vnc); nil elsewhere. Its
+	// credentials are in the Secret, under the sftp-* keys.
+	SFTP *RemoteSFTP `json:"sftp,omitempty"`
+}
+
+// RemoteSFTP is the SSH server of an endpoint's SFTP, on the machine's
+// own hostname.
+type RemoteSFTP struct {
+	// Port of the SSH server; 0 is 22.
+	Port int32 `json:"port,omitempty"`
+	// HostKey is the server's known-hosts entry; empty leaves its
+	// identity unverified.
+	HostKey string `json:"hostKey,omitempty"`
 }
 
 type RemoteWorkspace struct {
@@ -159,7 +173,8 @@ type RemoteWorkspace struct {
 	// SecretName is internal plumbing — never serialized.
 	SecretName string `json:"-"`
 	// CredentialKeys lists which credential fields are stored
-	// (username/password/private-key/passphrase), so the UI can display
+	// (username/password/private-key/passphrase, and the same under
+	// sftp- for the SSH login of an endpoint's SFTP), so the UI can display
 	// "credentials stored" without any Secret access.
 	CredentialKeys []string  `json:"credentialKeys,omitempty"`
 	CreatedAt      time.Time `json:"createdAt"`
@@ -933,4 +948,18 @@ type ConnectionInfo struct {
 	// SFTP. wwt only enables it, within the token's fileTransfer grant,
 	// with this; never set for an in-cluster workspace.
 	SFTP bool `json:"sftp,omitempty"`
+	// SFTPLogin: the SSH server and credentials of that SFTP where the
+	// session's own are not SSH's (vnc). wwt sends them to guacd with the
+	// session's hostname; without it such a session gets no SFTP.
+	SFTPLogin *SFTPLogin `json:"sftpLogin,omitempty"`
+}
+
+// SFTPLogin is the SSH side of a remote endpoint's SFTP.
+type SFTPLogin struct {
+	Port       int32  `json:"port,omitempty"`
+	HostKey    string `json:"hostKey,omitempty"`
+	Username   string `json:"username"`
+	Password   string `json:"password,omitempty"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
 }

@@ -109,5 +109,5 @@ points:
   base image changed then.
 - `rdp`/`vnc` (guacd) file transfer is out of scope: `enable-sftp` /
   `enable-drive` stay platform-blocked. (Since: the agent serves vnc
-  and guacd's SFTP serves remote ssh endpoints, ADR 0005 § waas-agent on
+  and guacd's SFTP serves remote ssh and vnc endpoints, ADR 0005 § waas-agent on
   vnc amendment and § Remote SFTP amendment.)

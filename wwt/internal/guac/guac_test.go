@@ -250,3 +250,31 @@ func TestParamValueSFTPPolicy(t *testing.T) {
 		}
 	}
 }
+
+// A vnc session's SFTP goes to the session's own host with the stored SSH
+// login, whatever Extra says; without a login the family stays empty, so
+// nothing but the api-server can point guacd's SSH anywhere.
+func TestParamValueSFTPLogin(t *testing.T) {
+	names := []string{"sftp-hostname", "sftp-port", "sftp-host-key", "sftp-username", "sftp-password", "sftp-private-key", "sftp-passphrase", "sftp-root-directory", "sftp-directory"}
+	extra := map[string]string{}
+	for _, n := range names {
+		extra[n] = "evil"
+	}
+	params := ConnectionParams{Protocol: "vnc", Hostname: "203.0.113.10", Password: "vnc-secret", Files: auth.FileTransferGrant{Upload: true}, Extra: extra}
+	for _, n := range names {
+		if got := paramValue(n, params); got != "" {
+			t.Errorf("no login: %s = %q, want empty", n, got)
+		}
+	}
+	params.SFTPLogin = &SFTPLogin{Port: 2222, HostKey: "AAAA", Username: "ops", PrivateKey: "KEY", Passphrase: "pp"}
+	want := []string{"203.0.113.10", "2222", "AAAA", "ops", "", "KEY", "pp", "", ""}
+	for i, n := range names {
+		if got := paramValue(n, params); got != want[i] {
+			t.Errorf("%s = %q, want %q", n, got, want[i])
+		}
+	}
+	params.SFTPLogin = &SFTPLogin{Username: "ops", Password: "ssh-secret"}
+	if port, pw := paramValue("sftp-port", params), paramValue("sftp-password", params); port != "" || pw != "ssh-secret" {
+		t.Errorf("default port %q (want guacd's own), sftp-password %q", port, pw)
+	}
+}

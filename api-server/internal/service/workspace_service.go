@@ -983,12 +983,41 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 		Hostname: rw.Hostname,
 		Port:     entry.Port,
 		Params:   mergeParams(entry.Params, session.Params),
-		SFTP:     servesFiles(entry),
+		SFTP:     servesFiles(rw, entry),
 	}
 	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
 		return nil, err
 	}
+	if p, _ := protocol.Lookup(entry.Name); info.SFTP && p.RemoteSFTPLogin {
+		if info.SFTPLogin, err = s.sftpLogin(ctx, rw.SecretName, entry); err != nil {
+			return nil, err
+		}
+		info.SFTP = info.SFTPLogin != nil
+	}
 	return info, nil
+}
+
+// sftpLogin resolves the SSH side of an endpoint's SFTP from the sftp-*
+// keys of its credentials Secret; nil when the Secret holds no complete
+// login (the row's key list said otherwise), which turns the SFTP off.
+func (s *WorkspaceService) sftpLogin(ctx context.Context, secretName string, entry model.RemoteProtocol) (*model.SFTPLogin, error) {
+	secret := &corev1.Secret{}
+	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: secretName}, secret); err != nil {
+		return nil, fmt.Errorf("resolving credentials secret %s: %w", secretName, err)
+	}
+	if !sftpLoginStored(func(key string) bool { return len(secret.Data[key]) > 0 }) {
+		return nil, nil
+	}
+	login := &model.SFTPLogin{
+		Username:   string(secret.Data[sftpUsernameKey]),
+		Password:   string(secret.Data[sftpPasswordKey]),
+		PrivateKey: string(secret.Data[sftpPrivateKeyKey]),
+		Passphrase: string(secret.Data[sftpPassphraseKey]),
+	}
+	if entry.SFTP != nil {
+		login.Port, login.HostKey = entry.SFTP.Port, entry.SFTP.HostKey
+	}
+	return login, nil
 }
 
 // applyCredentialsSecret loads a protocol's credentials Secret into the

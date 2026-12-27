@@ -41,6 +41,10 @@ type ConnectionParams struct {
 	// with a granted direction, and each denied one is switched off.
 	Files auth.FileTransferGrant
 
+	// SFTPLogin is the SSH side of that SFTP on a protocol whose own login
+	// is not SSH's (vnc); nil on ssh, and wherever Files grants nothing.
+	SFTPLogin *SFTPLogin
+
 	Width  int
 	Height int
 	DPI    int
@@ -48,6 +52,18 @@ type ConnectionParams struct {
 	// locale (a client display characteristic, like DPI). Used as the RDP
 	// server-layout default when neither the template nor the user set one.
 	ClientLayout string
+}
+
+// SFTPLogin is the SSH server and credentials of a vnc session's SFTP, as
+// the api-server resolved them from the endpoint and its Secret. The host
+// is not in it: it is always the session's own.
+type SFTPLogin struct {
+	Port       int32  `json:"port,omitempty"`
+	HostKey    string `json:"hostKey,omitempty"`
+	Username   string `json:"username"`
+	Password   string `json:"password,omitempty"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
 }
 
 // Handshake drives the client side of the guacd handshake:
@@ -156,9 +172,33 @@ func paramValue(name string, params ConnectionParams) string {
 		return strconv.FormatBool(!params.Files.Upload)
 	case name == "sftp-disable-download":
 		return strconv.FormatBool(!params.Files.Download)
-	// The rest of the family (another host, other credentials, a root
-	// directory) keeps guacd's defaults.
+	// The rest of the family is the stored SSH login, towards the
+	// session's own host, where the protocol needs one (vnc: guacd must
+	// never try the screen's password on the SSH server); everything else
+	// (another host, a root directory) keeps guacd's defaults.
 	case strings.HasPrefix(name, "sftp-"):
+		login := params.SFTPLogin
+		if login == nil {
+			return ""
+		}
+		switch name {
+		case "sftp-hostname":
+			return params.Hostname
+		case "sftp-port":
+			if login.Port > 0 {
+				return strconv.Itoa(int(login.Port))
+			}
+		case "sftp-host-key":
+			return login.HostKey
+		case "sftp-username":
+			return login.Username
+		case "sftp-password":
+			return login.Password
+		case "sftp-private-key":
+			return login.PrivateKey
+		case "sftp-passphrase":
+			return login.Passphrase
+		}
 		return ""
 	}
 	if v, ok := params.Extra[name]; ok {

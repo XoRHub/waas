@@ -43,7 +43,10 @@ type protocolMeta struct {
 	Exclusive     bool `json:"exclusive"`
 	RemoteAllowed bool `json:"remoteAllowed"`
 	// RemoteSFTP: a remote endpoint of the protocol may enable Files (SFTP).
-	RemoteSFTP          bool     `json:"remoteSftp"`
+	RemoteSFTP bool `json:"remoteSftp"`
+	// RemoteSFTPLogin: that SFTP needs its own SSH port, host key and
+	// credentials (the protocol's login is not SSH's).
+	RemoteSFTPLogin     bool     `json:"remoteSftpLogin"`
 	InClusterOS         []string `json:"inClusterOs"`
 	TemplateDefaultPort int      `json:"templateDefaultPort"`
 	RemoteDefaultPort   int      `json:"remoteDefaultPort"`
@@ -121,7 +124,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		}
 		out = append(out, protocolMeta{
 			Name: proto.Name, Class: string(proto.Class), Params: list, Settings: settings, Capabilities: caps, ManagedConfigKeys: managed,
-			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed, RemoteSFTP: proto.RemoteSFTP,
+			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed, RemoteSFTP: proto.RemoteSFTP, RemoteSFTPLogin: proto.RemoteSFTPLogin,
 			// Same contract again: ssh (remote-only) has no in-cluster OS.
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,

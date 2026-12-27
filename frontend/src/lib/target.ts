@@ -19,6 +19,8 @@ export interface TargetProtocol {
   params?: Record<string, string>;
   /** A remote endpoint that enabled Files (SFTP). */
   files?: boolean;
+  /** The SSH server of those files, where the protocol needs its own. */
+  sftp?: { port?: number; hostKey?: string };
   /** Flat connect-time allow-list for non-admins, resolved server-side
    * (the template's userParams with cat: selectors already expanded);
    * undefined = every non-platform param (remote machines). */

@@ -87,7 +87,7 @@
           "handler": "waas",
           "reason": "",
           "enforcement": "gateway",
-          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
+          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent); remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP; unavailable elsewhere"
         },
         {
           "name": "audio",
@@ -143,7 +143,7 @@
           "handler": "waas",
           "reason": "",
           "enforcement": "gateway",
-          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
+          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent); remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP; unavailable elsewhere, counted per file there"
         },
         {
           "name": "idleDisconnect",
@@ -201,7 +201,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh or vnc endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {
@@ -231,7 +231,7 @@
         {
           "target": "param",
           "setting": "sftp-hostname",
-          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it).",
+          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it, to the registered machine).",
           "allowed": []
         },
         {
@@ -442,7 +442,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh or vnc endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {
@@ -508,7 +508,7 @@
         {
           "target": "param",
           "setting": "sftp-hostname",
-          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it).",
+          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it, to the registered machine).",
           "allowed": []
         },
         {
@@ -790,7 +790,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh or vnc endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {

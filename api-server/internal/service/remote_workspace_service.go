@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -102,6 +103,12 @@ type RemoteCredentialsInput struct {
 	Password   *string `json:"password,omitempty"`
 	PrivateKey *string `json:"privateKey,omitempty"`
 	Passphrase *string `json:"passphrase,omitempty"`
+	// The SSH login of the Files (SFTP) of an endpoint whose own login is
+	// not SSH's (vnc): never the screen's password.
+	SFTPUsername   *string `json:"sftpUsername,omitempty"`
+	SFTPPassword   *string `json:"sftpPassword,omitempty"`
+	SFTPPrivateKey *string `json:"sftpPrivateKey,omitempty"`
+	SFTPPassphrase *string `json:"sftpPassphrase,omitempty"`
 }
 
 // secretKeys maps input fields onto the guacd credential vocabulary used
@@ -115,7 +122,28 @@ func (c *RemoteCredentialsInput) secretKeys() map[string]*string {
 		"password":    c.Password,
 		"private-key": c.PrivateKey,
 		"passphrase":  c.Passphrase,
+
+		sftpUsernameKey:   c.SFTPUsername,
+		sftpPasswordKey:   c.SFTPPassword,
+		sftpPrivateKeyKey: c.SFTPPrivateKey,
+		sftpPassphraseKey: c.SFTPPassphrase,
 	}
+}
+
+// The Secret keys of an endpoint's SFTP login, apart from the session's
+// own credentials.
+const (
+	sftpUsernameKey   = "sftp-username"
+	sftpPasswordKey   = "sftp-password"
+	sftpPrivateKeyKey = "sftp-private-key"
+	sftpPassphraseKey = "sftp-passphrase"
+)
+
+// sftpLoginStored: a username and a password or key. Anything less and
+// guacd would be left to try the screen's own username or password on
+// the SSH server.
+func sftpLoginStored(has func(key string) bool) bool {
+	return has(sftpUsernameKey) && (has(sftpPasswordKey) || has(sftpPrivateKeyKey))
 }
 
 // RemoteProtocolInput is one endpoint of the machine.
@@ -126,6 +154,9 @@ type RemoteProtocolInput struct {
 	Params  map[string]string `json:"params,omitempty"`
 	// Files enables guacd's SFTP file transfer on the endpoint.
 	Files bool `json:"files,omitempty"`
+	// SFTP is the SSH server of those files, where the protocol needs one
+	// of its own (vnc); ignored elsewhere and without Files.
+	SFTP *model.RemoteSFTP `json:"sftp,omitempty"`
 }
 
 // RemoteWorkspaceInput is the create/update payload. Protocols is the
@@ -226,10 +257,24 @@ func normalizeRemoteProtocols(in RemoteWorkspaceInput) ([]model.RemoteProtocol, 
 		if e.Files && !remoteSFTP(e.Name) {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s]: file transfer (SFTP) is not available on this protocol", e.Name))
 		}
+		var sftp *model.RemoteSFTP
+		if info, _ := protocol.Lookup(e.Name); e.Files && info.RemoteSFTPLogin && e.SFTP != nil {
+			sftp = &model.RemoteSFTP{Port: e.SFTP.Port, HostKey: strings.TrimSpace(e.SFTP.HostKey)}
+			if sftp.Port < 0 || sftp.Port > 65535 {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: port must be between 1 and 65535", e.Name))
+			}
+			// guacd reads one known-hosts entry.
+			if strings.ContainsAny(sftp.HostKey, "\r\n") {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: hostKey must be a single line", e.Name))
+			}
+			if *sftp == (model.RemoteSFTP{}) {
+				sftp = nil
+			}
+		}
 		if e.Default {
 			defaults++
 		}
-		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params, Files: e.Files})
+		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params, Files: e.Files, SFTP: sftp})
 	}
 	if defaults > 1 {
 		return nil, apierror.BadRequest("at most one protocol may be marked default")
@@ -248,8 +293,16 @@ func remoteSFTP(name string) bool {
 }
 
 // servesFiles: the endpoint opted in to SFTP, on a protocol that still
-// offers it (a stored row may outlive the registry's rule).
-func servesFiles(e model.RemoteProtocol) bool { return e.Files && remoteSFTP(e.Name) }
+// offers it (a stored row may outlive the registry's rule) and, where
+// the protocol's own login is not SSH's, with an SSH login stored for it:
+// it fails closed without one.
+func servesFiles(rw *model.RemoteWorkspace, e model.RemoteProtocol) bool {
+	info, _ := protocol.Lookup(e.Name)
+	if !e.Files || !info.RemoteSFTP {
+		return false
+	}
+	return !info.RemoteSFTPLogin || sftpLoginStored(func(key string) bool { return slices.Contains(rw.CredentialKeys, key) })
+}
 
 // validateRemoteInput is a method (not a free function) to reach the
 // host guard: the hostname is user-chosen and must not target the
@@ -491,7 +544,10 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// A remote machine has no waas-agent: its files are only served by
 	// guacd's SFTP, on an endpoint that opted in. Elsewhere the token and
 	// the capabilities must not carry a right nothing could honor.
-	if !servesFiles(entry) {
+	if !servesFiles(rw, entry) {
+		if entry.Files && remoteSFTP(entry.Name) && (grants.Files.Upload || grants.Files.Download) {
+			warnings = append(warnings, "Files (SFTP) is enabled on this endpoint but no SSH username with a password or private key is stored for it: file transfer is off")
+		}
 		grants.Files = auth.FileTransferGrant{}
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))

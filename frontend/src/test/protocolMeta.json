@@ -79,7 +79,8 @@
     "managedConfigKeys": [],
     "exclusive": false,
     "remoteAllowed": true,
-    "remoteSftp": false,
+    "remoteSftp": true,
+    "remoteSftpLogin": true,
     "inClusterOs": [
       "linux",
       "windows"
@@ -190,6 +191,7 @@
     "exclusive": false,
     "remoteAllowed": true,
     "remoteSftp": false,
+    "remoteSftpLogin": false,
     "inClusterOs": [
       "windows"
     ],
@@ -284,6 +286,7 @@
     "exclusive": false,
     "remoteAllowed": true,
     "remoteSftp": true,
+    "remoteSftpLogin": false,
     "inClusterOs": [],
     "templateDefaultPort": 0,
     "remoteDefaultPort": 22,
@@ -389,6 +392,7 @@
     "exclusive": true,
     "remoteAllowed": false,
     "remoteSftp": false,
+    "remoteSftpLogin": false,
     "inClusterOs": [
       "linux"
     ],
@@ -501,6 +505,7 @@
     "exclusive": true,
     "remoteAllowed": false,
     "remoteSftp": false,
+    "remoteSftpLogin": false,
     "inClusterOs": [
       "linux"
     ],
