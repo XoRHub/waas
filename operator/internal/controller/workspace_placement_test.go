@@ -1280,6 +1280,184 @@ func TestExistingNamespacePodSecurityLabelsUntouched(t *testing.T) {
 	}
 }
 
+// metaTemplate is linuxTemplate renamed, declaring namespace metadata.
+func metaTemplate(name string, labels, annotations map[string]string) *waasv1alpha2.WorkspaceTemplate {
+	tpl := linuxTemplate()
+	tpl.Name = name
+	tpl.Spec.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceLabels: labels, NamespaceAnnotations: annotations}
+	return tpl
+}
+
+func getAliceNamespace(t *testing.T, c client.Client) *corev1.Namespace {
+	t.Helper()
+	ns := &corev1.Namespace{}
+	if err := c.Get(context.Background(), types.NamespacedName{Name: "waas-alice"}, ns); err != nil {
+		t.Fatal(err)
+	}
+	return ns
+}
+
+func setNamespaceMeta(t *testing.T, c client.Client, name string, labels, annotations map[string]string) {
+	t.Helper()
+	tpl := &waasv1alpha2.WorkspaceTemplate{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: name}, tpl); err != nil {
+		t.Fatal(err)
+	}
+	tpl.Spec.Placement.NamespaceLabels, tpl.Spec.Placement.NamespaceAnnotations = labels, annotations
+	if err := c.Update(context.Background(), tpl); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Template edits (add, change, removal) reach the namespace the operator
+// created; admin keys and Pod Security labels stay as they are.
+func TestNamespaceMetaFollowsTheTemplate(t *testing.T) {
+	tpl := metaTemplate("xfce", map[string]string{"team": "blue", "tier": "gold"}, map[string]string{"backup/policy": "daily"})
+	ws := placedWorkspace()
+	r, c := newFixture(t, tpl, ws)
+	rec := record.NewFakeRecorder(50)
+	r.Recorder = rec
+	reconcile(t, r, ws)
+
+	ns := getAliceNamespace(t, c)
+	ns.Labels["admin"] = "mine"
+	ns.Labels["pod-security.kubernetes.io/enforce"] = "privileged"
+	if err := c.Update(context.Background(), ns); err != nil {
+		t.Fatal(err)
+	}
+	drainEvents(rec)
+	setNamespaceMeta(t, c, "xfce", map[string]string{"team": "red", "env": "prod"}, nil)
+	reconcile(t, r, ws)
+
+	ns = getAliceNamespace(t, c)
+	for key, want := range map[string]string{"team": "red", "env": "prod", "admin": "mine",
+		"pod-security.kubernetes.io/enforce": "privileged", labelManagedBy: managerName} {
+		if ns.Labels[key] != want {
+			t.Errorf("label %s = %q, want %q", key, ns.Labels[key], want)
+		}
+	}
+	if _, ok := ns.Labels["tier"]; ok {
+		t.Errorf("removed template label must go, got %v", ns.Labels)
+	}
+	if _, ok := ns.Annotations["backup/policy"]; ok {
+		t.Errorf("removed template annotation must go, got %v", ns.Annotations)
+	}
+	if events := drainEvents(rec); !strings.Contains(events, "NamespaceMetaSynced") {
+		t.Errorf("expected a NamespaceMetaSynced event, got %q", events)
+	}
+
+	reconcile(t, r, ws)
+	if events := drainEvents(rec); strings.Contains(events, "NamespaceMetaSynced") {
+		t.Errorf("a settled namespace must not be rewritten, got %q", events)
+	}
+}
+
+func TestUnmanagedNamespaceMetaUntouched(t *testing.T) {
+	existing := aliceNamespace()
+	existing.Labels = map[string]string{"team": "admin"}
+	ws := placedWorkspace()
+	r, c := newFixture(t, metaTemplate("xfce", map[string]string{"team": "blue"}, map[string]string{"backup/policy": "daily"}), ws, existing)
+	reconcile(t, r, ws)
+
+	ns := getAliceNamespace(t, c)
+	if len(ns.Labels) != 1 || ns.Labels["team"] != "admin" || len(ns.Annotations) != 0 {
+		t.Fatalf("an unmanaged namespace must not be written, got %v %v", ns.Labels, ns.Annotations)
+	}
+}
+
+// All owners together: only the oldest live workspace's template writes,
+// and the next one takes over once it is being deleted.
+func TestOnlyTheOldestWorkspaceDrivesNamespaceMeta(t *testing.T) {
+	now := time.Now()
+	older, newer := twinWorkspace("older", "dev", now.Add(-time.Hour)), twinWorkspace("newer", "dev", now)
+	older.Finalizers = []string{"test/hold"}
+	newer.Spec.Owner, newer.Spec.TemplateRef = "someone-else", "other"
+	r, c := newFixture(t, metaTemplate("xfce", map[string]string{"team": "blue"}, nil),
+		metaTemplate("other", map[string]string{"team": "red"}, nil), older, newer, aliceNamespace())
+	ensure := func(ws *waasv1alpha2.Workspace) {
+		t.Helper()
+		tpl := &waasv1alpha2.WorkspaceTemplate{}
+		if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: ws.Spec.TemplateRef}, tpl); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.syncNamespaceMeta(context.Background(), ws, tpl, getAliceNamespace(t, c)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ensure(newer)
+	if got, ok := getAliceNamespace(t, c).Labels["team"]; ok {
+		t.Fatalf("a non-oldest workspace must not write, got %q", got)
+	}
+	ensure(older)
+	ensure(newer)
+	if got := getAliceNamespace(t, c).Labels["team"]; got != "blue" {
+		t.Fatalf("team = %q, want the oldest workspace's blue", got)
+	}
+
+	if err := c.Delete(context.Background(), older); err != nil {
+		t.Fatal(err)
+	}
+	ensure(newer)
+	if got := getAliceNamespace(t, c).Labels["team"]; got != "red" {
+		t.Fatalf("team = %q, want red after takeover", got)
+	}
+}
+
+func TestRejectedNamespaceMetaDoesNotStopTheReconcile(t *testing.T) {
+	ws := placedWorkspace()
+	c := fake.NewClientBuilder().
+		WithScheme(newScheme(t)).
+		WithObjects(metaTemplate("xfce", map[string]string{"team": "blue team"}, nil), ws, aliceNamespace()).
+		WithStatusSubresource(&waasv1alpha2.Workspace{}, &appsv1.Deployment{}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Update: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+				if _, ok := obj.(*corev1.Namespace); ok {
+					return apierrors.NewInvalid(corev1.SchemeGroupVersion.WithKind("Namespace").GroupKind(), obj.GetName(), nil)
+				}
+				return cl.Update(ctx, obj, opts...)
+			},
+		}).
+		Build()
+	rec := record.NewFakeRecorder(50)
+	r := &WorkspaceReconciler{Client: c, Recorder: rec, Probe: func(string) error { return nil }}
+	reconcile(t, r, ws)
+
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "waas-alice", Name: "cad-station"}, &appsv1.Deployment{}); err != nil {
+		t.Fatalf("the workload must still be reconciled: %v", err)
+	}
+	if events := drainEvents(rec); !strings.Contains(events, "NamespaceMetaRejected") {
+		t.Errorf("expected a NamespaceMetaRejected event, got %q", events)
+	}
+}
+
+func TestFailedWorkspaceListWritesNoNamespaceMeta(t *testing.T) {
+	c := fake.NewClientBuilder().
+		WithScheme(newScheme(t)).
+		WithObjects(aliceNamespace()).
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+				return errors.New("workspace list unavailable")
+			},
+		}).
+		Build()
+	ns := getAliceNamespace(t, c)
+	ns.Labels[waasv1alpha2.LabelCleanup] = "Retain" // nothing to back-fill
+	if err := c.Update(context.Background(), ns); err != nil {
+		t.Fatal(err)
+	}
+	before := getAliceNamespace(t, c)
+
+	r := &WorkspaceReconciler{Client: c}
+	tpl := metaTemplate("xfce", map[string]string{"team": "blue"}, map[string]string{"backup/policy": "daily"})
+	if err := r.syncNamespaceMeta(context.Background(), placedWorkspace(), tpl, getAliceNamespace(t, c)); err != nil {
+		t.Fatal(err)
+	}
+	if after := getAliceNamespace(t, c); after.ResourceVersion != before.ResourceVersion {
+		t.Fatalf("namespace must not be written, got %v %v", after.Labels, after.Annotations)
+	}
+}
+
 func drainEvents(rec *record.FakeRecorder) string {
 	var events []string
 	for len(rec.Events) > 0 {

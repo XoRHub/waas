@@ -481,7 +481,7 @@
       "placementMetaValue": "valeur",
       "placementAddLabel": "Ajouter un label",
       "placementAddAnnotation": "Ajouter une annotation",
-      "placementMetaHint": "Posés uniquement sur les namespaces que l'operator CRÉE — un namespace existant n'est jamais re-stampé. Les domaines réservés sont refusés côté serveur.",
+      "placementMetaHint": "Appliqués aux namespaces gérés par l'operator, existants compris. Dans un namespace partagé, le template du workspace le plus ancien l'emporte. Les domaines réservés sont refusés côté serveur.",
       "tabGeneral": "Général",
       "tabSchedule": "Planification",
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",

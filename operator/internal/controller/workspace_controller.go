@@ -765,9 +765,8 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 			delete(existing.Annotations, waasv1alpha2.AnnotationRetainedAt)
 			adopted = true
 		}
-		// Template-driven PVC metadata converges IN PLACE (unlike the
-		// create-only namespace metadata): the use case is enabling
-		// backup on volumes provisioned long ago. Ownership guard as in
+		// Template-driven PVC metadata converges IN PLACE: the use case
+		// is enabling backup on volumes provisioned long ago. Ownership guard as in
 		// finalizeHomeVolume: never mutate another workspace's volume
 		// during a delete/recreate race.
 		metaChanged := false

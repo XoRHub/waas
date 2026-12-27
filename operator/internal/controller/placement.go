@@ -28,17 +28,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 // ensureNamespace creates the target namespace and its bootstrap when the
-// workspace is placed outside the platform namespace. The namespace itself
-// is create-only: an existing one is never mutated (admins may have tuned
-// PSA levels — the operator must not fight them; the template's and the
-// platform's podSecurity only shape namespaces created from then on). Its
-// operator-labeled quota and network policy are re-synced, see below.
+// workspace is placed outside the platform namespace. On an existing
+// operator-managed namespace only the template's labels/annotations are
+// re-synced (syncNamespaceMeta); Pod Security labels stay create-only
+// (admins may have tuned PSA levels — the operator must not fight them; the
+// template's and the platform's podSecurity only shape namespaces created
+// from then on). Its operator-labeled quota and network policy are
+// re-synced too, see below.
 func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) error {
 	name := computeNamespace(ws)
 	if name == ws.Namespace {
@@ -47,12 +48,12 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 	existing := &corev1.Namespace{}
 	err := r.Get(ctx, types.NamespacedName{Name: name}, existing)
 	if err == nil {
-		// The namespace itself is admin territory once it exists, but the
-		// operator's OWN ingress policy is desired-state: the set of
+		// The namespace's Pod Security levels are admin territory once it
+		// exists, but the operator's OWN ingress policy is desired-state: the set of
 		// admitted namespaces depends on deployment config (platform
 		// namespace), and a policy stamped by a misconfigured operator
 		// would otherwise lock guacd out of the namespace forever.
-		if err := r.ensureCleanupLabel(ctx, tpl, existing); err != nil {
+		if err := r.syncNamespaceMeta(ctx, ws, tpl, existing); err != nil {
 			return err
 		}
 		if err := r.ensureNamespaceQuota(ctx, ws, name); err != nil {
@@ -64,10 +65,6 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 		return fmt.Errorf("fetching namespace %s: %w", name, err)
 	}
 
-	var userLabels, userAnnotations map[string]string
-	if p := tpl.Spec.Placement; p != nil {
-		userLabels, userAnnotations = p.NamespaceLabels, p.NamespaceAnnotations
-	}
 	platform := map[string]string{
 		labelManagedBy: managerName,
 		// The cleanup policy is FROZEN here: the janitor reads this label,
@@ -98,11 +95,11 @@ func (r *WorkspaceReconciler) ensureNamespace(ctx context.Context, ws *waasv1alp
 	if isPersonalNamespace(ws) {
 		platform[labelOwner] = ws.Spec.Owner
 	}
-	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
-		Name:        name,
-		Labels:      metakeys.MergeAllowed(userLabels, platform),
-		Annotations: metakeys.MergeAllowed(userAnnotations, nil),
-	}}
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: platform}}
+	// Same code path as convergence: stamps the template metadata and writes
+	// the ledger, so a later removal is honored.
+	userLabels, userAnnotations := namespaceTemplateMeta(tpl)
+	syncTemplateMeta(ns, userLabels, userAnnotations)
 	switch err := r.Create(ctx, ns); {
 	case apierrors.IsAlreadyExists(err):
 		// Created concurrently, unseen by the cache, so unseen by
@@ -193,20 +190,75 @@ func (r *WorkspaceReconciler) bootstrapNamespace(ctx context.Context, ws *waasv1
 	return r.ensureNamespacePolicy(ctx, ws, tpl, name)
 }
 
-// ensureCleanupLabel back-fills the frozen cleanup-policy label on
-// operator-created namespaces that predate it (migration path: without
-// it the janitor would treat them as Retain forever). Only ever fills a
-// MISSING label — an existing value is frozen, whatever the template
-// says today — and never touches namespaces the operator does not own.
-func (r *WorkspaceReconciler) ensureCleanupLabel(ctx context.Context, tpl *waasv1alpha2.WorkspaceTemplate, ns *corev1.Namespace) error {
-	if ns.Labels[labelManagedBy] != managerName || ns.Labels[waasv1alpha2.LabelCleanup] != "" {
+// syncNamespaceMeta brings an existing operator-owned namespace up to date
+// in a single Update; namespaces the operator does not own are never touched.
+//   - the frozen cleanup-policy label is back-filled when MISSING (migration:
+//     without it the janitor would treat the namespace as Retain forever); an
+//     existing value is frozen, whatever the template says today;
+//   - the template's namespace labels/annotations converge, driven by the
+//     OLDEST live workspace of the namespace, all owners together: workspaces
+//     sharing it may use different templates and would otherwise flap.
+//
+// A write the API server refuses (a template value it finds invalid) is a
+// Warning event, not an error: it must not stop pause/resume or healing. The
+// back-fill shares that fate and is retried; unlabelled means Retain.
+func (r *WorkspaceReconciler) syncNamespaceMeta(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, ns *corev1.Namespace) error {
+	if ns.Labels[labelManagedBy] != managerName {
 		return nil
 	}
-	ns.Labels[waasv1alpha2.LabelCleanup] = string(tpl.Spec.CleanupPolicyOrDefault())
-	if err := r.Update(ctx, ns); err != nil {
-		return fmt.Errorf("stamping cleanup policy on namespace %s: %w", ns.Name, err)
+	backfill := ns.Labels[waasv1alpha2.LabelCleanup] == ""
+	if backfill {
+		ns.Labels[waasv1alpha2.LabelCleanup] = string(tpl.Spec.CleanupPolicyOrDefault())
+	}
+	synced := false
+	if r.isOldestInNamespace(ctx, ws, ns.Name, "") {
+		labels, annotations := namespaceTemplateMeta(tpl)
+		synced = syncTemplateMeta(ns, labels, annotations)
+	}
+	if !backfill && !synced {
+		return nil
+	}
+	switch err := r.Update(ctx, ns); {
+	case apierrors.IsInvalid(err) || apierrors.IsForbidden(err) || apierrors.IsBadRequest(err):
+		r.recordEvent(ws, corev1.EventTypeWarning, "NamespaceMetaRejected",
+			fmt.Sprintf("metadata of namespace %q not synced: %v", ns.Name, err))
+		return nil
+	case err != nil:
+		return fmt.Errorf("syncing metadata of namespace %s: %w", ns.Name, err)
+	}
+	if synced {
+		r.recordEvent(ws, corev1.EventTypeNormal, "NamespaceMetaSynced",
+			fmt.Sprintf("synced template metadata on namespace %q", ns.Name))
 	}
 	return nil
+}
+
+// namespaceTemplateMeta is the labels and annotations tpl declares for its
+// placed namespaces.
+func namespaceTemplateMeta(tpl *waasv1alpha2.WorkspaceTemplate) (labels, annotations map[string]string) {
+	if p := tpl.Spec.Placement; p != nil {
+		return p.NamespaceLabels, p.NamespaceAnnotations
+	}
+	return nil, nil
+}
+
+// isOldestInNamespace reports whether ws is the oldest live workspace placed
+// in namespace (tie broken by name), among owner's only when owner is set.
+// A failed List answers false: the caller must then write nothing.
+func (r *WorkspaceReconciler) isOldestInNamespace(ctx context.Context, ws *waasv1alpha2.Workspace, namespace, owner string) bool {
+	siblings := &waasv1alpha2.WorkspaceList{}
+	if err := r.List(ctx, siblings, client.InNamespace(ws.Namespace)); err != nil {
+		return false
+	}
+	for _, other := range siblings.Items {
+		if other.Name == ws.Name || (owner != "" && other.Spec.Owner != owner) || !other.DeletionTimestamp.IsZero() || computeNamespace(&other) != namespace {
+			continue
+		}
+		if c := other.CreationTimestamp.Compare(ws.CreationTimestamp.Time); c < 0 || (c == 0 && other.Name < ws.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 // netpolName is the operator-owned default network policy of a placed
@@ -351,17 +403,8 @@ func (r *WorkspaceReconciler) ensureNamespaceQuota(ctx context.Context, ws *waas
 	if !isPersonalNamespace(ws) {
 		return nil
 	}
-	siblings := &waasv1alpha2.WorkspaceList{}
-	if err := r.List(ctx, siblings, client.InNamespace(ws.Namespace)); err != nil {
+	if !r.isOldestInNamespace(ctx, ws, name, ws.Spec.Owner) {
 		return nil
-	}
-	for _, other := range siblings.Items {
-		if other.Name == ws.Name || other.Spec.Owner != ws.Spec.Owner || !other.DeletionTimestamp.IsZero() || computeNamespace(&other) != name {
-			continue
-		}
-		if c := other.CreationTimestamp.Compare(ws.CreationTimestamp.Time); c < 0 || (c == 0 && other.Name < ws.Name) {
-			return nil
-		}
 	}
 	hard, known := r.namespaceQuota(ctx, ws)
 	if !known {

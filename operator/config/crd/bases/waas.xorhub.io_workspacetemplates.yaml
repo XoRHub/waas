@@ -670,7 +670,10 @@ spec:
                       type: string
                     description: |-
                       NamespaceLabels/NamespaceAnnotations are stamped on namespaces the
-                      operator creates. Reserved keys (kubernetes.io, the platform
+                      operator creates and kept in sync on those it still manages: added,
+                      changed and removed keys follow the template, keys the template never
+                      declared are left alone. In a shared namespace the template of the oldest live
+                      workspace decides. Reserved keys (kubernetes.io, the platform
                       domain, injectors...) are rejected at admission; operator-owned
                       labels always win.
                     type: object
