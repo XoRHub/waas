@@ -63,7 +63,8 @@ type FileTransferGrant struct {
 
 // AudioGrant is the audio permission resolved from the user's
 // WorkspacePolicy. Zero value = both directions denied (fail closed).
-// wwt enforces it on the waas-agent audio routes.
+// wwt enforces it on the waas-agent audio routes and in the guacd
+// handshake.
 type AudioGrant struct {
 	// Playback permits workspace → browser sound.
 	Playback bool `json:"playback"`

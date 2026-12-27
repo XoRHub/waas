@@ -179,11 +179,19 @@ describe('menu', () => {
       }
     });
 
+    // No cell leaves audio unenforced today: fake one to keep the warning covered.
+    const unapplied = protocolMeta.map((p) => ({
+      ...p,
+      capabilities: p.capabilities.map((c) =>
+        c.name === 'audio' ? { ...c, state: 'supported', enforcement: 'none' } : c,
+      ),
+    }));
+
     it.each([false, true])(
       'surface an unenforced audio denial on vnc, never as protected (remote: %s)',
       (remote) => {
         const denied = caps({ unenforcedDenials: ['audio'] });
-        expect(section(menu('vnc', denied, protocolMeta, { remote }), 'audio')).toEqual({
+        expect(section(menu('vnc', denied, unapplied, { remote }), 'audio')).toEqual({
           id: 'audio',
           state: 'supported',
           unenforced: true,
@@ -196,7 +204,7 @@ describe('menu', () => {
 
     it('surface an unenforced rdp audio denial as a warning only, never as sidecar toggles', () => {
       const denied = caps({ microphone: true, unenforcedDenials: ['audio'] });
-      expect(section(menu('rdp', denied, protocolMeta, inCluster), 'audio')).toEqual({
+      expect(section(menu('rdp', denied, unapplied, inCluster), 'audio')).toEqual({
         id: 'audio',
         state: 'supported',
         unenforced: true,

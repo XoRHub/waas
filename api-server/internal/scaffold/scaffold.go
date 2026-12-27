@@ -72,8 +72,8 @@ var hints = map[string]hint{
 	"FileTransferPolicyModel.upload":         {comment: "local → workspace files; absent block = both directions denied"},
 	"FileTransferPolicyModel.download":       {comment: "workspace → local files; on kasmvnc and selkies also enables printing"},
 	"FileTransferPolicyModel.maxUploadBytes": {value: null(), comment: "max bytes of one upload, all its files together (applied on kasmvnc only); null = the template's limit alone"},
-	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (enforced on kasmvnc and selkies only); absent block = both denied"},
-	"AudioPolicyModel.microphone":            {comment: "browser microphone into the workspace (enforced on kasmvnc and selkies only)"},
+	"AudioPolicyModel.playback":              {comment: "workspace sound in the browser (ssh carries none); absent block = both denied"},
+	"AudioPolicyModel.microphone":            {comment: "browser microphone into the workspace (vnc and ssh carry none)"},
 	"UpsertPolicyInput.watermark":            {comment: "KasmVNC desktop watermark text; {user} = owner's username, strftime (%H:%M); empty = none"},
 	"PolicyOverridesModel.allowedFields":     {comment: "among: " + overridableFields() + "; [] forbids every override"},
 

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,8 +69,9 @@ func newJWKSServer(t *testing.T, signer *auth.Signer) *httptest.Server {
 }
 
 // newFakeGuacd listens on a real TCP port, counts connections, and speaks
-// the server side of the handshake, then echoes one instruction.
-func newFakeGuacd(t *testing.T) (addr string, dials *atomic.Int32) {
+// the server side of the handshake, then echoes one instruction. It
+// announces params after the platform ones and reports each connect.
+func newFakeGuacd(t *testing.T, params ...string) (addr string, dials *atomic.Int32, connects <-chan []string) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -78,6 +80,7 @@ func newFakeGuacd(t *testing.T) (addr string, dials *atomic.Int32) {
 	t.Cleanup(func() { ln.Close() })
 
 	var count atomic.Int32
+	recorded := make(chan []string, 1)
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -91,7 +94,7 @@ func newFakeGuacd(t *testing.T) (addr string, dials *atomic.Int32) {
 				if _, err := guac.ReadInstruction(r); err != nil { // select
 					return
 				}
-				args := guac.Instruction{Opcode: "args", Args: []string{"VERSION_1_5_0", "hostname", "port", "password"}}
+				args := guac.Instruction{Opcode: "args", Args: append([]string{"VERSION_1_5_0", "hostname", "port", "password"}, params...)}
 				conn.Write([]byte(args.Encode()))
 				for {
 					inst, err := guac.ReadInstruction(r)
@@ -99,6 +102,10 @@ func newFakeGuacd(t *testing.T) (addr string, dials *atomic.Int32) {
 						return
 					}
 					if inst.Opcode == "connect" {
+						select {
+						case recorded <- inst.Args:
+						default:
+						}
 						break
 					}
 				}
@@ -117,7 +124,7 @@ func newFakeGuacd(t *testing.T) (addr string, dials *atomic.Int32) {
 			}(conn)
 		}
 	}()
-	return ln.Addr().String(), &count
+	return ln.Addr().String(), &count, recorded
 }
 
 func newTestHandler(t *testing.T, api APIClient, guacdAddr string) (*Handler, *auth.Signer) {
@@ -132,7 +139,7 @@ func newTestHandler(t *testing.T, api APIClient, guacdAddr string) (*Handler, *a
 }
 
 func TestRejectsWithoutValidTokenBeforeDialingGuacd(t *testing.T) {
-	guacdAddr, dials := newFakeGuacd(t)
+	guacdAddr, dials, _ := newFakeGuacd(t)
 	handler, signer := newTestHandler(t, &fakeAPI{}, guacdAddr)
 	server := httptest.NewServer(handler)
 	defer server.Close()
@@ -184,7 +191,7 @@ func TestRejectsWithoutValidTokenBeforeDialingGuacd(t *testing.T) {
 // never dialed for one, whatever the token.
 func TestGuacPathRejectsAnnexSessions(t *testing.T) {
 	for _, name := range []string{"kasmvnc", "selkies"} {
-		guacdAddr, dials := newFakeGuacd(t)
+		guacdAddr, dials, _ := newFakeGuacd(t)
 		api := &fakeAPI{info: &ConnectionInfo{Protocol: name, Hostname: "ws-annex", Port: 6901, Password: "pw"}}
 		handler, signer := newTestHandler(t, api, guacdAddr)
 		server := httptest.NewServer(handler)
@@ -210,7 +217,7 @@ func TestGuacPathRejectsAnnexSessions(t *testing.T) {
 }
 
 func TestProxiesValidConnection(t *testing.T) {
-	guacdAddr, dials := newFakeGuacd(t)
+	guacdAddr, dials, _ := newFakeGuacd(t)
 	api := &fakeAPI{info: &ConnectionInfo{Protocol: "vnc", Hostname: "ws-marc", Port: 5901, Password: "pw"}}
 	handler, signer := newTestHandler(t, api, guacdAddr)
 	server := httptest.NewServer(handler)
@@ -247,6 +254,44 @@ func TestProxiesValidConnection(t *testing.T) {
 	}
 	if api.ended.Load() == 0 {
 		t.Fatal("expected the session to be ended after disconnect")
+	}
+}
+
+// The token's audio grant reaches the handshake: a denied direction is
+// switched off over permissive params, a granted one leaves them alone.
+func TestHandshakeCarriesTheAudioGrant(t *testing.T) {
+	permissive := map[string]string{"enable-audio": "true", "disable-audio": "false", "enable-audio-input": "true"}
+	for _, tc := range []struct {
+		name  string
+		grant auth.AudioGrant
+		want  []string
+	}{
+		{"denied", auth.AudioGrant{}, []string{"false", "true", "false"}},
+		{"granted", auth.AudioGrant{Playback: true, Microphone: true}, []string{"true", "false", "true"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			guacdAddr, _, connects := newFakeGuacd(t, "enable-audio", "disable-audio", "enable-audio-input")
+			api := &fakeAPI{info: &ConnectionInfo{Protocol: "rdp", Hostname: "ws-x", Port: 3389, Params: permissive}}
+			handler, signer := newTestHandler(t, api, guacdAddr)
+			server := httptest.NewServer(handler)
+			defer server.Close()
+
+			token, err := signer.Sign(auth.NewConnectionClaims("waas-test", "user-1", "sess-1", "ws-1", auth.ClipboardGrant{}, auth.FileTransferGrant{}, tc.grant, time.Minute))
+			if err != nil {
+				t.Fatalf("signing: %v", err)
+			}
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/ws?token="+token, nil)
+			if err != nil {
+				t.Fatalf("dialing ws: %v", err)
+			}
+			defer ws.Close()
+
+			// The upgrade follows the handshake, so the connect is recorded.
+			// Its first four values are the version, host, port and password.
+			if got := (<-connects)[4:]; !slices.Equal(got, tc.want) {
+				t.Fatalf("audio params: got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

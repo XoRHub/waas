@@ -120,6 +120,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Username:     info.Username,
 		Password:     info.Password,
 		Extra:        info.Params,
+		Audio:        claims.Audio,
 		Width:        intQuery(r, "width"),
 		Height:       intQuery(r, "height"),
 		DPI:          intQuery(r, "dpi"),

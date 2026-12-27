@@ -56,7 +56,7 @@ func TestCapabilitiesMirrorTheGrants(t *testing.T) {
 			copyLock: model.ClipboardLockPolicy},
 	} {
 		for _, proto := range everyProtocol() {
-			got := For(proto).Capabilities(tc.grants, nil)
+			got := For(proto).Capabilities(tc.grants)
 			g := tc.grants
 			if got.ClipboardCopy != g.Clipboard.Copy || got.ClipboardPaste != g.Clipboard.Paste ||
 				got.ClipboardCopyLock != tc.copyLock || got.ClipboardPasteLock != tc.pasteLock ||
@@ -79,7 +79,7 @@ func TestExtras(t *testing.T) {
 				{Name: proto, Options: map[string]string{"showSidebar": strconv.FormatBool(show)}},
 			}}}
 			d := For(proto)
-			caps := d.Capabilities(allGranted, nil)
+			caps := d.Capabilities(allGranted)
 			d.Extras(tpl, caps)
 			var want map[string]string
 			if show && proto == "kasmvnc" {
@@ -100,7 +100,7 @@ func TestExtrasReadTheKasmVNCEntry(t *testing.T) {
 		{Name: "kasmvnc"},
 	}}}
 	d := For("kasmvnc")
-	caps := d.Capabilities(allGranted, nil)
+	caps := d.Capabilities(allGranted)
 	d.Extras(tpl, caps)
 	if caps.Extras != nil {
 		t.Fatalf("extras %v, want none", caps.Extras)
@@ -133,59 +133,8 @@ func TestConfigMapKey(t *testing.T) {
 }
 
 // A denial nothing applies on the protocol is surfaced, never reported as
-// protected (ADR 0005 § 4.2): the cells with enforcement "none", when the
-// session's params leave the denied direction switched on. A granted
-// right is never flagged, nor a denial a gateway, config or param cell
-// applies.
-func TestUnenforcedDenials(t *testing.T) {
-	playbackOnly := Grants{Audio: auth.AudioGrant{Playback: true}}
-	micOnly := Grants{Audio: auth.AudioGrant{Microphone: true}}
-	audio := []string{"audio"}
-	for _, tc := range []struct {
-		name   string
-		proto  string
-		grants Grants
-		params map[string]string
-		want   []string
-	}{
-		// vnc plays sound only with enable-audio (default false).
-		{"vnc, audio off by default", "vnc", Grants{}, map[string]string{}, nil},
-		{"vnc, enable-audio=false", "vnc", Grants{}, map[string]string{"enable-audio": "false"}, nil},
-		{"vnc, enable-audio=true", "vnc", Grants{}, map[string]string{"enable-audio": "true"}, audio},
-		{"vnc, enable-audio unparseable", "vnc", Grants{}, map[string]string{"enable-audio": "yes"}, audio},
-		// guacd's vnc has no microphone: that denial holds by construction.
-		{"vnc has no microphone to deny", "vnc", playbackOnly, map[string]string{"enable-audio": "true", "enable-audio-input": "true"}, nil},
-		// rdp plays sound unless disable-audio (default false).
-		{"rdp, audio on by default", "rdp", micOnly, map[string]string{}, audio},
-		{"rdp, disable-audio=false", "rdp", micOnly, map[string]string{"disable-audio": "false"}, audio},
-		{"rdp, disable-audio=true", "rdp", micOnly, map[string]string{"disable-audio": "true"}, nil},
-		{"rdp, disable-audio unparseable", "rdp", micOnly, map[string]string{"disable-audio": "yes"}, audio},
-		// rdp's microphone needs enable-audio-input (default false).
-		{"rdp, microphone off by default", "rdp", playbackOnly, map[string]string{}, nil},
-		{"rdp, enable-audio-input=false", "rdp", playbackOnly, map[string]string{"enable-audio-input": "false"}, nil},
-		{"rdp, enable-audio-input=true", "rdp", playbackOnly, map[string]string{"enable-audio-input": "true"}, audio},
-		{"rdp, enable-audio-input unparseable", "rdp", playbackOnly, map[string]string{"enable-audio-input": "yes"}, audio},
-		{"rdp, everything switched off", "rdp", Grants{}, map[string]string{"disable-audio": "true"}, nil},
-		// Unresolved params (nil): every direction counts as switched on.
-		{"vnc, params unresolved", "vnc", Grants{}, nil, audio},
-		{"vnc, params unresolved, no microphone", "vnc", playbackOnly, nil, nil},
-		{"rdp, params unresolved, playback denied", "rdp", micOnly, nil, audio},
-		{"rdp, params unresolved, microphone denied", "rdp", playbackOnly, nil, audio},
-		{"granted on vnc", "vnc", allGranted, map[string]string{"enable-audio": "true"}, nil},
-		{"granted on rdp", "rdp", allGranted, map[string]string{"enable-audio-input": "true"}, nil},
-		{"ssh carries no audio", "ssh", Grants{}, nil, nil},
-		{"kasmvnc applies every denial", "kasmvnc", Grants{}, nil, nil},
-		{"selkies applies every denial", "selkies", Grants{}, nil, nil},
-		{"an unknown protocol claims nothing", "telnet", Grants{}, nil, nil},
-	} {
-		if got := For(tc.proto).Capabilities(tc.grants, tc.params).UnenforcedDenials; !slices.Equal(got, tc.want) {
-			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
-// The rule follows the registry, cell by cell: with everything denied and
-// the params unresolved, exactly the grant-backed "none" cells are
+// protected (ADR 0005 § 4.2). The rule follows the registry, cell by cell:
+// with everything denied, exactly the grant-backed "none" cells are
 // flagged, in catalogue order.
 func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
 	// The capabilities a session grant decides; the watermark is an
@@ -198,10 +147,10 @@ func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
 				want = append(want, string(c.Name))
 			}
 		}
-		if got := For(p.Name).Capabilities(Grants{}, nil).UnenforcedDenials; !slices.Equal(got, want) {
+		if got := For(p.Name).Capabilities(Grants{}).UnenforcedDenials; !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", p.Name, got, want)
 		}
-		if got := For(p.Name).Capabilities(allGranted, nil).UnenforcedDenials; len(got) != 0 {
+		if got := For(p.Name).Capabilities(allGranted).UnenforcedDenials; len(got) != 0 {
 			t.Errorf("%s: a granted right is flagged: %v", p.Name, got)
 		}
 	}
@@ -211,10 +160,10 @@ func TestUnenforcedDenialsFollowTheRegistry(t *testing.T) {
 // applies it; a policy that declares none sends nothing.
 func TestIdleDisconnectCapability(t *testing.T) {
 	for _, proto := range []string{"vnc", "rdp", "ssh", "kasmvnc", "selkies"} {
-		if got := For(proto).Capabilities(Grants{IdleDisconnectAfter: 15 * time.Minute}, nil).IdleDisconnectSeconds; got != 900 {
+		if got := For(proto).Capabilities(Grants{IdleDisconnectAfter: 15 * time.Minute}).IdleDisconnectSeconds; got != 900 {
 			t.Errorf("%s: got %d, want 900", proto, got)
 		}
-		if got := For(proto).Capabilities(Grants{}, nil).IdleDisconnectSeconds; got != 0 {
+		if got := For(proto).Capabilities(Grants{}).IdleDisconnectSeconds; got != 0 {
 			t.Errorf("%s: no policy bound must stay absent, got %d", proto, got)
 		}
 	}
@@ -228,9 +177,9 @@ func TestCapabilitiesJSON(t *testing.T) {
 		`"fileUpload":false,"fileDownload":false,"audioPlayback":false,"microphone":false`
 	for proto, want := range map[string]string{
 		"kasmvnc": denied + `}`,
-		"vnc":     denied + `,"unenforcedDenials":["audio"]}`,
+		"vnc":     denied + `}`,
 	} {
-		raw, err := json.Marshal(For(proto).Capabilities(Grants{}, nil))
+		raw, err := json.Marshal(For(proto).Capabilities(Grants{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,7 +199,7 @@ func TestCapabilitiesJSON(t *testing.T) {
 		{"kasmvnc sidebar", func(c *model.SessionCapabilities) { For("kasmvnc").Extras(sidebar, c) }, denied + `,"extras":{"showSidebar":"true"}}`},
 		{"empty map", func(c *model.SessionCapabilities) { c.Extras = map[string]string{} }, denied + `}`},
 	} {
-		caps := For("kasmvnc").Capabilities(Grants{}, nil)
+		caps := For("kasmvnc").Capabilities(Grants{})
 		tc.set(caps)
 		raw, err := json.Marshal(caps)
 		if err != nil {
@@ -286,7 +235,7 @@ func TestUploadCap(t *testing.T) {
 		{"vnc", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
 	} {
 		d := For(tc.proto)
-		caps := d.Capabilities(Grants{Files: tc.files}, nil)
+		caps := d.Capabilities(Grants{Files: tc.files})
 		d.Extras(template(tc.proto, tc.agent), caps)
 		if caps.FileUploadMaxBytes != tc.want {
 			t.Errorf("%s: got %d, want %d", tc.name, caps.FileUploadMaxBytes, tc.want)

@@ -81,8 +81,8 @@ func TestUnenforcedDecisions(t *testing.T) {
 		}
 	}
 	want := []string{
-		"vnc/audio", "vnc/watermark", "vnc/clipboardLimit", "vnc/uploadLimit",
-		"rdp/audio", "rdp/watermark", "rdp/clipboardLimit", "rdp/uploadLimit",
+		"vnc/watermark", "vnc/clipboardLimit", "vnc/uploadLimit",
+		"rdp/watermark", "rdp/clipboardLimit", "rdp/uploadLimit",
 		"ssh/watermark", "ssh/clipboardLimit", "ssh/uploadLimit",
 		"selkies/watermark", "selkies/clipboardLimit", "selkies/uploadLimit",
 	}
@@ -100,17 +100,15 @@ func TestEveryCapabilityIsDocumented(t *testing.T) {
 	}
 }
 
-// A supported cell nothing enforces must say the policy is not applied.
+// A supported cell nothing enforces must say the policy is not applied,
+// before its caveat.
 func TestNoteOfNamesTheUnenforcedPolicy(t *testing.T) {
-	vnc, _ := Lookup("vnc")
-	for _, c := range vnc.Capabilities {
-		got := NoteOf("vnc", c)
-		if c.Name == Audio && !strings.HasPrefix(got, "the WorkspacePolicy's audio decision is not applied to this protocol; playback only") {
-			t.Errorf("audio note = %q", got)
-		}
-		if c.Name == Clipboard && got != "" {
-			t.Errorf("clipboard note = %q, want none", got)
-		}
+	got := NoteOf("vnc", supported(Audio, HandlerNative, EnforcementNone))
+	if !strings.HasPrefix(got, "the WorkspacePolicy's audio decision is not applied to this protocol; playback only") {
+		t.Errorf("audio note = %q", got)
+	}
+	if got := NoteOf("vnc", guacdClipboard); got != "" {
+		t.Errorf("clipboard note = %q, want none", got)
 	}
 }
 

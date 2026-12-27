@@ -21,10 +21,10 @@
       },
       {
         "name": "audio",
-        "state": "supported",
+        "state": "enforced-by-policy",
         "handler": "native",
         "reason": "",
-        "enforcement": "none"
+        "enforcement": "gateway"
       },
       {
         "name": "keyRemap",
@@ -114,10 +114,10 @@
       },
       {
         "name": "audio",
-        "state": "supported",
+        "state": "enforced-by-policy",
         "handler": "native",
         "reason": "",
-        "enforcement": "none"
+        "enforcement": "gateway"
       },
       {
         "name": "keyRemap",

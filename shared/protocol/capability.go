@@ -182,8 +182,11 @@ func unavailable(n CapabilityName, e Enforcement, reason string) Capability {
 // policy watermark or clipboard size limit is not applied (unenforced
 // obligations).
 var (
-	guacdClipboard      = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
-	guacdFileTransfer   = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
+	guacdClipboard    = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
+	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
+	// wwt switches off, in the handshake, each direction the CONNECTING
+	// user's audio grant denies; guacd's vnc has no microphone.
+	guacdAudio          = enforced(Audio, HandlerNative, EnforcedByGateway)
 	guacdKeyRemap       = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
 	guacdWatermark      = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
 	guacdClipboardLimit = unavailable(ClipboardLimit, EnforcementNone, "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol")
@@ -199,15 +202,7 @@ var portalIdleDisconnect = enforced(IdleDisconnect, HandlerWaaS, EnforcedByPorta
 var vncCapabilities = []Capability{
 	guacdClipboard,
 	guacdFileTransfer,
-	// enable-audio (template, or a delegated user param) reaches guacd
-	// whatever the connecting user's audio.playback grant: neither the
-	// api-server nor wwt reads that grant on the guacd path, and the
-	// portal's guac client plays every audio stream. On a REMOTE workspace
-	// the owner can also set enable-audio at every connect and at
-	// registration (remote_workspace_service.go: the registry gate admits
-	// it; the same mergeParams and token as workspace_service.go:571).
-	// guacd's vnc has no microphone.
-	supported(Audio, HandlerNative, EnforcementNone),
+	guacdAudio,
 	guacdKeyRemap,
 	// The portal's pod-exec waas-resize; in-cluster workspaces only (a
 	// remote vnc machine is never resized).
@@ -224,15 +219,7 @@ var vncCapabilities = []Capability{
 var rdpCapabilities = []Capability{
 	guacdClipboard,
 	guacdFileTransfer,
-	// guacd redirects rdp audio unless disable-audio is set, whatever the
-	// audio.playback grant. enable-audio-input is not policy-gated either;
-	// the portal never opens a microphone stream, but wwt relays every
-	// non-clipboard instruction, so a custom client could. On a REMOTE
-	// workspace the owner can set disable-audio=false and
-	// enable-audio-input=true at every connect and at registration
-	// (remote_workspace_service.go ~l.220, ~l.443-448; same mergeParams and
-	// token as workspace_service.go:571).
-	supported(Audio, HandlerNative, EnforcementNone),
+	guacdAudio,
 	guacdKeyRemap,
 	unavailable(Resize, EnforcementNotApplicable, "the portal does not resize an rdp session: there is no pod to run waas-resize in, and the portal never sends guacd a size instruction (it never calls sendSize); guacd's resize-method is unverified"),
 	guacdWatermark,
