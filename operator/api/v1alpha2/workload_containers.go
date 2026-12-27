@@ -88,9 +88,9 @@ func (w *WorkspaceWorkload) UnboundedContainersWarning() string {
 // template (a KubeVirt VM ignores the workload block; dropping them
 // silently would mislead). It also refuses the common shapes Kubernetes
 // itself rejects: admitted here, they would only fail when the workload
-// is updated, and a rejected update also blocks the pause of an existing
-// workspace. Not the whole of Kubernetes' validation: the rest still
-// surfaces at the workload update. Shared by the admission webhook and
+// is updated, and a rejected update keeps an existing workspace from
+// resuming or reloading. Not the whole of Kubernetes' validation: the rest
+// still surfaces at the workload update. Shared by the admission webhook and
 // the api-server template service. Returns "" when admitted.
 func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 	w := spec.Workload

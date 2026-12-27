@@ -6,6 +6,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -115,7 +116,7 @@ func (r *WorkspaceReconciler) probe(addr string) error {
 	return err
 }
 
-// +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspaces,verbs=get;list;watch;update;delete
+// +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspaces,verbs=get;list;watch;update;patch;delete
 // +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspaces/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=waas.xorhub.io,resources=workspacetemplates,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;create;delete
@@ -319,22 +320,33 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	} else {
 		ready, drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down, protocols)
 	}
-	if err != nil {
+	var rejected *workloadRejection
+	if err != nil && !errors.As(err, &rejected) {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+	}
+	var refusal string
+	if rejected != nil {
+		refusal = rejected.reason
 	}
 	// The reload request is ONE-SHOT: consumed when applied, and cleared
 	// just as well when there is nothing to apply (no drift, workspace
 	// down — the boundary converges anyway, drift out of scope). A stale
-	// request must never fire at some later resume.
-	if reloadRequested(ws) && (reloaded || down || !drifted) {
-		if reloaded {
-			r.recordEvent(ws, corev1.EventTypeNormal, "WorkloadReloaded",
-				"manual reload: the desktop restarts now on the up-to-date configuration")
-		}
-		if err := r.clearReloadRequest(ctx, ws); err != nil {
-			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
-		}
+	// request must never fire at some later resume. A refused one is
+	// consumed too: the refusal stays in the status. Consumed with the
+	// status write (reportStatus).
+	consumeReload := reloadRequested(ws) && (reloaded || down || !drifted || refusal != "")
+	if reloaded {
+		r.recordEvent(ws, corev1.EventTypeNormal, "WorkloadReloaded",
+			"manual reload: the desktop restarts now on the up-to-date configuration")
 	}
+	// The desktop still runs: reported as it is, never as Paused.
+	if refusal == reasonPauseRefused {
+		down = false
+	}
+	// Nothing was started or stopped: retried on a slow loop, which covers
+	// a cause fixed elsewhere than in the template (webhook, quota).
+	startRefused := refusal == reasonResumeRefused || refusal == reasonCreateRefused
+	retryRefused := startRefused || refusal == reasonPauseRefused
 	// After the workload: the claim goes only once nothing mounts it.
 	var homeToDelete string
 	if !tpl.Spec.HomeEnabled() {
@@ -371,7 +383,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		if ws.Status.Phase != phase {
 			r.recordEvent(ws, corev1.EventTypeNormal, string(phase), condMsg)
 		}
-		if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
+		if err := r.reportStatus(ctx, ws, rejected, consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
 			st.Phase = phase
 			st.OS = tpl.Spec.OS
 			st.PVCName = pvcName
@@ -391,7 +403,10 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	phase := waasv1alpha2.PhaseProvisioning
 	var failure *workloadFailure
 	var provisioningDetail string
-	if ready {
+	if startRefused {
+		phase = waasv1alpha2.PhaseFailed
+		failure = &workloadFailure{Reason: rejected.reason, Message: rejected.Error()}
+	} else if ready {
 		phase = waasv1alpha2.PhaseRunning
 	} else if tpl.Spec.OS != waasv1alpha2.OSWindows {
 		// Not ready: distinguish "still coming up" from a container error
@@ -425,6 +440,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			r.recordEvent(ws, corev1.EventTypeNormal, "Ready",
 				fmt.Sprintf("desktop is up (%s protocol on port %d)", effectiveProtocol(ws, tpl).Name, effectiveProtocol(ws, tpl).Port))
 		case waasv1alpha2.PhaseFailed:
+			if startRefused {
+				break // announced with the refusal itself
+			}
 			r.recordEvent(ws, corev1.EventTypeWarning, failure.Reason, failure.Message)
 		}
 	}
@@ -448,7 +466,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	// The status closure below has its own protocols.
 	ignoredSettings := protocols.ignoredSettings
-	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
+	if err := r.reportStatus(ctx, ws, rejected, consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = phase
 		st.OS = tpl.Spec.OS
 		st.PVCName = pvcName
@@ -485,6 +503,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
+	if retryRefused {
+		return ctrl.Result{RequeueAfter: earliestRequeue(requeueMissing, scheduleRequeue, lifetimeRequeue)}, nil
+	}
 	if !ready {
 		// Transient state: poll until the pod/VM reports ready.
 		return ctrl.Result{RequeueAfter: earliestRequeue(requeueTransient, scheduleRequeue)}, nil
@@ -515,18 +536,13 @@ func effectiveSchedule(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTe
 	return schedule.Spec{Timezone: src.Timezone, Uptime: src.Uptime, Downtime: src.Downtime}
 }
 
-// clearReloadRequest consumes the one-shot reload annotation. Fresh
-// fetch: the CR may have been updated earlier in this reconcile.
+// clearReloadRequest consumes the one-shot reload annotation. A patch:
+// the CR was written earlier in this reconcile, an update of a cached
+// read would conflict.
 func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1alpha2.Workspace) error {
-	fresh := &waasv1alpha2.Workspace{}
-	if err := r.Get(ctx, client.ObjectKeyFromObject(ws), fresh); err != nil {
-		return client.IgnoreNotFound(err)
-	}
-	if _, ok := fresh.Annotations[waasv1alpha2.AnnotationReloadRequestedAt]; !ok {
-		return nil
-	}
-	delete(fresh.Annotations, waasv1alpha2.AnnotationReloadRequestedAt)
-	if err := r.Update(ctx, fresh); err != nil {
+	base := ws.DeepCopy()
+	delete(ws.Annotations, waasv1alpha2.AnnotationReloadRequestedAt)
+	if err := r.Patch(ctx, ws, client.MergeFrom(base)); client.IgnoreNotFound(err) != nil {
 		return fmt.Errorf("clearing reload annotation on %s: %w", ws.Name, err)
 	}
 	return nil
@@ -722,7 +738,7 @@ func (r *WorkspaceReconciler) reportTeardownFailure(ctx context.Context, ws *waa
 	// mask the original teardown error.
 	_ = r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = waasv1alpha2.PhaseTerminating
-		setCondition(st, metav1.ConditionFalse, "TeardownFailed", msg)
+		setUnreadyCondition(st, "TeardownFailed", msg)
 	})
 }
 
@@ -909,10 +925,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha2.Wo
 	if err := r.setOwnerIfLocal(ws, pod); err != nil {
 		return false, false, false, fmt.Errorf("setting owner on pod %s: %w", name, err)
 	}
-	if err := r.Create(ctx, pod); err != nil && !apierrors.IsAlreadyExists(err) {
-		return false, false, false, fmt.Errorf("creating pod %s: %w", name, err)
-	}
-	return false, false, false, nil
+	return false, false, false, r.createWorkload(ctx, pod, template)
 }
 
 // ensureVirtualMachine creates the KubeVirt VM for a windows workspace and

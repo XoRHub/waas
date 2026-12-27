@@ -64,6 +64,52 @@ apply. The convergence is deliberately scoped to `Spec.Ports`: the rest
 of the `Service` spec stays create-only, like the wider podTemplate
 handling this ADR governs.
 
+## Exception — workload object metadata converges on every reconcile
+
+The labels and annotations of the `Deployment`/`StatefulSet` **object**
+(template `workload.labels`/`annotations` plus workspace overrides) are
+added, changed and removed on every reconcile: writing them restarts no
+pod. The pod template's metadata stays held to the boundaries. Removals
+are tracked by the `waas.xorhub.io/template-meta` ledger, so keys removed
+before an object got one stay. A value the API server refuses is
+reported like any refused workload write (below), never a blocked pause
+or resume. Bare Pods and KubeVirt VMs are not covered.
+
+## Refused workload writes
+
+When the API server refuses a workload write (Invalid, Forbidden or
+BadRequest), the workspace says so once per occurrence: condition
+`WorkloadUpdateRejected` (its message is the one of the portal card), a
+Warning event of the same name and an operator log line. The condition's
+reason names the case; it goes once the write passes.
+
+| Reason | Case | Outcome |
+|---|---|---|
+| `CreateRefused` | the Deployment, StatefulSet or bare Pod cannot be created | phase `Failed`, retried every 30s |
+| `ResumeRefused` | resume, pod template or replica count refused | the desktop is NOT started on the previous pod template: replicas stay 0, phase `Failed`, retried every 30s |
+| `PauseRefused` | pause or scheduled stop, replica count refused | the desktop still runs and is reported as such, never `Paused`; retried every 30s |
+| `TemplateRefused` | pause or stopped workspace, pod template refused | the replica count is written alone: the pause goes through on the previous pod template, drift stays reported |
+| `ReloadRefused` | manual reload, pod template refused | the desktop keeps running; not retried, the condition stands while that shape is pending |
+| `MetadataRefused` | labels/annotations of the object refused | the object keeps its previous ones; not attempted in a reconcile whose pod template was refused (same values) |
+
+A reload request is consumed in every case, after the status write: a
+conflicting status write is retried with the request still present, so
+the refusal is never lost, and a consumed request never restarts a
+desktop later. The message of a `ReloadRefused` carries the request's
+timestamp, so a second request for the same shape is a new occurrence.
+
+The state is the condition alone: its message carries the fingerprint of
+the refused shape, which is how a reload refusal is dropped once another
+shape is pending. Reconciles that stop before the workload (missing
+template, governance denial, pull secret, teardown) remove the condition.
+On a `Failed` workspace the portal shows the Ready message (the crash
+cause) first, then the refusal when it differs.
+
+Known limit: a bare Pod is reloaded by deleting it, so a refused reload
+is only known at the re-creation — the previous pod is gone and the
+workspace is `Failed` (`CreateRefused`) until the template is fixed. No
+dry-run is attempted beforehand.
+
 ## Addendum (2026-07-10) — manual reload and runtime overrides
 
 The doctrine covers BOTH sources of drift — edited template **and**

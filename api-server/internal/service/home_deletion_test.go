@@ -28,3 +28,25 @@ func TestWorkspaceToModelReportsPendingHomeDeletion(t *testing.T) {
 		t.Fatalf("expected ignored settings only, got %+v", m)
 	}
 }
+
+func TestWorkloadRefusalIsTheMessageOfARunningWorkspace(t *testing.T) {
+	ws := &waasv1alpha2.Workspace{}
+	ws.Status.Conditions = []metav1.Condition{
+		{Type: waasv1alpha2.ConditionReady, Status: metav1.ConditionTrue, Message: "desktop is up"},
+		{Type: waasv1alpha2.ConditionWorkloadUpdateRejected, Status: metav1.ConditionTrue, Message: "reload refused: no"},
+	}
+	if got := workspaceToModel(ws, nil, nil).Message; got != "reload refused: no" {
+		t.Fatalf("message = %q", got)
+	}
+	// A crash since then comes first, the refusal stays visible.
+	ws.Status.Phase = waasv1alpha2.PhaseFailed
+	ws.Status.Conditions[0] = metav1.Condition{Type: waasv1alpha2.ConditionReady, Status: metav1.ConditionFalse, Message: "crash loop"}
+	if got := workspaceToModel(ws, nil, nil).Message; got != "crash loop — reload refused: no" {
+		t.Fatalf("message of a failed workspace = %q", got)
+	}
+	// A refused start is both conditions: said once.
+	ws.Status.Conditions[0].Message = "reload refused: no"
+	if got := workspaceToModel(ws, nil, nil).Message; got != "reload refused: no" {
+		t.Fatalf("message of a refused start = %q", got)
+	}
+}

@@ -77,10 +77,11 @@ rules:
   - apiGroups: [waas.xorhub.io]
     resources: [workspacetemplates, workspaceimages, workspacepolicies]
     verbs: [get, list, watch]
-  # update: the teardown finalizer of cross-namespace placements.
+  # update: the teardown finalizer of cross-namespace placements. patch:
+  # consuming the one-shot reload annotation.
   - apiGroups: [waas.xorhub.io]
     resources: [workspaces]
-    verbs: [delete, get, list, update, watch]
+    verbs: [delete, get, list, patch, update, watch]
   - apiGroups: [waas.xorhub.io]
     resources: [workspaces/status]
     verbs: [get, patch, update]

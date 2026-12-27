@@ -109,15 +109,17 @@ func TestHelmChartCoversGeneratedRBAC(t *testing.T) {
 
 // Pause/resume and the schedule crons scale workloads in place: `update`
 // on the workload kinds is load-bearing for the whole lifecycle feature.
+// `patch` on workspaces consumes the reload request.
 func TestRBACAllowsWorkloadScaling(t *testing.T) {
 	generated := loadGeneratedRole(t)
-	for _, want := range []struct{ group, resource string }{
-		{"apps", "deployments"},
-		{"apps", "statefulsets"},
-		{"kubevirt.io", "virtualmachines"},
+	for _, want := range []struct{ group, resource, verb string }{
+		{"apps", "deployments", "update"},
+		{"apps", "statefulsets", "update"},
+		{"kubevirt.io", "virtualmachines", "update"},
+		{"waas.xorhub.io", "workspaces", "patch"},
 	} {
-		if !allows(generated.Rules, want.group, want.resource, "update") {
-			t.Errorf("generated role must allow update on %s.%s (pause/resume scaling)", want.resource, want.group)
+		if !allows(generated.Rules, want.group, want.resource, want.verb) {
+			t.Errorf("generated role must allow %s on %s.%s", want.verb, want.resource, want.group)
 		}
 	}
 }

@@ -1,7 +1,8 @@
 package controller
 
 // Status: this file owns patching WorkspaceStatus and its conditions
-// (Ready, TemplateDrifted, ProtocolSettingsIgnored). Reconcile computes WHAT to report — phase
+// (Ready, TemplateDrifted, ProtocolSettingsIgnored,
+// WorkloadUpdateRejected). Reconcile computes WHAT to report — phase
 // transitions stay inline there — and calls these helpers for HOW the
 // status subresource gets written.
 
@@ -13,6 +14,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/log"
+
+	corev1 "k8s.io/api/core/v1"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
@@ -41,12 +45,61 @@ func (r *WorkspaceReconciler) patchStatus(ctx context.Context, ws *waasv1alpha2.
 func (r *WorkspaceReconciler) setUnready(ctx context.Context, ws *waasv1alpha2.Workspace, phase waasv1alpha2.WorkspacePhase, reason, message string) error {
 	return r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = phase
-		setCondition(st, metav1.ConditionFalse, reason, message)
+		setUnreadyCondition(st, reason, message)
 	})
+}
+
+// setUnreadyCondition is Ready=False for a reconcile that stopped before
+// the workload: a refusal reported earlier would hide its message.
+func setUnreadyCondition(st *waasv1alpha2.WorkspaceStatus, reason, message string) {
+	setCondition(st, metav1.ConditionFalse, reason, message)
+	meta.RemoveStatusCondition(&st.Conditions, waasv1alpha2.ConditionWorkloadUpdateRejected)
 }
 
 func setCondition(st *waasv1alpha2.WorkspaceStatus, status metav1.ConditionStatus, reason, message string) {
 	setTypedCondition(st, waasv1alpha2.ConditionReady, status, reason, message)
+}
+
+// setRejectedCondition reports a refused workload write and returns true
+// for one not reported yet; the condition goes once the write passes.
+func setRejectedCondition(st *waasv1alpha2.WorkspaceStatus, rejected *workloadRejection) bool {
+	prev := meta.FindStatusCondition(st.Conditions, waasv1alpha2.ConditionWorkloadUpdateRejected)
+	refused := rejected != nil && rejected.reason != ""
+	// A refused reload is not retried mid-session: it stands while its
+	// shape is pending, above a metadata refusal (the same values).
+	if prev != nil && prev.Reason == reasonReloadRefused && rejected != nil &&
+		(!refused || rejected.reason == reasonMetaRefused) && strings.Contains(prev.Message, rejected.marker()) {
+		return false
+	}
+	if !refused {
+		meta.RemoveStatusCondition(&st.Conditions, waasv1alpha2.ConditionWorkloadUpdateRejected)
+		return false
+	}
+	isNew := prev == nil || prev.Reason != rejected.reason || prev.Message != rejected.Error()
+	setTypedCondition(st, waasv1alpha2.ConditionWorkloadUpdateRejected, metav1.ConditionTrue, rejected.reason, rejected.Error())
+	return isNew
+}
+
+// reportStatus writes the status, a refused workload write included,
+// announces a new refusal (event and log) and only then consumes the
+// reload request: a conflicting status write is retried with the request
+// still there, so its refusal is not lost.
+func (r *WorkspaceReconciler) reportStatus(ctx context.Context, ws *waasv1alpha2.Workspace, rejected *workloadRejection, consumeReload bool, mutate func(*waasv1alpha2.WorkspaceStatus)) error {
+	var isNew bool
+	if err := r.patchStatus(ctx, ws, func(st *waasv1alpha2.WorkspaceStatus) {
+		isNew = setRejectedCondition(st, rejected)
+		mutate(st)
+	}); err != nil {
+		return err
+	}
+	if isNew {
+		r.recordEvent(ws, corev1.EventTypeWarning, waasv1alpha2.ConditionWorkloadUpdateRejected, rejected.Error())
+		log.FromContext(ctx).Info("workload write refused", "workspace", ws.Name, "reason", rejected.reason, "error", rejected.Error())
+	}
+	if consumeReload {
+		return r.clearReloadRequest(ctx, ws)
+	}
+	return nil
 }
 
 // setDriftCondition reports docs/adr/0001 drift: True = a pending

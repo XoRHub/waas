@@ -219,7 +219,7 @@ func (r *WorkspaceReconciler) syncNamespaceMeta(ctx context.Context, ws *waasv1a
 		return nil
 	}
 	switch err := r.Update(ctx, ns); {
-	case apierrors.IsInvalid(err) || apierrors.IsForbidden(err) || apierrors.IsBadRequest(err):
+	case isRefusal(err):
 		r.recordEvent(ws, corev1.EventTypeWarning, "NamespaceMetaRejected",
 			fmt.Sprintf("metadata of namespace %q not synced: %v", ns.Name, err))
 		return nil

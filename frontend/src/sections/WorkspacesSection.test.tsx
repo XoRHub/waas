@@ -42,3 +42,28 @@ describe('pausing with a home awaiting deletion', () => {
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/pause');
   });
 });
+
+// A workload write Kubernetes refused only reaches the user through
+// Workspace.message: resume (Failed), reload/pause/metadata (Running),
+// new configuration (Paused).
+describe('refused workload write', () => {
+  const message =
+    'Deployment.apps "box" is invalid: [spec.template.spec.containers[0].resources.requests: ' +
+    'Invalid value: "8Gi": must be less than or equal to memory limit of 4Gi, ' +
+    'spec.template.metadata.labels: Invalid value: "-bad-": a valid label must be an empty ' +
+    'string or consist of alphanumeric characters]';
+
+  it.each([
+    { phase: 'Failed', paused: false },
+    { phase: 'Running', paused: false },
+    { phase: 'Paused', paused: true },
+  ])('shows the reason on a $phase card', async ({ phase, paused }) => {
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w1', name: 'box', phase, paused, protocols: [], message },
+    ]);
+    signIn({ username: 'marc' });
+    renderWithProviders(<WorkspacesSection onCreate={() => {}} />);
+
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+});

@@ -180,6 +180,24 @@ describe('down workspace', () => {
   });
 });
 
+describe('failed workspace', () => {
+  it('says why, with the message the workspace carries', async () => {
+    const message =
+      'Deployment.apps "w1" is invalid: spec.template.spec.containers[0].resources.requests: ' +
+      'Invalid value: "8Gi": must be less than or equal to memory limit of 4Gi';
+    apiMock.route('/api/v1/workspaces', [{ ...workspace, phase: 'Failed', message }]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<ConnectPage />);
+
+      expect(await screen.findByText(message)).toBeVisible();
+      expect(screen.queryByTestId('desktop-pane')).toBeNull();
+    } finally {
+      apiMock.route('/api/v1/workspaces', [workspace]);
+    }
+  });
+});
+
 describe('remote Wake-on-LAN', () => {
   const wakePath = '/api/v1/remote-workspaces/w1/wake';
   const remotesPath = '/api/v1/remote-workspaces';
