@@ -1630,7 +1630,7 @@ cluster, which have no waas-agent) through guacd's own SFTP. First
 protocol: ssh, where SFTP uses the terminal's host, port and
 credentials. guacd opens a second SSH connection for it: a machine that
 asks for a one-time password or limits the connections of an account
-may accept the terminal and refuse the files. vnc, with its own SSH
+may refuse it, and guacd then ends the whole session. vnc, with its own SSH
 credentials, is the next batch; rdp is not covered.
 
 - **Opt-in per endpoint.** A remote endpoint carries `files` (the form's

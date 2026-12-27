@@ -140,7 +140,14 @@ export function sftpFiles(filesystem: Promise<GuacObject>): SftpFiles {
       // the stream's opening: a refusal (guacd's, or wwt's on the policy
       // or its upload limit) stops the transfer where it is.
       stream.onack = (status) => {
-        if (status.isError()) return finish(httpStatus(status.code));
+        // 771 is also what guacd answers when the machine itself refuses the file:
+        // only the gateway's refusals name the policy.
+        if (status.isError())
+          return finish(
+            status.code === STATUS_FORBIDDEN && !status.message?.includes('policy')
+              ? 0
+              : httpStatus(status.code),
+          );
         opened = true;
         if (offset >= file.size) return finish();
         const chunk = file.slice(offset, offset + BLOB_BYTES);

@@ -208,7 +208,7 @@
     "mac": "Adresse MAC (Wake-on-LAN)",
     "macHint": "Optionnel. Permet d'allumer la machine via le relais de la plateforme. Le WoL ne fonctionne que si le relais est sur le même réseau L2 que la cible.",
     "files": "Fichiers (SFTP)",
-    "filesHint": "Parcourir, envoyer et télécharger les fichiers de cette machine depuis le menu de session, avec le même hôte et les mêmes identifiants que le terminal. La passerelle ouvre pour eux une seconde connexion SSH, qu'une machine demandant un mot de passe à usage unique ou limitant les connexions peut refuser. Les droits de transfert de fichiers et la limite d'envoi de votre policy s'appliquent.",
+    "filesHint": "Parcourir, envoyer et télécharger les fichiers de cette machine depuis le menu de session, avec le même hôte et les mêmes identifiants que le terminal. La passerelle ouvre pour eux une seconde connexion SSH, qu'une machine demandant un mot de passe à usage unique ou limitant les connexions peut refuser ; toute la session peut alors échouer. Les droits de transfert de fichiers et la limite d'envoi de votre policy s'appliquent.",
     "filesNoHostKey": "Aucune clé d'hôte n'est renseignée (host-key, ci-dessous) : l'identité du serveur n'est pas vérifiée, pour le terminal comme pour les fichiers.",
     "wake": "Réveiller",
     "wakeHint": "Envoie un magic packet Wake-on-LAN via le relais de la plateforme.",

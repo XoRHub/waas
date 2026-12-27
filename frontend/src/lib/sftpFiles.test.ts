@@ -5,7 +5,7 @@ import { sftpFiles, type SftpFiles } from './sftpFiles';
 
 type GuacObject = InstanceType<typeof Guacamole.Object>;
 type InputStream = InstanceType<typeof Guacamole.InputStream>;
-type Status = { code: number; isError: () => boolean };
+type Status = { code: number; isError: () => boolean; message?: string };
 type Stream = { onack: ((status: Status) => void) | null };
 
 const INDEX = Guacamole.Object.STREAM_INDEX_MIMETYPE;
@@ -125,7 +125,7 @@ describe('sftpFiles', () => {
     expect(puts[1].name).toBe('/b.txt');
     expect(puts[1].blobs).toEqual([]);
     // The second file's opening is refused: reported, not taken for a success.
-    ack({ code: 0x0303, isError: () => true });
+    ack({ code: 0x0303, isError: () => true, message: 'upload disabled by policy' });
     await expect(done).rejects.toBe(403);
     expect(puts[1].blobs).toEqual([]);
   });
@@ -147,10 +147,19 @@ describe('sftpFiles', () => {
     const { files, puts, ack } = fakeFilesystem({});
     const done = files.upload([new File(['hello'], 'a.txt')], '');
     await settle();
-    ack({ code, isError: () => true });
+    ack({ code, isError: () => true, message: 'refused by policy' });
     // An opening that was refused has no end to wait for.
     await expect(done).rejects.toBe(status);
     expect(puts[0].ended).toBe(true);
     expect(puts[0].blobs).toEqual([]);
+  });
+
+  // 771 is also guacd's answer when the machine itself refuses the file.
+  it('does not blame the policy for the machine`s own refusal', async () => {
+    const { files, ack } = fakeFilesystem({});
+    const done = files.upload([new File(['x'], 'a.txt')], 'etc');
+    await settle();
+    ack({ code: 0x0303, isError: () => true, message: 'SFTP: Open failed' });
+    await expect(done).rejects.toBe(0);
   });
 });
