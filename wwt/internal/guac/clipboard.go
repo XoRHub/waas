@@ -3,8 +3,12 @@ package guac
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/wwt/internal/metrics"
@@ -37,10 +41,10 @@ type StreamFilter struct {
 	files auth.FileTransferGrant
 	// uploads counts the bytes of each open client upload stream, kept
 	// only under a size cap.
-	uploads map[string]int64
+	uploads map[int]int64
 
-	blockedServer map[string]bool // guacd→browser stream indices being dropped
-	blockedClient map[string]bool // browser→guacd stream indices being dropped
+	blockedServer map[int]bool // guacd→browser stream indices being dropped
+	blockedClient map[int]bool // browser→guacd stream indices being dropped
 }
 
 // NewStreamFilter builds a filter from the token grants; the clipboard's
@@ -50,9 +54,9 @@ func NewStreamFilter(clipboard auth.ClipboardGrant, files auth.FileTransferGrant
 		grantCopy: clipboard.Copy, grantPaste: clipboard.Paste,
 		wantCopy: clipboard.Copy, wantPaste: clipboard.Paste,
 		files:         files,
-		uploads:       map[string]int64{},
-		blockedServer: map[string]bool{},
-		blockedClient: map[string]bool{},
+		uploads:       map[int]int64{},
+		blockedServer: map[int]bool{},
+		blockedClient: map[int]bool{},
 	}
 }
 
@@ -101,7 +105,21 @@ func (f *StreamFilter) FilterToBrowser(frame []byte) ([]byte, error) {
 // tunnel-internal). It returns the bytes to forward to guacd (nil = drop)
 // and an optional reply for the browser (the error ack of a refused
 // clipboard or upload stream).
+//
+// The filter only holds if guacd reads the same instructions as it does,
+// so a message guacd could read otherwise is an error, which closes the
+// tunnel: one that is not whole instructions (guacd reads a byte stream,
+// the rest could come in the next message; the portal's tunnel sends one
+// instruction per message), a NUL (guacd compares opcodes and reads
+// stream indices as C strings) and broken UTF-8 (guacd sizes a character
+// by its first byte).
 func (f *StreamFilter) FilterToGuacd(message []byte) (forward, reply []byte, err error) {
+	if bytes.IndexByte(message, 0) >= 0 || !utf8.Valid(message) {
+		return nil, nil, errors.New("browser message holds a NUL or invalid UTF-8")
+	}
+	if n, err := completePrefix(message); err != nil || n != len(message) {
+		return nil, nil, fmt.Errorf("browser message is not whole instructions (%d of %d bytes): %v", n, len(message), err)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.pasteBlocked() && len(f.blockedClient) == 0 && !f.fileMessageToGuacd(message) {
@@ -143,13 +161,22 @@ func (f *StreamFilter) rewriteWithReplies(frame []byte, side string) (kept []byt
 		if err != nil {
 			return nil, nil, err
 		}
-		if f.dropFileInstruction(inst, side, blocked, &out, &reply) {
+		stream := -1
+		if at := streamArg(inst.Opcode); at >= 0 {
+			if at >= len(inst.Args) {
+				return nil, nil, fmt.Errorf("%s without a stream index", inst.Opcode)
+			}
+			if stream, err = streamIndex(inst.Args[at], side); err != nil {
+				return nil, nil, err
+			}
+		}
+		if f.dropFileInstruction(inst, stream, side, blocked, &out, &reply) {
 			continue
 		}
 		switch inst.Opcode {
 		case "clipboard":
-			if directionBlocked && len(inst.Args) > 0 {
-				blocked[inst.Args[0]] = true
+			if directionBlocked {
+				blocked[stream] = true
 				// One increment per blocked STREAM (this instruction opens
 				// it); the dropped blob/end continuations don't recount.
 				direction := "copy"
@@ -166,17 +193,22 @@ func (f *StreamFilter) rewriteWithReplies(frame []byte, side string) (kept []byt
 				continue
 			}
 		case "blob":
-			if len(inst.Args) > 0 && blocked[inst.Args[0]] {
+			if blocked[stream] {
 				continue
 			}
 		case "end":
-			if len(inst.Args) > 0 && blocked[inst.Args[0]] {
-				delete(blocked, inst.Args[0])
+			if blocked[stream] {
+				delete(blocked, stream)
 				continue
 			}
-			if side == "client" && len(inst.Args) > 0 {
-				delete(f.uploads, inst.Args[0])
+			if side == "client" {
+				delete(f.uploads, stream)
 			}
+		}
+		// A stream accepted on an index whose last, dropped stream never
+		// ended: the index is this stream's now.
+		if inst.Opcode != "blob" && inst.Opcode != "end" {
+			delete(blocked, stream)
 		}
 		out.WriteString(inst.Encode())
 	}
@@ -184,6 +216,35 @@ func (f *StreamFilter) rewriteWithReplies(frame []byte, side string) (kept []byt
 		return []byte(out.String()), nil, nil
 	}
 	return []byte(out.String()), []byte(reply.String()), nil
+}
+
+// maxStreams is how many streams guacd allows one user
+// (GUAC_USER_MAX_STREAMS): it refuses a browser's index past it.
+const maxStreams = 64
+
+// streamArg is the position of the stream index among the arguments of
+// an instruction that opens or carries a stream, -1 for any other. An
+// "ack" names a stream of the other side, which this side does not track.
+func streamArg(opcode string) int {
+	switch opcode {
+	case "clipboard", "file", "pipe", "audio", "video", "img", "argv", "blob", "end":
+		return 0
+	case "put", "body":
+		return 1
+	}
+	return -1
+}
+
+// streamIndex reads a stream index, only in the form guacd writes it:
+// guacd reads one with atoi, which also takes " 3", "+3", "03" or "3x"
+// for the stream this filter would know as another. A browser's is
+// bounded as guacd bounds it, which also bounds the filter's tables.
+func streamIndex(s, side string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || strconv.Itoa(n) != s || (side == "client" && n >= maxStreams) {
+		return 0, fmt.Errorf("illegal stream index %q", s)
+	}
+	return n, nil
 }
 
 // ControlMessage is a WaaS tunnel-internal control sent by the frontend

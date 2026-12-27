@@ -210,6 +210,20 @@ func TestHandshakeGuacdError(t *testing.T) {
 	}
 }
 
+// A denied clipboard direction is also switched off in guacd, whatever
+// Extra says; a granted one follows Extra.
+func TestParamValueClipboardPolicy(t *testing.T) {
+	open := map[string]string{"disable-copy": "false", "disable-paste": "false"}
+	denied := ConnectionParams{Protocol: "ssh", Clipboard: auth.ClipboardGrant{Paste: true}, Extra: open}
+	if c, p := paramValue("disable-copy", denied), paramValue("disable-paste", denied); c != "true" || p != "false" {
+		t.Errorf("copy denied, paste granted: disable-copy %q, disable-paste %q", c, p)
+	}
+	granted := ConnectionParams{Protocol: "ssh", Clipboard: auth.ClipboardGrant{Copy: true, Paste: true}}
+	if c, p := paramValue("disable-copy", granted), paramValue("disable-paste", granted); c != "" || p != "" {
+		t.Errorf("both granted: disable-copy %q, disable-paste %q must stay unset", c, p)
+	}
+}
+
 // guacd's SFTP is on only within the Files grant, each denied direction
 // switched off, whatever the template and user params say; the rest of
 // the sftp family never leaves guacd's defaults.

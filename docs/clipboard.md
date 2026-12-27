@@ -136,14 +136,17 @@ WorkspacePolicy.spec.clipboard ──► connection token (grant, signed)
    onclipboard → local clipboard ; paste/focus → createClipboardStream
 ```
 
-- **guacd**: clipboard is part of the guac protocol, with no connection
-  parameter to pass; `disable-copy`/`disable-paste` are banned from the
-  platform-side registry, so there is no restrictive default on the
-  guacd side and enforcement lives in wwt.
+- **guacd**: clipboard is part of the guac protocol; enforcement lives
+  in wwt. As defence in depth wwt also sends guacd `disable-copy` /
+  `disable-paste` as `true` for each direction the token's grant denies
+  (`wwt/internal/guac/handshake.go`, `paramValue`); a granted direction
+  forces nothing, so the live toggles stay wwt's alone.
 - **wwt** (`wwt/internal/guac/clipboard.go`): `StreamFilter` drops
   streams in the refused direction (+ error ack 771 on the paste side)
   and handles the overlay's live `waas-clipboard` toggles, clamped to
-  the grant.
+  the grant. A browser message guacd could read otherwise than the
+  filter is refused and closes the tunnel (ADR 0005 § Remote SFTP
+  amendment, "Same reading as guacd").
 - **Web client** (`DesktopPane` through
   `frontend/src/hooks/useClipboardBridge.ts`):
   - desktop → local: `client.onclipboard` → `navigator.clipboard.writeText`

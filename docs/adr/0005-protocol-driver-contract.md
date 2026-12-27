@@ -690,7 +690,7 @@ it is neither exercised by CI nor checked in a live session.
 | Capability | vnc | rdp | ssh | kasmvnc |
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `StreamFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
-| File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent; unavailable elsewhere (a remote machine, an undeclared template): `enable-sftp` stays `TierPlatform` (§ waas-agent on vnc amendment) | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | enforced-by-policy · `native` · gateway: guacd's SFTP over the session's own SSH connection, on a remote endpoint that enables Files (SFTP); wwt sets `enable-sftp` and `sftp-disable-upload` / `sftp-disable-download` in the handshake from the connecting user's grant and its `StreamFilter` drops the file instructions of a denied direction (§ Remote SFTP amendment). `enable-sftp` stays `TierPlatform` | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
+| File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent; unavailable elsewhere (a remote machine, an undeclared template): `enable-sftp` stays `TierPlatform` (§ waas-agent on vnc amendment) | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | enforced-by-policy · `native` · gateway: guacd's SFTP with the session's host and credentials (a second SSH connection), on a remote endpoint that enables Files (SFTP); wwt sets `enable-sftp` and `sftp-disable-upload` / `sftp-disable-download` in the handshake from the connecting user's grant and its `StreamFilter` drops the file instructions of a denied direction (§ Remote SFTP amendment). `enable-sftp` stays `TierPlatform` | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
 | Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (same `routeStatus`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:73`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
@@ -1627,8 +1627,10 @@ platform-blocked.
 
 File transfer reaches the remote workspaces (machines outside the
 cluster, which have no waas-agent) through guacd's own SFTP. First
-protocol: ssh, where SFTP rides the session's SSH connection (same host,
-port and credentials as the terminal). vnc, with its own SSH
+protocol: ssh, where SFTP uses the terminal's host, port and
+credentials. guacd opens a second SSH connection for it: a machine that
+asks for a one-time password or limits the connections of an account
+may accept the terminal and refuse the files. vnc, with its own SSH
 credentials, is the next batch; rdp is not covered.
 
 - **Opt-in per endpoint.** A remote endpoint carries `files` (the form's
@@ -1660,6 +1662,15 @@ credentials, is the next batch; rdp is not covered.
   is denied, and with no direction granted the `filesystem` object and
   every `get` are dropped. A directory listing passes with either
   direction: the browser needs it to choose where a file goes.
+- **Same reading as guacd.** The filter only holds if guacd reads what
+  it read. A browser message is refused whole, which closes the tunnel,
+  when guacd could read it otherwise: one that is not whole instructions
+  (guacd reads a byte stream; the portal's tunnel sends one instruction
+  per message), a NUL (guacd compares opcodes and reads indices as C
+  strings), invalid UTF-8, or a stream index not written as guacd writes
+  it, from 0 to 63 (guacd's `atoi` also takes `03` or ` 3`). The filter's
+  tables are keyed on that index, so a browser cannot grow them. This
+  covers the clipboard's paste filter too.
 - **Upload size limit.** guacd has none. The filter counts the decoded
   bytes of each upload stream against `fileTransfer.maxUploadBytes`; the
   blob that passes it is dropped, guacd is sent the stream's `end` (it
@@ -1680,5 +1691,15 @@ credentials, is the next batch; rdp is not covered.
 - **Limits.** A download is held in the page's memory before the browser
   saves it. An upload sends one blob per acknowledgement (guacd's flow
   control), so its speed follows the round trip to the machine. An
-  upload replaces a file of the same name. A download started from the
-  remote shell (`guacctl`) is not handled by the portal.
+  upload replaces a file of the same name; the portal asks first when
+  the name is in the folder it shows. An upload cut by the size limit,
+  or by anything else, leaves its first bytes on the machine. The
+  protocol carries no file size: a download guacd ends early is saved
+  truncated without a warning (one that stops coming fails after 15 s
+  without data). A download started from the remote shell (`guacctl`) is
+  not handled by the portal.
+- **Not a data boundary on its own.** The grant bounds guacd's file
+  transfer, not the session: a user with a shell can still move data
+  through the terminal (type or paste encoded content into a pipe, print
+  a file and read or copy it) and from the machine itself (`scp`, `curl`).
+  The clipboard grant bounds pasting and copying only.

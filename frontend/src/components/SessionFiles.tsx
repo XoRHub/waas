@@ -57,7 +57,7 @@ export function SessionFiles({
   canDownload: boolean;
   /** The cap on one upload at /connect; each token refresh updates it. */
   maxUploadBytes?: number;
-  /** Feeds the session's idle timer while an upload runs. */
+  /** Feeds the session's idle timer while a transfer runs. */
   onActivity?: () => void;
 }) {
   const { t } = useTranslation();
@@ -69,7 +69,7 @@ export function SessionFiles({
   // Of the last transfer, either way.
   const [uploadError, setUploadError] = useState<number | null>(null);
   const [uploaded, setUploaded] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'upload' | 'download' | null>(null);
   // Bumped after an upload so the listing shows the new files.
   const [generation, setGeneration] = useState(0);
 
@@ -97,20 +97,44 @@ export function SessionFiles({
     };
   }, [transport, dir, generation]);
 
-  const upload = async (picked: FileList | null) => {
-    if (!picked || picked.length === 0) return;
-    // Read before any await: the input is reset as soon as this returns.
-    const files = Array.from(picked);
-    setUploaded(null);
-    // What the cap bounds: the whole request, or each file over SFTP.
-    const sizes = files.map((f) => f.size);
-    const size = transport.sftp ? Math.max(...sizes) : sizes.reduce((n, s) => n + s, 0);
-    setBusy(true);
+  // Runs one transfer, its failure shown under the listing.
+  const transfer = async (kind: 'upload' | 'download', run: () => Promise<void>) => {
+    setBusy(kind);
     setUploadError(null);
     // A transfer in progress is not an idle session, however long it
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
+      await run();
+    } catch (e: unknown) {
+      setUploadError(typeof e === 'number' ? e : 0);
+    } finally {
+      clearInterval(keepActive);
+      onActivity?.();
+      setBusy(null);
+    }
+  };
+
+  const upload = (picked: FileList | null) => {
+    if (!picked || picked.length === 0) return;
+    // Read before any await: the input is reset as soon as this returns.
+    const files = Array.from(picked);
+    // SFTP writes over a file of the same name, emptying it first. The
+    // listing shown is all the portal knows of the folder.
+    const replaced = transport.sftp
+      ? files.filter((f) => entries?.some((e) => e.name === f.name)).map((f) => f.name)
+      : [];
+    if (
+      replaced.length > 0 &&
+      !window.confirm(t('overlay.filesReplaceConfirm', { names: replaced.join(', ') }))
+    ) {
+      return;
+    }
+    setUploaded(null);
+    // What the cap bounds: the whole request, or each file over SFTP.
+    const sizes = files.map((f) => f.size);
+    const size = transport.sftp ? Math.max(...sizes) : sizes.reduce((n, s) => n + s, 0);
+    void transfer('upload', async () => {
       const caps = await transport.refresh?.();
       if (caps) setLimit(caps.fileUploadMaxBytes);
       // Spares a doomed transfer. A lower bound only: the agent's route
@@ -124,13 +148,7 @@ export function SessionFiles({
       // Show where they landed.
       setDir(done.dir);
       setGeneration((g) => g + 1);
-    } catch (e: unknown) {
-      setUploadError(typeof e === 'number' ? e : 0);
-    } finally {
-      clearInterval(keepActive);
-      onActivity?.();
-      setBusy(false);
-    }
+    });
   };
 
   const segments = dir ? dir.split('/') : [];
@@ -185,14 +203,13 @@ export function SessionFiles({
                 </a>
               ) : canDownload ? (
                 <button
-                  onClick={() => {
-                    // Shown under the listing, which a failed transfer keeps.
-                    setUploadError(null);
-                    transport
-                      .download?.(join(dir, e.name), e.name)
-                      .catch((err: unknown) => setUploadError(typeof err === 'number' ? err : 0));
-                  }}
-                  className="truncate text-left hover:underline"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void transfer('download', async () =>
+                      transport.download?.(join(dir, e.name), e.name),
+                    )
+                  }
+                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {e.name}
                 </button>
@@ -215,14 +232,17 @@ export function SessionFiles({
             type="file"
             multiple
             className="hidden"
-            disabled={busy}
+            disabled={busy !== null}
             onChange={(e) => {
-              void upload(e.target.files);
+              upload(e.target.files);
               e.target.value = '';
             }}
           />
-          {busy ? t('overlay.filesUploading') : t('overlay.filesUpload')}
+          {busy === 'upload' ? t('overlay.filesUploading') : t('overlay.filesUpload')}
         </label>
+      )}
+      {busy === 'download' && (
+        <p className="text-[11px] text-slate-400">{t('overlay.filesDownloading')}</p>
       )}
       {uploaded !== null && (
         <p className="text-[11px] text-slate-400">

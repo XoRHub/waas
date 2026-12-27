@@ -136,6 +136,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Username:     info.Username,
 		Password:     info.Password,
 		Extra:        info.Params,
+		Clipboard:    claims.Clipboard,
 		Audio:        claims.Audio,
 		Files:        files,
 		Width:        intQuery(r, "width"),

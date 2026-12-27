@@ -142,6 +142,14 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // in the hook; the echo-guard state survives reconnects there.
     clipboard.attach(client, container);
     client.onfilesystem = files.announce;
+    // The library drops the ack of a stream it has ended, which an SFTP
+    // upload waits for. Handed over before the library handles it: the ack
+    // that makes an upload end its stream is not the ack of that end.
+    const handle = tunnel.oninstruction;
+    tunnel.oninstruction = (opcode, args) => {
+      if (opcode === 'ack') files.transport.ack(Number(args[0]), Number(args[2]));
+      handle?.(opcode, args);
+    };
 
     displayHost.appendChild(client.getDisplay().getElement());
     client.connect();

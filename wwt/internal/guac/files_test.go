@@ -1,6 +1,7 @@
 package guac
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -128,8 +129,80 @@ func TestFilesUploadCap(t *testing.T) {
 	}
 }
 
+// What guacd reads otherwise than the filter would is refused whole, which
+// closes the tunnel: nothing of it may reach guacd.
+func TestFilterToGuacdRefusesWhatGuacdReadsOtherwise(t *testing.T) {
+	none := auth.FileTransferGrant{}
+	capped := auth.FileTransferGrant{Upload: true, Download: true, MaxUploadBytes: 5}
+	noPaste := auth.ClipboardGrant{Copy: true}
+	put := "3.put,1.0,1.1,4.text,2./x;"
+	for name, tc := range map[string]struct {
+		clipboard auth.ClipboardGrant
+		files     auth.FileTransferGrant
+		messages  []string
+	}{
+		// guacd reads a byte stream: the two halves are one put to it.
+		"instruction split across messages": {allClipboard, none, []string{"3.pu", "t,1.0,1.5,4.text,2./x;"}},
+		"message ending mid-instruction":    {allClipboard, none, []string{"3.key,2.65,1.1;3.pu"}},
+		// guacd compares an opcode as a C string: a put and a clipboard.
+		"NUL in a file opcode":      {allClipboard, none, []string{"5.put\x00x,1.0,1.5,4.text,2./x;"}},
+		"NUL in a clipboard opcode": {noPaste, none, []string{"11.clipboard\x00x,1.0,10.text/plain;"}},
+		// guacd sizes 0xE0 as three bytes and would swallow the separator.
+		"invalid UTF-8": {allClipboard, none, []string{"1.\xe0,1.a;"}},
+		// guacd's atoi reads each of these as stream 1, the one counted.
+		"padded stream index":   {allClipboard, capped, []string{put, "4.blob,2.01,8.QUJDREVG;"}},
+		"spaced stream index":   {allClipboard, capped, []string{put, "4.blob,2. 1,8.QUJDREVG;"}},
+		"trailing stream index": {allClipboard, capped, []string{put, "4.blob,2.1x,8.QUJDREVG;"}},
+		"padded opening index":  {allClipboard, capped, []string{"3.put,1.0,2.01,4.text,2./x;"}},
+		"index past guacd's":    {allClipboard, capped, []string{"3.put,1.0,2.64,4.text,2./x;"}},
+		"missing stream index":  {noPaste, none, []string{"9.clipboard;"}},
+	} {
+		f := NewStreamFilter(tc.clipboard, tc.files)
+		var err error
+		var last []byte
+		for _, m := range tc.messages {
+			if last, _, err = f.FilterToGuacd([]byte(m)); err != nil {
+				break
+			}
+		}
+		if err == nil {
+			t.Errorf("%s: must be an error, forwarded %q", name, last)
+		}
+	}
+}
+
+// The tables are keyed on guacd's 64 stream indices: a browser cannot
+// grow them, and an index is usable again once a stream is accepted on it.
+func TestFilterTablesAreBounded(t *testing.T) {
+	f := NewStreamFilter(allClipboard, auth.FileTransferGrant{})
+	f.SetPaste(false)
+	for i := 0; i < 200; i++ {
+		// Never ended: each stays blocked.
+		_, _, err := f.FilterToGuacd(wire(Instruction{Opcode: "clipboard", Args: []string{strconv.Itoa(i), "text/plain"}}))
+		if (err != nil) != (i >= maxStreams) {
+			t.Fatalf("stream %d: err = %v", i, err)
+		}
+	}
+	if len(f.blockedClient) != maxStreams {
+		t.Fatalf("blocked streams = %d, want %d", len(f.blockedClient), maxStreams)
+	}
+
+	// Paste back on: a stream opened on a still-blocked index passes whole.
+	f.SetPaste(true)
+	paste := wire(
+		Instruction{Opcode: "clipboard", Args: []string{"3", "text/plain"}},
+		Instruction{Opcode: "blob", Args: []string{"3", "QUJD"}},
+		Instruction{Opcode: "end", Args: []string{"3"}},
+	)
+	if fwd, _, err := f.FilterToGuacd(paste); err != nil || string(fwd) != string(paste) {
+		t.Fatalf("a stream accepted on a blocked index must pass, got %q (%v)", fwd, err)
+	}
+}
+
 func TestBlobSize(t *testing.T) {
-	for b64, want := range map[string]int64{"": 0, "QQ==": 1, "QUI=": 2, "QUJD": 3, "QUJDRA==": 4, "QUI": 2, "QQ": 1} {
+	// Padding ends the blob for guacd wherever it stands.
+	for b64, want := range map[string]int64{"": 0, "QQ==": 1, "QUI=": 2, "QUJD": 3, "QUJDRA==": 4, "QUI": 2, "QQ": 1,
+		"=QUJDREVG": 0, "QUJD=QUJDREVG": 3, "QQ=QUJD": 1} {
 		if got := blobSize(b64); got != want {
 			t.Errorf("blobSize(%q) = %d, want %d", b64, got, want)
 		}

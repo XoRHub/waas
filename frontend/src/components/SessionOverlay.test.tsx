@@ -679,12 +679,13 @@ describe('SessionOverlay kasmvnc files', () => {
   // transport (guacd's SFTP), and uploads go to the folder shown.
   it('browses a remote machine over the viewer transport, never the agent routes', async () => {
     vi.stubGlobal('fetch', vi.fn());
+    let downloaded = () => {};
     const transport = {
       sftp: true as const,
       list: vi.fn((dir: string) =>
         Promise.resolve(dir ? [{ name: 'notes.txt', dir: false }] : [{ name: 'srv', dir: true }]),
       ),
-      download: vi.fn(() => Promise.resolve()),
+      download: vi.fn(() => new Promise<void>((resolve) => (downloaded = resolve))),
       upload: vi.fn((files: File[], dir: string) => Promise.resolve({ stored: files.length, dir })),
     };
     signIn({ username: 'marc' });
@@ -720,6 +721,11 @@ describe('SessionOverlay kasmvnc files', () => {
     await userEvent.click(await screen.findByText(/srv/));
     await userEvent.click(await screen.findByText('notes.txt'));
     expect(transport.download).toHaveBeenCalledWith('srv/notes.txt', 'notes.txt');
+    // The transfer runs through the session: it shows, and blocks another.
+    expect(await screen.findByText('Downloading…')).toBeInTheDocument();
+    expect(screen.getByText('notes.txt')).toBeDisabled();
+    downloaded();
+    await waitFor(() => expect(screen.queryByText('Downloading…')).toBeNull());
     expect(screen.getByText(/Upload limit: 2 KiB per file/)).toBeInTheDocument();
 
     const input = container.querySelector('input[type=file]') as HTMLInputElement;
@@ -731,6 +737,17 @@ describe('SessionOverlay kasmvnc files', () => {
     await userEvent.upload(input, small);
     expect(await screen.findByText('1 file uploaded')).toBeInTheDocument();
     expect(transport.upload).toHaveBeenCalledWith([small], 'srv');
+
+    // SFTP empties a file of the same name: only once confirmed.
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const same = new File(['new'], 'notes.txt');
+    await userEvent.upload(input, same);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('notes.txt'));
+    expect(transport.upload).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    await userEvent.upload(input, same);
+    await waitFor(() => expect(transport.upload).toHaveBeenCalledTimes(2));
+    confirm.mockRestore();
     expect(fetch).not.toHaveBeenCalled();
   });
 });

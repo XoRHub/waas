@@ -202,8 +202,9 @@ var (
 	guacdAgentFileTransfer = enforced(FileTransfer, HandlerWaaS, EnforcedByGateway)
 	// rdp has no agent (in-cluster rdp is a windows VM) and no SFTP wiring.
 	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp, enable-drive) is platform-blocked on rdp: no route of an rdp session reads the fileTransfer grant")
-	// ssh (remote machines only): guacd's SFTP over the session's own SSH
-	// connection, on an endpoint that opted in (Info.RemoteSFTP). wwt sets
+	// ssh (remote machines only): guacd's SFTP with the session's host and
+	// credentials (a second SSH connection, which guacd opens for it), on
+	// an endpoint that opted in (Info.RemoteSFTP). wwt sets
 	// enable-sftp and the sftp-disable-* parameters in the handshake from
 	// the CONNECTING user's grant, and its stream filter drops the file
 	// instructions of a denied direction.
