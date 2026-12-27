@@ -1,8 +1,9 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import Guacamole from 'guacamole-common-js';
 import { useLatest } from '@/hooks/useLatest';
 import { useSessionResize } from '@/hooks/useSessionResize';
 import { detectServerLayout, remapKeysym } from '@/lib/keyboard';
+import { sftpFiles } from '@/lib/sftpFiles';
 import { useAuthStore } from '@/stores/authStore';
 import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
@@ -43,6 +44,14 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
   // Read through a ref: a new callback identity must not restart the live
   // session (the tunnel would reopen on the token it already spent).
   const unreachableRef = useLatest(onUpstreamUnreachable);
+  // guacd's SFTP filesystem, announced once connected on a remote endpoint
+  // that enabled it; never on any other session, where the transport's
+  // requests just fail. One per mount, like the session.
+  const files = useMemo(() => {
+    let announce: (object: InstanceType<typeof Guacamole.Object>) => void = () => {};
+    const transport = sftpFiles(new Promise((resolve) => (announce = resolve)));
+    return { announce, transport };
+  }, []);
 
   useImperativeHandle(ref, () => ({
     disconnect: () => clientRef.current?.disconnect(),
@@ -51,6 +60,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     },
     sendClipboard: (text) => clipboard.sendClipboard(text, true),
     readSessionId: () => result.sessionId,
+    files: files.transport,
   }));
 
   useEffect(() => {
@@ -131,6 +141,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // Clipboard wiring (both directions + paste/focus listeners) lives
     // in the hook; the echo-guard state survives reconnects there.
     clipboard.attach(client, container);
+    client.onfilesystem = files.announce;
 
     displayHost.appendChild(client.getDisplay().getElement());
     client.connect();
@@ -224,6 +235,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     unreachableRef,
     autoFocus,
     sessionResize,
+    files,
   ]);
 
   return null;

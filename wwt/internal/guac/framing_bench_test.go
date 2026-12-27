@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // benchBlob is a large base64 payload (ASCII), the size of a desktop tile.
@@ -52,7 +54,7 @@ func BenchmarkFilterToBrowserCopyBlocked(b *testing.B) {
 		Instruction{Opcode: "end", Args: []string{"1"}},
 		Instruction{Opcode: "sync", Args: []string{"12345"}},
 	)
-	f := NewClipboardFilter(false, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: false, Paste: true}, auth.FileTransferGrant{})
 	b.SetBytes(int64(len(frame)))
 	b.ReportAllocs()
 	b.ResetTimer()

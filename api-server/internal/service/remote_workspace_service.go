@@ -124,6 +124,8 @@ type RemoteProtocolInput struct {
 	Port    int32             `json:"port"`
 	Default bool              `json:"default,omitempty"`
 	Params  map[string]string `json:"params,omitempty"`
+	// Files enables guacd's SFTP file transfer on the endpoint.
+	Files bool `json:"files,omitempty"`
 }
 
 // RemoteWorkspaceInput is the create/update payload. Protocols is the
@@ -221,10 +223,13 @@ func normalizeRemoteProtocols(in RemoteWorkspaceInput) ([]model.RemoteProtocol, 
 		if v := params.ValidateTemplateParams(e.Name, e.Params); v != nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].params: %v", e.Name, v))
 		}
+		if e.Files && !remoteSFTP(e.Name) {
+			return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s]: file transfer (SFTP) is not available on this protocol", e.Name))
+		}
 		if e.Default {
 			defaults++
 		}
-		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params})
+		out = append(out, model.RemoteProtocol{Name: e.Name, Port: e.Port, Default: e.Default, Params: e.Params, Files: e.Files})
 	}
 	if defaults > 1 {
 		return nil, apierror.BadRequest("at most one protocol may be marked default")
@@ -234,6 +239,17 @@ func normalizeRemoteProtocols(in RemoteWorkspaceInput) ([]model.RemoteProtocol, 
 	}
 	return out, nil
 }
+
+// remoteSFTP reports whether a remote endpoint of the protocol may serve
+// files over guacd's SFTP.
+func remoteSFTP(name string) bool {
+	info, _ := protocol.Lookup(name)
+	return info.RemoteSFTP
+}
+
+// servesFiles: the endpoint opted in to SFTP, on a protocol that still
+// offers it (a stored row may outlive the registry's rule).
+func servesFiles(e model.RemoteProtocol) bool { return e.Files && remoteSFTP(e.Name) }
 
 // validateRemoteInput is a method (not a free function) to reach the
 // host guard: the hostname is user-chosen and must not target the
@@ -472,10 +488,12 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// same rule as provisioned workspaces: params restrict, never grant.
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, applied))
-	// No route serves files on a remote machine (it has no waas-agent, and
-	// guacd's own transfer is platform-blocked): the token and the
-	// capabilities must not carry a right nothing could honor.
-	grants.Files = auth.FileTransferGrant{}
+	// A remote machine has no waas-agent: its files are only served by
+	// guacd's SFTP, on an endpoint that opted in. Elsewhere the token and
+	// the capabilities must not carry a right nothing could honor.
+	if !servesFiles(entry) {
+		grants.Files = auth.FileTransferGrant{}
+	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)

@@ -983,6 +983,7 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 		Hostname: rw.Hostname,
 		Port:     entry.Port,
 		Params:   mergeParams(entry.Params, session.Params),
+		SFTP:     servesFiles(entry),
 	}
 	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
 		return nil, err

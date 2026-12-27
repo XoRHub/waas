@@ -201,7 +201,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned until the file-transfer feature ships with its own policy gate.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {
@@ -231,7 +231,7 @@
         {
           "target": "param",
           "setting": "sftp-hostname",
-          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose).",
+          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it).",
           "allowed": []
         },
         {
@@ -327,7 +327,7 @@
           "name": "fileTransfer",
           "state": "unavailable",
           "handler": "",
-          "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
+          "reason": "guacd file transfer (enable-sftp, enable-drive) is platform-blocked on rdp: no route of an rdp session reads the fileTransfer grant",
           "enforcement": "param",
           "note": ""
         },
@@ -383,7 +383,7 @@
           "name": "uploadLimit",
           "state": "unavailable",
           "handler": "",
-          "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+          "reason": "no route of an rdp session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
           "enforcement": "none",
           "note": ""
         },
@@ -442,7 +442,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned until the file-transfer feature ships with its own policy gate.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {
@@ -508,7 +508,7 @@
         {
           "target": "param",
           "setting": "sftp-hostname",
-          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose).",
+          "reason": "SFTP side-channel to an arbitrary host — banned (the whole sftp-* family is unregistered on purpose: the gateway alone sets it).",
           "allowed": []
         },
         {
@@ -665,11 +665,11 @@
         },
         {
           "name": "fileTransfer",
-          "state": "unavailable",
-          "handler": "",
-          "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
-          "enforcement": "param",
-          "note": ""
+          "state": "enforced-by-policy",
+          "handler": "native",
+          "reason": "",
+          "enforcement": "gateway",
+          "note": "remote workspaces whose ssh endpoint enables Files (SFTP) only, over the terminal's own SSH credentials"
         },
         {
           "name": "audio",
@@ -721,11 +721,11 @@
         },
         {
           "name": "uploadLimit",
-          "state": "unavailable",
-          "handler": "",
-          "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
-          "enforcement": "none",
-          "note": ""
+          "state": "enforced-by-policy",
+          "handler": "waas",
+          "reason": "",
+          "enforcement": "gateway",
+          "note": "remote workspaces whose ssh endpoint enables Files (SFTP) only, over the terminal's own SSH credentials; counted per file"
         },
         {
           "name": "idleDisconnect",
@@ -790,7 +790,7 @@
         {
           "target": "param",
           "setting": "enable-sftp",
-          "reason": "File transfer — platform-owned until the file-transfer feature ships with its own policy gate.",
+          "reason": "File transfer — platform-owned: the gateway alone sets it, on a remote ssh endpoint that enables Files (SFTP), within the connecting user's fileTransfer grant.",
           "allowed": []
         },
         {

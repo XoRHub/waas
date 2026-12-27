@@ -13,6 +13,7 @@ declare module 'guacamole-common-js' {
     interface Status {
       code: number;
       message?: string;
+      isError(): boolean;
     }
 
     class Display {
@@ -33,6 +34,31 @@ declare module 'guacamole-common-js' {
     class OutputStream {
       sendBlob(data64: string): void;
       sendEnd(): void;
+      onack: ((status: Status) => void) | null;
+    }
+
+    class JSONReader {
+      constructor(stream: InputStream);
+      getJSON(): unknown;
+      onprogress: ((length: number) => void) | null;
+      onend: (() => void) | null;
+    }
+
+    /** Acknowledges each blob itself. */
+    class BlobReader {
+      constructor(stream: InputStream, mimetype: string);
+      getBlob(): Blob;
+      onend: (() => void) | null;
+    }
+
+    /** A named set of streams guacd exposes; a filesystem is one. */
+    class Object {
+      static STREAM_INDEX_MIMETYPE: string;
+      requestInputStream(
+        name: string,
+        bodyCallback: (stream: InputStream, mimetype: string) => void,
+      ): void;
+      createOutputStream(mimetype: string, name: string): OutputStream;
     }
 
     class StringReader {
@@ -58,6 +84,7 @@ declare module 'guacamole-common-js' {
       onstatechange: ((state: number) => void) | null;
       onerror: ((status: Status) => void) | null;
       onclipboard: ((stream: InputStream, mimetype: string) => void) | null;
+      onfilesystem: ((object: Object, name: string) => void) | null;
     }
 
     class Mouse {

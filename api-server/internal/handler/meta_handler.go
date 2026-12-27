@@ -40,8 +40,10 @@ type protocolMeta struct {
 	// The registry's placement rules and default ports (shared/protocol
 	// Info), so the editors stop hard-coding them. A 0 port means the
 	// protocol cannot be declared there.
-	Exclusive           bool     `json:"exclusive"`
-	RemoteAllowed       bool     `json:"remoteAllowed"`
+	Exclusive     bool `json:"exclusive"`
+	RemoteAllowed bool `json:"remoteAllowed"`
+	// RemoteSFTP: a remote endpoint of the protocol may enable Files (SFTP).
+	RemoteSFTP          bool     `json:"remoteSftp"`
 	InClusterOS         []string `json:"inClusterOs"`
 	TemplateDefaultPort int      `json:"templateDefaultPort"`
 	RemoteDefaultPort   int      `json:"remoteDefaultPort"`
@@ -119,7 +121,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 		}
 		out = append(out, protocolMeta{
 			Name: proto.Name, Class: string(proto.Class), Params: list, Settings: settings, Capabilities: caps, ManagedConfigKeys: managed,
-			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed,
+			Exclusive: proto.Exclusive, RemoteAllowed: proto.RemoteAllowed, RemoteSFTP: proto.RemoteSFTP,
 			// Same contract again: ssh (remote-only) has no in-cluster OS.
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,

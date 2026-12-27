@@ -209,3 +209,30 @@ func TestHandshakeGuacdError(t *testing.T) {
 		t.Fatal("expected handshake to fail on guacd error")
 	}
 }
+
+// guacd's SFTP is on only within the Files grant, each denied direction
+// switched off, whatever the template and user params say; the rest of
+// the sftp family never leaves guacd's defaults.
+func TestParamValueSFTPPolicy(t *testing.T) {
+	permissive := map[string]string{"enable-sftp": "true", "sftp-disable-upload": "false", "sftp-disable-download": "false", "sftp-hostname": "evil", "sftp-root-directory": "/etc"}
+	for _, tc := range []struct {
+		grant auth.FileTransferGrant
+		want  [3]string // enable-sftp, sftp-disable-upload, sftp-disable-download
+	}{
+		{auth.FileTransferGrant{}, [3]string{"false", "true", "true"}},
+		{auth.FileTransferGrant{Upload: true}, [3]string{"true", "false", "true"}},
+		{auth.FileTransferGrant{Download: true}, [3]string{"true", "true", "false"}},
+		{auth.FileTransferGrant{Upload: true, Download: true}, [3]string{"true", "false", "false"}},
+	} {
+		for _, extra := range []map[string]string{nil, permissive} {
+			params := ConnectionParams{Protocol: "ssh", Files: tc.grant, Extra: extra}
+			got := [3]string{paramValue("enable-sftp", params), paramValue("sftp-disable-upload", params), paramValue("sftp-disable-download", params)}
+			if got != tc.want {
+				t.Errorf("grant %+v, extra %v: got %v, want %v", tc.grant, extra, got, tc.want)
+			}
+			if host, root := paramValue("sftp-hostname", params), paramValue("sftp-root-directory", params); host != "" || root != "" {
+				t.Errorf("grant %+v, extra %v: sftp-hostname %q, sftp-root-directory %q must stay unset", tc.grant, extra, host, root)
+			}
+		}
+	}
+}

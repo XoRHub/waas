@@ -50,6 +50,9 @@ type ConnectionInfo struct {
 	// vnc, that carries the sidecar; never a remote machine. The guacd
 	// sessions' file routes need it.
 	Agent bool `json:"agent,omitempty"`
+	// SFTP: a remote endpoint that opted in to guacd's SFTP. Without it
+	// the session gets no SFTP whatever its token grants.
+	SFTP bool `json:"sftp,omitempty"`
 }
 
 // Handler upgrades /ws requests and relays them to guacd.
@@ -118,6 +121,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// guacd's own file transfer only exists where the endpoint opted in;
+	// everywhere else (every in-cluster session) the grant is the
+	// waas-agent's and must not reach guacd.
+	var files auth.FileTransferGrant
+	if info.SFTP {
+		files = claims.FileTransfer
+	}
+
 	params := guac.ConnectionParams{
 		Protocol:     info.Protocol,
 		Hostname:     info.Hostname,
@@ -126,6 +137,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Password:     info.Password,
 		Extra:        info.Params,
 		Audio:        claims.Audio,
+		Files:        files,
 		Width:        intQuery(r, "width"),
 		Height:       intQuery(r, "height"),
 		DPI:          intQuery(r, "dpi"),
@@ -149,7 +161,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"session", claims.SessionID, "workspace", claims.WorkspaceID, "guacdConnection", connID,
 		"clipboardCopy", claims.Clipboard.Copy, "clipboardPaste", claims.Clipboard.Paste)
 	metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolGuacd).Inc()
-	h.pipe(ws, conn, guacdReader, guac.NewClipboardFilter(claims.Clipboard.Copy, claims.Clipboard.Paste))
+	h.pipe(ws, conn, guacdReader, guac.NewStreamFilter(claims.Clipboard, files))
 	metrics.ActiveTunnels.WithLabelValues(metrics.ProtocolGuacd).Dec()
 
 	// Best-effort bookkeeping once the stream closes.
@@ -201,10 +213,10 @@ func validateConnectionToken(ctx context.Context, keys *jwks.Client, issuer, tok
 // split anywhere. Forwarding raw chunks corrupts big frames (black artifact
 // regions) and eventually closes the tunnel, dropping all user input.
 //
-// The clipboard filter enforces the token's policy grant on both
-// directions and handles the overlay's live toggles (tunnel-internal
-// "waas-clipboard" controls).
-func (h *Handler) pipe(ws *websocket.Conn, guacd net.Conn, guacdReader *bufio.Reader, clipboard *guac.ClipboardFilter) {
+// The stream filter enforces the token's clipboard and file-transfer
+// grants on both directions and handles the overlay's live toggles
+// (tunnel-internal "waas-clipboard" controls).
+func (h *Handler) pipe(ws *websocket.Conn, guacd net.Conn, guacdReader *bufio.Reader, filter *guac.StreamFilter) {
 	done := make(chan struct{}, 2)
 
 	// Both goroutines write to the WebSocket (frames, ping echoes, acks)
@@ -238,7 +250,7 @@ func (h *Handler) pipe(ws *websocket.Conn, guacd net.Conn, guacdReader *bufio.Re
 					return
 				}
 				if len(frame) > 0 {
-					frame, ferr = clipboard.FilterToBrowser(frame)
+					frame, ferr = filter.FilterToBrowser(frame)
 					if ferr != nil {
 						slog.Error("filtering guacd stream", "error", ferr)
 						return
@@ -286,7 +298,7 @@ func (h *Handler) pipe(ws *websocket.Conn, guacd net.Conn, guacdReader *bufio.Re
 				if guac.IsInternalPing(message) {
 					reply = message
 				} else {
-					reply = clipboard.HandleControl(message)
+					reply = filter.HandleControl(message)
 				}
 				if reply != nil {
 					if err := writeWS(reply); err != nil {
@@ -295,7 +307,7 @@ func (h *Handler) pipe(ws *websocket.Conn, guacd net.Conn, guacdReader *bufio.Re
 				}
 				continue
 			}
-			forward, reply, ferr := clipboard.FilterToGuacd(message)
+			forward, reply, ferr := filter.FilterToGuacd(message)
 			if ferr != nil {
 				slog.Error("filtering browser stream", "error", ferr)
 				return

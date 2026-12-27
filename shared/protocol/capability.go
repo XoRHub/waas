@@ -73,6 +73,10 @@ var capabilityNotes = map[string]map[CapabilityName]string{
 		Resize:       "in-cluster workspaces only: a remote vnc machine is never resized",
 		UploadLimit:  agentFilesNote,
 	},
+	"ssh": {
+		FileTransfer: sftpFilesNote,
+		UploadLimit:  sftpFilesNote + "; counted per file",
+	},
 	"rdp": {
 		Audio: "playback only in the portal, on unless disable-audio is set; the portal opens no microphone stream",
 	},
@@ -82,6 +86,9 @@ var capabilityNotes = map[string]map[CapabilityName]string{
 
 // Where the waas-agent serves the files of a vnc session.
 const agentFilesNote = "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
+
+// Where guacd's SFTP serves the files of an ssh session.
+const sftpFilesNote = "remote workspaces whose ssh endpoint enables Files (SFTP) only, over the terminal's own SSH credentials"
 
 // NoteOf returns the caveat of a protocol's cell, empty when it has none.
 // A supported cell nothing enforces always has one: the policy's decision
@@ -181,8 +188,8 @@ func unavailable(n CapabilityName, e Enforcement, reason string) Capability {
 }
 
 // Shared by every guacd protocol: wwt's clipboard filter runs on every
-// guacd tunnel, the parameter registry bans guacd's own file transfer for
-// everyone, the portal remaps keys before sendKeyEvent, and guacd draws
+// guacd tunnel, the parameter registry keeps guacd's own file transfer
+// out of every template's and user's hands, the portal remaps keys before sendKeyEvent, and guacd draws
 // no watermark and wwt's filter does not measure a clipboard stream, so a
 // policy watermark or clipboard size limit is not applied (unenforced
 // obligations).
@@ -193,9 +200,14 @@ var (
 	// the agent (Info.AgentOptIn); a session without it gets no grant.
 	// guacd's own enable-sftp stays platform-blocked.
 	guacdAgentFileTransfer = enforced(FileTransfer, HandlerWaaS, EnforcedByGateway)
-	// rdp and ssh have no agent: in-cluster rdp is a windows VM, ssh only
-	// serves remote machines.
-	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant")
+	// rdp has no agent (in-cluster rdp is a windows VM) and no SFTP wiring.
+	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp, enable-drive) is platform-blocked on rdp: no route of an rdp session reads the fileTransfer grant")
+	// ssh (remote machines only): guacd's SFTP over the session's own SSH
+	// connection, on an endpoint that opted in (Info.RemoteSFTP). wwt sets
+	// enable-sftp and the sftp-disable-* parameters in the handshake from
+	// the CONNECTING user's grant, and its stream filter drops the file
+	// instructions of a denied direction.
+	guacdSFTPFileTransfer = enforced(FileTransfer, HandlerNative, EnforcedByGateway)
 	// wwt switches off, in the handshake, each direction the CONNECTING
 	// user's audio grant denies; guacd's vnc has no microphone.
 	guacdAudio          = enforced(Audio, HandlerNative, EnforcedByGateway)
@@ -205,9 +217,13 @@ var (
 	// wwt caps the upload route's body on the connecting user's grant,
 	// wherever guacdAgentFileTransfer applies.
 	guacdAgentUploadLimit = enforced(UploadLimit, HandlerWaaS, EnforcedByGateway)
-	// Nothing to cap on rdp and ssh while their file transfer stays
+	// guacd has no cap of its own: wwt's stream filter counts the bytes of
+	// each upload stream and ends the one that passes the grant's cap,
+	// wherever guacdSFTPFileTransfer applies.
+	guacdSFTPUploadLimit = enforced(UploadLimit, HandlerWaaS, EnforcedByGateway)
+	// Nothing to cap on rdp while its file transfer stays
 	// platform-blocked; "none" so that wiring it cannot pass for capped.
-	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
+	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no route of an rdp session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
 )
 
 // Shared by every protocol: the portal's session pane runs the one idle
@@ -246,14 +262,14 @@ var rdpCapabilities = []Capability{
 
 var sshCapabilities = []Capability{
 	guacdClipboard,
-	guacdFileTransfer,
+	guacdSFTPFileTransfer,
 	unavailable(Audio, EnforcementNotApplicable, "guacd's ssh protocol carries no audio"),
 	guacdKeyRemap,
 	unavailable(Resize, EnforcementNotApplicable, "the terminal size is sent once, at the handshake; guacd can resize an ssh session on a size instruction, but the portal never sends one (it never calls sendSize)"),
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's ssh protocol has no printing"),
 	guacdClipboardLimit,
-	guacdUploadLimit,
+	guacdSFTPUploadLimit,
 	portalIdleDisconnect,
 }
 

@@ -155,6 +155,12 @@ export interface RemoteProtocol {
    * Params are guacd parameters for THIS protocol (registry-gated).
    */
   params?: { [key: string]: string };
+  /**
+   * Files opts the endpoint in to guacd's SFTP file transfer (protocols
+   * whose registry entry has RemoteSFTP). Off by default; the connecting
+   * user's fileTransfer grant still decides each direction.
+   */
+  files?: boolean;
 }
 export interface RemoteWorkspace {
   id: string;
@@ -1055,10 +1061,11 @@ export interface SessionCapabilities {
   fileUpload: boolean;
   fileDownload: boolean;
   /**
-   * FileUploadMaxBytes is the cap on one upload request (all its files
-   * together) where the session's protocol applies one: the smaller of
-   * the template's and the policy's. Absent when upload is denied or
-   * nothing caps it here.
+   * FileUploadMaxBytes is the cap on one upload where the session's
+   * protocol applies one: on one request (all its files together)
+   * through the waas-agent, the smaller of the template's and the
+   * policy's; on one file over a remote endpoint's SFTP, the policy's.
+   * Absent when upload is denied or nothing caps it here.
    */
   fileUploadMaxBytes?: number /* int64 */;
   audioPlayback: boolean;
@@ -1156,4 +1163,10 @@ export interface ConnectionInfo {
    * remote workspace.
    */
   agent?: boolean;
+  /**
+   * SFTP: the session targets a remote endpoint that opted in to guacd's
+   * SFTP. wwt only enables it, within the token's fileTransfer grant,
+   * with this; never set for an in-cluster workspace.
+   */
+  sftp?: boolean;
 }

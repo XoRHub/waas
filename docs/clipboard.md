@@ -113,7 +113,7 @@ one transfer per direction, from 1 to 2147483647 bytes (Xvnc reads the
 size into an `int`: a larger value would wrap to unlimited or negative).
 The limit applies to each MIME format of a transfer, not to their total.
 Only `kasmvnc` applies them (step 2 above).
-On guacd (`vnc`/`rdp`/`ssh`) wwt's `ClipboardFilter` gates a direction
+On guacd (`vnc`/`rdp`/`ssh`) wwt's `StreamFilter` gates a direction
 but does not measure a stream, and WaaS drives no Selkies size cap: the
 registry's `clipboardLimit` capability says so per protocol
 (`shared/protocol/capability.go`, enforcement `none`), like the
@@ -126,7 +126,7 @@ connection token nor in the session capabilities.
 WorkspacePolicy.spec.clipboard ──► connection token (grant, signed)
         │                                   │
         ▼                                   ▼
-/connect capabilities               wwt ClipboardFilter (ENFORCEMENT:
+/connect capabilities               wwt StreamFilter    (ENFORCEMENT:
 (the overlay DISPLAYS, never        drops "clipboard" streams +
  enforces)                          live toggles clamped to the grant)
                                             │
@@ -140,7 +140,7 @@ WorkspacePolicy.spec.clipboard ──► connection token (grant, signed)
   parameter to pass; `disable-copy`/`disable-paste` are banned from the
   platform-side registry, so there is no restrictive default on the
   guacd side and enforcement lives in wwt.
-- **wwt** (`wwt/internal/guac/clipboard.go`): `ClipboardFilter` drops
+- **wwt** (`wwt/internal/guac/clipboard.go`): `StreamFilter` drops
   streams in the refused direction (+ error ack 771 on the paste side)
   and handles the overlay's live `waas-clipboard` toggles, clamped to
   the grant.

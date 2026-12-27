@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import type { useClipboardBridge } from '@/hooks/useClipboardBridge';
+import type { FilesTransport } from '@/lib/sessionFiles';
 import type { ConnectResult } from '@/types';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed';
@@ -14,6 +15,9 @@ export interface ViewerHandle {
   sendClipboard: (text: string) => void;
   /** Viewers whose session has portal-side routes (the overlay's Files). */
   readSessionId?: () => string | null;
+  /** The viewer's own file transport, where its protocol carries one
+   *  (guacd's SFTP); the overlay's Files uses it on a remote machine. */
+  files?: FilesTransport;
 }
 
 /** One viewer mount = one /connect answer; a reconnect mounts a new one. */

@@ -137,6 +137,8 @@ export interface ProtocolMeta {
   exclusive?: boolean;
   /** A remote workspace may declare it. */
   remoteAllowed?: boolean;
+  /** A remote endpoint of it may enable Files (SFTP). */
+  remoteSftp?: boolean;
   /** Template OSes the admission webhook accepts it on; empty = remote-only. */
   inClusterOs?: string[];
   /** Port a new template entry starts with; 0 when templates cannot declare it. */

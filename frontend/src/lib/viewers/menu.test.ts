@@ -165,7 +165,7 @@ describe('menu', () => {
 
     // The waas-agent serves the files of a vnc desktop whose template
     // declares it: the session then carries the grant. The audio is
-    // guacd's own, never an agent control.
+    // guacd's own, never an agent control. Without a grant nothing shows.
     it.each(['vnc'])('show the files alone on %s, with the grant', (protocol) => {
       const all = caps({
         fileUpload: true,
@@ -184,27 +184,34 @@ describe('menu', () => {
       expect(section(granted, 'audio')).toBeUndefined();
       for (const s of [
         menu(protocol, caps(), protocolMeta, inCluster),
-        menu(protocol, all, protocolMeta, { remote: true }),
+        menu(protocol, caps(), protocolMeta, { remote: true }),
       ]) {
         expect(section(s, 'files')).toBeUndefined();
         expect(section(s, 'audio')).toBeUndefined();
       }
     });
 
-    it('never show on ssh, grant or not', () => {
+    // A remote guacd session only carries the file grant when its
+    // endpoint enabled SFTP: the grants alone tell, as above.
+    it('show the files alone on a remote ssh machine, with the grant', () => {
       const all = caps({
         fileUpload: true,
         fileDownload: true,
         audioPlayback: true,
         microphone: true,
       });
-      for (const s of [
-        menu('ssh', all, protocolMeta, { remote: true }),
-        menu('ssh', caps(), protocolMeta, { remote: true }),
-      ]) {
-        expect(section(s, 'files')).toBeUndefined();
-        expect(section(s, 'audio')).toBeUndefined();
-      }
+      const granted = menu('ssh', all, protocolMeta, { remote: true });
+      expect(section(granted, 'files')).toEqual({
+        id: 'files',
+        state: 'enforced-by-policy',
+        controls: true,
+        upload: true,
+        download: true,
+      });
+      expect(section(granted, 'audio')).toBeUndefined();
+      const denied = menu('ssh', caps(), protocolMeta, { remote: true });
+      expect(section(denied, 'files')).toBeUndefined();
+      expect(section(denied, 'audio')).toBeUndefined();
     });
 
     // No cell leaves audio unenforced today: fake one to keep the warning covered.

@@ -3,6 +3,8 @@ package guac
 import (
 	"strings"
 	"testing"
+
+	"github.com/xorhub/waas/shared/auth"
 )
 
 func wire(instructions ...Instruction) []byte {
@@ -14,7 +16,7 @@ func wire(instructions ...Instruction) []byte {
 }
 
 func TestClipboardCopyBlockedDropsServerStreams(t *testing.T) {
-	f := NewClipboardFilter(false, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: false, Paste: true}, auth.FileTransferGrant{})
 	frame := wire(
 		Instruction{Opcode: "sync", Args: []string{"1"}},
 		Instruction{Opcode: "clipboard", Args: []string{"3", "text/plain"}},
@@ -45,7 +47,7 @@ func TestClipboardCopyBlockedDropsServerStreams(t *testing.T) {
 }
 
 func TestClipboardCopyBlockedDisplayFramePassesUntouched(t *testing.T) {
-	f := NewClipboardFilter(false, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: false, Paste: true}, auth.FileTransferGrant{})
 	frame := wire(
 		Instruction{Opcode: "img", Args: []string{"1", "14", "0", "image/png", "0", "0"}},
 		Instruction{Opcode: "blob", Args: []string{"1", "iVBORw0KGgoAAAANSUhEUgAA"}},
@@ -61,7 +63,7 @@ func TestClipboardCopyBlockedDisplayFramePassesUntouched(t *testing.T) {
 }
 
 func TestClipboardCopyBlockedDropsStreamSplitAcrossFrames(t *testing.T) {
-	f := NewClipboardFilter(false, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: false, Paste: true}, auth.FileTransferGrant{})
 	frames := [][]byte{
 		wire(
 			Instruction{Opcode: "png", Args: []string{"0", "0", "0", "0", "aW1nMQ"}},
@@ -100,7 +102,7 @@ func TestClipboardCopyBlockedDropsStreamSplitAcrossFrames(t *testing.T) {
 }
 
 func TestClipboardCopyAllowedPassesThrough(t *testing.T) {
-	f := NewClipboardFilter(true, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: true}, auth.FileTransferGrant{})
 	frame := wire(
 		Instruction{Opcode: "clipboard", Args: []string{"3", "text/plain"}},
 		Instruction{Opcode: "blob", Args: []string{"3", "c2VjcmV0"}},
@@ -115,7 +117,7 @@ func TestClipboardCopyAllowedPassesThrough(t *testing.T) {
 }
 
 func TestClipboardPasteBlockedAcksAndDrops(t *testing.T) {
-	f := NewClipboardFilter(true, false)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: false}, auth.FileTransferGrant{})
 
 	forward, reply, err := f.FilterToGuacd(wire(Instruction{Opcode: "clipboard", Args: []string{"7", "text/plain"}}))
 	if err != nil {
@@ -150,7 +152,7 @@ func TestClipboardPasteBlockedAcksAndDrops(t *testing.T) {
 // guacd never learns a refused paste stream, so any ack it sends for that
 // index belongs to a later allowed stream and must reach the browser.
 func TestClipboardServerAckForRefusedPasteIndexIsForwarded(t *testing.T) {
-	f := NewClipboardFilter(true, false)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: false}, auth.FileTransferGrant{})
 	if _, _, err := f.FilterToGuacd(wire(Instruction{Opcode: "clipboard", Args: []string{"7", "text/plain"}})); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +168,7 @@ func TestClipboardServerAckForRefusedPasteIndexIsForwarded(t *testing.T) {
 
 func TestClipboardLiveToggleClampedToGrant(t *testing.T) {
 	// Grant allows copy; the user toggles it off then on again.
-	f := NewClipboardFilter(true, false)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: false}, auth.FileTransferGrant{})
 
 	reply := f.HandleControl([]byte(Instruction{Opcode: "", Args: []string{"waas-clipboard", "copy", "0"}}.Encode()))
 	if !strings.Contains(string(reply), "copy") || !strings.Contains(string(reply), "1.0;") {
@@ -200,7 +202,7 @@ func TestClipboardLiveToggleClampedToGrant(t *testing.T) {
 // teardown) instead of panicking the shared process.
 func TestFilterToGuacdMalformedLengthReturnsError(t *testing.T) {
 	// paste denied by policy => slow path, no per-message setup needed.
-	f := NewClipboardFilter(true, false)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: false}, auth.FileTransferGrant{})
 	for _, wire := range []string{"-1.x,", "2000000000.x,"} {
 		forward, reply, err := f.FilterToGuacd([]byte(wire))
 		if err == nil {
@@ -210,7 +212,7 @@ func TestFilterToGuacdMalformedLengthReturnsError(t *testing.T) {
 }
 
 func TestHandleControlIgnoresUnknownMessages(t *testing.T) {
-	f := NewClipboardFilter(true, true)
+	f := NewStreamFilter(auth.ClipboardGrant{Copy: true, Paste: true}, auth.FileTransferGrant{})
 	if reply := f.HandleControl([]byte("0.,4.ping,13.1751791234567;")); reply != nil {
 		t.Fatalf("pings are not clipboard controls, got %q", reply)
 	}

@@ -42,6 +42,7 @@ export function RemoteWorkspaceDialog({
           port: p.port ?? portOf(p.name),
           default: p.default,
           params: p.params,
+          files: p.files,
         }))
       : [{ name: 'ssh', port: portOf('ssh'), default: true }]);
   const setProtocols = (update: (prev: RemoteProtocol[]) => RemoteProtocol[]) =>
@@ -219,6 +220,26 @@ export function RemoteWorkspaceDialog({
                 {t('portal.protocolDefault')}
               </label>
             </div>
+            {metaData?.find((p) => p.name === current.name)?.remoteSftp && (
+              <div>
+                <label className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={!!current.files}
+                    onChange={(e) => patchCurrent({ files: e.target.checked || undefined })}
+                  />
+                  {t('remote.files')}
+                </label>
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                  {t('remote.filesHint')}
+                </p>
+                {current.files && !current.params?.['host-key'] && (
+                  <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                    {t('remote.filesNoHostKey')}
+                  </p>
+                )}
+              </div>
+            )}
             <ProtocolParamsForm
               meta={metaData}
               protocol={current.name}

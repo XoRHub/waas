@@ -4,6 +4,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { agentFiles } from '@/lib/sessionFiles';
 import { SessionFiles } from './SessionFiles';
 
 // The token refresh goes through the api client; the files routes do not.
@@ -56,9 +57,7 @@ describe('SessionFiles', () => {
     const fetchMock = stubFiles({ 'GET /p/agent/s1/waas/files?path=': () => json(home) });
     renderWithProviders(
       <SessionFiles
-        path="p/agent/s1"
-        workspaceId="w1"
-        sessionId="s1"
+        transport={agentFiles('p/agent/s1', 'w1', 's1')}
         canUpload={false}
         canDownload
       />,
@@ -80,9 +79,7 @@ describe('SessionFiles', () => {
     });
     renderWithProviders(
       <SessionFiles
-        path="p/kasmvnc/s1"
-        workspaceId="w1"
-        sessionId="s1"
+        transport={agentFiles('p/kasmvnc/s1', 'w1', 's1')}
         canUpload={false}
         canDownload
       />,
@@ -130,9 +127,7 @@ describe('SessionFiles', () => {
     const onActivity = vi.fn();
     renderWithProviders(
       <SessionFiles
-        path="p/kasmvnc/s1"
-        workspaceId="w1"
-        sessionId="s1"
+        transport={agentFiles('p/kasmvnc/s1', 'w1', 's1')}
         canUpload
         canDownload={false}
         onActivity={onActivity}
@@ -173,9 +168,7 @@ describe('SessionFiles', () => {
     });
     renderWithProviders(
       <SessionFiles
-        path="p/kasmvnc/s1"
-        workspaceId="w1"
-        sessionId="s1"
+        transport={agentFiles('p/kasmvnc/s1', 'w1', 's1')}
         canUpload
         canDownload
         maxUploadBytes={4096}
@@ -217,7 +210,7 @@ describe('SessionFiles', () => {
       'POST /p/kasmvnc/s1/waas/files/upload': () => new Response('too big', { status: 413 }),
     });
     renderWithProviders(
-      <SessionFiles path="p/kasmvnc/s1" workspaceId="w1" sessionId="s1" canUpload canDownload />,
+      <SessionFiles transport={agentFiles('p/kasmvnc/s1', 'w1', 's1')} canUpload canDownload />,
     );
     await screen.findByText('notes.txt');
     await userEvent.upload(
@@ -228,13 +221,13 @@ describe('SessionFiles', () => {
 
     stubFiles({ 'GET /p/kasmvnc/s2/waas/files?path=': () => new Response('no', { status: 403 }) });
     renderWithProviders(
-      <SessionFiles path="p/kasmvnc/s2" workspaceId="w1" sessionId="s2" canUpload canDownload />,
+      <SessionFiles transport={agentFiles('p/kasmvnc/s2', 'w1', 's2')} canUpload canDownload />,
     );
     expect(await screen.findByText('Denied by your policy')).toBeInTheDocument();
 
     stubFiles({ 'GET /p/kasmvnc/s3/waas/files?path=': () => new Response('no', { status: 503 }) });
     renderWithProviders(
-      <SessionFiles path="p/kasmvnc/s3" workspaceId="w1" sessionId="s3" canUpload canDownload />,
+      <SessionFiles transport={agentFiles('p/kasmvnc/s3', 'w1', 's3')} canUpload canDownload />,
     );
     await waitFor(() =>
       expect(screen.getByText(/not available on this workspace/)).toBeInTheDocument(),
@@ -245,7 +238,7 @@ describe('SessionFiles', () => {
     stubFiles({ 'GET /p/kasmvnc/s4/waas/files?path=': () => new Response('no', { status: 401 }) });
     apiMock.api.post.mockRejectedValue(new Error('409 session already ended'));
     renderWithProviders(
-      <SessionFiles path="p/kasmvnc/s4" workspaceId="w1" sessionId="s4" canUpload canDownload />,
+      <SessionFiles transport={agentFiles('p/kasmvnc/s4', 'w1', 's4')} canUpload canDownload />,
     );
     expect(await screen.findByText(/Session expired/)).toBeInTheDocument();
   });
