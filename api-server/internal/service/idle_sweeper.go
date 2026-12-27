@@ -87,14 +87,19 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 			continue
 		}
 
-		// Idle clock: last session activity, or creation for a
-		// workspace nobody ever connected to. An open session always
-		// counts as active.
+		// Idle clock: the latest of creation, last manual pause/resume and
+		// last session activity. An open session always counts as active.
 		act, seen := activity[string(ws.UID)]
 		if seen && act.ActiveNow {
 			continue
 		}
 		last := ws.CreationTimestamp.Time
+		// The stamp is the last portal pause/resume, not necessarily the
+		// resume (kubectl does not stamp). A future one is ignored, or it
+		// would hold off the sweeper until then.
+		if at := ws.ManualStateAt(); at != nil && at.After(last) && at.Before(now.Add(time.Minute)) {
+			last = *at
+		}
 		if seen && act.LastActivity.After(last) {
 			last = act.LastActivity
 		}

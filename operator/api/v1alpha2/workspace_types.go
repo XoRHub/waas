@@ -2,6 +2,7 @@ package v1alpha2
 
 import (
 	"slices"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -175,6 +176,16 @@ type WorkspaceOverrides struct {
 	Labels map[string]string `json:"labels,omitempty"`
 	// +optional
 	Annotations map[string]string `json:"annotations,omitempty"`
+}
+
+// ManualStateAt returns the last manual pause/resume timestamp
+// (AnnotationManualStateAt), nil when missing or malformed.
+func (ws *Workspace) ManualStateAt() *time.Time {
+	ts, err := time.Parse(time.RFC3339, ws.Annotations[AnnotationManualStateAt])
+	if err != nil {
+		return nil
+	}
+	return &ts
 }
 
 // HomeDeletionPending reports whether the last reconcile left a home
