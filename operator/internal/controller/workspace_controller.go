@@ -591,10 +591,7 @@ func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha
 // retained volume (spec.homeVolumeName, webhook-vetted) or the derived
 // "<workloadName>-home".
 func homePVCName(ws *waasv1alpha2.Workspace) string {
-	if ws.Spec.HomeVolumeName != "" {
-		return ws.Spec.HomeVolumeName
-	}
-	return computeName(ws) + "-home"
+	return ws.EffectiveHomeVolumeName()
 }
 
 // finalizeHomeVolume applies the deletion-time choice to the home PVC:
@@ -1154,16 +1151,9 @@ func ownedBy(obj client.Object, ws *waasv1alpha2.Workspace) bool {
 }
 
 // workspaceKeyOf reads the Workspace an object is labeled for (empty
-// name: none): the CR name from the workspace label, the CR namespace
-// from the workspace-namespace label, falling back to the object's own
-// namespace for legacy objects, which always sit beside their CR.
+// name: none).
 func workspaceKeyOf(obj client.Object) types.NamespacedName {
-	labels := obj.GetLabels()
-	ns := labels[labelWorkspaceNS]
-	if ns == "" {
-		ns = obj.GetNamespace()
-	}
-	return types.NamespacedName{Namespace: ns, Name: labels[labelWorkspace]}
+	return waasv1alpha2.WorkspaceKeyOf(obj)
 }
 
 // reasonNameConflict is the Ready=False reason of a workspace whose

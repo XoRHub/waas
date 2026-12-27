@@ -77,49 +77,18 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 		return pol, d
 	}
 
-	load, known := policy.LoadOf(ws, tpl, img)
-	others, err := r.siblingLoads(ctx, ws, tpl, catalog.Items)
+	// Same usage computation as the webhook: of two admission-raced
+	// workspaces the first to reconcile wins and the second is denied here.
+	inv, err := policy.ListInventory(ctx, r, ws.Namespace, ws.Spec.Owner)
 	if err != nil {
 		return pol, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("computing usage: %v", err)}
 	}
+	load, known := inv.LoadOf(ws, tpl, img)
+	others := inv.OwnerLoads(ws.Spec.Owner, ws, tpl, catalog.Items)
 	if d := policy.CheckLimits(load, known, img, pol, others); d != nil {
 		return pol, d
 	}
 	return pol, nil
-}
-
-// siblingLoads mirrors the webhook's usage computation, counting only
-// siblings that already HAVE compute or a home volume claim — i.e. it
-// measures granted capacity, so of two admission-raced workspaces the
-// first to reconcile wins and the second is denied here.
-func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := r.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
-		return nil, err
-	}
-	templates := &waasv1alpha2.WorkspaceTemplateList{}
-	if err := r.List(ctx, templates, client.InNamespace(ws.Namespace)); err != nil {
-		return nil, err
-	}
-	// Shared implementation — see pkg/policy.OwnerLoads.
-	loads := policy.OwnerLoads(all.Items, ws.Spec.Owner, ws.Name, policy.TemplatesByName(templates.Items), catalog)
-	// Retained volumes weigh on the aggregate storage cap (never on the
-	// workspace count): keeping a volume is keeping its quota share.
-	retained := &corev1.PersistentVolumeClaimList{}
-	if err := r.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha2.LabelRetained: "true",
-		waasv1alpha2.LabelOwner:    ws.Spec.Owner,
-	}); err != nil {
-		return nil, err
-	}
-	// Without a persistent home nothing is adopted: a retained volume it
-	// names keeps counting.
-	var adopting types.NamespacedName
-	if tpl.Spec.HomeEnabled() {
-		adopting = types.NamespacedName{Namespace: computeNamespace(ws), Name: ws.Spec.HomeVolumeName}
-	}
-	loads = append(loads, policy.RetainedVolumeLoads(retained.Items, adopting)...)
-	return loads, nil
 }
 
 // enforceLifetime applies lifecycle.maxLifetime: expired workspaces are

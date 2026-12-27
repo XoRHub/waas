@@ -1,5 +1,10 @@
 package v1alpha2
 
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+)
+
 // Identity annotations stamped on Workspace objects. They carry the
 // IdP-derived (OIDC) identity used for policy resolution and are part of
 // the trusted-writer contract: the admission webhook honours them from
@@ -98,3 +103,16 @@ const (
 	// AnnotationRetainedAt is the RFC3339 timestamp of the detachment.
 	AnnotationRetainedAt = "waas.xorhub.io/retained-at"
 )
+
+// WorkspaceKeyOf reads the Workspace an object is labeled for (empty
+// name: none): the CR name from the workspace label, the CR namespace
+// from the workspace-namespace label, falling back to the object's own
+// namespace for legacy objects, which always sit beside their CR.
+func WorkspaceKeyOf(obj metav1.Object) types.NamespacedName {
+	labels := obj.GetLabels()
+	ns := labels[LabelWorkspaceNamespace]
+	if ns == "" {
+		ns = obj.GetNamespace()
+	}
+	return types.NamespacedName{Namespace: ns, Name: labels[LabelWorkspace]}
+}

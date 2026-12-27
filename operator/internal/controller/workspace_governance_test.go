@@ -8,8 +8,10 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
@@ -150,5 +152,29 @@ func TestReconcileRequeuesAtTTLExpiry(t *testing.T) {
 	res := reconcile(t, r, ws)
 	if res.RequeueAfter < 23*time.Hour || res.RequeueAfter > 24*time.Hour {
 		t.Fatalf("expected requeue near TTL expiry, got %v", res.RequeueAfter)
+	}
+}
+
+// An attached volume weighs its real size here as in the webhook: under a
+// 6Gi home cap, a 5Gi volume passes whatever the template's claim asks.
+func TestReconcileWeighsAnAttachedVolumeAtItsRealSize(t *testing.T) {
+	ws := workspace()
+	ws.Spec.HomeVolumeName = "old-home"
+	volume := homePVC(map[string]string{waasv1alpha2.LabelRetained: "true", waasv1alpha2.LabelOwner: ws.Spec.Owner})
+	volume.Name = ws.Spec.HomeVolumeName
+	volume.Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("5Gi")}
+	cap6 := resource.MustParse("6Gi")
+	pol := openPolicy(nil)
+	pol.Spec.Limits.PerWorkspace = &waasv1alpha2.PerWorkspaceCaps{Home: &cap6}
+	r, c := newFixture(t, linuxTemplate(), ws, volume, catalogEntry(true), pol)
+
+	reconcile(t, r, ws)
+
+	got := &waasv1alpha2.Workspace{}
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(ws), got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status.Phase == waasv1alpha2.PhaseFailed {
+		t.Fatalf("a 5Gi volume fits a 6Gi cap, got %+v", got.Status.Conditions)
 	}
 }

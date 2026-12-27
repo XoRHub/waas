@@ -1,12 +1,14 @@
 package policy
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
@@ -111,21 +113,7 @@ func TestFileTransferOf(t *testing.T) {
 	}
 }
 
-func TestTemplatesByName(t *testing.T) {
-	items := []waasv1alpha2.WorkspaceTemplate{
-		{ObjectMeta: metav1.ObjectMeta{Name: "a"}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "b"}},
-	}
-	byName := TemplatesByName(items)
-	if len(byName) != 2 || byName["a"] == nil || byName["b"] == nil {
-		t.Fatalf("unexpected map: %v", byName)
-	}
-	if byName["a"] != &items[0] {
-		t.Fatal("must point at the slice elements, not copies")
-	}
-}
-
-func TestOwnerLoads(t *testing.T) {
+func TestInventoryOwnerLoads(t *testing.T) {
 	now := metav1.Now()
 	tpl := waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "tpl"},
@@ -136,64 +124,170 @@ func TestOwnerLoads(t *testing.T) {
 		},
 	}
 	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("20Gi")}
-	mkWS := func(name, owner, ref string) waasv1alpha2.Workspace {
+	ephemeral := waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "scratch"}}
+	ephemeral.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: ptr.To(false)}
+	mkWS := func(name, owner, ref, volume string) waasv1alpha2.Workspace {
 		return waasv1alpha2.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: name},
-			Spec:       waasv1alpha2.WorkspaceSpec{Owner: owner, TemplateRef: ref},
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "waas"},
+			Spec:       waasv1alpha2.WorkspaceSpec{Owner: owner, TemplateRef: ref, TargetNamespace: "ns1", HomeVolumeName: volume},
 		}
 	}
-	deleting := mkWS("dying", "me", "tpl")
-	deleting.DeletionTimestamp = &now
-
-	workspaces := []waasv1alpha2.Workspace{
-		mkWS("mine", "me", "tpl"),
-		mkWS("orphan", "me", "vanished"), // template gone
-		mkWS("under-admission", "me", "tpl"),
-		mkWS("theirs", "other", "tpl"),
-		deleting,
-	}
-	loads := OwnerLoads(workspaces, "me", "under-admission",
-		TemplatesByName([]waasv1alpha2.WorkspaceTemplate{tpl}), nil)
-
-	if len(loads) != 2 {
-		t.Fatalf("want 2 loads (excluded/other-owner/deleting skipped), got %d: %+v", len(loads), loads)
-	}
-	if loads[0].Storage.String() != "20Gi" {
-		t.Fatalf("templated workspace storage: %+v", loads[0])
-	}
-	// The vanished-template fallback still weighs the home volume.
-	if loads[1].Storage.String() != waasv1alpha2.DefaultHomeSize || !loads[1].CPU.IsZero() {
-		t.Fatalf("orphan fallback must be storage-only DefaultHomeSize: %+v", loads[1])
-	}
-}
-
-func TestRetainedVolumeLoads(t *testing.T) {
-	now := metav1.Now()
-	mkPVC := func(ns, name, size string) corev1.PersistentVolumeClaim {
-		return corev1.PersistentVolumeClaim{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
+	mkPVC := func(name, owner, size string, retained bool) corev1.PersistentVolumeClaim {
+		pvc := corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "ns1", Name: name, Labels: map[string]string{waasv1alpha2.LabelOwner: owner}},
 			Spec: corev1.PersistentVolumeClaimSpec{
 				Resources: corev1.VolumeResourceRequirements{
 					Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)},
 				},
 			},
 		}
+		if retained {
+			pvc.Labels[waasv1alpha2.LabelRetained] = "true"
+		}
+		return pvc
 	}
-	deleting := mkPVC("ns1", "going", "5Gi")
+	deleting := mkWS("dying", "me", "tpl", "")
 	deleting.DeletionTimestamp = &now
+	going := mkPVC("going", "me", "5Gi", true)
+	going.DeletionTimestamp = &now
+	under := mkWS("under-admission", "me", "tpl", "small")
 
-	loads := RetainedVolumeLoads([]corev1.PersistentVolumeClaim{
-		mkPVC("ns1", "kept", "10Gi"),
-		mkPVC("ns1", "adopted", "15Gi"), // being reattached: excluded
+	inv := NewInventory([]waasv1alpha2.Workspace{
+		mkWS("mine", "me", "tpl", ""),
+		mkWS("orphan", "me", "vanished", ""),      // template gone
+		mkWS("reattached", "me", "tpl", "big"),    // relabeled live by the operator
+		mkWS("admitted", "me", "tpl", "pending"),  // not reconciled yet: still labeled retained
+		mkWS("scratch", "me", "scratch", "named"), // no persistent home: attaches nothing
+		under,
+		mkWS("theirs", "other", "tpl", ""),
 		deleting,
-	}, types.NamespacedName{Namespace: "ns1", Name: "adopted"})
+	}, []waasv1alpha2.WorkspaceTemplate{tpl, ephemeral}, []corev1.PersistentVolumeClaim{
+		mkPVC("big", "me", "50Gi", false),
+		mkPVC("pending", "me", "7Gi", true),
+		mkPVC("named", "me", "3Gi", true),
+		mkPVC("small", "me", "5Gi", true),
+		mkPVC("kept", "me", "10Gi", true),
+		mkPVC("kept-theirs", "other", "40Gi", true),
+		going,
+	})
 
-	if len(loads) != 1 {
-		t.Fatalf("want 1 load (adopted + deleting skipped), got %d", len(loads))
+	storage := func(loads []Load) (live, retained []string) {
+		for _, l := range loads {
+			if l.Detached {
+				if !l.Paused || !l.CPU.IsZero() {
+					t.Fatalf("retained volumes are storage-only detached loads: %+v", l)
+				}
+				retained = append(retained, l.Storage.String())
+			} else {
+				live = append(live, l.Storage.String())
+			}
+		}
+		return live, retained
 	}
-	l := loads[0]
-	if l.Storage.String() != "10Gi" || !l.Detached || !l.Paused {
-		t.Fatalf("retained volumes are storage-only detached loads: %+v", l)
+
+	// The orphan falls back to DefaultHomeSize; attached volumes weigh
+	// their real size, once.
+	wantLive := []string{"20Gi", waasv1alpha2.DefaultHomeSize, "50Gi", "7Gi", "0"}
+	live, retained := storage(inv.OwnerLoads("me", &under, &tpl, nil))
+	if !slices.Equal(live, wantLive) || !slices.Equal(retained, []string{"3Gi", "10Gi"}) {
+		t.Fatalf("under admission: live %v, retained %v", live, retained)
+	}
+	if load, _ := inv.LoadOf(&under, &tpl, nil); load.Storage.String() != "5Gi" {
+		t.Fatalf("the workspace under admission weighs its attached volume, got %s", load.Storage.String())
+	}
+
+	// A template without a persistent home attaches nothing: the volume
+	// it names stays a retained one.
+	if load, _ := inv.LoadOf(&under, &ephemeral, nil); !load.Storage.IsZero() {
+		t.Fatalf("no home, no storage: got %s", load.Storage.String())
+	}
+	_, retained = storage(inv.OwnerLoads("me", &under, &ephemeral, nil))
+	if !slices.Equal(retained, []string{"3Gi", "5Gi", "10Gi"}) {
+		t.Fatalf("ephemeral under admission: retained %v", retained)
+	}
+
+	// The view: nothing under evaluation.
+	live, retained = storage(inv.OwnerLoads("me", nil, nil, nil))
+	if !slices.Equal(live, append(wantLive, "5Gi")) || !slices.Equal(retained, []string{"3Gi", "10Gi"}) {
+		t.Fatalf("view: live %v, retained %v", live, retained)
+	}
+
+	if got := inv.Owners(); !slices.Equal(got, []string{"me", "other"}) {
+		t.Fatalf("owners: %v", got)
+	}
+}
+
+// A workspace without spec.homeVolumeName takes over the existing
+// "<workloadName>-home" as the reconciler does: it must weigh once, at
+// its real size when larger than the template's.
+func TestInventoryDerivedHomeVolume(t *testing.T) {
+	sized := func(name, size string) waasv1alpha2.WorkspaceTemplate {
+		tpl := waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+		return tpl
+	}
+	small, large := sized("small", "20Gi"), sized("large", "80Gi")
+	ws := waasv1alpha2.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Name: "marc", Namespace: "waas"},
+		Spec:       waasv1alpha2.WorkspaceSpec{Owner: "me", TemplateRef: "small", TargetNamespace: "ns1"},
+	}
+	home := func(owner, size string, labels map[string]string) corev1.PersistentVolumeClaim {
+		pvc := corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "ns1", Name: "ws-marc-home", Labels: map[string]string{waasv1alpha2.LabelOwner: owner}},
+			Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)},
+			}},
+		}
+		maps.Copy(pvc.Labels, labels)
+		return pvc
+	}
+	retained := map[string]string{waasv1alpha2.LabelRetained: "true"}
+	live := map[string]string{waasv1alpha2.LabelWorkspace: "marc", waasv1alpha2.LabelWorkspaceNamespace: "waas"}
+	sibling := map[string]string{waasv1alpha2.LabelWorkspace: "other", waasv1alpha2.LabelWorkspaceNamespace: "waas"}
+
+	for name, tc := range map[string]struct {
+		pvc      corev1.PersistentVolumeClaim
+		tpl      *waasv1alpha2.WorkspaceTemplate
+		want     string // the workspace's storage
+		retained int    // retained loads left beside it
+	}{
+		"re-created over its retained volume": {home("me", "50Gi", retained), &small, "50Gi", 0},
+		"retained smaller than the template":  {home("me", "5Gi", retained), &small, "20Gi", 0},
+		"live and larger than the template":   {home("me", "50Gi", live), &small, "50Gi", 0},
+		"live, switched to a larger template": {home("me", "50Gi", live), &large, "80Gi", 0},
+		"retained volume of another owner":    {home("other", "50Gi", retained), &small, "20Gi", 0},
+		"live home of a sibling workspace":    {home("me", "50Gi", sibling), &small, "20Gi", 0},
+	} {
+		// owner "" is the all-owners inventory: other owners' claims are in.
+		inv := NewInventory([]waasv1alpha2.Workspace{ws}, []waasv1alpha2.WorkspaceTemplate{small, large}, []corev1.PersistentVolumeClaim{tc.pvc})
+		under := ws.DeepCopy()
+		under.Spec.TemplateRef = tc.tpl.Name
+		if load, _ := inv.LoadOf(under, tc.tpl, nil); load.Storage.String() != tc.want {
+			t.Errorf("%s: under admission weighs %s, want %s", name, load.Storage.String(), tc.want)
+		}
+		if loads := inv.OwnerLoads("me", under, tc.tpl, nil); len(loads) != tc.retained {
+			t.Errorf("%s: beside the workspace under admission: %+v", name, loads)
+		}
+		// The view: the stored workspace is on the small template.
+		want := tc.want
+		if tc.tpl == &large {
+			want = "50Gi"
+		}
+		loads := inv.OwnerLoads("me", nil, nil, nil)
+		if len(loads) != 1+tc.retained || loads[0].Storage.String() != want {
+			t.Errorf("%s: view: %+v, want one load of %s", name, loads, want)
+		}
+	}
+
+	// L3: spec.homeVolumeName naming a claim of another owner attaches nothing.
+	named := ws.DeepCopy()
+	named.Spec.HomeVolumeName = "ws-marc-home"
+	inv := NewInventory(nil, nil, []corev1.PersistentVolumeClaim{home("other", "50Gi", retained)})
+	if load, _ := inv.LoadOf(named, &small, nil); load.Storage.String() != "20Gi" {
+		t.Errorf("volume of another owner weighed: %s", load.Storage.String())
+	}
+	if loads := inv.OwnerLoads("other", named, &small, nil); len(loads) != 1 {
+		t.Errorf("volume of another owner must stay retained for them: %+v", loads)
 	}
 }
 

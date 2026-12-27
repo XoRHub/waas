@@ -194,17 +194,3 @@ func TestEphemeralSwitchThenReloadDeletesHome(t *testing.T) {
 		t.Fatal("the reload converges the pod: the home must go")
 	}
 }
-
-// A retained volume named by a workspace that cannot adopt it still counts.
-func TestEphemeralSiblingLoadsKeepTheRetainedVolume(t *testing.T) {
-	ws := workspace()
-	ws.Spec.HomeVolumeName = "ws-marc-home"
-	pvc := homePVC(map[string]string{waasv1alpha2.LabelRetained: "true", waasv1alpha2.LabelOwner: ws.Spec.Owner})
-	r, _ := newFixture(t, ws, pvc)
-	for tpl, want := range map[*waasv1alpha2.WorkspaceTemplate]int{ephemeralTemplate(): 1, linuxTemplate(): 0} {
-		loads, err := r.siblingLoads(context.Background(), ws, tpl, nil)
-		if err != nil || len(loads) != want {
-			t.Fatalf("want %d retained load, got %v, %v", want, loads, err)
-		}
-	}
-}
