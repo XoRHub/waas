@@ -104,7 +104,8 @@
       "annotations": {
         "example.com/note": "tpl",
         "example.com/ws": "yes",
-        "waas.xorhub.io/pod-template-hash": "67fa1ef18a7bc94b"
+        "waas.xorhub.io/pod-template-hash": "67fa1ef18a7bc94b",
+        "waas.xorhub.io/template-meta": "{\"labels\":[\"team\"],\"annotations\":[\"example.com/note\",\"example.com/ws\"]}"
       },
       "labels": {
         "app.kubernetes.io/managed-by": "waas-operator",

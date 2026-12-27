@@ -17,13 +17,14 @@ const LabelCleanup = "waas.xorhub.io/cleanup"
 // DeleteWhenEmpty namespace), reclaimed by the namespace cascade.
 const LabelPullSecret = "waas.xorhub.io/pull-secret"
 
-// AnnotationTemplateMeta records, on the home PVC and on operator-managed
-// namespaces, which label and annotation keys were stamped from the
-// template's home claim metadata, respectively placement namespace
-// labels/annotations — the removal ledger: a key present here but gone from the template is
-// removed at reconcile; keys the template never declared are never listed
-// and therefore never touched. Value: compact JSON
-// {"labels":[...],"annotations":[...]}, keys sorted.
+// AnnotationTemplateMeta records, on the home PVC, on operator-managed
+// namespaces and on desktop Deployments/StatefulSets, which label and
+// annotation keys were stamped from the template's home claim metadata,
+// placement namespace labels/annotations, respectively workload
+// labels/annotations (workspace overrides included) — the removal ledger:
+// a key present here but gone from that source is removed at reconcile;
+// keys never declared are never listed and therefore never touched. Value:
+// compact JSON {"labels":[...],"annotations":[...]}, keys sorted.
 const AnnotationTemplateMeta = "waas.xorhub.io/template-meta"
 
 // VirtualMachineGVK identifies kubevirt.io/v1 VirtualMachine (KubeVirt is

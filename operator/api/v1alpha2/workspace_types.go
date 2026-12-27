@@ -48,6 +48,10 @@ const (
 	// no longer opens them, or their value is out of bounds. The message
 	// names them; the portal shows a notice on the workspace's card.
 	ConditionProtocolSettingsIgnored = "ProtocolSettingsIgnored"
+	// ConditionWorkloadUpdateRejected is present (and True) while the API
+	// server refuses a write to the workload: the reason says which action
+	// failed, the message why. The portal shows it on the workspace's card.
+	ConditionWorkloadUpdateRejected = "WorkloadUpdateRejected"
 	// ConditionConnectionReady says the desktop server actually LISTENS
 	// on the default protocol port (TCP probe by the operator) — pod
 	// readiness proves the container is up, not that the desktop

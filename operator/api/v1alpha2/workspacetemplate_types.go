@@ -245,8 +245,11 @@ type WorkspaceWorkload struct {
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
 
 	// Labels/Annotations are stamped on the workload object AND its pod
-	// template. Reserved keys are rejected at admission; the operator's
-	// own labels (ownership, selectors) always win.
+	// template. A Deployment or StatefulSet object follows edits and
+	// removals on every reconcile; the pod template only when the
+	// workspace is next stopped, resumed or reloaded. Reserved keys are
+	// rejected at admission; the operator's own labels (ownership,
+	// selectors) always win.
 	// +optional
 	Labels map[string]string `json:"labels,omitempty"`
 	// +optional

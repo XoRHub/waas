@@ -1,10 +1,11 @@
 package controller
 
 // Template-driven metadata on the home PVC
-// (spec.homeVolume.volumeClaimTemplate.metadata) and on placed
-// namespaces (spec.placement.namespaceLabels/Annotations): stamped at
-// creation, re-synced on every reconcile so template edits — including
-// key REMOVALS — reach existing objects. The driving PVC use case is
+// (spec.homeVolume.volumeClaimTemplate.metadata), on placed namespaces
+// (spec.placement.namespaceLabels/Annotations) and on the Deployment or
+// StatefulSet object (spec.workload.labels/annotations plus the
+// workspace's overrides): stamped at creation, re-synced on every
+// reconcile so template edits — including key REMOVALS — reach existing objects. The driving PVC use case is
 // Longhorn recurring-job enrollment, which is driven by labels on the
 // PVC. Deliberately outside the pod-template fingerprint: enabling a
 // backup never rolls a desktop.

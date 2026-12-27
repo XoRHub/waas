@@ -1185,6 +1185,16 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 			m.Message = cond.Message
 		}
 	}
+	// A refused workload write says more than the phase does, on a
+	// Running desktop too. A Failed one may have crashed since: the cause
+	// comes first, unless it is the refusal itself.
+	if cond := meta.FindStatusCondition(ws.Status.Conditions, waasv1alpha2.ConditionWorkloadUpdateRejected); cond != nil {
+		if m.Phase != string(waasv1alpha2.PhaseFailed) || m.Message == "" {
+			m.Message = cond.Message
+		} else if m.Message != cond.Message {
+			m.Message += " — " + cond.Message
+		}
+	}
 	return m
 }
 

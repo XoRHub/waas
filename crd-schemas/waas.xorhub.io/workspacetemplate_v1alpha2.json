@@ -2199,7 +2199,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Labels/Annotations are stamped on the workload object AND its pod\ntemplate. Reserved keys are rejected at admission; the operator's\nown labels (ownership, selectors) always win.",
+              "description": "Labels/Annotations are stamped on the workload object AND its pod\ntemplate. A Deployment or StatefulSet object follows edits and\nremovals on every reconcile; the pod template only when the\nworkspace is next stopped, resumed or reloaded. Reserved keys are\nrejected at admission; the operator's own labels (ownership,\nselectors) always win.",
               "type": "object"
             },
             "nodeSelector": {

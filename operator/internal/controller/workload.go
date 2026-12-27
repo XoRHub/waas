@@ -285,45 +285,147 @@ func desiredReplicas(paused bool) int32 {
 	return 1
 }
 
+// workloadRejection is a workload write the API server refused, returned
+// as the error of ensureWorkload. An empty reason is no refusal: nothing
+// was written and hash names the shape still pending, so the refusal of
+// a reload of that same shape stays reported.
+type workloadRejection struct {
+	reason, hash string
+	cause        error
+}
+
+const (
+	reasonCreateRefused   = "CreateRefused"
+	reasonResumeRefused   = "ResumeRefused"
+	reasonPauseRefused    = "PauseRefused"
+	reasonReloadRefused   = "ReloadRefused"
+	reasonTemplateRefused = "TemplateRefused"
+	reasonMetaRefused     = "MetadataRefused"
+)
+
+var rejectionText = map[string]string{
+	reasonCreateRefused:   "creation refused, the desktop was not created",
+	reasonResumeRefused:   "resume refused, the desktop was not started",
+	reasonPauseRefused:    "pause refused, the desktop is still running",
+	reasonReloadRefused:   "reload refused, the desktop keeps running on its previous configuration",
+	reasonTemplateRefused: "new configuration refused, the workspace is stopped on its previous one",
+	reasonMetaRefused:     "labels and annotations refused, the workload object keeps its previous ones",
+}
+
+func (e *workloadRejection) Error() string {
+	return fmt.Sprintf("%s %s: %v", rejectionText[e.reason], e.marker(), e.cause)
+}
+
+// marker identifies the refused shape inside a condition message.
+func (e *workloadRejection) marker() string { return "(configuration " + e.hash + ")" }
+
+func isRefusal(err error) bool {
+	return apierrors.IsInvalid(err) || apierrors.IsForbidden(err) || apierrors.IsBadRequest(err)
+}
+
+// createWorkload creates the workload object. For a bare Pod every resume
+// and every reload is a creation: a refused reload is only known once the
+// previous pod is gone.
+func (r *WorkspaceReconciler) createWorkload(ctx context.Context, obj client.Object, template corev1.PodTemplateSpec) error {
+	err := r.Create(ctx, obj)
+	if isRefusal(err) {
+		return &workloadRejection{reason: reasonCreateRefused, hash: template.Annotations[annotationPodTemplateHash], cause: err}
+	}
+	if err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("creating workload %s: %w", obj.GetName(), err)
+	}
+	return nil
+}
+
+// convergeWorkload brings an existing Deployment or StatefulSet (replicas
+// and template point into obj) to the desired state: the replica count,
+// the pod template at boundaries only (docs/adr/0001), and the object's
+// own user labels/annotations on every reconcile. A write the API server
+// refuses is returned as a *workloadRejection, with replicas and template
+// left as they are on the server.
+func (r *WorkspaceReconciler) convergeWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols,
+	obj client.Object, replicas **int32, template *corev1.PodTemplateSpec) (drifted, reloaded bool, err error) {
+	want := desiredReplicas(paused)
+	previousReplicas, previous := *replicas, *template
+	wasDown := previousReplicas == nil || *previousReplicas == 0
+	scaled := previousReplicas == nil || *previousReplicas != want
+	*replicas = &want
+	// Boundary convergence (docs/adr/0001): template edits reach the pod
+	// template only while no session can be killed — scaled to 0 or about
+	// to be. Mid-session, drift is REPORTED, never applied. A manual reload
+	// is the owner asking for one immediate boundary; Recreate (or the
+	// single-replica StatefulSet rolling update) stops the old pod before
+	// the new one starts, so no two pods share the RWO home volume.
+	desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	hash := desired.Annotations[annotationPodTemplateHash]
+	applied := template.Annotations[annotationPodTemplateHash] != hash && (wasDown || want == 0 || reloadRequested(ws))
+	if applied {
+		*template = desired
+	}
+	var reason string
+	var cause error
+	if scaled || applied {
+		err := r.Update(ctx, obj)
+		if applied && isRefusal(err) {
+			*template, cause, err = previous, err, nil
+			switch {
+			case want == 0:
+				// A refused pod template must not hold back a pause: the
+				// replica count is written alone.
+				reason = reasonTemplateRefused
+				if scaled {
+					err = r.Update(ctx, obj)
+				}
+			case wasDown:
+				// Never start the previous template in place of a refused one.
+				reason = reasonResumeRefused
+			default:
+				// The request is part of the message: each one is its own
+				// occurrence, the same one seen twice is not.
+				reason = reasonReloadRefused
+				cause = fmt.Errorf("requested at %s: %w", ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt], cause)
+			}
+		}
+		if isRefusal(err) {
+			reason, cause, err = reasonPauseRefused, err, nil
+			if want != 0 {
+				reason = reasonResumeRefused
+			}
+		}
+		if err != nil {
+			return false, false, fmt.Errorf("updating workload %s: %w", obj.GetName(), err)
+		}
+		if reason == reasonPauseRefused || reason == reasonResumeRefused {
+			*replicas = previousReplicas
+		}
+	}
+	drifted = template.Annotations[annotationPodTemplateHash] != hash
+	reloaded = applied && !drifted && !wasDown && want != 0
+	// A separate write, so a refused value blocks nothing above. Not after
+	// a refusal: the pod template carries the same values.
+	if labels, annotations := workloadMeta(ws, tpl); reason == "" && syncTemplateMeta(obj, labels, annotations) {
+		if err := r.Update(ctx, obj); isRefusal(err) {
+			reason, cause = reasonMetaRefused, err
+		} else if err != nil {
+			return false, false, fmt.Errorf("syncing metadata of workload %s: %w", obj.GetName(), err)
+		}
+	}
+	if reason == "" && !drifted {
+		return false, reloaded, nil
+	}
+	return drifted, reloaded, &workloadRejection{reason: reason, hash: hash, cause: cause}
+}
+
 func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
 	name := computeName(ws)
 	want := desiredReplicas(paused)
 	existing := &appsv1.Deployment{}
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
-		changed := false
-		wasDown := existing.Spec.Replicas == nil || *existing.Spec.Replicas == 0
-		if existing.Spec.Replicas == nil || *existing.Spec.Replicas != want {
-			existing.Spec.Replicas = &want
-			changed = true
-		}
-		// Boundary convergence (docs/adr/0001): template edits reach the
-		// workload only while no session can be killed — scaled to 0 or
-		// about to be. Mid-session, drift is REPORTED, never applied.
-		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
-		drifted := existing.Spec.Template.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
-		if drifted && (wasDown || want == 0) {
-			existing.Spec.Template = desired
-			changed = true
-			drifted = false
-		}
-		// Manual reload (docs/adr/0001): the owner explicitly asked for
-		// one immediate boundary, so the pending shape applies mid-session
-		// — the Recreate strategy guarantees the old pod terminates before
-		// the new one starts, the same down-then-up a pause/resume yields.
-		reloaded := false
-		if drifted && reloadRequested(ws) {
-			existing.Spec.Template = desired
-			changed = true
-			drifted = false
-			reloaded = true
-		}
-		if changed {
-			if err := r.Update(ctx, existing); err != nil {
-				return false, false, false, fmt.Errorf("updating deployment %s: %w", name, err)
-			}
-		}
-		return existing.Status.ReadyReplicas > 0 && !paused && !reloaded, drifted, reloaded, nil
+		drifted, reloaded, err := r.convergeWorkload(ctx, ws, tpl, pvcName, paused, protocols, existing, &existing.Spec.Replicas, &existing.Spec.Template)
+		// Up by the replica count as written: a refused resume is not up, a
+		// refused pause still is.
+		return existing.Status.ReadyReplicas > 0 && ptr.Deref(existing.Spec.Replicas, 0) > 0 && !reloaded, drifted, reloaded, err
 	}
 	if !apierrors.IsNotFound(err) {
 		return false, false, false, fmt.Errorf("fetching deployment %s: %w", name, err)
@@ -334,8 +436,8 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
 			Namespace:   computeNamespace(ws),
-			Labels:      template.Labels,
-			Annotations: template.Annotations,
+			Labels:      maps.Clone(template.Labels),
+			Annotations: maps.Clone(template.Annotations),
 		},
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &want,
@@ -346,13 +448,13 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 			Template: template,
 		},
 	}
+	// Writes the ledger, so a later removal is honored.
+	userLabels, userAnnotations := workloadMeta(ws, tpl)
+	syncTemplateMeta(dep, userLabels, userAnnotations)
 	if err := r.setOwnerIfLocal(ws, dep); err != nil {
 		return false, false, false, fmt.Errorf("setting owner on deployment %s: %w", name, err)
 	}
-	if err := r.Create(ctx, dep); err != nil && !apierrors.IsAlreadyExists(err) {
-		return false, false, false, fmt.Errorf("creating deployment %s: %w", name, err)
-	}
-	return false, false, false, nil
+	return false, false, false, r.createWorkload(ctx, dep, template)
 }
 
 func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (bool, bool, bool, error) {
@@ -361,37 +463,8 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 	existing := &appsv1.StatefulSet{}
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
-		changed := false
-		wasDown := existing.Spec.Replicas == nil || *existing.Spec.Replicas == 0
-		if existing.Spec.Replicas == nil || *existing.Spec.Replicas != want {
-			existing.Spec.Replicas = &want
-			changed = true
-		}
-		// See ensureDeployment: boundary convergence, drift reported
-		// mid-session (docs/adr/0001).
-		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
-		drifted := existing.Spec.Template.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
-		if drifted && (wasDown || want == 0) {
-			existing.Spec.Template = desired
-			changed = true
-			drifted = false
-		}
-		// Manual reload: same one-shot boundary as ensureDeployment. The
-		// single-replica StatefulSet rolling update deletes the pod before
-		// recreating it, so no two pods ever share the RWO home volume.
-		reloaded := false
-		if drifted && reloadRequested(ws) {
-			existing.Spec.Template = desired
-			changed = true
-			drifted = false
-			reloaded = true
-		}
-		if changed {
-			if err := r.Update(ctx, existing); err != nil {
-				return false, false, false, fmt.Errorf("updating statefulset %s: %w", name, err)
-			}
-		}
-		return existing.Status.ReadyReplicas > 0 && !paused && !reloaded, drifted, reloaded, nil
+		drifted, reloaded, err := r.convergeWorkload(ctx, ws, tpl, pvcName, paused, protocols, existing, &existing.Spec.Replicas, &existing.Spec.Template)
+		return existing.Status.ReadyReplicas > 0 && ptr.Deref(existing.Spec.Replicas, 0) > 0 && !reloaded, drifted, reloaded, err
 	}
 	if !apierrors.IsNotFound(err) {
 		return false, false, false, fmt.Errorf("fetching statefulset %s: %w", name, err)
@@ -402,8 +475,8 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
 			Namespace:   computeNamespace(ws),
-			Labels:      template.Labels,
-			Annotations: template.Annotations,
+			Labels:      maps.Clone(template.Labels),
+			Annotations: maps.Clone(template.Annotations),
 		},
 		Spec: appsv1.StatefulSetSpec{
 			Replicas:    &want,
@@ -412,13 +485,13 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 			Template:    template,
 		},
 	}
+	// Writes the ledger, so a later removal is honored.
+	userLabels, userAnnotations := workloadMeta(ws, tpl)
+	syncTemplateMeta(sts, userLabels, userAnnotations)
 	if err := r.setOwnerIfLocal(ws, sts); err != nil {
 		return false, false, false, fmt.Errorf("setting owner on statefulset %s: %w", name, err)
 	}
-	if err := r.Create(ctx, sts); err != nil && !apierrors.IsAlreadyExists(err) {
-		return false, false, false, fmt.Errorf("creating statefulset %s: %w", name, err)
-	}
-	return false, false, false, nil
+	return false, false, false, r.createWorkload(ctx, sts, template)
 }
 
 // copyContainers deep-copies template containers: the built pod must
