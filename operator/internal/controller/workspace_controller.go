@@ -291,7 +291,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// fast scale back to 1. The home volume is retained either way.
 	sched := effectiveSchedule(ws, tpl)
 	now := r.now()
-	decision := sched.Resolve(now, ws.Spec.Paused, manualStateAt(ws))
+	decision := sched.Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
 	down := decision.Down
 	nextTransition := transitionStatus(decision.NextEdge)
 	// Requeue when the next scheduled edge fires so the transition is
@@ -538,19 +538,6 @@ func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1
 		return fmt.Errorf("clearing reload annotation on %s: %w", ws.Name, err)
 	}
 	return nil
-}
-
-// manualStateAt reads the api-server's manual pause/resume timestamp.
-func manualStateAt(ws *waasv1alpha2.Workspace) *time.Time {
-	v := ws.Annotations[waasv1alpha2.AnnotationManualStateAt]
-	if v == "" {
-		return nil
-	}
-	ts, err := time.Parse(time.RFC3339, v)
-	if err != nil {
-		return nil
-	}
-	return &ts
 }
 
 func transitionStatus(e *schedule.Edge) *waasv1alpha2.ScheduledTransition {

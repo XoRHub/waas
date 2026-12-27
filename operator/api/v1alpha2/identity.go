@@ -29,9 +29,11 @@ const (
 	AnnotationRole = "waas.xorhub.io/role"
 
 	// AnnotationManualStateAt is the RFC3339 timestamp of the last manual
-	// pause/resume, stamped by the api-server. The schedule evaluator uses
-	// it to apply conflict rule B (a manual action wins until the next
-	// opposite scheduled edge). Not part of the trusted-identity contract.
+	// pause/resume, stamped by the api-server (a kubectl pause/resume does
+	// not stamp it). The schedule evaluator uses it to apply conflict rule B
+	// (a manual action wins until the next opposite scheduled edge), and the
+	// idle sweeper counts it as activity. Not part of the trusted-identity
+	// contract.
 	AnnotationManualStateAt = "waas.xorhub.io/manual-state-at"
 
 	// AnnotationDeleteHome, stamped by the api-server just before a
