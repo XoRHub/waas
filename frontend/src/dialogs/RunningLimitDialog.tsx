@@ -20,6 +20,7 @@ export function RunningLimitDialog({
   max: number;
   /** The user's currently running workspaces (candidates to pause). */
   workspaces: Workspace[];
+  /** The chosen sibling is pausing: the creation waits for its slot. */
   pending: boolean;
   error?: string;
   onConfirm: (choice: { paused: true } | { paused: false; pauseId: string }) => void;
@@ -52,7 +53,7 @@ export function RunningLimitDialog({
             disabled={pending || (mode === 'pauseFirst' && !pauseId)}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            {t('portal.runningLimit.confirm')}
+            {t(pending ? 'portal.runningLimit.pausing' : 'portal.runningLimit.confirm')}
           </button>
         </>
       }

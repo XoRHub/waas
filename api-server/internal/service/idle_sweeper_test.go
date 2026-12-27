@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -28,13 +29,31 @@ func TestIdleSweeper(t *testing.T) {
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	stamp := func(d time.Duration) string { return ago(d).Format(time.RFC3339) }
 
+	// An uptime edge that fired d ago (at most a day).
+	upEdge := func(d time.Duration) *waasv1alpha2.WorkspaceSchedule {
+		at := ago(d)
+		return &waasv1alpha2.WorkspaceSchedule{Timezone: "UTC", Uptime: []string{fmt.Sprintf("%d %d * * *", at.Minute(), at.Hour())}}
+	}
+	longIdle := &repository.WorkspaceActivity{LastActivity: ago(20 * time.Hour)}
+
 	cases := []struct {
 		name       string
 		created    time.Duration // ago
 		resumed    string        // manual-state annotation
+		paused     bool          // spec.paused before the sweep
+		phase      waasv1alpha2.WorkspacePhase
+		schedule   *waasv1alpha2.WorkspaceSchedule
 		activity   *repository.WorkspaceActivity
-		wantPaused bool
+		wantPaused bool // paused by this sweep
 	}{
+		{name: "really paused", created: 24 * time.Hour, paused: true, phase: waasv1alpha2.PhasePaused},
+		{name: "paused, not stopped yet", created: 24 * time.Hour, paused: true, resumed: stamp(3 * time.Hour), phase: waasv1alpha2.PhaseRunning},
+		{name: "stopped by its schedule", created: 24 * time.Hour, phase: waasv1alpha2.PhaseStopped},
+		// spec.paused is still set from the day before, the desktop runs.
+		{name: "paused, started by its schedule long ago", created: 48 * time.Hour, paused: true, resumed: stamp(20 * time.Hour),
+			phase: waasv1alpha2.PhaseRunning, schedule: upEdge(3 * time.Hour), activity: longIdle, wantPaused: true},
+		{name: "paused, just started by its schedule", created: 48 * time.Hour, paused: true, resumed: stamp(20 * time.Hour),
+			phase: waasv1alpha2.PhaseRunning, schedule: upEdge(10 * time.Minute), activity: longIdle},
 		{name: "just created", created: time.Minute},
 		{name: "never connected", created: 24 * time.Hour, wantPaused: true},
 		{name: "just resumed", created: 24 * time.Hour, resumed: stamp(time.Minute)},
@@ -65,7 +84,11 @@ func TestIdleSweeper(t *testing.T) {
 			ws := &waasv1alpha2.Workspace{
 				ObjectMeta: metav1.ObjectMeta{Name: "desk", Namespace: testNS, UID: types.UID("uid-desk"),
 					CreationTimestamp: metav1.NewTime(ago(tc.created))},
-				Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1"},
+				Spec:   waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1", Paused: tc.paused},
+				Status: waasv1alpha2.WorkspaceStatus{Phase: tc.phase},
+			}
+			if tc.schedule != nil {
+				ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Schedule: tc.schedule}
 			}
 			if tc.resumed != "" {
 				ws.Annotations = map[string]string{waasv1alpha2.AnnotationManualStateAt: tc.resumed}
@@ -87,8 +110,11 @@ func TestIdleSweeper(t *testing.T) {
 			if err := f.kube.Get(ctx, client.ObjectKeyFromObject(ws), got); err != nil {
 				t.Fatal(err)
 			}
-			if got.Spec.Paused != tc.wantPaused {
-				t.Fatalf("paused=%v, want %v", got.Spec.Paused, tc.wantPaused)
+			// A sweep pause is stamped: unstamped, a schedule ignores it.
+			at := got.ManualStateAt()
+			swept := got.Spec.Paused && at != nil && at.After(now.Add(-time.Minute))
+			if swept != tc.wantPaused {
+				t.Fatalf("paused by the sweep=%v (spec.paused=%v, stamp=%v), want %v", swept, got.Spec.Paused, at, tc.wantPaused)
 			}
 		})
 	}

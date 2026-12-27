@@ -143,7 +143,7 @@ func (inv *Inventory) OwnerLoads(owner string, under *waasv1alpha2.Workspace, un
 			continue
 		}
 		tpl := inv.templates[ws.Spec.TemplateRef]
-		load := Load{Storage: resource.MustParse(waasv1alpha2.DefaultHomeSize), Paused: ws.Spec.Paused}
+		load := Load{Storage: resource.MustParse(waasv1alpha2.DefaultHomeSize), Paused: !ws.HoldsCompute()}
 		if tpl != nil {
 			load, _ = LoadOf(ws, tpl, FindImage(catalog, tpl.Spec.Image))
 		}

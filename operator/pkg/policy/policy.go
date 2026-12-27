@@ -423,7 +423,7 @@ func TemplateHasKasmVNC(tpl *waasv1alpha2.WorkspaceTemplate) bool {
 // enforcing compute caps must treat "false" as a denial, otherwise a
 // size-less workspace would evade every aggregate.
 func LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img *waasv1alpha2.WorkspaceImage) (Load, bool) {
-	load := Load{Paused: ws.Spec.Paused}
+	load := Load{Paused: !ws.HoldsCompute()}
 
 	rr := tpl.Spec.Resources
 	if ws.Spec.Resources != nil {

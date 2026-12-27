@@ -15,6 +15,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -63,6 +64,9 @@ type WorkspaceReconciler struct {
 	// Recorder emits the audit trail (policy applied/denied, TTL
 	// deletions) as Kubernetes Events on the Workspace.
 	Recorder record.EventRecorder
+	// APIReader reads past the informer cache, for the quota check: a
+	// sibling started a moment ago must be counted. Nil means Client.
+	APIReader client.Reader
 	// Now is the reconciler's clock; nil means time.Now. Injectable so
 	// schedule transitions are testable at a chosen instant.
 	Now func() time.Time
@@ -218,7 +222,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Governance re-check, second line behind the admission webhook (see
 	// workspace_governance.go). Only gates the creation of NEW compute:
 	// running pods are never torn down by policy (grandfathering).
-	hasCompute, err := r.computeExists(ctx, ws, tpl)
+	hasCompute, started, err := r.computeExists(ctx, ws, tpl)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
@@ -289,10 +293,21 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// resolved by conflict rule B (see pkg/schedule). Down = scale to 0,
 	// NOT delete: the workload object and config are kept so resume is a
 	// fast scale back to 1. The home volume is retained either way.
-	sched := effectiveSchedule(ws, tpl)
 	now := r.now()
-	decision := sched.Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
+	decision := schedule.Of(ws, tpl).Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
 	down := decision.Down
+	// The schedule is about to start a paused workspace (the pause held
+	// until this uptime edge, or was never stamped). It holds no slot in
+	// the quota, and no admission saw it start: it is admitted here, as a
+	// resume is by the webhook. Refused, the pause keeps holding. Judged
+	// on the workload, not the reported phase: one that already runs is
+	// never stopped by policy.
+	var held *policy.Denial
+	if !down && ws.Spec.Paused && !started {
+		if _, held = r.evaluateGovernance(ctx, ws, tpl); held != nil {
+			down = true
+		}
+	}
 	nextTransition := transitionStatus(decision.NextEdge)
 	// Requeue when the next scheduled edge fires so the transition is
 	// applied on time.
@@ -363,16 +378,23 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if down {
 		phase := waasv1alpha2.PhaseStopped
 		condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
-		if decision.Manual {
+		if decision.Manual || held != nil {
 			phase = waasv1alpha2.PhasePaused
 			condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
 			if !tpl.Spec.HomeEnabled() {
 				condMsg = "workspace is paused (scaled to 0); workload object retained, no persistent home"
 			}
 		}
-		// Lifecycle milestone on the TRANSITION only — reconciles are
-		// frequent, the event stream must not be.
-		if ws.Status.Phase != phase {
+		if held != nil {
+			condReason, condMsg = string(held.Reason), "scheduled start refused, the workspace stays paused: "+held.Message
+			scheduleRequeue = earliestRequeue(scheduleRequeue, requeueMissing)
+			// Once per refusal, not per retry.
+			if ready := meta.FindStatusCondition(ws.Status.Conditions, waasv1alpha2.ConditionReady); ready == nil || ready.Reason != condReason {
+				r.recordEvent(ws, corev1.EventTypeWarning, condReason, condMsg)
+			}
+		} else if ws.Status.Phase != phase {
+			// Lifecycle milestone on the TRANSITION only — reconciles are
+			// frequent, the event stream must not be.
 			r.recordEvent(ws, corev1.EventTypeNormal, string(phase), condMsg)
 		}
 		if err := r.reportStatus(ctx, ws, rejected, consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
@@ -514,20 +536,6 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	return ctrl.Result{}, nil
 }
 
-// effectiveSchedule resolves the workspace's schedule: its override when
-// present (the webhook vets the "schedule" override right), else the
-// template's.
-func effectiveSchedule(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) schedule.Spec {
-	src := tpl.Spec.Schedule
-	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Schedule != nil {
-		src = ws.Spec.Overrides.Schedule
-	}
-	if src == nil {
-		return schedule.Spec{}
-	}
-	return schedule.Spec{Timezone: src.Timezone, Uptime: src.Uptime, Downtime: src.Downtime}
-}
-
 // clearReloadRequest consumes the one-shot reload annotation. A patch:
 // the CR was written earlier in this reconcile, an update of a cached
 // read would conflict.
@@ -560,31 +568,41 @@ func earliestRequeue(durs ...time.Duration) time.Duration {
 }
 
 // computeExists reports whether the workspace already has its workload
-// (linux) or VM (windows) — i.e. whether capacity was already granted.
+// (linux) or VM (windows) — i.e. whether capacity was already granted —
+// and whether it is started (not scaled to 0, VM running).
 // Somebody else's object under its name granted it nothing.
-func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (bool, error) {
+func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (exists, started bool, err error) {
 	name := computeKey(ws)
 	if tpl.Spec.OS == waasv1alpha2.OSWindows {
 		vm := &unstructured.Unstructured{}
 		vm.SetGroupVersionKind(kubevirt.VirtualMachineGVK)
 		err := r.Get(ctx, name, vm)
 		if apierrors.IsNotFound(err) {
-			return false, nil
+			return false, false, nil
 		}
-		return err == nil && ownedBy(vm, ws), err
+		exists = err == nil && ownedBy(vm, ws)
+		running, _, _ := unstructured.NestedBool(vm.Object, "spec", "running")
+		return exists, exists && running, err
 	}
 	// Any linux workload kind counts: capacity granted under a previous
 	// template workload kind must stay grandfathered.
 	for _, obj := range []client.Object{&appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}} {
 		err := r.Get(ctx, name, obj)
 		if err == nil && ownedBy(obj, ws) {
-			return true, nil
+			started := true
+			switch o := obj.(type) {
+			case *appsv1.Deployment:
+				started = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
+			case *appsv1.StatefulSet:
+				started = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
+			}
+			return true, started, nil
 		}
 		if client.IgnoreNotFound(err) != nil {
-			return false, err
+			return false, false, err
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 // homePVCName is the workspace's effective home volume: an adopted

@@ -10,6 +10,7 @@ import (
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
+	"github.com/xorhub/waas/operator/pkg/schedule"
 
 	"github.com/xorhub/waas/api-server/internal/repository"
 )
@@ -67,6 +68,14 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
 		return fmt.Errorf("listing workspaces: %w", err)
 	}
+	templates := &waasv1alpha2.WorkspaceTemplateList{}
+	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
+		return fmt.Errorf("listing templates: %w", err)
+	}
+	templateOf := make(map[string]*waasv1alpha2.WorkspaceTemplate, len(templates.Items))
+	for i := range templates.Items {
+		templateOf[templates.Items[i].Name] = &templates.Items[i]
+	}
 	activity, err := s.sessions.Activity(ctx)
 	if err != nil {
 		return err
@@ -75,7 +84,12 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 	now := time.Now()
 	for i := range workspaces.Items {
 		ws := &workspaces.Items[i]
-		if ws.Spec.Paused || !ws.DeletionTimestamp.IsZero() {
+		tpl := templateOf[ws.Spec.TemplateRef]
+		// Nothing to free: really paused (a second stamp would hold the
+		// pause past its uptime edge), or stopped by its schedule.
+		// spec.paused alone does not say, a schedule starts a paused
+		// workspace again without clearing it.
+		if pauseHolds(ws, tpl, now) || ws.Status.Phase == waasv1alpha2.PhaseStopped || !ws.DeletionTimestamp.IsZero() {
 			continue
 		}
 		pol, _, denial := policy.Resolve(policies.Items, policy.IdentityOf(ws))
@@ -87,8 +101,9 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 			continue
 		}
 
-		// Idle clock: the latest of creation, last manual pause/resume and
-		// last session activity. An open session always counts as active.
+		// Idle clock: the latest of creation, last manual pause/resume,
+		// last scheduled start and last session activity. An open session
+		// always counts as active.
 		act, seen := activity[string(ws.UID)]
 		if seen && act.ActiveNow {
 			continue
@@ -100,6 +115,11 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 		if at := ws.ManualStateAt(); at != nil && at.After(last) && at.Before(now.Add(time.Minute)) {
 			last = *at
 		}
+		// Or every scheduled desktop would be suspended a sweep after its
+		// morning start, its last session dating from the day before.
+		if up, ok := schedule.Of(ws, tpl).LastUp(now); ok && up.After(last) {
+			last = up
+		}
 		if seen && act.LastActivity.After(last) {
 			last = act.LastActivity
 		}
@@ -107,7 +127,8 @@ func (s *IdleSweeper) sweep(ctx context.Context) error {
 			continue
 		}
 
-		ws.Spec.Paused = true
+		// Stamped, or a schedule would start it again at once.
+		setPaused(ws, true)
 		if err := s.kube.Update(ctx, ws); err != nil {
 			slog.Error("pausing idle workspace failed", "workspace", ws.Name, "error", err)
 			continue

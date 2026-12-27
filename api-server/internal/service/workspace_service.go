@@ -266,8 +266,10 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 			TargetNamespace: targetNamespace,
 			WorkloadName:    workloadName,
 			HomeVolumeName:  in.HomeVolumeName,
-			Paused:          in.Paused,
 		},
+	}
+	if in.Paused {
+		setPaused(ws, true)
 	}
 	// The creator's platform role: it lets the webhook grant admins full
 	// override rights on any template.
@@ -1129,7 +1131,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 		Phase:                   phase,
 		OS:                      string(ws.Status.OS),
 		Protocol:                ws.Status.Protocol,
-		Paused:                  ws.Spec.Paused,
+		Paused:                  pauseHolds(ws, tpl, time.Now()),
 		CreatedAt:               ws.CreationTimestamp.Time,
 		TemplateDrifted:         meta.IsStatusConditionTrue(ws.Status.Conditions, waasv1alpha2.ConditionTemplateDrifted),
 		ProtocolSettingsIgnored: meta.IsStatusConditionTrue(ws.Status.Conditions, waasv1alpha2.ConditionProtocolSettingsIgnored),

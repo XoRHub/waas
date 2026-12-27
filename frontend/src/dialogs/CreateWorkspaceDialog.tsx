@@ -16,12 +16,12 @@ import {
   useCatalog,
   useCreateWorkspace,
   useNamespacePreview,
+  usePauseAndWait,
   useProtocolMeta,
   useQuota,
   useTemplates,
   useUpdateProfile,
   useVolumes,
-  useWorkspaceAction,
   useWorkspaces,
 } from '@/hooks/useApi';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
@@ -104,7 +104,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   // detours through a choice dialog (create paused / pause one first).
   const [slotDialogOpen, setSlotDialogOpen] = useState(false);
   const workspaces = useWorkspaces();
-  const pauseAction = useWorkspaceAction();
+  const pauseAction = usePauseAndWait();
   const nsPreview = useNamespacePreview(templateRef, displayName);
   const volumes = useVolumes();
   // "Start from an existing volume": only retained volumes living in the
@@ -700,7 +700,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           running={q.runningWorkspaces ?? 0}
           max={q.maxRunningWorkspaces}
           workspaces={runningWorkspaces}
-          pending={pauseAction.isPending || create.isPending}
+          pending={pauseAction.isPending}
           error={pauseAction.error?.message}
           onConfirm={(choice) => {
             if (choice.paused) {
@@ -713,21 +713,22 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                 !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
               )
                 return;
-              // Chain: pause the chosen sibling, then create. A lost race
-              // (another tab grabbed the slot) surfaces as the usual
-              // server denial in the create dialog footer.
-              pauseAction.mutate(
-                { id: choice.pauseId, action: 'pause' },
-                {
-                  onSuccess: () => {
-                    setSlotDialogOpen(false);
-                    submitCreate(false);
-                  },
+              // Chain: pause the chosen sibling, wait for its slot, then
+              // create. A lost race (another tab grabbed the slot) surfaces
+              // as the usual server denial in the create dialog footer.
+              pauseAction.mutate(choice.pauseId, {
+                onSuccess: () => {
+                  setSlotDialogOpen(false);
+                  submitCreate(false);
                 },
-              );
+              });
             }
           }}
-          onClose={() => setSlotDialogOpen(false)}
+          onClose={() => {
+            // Detaches the pending wait: closing must not create later.
+            pauseAction.reset();
+            setSlotDialogOpen(false);
+          }}
         />
       )}
     </>

@@ -494,8 +494,7 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 		}
 	}
 	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Schedule != nil {
-		s := ws.Spec.Overrides.Schedule
-		if err := (schedule.Spec{Timezone: s.Timezone, Uptime: s.Uptime, Downtime: s.Downtime}).Validate(); err != nil {
+		if err := schedule.FromAPI(ws.Spec.Overrides.Schedule).Validate(); err != nil {
 			return warnings, &policy.Denial{Reason: policy.ReasonOverrideNotAllowed, Message: fmt.Sprintf("schedule override: %v", err)}
 		}
 	}

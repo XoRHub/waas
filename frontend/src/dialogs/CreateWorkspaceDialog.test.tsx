@@ -471,14 +471,22 @@ describe('running workspace limit', () => {
     confirm.mockRestore();
   });
 
-  it('pause-first chains the sibling pause, then creates running', async () => {
+  it('pause-first waits for the sibling to be paused, then creates running', async () => {
     await openAndSubmit();
 
     await screen.findByText('Running workspace limit reached');
     await userEvent.click(screen.getByRole('radio', { name: /Pause another workspace first/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledTimes(2));
+    // Still running: it holds its slot, the creation would be refused.
+    expect(await screen.findByRole('button', { name: 'Pausing…' })).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w-busy', name: 'busy', displayName: 'Busy', phase: 'Paused', paused: true },
+    ]);
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledTimes(2), { timeout: 4000 });
     expect(apiMock.api.post.mock.calls[0][0]).toBe('/api/v1/workspaces/w-busy/pause');
     const [path, input] = apiMock.api.post.mock.calls[1] as unknown as [
       string,

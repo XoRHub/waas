@@ -519,7 +519,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	}
 
 	if in.Schedule != nil {
-		if v := (schedule.Spec{Timezone: in.Schedule.Timezone, Uptime: in.Schedule.Uptime, Downtime: in.Schedule.Downtime}).Validate(); v != nil {
+		if v := schedule.FromAPI(in.Schedule).Validate(); v != nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("schedule: %v", v))
 		}
 		spec.Schedule = in.Schedule

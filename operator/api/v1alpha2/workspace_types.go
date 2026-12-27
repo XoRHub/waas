@@ -188,6 +188,21 @@ func (ws *Workspace) ManualStateAt() *time.Time {
 	return &ts
 }
 
+// HoldsCompute reports whether the workspace takes a running slot and its
+// compute in the quota. spec.paused alone does not say: it is an intent,
+// and a schedule starts a paused workspace again at its next uptime edge
+// without clearing it. So a paused workspace is judged on what the
+// operator last reported, Failed included: a crash-looping desktop still
+// runs. One the schedule is about to start still reads as not holding:
+// the reconciler admits it before it starts it.
+func (ws *Workspace) HoldsCompute() bool {
+	switch ws.Status.Phase {
+	case PhaseProvisioning, PhaseRunning, PhaseFailed:
+		return true
+	}
+	return !ws.Spec.Paused
+}
+
 // HomeDeletionPending reports whether the last reconcile left a home
 // volume awaiting deletion.
 func (ws *Workspace) HomeDeletionPending() bool {

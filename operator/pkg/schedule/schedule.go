@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
 
 // Spec is a template's (or workspace's) schedule. Empty = no schedule.
@@ -39,6 +41,28 @@ type Decision struct {
 	Manual bool
 	// NextEdge is the next scheduled transition, if any.
 	NextEdge *Edge
+}
+
+// Of resolves the workspace's schedule: its override when present (the
+// webhook vets the "schedule" override right), else the template's. tpl
+// is nil for a vanished template.
+func Of(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) Spec {
+	var src *waasv1alpha2.WorkspaceSchedule
+	if tpl != nil {
+		src = tpl.Spec.Schedule
+	}
+	if ws.Spec.Overrides != nil && ws.Spec.Overrides.Schedule != nil {
+		src = ws.Spec.Overrides.Schedule
+	}
+	return FromAPI(src)
+}
+
+// FromAPI converts the CRD's schedule; nil is no schedule.
+func FromAPI(src *waasv1alpha2.WorkspaceSchedule) Spec {
+	if src == nil {
+		return Spec{}
+	}
+	return Spec{Timezone: src.Timezone, Uptime: src.Uptime, Downtime: src.Downtime}
 }
 
 func (s Spec) IsZero() bool { return len(s.Uptime) == 0 && len(s.Downtime) == 0 }
@@ -118,7 +142,10 @@ func lastOf(scheds []cron.Schedule, t time.Time) (time.Time, bool) {
 			if n.IsZero() || n.After(t) {
 				break
 			}
-			last, found, cur = n, true, n
+			cur = n
+			if !found || n.After(last) {
+				last, found = n, true
+			}
 		}
 	}
 	return last, found
@@ -135,9 +162,8 @@ func (s Spec) ScheduledDown(t time.Time) (down bool, ok bool) {
 	if err != nil {
 		return false, false
 	}
-	tt := t.In(loc)
-	lastUp, okUp := lastOf(parseAll(s.Uptime), tt)
-	lastDn, okDn := lastOf(parseAll(s.Downtime), tt)
+	lastUp, okUp := s.LastUp(t)
+	lastDn, okDn := lastOf(parseAll(s.Downtime), t.In(loc))
 	switch {
 	case !okUp && !okDn:
 		return false, false
@@ -148,6 +174,16 @@ func (s Spec) ScheduledDown(t time.Time) (down bool, ok bool) {
 	default:
 		return lastDn.After(lastUp), true
 	}
+}
+
+// LastUp returns the most recent uptime edge at or before t, within
+// scanHorizon.
+func (s Spec) LastUp(t time.Time) (time.Time, bool) {
+	loc, err := s.location()
+	if err != nil {
+		return time.Time{}, false
+	}
+	return lastOf(parseAll(s.Uptime), t.In(loc))
 }
 
 // NextEdge returns the next transition strictly after t.
@@ -187,12 +223,16 @@ func (s Spec) nextEdgeOfKind(t time.Time, wantUp bool) (time.Time, bool) {
 
 // Resolve applies conflict rule B: a manual action wins until the next
 // scheduled edge OPPOSITE to it, after which the schedule regains control.
+// So a pause holds until the next planned start, whoever made it (user,
+// creation paused, idle suspension), as long as it was stamped.
 //
-//	manualPaused: the user's current manual pause flag (spec.paused).
-//	manualAt:     when the user last toggled it (nil = never; follow the schedule).
+//	manualPaused: the current pause flag (spec.paused).
+//	manualAt:     when it was last toggled (nil = unknown, as after a
+//	              kubectl edit: follow the schedule).
 //
 // The operator never mutates spec.paused: a stale manualPaused simply
-// stops winning once its opposite edge passes.
+// stops winning once its opposite edge passes. That is why the quota
+// reads Workspace.HoldsCompute and never spec.paused alone.
 func (s Spec) Resolve(now time.Time, manualPaused bool, manualAt *time.Time) Decision {
 	var nextP *Edge
 	if next, ok := s.NextEdge(now); ok {

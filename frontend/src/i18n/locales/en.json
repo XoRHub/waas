@@ -73,6 +73,8 @@
       "createPausedHint": "The workspace is created stopped; resume it later once a slot is free.",
       "pauseFirst": "Pause another workspace first",
       "pauseFirstHint": "The selected workspace is paused, then the new one is created and started.",
+      "pausing": "Pausing…",
+      "pauseTimeout": "The workspace is still stopping. Try again in a moment.",
       "confirm": "Continue"
     },
     "cpu": "CPU",

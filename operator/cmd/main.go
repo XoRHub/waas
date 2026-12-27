@@ -165,6 +165,7 @@ func main() {
 
 	if err := (&controller.WorkspaceReconciler{
 		Client:            mgr.GetClient(),
+		APIReader:         mgr.GetAPIReader(),
 		KubeVirtAvailable: kubeVirtAvailable,
 		// Reconcilers expect record.EventRecorder; migrating to the new
 		// events API is a controller-runtime-wide change, not done here.
