@@ -19,6 +19,7 @@ func TestConstructorsCarryStatusSlugAndDetail(t *testing.T) {
 		{Forbidden("d"), http.StatusForbidden, "forbidden"},
 		{NotFound("d"), http.StatusNotFound, "not-found"},
 		{Conflict("d"), http.StatusConflict, "conflict"},
+		{TooLarge("d"), http.StatusRequestEntityTooLarge, "payload-too-large"},
 		{Internal("d"), http.StatusInternalServerError, "internal"},
 		{Unavailable("d"), http.StatusServiceUnavailable, "unavailable"},
 		{BadGateway("d"), http.StatusBadGateway, "upstream-error"},

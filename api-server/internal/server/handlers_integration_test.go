@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/handler"
 	"github.com/xorhub/waas/api-server/internal/k8s"
+	"github.com/xorhub/waas/api-server/internal/middleware"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/api-server/internal/service"
 	"github.com/xorhub/waas/shared/auth"
@@ -118,6 +119,27 @@ func TestLoginRateLimitedPerIP(t *testing.T) {
 		"username": "admin", "password": "wrong",
 	}); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("11th attempt must 429, got %d", rec.Code)
+	}
+}
+
+// Request bodies are capped for every route, the unauthenticated login
+// included: past the cap the decoder stops reading and the answer is 413.
+// A body right under the cap still reaches the handler.
+func TestRequestBodyIsCapped(t *testing.T) {
+	h, _ := newTestServer(t)
+
+	post := func(usernameLen int) int {
+		body := `{"username":"` + strings.Repeat("a", usernameLen) + `","password":"x"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := post(middleware.MaxBodyBytes); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: want 413, got %d", code)
+	}
+	if code := post(middleware.MaxBodyBytes - 1024); code != http.StatusUnauthorized {
+		t.Fatalf("body under the cap must reach the handler: want 401, got %d", code)
 	}
 }
 

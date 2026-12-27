@@ -52,6 +52,7 @@ PR — selective by path (job `changes`, dorny/paths-filter)
 │                            + kubeconform vs CRDs of THIS commit
 │                            + operator ClusterRole vs generated RBAC
 ├─ ci-security.yml          gitleaks, trivy fs, hadolint, shellcheck,
+│                            hack/ script self-tests (make test-scripts),
 │                            govulncheck (reachable-symbol scan) — ALWAYS
 └─ ci-images.yml            build-images per impacted component × {amd64, arm64},
                             push:false, local trivy scan (amd64)

@@ -121,6 +121,8 @@ func (r *WorkspaceReconciler) ensureCredential(ctx context.Context, ws *waasv1al
 		}
 	case err != nil:
 		return fmt.Errorf("fetching %s pod secret %s: %w", cred.Label, key.Name, err)
+	case !ownedBy(podCopy, ws):
+		return r.requireOwned(podCopy, ws)
 	case secretPassword(podCopy) != password:
 		// Drift (e.g. manual rotation of the resolver copy): converge on
 		// the resolver copy — what connect uses must be what the pod got.

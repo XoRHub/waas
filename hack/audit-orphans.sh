@@ -25,6 +25,12 @@
 #     --clean   delete category 1 orphans and category 2 DeleteWhenEmpty
 #               namespaces. Retained volumes and unlabeled namespaces are
 #               NEVER deleted by this script.
+#
+# An object is an orphan because a listing does NOT name its workspace, so
+# a listing that failed (expired token, missing right, API server in
+# trouble) must stop the script, never read as "nothing there". No listing
+# a deletion depends on is piped: a pipe would hide its exit status from
+# `set -e`. A type that cannot be listed is reported SKIPPED on stderr.
 set -eu
 
 CLEAN=false
@@ -41,40 +47,57 @@ WS_LABEL="waas.xorhub.io/workspace"
 RETAINED_LABEL="waas.xorhub.io/retained"
 
 # Live workspaces as "<cr-namespace>/<cr-name>" lines.
-live_workspaces=$(kubectl get workspaces -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+live_workspaces=$(kubectl get workspaces -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')
 
 is_live() { # $1 = cr-ns/cr-name
     printf '%s\n' "$live_workspaces" | grep -qxF "$1"
 }
 
 echo "==> [1/3] Managed objects whose Workspace is gone (no output = clean)"
-# Every listable namespaced type; failures on exotic types are ignored.
-types=$(kubectl api-resources --verbs=list --namespaced -o name | sort -u)
-for type in $types; do
-    kubectl get "$type" -A -l "$MANAGED,$WS_LABEL" \
+# Every listable namespaced type. A type that fails to list is skipped,
+# and said so: with nothing listed, nothing of that type is deleted.
+types=$(kubectl api-resources --verbs=list --namespaced -o name)
+for type in $(printf '%s\n' "$types" | sort -u); do
+    if ! objects=$(kubectl get "$type" -A -l "$MANAGED,$WS_LABEL" \
         -o jsonpath="{range .items[*]}{.metadata.namespace}{'\t'}{.metadata.name}{'\t'}{.metadata.labels['waas\.xorhub\.io/workspace']}{'\t'}{.metadata.labels['waas\.xorhub\.io/workspace-namespace']}{'\n'}{end}" \
-        2>/dev/null | while IFS="$(printf '\t')" read -r ns name ws wsns; do
+        2>/dev/null); then
+        echo "  SKIPPED $type (listing failed: not checked)" >&2
+        continue
+    fi
+    # The loop is the pipeline's last command: its failure stops the script.
+    printf '%s\n' "$objects" | while IFS="$(printf '\t')" read -r ns name ws wsns; do
         [ -n "$name" ] || continue
         # Legacy objects without the CR-namespace label sit beside their CR.
         [ -n "$wsns" ] || wsns="$ns"
-        if ! is_live "$wsns/$ws"; then
-            echo "  ORPHAN $type $ns/$name (workspace $wsns/$ws is gone)"
-            if [ "$CLEAN" = true ]; then
-                kubectl delete "$type" -n "$ns" "$name" --wait=false
+        is_live "$wsns/$ws" && continue
+        if [ "$CLEAN" = true ]; then
+            # The sweep takes time: a workspace created since the first
+            # listing owns objects that listing calls orphans.
+            if ! back=$(kubectl get workspaces -n "$wsns" "$ws" --ignore-not-found -o name); then
+                echo "ABORT: could not re-check workspace $wsns/$ws before deleting $type $ns/$name" >&2
+                exit 1
+            fi
+            if [ -n "$back" ]; then
+                echo "  KEPT $type $ns/$name (workspace $wsns/$ws was created during the sweep)"
+                continue
             fi
         fi
-    done || true
+        echo "  ORPHAN $type $ns/$name (workspace $wsns/$ws is gone)"
+        if [ "$CLEAN" = true ]; then
+            kubectl delete "$type" -n "$ns" "$name" --wait=false
+        fi
+    done
 done
 
 echo "==> [2/3] Operator-created namespaces without waas content"
-kubectl get namespaces -l "$MANAGED" \
-    -o jsonpath="{range .items[*]}{.metadata.name}{'\t'}{.metadata.labels['waas\.xorhub\.io/cleanup']}{'\n'}{end}" \
-    | while IFS="$(printf '\t')" read -r ns policy; do
+namespaces=$(kubectl get namespaces -l "$MANAGED" \
+    -o jsonpath="{range .items[*]}{.metadata.name}{'\t'}{.metadata.labels['waas\.xorhub\.io/cleanup']}{'\n'}{end}")
+printf '%s\n' "$namespaces" | while IFS="$(printf '\t')" read -r ns policy; do
     [ -n "$ns" ] || continue
     # Anything waas-managed still inside (retained volumes included)?
-    content=$(kubectl get deploy,sts,pod,svc,pvc -n "$ns" -l "$MANAGED" -o name 2>/dev/null | head -1)
+    content=$(kubectl get deploy,sts,pod,svc,pvc -n "$ns" -l "$MANAGED" -o name)
     # A workspace still targeting it?
-    targeting=$(kubectl get workspaces -A -o jsonpath="{range .items[?(@.spec.targetNamespace=='$ns')]}{.metadata.name}{end}" 2>/dev/null)
+    targeting=$(kubectl get workspaces -A -o jsonpath="{range .items[?(@.spec.targetNamespace=='$ns')]}{.metadata.name}{end}")
     [ -z "$content" ] && [ -z "$targeting" ] || continue
     case "$policy" in
         DeleteWhenEmpty)
@@ -94,9 +117,13 @@ kubectl get namespaces -l "$MANAGED" \
 done
 
 echo "==> [3/3] Retained home volumes (kept on purpose, shown for visibility)"
-kubectl get pvc -A -l "$RETAINED_LABEL=true" \
+if retained=$(kubectl get pvc -A -l "$RETAINED_LABEL=true" \
     -o custom-columns="NS:.metadata.namespace,NAME:.metadata.name,OWNER:.metadata.labels.waas\.xorhub\.io/owner,ORIGIN:.metadata.annotations.waas\.xorhub\.io/origin-workspace,SINCE:.metadata.annotations.waas\.xorhub\.io/retained-at" \
-    2>/dev/null || echo "  (none)"
+    2>/dev/null); then
+    if [ -n "$retained" ]; then printf '%s\n' "$retained"; else echo "  (none)"; fi
+else
+    echo "  SKIPPED persistentvolumeclaims (listing failed: not shown)" >&2
+fi
 
 if [ "$CLEAN" = true ]; then
     echo "==> clean pass done (deletions issued with --wait=false; re-run without --clean to verify)"

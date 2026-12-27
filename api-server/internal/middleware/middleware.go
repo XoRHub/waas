@@ -308,3 +308,18 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// MaxBodyBytes caps a request body. No route takes more: the largest
+// legitimate payload is a template or policy document, itself bounded by
+// what the Kubernetes API stores, and file transfers go through wwt.
+const MaxBodyBytes = 1 << 20
+
+// MaxBody bounds every request body so an unauthenticated caller cannot
+// make the JSON decoder buffer an arbitrarily large one. The handler's
+// decode turns the resulting read error into a 413.
+func MaxBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		next.ServeHTTP(w, r)
+	})
+}

@@ -89,7 +89,7 @@ func TestReconcileDeniesTemplateGroupsWithoutGovernanceObjects(t *testing.T) {
 func TestReconcileGrandfathersRunningComputeWhenImageDisabled(t *testing.T) {
 	// The pod already exists: disabling the image must NOT tear it down.
 	ws := workspace()
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "ws-marc", Namespace: "default"}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "ws-marc", Namespace: "default", Labels: workspaceLabels(ws)}}
 	r, c := newFixture(t, linuxTemplate(), ws, pod, catalogEntry(false), openPolicy(nil))
 
 	reconcile(t, r, ws)
@@ -119,7 +119,7 @@ func TestReconcileDeletesExpiredWorkspaceAndHome(t *testing.T) {
 	ws := workspace()
 	ws.CreationTimestamp = metav1.NewTime(time.Now().Add(-48 * time.Hour))
 	ttl := &waasv1alpha2.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
-	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "ws-marc-home", Namespace: "default"}}
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "ws-marc-home", Namespace: "default", Labels: workspaceLabels(ws)}}
 	r, c := newFixture(t, linuxTemplate(), ws, pvc, catalogEntry(true), openPolicy(ttl))
 	ctx := context.Background()
 
@@ -142,7 +142,7 @@ func TestReconcileRequeuesAtTTLExpiry(t *testing.T) {
 	ws.CreationTimestamp = metav1.NewTime(time.Now())
 	ttl := &waasv1alpha2.PolicyLifecycle{MaxLifetime: &metav1.Duration{Duration: 24 * time.Hour}}
 	dep := &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: "ws-marc", Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: "ws-marc", Namespace: "default", Labels: workspaceLabels(ws)},
 		Status:     appsv1.DeploymentStatus{ReadyReplicas: 1},
 	}
 	r, _ := newFixture(t, linuxTemplate(), ws, dep, catalogEntry(true), openPolicy(ttl))

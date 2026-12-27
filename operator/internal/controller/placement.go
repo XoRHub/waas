@@ -551,13 +551,24 @@ func (r *WorkspaceReconciler) teardownPlacement(ctx context.Context, ws *waasv1a
 		}
 		obj := &unstructured.Unstructured{}
 		obj.SetGroupVersionKind(gvk)
-		obj.SetNamespace(key.Namespace)
-		obj.SetName(key.Name)
-		// A VM delete on a cluster without KubeVirt is a no-op, not an
-		// error — and deliberately NOT gated on the startup detection: an
-		// operator restarted during a KubeVirt outage must not leak VMs.
-		if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) &&
-			!meta.IsNoMatchError(err) && !runtime.IsNotRegisteredError(err) {
+		// A VM on a cluster without KubeVirt is absent, not an error — and
+		// deliberately NOT gated on the startup detection: an operator
+		// restarted during a KubeVirt outage must not leak VMs.
+		absent := func(err error) bool {
+			return apierrors.IsNotFound(err) || meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err)
+		}
+		if err := r.Get(ctx, key, obj); absent(err) {
+			continue
+		} else if err != nil {
+			return fmt.Errorf("fetching %s %s: %w", gvk.Kind, key.Name, err)
+		}
+		// Somebody else's object under this name is not this workspace's
+		// to delete, and must not hold its deletion back either.
+		if !ownedBy(obj, ws) {
+			continue
+		}
+		uid := obj.GetUID()
+		if err := r.Delete(ctx, obj, client.Preconditions{UID: &uid}); err != nil && !absent(err) {
 			return fmt.Errorf("deleting %s %s: %w", gvk.Kind, key.Name, err)
 		}
 	}

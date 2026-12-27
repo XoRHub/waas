@@ -5,6 +5,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -35,6 +36,10 @@ func pagination(r *http.Request) (page, pageSize int) {
 
 func decode(r *http.Request, into any) error {
 	if err := json.NewDecoder(r.Body).Decode(into); err != nil {
+		// The router caps every body (middleware.MaxBody).
+		if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+			return apierror.TooLarge("request body exceeds the size limit")
+		}
 		// The decoder's reason: a typed field (a Kubernetes quantity, say)
 		// refuses a malformed value here, before any service validation.
 		return apierror.BadRequest("invalid JSON body: " + err.Error())

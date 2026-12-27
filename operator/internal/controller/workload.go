@@ -345,6 +345,9 @@ func (r *WorkspaceReconciler) createWorkload(ctx context.Context, obj client.Obj
 // left as they are on the server.
 func (r *WorkspaceReconciler) convergeWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols,
 	obj client.Object, replicas **int32, template *corev1.PodTemplateSpec) (drifted, reloaded bool, err error) {
+	if err := r.requireOwned(obj, ws); err != nil {
+		return false, false, err
+	}
 	want := desiredReplicas(paused)
 	previousReplicas, previous := *replicas, *template
 	wasDown := previousReplicas == nil || *previousReplicas == 0
