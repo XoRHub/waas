@@ -214,6 +214,42 @@ pre-governance workspaces are grandfathered until their next spec
 change but count toward quotas. Pausing is exempt because it only frees
 compute; resuming re-runs the full check.
 
+**Pause and schedule.** `spec.paused` is an intent, and the operator
+never clears it. Under an uptime/downtime schedule
+(`operator/pkg/schedule`, conflict rule B):
+
+- A pause holds until the next planned start, whoever made it: a portal
+  action, a creation paused, the idle sweeper. All three go through the
+  api-server, which stamps `waas.xorhub.io/manual-state-at`; the pause
+  holds until the first uptime edge after that stamp.
+- At that edge the schedule starts the workspace again, with
+  `spec.paused` still `true`. A paused workspace holds no running slot,
+  so this start runs the second-line check first, as a resume runs the
+  webhook's, its siblings read past the informer cache. The check is
+  gated on the workload (scaled to 0, VM stopped), never on the phase:
+  once started, a desktop is not stopped by policy, crash-looping
+  included. Refused (running quota reached, image disabled since), the
+  workspace stays `Paused`, its `Ready` condition carries the denial,
+  and the start is retried every 30s. A manual resume stays possible.
+- A `spec.paused` set with kubectl or GitOps carries no stamp: during an
+  uptime window the schedule decides and the workspace starts, through
+  the same check. To hold such a pause until the next start, write the
+  annotation with it.
+- The quota therefore never reads `spec.paused` alone
+  (`Workspace.HoldsCompute`): a paused workspace counts as running, in
+  the webhook, the reconciler and the portal views, once the operator
+  reports it `Provisioning`, `Running` or `Failed`. So a workspace just
+  paused keeps its slot until the operator reports it `Paused`: the
+  portal's "pause another first" waits for that before it creates. The
+  API's `paused` follows the same reading (`pauseHolds`): `false` once a
+  schedule started the workspace again. A workspace its schedule
+  stopped (`Stopped`, not paused) keeps its slot: it starts again on its
+  own.
+- The idle sweeper reads the same state (a pause that holds is never
+  stamped twice), and its idle clock also counts
+  the last uptime edge: a desktop started at 08:00 is not suspended at
+  08:05 for a last session dating from the day before.
+
 ### Adding a field to the Workspace spec
 
 The registry tests (`operator/pkg/policy/overrides_registry_test.go`)

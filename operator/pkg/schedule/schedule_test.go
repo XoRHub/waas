@@ -123,3 +123,25 @@ func TestResolveNoSchedule(t *testing.T) {
 		t.Fatalf("no schedule, not paused -> up, got %+v", d)
 	}
 }
+
+func TestLastUp(t *testing.T) {
+	got, ok := businessHours().LastUp(mustTime(t, "2026-07-06T23:00:00+02:00"))
+	if want := mustTime(t, "2026-07-06T08:00:00+02:00"); !ok || !got.Equal(want) {
+		t.Fatalf("LastUp = %v %v, want %v", got, ok, want)
+	}
+	if _, ok := (Spec{}).LastUp(time.Now()); ok {
+		t.Fatal("no schedule, no uptime edge")
+	}
+}
+
+// Several crons of one kind: the latest edge wins, not the last listed.
+func TestLastEdgeAcrossSeveralCrons(t *testing.T) {
+	s := Spec{Timezone: "UTC", Uptime: []string{"0 8 * * 1-5", "0 10 * * 6"}, Downtime: []string{"0 19 * * *"}}
+	now := mustTime(t, "2026-07-08T12:00:00Z") // Wednesday
+	if up, _ := s.LastUp(now); !up.Equal(mustTime(t, "2026-07-08T08:00:00Z")) {
+		t.Fatalf("LastUp = %v, want this morning", up)
+	}
+	if down, _ := s.ScheduledDown(now); down {
+		t.Fatal("up since 08:00, must not be down at noon")
+	}
+}

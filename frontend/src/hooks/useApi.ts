@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
 import { useAuthStore } from '@/stores/authStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
@@ -185,6 +186,24 @@ export function useWorkspaceAction() {
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       // Pause/resume moves the running-quota needle.
       void queryClient.invalidateQueries({ queryKey: ['quota'] });
+    },
+  });
+}
+
+// Pause, then wait until the operator reports the desktop stopped: until
+// then it still holds its running slot, and a start would be refused.
+export function usePauseAndWait() {
+  const pause = useWorkspaceAction();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await pause.mutateAsync({ id, action: 'pause' });
+      for (let tries = 0; tries < 30; tries++) {
+        const { data } = await api.get<Workspace[]>('/api/v1/workspaces');
+        const ws = data.find((w) => w.id === id);
+        if (!ws || ws.phase === 'Paused' || ws.phase === 'Stopped') return;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      throw new Error(i18n.t('portal.runningLimit.pauseTimeout'));
     },
   });
 }

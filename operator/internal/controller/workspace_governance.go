@@ -24,8 +24,9 @@ import (
 //     for NEW pods (existing pods are never torn down by policy — that is
 //     the grandfathering rule).
 //
-// It re-checks ONLY when compute is about to be created, never against
-// running workspaces.
+// It re-checks ONLY when compute is about to be created, or started by a
+// schedule for a paused workspace, which holds no slot in the quota.
+// Never against running workspaces.
 
 // evaluateGovernance runs the same decision the webhook runs, from the
 // identity persisted on the CR.
@@ -79,11 +80,18 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 
 	// Same usage computation as the webhook: of two admission-raced
 	// workspaces the first to reconcile wins and the second is denied here.
-	inv, err := policy.ListInventory(ctx, r, ws.Namespace, ws.Spec.Owner)
+	var reader client.Reader = r
+	if r.APIReader != nil {
+		reader = r.APIReader
+	}
+	inv, err := policy.ListInventory(ctx, reader, ws.Namespace, ws.Spec.Owner)
 	if err != nil {
 		return pol, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("computing usage: %v", err)}
 	}
 	load, known := inv.LoadOf(ws, tpl, img)
+	// Judged as started: this runs only when compute is about to be
+	// granted, also to a paused workspace its schedule starts.
+	load.Paused = false
 	others := inv.OwnerLoads(ws.Spec.Owner, ws, tpl, catalog.Items)
 	if d := policy.CheckLimits(load, known, img, pol, others); d != nil {
 		return pol, d

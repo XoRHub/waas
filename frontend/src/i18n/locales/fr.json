@@ -73,6 +73,8 @@
       "createPausedHint": "L'espace est créé à l'arrêt ; reprenez-le plus tard quand un emplacement sera libre.",
       "pauseFirst": "Mettre d'abord un autre espace en pause",
       "pauseFirstHint": "L'espace sélectionné est mis en pause, puis le nouveau est créé et démarré.",
+      "pausing": "Mise en pause…",
+      "pauseTimeout": "L'espace est encore en cours d'arrêt. Réessayez dans un instant.",
       "confirm": "Continuer"
     },
     "cpu": "CPU",

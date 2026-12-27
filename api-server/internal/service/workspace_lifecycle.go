@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
+	"github.com/xorhub/waas/operator/pkg/schedule"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -61,17 +62,30 @@ func (s *WorkspaceService) updateWithConflictRetry(ctx context.Context, actor Ac
 	return ws, nil
 }
 
+// setPaused sets spec.paused and stamps the time, so the schedule
+// evaluator can apply conflict rule B (a pause/resume wins until the next
+// opposite scheduled edge). Without the stamp a schedule ignores the
+// pause during its uptime window.
+func setPaused(ws *waasv1alpha2.Workspace, paused bool) {
+	ws.Spec.Paused = paused
+	if ws.Annotations == nil {
+		ws.Annotations = map[string]string{}
+	}
+	ws.Annotations[waasv1alpha2.AnnotationManualStateAt] = time.Now().UTC().Format(time.RFC3339)
+}
+
+// pauseHolds reports whether the workspace is paused for real. spec.paused
+// is an intent: a schedule starts the workspace again at its next uptime
+// edge without clearing it. It holds while it wins over the schedule, or
+// while the operator reports nothing started (a refused scheduled start).
+func pauseHolds(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, now time.Time) bool {
+	return ws.Spec.Paused && (!ws.HoldsCompute() || schedule.Of(ws, tpl).Resolve(now, true, ws.ManualStateAt()).Down)
+}
+
 // SetPaused pauses or resumes a workspace.
 func (s *WorkspaceService) SetPaused(ctx context.Context, actor Actor, id string, paused bool) (*model.Workspace, error) {
 	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
-		ws.Spec.Paused = paused
-		// Stamp the manual-action time so the schedule evaluator can apply
-		// conflict rule B (a manual pause/resume wins until the next opposite
-		// scheduled edge). Both pause and resume record it.
-		if ws.Annotations == nil {
-			ws.Annotations = map[string]string{}
-		}
-		ws.Annotations[waasv1alpha2.AnnotationManualStateAt] = time.Now().UTC().Format(time.RFC3339)
+		setPaused(ws, paused)
 		return nil
 	})
 	if err != nil {

@@ -63,7 +63,7 @@ describe('RunningLimitDialog', () => {
     expect(screen.getByRole('radio', { name: /Pause another workspace first/ })).toBeDisabled();
   });
 
-  it('disables Continue while the pause/create chain is pending', () => {
+  it('shows the pause in progress instead of Continue', () => {
     renderWithProviders(
       <RunningLimitDialog
         running={2}
@@ -74,6 +74,6 @@ describe('RunningLimitDialog', () => {
         onClose={() => {}}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pausing…' })).toBeDisabled();
   });
 });

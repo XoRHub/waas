@@ -2,7 +2,7 @@ package v1alpha2
 
 // maxRunningWorkspaces guards the two transitions INTO compute — create
 // of a non-paused workspace and resume — while pause stays exempt and
-// paused workspaces never occupy a slot. Independent from maxWorkspaces
+// really paused workspaces never occupy a slot. Independent from maxWorkspaces
 // (ownership), which counts paused workspaces too.
 
 import (
@@ -68,5 +68,23 @@ func TestPauseExemptFromRunningQuota(t *testing.T) {
 	paused.Spec.Paused = true
 	if _, err := v.ValidateUpdate(asCaller(apiSA), w1, paused); err != nil {
 		t.Fatalf("pausing must never be denied by the running quota: %v", err)
+	}
+}
+
+// spec.paused is an intent: a schedule starts a paused workspace again at
+// its next uptime edge without clearing it. One that runs holds its slot,
+// crash-looping (Failed) included.
+func TestPausedButRunningHoldsARunningSlot(t *testing.T) {
+	for _, phase := range []waasv1alpha2.WorkspacePhase{waasv1alpha2.PhaseRunning, waasv1alpha2.PhaseFailed} {
+		started := workspace("w1", func(ws *waasv1alpha2.Workspace) {
+			ws.Spec.Paused = true
+			ws.Status.Phase = phase
+		})
+		v := newValidator(t, tpl(), catalogImage(), runningQuotaPolicy(), started)
+
+		_, err := v.ValidateCreate(asCaller(apiSA), workspace("w2"))
+		if err == nil || !strings.Contains(err.Error(), "running workspace quota") {
+			t.Fatalf("%s: expected running quota denial, got %v", phase, err)
+		}
 	}
 }

@@ -94,10 +94,8 @@ func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waa
 			return nil, v.deny(tpl, violation.Message)
 		}
 	}
-	if s := tpl.Spec.Schedule; s != nil {
-		if err := (schedule.Spec{Timezone: s.Timezone, Uptime: s.Uptime, Downtime: s.Downtime}).Validate(); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("schedule: %v", err))
-		}
+	if err := schedule.FromAPI(tpl.Spec.Schedule).Validate(); err != nil {
+		return nil, v.deny(tpl, fmt.Sprintf("schedule: %v", err))
 	}
 	if p := tpl.Spec.Placement; p != nil {
 		if p.Namespace != "" {

@@ -662,3 +662,31 @@ func TestCreateRefusesAnotherOwner(t *testing.T) {
 		t.Fatalf("creating for oneself must succeed, got %+v, %v", own, err)
 	}
 }
+
+// A workspace created paused is stamped as a pause is: unstamped, the
+// template's schedule would start it at once.
+func TestCreatePausedIsStamped(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "a1", Username: "root", Role: auth.RoleAdmin}}, nil)
+	if err := f.kube.Create(ctx, &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},
+		Spec:       waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admin := Actor{ID: "a1", Username: "root", Role: "admin"}
+	for _, paused := range []bool{true, false} {
+		if _, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", Paused: paused}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := &waasv1alpha2.WorkspaceList{}
+	if err := f.kube.List(ctx, all, client.InNamespace(testNS)); err != nil || len(all.Items) != 2 {
+		t.Fatalf("expected 2 workspaces, got %d (%v)", len(all.Items), err)
+	}
+	for i := range all.Items {
+		if ws := &all.Items[i]; (ws.ManualStateAt() != nil) != ws.Spec.Paused {
+			t.Fatalf("paused=%v, stamp=%v", ws.Spec.Paused, ws.ManualStateAt())
+		}
+	}
+}

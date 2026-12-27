@@ -8,11 +8,13 @@ package controller
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -241,5 +243,143 @@ func TestScheduleOverrideReplacesTemplate(t *testing.T) {
 	reconcileAt(t, r, ws, paris(t, "2026-07-06 21:00"))
 	if got := replicasOf(t, c); got != 0 {
 		t.Fatalf("override downtime must win over template uptime, got %d replicas", got)
+	}
+}
+
+// A paused workspace holds no running slot, so the schedule may start it
+// only through the same check as a resume. Refused, it stays paused, and
+// starts once the slot is free. It covers the pause that held until this
+// uptime edge and the one created with kubectl, which carries no stamp.
+func TestScheduledStartOfPausedWorkspaceIsAdmitted(t *testing.T) {
+	for _, stamped := range []bool{true, false} {
+		ws := workspace()
+		ws.Spec.Paused = true
+		if stamped {
+			ws.Annotations = map[string]string{
+				waasv1alpha2.AnnotationManualStateAt: paris(t, "2026-07-05 10:00").UTC().Format(time.RFC3339),
+			}
+		}
+		other := workspace()
+		other.Name = "other"
+		pol := openPolicy(nil)
+		one := int32(1)
+		pol.Spec.Limits.MaxRunningWorkspaces = &one
+		r, c := newFixture(t, scheduledTemplate(), ws, other, catalogEntry(true), pol)
+		rec := record.NewFakeRecorder(16)
+		r.Recorder = rec
+		ctx := context.Background()
+
+		// Monday 10:00, inside the uptime window, the slot taken.
+		res := reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+		if got := replicasOf(t, c); got != 0 {
+			t.Fatalf("stamped=%v: over the running quota, expected 0 replicas, got %d", stamped, got)
+		}
+		if res.RequeueAfter != requeueMissing {
+			t.Fatalf("stamped=%v: a refused start is retried on the slow loop, got %+v", stamped, res)
+		}
+		got := &waasv1alpha2.Workspace{}
+		if err := c.Get(ctx, client.ObjectKeyFromObject(ws), got); err != nil {
+			t.Fatal(err)
+		}
+		if cond := findCondition(got, waasv1alpha2.ConditionReady); got.Status.Phase != waasv1alpha2.PhasePaused ||
+			cond == nil || cond.Reason != "QuotaExceeded" {
+			t.Fatalf("stamped=%v: expected Paused with the quota denial, got %s %+v", stamped, got.Status.Phase, cond)
+		}
+		// The retries do not repeat the event.
+		reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+		if n := strings.Count(drainEvents(rec), "QuotaExceeded"); n != 1 {
+			t.Fatalf("stamped=%v: expected one event per refusal, got %d", stamped, n)
+		}
+
+		if err := c.Delete(ctx, other); err != nil {
+			t.Fatal(err)
+		}
+		reconcileAt(t, r, ws, paris(t, "2026-07-06 10:01"))
+		if got := replicasOf(t, c); got != 1 {
+			t.Fatalf("stamped=%v: slot free, expected 1 replica, got %d", stamped, got)
+		}
+	}
+}
+
+// Once started, a paused workspace is never stopped by policy, whatever
+// its phase says: crash-looping (Failed) it still holds its desktop.
+func TestStartedPausedWorkspaceIsNeverStoppedByPolicy(t *testing.T) {
+	for _, mode := range []string{"quota", "image"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			ws := workspace()
+			ws.Spec.Paused = true
+			pol := openPolicy(nil)
+			one := int32(1)
+			pol.Spec.Limits.MaxRunningWorkspaces = &one
+			img := catalogEntry(true)
+			r, c := newFixture(t, scheduledTemplate(), ws, img, pol)
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 08:00"))
+			seedPod(t, c, errorPod(ws, "ws-marc-abc", "CrashLoopBackOff"))
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 08:01"))
+			if got := phaseOf(t, c); got != waasv1alpha2.PhaseFailed {
+				t.Fatalf("expected Failed, got %s", got)
+			}
+
+			if mode == "quota" {
+				other := workspace()
+				other.Name = "other"
+				if err := c.Create(ctx, other); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				img.Spec.Enabled = false
+				if err := c.Update(ctx, img); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 08:02"))
+			if got := replicasOf(t, c); got != 1 {
+				t.Fatalf("a started workload was scaled to %d by governance", got)
+			}
+		})
+	}
+}
+
+// Two paused workspaces reach the same uptime edge with one slot: the
+// first reconciled starts, the second stays paused.
+func TestScheduledStartSharesOneSlot(t *testing.T) {
+	ws, other := workspace(), workspace()
+	other.Name = "other"
+	ws.Spec.Paused, other.Spec.Paused = true, true
+	pol := openPolicy(nil)
+	one := int32(1)
+	pol.Spec.Limits.MaxRunningWorkspaces = &one
+	r, c := newFixture(t, scheduledTemplate(), ws, other, catalogEntry(true), pol)
+
+	reconcileAt(t, r, ws, paris(t, "2026-07-06 08:00"))
+	reconcileAt(t, r, other, paris(t, "2026-07-06 08:00"))
+	if got := replicasOf(t, c); got != 1 {
+		t.Fatalf("first at the edge: expected 1 replica, got %d", got)
+	}
+	got := &waasv1alpha2.Workspace{}
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(other), got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status.Phase != waasv1alpha2.PhasePaused {
+		t.Fatalf("second at the edge: expected Paused, got %s", got.Status.Phase)
+	}
+}
+
+// The quota is read past the informer cache: a sibling the cache does
+// not show yet still takes its slot.
+func TestScheduledStartReadsSiblingsUncached(t *testing.T) {
+	ws, other := workspace(), workspace()
+	other.Name = "other"
+	ws.Spec.Paused = true
+	pol := openPolicy(nil)
+	one := int32(1)
+	pol.Spec.Limits.MaxRunningWorkspaces = &one
+	r, c := newFixture(t, scheduledTemplate(), ws, catalogEntry(true), pol)
+	_, r.APIReader = newFixture(t, scheduledTemplate(), ws.DeepCopy(), other)
+
+	reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+	if got := replicasOf(t, c); got != 0 {
+		t.Fatalf("slot taken by an uncached sibling, expected 0 replicas, got %d", got)
 	}
 }

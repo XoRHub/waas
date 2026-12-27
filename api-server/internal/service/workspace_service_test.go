@@ -647,3 +647,31 @@ func TestListRetainedVolumesResolvesOwnerUsernamesForAdmins(t *testing.T) {
 		t.Fatalf("personal rows must not carry OwnerUsername, got %q", rows[0].OwnerUsername)
 	}
 }
+
+// spec.paused is an intent: the view says paused only while the pause
+// holds, not once a schedule started the workspace again.
+func TestWorkspaceViewPausedOnlyWhileThePauseHolds(t *testing.T) {
+	now := time.Now().UTC()
+	up := now.Add(-time.Hour)
+	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Schedule: &waasv1alpha2.WorkspaceSchedule{
+		Timezone: "UTC", Uptime: []string{fmt.Sprintf("%d %d * * *", up.Minute(), up.Hour())},
+	}}}
+	ws := func(stampedAgo time.Duration, phase waasv1alpha2.WorkspacePhase) *waasv1alpha2.Workspace {
+		w := &waasv1alpha2.Workspace{Spec: waasv1alpha2.WorkspaceSpec{Paused: true}}
+		w.Annotations = map[string]string{waasv1alpha2.AnnotationManualStateAt: now.Add(-stampedAgo).Format(time.RFC3339)}
+		w.Status.Phase = phase
+		return w
+	}
+	for name, tc := range map[string]struct {
+		ws   *waasv1alpha2.Workspace
+		want bool
+	}{
+		"started again by its schedule": {ws(5*time.Hour, waasv1alpha2.PhaseRunning), false},
+		"scheduled start refused":       {ws(5*time.Hour, waasv1alpha2.PhasePaused), true},
+		"pausing":                       {ws(time.Minute, waasv1alpha2.PhaseRunning), true},
+	} {
+		if got := workspaceToModel(tc.ws, tpl, nil).Paused; got != tc.want {
+			t.Errorf("%s: paused = %v, want %v", name, got, tc.want)
+		}
+	}
+}
