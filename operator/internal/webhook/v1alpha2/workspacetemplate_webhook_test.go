@@ -933,3 +933,24 @@ func TestTemplateWebhookKeepsAStoredSpecUpdatable(t *testing.T) {
 		t.Fatalf("spec update: got %v", err)
 	}
 }
+
+// A key denied after the template was stored (the denylist is
+// configurable) must not block metadata edits or finalizer removal.
+func TestStoredReservedTemplateMetadata(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	old := plainTpl()
+	old.Finalizers = []string{"foregroundDeletion"}
+	old.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Labels: map[string]string{"istio-injection": "enabled"}}
+
+	metadataOnly := old.DeepCopy()
+	metadataOnly.Finalizers = nil
+	metadataOnly.Annotations = map[string]string{"note": "x"}
+	if _, err := v.ValidateUpdate(context.Background(), old, metadataOnly); err != nil {
+		t.Fatalf("unchanged spec must pass: %v", err)
+	}
+	specEdit := old.DeepCopy()
+	specEdit.Spec.DisplayName = "renamed"
+	if _, err := v.ValidateUpdate(context.Background(), old, specEdit); err == nil || !strings.Contains(err.Error(), "workload.labels") {
+		t.Fatalf("spec edit keeping a reserved key must be denied: %v", err)
+	}
+}

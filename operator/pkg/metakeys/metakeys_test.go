@@ -1,6 +1,9 @@
 package metakeys
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestCheckKey(t *testing.T) {
 	denied := []string{
@@ -15,6 +18,8 @@ func TestCheckKey(t *testing.T) {
 		"linkerd.io/inject",
 		"vault.hashicorp.com/agent-inject",
 		"node.k8s.io/foo",
+		"istio-injection",
+		"admission.gatekeeper.sh/ignore",
 		"",
 	}
 	for _, key := range denied {
@@ -36,8 +41,51 @@ func TestCheckKey(t *testing.T) {
 	}
 }
 
+func TestConfiguredDenylist(t *testing.T) {
+	saved := denied
+	t.Cleanup(func() { denied = saved })
+
+	if got := load("", false); !slices.Equal(got, slices.Concat(floor, defaultDenylist)) {
+		t.Fatalf("unset must give the defaults: %v", got)
+	}
+	if got := load("", true); !slices.Equal(got, floor) {
+		t.Fatalf("set but empty must leave the floor only: %v", got)
+	}
+
+	denied = load(" example.com , ,team", true)
+	for _, key := range []string{"example.com/a", "sub.example.com/a", "example.com", "team", "kubernetes.io/arch", "waas.xorhub.io/owner"} {
+		if CheckKey(key) == nil {
+			t.Errorf("CheckKey(%q) must be denied", key)
+		}
+	}
+	// Default entries are removable; a bare entry is an exact match only.
+	for _, key := range []string{"istio-injection", "sidecar.istio.io/inject", "my.team", "team.io/a", "notexample.com/a"} {
+		if err := CheckKey(key); err != nil {
+			t.Errorf("CheckKey(%q): %v", key, err)
+		}
+	}
+}
+
+func TestDenylistEntryForms(t *testing.T) {
+	saved := denied
+	t.Cleanup(func() { denied = saved })
+
+	denied = load("*.Istio.IO,.linkerd.io,cilium.io/,sidecar.example.com/Inject,Team", true)
+	for _, key := range []string{"istio.io/a", "sidecar.istio.io/inject", "linkerd.io/inject", "cilium.io/a", "sidecar.example.com/Inject", "Team"} {
+		if CheckKey(key) == nil {
+			t.Errorf("CheckKey(%q) must be denied", key)
+		}
+	}
+	// A full key denies that key only; bare names stay case-sensitive.
+	for _, key := range []string{"sidecar.example.com/other", "team"} {
+		if err := CheckKey(key); err != nil {
+			t.Errorf("CheckKey(%q): %v", key, err)
+		}
+	}
+}
+
 // TestLonghornDomainStaysAllowed freezes the decision that longhorn.io
-// is NOT in deniedDomains: templates enroll home volumes into Longhorn
+// is NOT in the default denylist: templates enroll home volumes into Longhorn
 // recurring backup jobs through these exact PVC labels
 // (spec.homeVolume.volumeClaimTemplate.metadata.labels). Widening the denylist to longhorn.io would
 // silently break every existing backup template.

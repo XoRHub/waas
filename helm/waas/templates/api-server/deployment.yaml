@@ -49,6 +49,13 @@ spec:
             # re-verifies — they must agree.
             - name: WAAS_DEFAULT_NAMESPACE_PATTERN
               value: {{ .Values.workspaces.defaultNamespacePattern | quote }}
+            # Unset (not empty) when the key is missing, as after
+            # --reuse-values from an older release: the binaries then
+            # apply their default list.
+            {{- if not (kindIs "invalid" .Values.workspaces.metadataDenylist) }}
+            - name: WAAS_METADATA_DENYLIST
+              value: {{ join "," .Values.workspaces.metadataDenylist | quote }}
+            {{- end }}
             - name: WAAS_JWT_ISSUER
               value: {{ .Values.apiServer.jwtIssuer | quote }}
             - name: WAAS_ACCESS_TOKEN_TTL

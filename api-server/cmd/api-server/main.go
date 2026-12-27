@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/api-server/internal/server"
 	"github.com/xorhub/waas/api-server/internal/service"
+	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/shared/auth"
 )
@@ -49,6 +50,7 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 	slog.Info("database ready", "dialect", db.Dialect)
+	slog.Info("metadata denylist configured", "entries", metakeys.Denylist())
 
 	signer, err := loadSigner(cfg)
 	if err != nil {
