@@ -462,22 +462,23 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	// A saved preference outlives what it was saved against: whatever no
 	// longer fits is ignored and named, the desktop opens anyway.
 	if len(requested) > 0 || in.Protocol != "" {
-		// A deleted template is one of those; a failed lookup is not.
+		// A template gone since Running (the operator has not yet moved the
+		// workspace to Pending) is one of those; a failed lookup is not.
 		if tplErr != nil && !apierrors.IsNotFound(tplErr) {
 			return nil, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, tplErr)
 		}
 		if entry == nil && protocol != ws.Status.Protocol {
 			warnings = append(warnings, protocolFallbackWarning(protocol, ws.Status.Protocol, requested))
 			protocol, requested = ws.Status.Protocol, nil
-			tpl, entry, tplErr = s.templateEntry(ctx, ws, protocol)
+			entry = tpl.Spec.ProtocolNamed(protocol) // empty spec when the template is gone
 		}
 	}
 	var applied map[string]string
 	switch {
 	case len(requested) == 0:
 	case entry == nil:
-		warnings = append(warnings, fmt.Sprintf("connection parameters not applied: %s (the workspace's template no longer describes protocol %q)",
-			strings.Join(slices.Sorted(maps.Keys(requested)), ", "), protocol))
+		warnings = append(warnings, paramsNotApplied(slices.Sorted(maps.Keys(requested)),
+			fmt.Sprintf("the workspace's template no longer describes protocol %q", protocol)))
 	default:
 		// Locked parameters stay locked (the template's userParams expanded
 		// to flat names — cat: selectors resolved — admins bypass it).
@@ -510,7 +511,7 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	if err := s.sessions.Create(ctx, session); err != nil {
 		return nil, fmt.Errorf("recording session: %w", err)
 	}
-	result, err := s.connectResult(ctx, actor, ws, session, tpl, entry, tplErr)
+	result, err := s.connectResult(ctx, actor, ws, session, tpl, entry)
 	if err != nil {
 		return nil, err
 	}
@@ -545,13 +546,13 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	if session.EndedAt != nil {
 		return nil, apierror.Conflict("session already ended")
 	}
-	tpl, entry, tplErr := s.templateEntry(ctx, ws, session.Protocol)
-	return s.connectResult(ctx, actor, ws, session, tpl, entry, tplErr)
+	tpl, entry, _ := s.templateEntry(ctx, ws, session.Protocol)
+	return s.connectResult(ctx, actor, ws, session, tpl, entry)
 }
 
 // templateEntry resolves the workspace's template and the protocol entry
-// a session uses on it; tplErr is the template lookup's outcome, which
-// the callers fail closed on (entry is nil then).
+// a session uses on it; tplErr is the template lookup's outcome. entry is
+// nil when the lookup failed or the template no longer declares protocol.
 func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.Workspace, protocol string) (tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) {
 	tpl = &waasv1alpha2.WorkspaceTemplate{}
 	tplErr = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: ws.Spec.TemplateRef}, tpl)
@@ -579,25 +580,22 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.W
 // disable-copy/disable-paste params — template values overlaid with
 // the vetted connect-time overrides, the same precedence guacd sees
 // via ConnectionInfo. Params only ever restrict, never grant. A
-// template that failed to resolve fails closed, like every other
-// resolution failure here: session yes, clipboard no.
+// template that failed to resolve, or no longer declares the protocol
+// (its locks are unknown), fails closed like every other resolution
+// failure here: session yes, clipboard no.
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
 // routes that will enforce it. A template that turns its waas-agent off
 // drops the rights the agent alone serves (file transfer and audio on
 // kasmvnc), from the token as from the capabilities.
-func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
+func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	if tplErr != nil {
+	if entry == nil {
 		// Rights are dropped; the idle bound is an obligation and stays,
 		// when the policy resolved (none otherwise, see resolvePolicyGrants).
 		grants = driver.Grants{IdleDisconnectAfter: grants.IdleDisconnectAfter}
 	} else {
-		var locked map[string]string
-		if entry != nil {
-			locked = entry.Params
-		}
-		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(locked, session.Params))
+		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, session.Params))
 		grants = grants.WithoutAgent(entry)
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
@@ -606,7 +604,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 	}
 	drv := driver.For(session.Protocol)
 	capabilities := drv.Capabilities(grants)
-	if tplErr == nil && entry != nil {
+	if entry != nil {
 		drv.Extras(tpl, capabilities)
 	}
 	return &ConnectResult{
@@ -664,9 +662,14 @@ func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Ac
 func protocolFallbackWarning(asked, used string, requested map[string]string) string {
 	msg := fmt.Sprintf("protocol %q is no longer offered: connected with %q", asked, used)
 	if len(requested) > 0 {
-		msg += fmt.Sprintf(", without the connection parameters saved for %q", asked)
+		msg += "; " + paramsNotApplied(slices.Sorted(maps.Keys(requested)), fmt.Sprintf("saved for %q", asked))
 	}
 	return msg
+}
+
+// paramsNotApplied is the warning naming the connect params left out, and why.
+func paramsNotApplied(names []string, reason string) string {
+	return fmt.Sprintf("connection parameters not applied: %s (%s)", strings.Join(names, ", "), reason)
 }
 
 // validParams keeps the params `check` accepts, judged one at a time (the
@@ -676,7 +679,7 @@ func validParams(requested map[string]string, check func(map[string]string) *par
 	var warnings []string
 	for _, name := range slices.Sorted(maps.Keys(requested)) {
 		if v := check(map[string]string{name: requested[name]}); v != nil {
-			warnings = append(warnings, fmt.Sprintf("connection parameters not applied: %s (%s)", name, v.Message))
+			warnings = append(warnings, paramsNotApplied([]string{name}, v.Message))
 			continue
 		}
 		kept[name] = requested[name]
@@ -709,7 +712,7 @@ func (s *WorkspaceService) delegatedParams(ctx context.Context, actor Actor, tpl
 	if len(dropped) == 0 {
 		return kept, nil
 	}
-	return kept, []string{fmt.Sprintf("connection parameters not applied: %s (%s)", strings.Join(dropped, ", "), reason)}
+	return kept, []string{paramsNotApplied(dropped, reason)}
 }
 
 // paramRights is what the protocolParams right is judged on: the user as

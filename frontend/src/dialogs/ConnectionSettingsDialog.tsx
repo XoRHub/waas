@@ -49,8 +49,9 @@ export function ConnectionSettingsDialog({
   const names = protocols.map((p) => p.name);
   const defaultProtocol = protocols.find((p) => p.default)?.name ?? workspace.protocol ?? '';
   const savedProtocol = saved?.protocol || defaultProtocol;
-  // A protocol no longer offered must not be saved back.
-  const initialChosen = names.includes(savedProtocol) ? savedProtocol : defaultProtocol;
+  // A protocol no longer offered must not be saved back; an empty list says nothing.
+  const initialChosen =
+    names.length === 0 || names.includes(savedProtocol) ? savedProtocol : defaultProtocol;
   const [chosen, setChosen] = useState(initialChosen);
   const [tab, setTab] = useState(initialChosen || (names[0] ?? ''));
   // Params kept per protocol so switching tabs never loses edits.

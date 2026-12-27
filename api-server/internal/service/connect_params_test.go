@@ -183,8 +183,9 @@ func TestConnectParamsAdminInvalidDropped(t *testing.T) {
 	}
 }
 
-// A preference for a protocol the template dropped, or for a template that
-// is gone, opens the default desktop without the stale params.
+// A preference for a protocol the template dropped, or for a template deleted
+// before the workspace left Running, opens the default desktop without the
+// stale params.
 func TestConnectStalePreference(t *testing.T) {
 	saved := map[string]string{"color-depth": "16"}
 	for name, tc := range map[string]struct {
@@ -192,7 +193,7 @@ func TestConnectStalePreference(t *testing.T) {
 		deleted  bool
 		warning  string
 	}{
-		"protocol no longer offered": {protocol: "rdp", warning: `protocol "rdp" is no longer offered: connected with "vnc", without`},
+		"protocol no longer offered": {protocol: "rdp", warning: `protocol "rdp" is no longer offered: connected with "vnc"; connection parameters not applied: color-depth (saved for "rdp")`},
 		"template deleted":           {deleted: true, warning: "no longer describes protocol"},
 		"both":                       {protocol: "rdp", deleted: true, warning: `connected with "vnc"`},
 	} {
@@ -344,6 +345,34 @@ func (c failingPolicyList) List(ctx context.Context, list client.ObjectList, opt
 		return errors.New("apiserver unavailable")
 	}
 	return c.Client.List(ctx, list, opts...)
+}
+
+// failingTemplateGet is a cluster where templates cannot be read.
+type failingTemplateGet struct{ client.Client }
+
+func (c failingTemplateGet) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if _, ok := obj.(*waasv1alpha2.WorkspaceTemplate); ok {
+		return errors.New("apiserver unavailable")
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
+}
+
+// A failed lookup is not a deleted template: nothing gets silently dropped.
+func TestConnectTemplateLookupErrorWithPreference(t *testing.T) {
+	for name, in := range map[string]ConnectInput{
+		"params":   {Params: map[string]string{"color-depth": "16"}},
+		"protocol": {Protocol: "rdp"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+			runningWorkspace(t, f, "uid-1")
+			f.workspace.kube = failingTemplateGet{f.workspace.kube}
+			_, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1", in)
+			if err == nil || !strings.Contains(err.Error(), "apiserver unavailable") {
+				t.Fatalf("err = %v, want the lookup failure", err)
+			}
+		})
+	}
 }
 
 // failingUserLookup is a user store that cannot be read.

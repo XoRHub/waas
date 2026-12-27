@@ -44,10 +44,13 @@ the driver's `Capabilities` (`api-server/internal/driver/driver.go`).
    fails on a stale preference: what no longer fits is dropped with a
    response warning. That covers a param the user may not override; an
    invalid value or unregistered name (admins included); every param when
-   the template is gone or no longer describes the running protocol; and a
+   the template no longer describes the running protocol (clipboard, file
+   transfer and audio are then denied too, its locks being unknown); and a
    requested protocol the template no longer offers, replaced by the
    default without the params sent for it. Remote workspaces do the same
    for an undeclared protocol and an invalid param.
+   A deleted template is not such a case: the operator puts the workspace in
+   `Pending`, so connect answers 409.
    A dropped restrictive param (e.g. `disable-copy=true`) therefore no longer
    restricts the session; rights stay bounded by the policy and the template.
 3. `effectiveGrant.direction = policyGrant.direction AND NOT(effective
