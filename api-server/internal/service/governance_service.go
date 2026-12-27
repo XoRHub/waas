@@ -14,10 +14,8 @@ import (
 	"strings"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -187,10 +185,11 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 		return &model.QuotaStatus{Policy: "", Features: featureFlags(nil, isAdmin)}, nil
 	}
 
-	use, err := s.usageOf(ctx, user.ID, images.Items)
+	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, user.ID)
 	if err != nil {
 		return nil, err
 	}
+	use := usageOf(inv.OwnerLoads(user.ID, nil, nil, images.Items))
 
 	status := &model.QuotaStatus{
 		Policy:               pol.Name,
@@ -264,31 +263,9 @@ type usage struct {
 	retainedStorage string
 }
 
-// usageOf computes one owner's live aggregates (same math as pkg/policy).
-// Retained volumes weigh on storage exactly as in the admission webhook.
-func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog []waasv1alpha2.WorkspaceImage) (usage, error) {
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := s.kube.List(ctx, all, client.InNamespace(s.namespace)); err != nil {
-		return usage{}, fmt.Errorf("listing workspaces: %w", err)
-	}
-	templates := &waasv1alpha2.WorkspaceTemplateList{}
-	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
-		return usage{}, fmt.Errorf("listing templates: %w", err)
-	}
-	// ONE templates LIST + the shared pkg/policy.OwnerLoads: this used to
-	// be a per-workspace GET (an N+1 re-run by the 15s quota poll) with a
-	// locally diverged vanished-template fallback that undercounted
-	// storage versus the enforcement.
-	loads := policy.OwnerLoads(all.Items, ownerID, "", policy.TemplatesByName(templates.Items), catalog)
-	retained := &corev1.PersistentVolumeClaimList{}
-	if err := s.kube.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha2.LabelRetained: "true",
-		waasv1alpha2.LabelOwner:    ownerID,
-	}); err != nil {
-		return usage{}, fmt.Errorf("listing retained volumes: %w", err)
-	}
-	loads = append(loads, policy.RetainedVolumeLoads(retained.Items, types.NamespacedName{})...)
-
+// usageOf sums one owner's loads (same math as pkg/policy). Retained
+// volumes weigh on storage exactly as in the admission webhook.
+func usageOf(loads []policy.Load) usage {
 	var cpu, mem, sto, retainedSto = newQty(), newQty(), newQty(), newQty()
 	out := usage{}
 	for _, l := range loads {
@@ -311,7 +288,7 @@ func (s *GovernanceService) usageOf(ctx context.Context, ownerID string, catalog
 		"cpu": cpu.String(), "memory": mem.String(), "storage": sto.String(),
 	}
 	out.retainedStorage = retainedSto.String()
-	return out, nil
+	return out
 }
 
 // ---------------------------------------------------------------- admin
@@ -938,17 +915,15 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 	if err != nil {
 		return nil, err
 	}
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := s.kube.List(ctx, all, client.InNamespace(s.namespace)); err != nil {
-		return nil, fmt.Errorf("listing workspaces: %w", err)
+	// One inventory for every owner: listing per owner cost three LISTs
+	// per row.
+	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, "")
+	if err != nil {
+		return nil, err
 	}
-
-	owners := map[string]bool{}
-	for i := range all.Items {
-		owners[all.Items[i].Spec.Owner] = true
-	}
+	owners := inv.Owners()
 	out := make([]model.UserUsage, 0, len(owners))
-	for ownerID := range owners {
+	for _, ownerID := range owners {
 		row := model.UserUsage{UserID: ownerID}
 		id := policy.Identity{Owner: ownerID}
 		if user, err := s.users.FindByID(ctx, ownerID); err == nil {
@@ -959,10 +934,7 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 		if pol, _, denial := policy.Resolve(policies.Items, id); denial == nil {
 			row.Policy = pol.Name
 		}
-		use, err := s.usageOf(ctx, ownerID, images.Items)
-		if err != nil {
-			return nil, err
-		}
+		use := usageOf(inv.OwnerLoads(ownerID, nil, nil, images.Items))
 		row.Workspaces = use.workspaces
 		row.Used = use.used
 		out = append(out, row)

@@ -301,6 +301,16 @@ func (w *Workspace) EffectiveWorkloadName() string {
 	return "ws-" + w.Name
 }
 
+// EffectiveHomeVolumeName names this workspace's home PVC: the volume
+// attached through spec.homeVolumeName, or the derived
+// "<workloadName>-home".
+func (w *Workspace) EffectiveHomeVolumeName() string {
+	if w.Spec.HomeVolumeName != "" {
+		return w.Spec.HomeVolumeName
+	}
+	return w.EffectiveWorkloadName() + "-home"
+}
+
 // +kubebuilder:object:root=true
 
 // WorkspaceList contains a list of Workspace.

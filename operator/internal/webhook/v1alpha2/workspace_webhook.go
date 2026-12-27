@@ -500,62 +500,16 @@ func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Works
 		}
 	}
 
-	load, known := policy.LoadOf(ws, tpl, img)
-	// An adopted volume already has its size: the quota must weigh the
-	// real claim, not the template's claim size.
-	if ws.Spec.HomeVolumeName != "" && tpl.Spec.HomeEnabled() {
-		pvc := &corev1.PersistentVolumeClaim{}
-		if err := v.Client.Get(ctx, types.NamespacedName{
-			Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName,
-		}, pvc); err == nil {
-			if size, ok := pvc.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
-				load.Storage = size
-			}
-		}
-	}
-	others, err := v.otherLoads(ctx, ws, tpl, id.Owner, catalog.Items)
+	inv, err := policy.ListInventory(ctx, v.Client, ws.Namespace, id.Owner)
 	if err != nil {
 		return warnings, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("computing current usage: %v", err)}
 	}
+	load, known := inv.LoadOf(ws, tpl, img)
+	others := inv.OwnerLoads(id.Owner, ws, tpl, catalog.Items)
 	if d := policy.CheckLimits(load, known, img, pol, others); d != nil {
 		return warnings, d
 	}
 	return warnings, nil
-}
-
-// otherLoads sums the footprint of the owner's OTHER workspaces. A
-// sibling whose template vanished still counts for count and storage
-// (its home PVC exists) with zero compute.
-func (v *WorkspaceValidator) otherLoads(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, owner string, catalog []waasv1alpha2.WorkspaceImage) ([]policy.Load, error) {
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
-		return nil, err
-	}
-	templates := &waasv1alpha2.WorkspaceTemplateList{}
-	if err := v.Client.List(ctx, templates, client.InNamespace(ws.Namespace)); err != nil {
-		return nil, err
-	}
-	// Shared implementation (pkg/policy.OwnerLoads): the webhook, the
-	// reconciler and the portal quota view compute the SAME loads with
-	// the SAME vanished-template fallback.
-	loads := policy.OwnerLoads(all.Items, owner, ws.Name, policy.TemplatesByName(templates.Items), catalog)
-	// Retained volumes weigh on the aggregate storage cap (never on the
-	// workspace count): keeping a volume is keeping its quota share.
-	retained := &corev1.PersistentVolumeClaimList{}
-	if err := v.Client.List(ctx, retained, client.MatchingLabels{
-		waasv1alpha2.LabelRetained: "true",
-		waasv1alpha2.LabelOwner:    owner,
-	}); err != nil {
-		return nil, err
-	}
-	// Without a persistent home nothing is adopted: a retained volume it
-	// names keeps counting.
-	var adopting types.NamespacedName
-	if tpl.Spec.HomeEnabled() {
-		adopting = types.NamespacedName{Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName}
-	}
-	loads = append(loads, policy.RetainedVolumeLoads(retained.Items, adopting)...)
-	return loads, nil
 }
 
 func (v *WorkspaceValidator) bypassed(username string, groups []string) bool {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -369,6 +372,66 @@ func TestQuotaCountsRunningWorkspaces(t *testing.T) {
 	// template's sidecars): the quota view no longer carries one.
 	if raw, err := json.Marshal(quota); err != nil || strings.Contains(string(raw), "sidecarOverhead") {
 		t.Fatalf("the quota view must not carry sidecarOverhead, got %s (%v)", raw, err)
+	}
+}
+
+// The quota views weigh an attached volume at its real size, and each
+// owner's retained volumes on that owner alone.
+func TestUsageWeighsAttachedAndRetainedVolumes(t *testing.T) {
+	svc := newGovernanceFixture(t, []model.User{{ID: "u1", Username: "u1"}, {ID: "u2", Username: "u2"}},
+		[]waasv1alpha2.WorkspacePolicy{pol("default", 0, 5)})
+	ctx := context.Background()
+
+	volume := func(name, owner, size string, retained bool) *corev1.PersistentVolumeClaim {
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS, Labels: map[string]string{waasv1alpha2.LabelOwner: owner}},
+			Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)},
+			}},
+		}
+		if retained {
+			pvc.Labels[waasv1alpha2.LabelRetained] = "true"
+		}
+		return pvc
+	}
+	workspace := func(name, owner, volume string) *waasv1alpha2.Workspace {
+		return &waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: owner, HomeVolumeName: volume},
+		}
+	}
+	for _, obj := range []client.Object{
+		// The template's claim defaults to 10Gi.
+		&waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS}},
+		workspace("w-attached", "u1", "old-home"),
+		workspace("w-plain", "u2", ""),
+		volume("old-home", "u1", "50Gi", false),
+		volume("kept", "u1", "5Gi", true),
+		volume("kept-u2", "u2", "1Gi", true),
+	} {
+		if err := svc.kube.Create(ctx, obj); err != nil {
+			t.Fatalf("seeding %s: %v", obj.GetName(), err)
+		}
+	}
+
+	quota, err := svc.Quota(ctx, Actor{ID: "u1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quota.Used["storage"] != "55Gi" {
+		t.Fatalf("u1 holds a 50Gi attached and a 5Gi retained volume, got %v", quota.Used)
+	}
+
+	rows, err := svc.AdminUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, row := range rows {
+		got[row.UserID] = row.Used["storage"]
+	}
+	if want := map[string]string{"u1": "55Gi", "u2": "11Gi"}; !maps.Equal(got, want) {
+		t.Fatalf("admin usage: got %v, want %v", got, want)
 	}
 }
 

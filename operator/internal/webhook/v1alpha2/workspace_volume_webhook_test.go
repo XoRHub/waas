@@ -100,3 +100,23 @@ func TestRetainedVolumesWeighOnStorageQuota(t *testing.T) {
 		t.Fatalf("expected QuotaExceeded with a retained volume in the aggregate, got %v", err)
 	}
 }
+
+// A sibling's attached volume weighs its real size, not its template's:
+// 50Gi attached + 10Gi asked exceed a 30Gi cap that 10Gi + 10Gi would fit.
+func TestAttachedVolumeOfASiblingWeighsItsRealSize(t *testing.T) {
+	cap30 := resource.MustParse("30Gi")
+	pol := defaultPolicy()
+	pol.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{Storage: &cap30}
+	template := tpl()
+	template.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")}
+	// Relabeled live by the operator, as once the sibling is reconciled.
+	attached := retainedPVC("old-home", "default", ownerUUID, "50Gi")
+	delete(attached.Labels, waasv1alpha2.LabelRetained)
+	sibling := workspace("w0", func(w *waasv1alpha2.Workspace) { w.Spec.HomeVolumeName = "old-home" })
+	v := newValidator(t, template, catalogImage(), pol, attached, sibling)
+
+	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1"))
+	if err == nil || !strings.Contains(err.Error(), "QuotaExceeded") {
+		t.Fatalf("expected QuotaExceeded with a 50Gi attached volume in the aggregate, got %v", err)
+	}
+}
