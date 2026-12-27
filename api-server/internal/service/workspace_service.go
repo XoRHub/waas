@@ -905,7 +905,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 		// source. Resolution failure is a hard error —
 		// silently connecting with stale credentials would be worse.
 		if entry != nil && entry.CredentialsSecretRef != "" {
-			if err := s.applyCredentialsSecret(ctx, entry.CredentialsSecretRef, info); err != nil {
+			if _, err := s.applyCredentialsSecret(ctx, entry.CredentialsSecretRef, info); err != nil {
 				return nil, err
 			}
 		}
@@ -923,7 +923,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 		if tpl.Spec.OS == waasv1alpha2.OSWindows {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q declares %s on a windows VM without a credentialsSecretRef: the operator injects no credentials into a KubeVirt VM, so the protocol entry must name the Secret holding the VM's own account", tpl.Name, info.Protocol))
 		}
-		if err := s.applyCredentialsSecret(ctx, secret, info); err != nil {
+		if _, err := s.applyCredentialsSecret(ctx, secret, info); err != nil {
 			return nil, err
 		}
 	}
@@ -985,13 +985,12 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 		Params:   mergeParams(entry.Params, session.Params),
 		SFTP:     servesFiles(rw, entry),
 	}
-	if err := s.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil {
+	secret, err := s.applyCredentialsSecret(ctx, rw.SecretName, info)
+	if err != nil {
 		return nil, err
 	}
 	if p, _ := protocol.Lookup(entry.Name); info.SFTP && p.RemoteSFTPLogin {
-		if info.SFTPLogin, err = s.sftpLogin(ctx, rw.SecretName, entry); err != nil {
-			return nil, err
-		}
+		info.SFTPLogin = sftpLogin(secret, entry)
 		info.SFTP = info.SFTPLogin != nil
 	}
 	return info, nil
@@ -1000,13 +999,9 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 // sftpLogin resolves the SSH side of an endpoint's SFTP from the sftp-*
 // keys of its credentials Secret; nil when the Secret holds no complete
 // login (the row's key list said otherwise), which turns the SFTP off.
-func (s *WorkspaceService) sftpLogin(ctx context.Context, secretName string, entry model.RemoteProtocol) (*model.SFTPLogin, error) {
-	secret := &corev1.Secret{}
-	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: secretName}, secret); err != nil {
-		return nil, fmt.Errorf("resolving credentials secret %s: %w", secretName, err)
-	}
+func sftpLogin(secret *corev1.Secret, entry model.RemoteProtocol) *model.SFTPLogin {
 	if !sftpLoginStored(func(key string) bool { return len(secret.Data[key]) > 0 }) {
-		return nil, nil
+		return nil
 	}
 	login := &model.SFTPLogin{
 		Username:   string(secret.Data[sftpUsernameKey]),
@@ -1017,7 +1012,7 @@ func (s *WorkspaceService) sftpLogin(ctx context.Context, secretName string, ent
 	if entry.SFTP != nil {
 		login.Port, login.HostKey = entry.SFTP.Port, entry.SFTP.HostKey
 	}
-	return login, nil
+	return login
 }
 
 // applyCredentialsSecret loads a protocol's credentials Secret into the
@@ -1025,11 +1020,12 @@ func (s *WorkspaceService) sftpLogin(ctx context.Context, secretName string, ent
 // password, private-key, passphrase. One resolver serves cluster and
 // remote workspaces alike, which is why the ssh keys are still read
 // here: no in-cluster protocol consumes them (vnc and windows rdp are
-// username/password only), remote ssh sessions do.
-func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name string, info *model.ConnectionInfo) error {
+// username/password only), remote ssh sessions do. It returns the Secret
+// for what else a caller reads from it (a remote endpoint's SFTP login).
+func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name string, info *model.ConnectionInfo) (*corev1.Secret, error) {
 	secret := &corev1.Secret{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, secret); err != nil {
-		return fmt.Errorf("resolving credentials secret %s: %w", name, err)
+		return nil, fmt.Errorf("resolving credentials secret %s: %w", name, err)
 	}
 	if v, ok := secret.Data["username"]; ok {
 		info.Username = string(v)
@@ -1046,7 +1042,7 @@ func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name stri
 	if v, ok := secret.Data["passphrase"]; ok {
 		info.Params["passphrase"] = string(v)
 	}
-	return nil
+	return secret, nil
 }
 
 func (s *WorkspaceService) fetchByID(ctx context.Context, actor Actor, id string) (*waasv1alpha2.Workspace, error) {

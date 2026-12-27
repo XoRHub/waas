@@ -336,7 +336,7 @@ func TestHandshakeEnablesSFTPOnlyOnAnOptedInEndpoint(t *testing.T) {
 }
 
 // On vnc the SSH login is not the screen's: an opted-in session without
-// one gets no SFTP (guacd would try the VNC password on the SSH server),
+// one gets no SFTP (guacd would attempt SSH with an empty login and abort the session),
 // and with one guacd is sent it, towards the session's own host.
 func TestHandshakeVNCSFTPNeedsItsOwnLogin(t *testing.T) {
 	for _, tc := range []struct {

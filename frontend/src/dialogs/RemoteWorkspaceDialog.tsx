@@ -66,10 +66,18 @@ export function RemoteWorkspaceDialog({
   // The endpoints whose Files (SFTP) need an SSH login of their own (vnc:
   // the screen's password is not an SSH one).
   const sftpLogin = protocols.some((p) => p.files && metaOf(p.name)?.remoteSftpLogin);
+  // The server deletes a stored SSH login once its target moves (another
+  // host or SSH port): it was not typed for that server.
+  const sftpPortOf = (list: { name: string; sftp?: { port?: number } }[]) =>
+    list.find((p) => metaOf(p.name)?.remoteSftpLogin)?.sftp?.port || 22;
+  const sftpMoved =
+    !!remote &&
+    (hostname.trim() !== remote.hostname ||
+      sftpPortOf(protocols) !== sftpPortOf(targetFromRemote(remote).protocols));
   // Stored or being typed: a username and a password or key, the rule the
   // server applies before it serves any file.
   const hasCred = (key: keyof typeof creds, stored: string) =>
-    creds[key] !== '' || !!remote?.credentialKeys?.includes(stored);
+    creds[key] !== '' || (!sftpMoved && !!remote?.credentialKeys?.includes(stored));
   const sftpLoginSet =
     hasCred('sftpUsername', 'sftp-username') &&
     (hasCred('sftpPassword', 'sftp-password') || hasCred('sftpPrivateKey', 'sftp-private-key'));
@@ -100,16 +108,21 @@ export function RemoteWorkspaceDialog({
       );
       return { ...p, params: Object.keys(cleaned).length > 0 ? cleaned : undefined };
     });
-    // Empty fields are omitted = "keep the stored value" on edit.
+    // Empty fields are omitted = "keep the stored value" on edit; the SSH
+    // login of the files only goes with its fieldset on screen.
     const credentials = Object.fromEntries(
-      Object.entries(creds).filter(([, v]) => v !== ''),
-    ) as RemoteWorkspaceInput['credentials'];
+      Object.entries(creds).filter(([k, v]) => v !== '' && (sftpLogin || !k.startsWith('sftp'))),
+    ) as NonNullable<RemoteWorkspaceInput['credentials']>;
+    // guacd uses a key over the password: a new password alone replaces
+    // the stored key, which the form could not remove otherwise.
+    if (credentials.sftpPassword && !credentials.sftpPrivateKey)
+      Object.assign(credentials, { sftpPrivateKey: '', sftpPassphrase: '' });
     const input: RemoteWorkspaceInput = {
       name,
       hostname,
       protocols: cleanedProtocols,
       macAddress: macAddress.trim() || undefined,
-      credentials: credentials && Object.keys(credentials).length > 0 ? credentials : undefined,
+      credentials: Object.keys(credentials).length > 0 ? credentials : undefined,
     };
     save.mutate({ id: remote?.id, input }, { onSuccess: onClose });
   };
@@ -294,6 +307,7 @@ export function RemoteWorkspaceDialog({
                       <input
                         autoComplete="off"
                         spellCheck={false}
+                        placeholder="203.0.113.10 ssh-ed25519 AAAA…"
                         className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                         value={current.sftp?.hostKey ?? ''}
                         onChange={(e) =>
@@ -355,6 +369,11 @@ export function RemoteWorkspaceDialog({
             {t('remote.sftpLogin')}
           </legend>
           <p className="text-xs text-slate-400 dark:text-slate-500">{t('remote.sftpLoginHint')}</p>
+          {sftpMoved && remote?.credentialKeys?.some((k) => k.startsWith('sftp-')) && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {t('remote.sftpLoginMoved')}
+            </p>
+          )}
           {!sftpLoginSet && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
               {t('remote.sftpLoginMissing')}

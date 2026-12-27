@@ -591,17 +591,18 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{pol})
 	actor := Actor{ID: "u1", Username: "u1"}
 	str := func(s string) *string { return &s }
+	const hostKey = "203.0.113.20 ssh-ed25519 AAAA"
 
 	in := RemoteWorkspaceInput{
 		Name: "desk", Hostname: "203.0.113.20",
-		Protocols:   []RemoteProtocolInput{{Name: "vnc", Port: 5900, Files: true, SFTP: &model.RemoteSFTP{Port: 2222, HostKey: " AAAA "}}},
+		Protocols:   []RemoteProtocolInput{{Name: "vnc", Port: 5900, Files: true, SFTP: &model.RemoteSFTP{Port: 2222, HostKey: " " + hostKey + " "}}},
 		Credentials: &RemoteCredentialsInput{Password: str("vnc-secret"), SFTPUsername: str("ops")},
 	}
 	rw, err := f.remote.Create(ctx, actor, in)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if got := rw.Protocols[0].SFTP; got == nil || got.Port != 2222 || got.HostKey != "AAAA" {
+	if got := rw.Protocols[0].SFTP; got == nil || got.Port != 2222 || got.HostKey != hostKey {
 		t.Fatalf("stored sftp = %+v", got)
 	}
 
@@ -638,7 +639,7 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 	if c := res.Capabilities; !c.FileUpload || !c.FileDownload || len(res.Warnings) != 0 {
 		t.Fatalf("with a login: capabilities %+v, warnings %v", c, res.Warnings)
 	}
-	want := model.SFTPLogin{Port: 2222, HostKey: "AAAA", Username: "ops", Password: "ssh-secret"}
+	want := model.SFTPLogin{Port: 2222, HostKey: hostKey, Username: "ops", Password: "ssh-secret"}
 	if !info.SFTP || info.SFTPLogin == nil || *info.SFTPLogin != want || info.Password != "vnc-secret" {
 		t.Fatalf("info sftp=%t login=%+v password=%q", info.SFTP, info.SFTPLogin, info.Password)
 	}
@@ -650,5 +651,85 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 	}
 	if _, info = connect(); info.SFTP || info.SFTPLogin != nil {
 		t.Fatalf("cleared login: info sftp=%t login=%+v", info.SFTP, info.SFTPLogin)
+	}
+}
+
+// A stored SFTP login is for one SSH server: moving the machine or its SSH
+// port drops the sftp-* keys the same request does not supply again (the
+// screen's credentials stay), and a refused rename writes nothing.
+func TestRemoteSFTPLoginDroppedWhenTargetMoves(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	actor := Actor{ID: "u1", Username: "u1"}
+	str := func(s string) *string { return &s }
+	input := func(host string, port int32, creds *RemoteCredentialsInput) RemoteWorkspaceInput {
+		return RemoteWorkspaceInput{
+			Name: "desk", Hostname: host,
+			Protocols:   []RemoteProtocolInput{{Name: "vnc", Port: 5900, Files: true, SFTP: &model.RemoteSFTP{Port: port}}},
+			Credentials: creds,
+		}
+	}
+	login := func() *RemoteCredentialsInput {
+		return &RemoteCredentialsInput{SFTPUsername: str("ops"), SFTPPassword: str("ssh-secret")}
+	}
+	stored := []string{"password", "sftp-password", "sftp-username"}
+
+	creds := login()
+	creds.Password = str("vnc-secret")
+	rw, err := f.remote.Create(ctx, actor, input("203.0.113.20", 0, creds))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "other", Hostname: "203.0.113.21", Protocol: "ssh", Port: 22}); err != nil {
+		t.Fatalf("create other: %v", err)
+	}
+
+	// Port 22 spelled out is the same server.
+	if rw, err = f.remote.Update(ctx, actor, rw.ID, input("203.0.113.20", 22, nil)); err != nil || !slices.Equal(rw.CredentialKeys, stored) {
+		t.Fatalf("same target: %+v, err %v", rw, err)
+	}
+
+	// A duplicate name is refused before the Secret is touched.
+	dup := input("203.0.113.99", 0, &RemoteCredentialsInput{Password: str("new")})
+	dup.Name = "other"
+	if _, err := f.remote.Update(ctx, actor, rw.ID, dup); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	info := &model.ConnectionInfo{}
+	if _, err := f.workspace.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil || info.Password != "vnc-secret" {
+		t.Fatalf("refused rename wrote the secret: password %q, err %v", info.Password, err)
+	}
+
+	for _, moved := range []RemoteWorkspaceInput{input("203.0.113.30", 0, nil), input("203.0.113.30", 2222, &RemoteCredentialsInput{SFTPPassword: str("typed-again")})} {
+		if rw, err = f.remote.Update(ctx, actor, rw.ID, moved); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		want := []string{"password"}
+		if moved.Credentials != nil {
+			want = append(want, "sftp-password")
+		}
+		if !slices.Equal(rw.CredentialKeys, want) {
+			t.Fatalf("moved to %s: keys %v, want %v", moved.Hostname, rw.CredentialKeys, want)
+		}
+		if rw, err = f.remote.Update(ctx, actor, rw.ID, input(moved.Hostname, moved.Protocols[0].SFTP.Port, login())); err != nil {
+			t.Fatalf("storing the login again: %v", err)
+		}
+	}
+}
+
+func TestRemoteSFTPHostKeyIsAKnownHostsLine(t *testing.T) {
+	for key, ok := range map[string]bool{
+		"":                                   true,
+		"203.0.113.20 ssh-ed25519 AAAA":      true,
+		"@cert-authority * ssh-ed25519 AAAA": true,
+		"AAAA":                               false,
+		"ssh-ed25519 AAAA":                   false,
+		"@revoked ssh-ed25519 AAAA":          false,
+		"h ssh-ed25519 AAAA\nh ssh-rsa BBBB": false,
+	} {
+		_, err := normalizeRemoteProtocols(RemoteWorkspaceInput{Protocols: []RemoteProtocolInput{{Name: "vnc", Port: 5900, Files: true, SFTP: &model.RemoteSFTP{HostKey: key}}}})
+		if (err == nil) != ok {
+			t.Errorf("hostKey %q: err %v, want ok=%t", key, err, ok)
+		}
 	}
 }

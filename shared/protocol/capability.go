@@ -68,10 +68,10 @@ func DocOf(n CapabilityName) CapabilityDoc { return capabilityDocs[n] }
 // comment on the cell below.
 var capabilityNotes = map[string]map[CapabilityName]string{
 	"vnc": {
-		FileTransfer: agentFilesNote + "; " + vncSFTPFilesNote,
+		FileTransfer: agentFilesNote + "; " + vncSFTPFilesNote + "; unavailable elsewhere",
 		Audio:        "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port",
 		Resize:       "in-cluster workspaces only: a remote vnc machine is never resized",
-		UploadLimit:  agentFilesNote + "; " + vncSFTPFilesNote + ", counted per file there",
+		UploadLimit:  agentFilesNote + "; " + vncSFTPFilesNote + " (the limit is per file there); unavailable elsewhere",
 	},
 	"ssh": {
 		FileTransfer: sftpFilesNote,
@@ -88,7 +88,7 @@ var capabilityNotes = map[string]map[CapabilityName]string{
 const agentFilesNote = "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent)"
 
 // Where guacd's SFTP serves the files of a vnc session.
-const vncSFTPFilesNote = "remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP; unavailable elsewhere"
+const vncSFTPFilesNote = "remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP"
 
 // Where guacd's SFTP serves the files of an ssh session.
 const sftpFilesNote = "remote workspaces whose ssh endpoint enables Files (SFTP) only, over the terminal's own SSH credentials"

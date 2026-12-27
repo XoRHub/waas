@@ -173,8 +173,8 @@ func paramValue(name string, params ConnectionParams) string {
 	case name == "sftp-disable-download":
 		return strconv.FormatBool(!params.Files.Download)
 	// The rest of the family is the stored SSH login, towards the
-	// session's own host, where the protocol needs one (vnc: guacd must
-	// never try the screen's password on the SSH server); everything else
+	// session's own host, where the protocol needs one (vnc: the screen's
+	// password is not an SSH credential); everything else
 	// (another host, a root directory) keeps guacd's defaults.
 	case strings.HasPrefix(name, "sftp-"):
 		login := params.SFTPLogin

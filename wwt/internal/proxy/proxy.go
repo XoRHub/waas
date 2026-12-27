@@ -128,7 +128,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// guacd's own file transfer only exists where the endpoint opted in;
 	// everywhere else (every in-cluster session) the grant is the
 	// waas-agent's and must not reach guacd. Where the protocol's login is
-	// not SSH's, no SSH login means no SFTP: guacd would try the screen's.
+	// not SSH's, no SSH login means no SFTP: guacd would attempt SSH
+	// with an empty username and password and abort the session.
 	var files auth.FileTransferGrant
 	var sftpLogin *guac.SFTPLogin
 	if info.SFTP && (!p.RemoteSFTPLogin || info.SFTPLogin != nil) {

@@ -186,6 +186,10 @@ describe('RemoteWorkspaceDialog', () => {
     expect(screen.getByText(/SSH server's identity is not verified/)).toBeInTheDocument();
     expect(screen.getByText(/Files stay off until/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('SSH port'), '2222');
+    expect(screen.getByLabelText(/SSH host key/)).toHaveAttribute(
+      'placeholder',
+      '203.0.113.10 ssh-ed25519 AAAA…',
+    );
     await userEvent.type(screen.getByLabelText(/SSH host key/), 'AAAA');
     await userEvent.type(screen.getByLabelText('SFTP username'), 'ops');
     await userEvent.type(screen.getByLabelText('SFTP password'), 'pw');
@@ -204,7 +208,44 @@ describe('RemoteWorkspaceDialog', () => {
         sftp: { port: 2222, hostKey: 'AAAA' },
       },
     ]);
-    expect(input.credentials).toEqual({ sftpUsername: 'ops', sftpPassword: 'pw' });
+    // A password without a key replaces a stored key: guacd would use the key.
+    expect(input.credentials).toEqual({
+      sftpUsername: 'ops',
+      sftpPassword: 'pw',
+      sftpPrivateKey: '',
+      sftpPassphrase: '',
+    });
+  });
+
+  // A stored SSH login belongs to one server, and one typed into a
+  // fieldset that is gone is not sent.
+  it('warns that a moved machine loses its SSH login and sends none once Files is off', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{
+          ...lab,
+          protocol: 'vnc',
+          port: 5900,
+          protocols: [{ name: 'vnc', port: 5900, files: true }],
+          credentialKeys: ['sftp-password', 'sftp-username'],
+        }}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
+    expect(screen.queryByText(/stored SSH login is deleted/)).toBeNull();
+    expect(screen.queryByText(/Files stay off until/)).toBeNull();
+    await userEvent.type(screen.getByLabelText('SSH port'), '2222');
+    expect(screen.getByText(/stored SSH login is deleted/)).toBeInTheDocument();
+    expect(screen.getByText(/Files stay off until/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('SFTP password'), 'pw');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Files (SFTP)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.credentials).toBeUndefined();
   });
 
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {

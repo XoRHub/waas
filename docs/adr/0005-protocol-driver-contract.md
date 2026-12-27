@@ -1705,8 +1705,9 @@ vnc, with an SSH login of its own (last point below); rdp is not covered.
   a file and read or copy it) and from the machine itself (`scp`, `curl`).
   The clipboard grant bounds pasting and copying only.
 - **vnc: an SSH login apart from the screen's.** The VNC password is not
-  an SSH credential, and guacd left alone would try the session's own
-  username and password on the SSH server. So a vnc endpoint's SFTP has
+  an SSH credential, and guacd's vnc does not reuse it: without a login
+  it would attempt SSH with an empty username and password and abort the
+  whole session. So a vnc endpoint's SFTP has
   its own login (`Info.RemoteSFTPLogin`, served as `remoteSftpLogin`):
   - the SSH port (22 when unset) and optional host key are stored with
     the endpoint (`sftp` in its entry of the `protocols` column, no

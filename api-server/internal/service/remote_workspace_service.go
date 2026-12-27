@@ -140,8 +140,8 @@ const (
 )
 
 // sftpLoginStored: a username and a password or key. Anything less and
-// guacd would be left to try the screen's own username or password on
-// the SSH server.
+// guacd would attempt SSH with an empty username or password and abort
+// the whole session.
 func sftpLoginStored(has func(key string) bool) bool {
 	return has(sftpUsernameKey) && (has(sftpPasswordKey) || has(sftpPrivateKeyKey))
 }
@@ -263,9 +263,16 @@ func normalizeRemoteProtocols(in RemoteWorkspaceInput) ([]model.RemoteProtocol, 
 			if sftp.Port < 0 || sftp.Port > 65535 {
 				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: port must be between 1 and 65535", e.Name))
 			}
-			// guacd reads one known-hosts entry.
+			// guacd reads one known-hosts entry: [@marker] hosts keytype key.
 			if strings.ContainsAny(sftp.HostKey, "\r\n") {
 				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: hostKey must be a single line", e.Name))
+			}
+			fields := strings.Fields(sftp.HostKey)
+			if len(fields) > 0 && strings.HasPrefix(fields[0], "@") {
+				fields = fields[1:]
+			}
+			if sftp.HostKey != "" && len(fields) < 3 {
+				return nil, apierror.BadRequest(fmt.Sprintf("protocols[%s].sftp: hostKey must be a known_hosts line (host, key type, key), such as \"203.0.113.10 ssh-ed25519 AAAA…\"", e.Name))
 			}
 			if *sftp == (model.RemoteSFTP{}) {
 				sftp = nil
@@ -302,6 +309,32 @@ func servesFiles(rw *model.RemoteWorkspace, e model.RemoteProtocol) bool {
 		return false
 	}
 	return !info.RemoteSFTPLogin || sftpLoginStored(func(key string) bool { return slices.Contains(rw.CredentialKeys, key) })
+}
+
+// sftpTargetMoved: the SSH server a stored sftp-* login was typed for is
+// not the one it would now be sent to (another host, another SSH port).
+func sftpTargetMoved(rw *model.RemoteWorkspace, hostname string, protocols []model.RemoteProtocol) bool {
+	if hostname != rw.Hostname {
+		return true
+	}
+	for i := range protocols {
+		if info, _ := protocol.Lookup(protocols[i].Name); info.RemoteSFTPLogin && sftpPort(rw.ProtocolNamed(protocols[i].Name)) != sftpPort(&protocols[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// sftpPort is the SSH port an endpoint's SFTP connects to (22 unset).
+func sftpPort(e *model.RemoteProtocol) int32 {
+	if e == nil || e.SFTP == nil || e.SFTP.Port == 0 {
+		return 22
+	}
+	return e.SFTP.Port
+}
+
+func duplicateRemoteName(name string) error {
+	return apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", name))
 }
 
 // validateRemoteInput is a method (not a free function) to reach the
@@ -382,7 +415,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 	rw.SecretName = "waas-remote-" + rw.ID
 
 	// Secret first (rollback is trivial), row second.
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true, false)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +428,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 				"secret", rw.SecretName, "error", delErr)
 		}
 		if errors.Is(err, repository.ErrDuplicate) {
-			return nil, apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", rw.Name))
+			return nil, duplicateRemoteName(rw.Name)
 		}
 		return nil, err
 	}
@@ -429,21 +462,34 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 	if err != nil {
 		return nil, err
 	}
-	rw.Name = strings.TrimSpace(in.Name)
-	rw.Hostname = strings.TrimSpace(in.Hostname)
+	name, hostname := strings.TrimSpace(in.Name), strings.TrimSpace(in.Hostname)
+	// Before the Secret is written: a refused rename must not leave new
+	// credentials stored for the old host.
+	if name != rw.Name {
+		mine, err := s.remotes.ListByOwner(ctx, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(mine, func(o model.RemoteWorkspace) bool { return o.Name == name }) {
+			return nil, duplicateRemoteName(name)
+		}
+	}
+	moved := sftpTargetMoved(rw, hostname, protocols)
+	rw.Name = name
+	rw.Hostname = hostname
 	rw.Protocols = protocols
 	rw.MACAddress = canonicalMAC(in.MACAddress)
 	rw.UpdatedAt = time.Now().UTC()
 	syncLegacyProtocolFields(rw)
 
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false, moved)
 	if err != nil {
 		return nil, err
 	}
 	rw.CredentialKeys = keys
 	if err := s.remotes.Update(ctx, rw); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
-			return nil, apierror.Conflict(fmt.Sprintf("you already have a remote workspace named %q", rw.Name))
+			return nil, duplicateRemoteName(rw.Name)
 		}
 		return nil, err
 	}
@@ -663,8 +709,10 @@ func (s *RemoteWorkspaceService) fetchOwned(ctx context.Context, actor Actor, id
 
 // writeCredentials creates or patches the credentials Secret and returns
 // the sorted list of keys it now holds. On create, a Secret always
-// exists (possibly empty) so delete/rotate logic stays uniform.
-func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew bool) ([]string, error) {
+// exists (possibly empty) so delete/rotate logic stays uniform. dropSFTP
+// deletes the stored sftp-* keys the input does not supply again: their
+// SSH server changed, and they must not be sent to the new one.
+func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew, dropSFTP bool) ([]string, error) {
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: rw.SecretName}}
 	if !isNew {
 		if err := s.kube.Get(ctx, client.ObjectKeyFromObject(secret), secret); err != nil && !apierrors.IsNotFound(err) {
@@ -683,7 +731,15 @@ func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model
 	secret.Labels["waas.xorhub.io/remote-workspace"] = rw.ID
 	secret.Labels[ownerLabel] = rw.OwnerID
 
-	for key, value := range (in).secretKeys() {
+	supplied := in.secretKeys()
+	if dropSFTP {
+		for _, key := range []string{sftpUsernameKey, sftpPasswordKey, sftpPrivateKeyKey, sftpPassphraseKey} {
+			if supplied[key] == nil {
+				delete(secret.Data, key)
+			}
+		}
+	}
+	for key, value := range supplied {
 		switch {
 		case value == nil:
 			// keep stored value

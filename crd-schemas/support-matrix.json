@@ -143,7 +143,7 @@
           "handler": "waas",
           "reason": "",
           "enforcement": "gateway",
-          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent); remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP; unavailable elsewhere, counted per file there"
+          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent); remote workspaces whose vnc endpoint enables Files (SFTP) and stores SSH credentials for it, over guacd's SFTP (the limit is per file there); unavailable elsewhere"
         },
         {
           "name": "idleDisconnect",
