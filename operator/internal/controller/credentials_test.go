@@ -286,7 +286,7 @@ func credentialFailures() []credentialFailure {
 
 func stalePodCopy() *corev1.Secret {
 	s := &corev1.Secret{StringData: map[string]string{"password": "stale"}}
-	s.Namespace, s.Name = "default", "ws-marc"
+	s.Namespace, s.Name, s.Labels = "default", "ws-marc", workspaceLabels(workspace())
 	return s
 }
 

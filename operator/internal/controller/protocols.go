@@ -122,8 +122,8 @@ func (r *WorkspaceReconciler) ensureProtocolConfig(ctx context.Context, ws *waas
 	err := r.Get(ctx, key, existing)
 	if len(data) == 0 {
 		// No config file to mount: drop any stale ConfigMap (the template
-		// served another protocol before).
-		if err == nil {
+		// served another protocol before). Somebody else's is none of ours.
+		if err == nil && ownedBy(existing, ws) {
 			if derr := r.Delete(ctx, existing); derr != nil && !apierrors.IsNotFound(derr) {
 				return fmt.Errorf("deleting protocol config %s: %w", key.Name, derr)
 			}
@@ -153,6 +153,8 @@ func (r *WorkspaceReconciler) ensureProtocolConfig(ctx context.Context, ws *waas
 		}
 	case err != nil:
 		return fmt.Errorf("fetching protocol config %s: %w", key.Name, err)
+	case !ownedBy(existing, ws):
+		return r.requireOwned(existing, ws)
 	case stale:
 		existing.Data = data
 		if err := r.Update(ctx, existing); err != nil {

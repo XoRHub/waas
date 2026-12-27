@@ -242,18 +242,27 @@ func TestHomeVolumeOfAnotherWorkspaceExpandedOnlyOnceTakenOver(t *testing.T) {
 	}
 }
 
-// A volume of a DIFFERENT owner is refused, never expanded.
+// A volume of a DIFFERENT owner, or one carrying no owner at all (not
+// provisioned by the operator), is refused, never relabeled nor expanded:
+// a visible NameConflict naming the label that hands the volume over.
 func TestHomeVolumeOfAnotherOwnerRefusedNotExpanded(t *testing.T) {
-	pvc := boundHome("ws-marc-home", "5Gi")
-	pvc.Labels[waasv1alpha2.LabelOwner] = "someone-else"
-	ws := workspace()
-	r, c, _, writes := expansionFixture(t, nil, sizedTemplate("20Gi"), ws, pvc)
+	for name, owner := range map[string]string{"another owner": "someone-else", "no owner label": ""} {
+		t.Run(name, func(t *testing.T) {
+			pvc := boundHome("ws-marc-home", "5Gi")
+			pvc.Labels = map[string]string{waasv1alpha2.LabelOwner: owner}
+			if owner == "" {
+				pvc.Labels = nil
+			}
+			ws := workspace()
+			r, c, _, writes := expansionFixture(t, nil, sizedTemplate("20Gi"), ws, pvc)
 
-	if _, err := r.Reconcile(context.Background(), ctrl.Request{NamespacedName: types.NamespacedName{Namespace: ws.Namespace, Name: ws.Name}}); err == nil {
-		t.Fatal("expected a refusal to adopt another owner's volume")
-	}
-	if *writes != 0 || homeSize(t, c, "ws-marc-home") != "5Gi" {
-		t.Fatalf("another owner's volume must not be written (writes=%d)", *writes)
+			if msg, want := wantNameConflict(t, r, c, ws), waasv1alpha2.LabelOwner+"="+ws.Spec.Owner; !strings.Contains(msg, want) {
+				t.Fatalf("the refusal must name the owner label %q, got %q", want, msg)
+			}
+			if *writes != 0 || homeSize(t, c, "ws-marc-home") != "5Gi" {
+				t.Fatalf("a volume that is not this owner's must not be written (writes=%d)", *writes)
+			}
+		})
 	}
 }
 

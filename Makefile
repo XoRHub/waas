@@ -7,6 +7,12 @@ GO_LINT_MODULES := $(GO_MODULES) test/smoke
 
 # --- local k3d dev environment -------------------------------------------
 CLUSTER_NAME     := waas-dev
+# Every dev-* target names the k3d context instead of following the
+# current one: k3d only switches the kubeconfig when it CREATES the
+# cluster, so later the current context can be any other cluster.
+DEV_CONTEXT      := k3d-$(CLUSTER_NAME)
+DEV_KUBECTL      := kubectl --context $(DEV_CONTEXT)
+DEV_HELM         := helm --kube-context $(DEV_CONTEXT)
 DEV_NAMESPACE    := waas
 IMAGE_TAG        := dev
 DEV_IMAGES       := operator api-server wwt waas-agent frontend
@@ -29,7 +35,7 @@ WAAS_WORKSPACE_IMAGES_DIR ?= ../waas-workspace-images
 LOCAL_IMAGES    ?=
 CORE_REF        ?=
 
-.PHONY: all build check test test-go test-go-pg test-envtest test-frontend lint lint-go lint-frontend format vulncheck-go \
+.PHONY: all build check test test-go test-go-pg test-envtest test-frontend test-scripts lint lint-go lint-frontend format vulncheck-go \
 	helm-check coverage coverage-go coverage-frontend crd-schemas \
 	generate-check generate manifests docs-params generate-types frontend-build docker-build \
 	crds-apply dev-up dev-down dev-reset dev-bootstrap dev-build dev-load dev-deploy \
@@ -47,15 +53,16 @@ build:
 # --- quality gates ---------------------------------------------------------
 # check = run before pushing: the CI gates reproducible locally without
 # docker — Go lint (incl. test/smoke) + tests with -race + the operator
-# envtest suite + frontend lint/format/typecheck/tests + generated-code
-# drift. NOT covered here: the api-server postgres leg (opt-in
-# `make test-go-pg`, needs docker), the Helm gates (`make helm-check`,
-# run when the chart changed) and the image/security scans (CI only).
+# envtest suite + frontend lint/format/typecheck/tests + the hack/ script
+# self-tests + generated-code drift. NOT covered here: the api-server
+# postgres leg (opt-in `make test-go-pg`, needs docker), the Helm gates
+# (`make helm-check`, run when the chart changed) and the image/security
+# scans (CI only).
 # See docs/ci-github.md.
 check: lint test test-envtest generate-check
 	@echo "==> all local gates green"
 
-test: test-go test-frontend
+test: test-go test-frontend test-scripts
 
 test-go:
 	@for m in $(GO_MODULES); do \
@@ -86,6 +93,12 @@ test-go-pg:
 
 test-frontend:
 	cd frontend && npm test
+
+# Self-tests of the hack/ scripts and of the dev targets' cluster
+# pinning: stub kubectl and `make -n` only, no cluster is ever reached.
+test-scripts:
+	sh hack/audit-orphans-test.sh
+	sh hack/dev/context-test.sh
 
 lint: lint-go lint-frontend
 
@@ -255,7 +268,7 @@ dev-up:
 	@command -v helm >/dev/null 2>&1 || { echo "helm not found: https://helm.sh/docs/intro/install/"; exit 1; }
 	k3d cluster list $(CLUSTER_NAME) >/dev/null 2>&1 || k3d cluster create --config hack/dev/k3d-config.yaml
 	helm repo add jetstack https://charts.jetstack.io --force-update
-	helm upgrade --install cert-manager jetstack/cert-manager \
+	$(DEV_HELM) upgrade --install cert-manager jetstack/cert-manager \
 		--namespace cert-manager --create-namespace \
 		--set crds.enabled=true --wait
 	@echo "==> cluster ready. Next: make dev-build dev-load dev-deploy"
@@ -273,16 +286,21 @@ dev-load:
 		k3d image import ghcr.io/xorhub/waas/$$img:$(IMAGE_TAG) -c $(CLUSTER_NAME) || exit 1; \
 	done
 
-# Install or upgrade the WaaS CRDs on the current kube context. Helm only
+# Install or upgrade the WaaS CRDs on the current kube context (the one
+# target here meant for real clusters; dev-deploy passes its own). Helm only
 # installs crds/ on first install, never on upgrade. Server-side: the
 # workspaces/workspacetemplates CRDs (~200 KB) would nearly overflow the
 # 256 KiB last-applied annotation of a client-side apply. --force-conflicts:
 # existing CRDs are owned by Helm's or client-side kubectl's field manager.
+KUBECTL := kubectl
 crds-apply:
-	kubectl apply --server-side --force-conflicts -f helm/waas/crds/
+	$(KUBECTL) apply --server-side --force-conflicts -f helm/waas/crds/
 
-dev-deploy: crds-apply
-	helm upgrade --install waas helm/waas \
+# crds-apply as a sub-make, not a prerequisite: the pinned context then
+# holds whatever else was asked on the same command line.
+dev-deploy:
+	$(MAKE) crds-apply KUBECTL="$(DEV_KUBECTL)"
+	$(DEV_HELM) upgrade --install waas helm/waas \
 		--namespace $(DEV_NAMESPACE) --create-namespace \
 		-f hack/dev/values-dev.yaml
 	# Governance seeds live here, not in dev-load-images: the chart's
@@ -291,7 +309,7 @@ dev-deploy: crds-apply
 	# kubectl both applying `default` is how dev-deploy used to fail with
 	# server-side-apply conflicts. Applied on every deploy so a plain
 	# dev-reload never leaves the env without a default policy (fail-closed).
-	kubectl -n $(DEV_NAMESPACE) apply -f gitops/governance/policies.yaml
+	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) apply -f gitops/governance/policies.yaml
 	# Governed non-admin accounts (dev/dev123, user/user123) so smoke
 	# tests hit the gitops policies without patching them; soft-fails
 	# while the api-server is still rolling out on a cold bootstrap.
@@ -309,7 +327,7 @@ dev-seed-users:
 # (env wiring, RBAC) silently never reach the cluster — that drift is how
 # the guacd netpol lockout shipped despite the fix being committed.
 dev-reload: dev-build dev-load dev-deploy
-	kubectl -n $(DEV_NAMESPACE) rollout restart \
+	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) rollout restart \
 		deploy/waas-operator deploy/waas-api-server deploy/waas-wwt deploy/waas-frontend
 
 # dev-reload, plus a rebuild/reimport of the desktop images
@@ -351,9 +369,9 @@ endif
 # webhook refuses on update (storage class change, smaller home size)
 # needs the template deleted first, then this target again (workspaces
 # keep their volumes):
-#   kubectl -n $(DEV_NAMESPACE) delete workspacetemplate <name>
+#   kubectl --context $(DEV_CONTEXT) -n $(DEV_NAMESPACE) delete workspacetemplate <name>
 dev-load-images: dev-build-images
-	kubectl -n $(DEV_NAMESPACE) apply \
+	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) apply \
 		-f hack/dev/images-dev.yaml \
 		-f hack/dev/templates-dev.yaml
 	@for img in $(LOCAL_IMAGES); do \
@@ -363,11 +381,11 @@ dev-load-images: dev-build-images
 	@echo "==> workspace images + templates loaded into $(DEV_NAMESPACE)."
 
 dev-status:
-	kubectl -n $(DEV_NAMESPACE) get pods,svc,ingress
+	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) get pods,svc,ingress
 
 # make dev-logs C=api-server
 dev-logs:
-	kubectl -n $(DEV_NAMESPACE) logs -f deploy/waas-$(C)
+	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) logs -f deploy/waas-$(C)
 
 dev-url:
 	@echo "==> https://waas.127.0.0.1.nip.io:8443  (admin / admin123) — self-signed cert, accept the warning once; required for seamless clipboard"

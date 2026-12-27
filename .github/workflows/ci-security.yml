@@ -37,14 +37,17 @@ jobs:
         # hack/ci/ scripts run IN the pipeline (coverage-ratchet.sh) —
         # they get at least the same gate as the dev-env ones.
         run: shellcheck -S warning hack/dev/*.sh hack/*.sh hack/ci/*.sh
-      - name: make dev-target resolution
-        # The dev-env targets are prerequisite chains over docker/k3d/helm
-        # commands nothing else in CI exercises; -n proves the graph still
-        # resolves (no missing target, no typo'd prerequisite) without a
-        # cluster. The waas-images repo (separate since 2026-07-10) is not
-        # cloned here: dev-build-images degrades to a printed error under
-        # -n when the sibling checkout is absent.
-        run: make -n dev-bootstrap dev-reload-all >/dev/null
+      - name: hack/ script self-tests + make dev-target resolution
+        # audit-orphans.sh against a stub kubectl, and the dev-env targets
+        # read through `make -n` (hack/dev/context-test.sh): prerequisite
+        # chains over docker/k3d/helm commands nothing else in CI
+        # exercises. -n proves the graph still resolves (no missing target,
+        # no typo'd prerequisite) and that every kubectl/helm call names
+        # the k3d context, without a cluster. The waas-images repo
+        # (separate since 2026-07-10) is not cloned here: dev-build-images
+        # degrades to a printed error under -n when the sibling checkout
+        # is absent.
+        run: make test-scripts
 
   # Reachability-based known-vuln gate (vuln.go.dev): unlike the trivy fs
   # scan above (go.mod versions only), govulncheck flags only vulnerable

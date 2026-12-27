@@ -75,7 +75,10 @@ cd api-server && WAAS_DEV=true go run ./cmd/api-server
 
 Local cluster (k3d): `make dev-bootstrap` — creates the `waas-dev` cluster with
 cert-manager, builds and imports the service images, deploys the chart and
-seeds the dev catalog; the URL and credentials are printed at the end. The
+seeds the dev catalog; the URL and credentials are printed at the end. Every
+`dev-*` target names the `k3d-waas-dev` kube context, whatever the current
+one is; `make crds-apply` alone is the exception and follows the current
+context. The
 desktops are pulled from the published registry, so no checkout of
 [waas-workspace-images](https://github.com/XoRHub/waas-workspace-images) is
 needed — only `LOCAL_IMAGES="<variant>…"` iteration needs one as a sibling
@@ -90,8 +93,8 @@ are re-applied by `make dev-load-images`, as an update on an existing cluster:
 the home-claim update rules
 ([volumes](https://xorhub.github.io/website/concepts/volumes)) apply to them, so
 a seed edit that changes a storage class or shrinks a home size is refused
-until that template is deleted (`kubectl -n waas delete workspacetemplate
-<name>`, workspaces keep their volumes) and the target re-run. The seeds as
+until that template is deleted (`kubectl --context k3d-waas-dev -n waas delete
+workspacetemplate <name>`, workspaces keep their volumes) and the target re-run. The seeds as
 shipped apply as is on a cluster seeded before the `spec.homeVolume` block.
 
 ## CI/CD

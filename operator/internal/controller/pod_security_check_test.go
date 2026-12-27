@@ -103,7 +103,7 @@ func TestNamespacePodSecurityMismatchFailsClosed(t *testing.T) {
 func TestNamespacePodSecurityCheckAdmits(t *testing.T) {
 	restricted := &waasv1alpha2.PodSecuritySpec{Enforce: waasv1alpha2.PodSecurityRestricted}
 	weak := map[string]string{psaEnforce: "privileged"}
-	running := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice"}}
+	running := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice", Labels: workspaceLabels(placedWorkspace())}}
 	unplacedNs := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "default"}}
 	cases := []struct {
 		name string
@@ -193,7 +193,7 @@ func TestNamespacePodSecurityCheckedWhilePaused(t *testing.T) {
 	// Grandfathering holds while paused too.
 	paused = placedWorkspace()
 	paused.Spec.Paused = true
-	running := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice"}}
+	running := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "cad-station", Namespace: "waas-alice", Labels: workspaceLabels(placedWorkspace())}}
 	got, _, _, _ = reconcilePSA(t, paused, tpl, aliceNamespaceWith(weak), running)
 	if got.Status.Phase != waasv1alpha2.PhasePaused || mismatchCondition(got) != "" {
 		t.Fatalf("a paused workspace with compute is untouched, got %s %+v", got.Status.Phase, got.Status.Conditions)

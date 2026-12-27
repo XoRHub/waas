@@ -126,7 +126,7 @@ func (r *WorkspaceReconciler) siblingLoads(ctx context.Context, ws *waasv1alpha2
 // deleted — home volume included, that is the announced contract of a
 // TTL — and live ones get a requeue hint at their expiry instant.
 // Workspaces with no resolvable policy or no maxLifetime never expire.
-func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (deleted bool, requeueAfter time.Duration, err error) {
+func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alpha2.Workspace) (deleted bool, requeueAfter time.Duration, err error) {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return false, 0, fmt.Errorf("listing policies: %w", err)
@@ -151,14 +151,14 @@ func (r *WorkspaceReconciler) enforceLifetime(ctx context.Context, ws *waasv1alp
 	// The home PVC deliberately has no owner reference; a TTL delete is
 	// the one case where user state goes regardless of the retention
 	// choice — reclaiming storage is exactly what a max lifetime is for.
-	// Without a persistent home, a volume under that name may be a retained
-	// one: only this workspace's own goes.
+	// A volume under that name may be a retained one, or one this
+	// workspace was refused: only its own goes.
 	pvc := &corev1.PersistentVolumeClaim{}
 	switch err := r.Get(ctx, types.NamespacedName{Namespace: computeNamespace(ws), Name: homePVCName(ws)}, pvc); {
 	case apierrors.IsNotFound(err):
 	case err != nil:
 		return false, 0, fmt.Errorf("fetching expired home pvc: %w", err)
-	case tpl.Spec.HomeEnabled() || isLiveHomeOf(pvc, ws):
+	case isLiveHomeOf(pvc, ws):
 		if err := r.deletePVC(ctx, pvc); err != nil {
 			return false, 0, fmt.Errorf("deleting expired home pvc: %w", err)
 		}

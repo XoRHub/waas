@@ -207,7 +207,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	// Lifecycle TTL first: an expired workspace is deleted whatever its
 	// state (paused included — its storage is exactly what TTLs reclaim).
-	deleted, lifetimeRequeue, err := r.enforceLifetime(ctx, ws, tpl)
+	deleted, lifetimeRequeue, err := r.enforceLifetime(ctx, ws)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
@@ -238,13 +238,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			}
 		}
 		if denial != nil {
-			r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
-			if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
-				return ctrl.Result{}, err
-			}
-			// Policies, catalog and namespace labels can change;
-			// retry on a slow loop.
-			return ctrl.Result{RequeueAfter: requeueMissing}, nil
+			// Policies, catalog and namespace labels can change.
+			return r.refuse(ctx, ws, string(denial.Reason), denial.Message)
 		}
 		if pol != nil {
 			r.recordEvent(ws, corev1.EventTypeNormal, "PolicyApplied",
@@ -261,7 +256,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	pvcName, err := r.ensureHomePVC(ctx, ws, tpl)
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		return r.failReconcile(ctx, ws, err)
 	}
 
 	// What the template's protocols need, resolved once for the whole
@@ -271,27 +266,23 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// The generated credential must exist before the workload: its
 	// password secretKeyRef references the pod-namespace copy.
 	if err := r.ensureCredential(ctx, ws, protocols.credential); err != nil {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		return r.failReconcile(ctx, ws, err)
 	}
 
 	// The protocols' config files: the ConfigMap must exist before the
 	// workload that mounts it.
 	if err := r.ensureProtocolConfig(ctx, ws, protocols); err != nil {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		return r.failReconcile(ctx, ws, err)
 	}
 
 	// Private-registry pull credentials, fail-closed: a workspace whose
 	// catalog entry references an unresolvable secret must say so instead
 	// of crash-looping in ImagePullBackOff.
 	if denial, err := r.ensurePullSecret(ctx, ws, tpl); err != nil {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		return r.failReconcile(ctx, ws, err)
 	} else if denial != nil {
-		r.recordEvent(ws, corev1.EventTypeWarning, string(denial.Reason), denial.Message)
-		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, string(denial.Reason), denial.Message); err != nil {
-			return ctrl.Result{}, err
-		}
-		// The secret may arrive via GitOps; retry on the slow loop.
-		return ctrl.Result{RequeueAfter: requeueMissing}, nil
+		// The secret may arrive via GitOps.
+		return r.refuse(ctx, ws, string(denial.Reason), denial.Message)
 	}
 
 	// Effective down-state = manual pause OR a scheduled downtime window,
@@ -312,6 +303,13 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// The Service is kept across pause so the in-cluster DNS name stays
+	// stable and resume needs no endpoint churn. Before the workload: a
+	// workspace whose Service name is taken must not hold compute quota.
+	if err := r.ensureService(ctx, ws, tpl, protocols); err != nil {
+		return r.failReconcile(ctx, ws, err)
+	}
+
 	var ready, drifted, reloaded bool
 	if tpl.Spec.OS == waasv1alpha2.OSWindows {
 		// Windows/KubeVirt path: drift detection deliberately out of
@@ -322,7 +320,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	var rejected *workloadRejection
 	if err != nil && !errors.As(err, &rejected) {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+		return r.failReconcile(ctx, ws, err)
 	}
 	var refusal string
 	if rejected != nil {
@@ -362,12 +360,6 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			}
 		}
 	}
-	// The Service is kept across pause so the in-cluster DNS name stays
-	// stable and resume needs no endpoint churn.
-	if err := r.ensureService(ctx, ws, tpl, protocols); err != nil {
-		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
-	}
-
 	if down {
 		phase := waasv1alpha2.PhaseStopped
 		condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
@@ -582,6 +574,7 @@ func earliestRequeue(durs ...time.Duration) time.Duration {
 
 // computeExists reports whether the workspace already has its workload
 // (linux) or VM (windows) — i.e. whether capacity was already granted.
+// Somebody else's object under its name granted it nothing.
 func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (bool, error) {
 	name := computeKey(ws)
 	if tpl.Spec.OS == waasv1alpha2.OSWindows {
@@ -591,16 +584,16 @@ func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
-		return err == nil, err
+		return err == nil && ownedBy(vm, ws), err
 	}
 	// Any linux workload kind counts: capacity granted under a previous
 	// template workload kind must stay grandfathered.
 	for _, obj := range []client.Object{&appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}} {
 		err := r.Get(ctx, name, obj)
-		if err == nil {
+		if err == nil && ownedBy(obj, ws) {
 			return true, nil
 		}
-		if !apierrors.IsNotFound(err) {
+		if client.IgnoreNotFound(err) != nil {
 			return false, err
 		}
 	}
@@ -632,7 +625,7 @@ func (r *WorkspaceReconciler) finalizeHomeVolume(ctx context.Context, ws *waasv1
 	// the finalizer), the volume under that name is the NEW workspace's
 	// home — deleting or relabeling it here would destroy someone else's
 	// live data.
-	if pvc.Labels[labelWorkspace] != ws.Name {
+	if !ownedBy(pvc, ws) {
 		return nil
 	}
 	if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
@@ -678,7 +671,7 @@ func (r *WorkspaceReconciler) deletePVC(ctx context.Context, pvc *corev1.Persist
 // isLiveHomeOf reports whether pvc is this workspace's own home, not a
 // retained volume.
 func isLiveHomeOf(pvc *corev1.PersistentVolumeClaim, ws *waasv1alpha2.Workspace) bool {
-	return pvc.Labels[labelWorkspace] == ws.Name && pvc.Labels[waasv1alpha2.LabelRetained] != "true"
+	return ownedBy(pvc, ws) && pvc.Labels[waasv1alpha2.LabelRetained] != "true"
 }
 
 // dropDisabledHome permanently deletes the home PVC of a workspace whose
@@ -763,14 +756,33 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		}
 		// Never adopt someone else's volume: in a SHARED namespace two
 		// users' display names can collide on the same derived PVC name
-		// (the api-server suffixes new names, but defense in depth).
-		if owner := existing.Labels[waasv1alpha2.LabelOwner]; owner != "" && owner != ws.Spec.Owner {
-			return "", fmt.Errorf("home pvc %s belongs to another owner; refusing to adopt", name)
+		// (the api-server suffixes new names, but defense in depth). A
+		// claim without the owner label was not provisioned for anyone
+		// here: every home volume has carried it since its creation.
+		conflict := &nameConflict{kind: "PersistentVolumeClaim", key: client.ObjectKeyFromObject(existing)}
+		if existing.Labels[waasv1alpha2.LabelOwner] != ws.Spec.Owner {
+			conflict.advice = fmt.Sprintf("to hand the volume over to this workspace's owner, label it %s=%s; "+
+				"otherwise create the workspace under another name", waasv1alpha2.LabelOwner, ws.Spec.Owner)
+			return "", conflict
+		}
+		// Nor the LIVE home of another workspace of the same owner: its
+		// deletion would then take the volume with it. Once that
+		// workspace is gone (or has retained the volume), it is free.
+		if other := workspaceKeyOf(existing); existing.Labels[waasv1alpha2.LabelRetained] != "true" && other.Name != "" && !ownedBy(existing, ws) {
+			err := r.Get(ctx, other, &waasv1alpha2.Workspace{})
+			if err == nil {
+				conflict.advice = fmt.Sprintf("it is the home of workspace %s; delete that workspace keeping its volume first, "+
+					"or create this one under another name", other)
+				return "", conflict
+			}
+			if !apierrors.IsNotFound(err) {
+				return "", fmt.Errorf("fetching workspace %s of pvc %s: %w", other, name, err)
+			}
 		}
 		// Adoption: a retained volume becoming a live home again sheds its
 		// retained marker and regains the per-workspace labels.
 		adopted := false
-		if existing.Labels[waasv1alpha2.LabelRetained] == "true" || existing.Labels[labelWorkspace] != ws.Name {
+		if existing.Labels[waasv1alpha2.LabelRetained] == "true" || !ownedBy(existing, ws) {
 			if existing.Labels == nil {
 				existing.Labels = map[string]string{}
 			}
@@ -786,7 +798,7 @@ func (r *WorkspaceReconciler) ensureHomePVC(ctx context.Context, ws *waasv1alpha
 		// finalizeHomeVolume: never mutate another workspace's volume
 		// during a delete/recreate race.
 		metaChanged := false
-		if existing.Labels[labelWorkspace] == ws.Name {
+		if ownedBy(existing, ws) {
 			metaChanged = syncHomeVolumeMeta(existing, tpl)
 		}
 		if adopted || metaChanged {
@@ -880,6 +892,9 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha2.Wo
 	existing := &corev1.Pod{}
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
+		if err := r.requireOwned(existing, ws); err != nil {
+			return false, false, false, err
+		}
 		// A bare Pod has no replica count: "scale to 0" means delete it
 		// (state lives on the home PVC, so resume recreates it cleanly).
 		if paused {
@@ -937,6 +952,9 @@ func (r *WorkspaceReconciler) ensureVirtualMachine(ctx context.Context, ws *waas
 	existing.SetGroupVersionKind(kubevirt.VirtualMachineGVK)
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
+		if err := r.requireOwned(existing, ws); err != nil {
+			return false, err
+		}
 		// Pause/resume a VM by toggling spec.running (keeps the VM object
 		// and its disks; KubeVirt stops/starts the virt-launcher pod).
 		cur, _, _ := unstructured.NestedBool(existing.Object, "spec", "running")
@@ -1028,6 +1046,9 @@ func (r *WorkspaceReconciler) ensureService(ctx context.Context, ws *waasv1alpha
 	existing := &corev1.Service{}
 	err := r.Get(ctx, computeKey(ws), existing)
 	if err == nil {
+		if err := r.requireOwned(existing, ws); err != nil {
+			return err
+		}
 		// Ports converge on every reconcile: a template gaining a
 		// protocol or the audio port after the Service was created must
 		// reach existing workspaces without recreating them. Deliberately
@@ -1134,6 +1155,84 @@ func workspaceLabels(ws *waasv1alpha2.Workspace) map[string]string {
 		labelWorkspaceNS: ws.Namespace,
 		labelOwner:       ws.Spec.Owner,
 	}
+}
+
+// ownedBy reports whether obj is this workspace's own. The workspace's
+// objects are found by NAME, and a name proves nothing: in a shared
+// namespace, or beside the CR, it can be anybody's. Only the labels the
+// operator stamps at creation do. An object without the CR-namespace
+// label is a legacy one, which always sits beside its CR.
+func ownedBy(obj client.Object, ws *waasv1alpha2.Workspace) bool {
+	return workspaceKeyOf(obj) == client.ObjectKeyFromObject(ws)
+}
+
+// workspaceKeyOf reads the Workspace an object is labeled for (empty
+// name: none): the CR name from the workspace label, the CR namespace
+// from the workspace-namespace label, falling back to the object's own
+// namespace for legacy objects, which always sit beside their CR.
+func workspaceKeyOf(obj client.Object) types.NamespacedName {
+	labels := obj.GetLabels()
+	ns := labels[labelWorkspaceNS]
+	if ns == "" {
+		ns = obj.GetNamespace()
+	}
+	return types.NamespacedName{Namespace: ns, Name: labels[labelWorkspace]}
+}
+
+// reasonNameConflict is the Ready=False reason of a workspace whose
+// compute name is held by an object that is not its own.
+const reasonNameConflict = "NameConflict"
+
+// nameConflict refuses to write an object found under the workspace's
+// name that is not the workspace's own (see ownedBy).
+type nameConflict struct {
+	kind string
+	key  client.ObjectKey
+	// advice is the way out, when it is not the default one.
+	advice string
+}
+
+func (e *nameConflict) Error() string {
+	advice := e.advice
+	if advice == "" {
+		advice = "delete this workspace and create it under another name, or remove that object"
+	}
+	return fmt.Sprintf("%s %s already exists and does not belong to this workspace: it is left untouched; %s", e.kind, e.key, advice)
+}
+
+// requireOwned is the guard before any update or delete of an object
+// fetched by name.
+func (r *WorkspaceReconciler) requireOwned(obj client.Object, ws *waasv1alpha2.Workspace) error {
+	if ownedBy(obj, ws) {
+		return nil
+	}
+	kind := "object"
+	if gvk, err := r.GroupVersionKindFor(obj); err == nil {
+		kind = gvk.Kind
+	}
+	return &nameConflict{kind: kind, key: client.ObjectKeyFromObject(obj)}
+}
+
+// failReconcile ends a reconcile on err. A name conflict is not retried
+// with backoff: nothing changes until someone acts, so the workspace says
+// why it is Failed and comes back on the slow loop.
+func (r *WorkspaceReconciler) failReconcile(ctx context.Context, ws *waasv1alpha2.Workspace, err error) (ctrl.Result, error) {
+	var conflict *nameConflict
+	if !errors.As(err, &conflict) {
+		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
+	}
+	return r.refuse(ctx, ws, reasonNameConflict, conflict.Error())
+}
+
+// refuse reports a reconcile that stops on a cause someone must fix
+// (denial, name conflict): Warning event, PhaseFailed with the reason,
+// and a retry on the slow loop.
+func (r *WorkspaceReconciler) refuse(ctx context.Context, ws *waasv1alpha2.Workspace, reason, message string) (ctrl.Result, error) {
+	r.recordEvent(ws, corev1.EventTypeWarning, reason, message)
+	if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, reason, message); err != nil {
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{RequeueAfter: requeueMissing}, nil
 }
 
 // setOwnerIfLocal puts the usual controller reference on obj — unless the
@@ -1252,13 +1351,9 @@ func (r *WorkspaceReconciler) mapNamespaceToWorkspaces(ctx context.Context, obj 
 // workspace-namespace label (falling back to the object's own namespace
 // for legacy objects, which always sit beside their CR).
 func (r *WorkspaceReconciler) mapObjectToWorkspace(_ context.Context, obj client.Object) []ctrl.Request {
-	labels := obj.GetLabels()
-	if labels[labelManagedBy] != managerName || labels[labelWorkspace] == "" {
+	key := workspaceKeyOf(obj)
+	if obj.GetLabels()[labelManagedBy] != managerName || key.Name == "" {
 		return nil
 	}
-	ns := labels[labelWorkspaceNS]
-	if ns == "" {
-		ns = obj.GetNamespace()
-	}
-	return []ctrl.Request{{NamespacedName: types.NamespacedName{Namespace: ns, Name: labels[labelWorkspace]}}}
+	return []ctrl.Request{{NamespacedName: key}}
 }

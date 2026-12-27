@@ -112,6 +112,11 @@ func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1al
 		}
 	case err != nil:
 		return nil, fmt.Errorf("fetching pull secret copy %s: %w", key.Name, err)
+	case dest.Labels[labelManagedBy] != managerName || dest.Labels[waasv1alpha2.LabelPullSecret] != "true":
+		// Not a copy of ours (every copy carries both labels): never
+		// overwritten nor recreated. ownedBy does not fit, a copy is shared.
+		return nil, &nameConflict{kind: "Secret", key: key,
+			advice: "remove that Secret, or reference the pull secret under another name in the image catalog"}
 	case dest.Type != source.Type:
 		// Secret type is immutable: recreate.
 		if err := r.Delete(ctx, dest); err != nil && !apierrors.IsNotFound(err) {

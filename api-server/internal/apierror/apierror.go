@@ -48,6 +48,10 @@ func Conflict(detail string) *Problem {
 	return newProblem(http.StatusConflict, "conflict", "Conflict", detail)
 }
 
+func TooLarge(detail string) *Problem {
+	return newProblem(http.StatusRequestEntityTooLarge, "payload-too-large", "Payload Too Large", detail)
+}
+
 func Internal(detail string) *Problem {
 	return newProblem(http.StatusInternalServerError, "internal", "Internal Server Error", detail)
 }
