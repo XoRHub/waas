@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -277,6 +279,85 @@ func TestSessionRouteRefreshesTheCookieWithoutTheAnnex(t *testing.T) {
 	f.annex.refuse = http.StatusConflict
 	if w := f.do(get("/fake/sess-1/waas/session?token=" + fresh)); w.Code != http.StatusConflict || len(w.Result().Cookies()) != 0 {
 		t.Fatalf("a session the annex refuses: got %d, cookies %+v", w.Code, w.Result().Cookies())
+	}
+}
+
+// framedAnnex is a fakeAnnex whose client is a page of the desktop's.
+type framedAnnex struct{ *fakeAnnex }
+
+func (framedAnnex) ClientPage() (string, string) { return "client.html", "#client-root" }
+
+// The wrapper page of a framed annex is the mux's own answer, under the
+// same gate as everything else: the annex, hence the desktop, never serves
+// that path. It frames the client of this session with the page's own
+// query but the token, and may run nothing but the script it carries.
+func TestFramePageIsServedByTheMuxNotTheAnnex(t *testing.T) {
+	f := newFixture(t)
+	f.mux.annexes = []Annex{framedAnnex{f.annex}}
+	token := f.token(t, "sess-1", time.Minute)
+
+	for _, target := range []string{"/fake/sess-1/waas/frame", "/fake/sess-1//waas/./frame/"} {
+		w := f.do(get(target + "?path=p/x&token=" + token + "&a=%22%3E"))
+		expect(t, w, http.StatusOK, "")
+		body := w.Body.String()
+		if !strings.Contains(body, ` src="/fake/sess-1/client.html?a=%22%3E&amp;path=p%2Fx" data-ready="#client-root"`) {
+			t.Fatalf("%s: the page must frame this session's client, without the token: %s", target, body)
+		}
+		if strings.Contains(body, token) {
+			t.Fatalf("%s: the token must not be handed to the client", target)
+		}
+		_, script, _ := strings.Cut(body, "<script>")
+		script, _, _ = strings.Cut(script, "</script>")
+		sum := sha256.Sum256([]byte(script))
+		csp := w.Header().Get("Content-Security-Policy")
+		for _, want := range []string{
+			"default-src 'none'",
+			"script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "';",
+			"frame-src 'self'",
+			"frame-ancestors 'self'",
+		} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s: CSP %q lacks %q", target, csp, want)
+			}
+		}
+		if strings.Contains(csp, "unsafe") || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+			w.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: unexpected headers %v", target, w.Header())
+		}
+		// The cookie that authenticates the client's own requests.
+		if cookies := w.Result().Cookies(); len(cookies) != 1 || cookies[0].Path != "/fake/sess-1" {
+			t.Errorf("%s: expected the session cookie, got %v", target, cookies)
+		}
+	}
+	if f.annex.served != 0 {
+		t.Fatalf("the wrapper page must not reach the annex, served %d", f.annex.served)
+	}
+
+	expect(t, f.do(get("/fake/sess-1/waas/frame")), http.StatusUnauthorized, "invalid connection token")
+	f.annex.refuse = http.StatusConflict
+	expect(t, f.do(get("/fake/sess-1/waas/frame?token="+token)), http.StatusConflict, "refused by the annex")
+}
+
+// A desktop's page must not install a service worker: it would answer for
+// the session's subtree, the wrapper page included. The browser names the
+// fetch of a worker's script, which never reaches the annex.
+func TestServiceWorkerScriptIsRefused(t *testing.T) {
+	f := newFixture(t)
+	r := get("/fake/sess-1/sw.js?token=" + f.token(t, "sess-1", time.Minute))
+	r.Header.Set("Service-Worker", "script")
+	expect(t, f.do(r), http.StatusForbidden, "service workers are not allowed here")
+	if f.annex.served != 0 {
+		t.Fatalf("the worker's script must not reach the annex, served %d", f.annex.served)
+	}
+}
+
+// An annex without a client page of the desktop's (the waas-agent's) has
+// no wrapper page: the path is its own.
+func TestFramePathBelongsToAnUnframedAnnex(t *testing.T) {
+	f := newFixture(t)
+	w := f.do(get("/fake/sess-1/waas/frame?token=" + f.token(t, "sess-1", time.Minute)))
+	if w.Body.String() != "SERVED fake" {
+		t.Fatalf("expected the annex's answer, got %q", w.Body.String())
 	}
 }
 

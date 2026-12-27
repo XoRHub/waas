@@ -108,7 +108,10 @@ Every other Selkies or linuxserver.io variable (`PUID`, `TZ`,
 
 ## Data plane
 
-The browser renders the Selkies client in a same-origin iframe;
+The browser renders the Selkies client in an iframe, through the
+session's wrapper page (`docs/kasmvnc-internals.md` § Wrapper page:
+shortcuts, activity, load check; it is also the same-origin parent the
+client posts its messages to);
 `wwt/internal/selkies` reverse-proxies everything under
 `/p/selkies/{sessionID}/…` to `http://<workspace>:3000/…`, behind the
 mux every annex protocol shares (`wwt/internal/gateway`: connection
@@ -133,7 +136,8 @@ token, session match, session-scoped cookie).
   every annex, kasmvnc included): annex content is same-origin with the
   portal, so a desktop must neither widen a service worker's scope past
   its session path nor raise the browser's Basic prompt on the portal's
-  origin. A separate origin for annex content is the long-term answer
+  origin. For the same reason the fetch of a service worker's script
+  (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the long-term answer
   (ADR 0005, Lot S-A).
 - **Token.** The portal first sets the gateway cookie
   (`/p/selkies/{sid}/waas/session?token=…`, answered by the mux), then

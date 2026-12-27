@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// The script of the wrapper page wwt serves, the other end of DesktopFrame.
+import script from '../../../../wwt/internal/gateway/frame.js?raw';
+import { ACTIVITY_EVENTS } from './activity';
+
+const origin = window.location.origin;
+
+/** A window of its own for each party: the portal above, the client below. */
+const newFrame = (attrs: Record<string, string> = {}) => {
+  const el = document.createElement('iframe');
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return document.body.appendChild(el);
+};
+
+const setup = (marker = '#noVNC_container') => {
+  const portal = newFrame().contentWindow!;
+  const toPortal = vi.spyOn(portal, 'postMessage').mockImplementation(() => {});
+  const frame = newFrame({ id: 'client', 'data-ready': marker });
+  const client = frame.contentWindow! as Window & typeof globalThis;
+  const listeners: [string, EventListener][] = [];
+  const addEventListener = (type: string, fn: EventListener) => {
+    listeners.push([type, fn]);
+    window.addEventListener(type, fn);
+  };
+  // The page's globals: its parent is the portal's window.
+  new Function('parent', 'addEventListener', script)(portal, addEventListener);
+  const message = (data: unknown, source: Window, from = origin) =>
+    window.dispatchEvent(new MessageEvent('message', { data, source, origin: from }));
+  /** The client page as served: its marker element, then the load. */
+  const loadClient = () => {
+    const doc = frame.contentDocument!;
+    doc.body.appendChild(doc.createElement('div')).id = 'noVNC_container';
+    doc.body.appendChild(doc.createElement('script'));
+    frame.dispatchEvent(new Event('load'));
+  };
+  const press = (init: KeyboardEventInit) => {
+    const desktop = vi.fn();
+    client.document.addEventListener('keydown', desktop);
+    const ev = new client.KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+    client.document.dispatchEvent(ev);
+    client.document.removeEventListener('keydown', desktop);
+    return { withheld: ev.defaultPrevented && desktop.mock.calls.length === 0 };
+  };
+  const stop = () => listeners.forEach(([type, fn]) => window.removeEventListener(type, fn));
+  /** What was posted to the portal, the activity reports aside. */
+  const posted = () => toPortal.mock.calls.filter(([msg]) => msg.waas !== 'active');
+  return { portal, toPortal, posted, frame, client, message, loadClient, press, stop };
+};
+
+describe('wrapper page script (wwt frame.js)', () => {
+  let page: ReturnType<typeof setup>;
+  beforeEach(() => {
+    page = setup();
+  });
+  afterEach(() => {
+    page.stop();
+    document.body.replaceChildren();
+    vi.useRealTimers();
+  });
+
+  it('says ready for the client page, to the portal origin only', () => {
+    page.loadClient();
+    expect(page.toPortal.mock.calls).toEqual([[{ waas: 'ready' }, origin]]);
+  });
+
+  it('says failed for a page without the client marker, and binds nothing on it', () => {
+    page.frame.dispatchEvent(new Event('load'));
+    expect(page.toPortal.mock.calls).toEqual([[{ waas: 'failed' }, origin]]);
+    page.message({ waas: 'keys', menu: true, escape: true }, page.portal);
+    expect(page.press({ key: 'm', ctrlKey: true, altKey: true }).withheld).toBe(false);
+  });
+
+  it('tells the selkies client, which has no element of its own, by its scripts', () => {
+    page.stop();
+    document.body.replaceChildren();
+    page = setup('script');
+    page.frame.dispatchEvent(new Event('load'));
+    expect(page.toPortal).toHaveBeenLastCalledWith({ waas: 'failed' }, origin);
+    page.loadClient();
+    expect(page.toPortal).toHaveBeenLastCalledWith({ waas: 'ready' }, origin);
+  });
+
+  it.each([
+    ['menu', { key: 'm', ctrlKey: true, altKey: true }],
+    ['menu', { key: 'M', ctrlKey: true, altKey: true }],
+    ['escape', { key: 'Escape' }],
+  ] as const)(
+    'leaves the %s shortcut to the desktop unless the portal says it takes it',
+    (key, init) => {
+      const other = key === 'menu' ? 'escape' : 'menu';
+      page.loadClient();
+      page.toPortal.mockClear();
+      // Nothing said yet, then the other shortcut only: the split view
+      // has no session menu, and its desktops keep Ctrl+Alt+M.
+      expect(page.press(init).withheld).toBe(false);
+      page.message({ waas: 'keys', [other]: true }, page.portal);
+      expect(page.press(init).withheld).toBe(false);
+      expect(page.posted()).toEqual([]);
+
+      page.message({ waas: 'keys', [key]: true }, page.portal);
+      expect(page.press(init).withheld).toBe(true);
+      expect(page.posted()).toEqual([[{ waas: 'key', key }, origin]]);
+
+      // Not the client's to say, and taken back as given.
+      page.message({ waas: 'keys', [key]: false }, page.client);
+      expect(page.press(init).withheld).toBe(true);
+      page.message({ waas: 'keys', [key]: false }, page.portal);
+      expect(page.press(init).withheld).toBe(false);
+    },
+  );
+
+  it('never relays another key: what the user types stays in the desktop', () => {
+    page.loadClient();
+    page.message({ waas: 'keys', menu: true, escape: true }, page.portal);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const init of [{ key: 'a' }, { key: 'm', ctrlKey: true }, { key: 'Enter' }]) {
+      expect(page.press(init).withheld).toBe(false);
+      vi.advanceTimersByTime(2000);
+    }
+    // Only that there was input, never which.
+    expect(page.toPortal.mock.calls.slice(1)).toEqual(
+      Array.from({ length: 3 }, () => [{ waas: 'active' }, origin]),
+    );
+  });
+
+  it("counts as activity the pane's own list of events", () => {
+    const list = /const ACTIVITY = (\[[^\]]*\]);/.exec(script)?.[1];
+    expect(JSON.parse(list!.replaceAll("'", '"'))).toEqual(ACTIVITY_EVENTS);
+  });
+
+  it('reports activity once a second at most', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    page.loadClient();
+    page.toPortal.mockClear();
+    for (let i = 0; i < 50; i++) page.client.dispatchEvent(new Event('pointermove'));
+    expect(page.toPortal.mock.calls).toEqual([[{ waas: 'active' }, origin]]);
+    vi.advanceTimersByTime(1000);
+    page.client.dispatchEvent(new Event('wheel'));
+    expect(page.toPortal).toHaveBeenCalledTimes(2);
+  });
+
+  it("relays the client's listed messages only, from the client only", () => {
+    page.loadClient();
+    page.toPortal.mockClear();
+    page.message({ action: 'connection_state', value: 'connected' }, page.client);
+    page.message({ action: 'clipboardrx', value: 'text' }, page.client);
+    page.message({ action: 'enable_audio', value: null }, page.client);
+    // Not on the list, not a string, not from the client, not this origin.
+    page.message({ action: 'terminate', value: 'x' }, page.client);
+    page.message({ waas: 'key', key: 'menu' }, page.client);
+    page.message({ action: 'clipboardrx', value: { evil: true } }, page.client);
+    page.message({ action: 'connection_state', value: 'connected' }, window);
+    page.message({ action: 'connection_state', value: 'connected' }, page.client, 'https://x.test');
+    expect(page.toPortal.mock.calls).toEqual([
+      [{ waas: 'client', action: 'connection_state', value: 'connected' }, origin],
+      [{ waas: 'client', action: 'clipboardrx', value: 'text' }, origin],
+      [{ waas: 'client', action: 'enable_audio', value: undefined }, origin],
+      [{ waas: 'client', action: 'clipboardrx', value: undefined }, origin],
+    ]);
+  });
+
+  it("hands the portal's clipboard text to the client, from the portal only", () => {
+    page.loadClient();
+    const toClient = vi.spyOn(page.client, 'postMessage').mockImplementation(() => {});
+    page.message({ waas: 'clipboard', text: 'to desktop' }, page.portal);
+    page.message({ waas: 'clipboard', text: 'forged' }, page.client);
+    page.message({ waas: 'clipboard', text: 'forged' }, page.portal, 'https://x.test');
+    page.message({ waas: 'clipboard', text: { not: 'text' } }, page.portal);
+    expect(toClient.mock.calls).toEqual([
+      [{ action: 'clipboardsnd', value: 'to desktop' }, origin],
+    ]);
+  });
+
+  /** The client's canvas, which held the keyboard and lost it. */
+  const heldCanvas = () => {
+    const canvas = page.client.document.createElement('canvas');
+    canvas.tabIndex = -1;
+    page.client.document.body.appendChild(canvas);
+    canvas.focus();
+    // The client drops its focus when the page takes it away.
+    canvas.blur();
+    return canvas;
+  };
+
+  it('passes the focus the portal gives it on to what held the keyboard in the client, once the focus event is over', async () => {
+    page.loadClient();
+    const canvas = heldCanvas();
+    // Chrome while it dispatches the focus event: focus() is dropped, and
+    // the client document may still pass for focused.
+    let dispatching = true;
+    vi.spyOn(page.client.document, 'hasFocus').mockImplementation(() => dispatching);
+    const focus = page.frame.focus.bind(page.frame);
+    vi.spyOn(page.frame, 'focus').mockImplementation(() => {
+      if (!dispatching) focus();
+    });
+
+    window.dispatchEvent(new Event('focus'));
+    dispatching = false;
+    expect(document.activeElement).not.toBe(page.frame);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).toBe(page.frame);
+    expect(page.client.document.activeElement).toBe(canvas);
+  });
+
+  it('leaves the focus alone when the client already has it', async () => {
+    page.loadClient();
+    const canvas = heldCanvas();
+    vi.spyOn(page.client.document, 'hasFocus').mockReturnValue(true);
+
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(document.activeElement).not.toBe(page.frame);
+    expect(page.client.document.activeElement).not.toBe(canvas);
+  });
+});

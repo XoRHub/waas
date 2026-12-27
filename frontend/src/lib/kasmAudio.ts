@@ -53,6 +53,12 @@ export function resampleLinear(
   return out;
 }
 
+/**
+ * Fired on the window for a click in a kasmvnc desktop, which the portal
+ * cannot see: the session's viewer hears of it from the client.
+ */
+export const DESKTOP_GESTURE = 'waas:desktop-gesture';
+
 export interface AudioLink {
   stop(): void;
 }
@@ -116,17 +122,15 @@ export async function startPlayback(
     closeQuietly(ctx);
     onEnd(opened ? 'closed' : 'unavailable');
   };
-  // The KasmVNC client posts enable_audio to its parent on every click in
-  // the desktop — a user gesture, which lets a context the browser kept
-  // suspended (autoplay policy) start.
-  const onGesture = (e: MessageEvent) => {
-    if (e.origin !== location.origin || ctx.state !== 'suspended') return;
-    if ((e.data as { action?: string } | null)?.action === 'enable_audio') void ctx.resume();
+  // A click in the desktop is a user gesture, which lets a context the
+  // browser kept suspended (autoplay policy) start.
+  const onGesture = () => {
+    if (ctx.state === 'suspended') void ctx.resume();
   };
-  window.addEventListener('message', onGesture);
+  window.addEventListener(DESKTOP_GESTURE, onGesture);
   return {
     stop() {
-      window.removeEventListener('message', onGesture);
+      window.removeEventListener(DESKTOP_GESTURE, onGesture);
       ws.onclose = null;
       ws.close();
       closeQuietly(ctx);

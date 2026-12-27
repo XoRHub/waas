@@ -559,6 +559,28 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	}
 }
 
+// The wrapper page the portal embeds is WaaS's own: the desktop is never
+// asked for it, and the page frames this session's vnc.html with the
+// client's settings.
+func TestWrapperPageIsNotTheDesktops(t *testing.T) {
+	upstream, hits := newFakeKasmVNC(t)
+	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/p/kasmvnc/sess-1/waas/frame?autoconnect=1&token=" + connectionToken(t, signer, "sess-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, resp)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, ` src="/p/kasmvnc/sess-1/vnc.html?autoconnect=1" data-ready="#noVNC_container"`) {
+		t.Fatalf("got %d %q", resp.StatusCode, body)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("the wrapper page must not reach the desktop; got %d hits", hits.Load())
+	}
+}
+
 // The waas-agent's routes moved to /p/agent: under the kasmvnc session
 // they are a 404 whatever the token grants, answered here — neither the
 // sidecar (nothing relays to it from this annex any more) nor the

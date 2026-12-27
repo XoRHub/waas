@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { createRef, StrictMode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
+import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
+import { DESKTOP_GESTURE } from '@/lib/kasmAudio';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, User } from '@/types';
 import { DesktopPane, type DesktopPaneHandle } from './DesktopPane';
@@ -728,6 +730,14 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
 });
 
 describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
+  // wwt answering the session cookie, which the viewer sets first.
+  const fetchMock = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    fetchMock.mockReset().mockImplementation(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   const renderKasm = async (
     capabilities: SessionCapabilities = {
       clipboardCopy: true,
@@ -760,7 +770,8 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     // or the first client message can be dispatched to nobody.
     await act(async () => {});
     const frame = container.querySelector('iframe')!;
-    const fromClient = (data: unknown, opts: { source?: Window; origin?: string } = {}) =>
+    // What the session's wrapper page posts (the iframe's own window).
+    const fromFrame = (data: unknown, opts: { source?: Window; origin?: string } = {}) =>
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
@@ -770,20 +781,25 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
           }),
         );
       });
-    // The served vnc.html, as far as the pane's onLoad check goes.
-    const loadClient = () => {
-      const doc = frame.contentDocument!;
-      doc.appendChild(doc.createElement('div')).id = 'noVNC_container';
-      fireEvent.load(frame);
-    };
-    return { pane, onStateChange, container, frame, fromClient, loadClient };
+    // A message of the KasmVNC client, as the wrapper page relays it.
+    const fromClient = (
+      data: { action: string; value?: unknown },
+      opts?: { source?: Window; origin?: string },
+    ) => fromFrame({ waas: 'client', ...data }, opts);
+    // The served vnc.html, as the wrapper page reports it.
+    const loadClient = () => fromFrame({ waas: 'ready' });
+    return { pane, onStateChange, container, frame, fromFrame, fromClient, loadClient };
   };
 
-  it("loads the client from the session's subtree of the kasmvnc route", async () => {
+  it("sets the session cookie, then loads the wrapper page of the session's kasmvnc route with the client's settings and no token", async () => {
     const { frame } = await renderKasm();
-    expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/vnc.html');
+    expect(fetchMock.mock.calls).toEqual([
+      ['/p/kasmvnc/s1/waas/session?token=tok', expect.anything()],
+    ]);
+    expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/waas/frame');
+    // The client can read the page's URL: the token is not in it.
+    expect(frame.src).not.toContain('tok');
     const q = new URL(frame.src).searchParams;
-    expect(q.get('token')).toBe('tok');
     expect(q.get('autoconnect')).toBe('1');
     // The last connection wins: the evicted client must not take it back.
     expect(q.get('reconnect')).toBe('0');
@@ -885,6 +901,17 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     }
   });
 
+  it('fails at once when wwt refuses the token, without loading anything', async () => {
+    fetchMock.mockImplementation(async () => new Response('no', { status: 401 }));
+    apiMock.api.post.mockResolvedValue({
+      data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
+    });
+    const onStateChange = vi.fn();
+    const { container } = render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(onStateChange).toHaveBeenLastCalledWith('failed'));
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
   it('drives the pane state from the client connection_state, not from onLoad', async () => {
     const { onStateChange, container, fromClient, loadClient } = await renderKasm();
 
@@ -910,10 +937,6 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     "also re-sets the agent route's cookie on a session granted %s",
     async (grant) => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      const fetchMock = vi.fn<typeof fetch>(() =>
-        Promise.resolve(new Response(null, { status: 204 })),
-      );
-      vi.stubGlobal('fetch', fetchMock);
       try {
         const exp = Math.floor(Date.now() / 1000) + 600;
         const token = `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.s`;
@@ -927,6 +950,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         };
         await renderKasm({ ...none, [grant]: true }, false, token);
         apiMock.api.post.mockClear();
+        fetchMock.mockClear();
 
         await vi.advanceTimersByTimeAsync(301_000);
         expect(apiMock.api.post).toHaveBeenCalledTimes(1);
@@ -936,21 +960,19 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         ]);
       } finally {
         vi.useRealTimers();
-        vi.unstubAllGlobals();
       }
     },
   );
 
   it('re-sets the session cookie at half the token life while the session is up', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
-    vi.stubGlobal('fetch', fetchMock);
     try {
       // A token good for 10 minutes: the first refresh is due at 5.
       const exp = Math.floor(Date.now() / 1000) + 600;
       const token = `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.s`;
       const { container, fromClient } = await renderKasm(undefined, false, token);
       apiMock.api.post.mockClear();
+      fetchMock.mockClear();
 
       // Seconds of slack either side: exp is whole seconds and the fake
       // clock also follows real time.
@@ -986,18 +1008,33 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(screen.getByText('connect.connecting')).toBeTruthy();
   });
 
-  it('focuses the iframe on connect when autoFocus is set', async () => {
+  it('focuses the iframe on the first connect when autoFocus is set', async () => {
     const { frame, fromClient } = await renderKasm(undefined, true);
 
     fromClient({ action: 'connection_state', value: 'connected' });
-
     expect(document.activeElement).toBe(frame);
+
+    // A desktop repeating the message does not take the keyboard back.
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    fromClient({ action: 'connection_state', value: 'connected' });
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 
-  it('counts input inside the client iframe as activity', async () => {
+  it('takes a connection_state that is no state of the client for nothing', async () => {
+    const { onStateChange, fromClient } = await renderKasm();
+    onStateChange.mockClear();
+    for (const value of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      fromClient({ action: 'connection_state', value });
+    }
+    expect(onStateChange).not.toHaveBeenCalled();
+  });
+
+  it('counts the input the wrapper page reports as activity', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
-      const { onStateChange, frame, fromClient, loadClient } = await renderKasm({
+      const { onStateChange, frame, fromFrame, fromClient, loadClient } = await renderKasm({
         clipboardCopy: true,
         clipboardPaste: true,
         fileUpload: false,
@@ -1011,26 +1048,17 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(screen.getByRole('alert')).toBeTruthy();
-      act(() => {
-        frame.contentWindow!.dispatchEvent(new Event('pointermove'));
-      });
+      fromFrame({ waas: 'active' });
       expect(screen.queryByRole('alert')).toBeNull();
-      const canvas = frame.contentDocument!.createElement('canvas');
-      canvas.tabIndex = -1;
-      frame.contentDocument!.getElementById('noVNC_container')!.appendChild(canvas);
-      frame.focus();
-      canvas.focus();
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
-      // The stay button hands the keyboard back to the client, down to
-      // the element that held it (the client drops it with the page focus).
+      // The stay button hands the keyboard back to the iframe: its page
+      // passes it on to the client.
       const stay = screen.getByRole('button', { name: 'connect.idleStay' });
       stay.focus();
-      canvas.blur();
       fireEvent.click(stay);
       expect(document.activeElement).toBe(frame);
-      expect(frame.contentDocument!.activeElement).toBe(canvas);
 
       await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
@@ -1074,14 +1102,63 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(onStateChange).not.toHaveBeenCalledWith('connected');
   });
 
-  it('fails when the iframe page is not the client (wwt or ingress error page)', async () => {
-    const { onStateChange, container, frame } = await renderKasm();
-    frame.contentDocument!.appendChild(frame.contentDocument!.createElement('h1'));
+  it('fails when the wrapper page did not find the client (an error page in its place)', async () => {
+    const { onStateChange, container, fromFrame } = await renderKasm();
 
-    fireEvent.load(frame);
+    fromFrame({ waas: 'failed' });
 
     expect(onStateChange).toHaveBeenLastCalledWith('failed');
     expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('fails when the iframe loaded a page that says nothing (wwt or ingress error page)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { onStateChange, container, frame } = await renderKasm();
+      fireEvent.load(frame);
+      await act(() => vi.advanceTimersByTimeAsync(2_900));
+      expect(container.querySelector('iframe')).not.toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(onStateChange).toHaveBeenLastCalledWith('failed');
+      expect(container.querySelector('iframe')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a session whose wrapper page answered, however long the desktop takes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { onStateChange, frame, loadClient } = await renderKasm();
+      // Either order: the page's answer and the iframe's load are two tasks.
+      fireEvent.load(frame);
+      loadClient();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(onStateChange).not.toHaveBeenCalledWith('failed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('delegates to the iframe the clipboard directions the policy grants, and nothing else', async () => {
+    const none = { fileUpload: false, fileDownload: false, audioPlayback: true, microphone: true };
+    const both = await renderKasm({ ...none, clipboardCopy: true, clipboardPaste: true });
+    expect(both.frame.getAttribute('allow')).toBe('clipboard-read; clipboard-write');
+    cleanup();
+    const copy = await renderKasm({ ...none, clipboardCopy: true, clipboardPaste: false });
+    expect(copy.frame.getAttribute('allow')).toBe('clipboard-write');
+  });
+
+  it('cues the playback link on a click in the desktop (enable_audio)', async () => {
+    const { fromClient } = await renderKasm();
+    const gesture = vi.fn();
+    window.addEventListener(DESKTOP_GESTURE, gesture);
+    try {
+      fromClient({ action: 'enable_audio' });
+      expect(gesture).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(DESKTOP_GESTURE, gesture);
+    }
   });
 
   it.each([true, false])('relays clipboardrx only when copy is allowed (%s)', async (allowed) => {
@@ -1114,7 +1191,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     if (allowed) {
       expect(post).toHaveBeenCalledWith(
-        { action: 'clipboardsnd', value: 'to desktop' },
+        { waas: 'clipboard', text: 'to desktop' },
         window.location.origin,
       );
     } else {
@@ -1134,36 +1211,52 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
   });
 
-  it('replays iframe keystrokes on the portal window so its shortcuts work', async () => {
+  it('replays the two shortcuts the wrapper page names on the portal window, and no other key', async () => {
+    const { fromFrame } = await renderKasm();
+    const keys: string[] = [];
+    const onKey = (e: KeyboardEvent) =>
+      keys.push(`${e.ctrlKey && e.altKey ? 'Ctrl+Alt+' : ''}${e.key}`);
+    window.addEventListener('keydown', onKey);
+    try {
+      fromFrame({ waas: 'key', key: 'menu' });
+      fromFrame({ waas: 'key', key: 'escape' });
+      // A desktop forging the message gets no other key replayed.
+      fromFrame({ waas: 'key', key: 'a' });
+      fromFrame({ waas: 'key', key: 'Enter', ctrlKey: true });
+      fromFrame({ waas: 'key', key: 'menu' }, { source: window });
+      fromFrame({ waas: 'key', key: 'menu' }, { origin: 'https://evil.example' });
+      expect(keys).toEqual(['Ctrl+Alt+m', 'Escape']);
+    } finally {
+      window.removeEventListener('keydown', onKey);
+    }
+  });
+
+  it('tells the wrapper page which shortcuts it takes, so that the desktop keeps them otherwise', async () => {
     const { frame, loadClient } = await renderKasm();
-    const win = frame.contentWindow! as typeof window;
-    // Stand-in for the overlay's window-level Ctrl+Alt+M handler.
-    const shortcut = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.altKey && e.key === 'm') e.preventDefault();
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const told = (menu: boolean, escape: boolean) =>
+      expect(post).toHaveBeenLastCalledWith({ waas: 'keys', menu, escape }, window.location.origin);
+    const Surface = () => {
+      useEscape(true, () => {});
+      return null;
     };
-    window.addEventListener('keydown', shortcut);
-    // Stand-in for the client's own keyboard handler (inside the iframe).
-    const desktop = vi.fn();
-    win.document.addEventListener('keydown', desktop);
-    const press = (init: KeyboardEventInit) => {
-      const ev = new win.KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
-      win.document.dispatchEvent(ev);
-      return ev;
+    const Menu = () => {
+      useMenuShortcut(() => {});
+      return null;
     };
 
-    // Before load: nothing listens on the client's window yet.
-    expect(press({ key: 'm', ctrlKey: true, altKey: true }).defaultPrevented).toBe(false);
-    expect(desktop).toHaveBeenCalledTimes(1);
-
+    // A pane without a session menu (the split view): Ctrl+Alt+M is the
+    // desktop's.
     loadClient();
-    // The portal consumed it: kept from the desktop.
-    expect(press({ key: 'm', ctrlKey: true, altKey: true }).defaultPrevented).toBe(true);
-    expect(desktop).toHaveBeenCalledTimes(1);
-    // Anything else still reaches the desktop untouched.
-    expect(press({ key: 'a' }).defaultPrevented).toBe(false);
-    expect(desktop).toHaveBeenCalledTimes(2);
-
-    window.removeEventListener('keydown', shortcut);
+    told(false, false);
+    const surface = render(<Surface />);
+    told(false, true);
+    const menu = render(<Menu />);
+    told(true, true);
+    surface.unmount();
+    told(true, false);
+    menu.unmount();
+    told(false, false);
   });
 
   it('routes the handle to the live kasm session, and disconnect ends it', async () => {
@@ -1201,7 +1294,6 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
   it('refreshes the cookie no faster than every 30 s, and stops once the pane is gone', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
     try {
       // 'tok' carries no readable exp: only the floor paces the loop.
       await renderKasm();
@@ -1228,7 +1320,6 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
   it('schedules no further refresh when the pane goes while a refresh is in flight', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
     try {
       await renderKasm();
       let answer!: (v: { data: unknown }) => void;
@@ -1259,7 +1350,6 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
   it('keeps one message listener and one cookie loop under StrictMode, reporting no teardown', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })));
     try {
       apiMock.api.post.mockResolvedValue({
         data: { sessionId: 's1', connectionToken: 'tok', protocol: 'kasmvnc' },
@@ -1286,7 +1376,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
-            data: { action: 'connection_state', value: 'connected' },
+            data: { waas: 'client', action: 'connection_state', value: 'connected' },
             source: frame.contentWindow,
             origin: window.location.origin,
           }),

@@ -41,7 +41,8 @@ export interface ViewerProps {
    *  detail: why it failed, shown under the generic message). */
   onEnd: (state: 'disconnected' | 'failed', idle?: boolean, detail?: string) => void;
   /** User input inside a viewer's own document (an iframe), which the
-   *  pane cannot see: feeds the pane's idle timer. Stable identity. */
+   *  pane cannot see and the document's wrapper page reports: feeds the
+   *  pane's idle timer. Stable identity. */
   onActivity: () => void;
   autoFocus?: boolean;
 }

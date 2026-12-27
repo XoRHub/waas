@@ -52,7 +52,10 @@ type Annex struct {
 	heartbeatEvery time.Duration
 }
 
-var _ gateway.Annex = (*Annex)(nil)
+var (
+	_ gateway.Annex  = (*Annex)(nil)
+	_ gateway.Framed = (*Annex)(nil)
+)
 
 func NewAnnex(api proxy.APIClient) *Annex {
 	return &Annex{
@@ -65,6 +68,10 @@ func NewAnnex(api proxy.APIClient) *Annex {
 func (h *Annex) Protocol() string { return protocolName }
 
 func (h *Annex) Prefix() string { return routePrefix }
+
+// ClientPage: the client is the index, and reports nothing by which to
+// tell it from an error page but the scripts it runs.
+func (h *Annex) ClientPage() (page, marker string) { return "", "script" }
 
 // Authorize: each protocol family sticks to its own data plane.
 func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) (int, string) {

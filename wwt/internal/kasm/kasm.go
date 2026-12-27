@@ -63,7 +63,10 @@ type Annex struct {
 	heartbeatEvery time.Duration
 }
 
-var _ gateway.Annex = (*Annex)(nil)
+var (
+	_ gateway.Annex  = (*Annex)(nil)
+	_ gateway.Framed = (*Annex)(nil)
+)
 
 func NewAnnex(api proxy.APIClient) *Annex {
 	transport := &http.Transport{
@@ -85,6 +88,9 @@ func (h *Annex) Protocol() string { return protocolName }
 
 func (h *Annex) Prefix() string { return routePrefix }
 
+// ClientPage: the client's page, and the container only it has.
+func (h *Annex) ClientPage() (page, marker string) { return "vnc.html", "#noVNC_container" }
+
 // Authorize mirrors the guard in the guacd path: each protocol family
 // sticks to its own data plane.
 func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) (int, string) {
@@ -100,9 +106,10 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	ctx := r.Context()
 
 	// /waas is the platform's own subtree, never the desktop's: only the
-	// mux's cookie refresh lives there. The waas-agent's routes moved to
-	// /p/agent/{sid}/waas/…, and a portal still asking for them here must
-	// get a plain 404, not whatever the desktop serves under that name.
+	// mux's cookie refresh and wrapper page live there. The waas-agent's
+	// routes moved to /p/agent/{sid}/waas/…, and a portal still asking for
+	// them here must get a plain 404, not whatever the desktop serves under
+	// that name.
 	if p := path.Clean(rest); p == "/waas" || strings.HasPrefix(p, "/waas/") {
 		http.NotFound(w, r)
 		return

@@ -111,6 +111,14 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request path", http.StatusBadRequest)
 		return
 	}
+	// A service worker registered from a desktop's page would answer for
+	// the session's whole subtree, the wrapper page included, and outlive
+	// the session. No client needs one (KasmVNC 1.5.1, Selkies): the
+	// browser names the fetch of a worker's script, which is refused.
+	if r.Header.Get("Service-Worker") == "script" {
+		http.Error(w, "service workers are not allowed here", http.StatusForbidden)
+		return
+	}
 	// Cross-site WebSocket hijacking, in depth beyond the SameSite=Strict
 	// cookie: browsers always send Origin on a WebSocket handshake, and
 	// every legitimate one here (the annex client in its same-origin
@@ -129,8 +137,8 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. Authenticate: token query (first hit, from the iframe URL) or
-	// the session-scoped cookie (every subsequent page request).
+	// 1. Authenticate: token query (first hit, the portal's cookie
+	// request) or the session-scoped cookie (every page request).
 	token := r.URL.Query().Get("token")
 	fromQuery := token != ""
 	if token == "" {
@@ -182,6 +190,10 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// authenticating. Nothing upstream is touched.
 	if path.Clean(rest) == SessionPath {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if f, ok := annex.(Framed); ok && path.Clean(rest) == FramePath {
+		serveFrame(w, r, annex, f, sid)
 		return
 	}
 	annex.ServeHTTP(w, r, claims, info, sid, rest)

@@ -12,7 +12,8 @@ decisions behind the sidecar are ADR 0003
 
 ## Data plane
 
-The browser renders KasmVNC's own web client in a same-origin iframe;
+The browser renders KasmVNC's own web client in an iframe, through the
+session's wrapper page (§ Wrapper page);
 `wwt/internal/kasm/kasm.go` reverse-proxies everything under
 `/p/kasmvnc/{sessionID}/…` (HTML, assets, the `/websockify` WebSocket)
 to the pod's 6901 endpoint. Unlike the guacd path (one WebSocket per
@@ -23,9 +24,12 @@ authenticates before the handler runs.
 ### Auth
 
 - Nothing is proxied before the platform connection JWT is validated.
-  The first request carries `?token=…` (the iframe URL); the mux answers
-  with a session-scoped cookie whose value IS the JWT (stateless, same
-  expiry). The cookie never goes upstream: the `Cookie` header is
+  The first request carries `?token=…`: the portal's own fetch of
+  `/p/kasmvnc/{sid}/waas/session`, which the mux answers itself with a
+  session-scoped cookie whose value IS the JWT (stateless, same expiry).
+  Only then is the iframe loaded, without a token in its URL: the client
+  can read the URL of the page that frames it. A refused token fails
+  there, before anything is framed. The cookie never goes upstream: the `Cookie` header is
   stripped.
 - **Cookie refresh**: a desktop outlives the token TTL
   (`WAAS_CONNECTION_TOKEN_TTL`, 5 min by default) many times over, so the
@@ -351,20 +355,13 @@ hidden, using these messages, checked against the client served by
 | client → portal | `fullscreen` (`value`: `Fullscreen clicked`) | posted by the control bar's fullscreen button when the template opted into the sidebar: toggles the Fullscreen API on the whole page (`lib/fullscreen.ts`) so the menu stays reachable; ignored without the opt-in or a live user gesture |
 | portal → client | `clipboardsnd` (`value`: text) | manual "send to workspace"; only posted when the capabilities allow paste (the client applies it only with `clipboard_up`) |
 
-- **Security filter**: a message is accepted only when `event.source`
-  is that pane's iframe window **and** `event.origin` is the portal's
-  origin; another pane, a popup or a foreign origin cannot drive the
-  session. The portal posts to its own origin, never `*`. (The 1.5.1
+- **Relay**: the client's parent is the session's wrapper page
+  (§ Wrapper page), not the portal. The page relays the client → portal
+  messages of the table, and only those, as `client` messages, and turns
+  the portal's `clipboard` message into `clipboardsnd`. (The 1.5.1
   client does not check who posts to it; upstream master added an
-  `event.source === window.parent` check.)
-- **Keyboard replay**: keystrokes inside the iframe never reach the
-  portal window. On each iframe load the pane adds a capture-phase
-  `keydown` listener on the iframe window that replays the event on the
-  portal window; when a portal handler consumes it (`Ctrl+Alt+M`,
-  `Escape` closing the menu) it is kept from the desktop. So on kasmvnc
-  the overlay shortcut never reaches the desktop, whereas guac sessions
-  forward it as well. The listener dies with the iframe document; the
-  next load binds the new one.
+  `event.source === window.parent` check, which the wrapper page
+  satisfies.)
 - **Idle timeout**: by default the client disconnects after 20 minutes
   without input (`initSetting('idle_disconnect', 20)`, in minutes). It
   has no "never": its 5 s check reads
@@ -377,17 +374,84 @@ hidden, using these messages, checked against the client served by
   `user_session.idle_timeout` of a template's KasmVNC config is
   untouched: Xvnc closes the connection, and the pane reports a plain
   disconnect.
-- **Load fallback**: the client reports its own state, so `onLoad` does
-  not mean "connected". An iframe page without the client's
-  `noVNC_container` element is an error page (wwt refusing the request
-  with a plain-text `http.Error`, or an ingress 502/503 HTML page), and
-  the pane shows the failure.
+- **Load fallback**: the client reports its own state, so a loaded page
+  does not mean "connected". A page without the client's
+  `noVNC_container` element is an error page, and the pane shows the
+  failure (§ Wrapper page).
 - **Not used**: `terminate` (the client's `unload` handler already
   disconnects cleanly when the iframe is unmounted, and a message posted
   right before unmounting would never be processed), `disconnectrx`
   (redundant with `connection_state: disconnected`), the platform's
   audio messages other than `enable_audio`, statistics, multi-monitor
   and game-mode messages.
+
+## Wrapper page
+
+The portal does not embed a desktop's web client directly, for KasmVNC
+and Selkies alike. Its iframe loads `/p/<protocol>/<sid>/waas/frame`, a
+page of WaaS's own that wwt's gateway mux answers itself, before the
+annex (`wwt/internal/gateway/frame.go`): a desktop cannot serve anything
+at that path. The page frames the client (`vnc.html`, or the Selkies
+index) on its own origin, hands it the page's own query (the client's
+settings), and exchanges a closed list of messages with the portal
+(`frame.js` there, `frontend/src/components/viewers/DesktopFrame.tsx`
+here). The portal never reads the client's document, so the page can
+later be served from another origin than the portal's.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| page → portal | `{waas: 'ready'}` | the framed page is the client: it is `text/html` and matches the annex's marker (`#noVNC_container`; `script` for Selkies, whose client has no element of its own). Sent at every load of the client |
+| page → portal | `{waas: 'failed'}` | the framed page is not the client: wwt refusing the request in plain text, an ingress 502/503 |
+| page → portal | `{waas: 'active'}` | user input in the client (the pane's own list of events), once a second at most: feeds the pane's idle timer |
+| page → portal | `{waas: 'key', key: 'menu' \| 'escape'}` | `Ctrl+Alt+M` or `Escape`, while the portal says it takes it (`keys` below): kept from the client's own handlers below the window, and replayed by the portal on its own window, where its handlers listen. No other key leaves the page. So on a page with a session menu the overlay shortcut does not reach a KasmVNC desktop, whereas guac sessions forward it as well |
+| page → portal | `{waas: 'client', action, value}` | a message of the KasmVNC client, among `connection_state`, `idle_session_timeout`, `fullscreen`, `clipboardrx`, `enable_audio`; `value` is a string or absent |
+| portal → page | `{waas: 'keys', menu, escape}` | the shortcuts the portal takes (`hooks/useEscape.ts`), at `ready` and at every change: `Ctrl+Alt+M` where a session menu exists (not in the split view), `Escape` while a surface it closes is open. The rest of the time, and until the portal has said anything, both keys are the desktop's |
+| portal → page | `{waas: 'clipboard', text}` | posted to the client as `clipboardsnd` |
+
+- **Both ends check `event.source` and `event.origin`** and post to the
+  other's origin, never `*`: the portal takes the iframe's window and
+  the origin of its URL, the page its parent and (one hostname today)
+  its own origin; the page takes the client's messages from the
+  client's window only.
+- **Trust.** The client shares the page's origin: it can forge every
+  page → portal message, read the page's URL and script the page itself.
+  The portal therefore takes each message as a hint, and the list is
+  kept to what a desktop may do to its own user anyway: open the session
+  menu, close a portal surface, end its own session, take the keyboard
+  once, fill the clipboard the policy lets it copy to, and pass for
+  active. The last one is not nothing: a desktop that says so holds off
+  the policy's idle disconnect, as a script moving the pointer inside it
+  would. The page is no security boundary against the desktop until it
+  is served from another origin than the client's.
+- **Token.** The page's URL carries no token (§ Auth): the portal sets
+  the cookie first. wwt still strips a `token` parameter from the query
+  it hands to the client, and serves the page with
+  `Referrer-Policy: no-referrer`, but neither hides the page's URL from
+  the client.
+- **A silent page.** A page that loaded without saying `ready` or
+  `failed` within 3 s is not the wrapper (an ingress error, a session
+  that ended since its cookie was set): the pane shows the failure.
+- **Focus.** The portal only ever focuses its iframe, and by itself
+  only once per session (the first `connected`, the first `ready`) and
+  after one of its own banners. The page passes the focus it receives
+  on to the client, down to the element that last held the keyboard
+  there, in a task of its own: Chrome drops a `focus()` made while the
+  window's `focus` event is still being dispatched.
+- **Service workers.** wwt refuses every request that carries
+  `Service-Worker: script` on an annex route (403): a worker registered
+  from a desktop's page would answer for the session's subtree, this
+  page included, and outlive the session. Neither client registers one
+  (KasmVNC 1.5.1 client sources; Selkies `web/` sources, December
+  2026).
+- **Browser features.** The portal's iframe carries an `allow` list
+  built from the session capabilities (clipboard directions; for
+  Selkies also the microphone, autoplay, and the camera, gamepad and
+  fullscreen the policy does not model); the page passes on all it was
+  given. It only bounds the client once the two origins differ.
+- **Headers.** The page is served with a CSP that allows its one inline
+  script and style by hash, framing of its own origin, and nothing else
+  (`default-src 'none'`), `frame-ancestors 'self'`, `nosniff` and
+  `Referrer-Policy: no-referrer`.
 
 ## Capabilities vs the Kasm platform
 
