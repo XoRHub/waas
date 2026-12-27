@@ -66,14 +66,16 @@ export function RemoteWorkspaceDialog({
   // The endpoints whose Files (SFTP) need an SSH login of their own (vnc:
   // the screen's password is not an SSH one).
   const sftpLogin = protocols.some((p) => p.files && metaOf(p.name)?.remoteSftpLogin);
-  // The server deletes a stored SSH login once its target moves (another
-  // host or SSH port): it was not typed for that server.
+  // The server deletes stored secrets once their target moves: every one on
+  // another host, the SSH login on another SSH port.
   const sftpPortOf = (list: { name: string; sftp?: { port?: number } }[]) =>
     list.find((p) => metaOf(p.name)?.remoteSftpLogin)?.sftp?.port || 22;
+  const hostMoved = !!remote && hostname.trim().toLowerCase() !== remote.hostname.toLowerCase();
   const sftpMoved =
     !!remote &&
-    (hostname.trim() !== remote.hostname ||
-      sftpPortOf(protocols) !== sftpPortOf(targetFromRemote(remote).protocols));
+    (hostMoved || sftpPortOf(protocols) !== sftpPortOf(targetFromRemote(remote).protocols));
+  const keeps = (key: keyof typeof creds) =>
+    !!remote && !(key.startsWith('sftp') ? sftpMoved : hostMoved && key !== 'username');
   // Stored or being typed: a username and a password or key, the rule the
   // server applies before it serves any file.
   const hasCred = (key: keyof typeof creds, stored: string) =>
@@ -135,7 +137,7 @@ export function RemoteWorkspaceDialog({
         autoComplete="off"
         spellCheck={false}
         className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-        placeholder={remote ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
+        placeholder={keeps(key) ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
       />
@@ -148,7 +150,7 @@ export function RemoteWorkspaceDialog({
         type={type}
         autoComplete="off"
         className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-        placeholder={remote ? t('remote.keepStored') : ''}
+        placeholder={keeps(key) ? t('remote.keepStored') : ''}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
       />
@@ -353,6 +355,12 @@ export function RemoteWorkspaceDialog({
           {t('remote.credentials')}
         </legend>
         <p className="text-xs text-slate-400 dark:text-slate-500">{t('remote.credentialsHint')}</p>
+        {hostMoved &&
+          remote?.credentialKeys?.some((k) =>
+            ['password', 'private-key', 'passphrase'].includes(k),
+          ) && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">{t('remote.hostMoved')}</p>
+          )}
         {credField('username', t('remote.username'))}
         {credField('password', t('remote.password'), 'password')}
         {names.includes('ssh') && (

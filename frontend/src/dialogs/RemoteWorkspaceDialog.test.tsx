@@ -248,6 +248,23 @@ describe('RemoteWorkspaceDialog', () => {
     expect(input.credentials).toBeUndefined();
   });
 
+  it('asks for the stored password again only when the host really changed', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <RemoteWorkspaceDialog
+        remote={{ ...lab, hostname: 'lab.example', credentialKeys: ['password'] }}
+        onClose={() => {}}
+      />,
+    );
+    const host = screen.getByRole('textbox', { name: 'Host or IP' });
+    await userEvent.clear(host);
+    await userEvent.type(host, ' LAB.example ');
+    expect(screen.queryByText(/Type them again/)).toBeNull();
+    await userEvent.type(host, '2');
+    expect(screen.getByText(/Type them again/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('placeholder', '');
+  });
+
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {
     signIn({ username: 'marc' });
     const remote = {

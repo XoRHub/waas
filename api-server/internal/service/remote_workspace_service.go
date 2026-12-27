@@ -311,18 +311,21 @@ func servesFiles(rw *model.RemoteWorkspace, e model.RemoteProtocol) bool {
 	return !info.RemoteSFTPLogin || sftpLoginStored(func(key string) bool { return slices.Contains(rw.CredentialKeys, key) })
 }
 
-// sftpTargetMoved: the SSH server a stored sftp-* login was typed for is
-// not the one it would now be sent to (another host, another SSH port).
-func sftpTargetMoved(rw *model.RemoteWorkspace, hostname string, protocols []model.RemoteProtocol) bool {
-	if hostname != rw.Hostname {
-		return true
+// staleSecretKeys: the stored secrets that must not follow the entry to a
+// server they were not typed for. Another host (names ignore case) makes
+// every one stale, another SSH port only the SFTP login. The screen's
+// username is no secret and stays.
+func staleSecretKeys(rw *model.RemoteWorkspace, hostname string, protocols []model.RemoteProtocol) []string {
+	sftp := []string{sftpUsernameKey, sftpPasswordKey, sftpPrivateKeyKey, sftpPassphraseKey}
+	if !strings.EqualFold(hostname, rw.Hostname) {
+		return append(sftp, "password", "private-key", "passphrase")
 	}
 	for i := range protocols {
 		if info, _ := protocol.Lookup(protocols[i].Name); info.RemoteSFTPLogin && sftpPort(rw.ProtocolNamed(protocols[i].Name)) != sftpPort(&protocols[i]) {
-			return true
+			return sftp
 		}
 	}
-	return false
+	return nil
 }
 
 // sftpPort is the SSH port an endpoint's SFTP connects to (22 unset).
@@ -415,7 +418,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 	rw.SecretName = "waas-remote-" + rw.ID
 
 	// Secret first (rollback is trivial), row second.
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true, false)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -474,7 +477,7 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 			return nil, duplicateRemoteName(name)
 		}
 	}
-	moved := sftpTargetMoved(rw, hostname, protocols)
+	stale := staleSecretKeys(rw, hostname, protocols)
 	rw.Name = name
 	rw.Hostname = hostname
 	rw.Protocols = protocols
@@ -482,7 +485,7 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 	rw.UpdatedAt = time.Now().UTC()
 	syncLegacyProtocolFields(rw)
 
-	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false, moved)
+	keys, err := s.writeCredentials(ctx, rw, in.Credentials, false, stale)
 	if err != nil {
 		return nil, err
 	}
@@ -709,10 +712,9 @@ func (s *RemoteWorkspaceService) fetchOwned(ctx context.Context, actor Actor, id
 
 // writeCredentials creates or patches the credentials Secret and returns
 // the sorted list of keys it now holds. On create, a Secret always
-// exists (possibly empty) so delete/rotate logic stays uniform. dropSFTP
-// deletes the stored sftp-* keys the input does not supply again: their
-// SSH server changed, and they must not be sent to the new one.
-func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew, dropSFTP bool) ([]string, error) {
+// exists (possibly empty) so delete/rotate logic stays uniform. The stale
+// keys the input does not supply again are deleted (staleSecretKeys).
+func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model.RemoteWorkspace, in *RemoteCredentialsInput, isNew bool, stale []string) ([]string, error) {
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: rw.SecretName}}
 	if !isNew {
 		if err := s.kube.Get(ctx, client.ObjectKeyFromObject(secret), secret); err != nil && !apierrors.IsNotFound(err) {
@@ -732,11 +734,9 @@ func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model
 	secret.Labels[ownerLabel] = rw.OwnerID
 
 	supplied := in.secretKeys()
-	if dropSFTP {
-		for _, key := range []string{sftpUsernameKey, sftpPasswordKey, sftpPrivateKeyKey, sftpPassphraseKey} {
-			if supplied[key] == nil {
-				delete(secret.Data, key)
-			}
+	for _, key := range stale {
+		if supplied[key] == nil {
+			delete(secret.Data, key)
 		}
 	}
 	for key, value := range supplied {

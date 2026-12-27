@@ -654,10 +654,10 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 	}
 }
 
-// A stored SFTP login is for one SSH server: moving the machine or its SSH
-// port drops the sftp-* keys the same request does not supply again (the
-// screen's credentials stay), and a refused rename writes nothing.
-func TestRemoteSFTPLoginDroppedWhenTargetMoves(t *testing.T) {
+// Stored secrets are for one server: moving the machine drops every one the
+// same request does not supply again (the username stays), moving its SSH
+// port only the sftp-* keys, and a refused rename writes nothing.
+func TestRemoteSecretsDroppedWhenTargetMoves(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
 	actor := Actor{ID: "u1", Username: "u1"}
@@ -672,11 +672,16 @@ func TestRemoteSFTPLoginDroppedWhenTargetMoves(t *testing.T) {
 	login := func() *RemoteCredentialsInput {
 		return &RemoteCredentialsInput{SFTPUsername: str("ops"), SFTPPassword: str("ssh-secret")}
 	}
-	stored := []string{"password", "sftp-password", "sftp-username"}
+	screen := []string{"passphrase", "password", "private-key", "username"}
+	stored := []string{"passphrase", "password", "private-key", "sftp-password", "sftp-username", "username"}
+	full := func() *RemoteCredentialsInput {
+		creds := login()
+		creds.Username, creds.Password = str("u"), str("vnc-secret")
+		creds.PrivateKey, creds.Passphrase = str("key"), str("phrase")
+		return creds
+	}
 
-	creds := login()
-	creds.Password = str("vnc-secret")
-	rw, err := f.remote.Create(ctx, actor, input("203.0.113.20", 0, creds))
+	rw, err := f.remote.Create(ctx, actor, input("host.example.com", 0, full()))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -684,8 +689,8 @@ func TestRemoteSFTPLoginDroppedWhenTargetMoves(t *testing.T) {
 		t.Fatalf("create other: %v", err)
 	}
 
-	// Port 22 spelled out is the same server.
-	if rw, err = f.remote.Update(ctx, actor, rw.ID, input("203.0.113.20", 22, nil)); err != nil || !slices.Equal(rw.CredentialKeys, stored) {
+	// Port 22 spelled out, another case or stray spaces: the same server.
+	if rw, err = f.remote.Update(ctx, actor, rw.ID, input(" Host.Example.COM ", 22, nil)); err != nil || !slices.Equal(rw.CredentialKeys, stored) {
 		t.Fatalf("same target: %+v, err %v", rw, err)
 	}
 
@@ -700,19 +705,22 @@ func TestRemoteSFTPLoginDroppedWhenTargetMoves(t *testing.T) {
 		t.Fatalf("refused rename wrote the secret: password %q, err %v", info.Password, err)
 	}
 
-	for _, moved := range []RemoteWorkspaceInput{input("203.0.113.30", 0, nil), input("203.0.113.30", 2222, &RemoteCredentialsInput{SFTPPassword: str("typed-again")})} {
-		if rw, err = f.remote.Update(ctx, actor, rw.ID, moved); err != nil {
+	for _, tc := range []struct {
+		in   RemoteWorkspaceInput
+		want []string
+	}{
+		{input("host.example.com", 2222, nil), screen},
+		{input("203.0.113.30", 0, nil), []string{"username"}},
+		{input("203.0.113.31", 0, &RemoteCredentialsInput{Password: str("typed-again"), SFTPPassword: str("typed-again")}), []string{"password", "sftp-password", "username"}},
+	} {
+		if rw, err = f.remote.Update(ctx, actor, rw.ID, input("host.example.com", 0, full())); err != nil {
+			t.Fatalf("storing the credentials again: %v", err)
+		}
+		if rw, err = f.remote.Update(ctx, actor, rw.ID, tc.in); err != nil {
 			t.Fatalf("update: %v", err)
 		}
-		want := []string{"password"}
-		if moved.Credentials != nil {
-			want = append(want, "sftp-password")
-		}
-		if !slices.Equal(rw.CredentialKeys, want) {
-			t.Fatalf("moved to %s: keys %v, want %v", moved.Hostname, rw.CredentialKeys, want)
-		}
-		if rw, err = f.remote.Update(ctx, actor, rw.ID, input(moved.Hostname, moved.Protocols[0].SFTP.Port, login())); err != nil {
-			t.Fatalf("storing the login again: %v", err)
+		if !slices.Equal(rw.CredentialKeys, tc.want) {
+			t.Fatalf("moved to %s: keys %v, want %v", tc.in.Hostname, rw.CredentialKeys, tc.want)
 		}
 	}
 }

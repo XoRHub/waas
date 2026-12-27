@@ -1717,6 +1717,10 @@ vnc, with an SSH login of its own (last point below); rdp is not covered.
     `sftp-password`, `sftp-private-key`, `sftp-passphrase`, with the
     same keep / replace / delete rule as the others; a response only
     names the stored keys (`credentialKeys`);
+  - a stored secret is never sent to a server it was not typed for: an
+    update that changes the hostname (case aside) deletes the password,
+    private key, passphrase and `sftp-*` keys it does not supply again
+    (the username stays); a changed SSH port deletes the `sftp-*` keys;
   - it fails closed: without a stored username and a password or key the
     endpoint serves no files (no grant in the token, `sftp` unset, a
     connect warning says why), and wwt enables no SFTP on such a
