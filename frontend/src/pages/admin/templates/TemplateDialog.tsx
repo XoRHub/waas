@@ -401,7 +401,18 @@ export function TemplateDialog({
     }
     setSpecError('');
     save.mutate(
-      { isNew, input: { ...input, workload } },
+      {
+        isNew,
+        input: {
+          ...input,
+          workload,
+          // A windows VM takes no waas-agent and the dialog shows no agent
+          // block there: one left by a linux edit is not submitted hidden.
+          ...(input.os === 'windows' && {
+            protocols: protocols.map((p) => ({ ...p, agent: undefined })),
+          }),
+        },
+      },
       {
         onSuccess: (res) => {
           onSaved?.(res.warnings ?? []);
@@ -515,7 +526,8 @@ export function TemplateDialog({
                       {t(`admin.templatesPage.protocolOptions.${activeEntry.name}.${key}`, key)}
                     </label>
                   ))}
-                {activeEntry && (
+                {/* The agent is a sidecar of a linux pod: a windows VM has none. */}
+                {activeEntry && input.os !== 'windows' && (
                   <AgentFieldset
                     agent={activeEntry.agent}
                     meta={protocolMetaOf(metaData, activeEntry.name)}

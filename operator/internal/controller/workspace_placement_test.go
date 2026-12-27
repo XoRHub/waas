@@ -450,6 +450,8 @@ func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
 		tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, ExposeAudioPort: audio}}
 		return tpl
 	}
+	vncAgent := vnc(false)
+	vncAgent.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
 	for name, tc := range map[string]struct {
 		tpl     *waasv1alpha2.WorkspaceTemplate
 		sidecar bool
@@ -459,6 +461,9 @@ func TestNamespacePolicyScopesIngressPorts(t *testing.T) {
 		"vnc with the audio port": {tpl: vnc(true), want: []int32{waasv1alpha2.PulseAudioPort, 5901}},
 		"kasmvnc":                 {tpl: kasmTemplate(), want: []int32{6901}},
 		"kasmvnc with sidecar":    {tpl: kasmTemplate(), sidecar: true, want: []int32{waasagent.Port, 6901}},
+		// On vnc the agent's port only opens with the declared sidecar.
+		"vnc, agent image alone": {tpl: vnc(false), sidecar: true, want: []int32{5901}},
+		"vnc with the agent":     {tpl: vncAgent, sidecar: true, want: []int32{waasagent.Port, 5901}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ws := placedWorkspace()

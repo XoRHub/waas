@@ -722,7 +722,8 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(sendMessage).toHaveBeenCalledWith('', 'waas-clipboard', 'paste', '0');
     expect(createStream).toHaveBeenCalledWith('text/plain');
     expect(disconnect).toHaveBeenCalledOnce();
-    expect(pane.current!.readSessionId()).toBeNull();
+    // The overlay's Files section addresses the session's waas-agent.
+    expect(pane.current!.readSessionId()).toBe('s1');
   });
 });
 

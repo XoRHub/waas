@@ -690,14 +690,14 @@ it is neither exercised by CI nor checked in a live session.
 | Capability | vnc | rdp | ssh | kasmvnc |
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
-| File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:194-219`); KasmVNC's own downloads blocked outright (`:153-156`) |
-| Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
+| File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent; unavailable elsewhere (a remote machine, an undeclared template): `enable-sftp` stays `TierPlatform` (§ waas-agent on vnc amendment) | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | unavailable · param: `enable-sftp` is `TierPlatform` and ssh only serves remote machines, which have no agent | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
+| Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (same `routeStatus`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:73`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
 | Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `ClipboardFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
-| Upload size limit (obligation) | unavailable · **none**: file transfer is platform-blocked and no guacd route reads the grant, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
+| Upload size limit (obligation) | enforced-by-policy · `waas` · gateway: as kasmvnc, wherever the file transfer cell applies | unavailable · **none**: no route of an rdp session reads the grant, so a policy limit is not applied | same as rdp | enforced-by-policy · `waas` · gateway: wwt caps the body of the sidecar's upload route on the connecting user's grant (`fileTransfer.maxUploadBytes` in the token), under the template's cap the agent applies |
 | Idle disconnect (obligation) | enforced-by-policy · `waas` · portal: `/connect` sends `lifecycle.idleDisconnectAfter` as `capabilities.idleDisconnectSeconds` on every protocol (`api-server/internal/driver/driver.go`, `common.Capabilities`) and the session pane runs the one timer whatever the viewer (`frontend/src/components/DesktopPane.tsx`), soft | same as vnc | same as vnc | same as vnc |
 
 The same data, with each capability's label and policy field, the
@@ -736,10 +736,11 @@ is on the list today, so `unenforcedDenials` is currently never set.
   too: `clipboard.maxCopyBytes` / `maxPasteBytes` are applied only on
   kasmvnc; the other protocols transfer any size in an allowed
   direction.
-- **Upload size limit on vnc, rdp, ssh and selkies.** An obligation
-  too: `fileTransfer.maxUploadBytes` is applied only on kasmvnc, by wwt.
-  Selkies uploads any size once `upload` is allowed; guacd has no file
-  transfer to cap while its parameters stay platform-blocked.
+- **Upload size limit on rdp, ssh and selkies.** An obligation too:
+  `fileTransfer.maxUploadBytes` is applied by wwt on the waas-agent's
+  upload route (kasmvnc; vnc where the agent serves it). Selkies
+  uploads any size once `upload` is allowed; rdp and ssh have no file
+  transfer to cap while guacd's parameters stay platform-blocked.
 
 Weaker than they look, though not `none`: every `config` cell holds
 against the KasmVNC web client, not against the session's own occupant,
@@ -1563,3 +1564,59 @@ windows template into an ephemeral one of another OS (create a new
 template instead), counts 0 in storage quotas, and
 a claim declared beside it is ignored. `sizeLimit` is not a quota or
 policy input.
+
+## waas-agent on vnc amendment
+
+File transfer (browse the home, upload, download) reaches the in-cluster
+linux desktops used through guacd's vnc by the same waas-agent sidecar
+as kasmvnc. No SFTP, no sshd in the images: guacd's `enable-sftp` stays
+platform-blocked.
+
+- **Opt-in.** The registry marks vnc `AgentFeatures: [files]` with
+  `AgentOptIn`: the agent runs only when the template's vnc entry
+  declares an `agent` block, an empty one included (nothing is enabled
+  unless declared). kasmvnc keeps its default (on unless turned off).
+  `WorkspaceTemplateSpec.AgentEntry` stays the one predicate behind the
+  pod, the quota footprint and the session grants; it answers nil on a
+  windows template, and admission refuses the block there (a VM has no
+  pod to run a sidecar in). No `AgentAudio`: guacd carries the sound.
+- **Not rdp.** In-cluster rdp only exists on windows templates
+  (`InClusterOS`), KubeVirt VMs with no pod for a sidecar, and the linux
+  images ship no xrdp: rdp has no agent, admission refuses the block on
+  it, and its file transfer and upload limit cells stay unavailable.
+- **Port.** The sidecar listens on 4800 in the desktop's network
+  namespace. A template that runs the agent may not put a protocol
+  entry nor a workload container on that port (admission).
+- **Credential.** The sidecar accepts one password (`VNC_PW`). The guacd
+  driver copies the desktop's `WAAS_DESKTOP_PASSWORD` entry, whatever
+  its source, under that name: the password a vnc session resolves. No
+  password env on the desktop, no sidecar (same rule as kasmvnc).
+  `WAAS_AGENT_FILES_ONLY=true` keeps the agent from starting PulseAudio
+  and from serving the audio routes.
+- **Gateway.** A guacd session's only route is the `/ws` WebSocket, so
+  wwt serves the agent's three file routes, and the cookie refresh,
+  under `/p/agent/{session}/waas/…`, an annex of the same mux (JWT,
+  session pinning) sharing the grant gate and the upload cap with the
+  kasmvnc mount (`wwt/internal/agent`). It only serves a guacd-class
+  session whose `ConnectionInfo` carries `agent: true`, which the
+  api-server sets for a pod of this cluster whose template runs the
+  agent, never for a remote workspace: wwt cannot be made to send a
+  session password to port 4800 of a remote machine. The answers of the
+  agent routes lose any `Set-Cookie` and carry `nosniff` and a
+  sandboxing `Content-Security-Policy`: a user's file opened on the
+  portal's origin cannot script it.
+- **The pod, not only the template.** A template may declare the agent
+  while a workspace's pod runs without the sidecar (started before the
+  declaration, no agent image on the operator, a password the sidecar
+  cannot read). The api-server therefore marks a vnc session, and keeps
+  its `fileTransfer` grant in the token and the capabilities, only when
+  every running pod of the workspace carries the `waas-agent` container;
+  it fails closed. kasmvnc keeps following its template alone.
+- **Remote workspaces.** They have no sidecar. Their connection token
+  and capabilities carried the policy's `fileTransfer` grant although no
+  route could honor it; the api-server now drops it. A remote kasmvnc
+  session cannot exist (the registry's `RemoteAllowed`), so no kasmvnc
+  path ever reached a remote port 4800.
+- **Not covered.** `imageProfile.uid`/`gid` stay kasmvnc-only: a vnc
+  image that does not run as 1000:1000 sets the template's
+  `securityContext.runAsUser`/`runAsGroup`, which the sidecar follows.

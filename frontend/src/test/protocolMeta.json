@@ -14,10 +14,10 @@
       },
       {
         "name": "fileTransfer",
-        "state": "unavailable",
-        "handler": "",
-        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
-        "enforcement": "param"
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
       },
       {
         "name": "audio",
@@ -63,10 +63,10 @@
       },
       {
         "name": "uploadLimit",
-        "state": "unavailable",
-        "handler": "",
-        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
-        "enforcement": "none"
+        "state": "enforced-by-policy",
+        "handler": "waas",
+        "reason": "",
+        "enforcement": "gateway"
       },
       {
         "name": "idleDisconnect",
@@ -87,7 +87,23 @@
     "remoteDefaultPort": 5900,
     "configAllowed": false,
     "optionKeys": [],
-    "agentFeatures": [],
+    "agentFeatures": [
+      "files"
+    ],
+    "agentOptIn": true,
+    "agentDefaults": {
+      "resources": {
+        "limits": {
+          "cpu": "500m",
+          "memory": "128Mi"
+        },
+        "requests": {
+          "cpu": "20m",
+          "memory": "32Mi"
+        }
+      },
+      "maxUploadSize": "1Gi"
+    },
     "defaultUser": "waas_user",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -109,7 +125,7 @@
         "name": "fileTransfer",
         "state": "unavailable",
         "handler": "",
-        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+        "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
         "enforcement": "param"
       },
       {
@@ -158,7 +174,7 @@
         "name": "uploadLimit",
         "state": "unavailable",
         "handler": "",
-        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
       },
       {
@@ -180,6 +196,7 @@
     "configAllowed": false,
     "optionKeys": [],
     "agentFeatures": [],
+    "agentOptIn": false,
     "defaultUser": "",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -201,7 +218,7 @@
         "name": "fileTransfer",
         "state": "unavailable",
         "handler": "",
-        "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+        "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
         "enforcement": "param"
       },
       {
@@ -250,7 +267,7 @@
         "name": "uploadLimit",
         "state": "unavailable",
         "handler": "",
-        "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+        "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
         "enforcement": "none"
       },
       {
@@ -270,6 +287,7 @@
     "configAllowed": false,
     "optionKeys": [],
     "agentFeatures": [],
+    "agentOptIn": false,
     "defaultUser": "",
     "readsProfileIdentity": false,
     "homeDir": ""
@@ -380,6 +398,7 @@
       "files",
       "audio"
     ],
+    "agentOptIn": false,
     "agentDefaults": {
       "resources": {
         "limits": {
@@ -485,6 +504,7 @@
     "configAllowed": false,
     "optionKeys": [],
     "agentFeatures": [],
+    "agentOptIn": false,
     "defaultUser": "abc",
     "readsProfileIdentity": false,
     "homeDir": "/config"

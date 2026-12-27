@@ -13,6 +13,7 @@ import (
 	"context"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -211,7 +212,12 @@ func TestConnectFileTransferGrant(t *testing.T) {
 			pol.Spec.FileTransfer = tc.files
 			pol.Spec.Audio = tc.audio
 			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{pol})
-			seedRunningWorkspace(t, f, "uid-1", clipboardTemplate(nil))
+			// The waas-agent serves the files of a vnc desktop, once declared
+			// and running in its pod.
+			tpl := clipboardTemplate(nil)
+			tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
+			seedRunningWorkspace(t, f, "uid-1", tpl)
+			seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "waas-agent")
 			res, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1", ConnectInput{})
 			if err != nil {
 				t.Fatalf("connect: %v", err)

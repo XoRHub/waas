@@ -55,6 +55,11 @@ spec:
         - path:
             type: PathPrefix
             value: /p/selkies
+        # The waas-agent's file routes of a vnc session, whose
+        # desktop stream is the /ws WebSocket alone.
+        - path:
+            type: PathPrefix
+            value: /p/agent
       backendRefs:
         - name: {{ .Release.Name }}-wwt
           port: 8081

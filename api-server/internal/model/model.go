@@ -918,4 +918,10 @@ type ConnectionInfo struct {
 	// params merged with the session's user overrides (user wins only on
 	// allow-listed names).
 	Params map[string]string `json:"params,omitempty"`
+	// Agent: the session's desktop is a pod of this cluster whose
+	// template runs the waas-agent for the session's protocol and, on
+	// vnc, whose running pod carries the sidecar. wwt only relays a guacd
+	// session's file routes to the sidecar with it; never set for a
+	// remote workspace.
+	Agent bool `json:"agent,omitempty"`
 }

@@ -68,8 +68,10 @@ func DocOf(n CapabilityName) CapabilityDoc { return capabilityDocs[n] }
 // comment on the cell below.
 var capabilityNotes = map[string]map[CapabilityName]string{
 	"vnc": {
-		Audio:  "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port",
-		Resize: "in-cluster workspaces only: a remote vnc machine is never resized",
+		FileTransfer: agentFilesNote,
+		Audio:        "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port",
+		Resize:       "in-cluster workspaces only: a remote vnc machine is never resized",
+		UploadLimit:  agentFilesNote,
 	},
 	"rdp": {
 		Audio: "playback only in the portal, on unless disable-audio is set; the portal opens no microphone stream",
@@ -77,6 +79,9 @@ var capabilityNotes = map[string]map[CapabilityName]string{
 	"kasmvnc": {Audio: "playback and the browser's microphone, each on its own grant (audio.playback, audio.microphone)"},
 	"selkies": {Audio: "playback and the browser's microphone, each on its own rule (audio.playback, audio.microphone)"},
 }
+
+// Where the waas-agent serves the files of a vnc session.
+const agentFilesNote = "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
 
 // NoteOf returns the caveat of a protocol's cell, empty when it has none.
 // A supported cell nothing enforces always has one: the policy's decision
@@ -176,23 +181,33 @@ func unavailable(n CapabilityName, e Enforcement, reason string) Capability {
 }
 
 // Shared by every guacd protocol: wwt's clipboard filter runs on every
-// guacd tunnel, the parameter registry bans file transfer for everyone,
-// the portal remaps keys before sendKeyEvent, and guacd draws no
-// watermark and wwt's filter does not measure a clipboard stream, so a
+// guacd tunnel, the parameter registry bans guacd's own file transfer for
+// everyone, the portal remaps keys before sendKeyEvent, and guacd draws
+// no watermark and wwt's filter does not measure a clipboard stream, so a
 // policy watermark or clipboard size limit is not applied (unenforced
 // obligations).
 var (
-	guacdClipboard    = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
-	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet")
+	guacdClipboard = enforced(Clipboard, HandlerWaaS, EnforcedByGateway)
+	// vnc: the waas-agent routes, gated by wwt on the connecting user's
+	// grant, next to an in-cluster linux desktop whose template declares
+	// the agent (Info.AgentOptIn); a session without it gets no grant.
+	// guacd's own enable-sftp stays platform-blocked.
+	guacdAgentFileTransfer = enforced(FileTransfer, HandlerWaaS, EnforcedByGateway)
+	// rdp and ssh have no agent: in-cluster rdp is a windows VM, ssh only
+	// serves remote machines.
+	guacdFileTransfer = unavailable(FileTransfer, EnforcedByParam, "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant")
 	// wwt switches off, in the handshake, each direction the CONNECTING
 	// user's audio grant denies; guacd's vnc has no microphone.
 	guacdAudio          = enforced(Audio, HandlerNative, EnforcedByGateway)
 	guacdKeyRemap       = supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable)
 	guacdWatermark      = unavailable(Watermark, EnforcementNone, "guacd draws no watermark: a policy watermark is not applied to this protocol")
 	guacdClipboardLimit = unavailable(ClipboardLimit, EnforcementNone, "the gateway does not measure a clipboard transfer: a policy clipboard size limit is not applied to this protocol")
-	// Nothing to cap while guacd file transfer stays platform-blocked;
-	// "none" so that wiring it cannot pass for capped.
-	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
+	// wwt caps the upload route's body on the connecting user's grant,
+	// wherever guacdAgentFileTransfer applies.
+	guacdAgentUploadLimit = enforced(UploadLimit, HandlerWaaS, EnforcedByGateway)
+	// Nothing to cap on rdp and ssh while their file transfer stays
+	// platform-blocked; "none" so that wiring it cannot pass for capped.
+	guacdUploadLimit = unavailable(UploadLimit, EnforcementNone, "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol")
 )
 
 // Shared by every protocol: the portal's session pane runs the one idle
@@ -201,7 +216,7 @@ var portalIdleDisconnect = enforced(IdleDisconnect, HandlerWaaS, EnforcedByPorta
 
 var vncCapabilities = []Capability{
 	guacdClipboard,
-	guacdFileTransfer,
+	guacdAgentFileTransfer,
 	guacdAudio,
 	guacdKeyRemap,
 	// The portal's pod-exec waas-resize; in-cluster workspaces only (a
@@ -210,7 +225,7 @@ var vncCapabilities = []Capability{
 	guacdWatermark,
 	unavailable(Printing, EnforcementNotApplicable, "guacd's vnc protocol has no printing"),
 	guacdClipboardLimit,
-	guacdUploadLimit,
+	guacdAgentUploadLimit,
 	portalIdleDisconnect,
 }
 

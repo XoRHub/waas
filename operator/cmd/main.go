@@ -22,7 +22,7 @@ import (
 	"github.com/xorhub/waas/operator/internal/controller"
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	waasmetrics "github.com/xorhub/waas/operator/internal/metrics"
-	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
+	"github.com/xorhub/waas/operator/internal/protocol"
 	webhookv1alpha2 "github.com/xorhub/waas/operator/internal/webhook/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/policy"
@@ -158,7 +158,7 @@ func main() {
 
 	// waas-agent image, from the chart; empty = no agent anywhere. The
 	// rest of its configuration is each template's (protocols[].agent).
-	agentCfg := kasmvnc.AgentConfig{Image: os.Getenv("WAAS_AGENT_IMAGE")}
+	agentCfg := protocol.AgentConfig{Image: os.Getenv("WAAS_AGENT_IMAGE")}
 	setupLog.Info("waas-agent configured", "image", agentCfg.Image)
 
 	if err := (&controller.WorkspaceReconciler{

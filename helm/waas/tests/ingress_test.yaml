@@ -66,7 +66,8 @@ tests:
           path: metadata.annotations["cert-manager.io/cluster-issuer"]
 
   # Each annex protocol's client is reverse-proxied by wwt under its own
-  # /p/<protocol> prefix; everything else under / stays the frontend's.
+  # /p/<protocol> prefix, the guacd sessions' file routes under /p/agent;
+  # everything else under / stays the frontend's.
   - it: routes every annex protocol prefix to wwt
     set:
       ingress.enabled: true
@@ -84,6 +85,15 @@ tests:
           path: spec.rules[0].http.paths
           content:
             path: /p/selkies
+            pathType: Prefix
+            backend:
+              service:
+                name: RELEASE-NAME-wwt
+                port: { name: http }
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /p/agent
             pathType: Prefix
             backend:
               service:

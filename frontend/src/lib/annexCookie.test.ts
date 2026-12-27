@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import { createApiMock } from '@/test/apiMock';
 import { keepAnnexCookieFresh, refreshKasmCookie, setAnnexCookie, tokenTTL } from './annexCookie';
 
@@ -146,5 +147,19 @@ describe('keepAnnexCookieFresh', () => {
     expect(apiMock.api.post).toHaveBeenCalledTimes(2);
     expect(fetchMock).not.toHaveBeenCalled();
     stop();
+  });
+
+  it('stops for good once the server says the session ended', async () => {
+    vi.useFakeTimers();
+    stubFetch();
+    apiMock.api.post.mockRejectedValue(
+      new ApiError({ type: 'about:blank', title: 'Conflict', status: 409 }),
+    );
+    keepAnnexCookieFresh('p/agent/s1', 'w1', 's1', '');
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
   });
 });

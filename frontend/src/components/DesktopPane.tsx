@@ -34,8 +34,9 @@ export interface DesktopPaneHandle {
   sendClipboard: (text: string) => void;
   /** Last text the desktop clipboard sent us (overlay manual fallback). */
   readRemoteClipboard: () => string;
-  /** KasmVNC only: the live session id (null off the kasm path) — the
-   *  overlay's Files section addresses /p/kasmvnc/{id}/waas/… with it. */
+  /** The live session id (null where the viewer has no portal-side
+   *  route, or before it connected) — the overlay's Files section
+   *  addresses the session's waas-agent with it. */
   readSessionId: () => string | null;
   /** Input outside the pane that belongs to its session (the session
    *  menu, an upload in progress): feeds the pane's idle timer. */

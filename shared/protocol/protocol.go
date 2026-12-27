@@ -84,6 +84,10 @@ type Info struct {
 	// this protocol. Empty: the protocol has no agent, and a template
 	// entry may carry no `agent` block.
 	AgentFeatures []AgentFeature
+	// AgentOptIn: the agent runs only when a template's entry of this
+	// protocol declares an `agent` block (nothing is enabled unless
+	// declared); otherwise it runs unless the block turns it off.
+	AgentOptIn bool
 	// Capabilities: one entry per CapabilityNames(), in that order.
 	Capabilities []Capability
 }
@@ -94,7 +98,8 @@ type AgentFeature string
 const (
 	// AgentFiles: the file transfer routes (list, download, upload).
 	AgentFiles AgentFeature = "files"
-	// AgentAudio: audio playback and the microphone.
+	// AgentAudio: audio playback and the microphone. Not on the guacd
+	// protocols: guacd carries their sound.
 	AgentAudio AgentFeature = "audio"
 )
 
@@ -110,7 +115,7 @@ func (i Info) InCluster() bool { return len(i.InClusterOS) > 0 }
 // image catalog's canonical protocol order follow it.
 var registry = []Info{
 	// waas_user is the waas-core-images system account.
-	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", TemplateDefaultPort: 5901, RemoteDefaultPort: 5900, Capabilities: vncCapabilities},
+	{Name: "vnc", Class: ClassGuacd, RemoteAllowed: true, InClusterOS: []string{OSLinux, OSWindows}, DefaultUser: "waas_user", TemplateDefaultPort: 5901, RemoteDefaultPort: 5900, AgentFeatures: []AgentFeature{AgentFiles}, AgentOptIn: true, Capabilities: vncCapabilities},
 	// In-cluster RDP is only served by the KubeVirt Windows VMs, which
 	// have no waas_user: the credentials Secret is the only source.
 	{Name: "rdp", Class: ClassGuacd, Unverified: true, RemoteAllowed: true, InClusterOS: []string{OSWindows}, TemplateDefaultPort: 3389, RemoteDefaultPort: 3389, Capabilities: rdpCapabilities},

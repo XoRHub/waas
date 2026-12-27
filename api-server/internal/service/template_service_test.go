@@ -55,9 +55,9 @@ func TestTemplateInputCarriesTheAgentBlock(t *testing.T) {
 		t.Fatalf("the read model must carry the agent block, got %+v", got)
 	}
 
-	in.Protocols[0].Name, in.Protocols[0].Port = "vnc", 5901
-	if _, err := specFromInput(in); err == nil || !strings.Contains(err.Error(), "the vnc protocol has no waas-agent") {
-		t.Fatalf("an agent block on vnc must be refused, got %v", err)
+	in.Protocols[0].Name, in.Protocols[0].Port = "selkies", 3000
+	if _, err := specFromInput(in); err == nil || !strings.Contains(err.Error(), "the selkies protocol has no waas-agent") {
+		t.Fatalf("an agent block on selkies must be refused, got %v", err)
 	}
 }
 

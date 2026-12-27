@@ -1148,4 +1148,12 @@ export interface ConnectionInfo {
    * allow-listed names).
    */
   params?: { [key: string]: string };
+  /**
+   * Agent: the session's desktop is a pod of this cluster whose
+   * template runs the waas-agent for the session's protocol and, on
+   * vnc, whose running pod carries the sidecar. wwt only relays a guacd
+   * session's file routes to the sidecar with it; never set for a
+   * remote workspace.
+   */
+  agent?: boolean;
 }

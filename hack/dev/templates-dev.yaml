@@ -27,7 +27,10 @@ spec:
         resources: { requests: { storage: 10Gi } }
   resources:
     requests: { cpu: 500m, memory: 1Gi }
-    limits: { cpu: "2", memory: 4Gi }
+    # 1500m / 3Gi, not 2 / 4Gi: the waas-agent declared below adds
+    # 500m / 128Mi and the default user policy caps the aggregate at
+    # 2 CPU / 4Gi.
+    limits: { cpu: 1500m, memory: 3Gi }
   # No WAAS_DESKTOP_PASSWORD on purpose: the operator generates a
   # per-workspace desktop password (resolver copy waas-desktop-<name>
   # next to the CR, pod copy in the target namespace) — same mechanism
@@ -80,6 +83,14 @@ spec:
       # autoretry are advanced-tier, they render behind their section's
       # disclosure).
       userParams: [cat:audio, color-depth, cursor, swap-red-blue, encodings, autoretry]
+      # Declares the waas-agent: on vnc nothing runs unless declared (an
+      # empty block is enough). The session menu then gets a Files
+      # section (browse the home, upload, download) for the users whose
+      # policy grants fileTransfer; the smoke vnc-files subtest picks
+      # this template up.
+      agent:
+        files:
+          maxUploadSize: 1Gi
   # What workspace creators may deviate from this template (admins and
   # the template owner may override anything): schedule = own crons at
   # creation, placement = another OWNED namespace, metadata = extra

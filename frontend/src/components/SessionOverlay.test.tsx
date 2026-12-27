@@ -641,14 +641,31 @@ describe('SessionOverlay kasmvnc files', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('never shows it on guacd protocols, grant or not', async () => {
-    await renderOverlay('vnc', {
-      clipboardCopy: true,
-      clipboardPaste: true,
-      ...noGrants,
-      fileUpload: true,
-      fileDownload: true,
-    });
+  // The grants tell: the api-server only keeps them on a vnc desktop whose
+  // template declares the waas-agent.
+  it('shows it on a guacd session the agent serves, under /p/agent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('[]', { status: 200 }))),
+    );
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionOverlay
+        workspace={workspace('vnc')}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants, fileUpload: true }}
+        pane={kasmPane}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+
+    expect(await screen.findByText('Empty folder')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith('/p/agent/s1/waas/files?path=', expect.anything());
+    // guacd carries the sound: no agent audio control.
+    expect(screen.queryByText('Audio')).toBeNull();
+  });
+
+  it('never shows it on a guacd session without the grant', async () => {
+    await renderOverlay('vnc');
     expect(screen.queryByText('Files')).toBeNull();
   });
 });

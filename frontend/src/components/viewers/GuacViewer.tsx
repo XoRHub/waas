@@ -50,6 +50,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       tunnelRef.current?.sendMessage('', 'waas-clipboard', direction, enabled ? '1' : '0');
     },
     sendClipboard: (text) => clipboard.sendClipboard(text, true),
+    readSessionId: () => result.sessionId,
   }));
 
   useEffect(() => {

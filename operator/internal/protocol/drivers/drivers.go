@@ -12,12 +12,13 @@ import (
 
 // New returns the registry of every in-cluster protocol's driver: one
 // guacd driver per guacd protocol of the shared registry, kasmvnc and
-// selkies.
-func New(agent kasmvnc.AgentConfig) *protocol.Registry {
+// selkies. agent is the waas-agent configuration of the drivers that
+// inject it.
+func New(agent protocol.AgentConfig) *protocol.Registry {
 	all := []protocol.Driver{kasmvnc.New(agent), selkies.New()}
 	for _, info := range sharedprotocol.All() {
 		if info.Class == sharedprotocol.ClassGuacd && info.InCluster() {
-			all = append(all, guacd.New(info.Name))
+			all = append(all, guacd.New(info.Name, agent))
 		}
 	}
 	r, err := protocol.NewRegistry(all...)

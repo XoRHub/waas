@@ -53,6 +53,9 @@ type protocolMeta struct {
 	// (shared/protocol Info); empty when it has no agent, and a template
 	// entry then takes no agent block.
 	AgentFeatures []protocol.AgentFeature `json:"agentFeatures"`
+	// AgentOptIn: the agent only runs once a template entry declares the
+	// block (an empty one included); otherwise it runs unless turned off.
+	AgentOptIn bool `json:"agentOptIn"`
 	// AgentDefaults are what an entry's agent block falls back on, for the
 	// editor's placeholders; absent without an agent.
 	AgentDefaults *agentDefaults `json:"agentDefaults,omitempty"`
@@ -121,7 +124,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			InClusterOS:         append([]string{}, proto.InClusterOS...),
 			TemplateDefaultPort: proto.TemplateDefaultPort, RemoteDefaultPort: proto.RemoteDefaultPort,
 			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
-			AgentFeatures: append([]protocol.AgentFeature{}, proto.AgentFeatures...), AgentDefaults: agentDefaultsOf(proto),
+			AgentFeatures: append([]protocol.AgentFeature{}, proto.AgentFeatures...), AgentOptIn: proto.AgentOptIn, AgentDefaults: agentDefaultsOf(proto),
 			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity, HomeDir: proto.HomeDir,
 		})
 	}

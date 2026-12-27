@@ -81,7 +81,7 @@ func TestUnenforcedDecisions(t *testing.T) {
 		}
 	}
 	want := []string{
-		"vnc/watermark", "vnc/clipboardLimit", "vnc/uploadLimit",
+		"vnc/watermark", "vnc/clipboardLimit",
 		"rdp/watermark", "rdp/clipboardLimit", "rdp/uploadLimit",
 		"ssh/watermark", "ssh/clipboardLimit", "ssh/uploadLimit",
 		"selkies/watermark", "selkies/clipboardLimit", "selkies/uploadLimit",

@@ -7,7 +7,8 @@ import { ResourcesFieldset } from './ResourcesFieldset';
 
 /** Only what differs from the defaults reaches the CR: an emptied field
  * is unset, `enabled` is only ever written as false, and an entirely
- * default block leaves the payload (undefined, never a persisted {}). */
+ * default block leaves the payload (undefined, never a persisted {}),
+ * except on an opt-in protocol, where the block itself is the switch. */
 function prune(agent: ProtocolAgent): ProtocolAgent | undefined {
   const next: ProtocolAgent = {};
   if (agent.enabled === false) next.enabled = false;
@@ -24,7 +25,8 @@ function prune(agent: ProtocolAgent): ProtocolAgent | undefined {
 /**
  * A protocol entry's waas-agent block, for a protocol whose served
  * registry entry lists agent features (the webhook refuses the block
- * elsewhere); nothing is shown otherwise, cached pre-agent body included.
+ * elsewhere, and on a windows template: the dialog shows none there);
+ * nothing is shown otherwise, cached pre-agent body included.
  * The placeholders are the served defaults. The server stays the gate.
  */
 export function AgentFieldset({
@@ -41,9 +43,13 @@ export function AgentFieldset({
   const uploadHintId = useId();
   const features = meta?.agentFeatures ?? [];
   if (features.length === 0) return null;
-  const enabled = agent?.enabled !== false;
+  // Opt-in (vnc): the agent runs once the block is declared, an
+  // empty one included; elsewhere it runs unless the block turns it off.
+  const optIn = !!meta?.agentOptIn;
+  const enabled = agent?.enabled !== false && (!optIn || agent !== undefined);
   const defaults = meta?.agentDefaults;
-  const patch = (p: Partial<ProtocolAgent>) => onChange(prune({ ...agent, ...p }));
+  const patch = (p: Partial<ProtocolAgent>) =>
+    onChange(prune({ ...agent, ...p }) ?? (optIn ? {} : undefined));
 
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
@@ -56,7 +62,11 @@ export function AgentFieldset({
           <input
             type="checkbox"
             checked={enabled}
-            onChange={(e) => patch({ enabled: e.target.checked ? undefined : false })}
+            onChange={(e) =>
+              optIn
+                ? onChange(e.target.checked ? {} : undefined)
+                : patch({ enabled: e.target.checked ? undefined : false })
+            }
           />
           {t('admin.templatesPage.agentEnable')}
         </label>

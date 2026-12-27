@@ -7,6 +7,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -32,19 +33,28 @@ func (f *fakeExec) Exec(_ context.Context, namespace, pod, container string, com
 // the ownership label the resolver keys on.
 func seedWorkspacePod(t *testing.T, f *remoteFixture, phase corev1.PodPhase) {
 	t.Helper()
+	seedPod(t, f.kube, "w1", phase, "desktop")
+}
+
+// seedPod creates a pod of the named workspace, in the given phase, with
+// the named containers.
+func seedPod(t *testing.T, kube client.Client, workspace string, phase corev1.PodPhase, containers ...string) {
+	t.Helper()
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: "ws-w1-abc", Namespace: testNS,
-			Labels: map[string]string{waasv1alpha2.LabelWorkspace: "w1"},
+			Name: "ws-" + workspace + "-abc", Namespace: testNS,
+			Labels: map[string]string{waasv1alpha2.LabelWorkspace: workspace},
 		},
-		Spec:   corev1.PodSpec{Containers: []corev1.Container{{Name: "desktop", Image: "reg/xfce:1"}}},
 		Status: corev1.PodStatus{Phase: phase},
 	}
-	if err := f.kube.Create(context.Background(), pod); err != nil {
+	for _, name := range containers {
+		pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: name, Image: "reg/xfce:1"})
+	}
+	if err := kube.Create(context.Background(), pod); err != nil {
 		t.Fatal(err)
 	}
 	pod.Status.Phase = phase
-	if err := f.kube.Status().Update(context.Background(), pod); err != nil {
+	if err := kube.Status().Update(context.Background(), pod); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -472,6 +472,10 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// same rule as provisioned workspaces: params restrict, never grant.
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, applied))
+	// No route serves files on a remote machine (it has no waas-agent, and
+	// guacd's own transfer is platform-blocked): the token and the
+	// capabilities must not carry a right nothing could honor.
+	grants.Files = auth.FileTransferGrant{}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)

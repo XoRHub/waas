@@ -1,14 +1,13 @@
 // Package kasmvnc is the operator driver of the kasmvnc protocol, the
 // web endpoint of the Linux kasmweb images: the generated VNC_PW, the
-// policy-enforcing kasmvnc.yaml (config.go) and the waas-agent
-// (agent.go).
+// policy-enforcing kasmvnc.yaml (config.go) and the waas-agent with its
+// PulseAudio emptyDir.
 package kasmvnc
 
 import (
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/util/intstr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
@@ -26,13 +25,24 @@ const (
 	ShmSize   = "512Mi"
 )
 
+// The emptyDir the sidecar's PulseAudio shares with the desktop (socket
+// and microphone FIFO, waasagent.PulseDir): Memory-backed and tiny — it
+// only ever holds the daemon's runtime files. Same uid in both
+// containers, so the socket is reachable.
+const (
+	PulseVolume = "waas-pulse"
+	pulseSize   = "8Mi"
+)
+
+var pulseMount = corev1.VolumeMount{Name: PulseVolume, MountPath: waasagent.PulseDir}
+
 type driver struct {
-	agent AgentConfig
+	agent protocol.AgentConfig
 }
 
 // New returns the kasmvnc driver; an empty sidecar image turns the
 // sidecar off.
-func New(agent AgentConfig) protocol.Driver { return driver{agent: agent} }
+func New(agent protocol.AgentConfig) protocol.Driver { return driver{agent: agent} }
 
 const protocolName = string(waasv1alpha2.ProtocolKasmVNC)
 
@@ -61,17 +71,11 @@ func (d driver) Credentials(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Worksp
 	return c
 }
 
-// agentEnabled says whether THIS workspace gets the sidecar: the image
-// is configured, the template serves kasmvnc and leaves its agent
-// enabled, and the desktop container
-// carries the VNC_PW the sidecar authenticates with (set by the template
-// or override env, or generated). A kasm template whose password reaches
-// the image some other way gets no sidecar rather than one that cannot
-// start and keeps the pod from ever turning Ready.
+// agentEnabled says whether THIS workspace gets the sidecar
+// (protocol.AgentConfig.Enabled, on the VNC_PW the sidecar authenticates
+// with).
 func (d driver) agentEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
-	entry := tpl.Spec.AgentEntry()
-	return d.agent.Image != "" && entry != nil && entry.Name == d.Name() &&
-		(protocol.FindEnv(protocol.MergedEnv(ws, tpl), waasagent.EnvPassword) != nil || d.Credentials(ws, tpl).Generated)
+	return d.agent.Enabled(ws, tpl, d.Name(), d.Credentials(ws, tpl))
 }
 
 // ServicePorts is the sidecar's port, when the sidecar is injected.
@@ -79,11 +83,7 @@ func (d driver) ServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Works
 	if !d.agentEnabled(ws, tpl) {
 		return nil
 	}
-	return []corev1.ServicePort{{
-		Name:       waasagent.PortName,
-		Port:       waasagent.Port,
-		TargetPort: intstr.FromInt32(waasagent.Port),
-	}}
+	return protocol.AgentServicePorts()
 }
 
 // Contribute adds the config file mount, /dev/shm, the side-service
@@ -151,7 +151,9 @@ func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
 	if sidecar {
 		out.Volumes = append(out.Volumes, protocol.MemoryVolume(PulseVolume, pulseSize))
 		out.Mounts = append(out.Mounts, pulseMount)
-		out.Sidecars = []corev1.Container{agentContainer(home, *pw, in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile, d.agent.Image, in.Template.Spec.AgentEntry().Agent)}
+		agent := d.agent.AgentContainer(in, *pw)
+		agent.VolumeMounts = append(agent.VolumeMounts, pulseMount)
+		out.Sidecars = []corev1.Container{agent}
 	}
 	return out
 }

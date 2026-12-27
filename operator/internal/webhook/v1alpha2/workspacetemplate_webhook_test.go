@@ -207,9 +207,9 @@ func TestTemplateWebhookValidatesParamsAgainstRegistry(t *testing.T) {
 		},
 		{
 			// Only a protocol with a waas-agent takes an agent block.
-			"agent block on vnc",
-			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Agent: &waasv1alpha2.ProtocolAgent{}}),
-			"the vnc protocol has no waas-agent",
+			"agent block on selkies",
+			tplWith(waasv1alpha2.WorkspaceProtocol{Name: "selkies", Port: 3000, Agent: &waasv1alpha2.ProtocolAgent{}}),
+			"the selkies protocol has no waas-agent",
 		},
 		{
 			"agent turned off on kasmvnc",
@@ -719,6 +719,7 @@ func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
 		})}, nil), "containerPort 5901 collides with the desktop's vnc port"},
 		{"audio port", with(audio, []corev1.Container{box("a", port(waasv1alpha2.PulseAudioPort))}, nil), "collides with the desktop's audio port"},
 		{"waas-agent port", with(kasm, []corev1.Container{box("a", port(4800))}, nil), "collides with the waas-agent port"},
+		{"waas-agent port, declared on vnc", with(tplWith(waasv1alpha2.WorkspaceProtocol{Name: "vnc", Port: 5901, Agent: &waasv1alpha2.ProtocolAgent{}}), []corev1.Container{box("a", port(4800))}, nil), "collides with the waas-agent port"},
 		{"between sidecars", with(plainTpl(), []corev1.Container{box("a", port(8080)), box("b", port(8080))}, nil), `workload.sidecars[1].ports: containerPort 8080 collides with container "a"`},
 		{"restartable init", with(plainTpl(), nil, []corev1.Container{box("a", port(5901), restart(always))}), "workload.initContainers[0].ports: containerPort 5901"},
 		{"restartable init against a sidecar", with(plainTpl(), []corev1.Container{box("a", port(8080))}, []corev1.Container{box("b", port(8080), restart(always))}),

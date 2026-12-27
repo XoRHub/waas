@@ -143,7 +143,7 @@ defaultPolicy:
     copyFromWorkspace: true
     # -- Allow pasting the local clipboard INTO the workspace.
     pasteToWorkspace: true
-  # -- File transfer directions (upload / download); empty = both denied. On kasmvnc and selkies, download also enables printing. Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc only; absent = no policy limit).
+  # -- File transfer directions (upload / download); empty = both denied. Served on kasmvnc, selkies and the in-cluster vnc templates that declare the waas-agent (`protocols[].agent`). On kasmvnc and selkies, download also enables printing. Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc, and vnc templates declaring the waas-agent; absent = no policy limit).
   fileTransfer: {}
   # -- Audio directions, on every protocol that carries sound (playback: workspace sound in the browser; microphone: the browser's into the workspace, kasmvnc and selkies only in the portal — it opens none on rdp, vnc has none); empty = both denied. Playback is on by default — plain usability, no egress; the microphone stays opt-in.
   audio: { playback: true }
@@ -184,7 +184,7 @@ adminPolicy:
   lifecycle: {}
   # -- Clipboard bridge directions; empty = both allowed. Optional `maxCopyBytes` / `maxPasteBytes` cap one transfer in bytes (kasmvnc only; absent = no limit).
   clipboard: {}
-  # -- File transfer directions; both granted — the point of this policy (empty would deny both). Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc only; absent = no policy limit).
+  # -- File transfer directions; both granted — the point of this policy (empty would deny both). Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc, and vnc templates declaring the waas-agent; absent = no policy limit).
   fileTransfer: { upload: true, download: true }
   # -- Audio directions; both granted (empty would deny both).
   audio: { playback: true, microphone: true }

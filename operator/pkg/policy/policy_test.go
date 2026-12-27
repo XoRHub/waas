@@ -783,6 +783,26 @@ func TestSidecarFootprintFollowsTheAgentBlock(t *testing.T) {
 	}
 }
 
+// On vnc the agent weighs in the quota math only once declared.
+func TestSidecarFootprintOnVNCFollowsTheDeclaration(t *testing.T) {
+	off := false
+	for name, tc := range map[string]struct {
+		agent *waasv1alpha2.ProtocolAgent
+		want  string
+	}{
+		"undeclared":   {nil, "0/0"},
+		"declared":     {&waasv1alpha2.ProtocolAgent{}, "500m/128Mi"},
+		"declared off": {&waasv1alpha2.ProtocolAgent{Enabled: &off}, "0/0"},
+	} {
+		cpu, mem := SidecarFootprintOf(&waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901, Default: true, Agent: tc.agent}},
+		}}).Overhead()
+		if got := cpu.String() + "/" + mem.String(); got != tc.want {
+			t.Errorf("%s: got %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 func TestLoadOfCountsNoStorageWithoutAPersistentHome(t *testing.T) {
 	off := false
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{

@@ -723,15 +723,18 @@ spec:
                     agent:
                       description: |-
                         Agent configures the waas-agent, the optional sidecar the operator
-                        runs next to the desktop on a protocol that has one (kasmvnc: file
-                        transfer and audio; the admission webhook refuses the block on the
-                        other protocols). Absent: the agent runs with its defaults.
+                        runs next to a linux desktop on a protocol that has one (the
+                        admission webhook refuses the block on the other protocols and on
+                        windows templates). kasmvnc: file transfer and audio; absent, the
+                        agent runs with its defaults. vnc: file transfer only (guacd
+                        carries the sound), and only when the block is declared, an empty
+                        one included.
                       properties:
                         enabled:
                           description: |-
-                            Enabled runs the agent next to the desktop (default true). Without
-                            it, the features it serves are unavailable whatever the
-                            WorkspacePolicy grants.
+                            Enabled runs the agent next to the desktop (default true, once the
+                            block is declared on vnc). Without it, the features it serves
+                            are unavailable whatever the WorkspacePolicy grants.
                           type: boolean
                         files:
                           description: |-

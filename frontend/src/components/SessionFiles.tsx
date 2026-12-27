@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { refreshKasmCookie } from '@/lib/annexCookie';
-import { kasmvncPath } from '@/lib/kasmvncPath';
+import { keepAnnexCookieFresh, refreshAnnexCookie } from '@/lib/annexCookie';
 
 interface Entry {
   name: string;
@@ -11,12 +10,13 @@ interface Entry {
   mtime: string;
 }
 
-// Routes wwt serves under /p/kasmvnc/{sid}/waas/ and relays to the waas-agent
-// container, each gated on the connection token's file-transfer grant.
+// Routes wwt serves under the session's agent path (lib/viewers
+// agentPath) and relays to the waas-agent container, each gated on the
+// connection token's file-transfer grant.
 // Plain fetch, not the api client: the body is the sidecar's own JSON (no
 // envelope), and a 401 here — a session cookie wwt no longer accepts —
 // must not sign the user out of the portal the way an api-server 401 does.
-const filesUrl = (sessionId: string) => `/${kasmvncPath(encodeURIComponent(sessionId))}/waas/files`;
+const filesUrl = (path: string) => `/${path}/waas/files`;
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -42,8 +42,8 @@ function errorText(t: TFunction, status: number): string {
 // the connection token inside it is valid: re-set it first, best-effort —
 // a refresh that fails leaves the request to answer 401 on its own.
 // Resolves to the new token's capabilities, undefined when it failed.
-const withFreshCookie = (workspaceId: string, sessionId: string) =>
-  refreshKasmCookie(workspaceId, sessionId).then(
+const withFreshCookie = (path: string, workspaceId: string, sessionId: string) =>
+  refreshAnnexCookie(path, workspaceId, sessionId).then(
     (r) => r.capabilities,
     () => undefined,
   );
@@ -61,12 +61,15 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * Files section of the kasmvnc session menu: browse the workspace home,
+ * Files section of the session menu, where the waas-agent serves the
+ * session's desktop (kasmvnc; vnc once the template declares the
+ * agent): browse the workspace home,
  * download files, upload into Uploads — exactly what the user's policy
  * grants (the overlay only mounts it with at least one direction; wwt
  * enforces each request regardless of what is rendered).
  */
 export function SessionFiles({
+  path,
   workspaceId,
   sessionId,
   canUpload,
@@ -74,6 +77,8 @@ export function SessionFiles({
   maxUploadBytes,
   onActivity,
 }: {
+  /** The session's agent route (agentPath), its session id encoded. */
+  path: string;
   workspaceId: string;
   sessionId: string;
   canUpload: boolean;
@@ -95,12 +100,19 @@ export function SessionFiles({
   // Bumped after an upload so the listing shows the new files.
   const [generation, setGeneration] = useState(0);
 
+  // The download links are plain navigations riding the cookie, and a
+  // guacd session has no viewer keeping it valid: do it while shown.
+  useEffect(
+    () => keepAnnexCookieFresh(path, workspaceId, sessionId, ''),
+    [path, workspaceId, sessionId],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    withFreshCookie(workspaceId, sessionId)
+    withFreshCookie(path, workspaceId, sessionId)
       .then((caps) => {
         if (caps) setLimit(caps.fileUploadMaxBytes);
-        return fetch(`${filesUrl(sessionId)}?path=${encodeURIComponent(dir)}`, {
+        return fetch(`${filesUrl(path)}?path=${encodeURIComponent(dir)}`, {
           credentials: 'same-origin',
         });
       })
@@ -121,7 +133,7 @@ export function SessionFiles({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, sessionId, dir, generation]);
+  }, [path, workspaceId, sessionId, dir, generation]);
 
   const upload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -136,13 +148,13 @@ export function SessionFiles({
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
-      const caps = await withFreshCookie(workspaceId, sessionId);
+      const caps = await withFreshCookie(path, workspaceId, sessionId);
       if (caps) setLimit(caps.fileUploadMaxBytes);
       // Spares a doomed transfer. A lower bound only: the server counts the
       // multipart framing too, and enforces the cap whatever happens here.
       // No fresh cap (refresh failed) = no client-side refusal.
       if (caps?.fileUploadMaxBytes && size > caps.fileUploadMaxBytes) throw 413;
-      const r = await fetch(`${filesUrl(sessionId)}/upload`, {
+      const r = await fetch(`${filesUrl(path)}/upload`, {
         method: 'POST',
         body: form,
         credentials: 'same-origin',
@@ -206,7 +218,7 @@ export function SessionFiles({
                 </button>
               ) : canDownload ? (
                 <a
-                  href={`${filesUrl(sessionId)}/download?path=${encodeURIComponent(join(dir, e.name))}`}
+                  href={`${filesUrl(path)}/download?path=${encodeURIComponent(join(dir, e.name))}`}
                   download={e.name}
                   className="truncate hover:underline"
                 >

@@ -211,10 +211,11 @@ func TestCapabilitiesJSON(t *testing.T) {
 	}
 }
 
-// The upload cap the portal shows is the one applied: on kasmvnc the
-// smaller of the policy's (wwt) and the template's (the agent, 1Gi by
-// default), nothing without the upload right; no other protocol applies
-// the policy's.
+// The upload cap the portal shows is the one applied: where the
+// waas-agent serves the files (kasmvnc; vnc once its template declares
+// the agent), the smaller of the policy's (wwt) and the template's (the
+// agent, 1Gi by default), nothing without the upload right; no other
+// protocol applies the policy's.
 func TestUploadCap(t *testing.T) {
 	template := func(proto string, agent *waasv1alpha2.ProtocolAgent) *waasv1alpha2.WorkspaceTemplate {
 		return &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{Protocols: []waasv1alpha2.WorkspaceProtocol{{Name: proto, Agent: agent}}}}
@@ -232,13 +233,55 @@ func TestUploadCap(t *testing.T) {
 		{"no policy cap", "kasmvnc", auth.FileTransferGrant{Upload: true}, nil, waasagent.DefaultMaxUploadBytes},
 		{"upload denied", "kasmvnc", auth.FileTransferGrant{Download: true, MaxUploadBytes: 2048}, nil, 0},
 		{"selkies", "selkies", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
-		{"vnc", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
+		{"vnc, agent not declared", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, nil, 0},
+		{"vnc, agent declared", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, &waasv1alpha2.ProtocolAgent{}, 2048},
+		{"vnc, template under the policy", "vnc", auth.FileTransferGrant{Upload: true, MaxUploadBytes: 2048}, small, 1024},
 	} {
 		d := For(tc.proto)
-		caps := d.Capabilities(Grants{Files: tc.files})
-		d.Extras(template(tc.proto, tc.agent), caps)
+		tpl := template(tc.proto, tc.agent)
+		// As the service does: the grants a session without the agent
+		// cannot use are dropped first.
+		caps := d.Capabilities(Grants{Files: tc.files}.WithoutAgent(&tpl.Spec.Protocols[0], tpl.Spec.AgentServes(tc.proto)))
+		d.Extras(tpl, caps)
 		if caps.FileUploadMaxBytes != tc.want {
 			t.Errorf("%s: got %d, want %d", tc.name, caps.FileUploadMaxBytes, tc.want)
 		}
+	}
+}
+
+// The rights only the waas-agent serves follow it: files and audio on
+// kasmvnc; on vnc the files alone (guacd carries its sound), and only
+// once its entry declares the agent. Never on rdp nor on a windows VM.
+func TestWithoutAgent(t *testing.T) {
+	off := &waasv1alpha2.ProtocolAgent{Enabled: new(false)}
+	declared := &waasv1alpha2.ProtocolAgent{}
+	entry := func(name string, agent *waasv1alpha2.ProtocolAgent) waasv1alpha2.WorkspaceProtocol {
+		return waasv1alpha2.WorkspaceProtocol{Name: name, Agent: agent}
+	}
+	for _, tc := range []struct {
+		name         string
+		os           waasv1alpha2.OSType
+		protocols    []waasv1alpha2.WorkspaceProtocol
+		session      int
+		files, audio bool
+	}{
+		{"kasmvnc", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("kasmvnc", nil)}, 0, true, true},
+		{"kasmvnc off", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("kasmvnc", off)}, 0, false, false},
+		{"selkies", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("selkies", nil)}, 0, true, true},
+		{"vnc undeclared", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("vnc", nil)}, 0, false, true},
+		{"vnc declared", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("vnc", declared)}, 0, true, true},
+		{"vnc declared off", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("vnc", off)}, 0, false, true},
+		// rdp has no agent feature to drop: its grants are left as they are.
+		{"rdp session, vnc declares", waasv1alpha2.OSLinux, []waasv1alpha2.WorkspaceProtocol{entry("vnc", declared), entry("rdp", nil)}, 1, true, true},
+		{"windows vnc declared", waasv1alpha2.OSWindows, []waasv1alpha2.WorkspaceProtocol{entry("vnc", declared)}, 0, false, true},
+	} {
+		spec := &waasv1alpha2.WorkspaceTemplateSpec{OS: tc.os, Protocols: tc.protocols}
+		got := allGranted.WithoutAgent(&spec.Protocols[tc.session], spec.AgentServes(spec.Protocols[tc.session].Name))
+		if (got.Files != auth.FileTransferGrant{}) != tc.files || (got.Audio != auth.AudioGrant{}) != tc.audio || got.Clipboard != allGranted.Clipboard {
+			t.Errorf("%s: got files %+v audio %+v", tc.name, got.Files, got.Audio)
+		}
+	}
+	if got := allGranted.WithoutAgent(nil, false); got != allGranted {
+		t.Errorf("no entry: the caller drops the rights itself, got %+v", got)
 	}
 }

@@ -179,6 +179,13 @@ func goldenFixtures() []goldenFixture {
 		// the policy nor the catalog.
 		{name: "vnc-policy", tpl: vnc, policy: true, agent: true},
 		{name: "vnc-placed", tpl: vnc, ws: placed, agent: true},
+		// The agent block declared on vnc: the files-only sidecar, its
+		// VNC_PW read from the desktop's generated password, and the port.
+		{name: "vnc-agent", tpl: func() *waasv1alpha2.WorkspaceTemplate {
+			tpl := vnc()
+			tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
+			return tpl
+		}, agent: true},
 		{name: "vnc-audio", tpl: func() *waasv1alpha2.WorkspaceTemplate {
 			tpl := linuxTemplate()
 			tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{

@@ -83,11 +83,11 @@
         },
         {
           "name": "fileTransfer",
-          "state": "unavailable",
-          "handler": "",
-          "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
-          "enforcement": "param",
-          "note": ""
+          "state": "enforced-by-policy",
+          "handler": "waas",
+          "reason": "",
+          "enforcement": "gateway",
+          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
         },
         {
           "name": "audio",
@@ -139,11 +139,11 @@
         },
         {
           "name": "uploadLimit",
-          "state": "unavailable",
-          "handler": "",
-          "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
-          "enforcement": "none",
-          "note": ""
+          "state": "enforced-by-policy",
+          "handler": "waas",
+          "reason": "",
+          "enforcement": "gateway",
+          "note": "in-cluster linux workspaces whose template declares the waas-agent (protocols[].agent) only; unavailable elsewhere, remote workspaces included"
         },
         {
           "name": "idleDisconnect",
@@ -327,7 +327,7 @@
           "name": "fileTransfer",
           "state": "unavailable",
           "handler": "",
-          "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+          "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
           "enforcement": "param",
           "note": ""
         },
@@ -383,7 +383,7 @@
           "name": "uploadLimit",
           "state": "unavailable",
           "handler": "",
-          "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+          "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
           "enforcement": "none",
           "note": ""
         },
@@ -667,7 +667,7 @@
           "name": "fileTransfer",
           "state": "unavailable",
           "handler": "",
-          "reason": "guacd file transfer (enable-sftp on vnc, rdp and ssh; enable-drive on rdp only) is platform-blocked: no guacd route reads the fileTransfer grant yet",
+          "reason": "guacd file transfer (enable-sftp on rdp and ssh; enable-drive on rdp only) is platform-blocked: no route of an rdp or ssh session reads the fileTransfer grant",
           "enforcement": "param",
           "note": ""
         },
@@ -723,7 +723,7 @@
           "name": "uploadLimit",
           "state": "unavailable",
           "handler": "",
-          "reason": "no guacd route reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
+          "reason": "no route of an rdp or ssh session reads the fileTransfer grant: a policy upload size limit is not applied to this protocol",
           "enforcement": "none",
           "note": ""
         },

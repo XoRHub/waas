@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
+	"github.com/xorhub/waas/operator/internal/protocol"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
 )
 
@@ -13,7 +13,7 @@ import (
 // (selkies, exclusive too, has no grandfathered mix).
 func TestNewRegistersEveryInClusterProtocol(t *testing.T) {
 	var got []string
-	for _, d := range New(kasmvnc.AgentConfig{}).All() {
+	for _, d := range New(protocol.AgentConfig{}).All() {
 		got = append(got, d.Name())
 	}
 	if want := []string{"kasmvnc", "selkies", "vnc", "rdp"}; !slices.Equal(got, want) {

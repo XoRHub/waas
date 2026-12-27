@@ -270,3 +270,46 @@ func TestHomeClaimUpdateViolationKeepsAWindowsHome(t *testing.T) {
 		}
 	}
 }
+
+// The one waas-agent predicate: on by default on kasmvnc, on declaration
+// on vnc, never on a windows template, and never for rdp, which has no
+// agent; it serves the sessions of its own entry alone.
+func TestAgentEntryAndServes(t *testing.T) {
+	off := &ProtocolAgent{Enabled: new(bool)}
+	kasm := WorkspaceProtocol{Name: string(ProtocolKasmVNC), Port: 6901}
+	vnc := WorkspaceProtocol{Name: "vnc", Port: 5901}
+	rdp := WorkspaceProtocol{Name: "rdp", Port: 3389}
+	with := func(p WorkspaceProtocol, a *ProtocolAgent) WorkspaceProtocol { p.Agent = a; return p }
+	for name, tc := range map[string]struct {
+		spec   WorkspaceTemplateSpec
+		entry  string
+		serves []string
+	}{
+		"kasmvnc, nothing declared":      {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm}}, "kasmvnc", []string{"kasmvnc"}},
+		"kasmvnc turned off":             {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{with(kasm, off)}}, "", nil},
+		"vnc, nothing declared":          {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc}}, "", nil},
+		"vnc declared, empty block":      {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{with(vnc, &ProtocolAgent{})}}, "vnc", []string{"vnc"}},
+		"vnc declared off":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{with(vnc, off)}}, "", nil},
+		"rdp has no agent":               {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{vnc, with(rdp, &ProtocolAgent{})}}, "", nil},
+		"vnc declares next to rdp":       {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{rdp, with(vnc, &ProtocolAgent{})}}, "vnc", []string{"vnc"}},
+		"windows never":                  {WorkspaceTemplateSpec{OS: OSWindows, Protocols: []WorkspaceProtocol{rdp, with(vnc, &ProtocolAgent{})}}, "", nil},
+		"grandfathered kasmvnc then vnc": {WorkspaceTemplateSpec{OS: OSLinux, Protocols: []WorkspaceProtocol{kasm, vnc}}, "kasmvnc", []string{"kasmvnc"}},
+	} {
+		got := ""
+		if entry := tc.spec.AgentEntry(); entry != nil {
+			got = entry.Name
+		}
+		if got != tc.entry {
+			t.Errorf("%s: AgentEntry() = %q, want %q", name, got, tc.entry)
+		}
+		var serves []string
+		for _, p := range []string{"kasmvnc", "vnc", "rdp", "selkies", "ssh"} {
+			if tc.spec.AgentServes(p) {
+				serves = append(serves, p)
+			}
+		}
+		if !reflect.DeepEqual(serves, tc.serves) {
+			t.Errorf("%s: AgentServes = %v, want %v", name, serves, tc.serves)
+		}
+	}
+}

@@ -152,6 +152,8 @@ export interface ProtocolMeta {
   /** What the waas-agent serves on the protocol ("files", "audio"); empty
    * when it has no agent, and a template entry then takes no agent block. */
   agentFeatures?: string[];
+  /** The agent only runs once a template entry declares the block. */
+  agentOptIn?: boolean;
   /** What an entry's agent block falls back on; absent without an agent. */
   agentDefaults?: { resources: NonNullable<ProtocolAgent['resources']>; maxUploadSize: string };
   // Image-profile identity facts, optional for the same reason.
