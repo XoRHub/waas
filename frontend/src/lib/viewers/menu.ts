@@ -61,7 +61,7 @@ export type MenuSection =
  * and the guacd viewer's key remap still show (state unknown), as the
  * viewer alone decides them. protocolSwitch and params are always emitted:
  * the component gates them (several protocols, reconnect params), and
- * files/audio on the kasmvnc session id.
+ * files/audio on the session id.
  */
 export function menu(
   protocol: string,
@@ -92,8 +92,10 @@ export function menu(
     allowed
       ? { allowed: true }
       : { allowed: false, deniedBy: lock === ClipboardLockParams ? 'settings' : 'policy' };
-  // A WaaS-handled transfer (the sidecar, in-cluster only) shows its granted
-  // directions; an unenforced denial shows wherever it happens.
+  // A WaaS-handled transfer (the sidecar, in-cluster only: kasmvnc, and
+  // the files of a vnc desktop whose template declares the agent,
+  // which the grants alone tell) shows its granted directions; an
+  // unenforced denial shows wherever it happens.
   const transfer = <I extends 'files' | 'audio', T extends Record<string, boolean>>(
     id: I,
     name: CapabilityName,

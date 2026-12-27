@@ -112,11 +112,41 @@ func TestProtocolConnections(t *testing.T) {
 		sub.t = t
 		sub.connectOnce(t, tpl, "vnc", verifySidecars)
 	})
+
+	// File transfer on vnc (protocols[].agent): the session's files are
+	// served by the waas-agent sidecar through wwt's /p/agent/ route, a
+	// path the guacd stream proves nothing about (ingress route, Service
+	// port, NetworkPolicy, the sidecar's credential).
+	t.Run("vnc-files", func(t *testing.T) {
+		tpl := c.filesTemplate()
+		if tpl == "" {
+			t.Skip("no vnc template declares the waas-agent — seed ubuntu-xfce (hack/dev/templates-dev.yaml) to cover it")
+		}
+		sub := *c
+		sub.t = t
+		sub.connectOnce(t, tpl, "vnc", sub.verifyFiles)
+	})
+}
+
+// verifyFiles lists the session's home through wwt and the waas-agent:
+// the caller's policy must grant file transfer (the dev admin's does).
+func (c *client) verifyFiles(t *testing.T, _ workspaceInfo, conn sessionInfo) {
+	resp, err := c.http.Get(fmt.Sprintf("%s/p/agent/%s/waas/files?path=&token=%s", c.base, conn.SessionID, url.QueryEscape(conn.ConnectionToken)))
+	if err != nil {
+		t.Fatalf("listing the home through the waas-agent: %v", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var entries []json.RawMessage
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &entries) != nil {
+		t.Fatalf("listing the home through the waas-agent: status %d: %.200s", resp.StatusCode, body)
+	}
+	t.Logf("home listed through the waas-agent (%d entries)", len(entries))
 }
 
 // verifySidecars reads the markers the init container and the sidecar
 // leave on the shared volume, from each container of the Deployment's pod.
-func verifySidecars(t *testing.T, ws workspaceInfo) {
+func verifySidecars(t *testing.T, ws workspaceInfo, _ sessionInfo) {
 	namespace := workloadNamespace(ws)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -145,7 +175,7 @@ func verifySidecars(t *testing.T, ws workspaceInfo) {
 // verifyAudioPort proves the PulseAudio port end-to-end with a one-shot
 // probe pod in the platform namespace (where guacd runs — the workspace
 // namespace's default-deny ingress policy only admits platform peers).
-func verifyAudioPort(t *testing.T, ws workspaceInfo) {
+func verifyAudioPort(t *testing.T, ws workspaceInfo, _ sessionInfo) {
 	platformNS := env("WAAS_SMOKE_PLATFORM_NAMESPACE", "waas")
 	namespace := workloadNamespace(ws)
 	host := fmt.Sprintf("%s.%s.svc.cluster.local", ws.WorkloadName, namespace)
@@ -170,6 +200,9 @@ type smokeTemplate struct {
 		Name            string `json:"name"`
 		Default         bool   `json:"default"`
 		ExposeAudioPort bool   `json:"exposeAudioPort"`
+		Agent           *struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"agent"`
 	} `json:"protocols"`
 	WorkloadSpec struct {
 		Sidecars       []json.RawMessage `json:"sidecars"`
@@ -209,6 +242,19 @@ func (c *client) audioTemplate() string {
 	})
 }
 
+// filesTemplate returns the first vnc template whose vnc entry declares
+// the waas-agent (and leaves it enabled), or "".
+func (c *client) filesTemplate() string {
+	return c.firstVNCTemplate(func(tpl smokeTemplate) bool {
+		for _, p := range tpl.Protocols {
+			if p.Name == "vnc" && p.Agent != nil && (p.Agent.Enabled == nil || *p.Agent.Enabled) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // sidecarsTemplate returns the first vnc template declaring both sidecars
 // and init containers, or "".
 func (c *client) sidecarsTemplate() string {
@@ -236,9 +282,16 @@ type workspaceInfo struct {
 	WorkloadName string `json:"workloadName"`
 }
 
+// sessionInfo is what /connect answers: the session and its token.
+type sessionInfo struct {
+	SessionID       string `json:"sessionId"`
+	ConnectionToken string `json:"connectionToken"`
+	Protocol        string `json:"protocol"`
+}
+
 // connectOnce runs the full lifecycle for one protocol: create → ready →
 // connect → real guacd session → extra checks (session still up) → delete.
-func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...func(*testing.T, workspaceInfo)) {
+func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...func(*testing.T, workspaceInfo, sessionInfo)) {
 	name := fmt.Sprintf("smoke %s %d", protocol, time.Now().UnixNano()%100000)
 	var ws workspaceInfo
 	c.do("POST", "/api/v1/workspaces", map[string]any{
@@ -267,11 +320,7 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 		c.do("GET", "/api/v1/workspaces/"+ws.ID, nil, &ws)
 	}
 
-	var conn struct {
-		SessionID       string `json:"sessionId"`
-		ConnectionToken string `json:"connectionToken"`
-		Protocol        string `json:"protocol"`
-	}
+	var conn sessionInfo
 	c.do("POST", "/api/v1/workspaces/"+ws.ID+"/connect", map[string]any{"protocol": protocol}, &conn)
 	if conn.Protocol != protocol {
 		t.Fatalf("connect negotiated %q, wanted %q", conn.Protocol, protocol)
@@ -299,7 +348,7 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 		t.Logf("%s session established through guacd (template %s)", protocol, template)
 	}
 	for _, check := range checks {
-		check(t, ws)
+		check(t, ws, conn)
 	}
 }
 

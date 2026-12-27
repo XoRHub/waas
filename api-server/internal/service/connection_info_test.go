@@ -144,6 +144,46 @@ func TestConnectionInfoGeneratedDesktopPassword(t *testing.T) {
 	if info.Username != "waas_user" {
 		t.Fatalf("username must default to waas_user, got %q", info.Username)
 	}
+	if info.Agent {
+		t.Fatal("a vnc desktop whose template declares no agent has no sidecar to relay to")
+	}
+}
+
+// The gateway only relays a guacd session's file routes to the sidecar of
+// a desktop marked here: one whose template declares the agent AND whose
+// running pod carries the sidecar (a pod started before the declaration
+// has something else, or nothing, on port 4800).
+func TestConnectionInfoMarksTheAgent(t *testing.T) {
+	svc, kube, sessions := newConnectionFixture(t)
+	ctx := context.Background()
+	tpl := desktopServiceTemplate()
+	tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
+	ws := seedDesktopWorkspace(t, kube, sessions, tpl, "vnc")
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-desktop-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := svc.ConnectionInfo(ctx, "s-vnc"); err != nil || info.Agent {
+		t.Fatalf("no pod: the session must not be marked, got %+v (%v)", info, err)
+	}
+	seedPod(t, kube, ws.Name, corev1.PodRunning, "desktop", "waas-agent")
+	if info, err := svc.ConnectionInfo(ctx, "s-vnc"); err != nil || !info.Agent {
+		t.Fatalf("expected the session marked as served by the agent, got %+v (%v)", info, err)
+	}
+	// A second running pod without the sidecar (a rollout): fail closed.
+	old := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "ws-old", Namespace: testNS, Labels: map[string]string{waasv1alpha2.LabelWorkspace: ws.Name}},
+		Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "desktop", Image: "reg/xfce:1"}}},
+		Status:     corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+	if err := kube.Create(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := svc.ConnectionInfo(ctx, "s-vnc"); err != nil || info.Agent {
+		t.Fatalf("a running pod without the sidecar: the session must not be marked, got %+v (%v)", info, err)
+	}
 }
 
 // When the operator generated a password, its Secret missing at connect

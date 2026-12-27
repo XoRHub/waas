@@ -163,7 +163,35 @@ describe('menu', () => {
       expect(m).not.toContain('audio');
     });
 
-    it.each(['vnc', 'rdp', 'ssh'])('never show on %s, grant or not', (protocol) => {
+    // The waas-agent serves the files of a vnc desktop whose template
+    // declares it: the session then carries the grant. The audio is
+    // guacd's own, never an agent control.
+    it.each(['vnc'])('show the files alone on %s, with the grant', (protocol) => {
+      const all = caps({
+        fileUpload: true,
+        fileDownload: true,
+        audioPlayback: true,
+        microphone: true,
+      });
+      const granted = menu(protocol, all, protocolMeta, inCluster);
+      expect(section(granted, 'files')).toEqual({
+        id: 'files',
+        state: 'enforced-by-policy',
+        controls: true,
+        upload: true,
+        download: true,
+      });
+      expect(section(granted, 'audio')).toBeUndefined();
+      for (const s of [
+        menu(protocol, caps(), protocolMeta, inCluster),
+        menu(protocol, all, protocolMeta, { remote: true }),
+      ]) {
+        expect(section(s, 'files')).toBeUndefined();
+        expect(section(s, 'audio')).toBeUndefined();
+      }
+    });
+
+    it('never show on ssh, grant or not', () => {
       const all = caps({
         fileUpload: true,
         fileDownload: true,
@@ -171,8 +199,8 @@ describe('menu', () => {
         microphone: true,
       });
       for (const s of [
-        menu(protocol, all, protocolMeta, inCluster),
-        menu(protocol, caps(), protocolMeta, inCluster),
+        menu('ssh', all, protocolMeta, { remote: true }),
+        menu('ssh', caps(), protocolMeta, { remote: true }),
       ]) {
         expect(section(s, 'files')).toBeUndefined();
         expect(section(s, 'audio')).toBeUndefined();

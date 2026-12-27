@@ -71,9 +71,11 @@ type WorkspacePolicySpec struct {
 	// their workspace sessions, per direction. Absent = both directions
 	// denied (fail closed): a wider channel than the clipboard, so it is
 	// opt-in. Carried in the connection token and the session
-	// capabilities; today it reaches the kasmvnc and selkies data planes
-	// only (printing follows download) — the guacd sftp/drive parameters
-	// stay platform-blocked.
+	// capabilities; it reaches the kasmvnc and selkies data planes
+	// (printing follows download) and, through the waas-agent, the
+	// in-cluster linux vnc desktops whose template declares the agent
+	// (protocols[].agent) — the guacd sftp/drive parameters stay
+	// platform-blocked, so a remote workspace transfers no file.
 	// +optional
 	FileTransfer *FileTransferPolicy `json:"fileTransfer,omitempty"`
 

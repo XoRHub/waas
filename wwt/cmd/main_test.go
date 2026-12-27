@@ -148,6 +148,7 @@ func TestMuxRoutesAnnexesUnderTheirProtocolPrefix(t *testing.T) {
 		"/p/kasmvnc/sess-1":          {http.StatusUnauthorized, "invalid connection token\n"},
 		"/p/selkies/sess-1/":         {http.StatusUnauthorized, "invalid connection token\n"},
 		"/p/selkies/sess-1":          {http.StatusUnauthorized, "invalid connection token\n"},
+		"/p/agent/sess-1/waas/files": {http.StatusUnauthorized, "invalid connection token\n"},
 		"/p/telnet/sess-1/":          {http.StatusNotFound, "404 page not found\n"},
 		"/kasm/sess-1/vnc.html":      {http.StatusNotFound, "404 page not found\n"},
 		"/kasm/sess-1":               {http.StatusNotFound, "404 page not found\n"},

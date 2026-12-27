@@ -1,7 +1,8 @@
-package kasmvnc
+package protocol
 
-// The waas-agent of kasmvnc workloads: policy-gated file transfer
-// (list / download / upload of the session home) and audio (playback and
+// The waas-agent, the sidecar of the linux desktops whose template runs
+// it (the spec's AgentEntry): policy-gated file transfer (list / download
+// / upload of the session home) and, on kasmvnc, audio (playback and
 // microphone, through the sidecar's own PulseAudio) served to wwt, which
 // gates every request on the connection token's grants. Everything
 // running INSIDE the desktop container is soft against its own occupant
@@ -9,7 +10,8 @@ package kasmvnc
 // separate container the occupant cannot modify — the governed path for
 // normal use. The operator only knows its image (WAAS_AGENT_IMAGE; empty
 // turns the feature off everywhere); whether it runs, its resources and
-// its upload cap are the template's (protocols[].agent).
+// its upload cap are the template's (protocols[].agent). The drivers of
+// the protocols that have one (kasmvnc, guacd) inject it.
 
 import (
 	"strconv"
@@ -23,7 +25,7 @@ import (
 )
 
 // AgentConfig is the operator-wide sidecar configuration; the rest is
-// the template's (its kasmvnc entry's agent block).
+// the template's (the agent block of its AgentEntry).
 type AgentConfig struct {
 	// Image is the waas-agent image; empty = no sidecar, no Service port
 	// (wwt then answers 503 on the file routes).
@@ -32,27 +34,43 @@ type AgentConfig struct {
 
 const AgentContainerName = waasagent.ContainerName
 
-// The emptyDir the sidecar's PulseAudio shares with the desktop (socket
-// and microphone FIFO, waasagent.PulseDir): Memory-backed and tiny — it
-// only ever holds the daemon's runtime files.
-const (
-	PulseVolume = "waas-pulse"
-	pulseSize   = "8Mi"
-)
+// Enabled says whether THIS workspace gets the sidecar from the driver of
+// the named protocol: the image is configured, the template's agent runs
+// for that protocol's entry, and the desktop container carries the
+// password the sidecar authenticates with (the credential's env, set by
+// the template or override env, or generated). A template whose password
+// reaches the image some other way gets no sidecar rather than one that
+// cannot start and keeps the pod from ever turning Ready.
+func (c AgentConfig) Enabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string, credential Credential) bool {
+	entry := tpl.Spec.AgentEntry()
+	return c.Image != "" && entry != nil && entry.Name == name &&
+		(FindEnv(MergedEnv(ws, tpl), credential.EnvName) != nil || credential.Generated)
+}
 
-var pulseMount = corev1.VolumeMount{Name: PulseVolume, MountPath: waasagent.PulseDir}
+// AgentServicePorts is the sidecar's port on the workspace Service.
+func AgentServicePorts() []corev1.ServicePort {
+	return []corev1.ServicePort{{
+		Name:       waasagent.PortName,
+		Port:       waasagent.Port,
+		TargetPort: intstr.FromInt32(waasagent.Port),
+	}}
+}
 
-// agentContainer builds the sidecar next to the desktop container:
-// same home volume at the same path (read-write), the shared Pulse
-// emptyDir, the desktop's own VNC_PW entry (whatever its source), and
-// the desktop's uid/gid so uploads land owned by the session user and
-// the Pulse socket is reachable. Hardened like the platform pods; the
-// readiness probe is a TCP connect like the desktop's.
-func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile, image string, agent *waasv1alpha2.ProtocolAgent) corev1.Container {
-	uid, gid := sidecarIdentity(sc, podSC, profile)
+// AgentContainer builds the sidecar next to the desktop container:
+// same home volume at the same path (read-write), the desktop's own
+// password entry (whatever its source) under the one name the agent
+// reads, and the desktop's uid/gid so uploads land owned by the session
+// user. Hardened like the platform pods; the readiness probe is a TCP
+// connect like the desktop's. The caller adds what its protocol alone
+// needs (kasmvnc: the Pulse emptyDir).
+func (c AgentConfig) AgentContainer(in BuildInput, password corev1.EnvVar) corev1.Container {
+	home := in.Template.Spec.EffectiveHomeMountPath()
+	agent := in.Template.Spec.AgentEntry().Agent
+	uid, gid := sidecarIdentity(in.SecurityContext, in.PodSecurityContext, in.Template.Spec.ImageProfile)
+	password.Name = waasagent.EnvPassword
 	return corev1.Container{
 		Name:  AgentContainerName,
-		Image: image,
+		Image: c.Image,
 		Env: []corev1.EnvVar{
 			// The sidecar serves $HOME; the desktop's home mount is the
 			// same volume, so the paths agree.
@@ -67,7 +85,7 @@ func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityCont
 		// Kubernetes rejects any container missing a limit once that scope
 		// exists, so the CPU limit here is load-bearing, not just hardening.
 		Resources:    agent.EffectiveResources(),
-		VolumeMounts: []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: home}, pulseMount},
+		VolumeMounts: []corev1.VolumeMount{{Name: waasv1alpha2.HomePodVolumeName, MountPath: home}},
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler:        corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(waasagent.Port)}},
 			InitialDelaySeconds: 2,
@@ -89,8 +107,8 @@ func agentContainer(home string, password corev1.EnvVar, sc *corev1.SecurityCont
 
 // sidecarIdentity is the desktop's effective uid/gid: the container
 // securityContext wins over the pod's, then the template's imageProfile
-// uid/gid; the kasmweb images run as 1000/1000 when nothing says
-// otherwise. The profile only feeds this fallback: it never becomes a
+// uid/gid; the kasmweb images and the waas-core-images run as 1000/1000
+// when nothing says otherwise. The profile only feeds this fallback: it never becomes a
 // runAsUser/runAsGroup of the desktop (ADR 0005 § 5).
 func sidecarIdentity(sc *corev1.SecurityContext, podSC *corev1.PodSecurityContext, profile *waasv1alpha2.ImageProfile) (uid, gid int64) {
 	uid, gid = 1000, 1000

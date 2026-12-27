@@ -557,10 +557,10 @@
             "description": "WorkspaceProtocol declares one way to reach the desktop, described in\nguacd terms: a protocol name, the port the workspace serves it on, and\nthe guacd connection parameters to use.",
             "properties": {
               "agent": {
-                "description": "Agent configures the waas-agent, the optional sidecar the operator\nruns next to the desktop on a protocol that has one (kasmvnc: file\ntransfer and audio; the admission webhook refuses the block on the\nother protocols). Absent: the agent runs with its defaults.",
+                "description": "Agent configures the waas-agent, the optional sidecar the operator\nruns next to a linux desktop on a protocol that has one (the\nadmission webhook refuses the block on the other protocols and on\nwindows templates). kasmvnc: file transfer and audio; absent, the\nagent runs with its defaults. vnc: file transfer only (guacd\ncarries the sound), and only when the block is declared, an empty\none included.",
                 "properties": {
                   "enabled": {
-                    "description": "Enabled runs the agent next to the desktop (default true). Without\nit, the features it serves are unavailable whatever the\nWorkspacePolicy grants.",
+                    "description": "Enabled runs the agent next to the desktop (default true, once the\nblock is declared on vnc). Without it, the features it serves\nare unavailable whatever the WorkspacePolicy grants.",
                     "type": "boolean"
                   },
                   "files": {

@@ -31,6 +31,7 @@ import { ParamField, paramsFor } from '@/components/ParamField';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
 import { menu, type ClipboardDirection, type MenuSection } from '@/lib/viewers/menu';
+import { agentPath } from '@/lib/viewers/registry';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // Placeholder keeping the hook order stable while neither prop is set.
@@ -64,7 +65,7 @@ const EMPTY_TARGET: SessionTarget = {
  * wwt to the policy grant, params are re-validated server-side at
  * connect time. The sections come from the protocol's capability-driven
  * menu (lib/viewers/menu.ts); this component only gates what needs the
- * live session (protocol count, reconnect params, kasmvnc session id).
+ * live session (protocol count, reconnect params, session id).
  */
 export function SessionOverlay({
   workspace,
@@ -96,24 +97,24 @@ export function SessionOverlay({
   // Clipboard API). Refreshed each time the overlay opens.
   const [receivedClip, setReceivedClip] = useState('');
   const [clipDraft, setClipDraft] = useState('');
-  // kasmvnc: the live session id the Files section and the audio links
+  // The live session id the Files section and the kasmvnc audio links
   // address. Re-read on every (re)connect — capabilities is handed over
   // per connect — so an audio link follows the session it belongs to.
-  const [kasmSid, setKasmSid] = useState<string | null>(null);
+  const [sid, setSid] = useState<string | null>(null);
   useEffect(() => {
     // Reading an imperative handle: the value is not reactive state, and
     // reading it at every toggle CALL SITE would duplicate this line
     // across the app.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setKasmSid(pane.current?.readSessionId() ?? null);
+    setSid(pane.current?.readSessionId() ?? null);
     if (!open) return;
     setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
   }, [open, pane, capabilities]);
   // kasmvnc: audio links, each alive while its toggle is on and the
   // session is up (lib/kasmAudio.ts).
   const workspaceId = workspace?.id ?? '';
-  const audio = useAudioLink(workspaceId, kasmSid, startPlayback, !!capabilities?.audioPlayback);
-  const mic = useAudioLink(workspaceId, kasmSid, startMicrophone, !!capabilities?.microphone);
+  const audio = useAudioLink(workspaceId, sid, startPlayback, !!capabilities?.audioPlayback);
+  const mic = useAudioLink(workspaceId, sid, startMicrophone, !!capabilities?.microphone);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -483,15 +484,16 @@ export function SessionOverlay({
 
       // Sidecar transfers (waas-agent) address the live session id.
       case 'files': {
-        const controls = s.controls && !!kasmSid;
+        const controls = s.controls && !!sid;
         if (!controls && !s.unenforced) return null;
         return (
           <section key={s.id} className="space-y-2">
             <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
             {controls && (
               <SessionFiles
+                path={agentPath(protocol, encodeURIComponent(sid!))}
                 workspaceId={workspaceId}
-                sessionId={kasmSid!}
+                sessionId={sid!}
                 canUpload={s.upload}
                 canDownload={s.download}
                 maxUploadBytes={capabilities?.fileUploadMaxBytes}
@@ -504,7 +506,7 @@ export function SessionOverlay({
       }
 
       case 'audio': {
-        const controls = s.controls && !!kasmSid;
+        const controls = s.controls && !!sid;
         if (!controls && !s.unenforced) return null;
         return (
           <section key={s.id} className="space-y-2">

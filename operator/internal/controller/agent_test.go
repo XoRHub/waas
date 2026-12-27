@@ -12,15 +12,16 @@ import (
 	"k8s.io/utils/ptr"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/shared/waasagent"
 )
 
-var testAgent = kasmvnc.AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
+var testAgent = protocol.AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
 
 // agentFixture reconciles the workspace with the sidecar configured
 // and returns the workload and Service.
-func agentFixture(t *testing.T, tpl *waasv1alpha2.WorkspaceTemplate, ws *waasv1alpha2.Workspace, cfg kasmvnc.AgentConfig) (*appsv1.Deployment, *corev1.Service) {
+func agentFixture(t *testing.T, tpl *waasv1alpha2.WorkspaceTemplate, ws *waasv1alpha2.Workspace, cfg protocol.AgentConfig) (*appsv1.Deployment, *corev1.Service) {
 	t.Helper()
 	r, c := newFixture(t, tpl, ws)
 	r.Agent = cfg
@@ -39,11 +40,11 @@ func agentFixture(t *testing.T, tpl *waasv1alpha2.WorkspaceTemplate, ws *waasv1a
 func agentOf(t *testing.T, dep *appsv1.Deployment) corev1.Container {
 	t.Helper()
 	for _, c := range dep.Spec.Template.Spec.Containers {
-		if c.Name == kasmvnc.AgentContainerName {
+		if c.Name == protocol.AgentContainerName {
 			return c
 		}
 	}
-	t.Fatalf("expected the %s sidecar, got %+v", kasmvnc.AgentContainerName, dep.Spec.Template.Spec.Containers)
+	t.Fatalf("expected the %s sidecar, got %+v", protocol.AgentContainerName, dep.Spec.Template.Spec.Containers)
 	return corev1.Container{}
 }
 
@@ -169,9 +170,9 @@ func TestAgentAbsentWhenOffOrNotKasmvnc(t *testing.T) {
 	disabled.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)}
 	for name, tc := range map[string]struct {
 		tpl *waasv1alpha2.WorkspaceTemplate
-		cfg kasmvnc.AgentConfig
+		cfg protocol.AgentConfig
 	}{
-		"no image configured":  {kasmTemplate(), kasmvnc.AgentConfig{}},
+		"no image configured":  {kasmTemplate(), protocol.AgentConfig{}},
 		"disabled by template": {disabled, testAgent},
 	} {
 		dep, svc := agentFixture(t, tc.tpl, ws, tc.cfg)

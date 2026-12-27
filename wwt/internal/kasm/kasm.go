@@ -39,6 +39,7 @@ import (
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/waasagent"
+	"github.com/xorhub/waas/wwt/internal/agent"
 	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -50,12 +51,6 @@ const (
 	// ("kasm stream opened", docs/kasmvnc.md).
 	logName     = "kasm"
 	routePrefix = "/p/kasmvnc/"
-	// agentPrefix is the subtree of /p/kasmvnc/{sid}/ that is WaaS's own, not
-	// KasmVNC's: the waas-agent's policy-gated file transfer and
-	// audio (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic — routed to
-	// the same host on the sidecar's port). The cookie refresh
-	// (/waas/session) never gets here: the gateway mux answers it.
-	agentPrefix = "/waas"
 )
 
 // Annex serves /p/kasmvnc/{sessionID}/… behind the gateway mux by proxying to
@@ -67,25 +62,27 @@ type Annex struct {
 	// heartbeatEvery is waasagent.HeartbeatInterval; a field so tests
 	// can shorten it.
 	heartbeatEvery time.Duration
-	// agentPort is waasagent.Port; a field so tests can point at a fake.
-	agentPort int32
+	// agent relays the session's waas-agent routes
+	// (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic).
+	agent agent.Proxy
 }
 
 var _ gateway.Annex = (*Annex)(nil)
 
 func NewAnnex(api proxy.APIClient) *Annex {
+	transport := &http.Transport{
+		// Self-signed upstream, in-cluster hop (see package comment).
+		// Plain http.Transport with a custom TLSClientConfig also
+		// pins the upstream to HTTP/1.1, which the WebSocket upgrade
+		// requires.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402
+		IdleConnTimeout: 90 * time.Second,
+	}
 	return &Annex{
-		API: api,
-		transport: &http.Transport{
-			// Self-signed upstream, in-cluster hop (see package comment).
-			// Plain http.Transport with a custom TLSClientConfig also
-			// pins the upstream to HTTP/1.1, which the WebSocket upgrade
-			// requires.
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402
-			IdleConnTimeout: 90 * time.Second,
-		},
+		API:            api,
+		transport:      transport,
 		heartbeatEvery: waasagent.HeartbeatInterval,
-		agentPort:      waasagent.Port,
+		agent:          agent.NewProxy(),
 	}
 }
 
@@ -108,32 +105,11 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	ctx := r.Context()
 
 	// File transfer and audio go through the waas-agent, gated on
-	// the token's policy grants — the governed path. Same host (the
-	// workspace Service), the sidecar's port, the same injected Basic pair.
-	// The audio WebSockets ride ReverseProxy's upgrade handling like the
-	// desktop stream but are NOT desktop streams: they never heartbeat the
-	// session (the heartbeat below is skipped).
-	if agentPath, ok := strings.CutPrefix(rest, agentPrefix); ok && (agentPath == "" || agentPath[0] == '/') {
-		agentPath = path.Clean("/" + agentPath)
-		if status, msg := agentRouteStatus(claims, r.Method, agentPath); status != 0 {
-			http.Error(w, msg, status)
-			return
-		}
-		// The policy's cap on one upload request, on top of the agent's
-		// own (the template's): refused up front on a declared length,
-		// cut off mid-stream on a chunked body (gateway.Upstream answers
-		// 413 on that read error).
-		if limit := claims.FileTransfer.MaxUploadBytes; limit > 0 && agentPath == waasagent.PathUpload {
-			if r.ContentLength > limit {
-				http.Error(w, "upload exceeds the policy's size limit", http.StatusRequestEntityTooLarge)
-				return
-			}
-			r.Body = http.MaxBytesReader(w, r.Body, limit)
-		}
-		target := &url.URL{Scheme: "http", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(h.agentPort)))}
-		// 503 rather than 502: the sidecar is optional (the template's
-		// agent.enabled, or a workspace started before it was enabled).
-		h.proxyTo(target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session").ServeHTTP(w, r)
+	// the token's policy grants — the governed path (internal/agent).
+	// The audio WebSockets are NOT desktop streams: they never heartbeat
+	// the session (the heartbeat below is skipped).
+	if agentPath, ok := agent.CutPath(rest); ok {
+		h.agent.Serve(w, r, claims, info, logName, sid, agentPath)
 		return
 	}
 
@@ -171,42 +147,8 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	serve()
 }
 
-// agentRouteStatus gates a waas-agent route on the connection token's
-// grants: 0 = allowed, otherwise the status and message to answer. Fail
-// closed — an unknown route is 404 whatever the grant, the file list
-// needs either direction, download and upload their own, playback and
-// microphone their own, and each route has exactly one method (so a POST
-// can never ride a download grant into the upload route).
-func agentRouteStatus(claims *auth.ConnectionClaims, method, p string) (int, string) {
-	var allowed bool
-	var want, denied string
-	files, audio := claims.FileTransfer, claims.Audio
-	switch p {
-	case waasagent.PathList:
-		allowed, want, denied = files.Upload || files.Download, http.MethodGet, "file transfer"
-	case waasagent.PathDownload:
-		allowed, want, denied = files.Download, http.MethodGet, "file transfer"
-	case waasagent.PathUpload:
-		allowed, want, denied = files.Upload, http.MethodPost, "file transfer"
-	case waasagent.PathAudio:
-		allowed, want, denied = audio.Playback, http.MethodGet, "audio"
-	case waasagent.PathMic:
-		allowed, want, denied = audio.Microphone, http.MethodGet, "the microphone"
-	default:
-		return http.StatusNotFound, "not found"
-	}
-	if !allowed {
-		return http.StatusForbidden, denied + " is not enabled for this session"
-	}
-	if method != want {
-		return http.StatusMethodNotAllowed, "method not allowed"
-	}
-	return 0, ""
-}
-
-// proxyTo relays one request to target (KasmVNC itself, or the waas-agent
-// container on the same host) with the session's Basic pair injected
-// (gateway.Upstream).
+// proxyTo relays one request to KasmVNC with the session's Basic pair
+// injected (gateway.Upstream).
 func (h *Annex) proxyTo(target *url.URL, info *proxy.ConnectionInfo, sid, rest string, unreachableStatus int, unreachableMsg string) *httputil.ReverseProxy {
 	p := gateway.Upstream(logName, h.transport, target, info, sid, rest, unreachableStatus, unreachableMsg)
 	rewrite := p.Rewrite

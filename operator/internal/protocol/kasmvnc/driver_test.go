@@ -31,7 +31,7 @@ func TestCatalogueIsStamped(t *testing.T) {
 		stamped(protocol.PolicyDecision{}), stamped(protocol.PolicyDecision{Download: true}))
 }
 
-var testAgent = AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
+var testAgent = protocol.AgentConfig{Image: "ghcr.io/xorhub/waas/waas-agent:test"}
 
 func template(mut ...func(*waasv1alpha2.WorkspaceTemplate)) *waasv1alpha2.WorkspaceTemplate {
 	tpl := &waasv1alpha2.WorkspaceTemplate{Spec: waasv1alpha2.WorkspaceTemplateSpec{
@@ -96,7 +96,7 @@ func TestConformance(t *testing.T) {
 	root := func(tpl *waasv1alpha2.WorkspaceTemplate) {
 		tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{SecurityContext: &corev1.SecurityContext{RunAsUser: ptr.To[int64](0)}}
 	}
-	for name, d := range map[string]protocol.Driver{"sidecar on": New(testAgent), "sidecar off": New(AgentConfig{})} {
+	for name, d := range map[string]protocol.Driver{"sidecar on": New(testAgent), "sidecar off": New(protocol.AgentConfig{})} {
 		t.Run(name, func(t *testing.T) {
 			withShm := input(t, d, workspace(), template(), allow)
 			withShm.Mounts = append(withShm.Mounts, corev1.VolumeMount{Name: "dshm", MountPath: "/dev/shm/"})
@@ -136,7 +136,7 @@ func TestContributeOrder(t *testing.T) {
 	if e, want := names(got.Env, func(e corev1.EnvVar) string { return e.Name }), strings.Join(params.ManagedEnv("kasmvnc"), ","); e != want {
 		t.Errorf("env = %s, want %s", e, want)
 	}
-	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != AgentContainerName {
+	if len(got.Sidecars) != 1 || got.Sidecars[0].Name != protocol.AgentContainerName {
 		t.Errorf("sidecars = %+v", got.Sidecars)
 	}
 	if len(got.Annotations) != 1 || got.Annotations[ConfigHashAnnotation] == "" {
@@ -164,7 +164,7 @@ func TestContributeHashesTheGivenConfig(t *testing.T) {
 
 // The printer toggle follows the policy; the other side services stay off.
 func TestPrinterFollowsPolicy(t *testing.T) {
-	d := New(AgentConfig{})
+	d := New(protocol.AgentConfig{})
 	for _, printing := range []bool{false, true} {
 		got := map[string]string{}
 		for _, e := range d.Contribute(input(t, d, workspace(), template(), protocol.PolicyDecision{Download: printing})).Env {
@@ -196,7 +196,7 @@ func TestAgentFollowsThePassword(t *testing.T) {
 		SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "other"}, Key: "k"},
 	}}
 	for name, tc := range map[string]struct {
-		cfg  AgentConfig
+		cfg  protocol.AgentConfig
 		ws   *waasv1alpha2.Workspace
 		tpl  *waasv1alpha2.WorkspaceTemplate
 		want string // the sidecar's VNC_PW: "" for no sidecar
@@ -205,7 +205,7 @@ func TestAgentFollowsThePassword(t *testing.T) {
 		"template literal":     {testAgent, workspace(), template(env(waasagent.EnvPassword, "static-pw")), "static-pw"},
 		"override literal":     {testAgent, workspace(corev1.EnvVar{Name: waasagent.EnvPassword, Value: "tenant-pw"}), template(), "tenant-pw"},
 		"credentialsSecretRef": {testAgent, workspace(), template(secretRef), ""},
-		"no image":             {AgentConfig{}, workspace(), template(), ""},
+		"no image":             {protocol.AgentConfig{}, workspace(), template(), ""},
 		"disabled by template": {testAgent, workspace(), template(agent(&waasv1alpha2.ProtocolAgent{Enabled: ptr.To(false)})), ""},
 		"enabled explicitly":   {testAgent, workspace(), template(agent(&waasv1alpha2.ProtocolAgent{Enabled: ptr.To(true)})), "secret:ws-marc"},
 		// The pod never gets a valueFrom override: the password is generated.
@@ -271,10 +271,6 @@ func TestAgentIdentity(t *testing.T) {
 	}
 	d := New(testAgent)
 	for _, tc := range cases {
-		uid, gid := sidecarIdentity(tc.sc, tc.podSC, tc.profile)
-		if uid != tc.uid || gid != tc.gid {
-			t.Errorf("%s: got %d/%d, want %d/%d", tc.name, uid, gid, tc.uid, tc.gid)
-		}
 		// The contribution reads the effective contexts the builder hands
 		// it and the template's image profile.
 		tpl := template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.ImageProfile = tc.profile })
@@ -331,7 +327,7 @@ func at(t *testing.T, content string, keys ...string) any {
 
 func render(t *testing.T, admin string, pol protocol.PolicyDecision) string {
 	t.Helper()
-	data, err := New(AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
+	data, err := New(protocol.AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = admin }), pol)
 	if err != nil {
 		t.Fatalf("RenderConfig: %v", err)
 	}
@@ -418,7 +414,7 @@ func TestClipboardPolicyEnforcement(t *testing.T) {
 	}
 
 	// The admin's YAML is the only way to fail.
-	if _, err := New(AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
+	if _, err := New(protocol.AgentConfig{}).RenderConfig(template(func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.Protocols[0].Config = "a: [unterminated\n" }), protocol.PolicyDecision{}); err == nil {
 		t.Fatal("an unparseable admin config must be an error")
 	}
 }
@@ -432,7 +428,7 @@ func TestRenderConfigReadsTheKasmVNCEntry(t *testing.T) {
 			{Name: "kasmvnc", Port: 6901, Config: "desktop:\n  resolution:\n    width: 1024\n"},
 		}
 	})
-	data, err := New(AgentConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
+	data, err := New(protocol.AgentConfig{}).RenderConfig(tpl, protocol.PolicyDecision{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +506,7 @@ func TestRenderAppliesTheUserSettings(t *testing.T) {
 		"keyboard.raw_keyboard":   "true",
 		"desktop.allow_resize":    "false",
 	}}
-	data, err := New(AgentConfig{}).RenderConfig(tpl, pol)
+	data, err := New(protocol.AgentConfig{}).RenderConfig(tpl, pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,7 +531,7 @@ func TestRenderAppliesTheUserSettings(t *testing.T) {
 	// A different user value is a different config, hence a different
 	// pod hash: it applies at the next restart.
 	pol.Settings["encoding.max_frame_rate"] = "30"
-	other, _ := New(AgentConfig{}).RenderConfig(tpl, pol)
+	other, _ := New(protocol.AgentConfig{}).RenderConfig(tpl, pol)
 	if ConfigHash(other[kasmcfg.ConfigKey]) == ConfigHash(content) {
 		t.Error("the config hash must follow the user's settings")
 	}

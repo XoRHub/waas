@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // PodExecutor runs a fixed command inside a workspace pod — the narrow
@@ -90,21 +93,62 @@ func (s *WorkspaceService) Resize(ctx context.Context, actor Actor, id string, i
 	return nil
 }
 
-// workspacePod resolves THE pod of a workspace by the operator's
-// ownership label in the workload namespace. First (and only) pod
-// resolution in api-server — kept minimal: exactly one Running,
-// non-terminating pod is expected per workspace.
-func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha2.Workspace) (*corev1.Pod, error) {
+// workspacePods resolves the Running, non-terminating pods of a
+// workspace by the operator's ownership label in the workload namespace:
+// the only pod resolution in api-server. One is expected; a rollout may
+// briefly show two.
+func (s *WorkspaceService) workspacePods(ctx context.Context, ws *waasv1alpha2.Workspace) ([]*corev1.Pod, error) {
 	pods := &corev1.PodList{}
 	if err := s.kube.List(ctx, pods, client.InNamespace(ws.EffectiveTargetNamespace()),
 		client.MatchingLabels{waasv1alpha2.LabelWorkspace: ws.Name}); err != nil {
 		return nil, fmt.Errorf("listing pods of workspace %s: %w", ws.Name, err)
 	}
+	var running []*corev1.Pod
 	for i := range pods.Items {
 		p := &pods.Items[i]
 		if p.Status.Phase == corev1.PodRunning && p.DeletionTimestamp == nil && len(p.Spec.Containers) > 0 {
-			return p, nil
+			running = append(running, p)
 		}
 	}
-	return nil, apierror.Conflict("no running pod found for this workspace")
+	return running, nil
+}
+
+// workspacePod is THE pod of a workspace: the first of workspacePods.
+func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha2.Workspace) (*corev1.Pod, error) {
+	pods, err := s.workspacePods(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	if len(pods) == 0 {
+		return nil, apierror.Conflict("no running pod found for this workspace")
+	}
+	return pods[0], nil
+}
+
+// agentServes reports whether a waas-agent serves the workspace's
+// sessions of the named protocol: its template runs the agent for it
+// and, on an opt-in protocol (vnc), every running pod of the workspace
+// carries the sidecar. The template alone is not enough there: a pod
+// started before the block was declared, an operator without the agent
+// image or a password the sidecar cannot read leave port 4800 to
+// whatever the desktop runs, and wwt would hand it the session password.
+// Fails closed (no pod, a list error). kasmvnc keeps answering by its
+// template, as before the opt-in protocols existed.
+func (s *WorkspaceService) agentServes(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) bool {
+	if !tpl.Spec.AgentServes(name) {
+		return false
+	}
+	if info, _ := protocol.Lookup(name); !info.AgentOptIn {
+		return true
+	}
+	pods, err := s.workspacePods(ctx, ws)
+	if err != nil || len(pods) == 0 {
+		return false
+	}
+	for _, p := range pods {
+		if !slices.ContainsFunc(p.Spec.Containers, func(c corev1.Container) bool { return c.Name == waasagent.ContainerName }) {
+			return false
+		}
+	}
+	return true
 }

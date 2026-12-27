@@ -1,7 +1,7 @@
 // Package waasagent is the contract between the waas-agent (which
 // serves it), the operator (which injects the sidecar next to kasmvnc
-// desktops) and wwt (which proxies the browser to it behind the policy
-// gate). The three live in separate Go modules, so the port, env and
+// desktops and, when their template declares it, vnc ones) and wwt
+// (which proxies the browser to it behind the policy gate). The three live in separate Go modules, so the port, env and
 // route names are kept here once instead of three literals that drift.
 // It also holds the kasmvnc session-liveness timing that wwt and the
 // api-server must agree on.
@@ -29,18 +29,27 @@ const ContainerName = "waas-agent"
 // EnvPassword is the kasmweb images' own password variable. The sidecar
 // accepts the exact Basic pair wwt already injects for KasmVNC
 // (kasm_user:$VNC_PW), so the existing per-workspace Secret is the only
-// credential — nothing new to generate or rotate.
+// credential — nothing new to generate or rotate. Next to a vnc
+// desktop the operator sets it from the desktop's session password
+// (WAAS_DESKTOP_PASSWORD), which wwt resolves for those sessions.
 const EnvPassword = "VNC_PW"
 
 // EnvMaxUploadBytes caps one upload request's body; absent, the sidecar
 // applies DefaultMaxUploadBytes.
 const EnvMaxUploadBytes = "WAAS_AGENT_MAX_UPLOAD_BYTES"
 
+// EnvFilesOnly, set to "true", has the sidecar serve the file routes
+// alone: no PulseAudio daemon, no audio routes. For the desktops whose
+// sound guacd carries (vnc).
+const EnvFilesOnly = "WAAS_AGENT_FILES_ONLY"
+
 // DefaultMaxUploadBytes is 1 GiB.
 const DefaultMaxUploadBytes int64 = 1 << 30
 
 // Routes, relative to the sidecar's root. wwt serves them to the browser
-// under /p/kasmvnc/{sessionID}/waas/… and gates each on the connection token:
+// under /p/kasmvnc/{sessionID}/waas/… (the file routes alone under
+// /p/agent/{sessionID}/waas/… for a vnc session, which has no route
+// of its own) and gates each on the connection token:
 // the file routes on its file-transfer grant (list: upload or download,
 // download, upload), the audio WebSockets on its audio grant (playback,
 // microphone).

@@ -38,12 +38,13 @@ type Grants struct {
 }
 
 // WithoutAgent drops the rights only the waas-agent serves on the entry's
-// protocol when its template turns the agent off: the policy still grants
-// them, nothing is there to serve them, and the portal hides what the
-// capabilities deny. A protocol that handles them itself (guacd, selkies)
-// keeps its grants.
-func (g Grants) WithoutAgent(entry *waasv1alpha2.WorkspaceProtocol) Grants {
-	if entry == nil || entry.Agent.IsEnabled() {
+// protocol when no agent serves the session (served false: turned off,
+// never declared on vnc, or the pod runs without the sidecar): the
+// policy still grants them, nothing is there to serve them, and the
+// portal hides what the capabilities deny. A right the protocol handles
+// itself (guacd's audio, everything on selkies) is kept.
+func (g Grants) WithoutAgent(entry *waasv1alpha2.WorkspaceProtocol, served bool) Grants {
+	if entry == nil || served {
 		return g
 	}
 	info, _ := protocol.Lookup(entry.Name)
@@ -96,7 +97,9 @@ type common struct{ info protocol.Info }
 // denied clipboard direction, WHICH gate denied it — the policy
 // (admin-imposed, the user cannot undo it) or the disable-* params (the
 // user's own connection setting, undoable + reconnect). File transfer and
-// audio are reported as resolved — nothing clamps them.
+// audio are reported as resolved — nothing clamps them — with the
+// policy's upload cap where the waas-agent serves the files: wwt applies
+// it on the agent's upload route.
 //
 // UnenforcedDenials surfaces what the booleans alone would hide (ADR 0005
 // § 4.2): a right the grants deny on a capability whose registry cell
@@ -111,8 +114,13 @@ func (d common) Capabilities(g Grants) *model.SessionCapabilities {
 			unenforced = append(unenforced, string(c.Name))
 		}
 	}
+	var uploadCap int64
+	if g.Files.Upload && d.info.HasAgent(protocol.AgentFiles) {
+		uploadCap = g.Files.MaxUploadBytes
+	}
 	return &model.SessionCapabilities{
 		UnenforcedDenials:  unenforced,
+		FileUploadMaxBytes: uploadCap,
 		ClipboardCopy:      g.Clipboard.Copy,
 		ClipboardPaste:     g.Clipboard.Paste,
 		ClipboardCopyLock:  clipboardLock(g.PolicyClipboard.Copy, g.Clipboard.Copy),
@@ -142,7 +150,16 @@ func denies(g Grants, c protocol.CapabilityName) bool {
 	return false
 }
 
-func (common) Extras(*waasv1alpha2.WorkspaceTemplate, *model.SessionCapabilities) {}
+// Extras lowers the upload cap to the template's, which the agent
+// applies: the portal shows the smaller of the two.
+func (d common) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.SessionCapabilities) {
+	if !caps.FileUpload || !d.info.HasAgent(protocol.AgentFiles) || !tpl.Spec.AgentServes(d.info.Name) {
+		return
+	}
+	if agentCap := tpl.Spec.AgentEntry().Agent.MaxUploadBytes(); caps.FileUploadMaxBytes == 0 || agentCap < caps.FileUploadMaxBytes {
+		caps.FileUploadMaxBytes = agentCap
+	}
+}
 
 func (common) ConfigMapKey() string { return "" }
 
@@ -170,31 +187,13 @@ func clipboardLock(policyAllows, effective bool) model.ClipboardLock {
 
 type kasmvnc struct{ common }
 
-// Capabilities adds the policy's upload cap, which wwt applies on the
-// agent's upload route.
-func (d kasmvnc) Capabilities(g Grants) *model.SessionCapabilities {
-	caps := d.common.Capabilities(g)
-	if g.Files.Upload {
-		caps.FileUploadMaxBytes = g.Files.MaxUploadBytes
-	}
-	return caps
-}
-
 // Extras: showSidebar when the template's kasmvnc entry opts in to
-// KasmVNC's native sidebar in the viewer (options.showSidebar), and the
-// upload cap lowered to the template's, which the agent applies: the
-// portal shows the smaller of the two.
+// KasmVNC's native sidebar in the viewer (options.showSidebar).
 func (d kasmvnc) Extras(tpl *waasv1alpha2.WorkspaceTemplate, caps *model.SessionCapabilities) {
-	entry := tpl.Spec.ProtocolNamed(d.info.Name)
-	if entry == nil {
-		return
-	}
-	if entry.Options["showSidebar"] == "true" {
+	if entry := tpl.Spec.ProtocolNamed(d.info.Name); entry != nil && entry.Options["showSidebar"] == "true" {
 		caps.Extras = map[string]string{"showSidebar": "true"}
 	}
-	if agentCap := entry.Agent.MaxUploadBytes(); caps.FileUpload && (caps.FileUploadMaxBytes == 0 || agentCap < caps.FileUploadMaxBytes) {
-		caps.FileUploadMaxBytes = agentCap
-	}
+	d.common.Extras(tpl, caps)
 }
 
 func (kasmvnc) ConfigMapKey() string { return kasmcfg.ConfigKey }

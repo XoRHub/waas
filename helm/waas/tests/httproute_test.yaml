@@ -89,6 +89,7 @@ tests:
             - path: { type: PathPrefix, value: /ws }
             - path: { type: PathPrefix, value: /p/kasmvnc }
             - path: { type: PathPrefix, value: /p/selkies }
+            - path: { type: PathPrefix, value: /p/agent }
       - equal:
           path: spec.rules[2].backendRefs[0].name
           value: RELEASE-NAME-wwt

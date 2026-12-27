@@ -122,7 +122,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 			}
 			delete(entry, "agentDefaults")
 		}
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "settings", "templateDefaultPort"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "agentOptIn", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "settings", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		// The settings a template may open to its users, described as the
@@ -169,7 +169,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 		if configAllowed != want.ConfigAllowed || !slices.Equal(optionKeys, append([]string{}, want.OptionKeys...)) {
 			t.Errorf("%s: configAllowed=%t optionKeys=%v, want %t %v", name, configAllowed, optionKeys, want.ConfigAllowed, want.OptionKeys)
 		}
-		if len(agentFeatures) != len(want.AgentFeatures) || (name == "kasmvnc") != slices.Contains(agentFeatures, "files") {
+		if len(agentFeatures) != len(want.AgentFeatures) || want.HasAgent(protocol.AgentFiles) != slices.Contains(agentFeatures, "files") {
 			t.Errorf("%s: agentFeatures=%v, want %v", name, agentFeatures, want.AgentFeatures)
 		}
 		if homeDir != want.HomeDir {

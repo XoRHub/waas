@@ -106,12 +106,15 @@ func TestReadsProfileIdentityDeclaration(t *testing.T) {
 	}
 }
 
-// Only kasmvnc workloads get the waas-agent (file transfer and audio);
-// the template webhook refuses an agent block elsewhere off this list.
+// kasmvnc workloads get the waas-agent (file transfer and audio) by
+// default; vnc gets its file transfer alone (guacd carries its sound),
+// and only on declaration. The template webhook refuses an agent
+// block elsewhere off this list.
 func TestAgentFeatureDeclarations(t *testing.T) {
 	for _, p := range All() {
-		if p.HasAgent(AgentFiles) != (p.Name == "kasmvnc") || p.HasAgent(AgentAudio) != (p.Name == "kasmvnc") {
-			t.Errorf("%s: agentFeatures=%v", p.Name, p.AgentFeatures)
+		optIn := p.Name == "vnc"
+		if p.HasAgent(AgentFiles) != (p.Name == "kasmvnc" || optIn) || p.HasAgent(AgentAudio) != (p.Name == "kasmvnc") || p.AgentOptIn != optIn {
+			t.Errorf("%s: agentFeatures=%v optIn=%t", p.Name, p.AgentFeatures, p.AgentOptIn)
 		}
 	}
 }

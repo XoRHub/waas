@@ -585,9 +585,11 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.W
 // failure here: session yes, clipboard no.
 // File transfer rides the same resolution: policy-only (no params
 // clamp it), carried in the token and the capabilities for the
-// routes that will enforce it. A template that turns its waas-agent off
+// routes that will enforce it. A template whose waas-agent does not
+// serve the session (turned off on kasmvnc, not declared on vnc)
 // drops the rights the agent alone serves (file transfer and audio on
-// kasmvnc), from the token as from the capabilities.
+// kasmvnc, file transfer on vnc), from the token as from the
+// capabilities; so does a vnc desktop whose pod runs without the sidecar.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
 	if entry == nil {
@@ -596,7 +598,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		grants = driver.Grants{IdleDisconnectAfter: grants.IdleDisconnectAfter}
 	} else {
 		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, session.Params))
-		grants = grants.WithoutAgent(entry)
+		grants = grants.WithoutAgent(entry, s.agentServes(ctx, ws, tpl, entry.Name))
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
@@ -926,6 +928,10 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 		}
 	}
 	profileDefaults(info, tpl.Spec.ImageProfile)
+	// Only ever set here, for a desktop pod of this cluster that runs the
+	// sidecar: a remote machine has none, and wwt must never send the
+	// session password to whatever else listens on port 4800.
+	info.Agent = s.agentServes(ctx, ws, tpl, info.Protocol)
 	return info, nil
 }
 

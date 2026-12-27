@@ -508,7 +508,7 @@ func TestFileRoutesGatedOnTheGrant(t *testing.T) {
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -596,7 +596,7 @@ func TestAudioRoutesGatedOnTheGrant(t *testing.T) {
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -654,7 +654,7 @@ func TestCrossOriginUpgradeRefused(t *testing.T) {
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -692,7 +692,7 @@ func TestAudioWebsocketPassthroughIsNotADesktopStream(t *testing.T) {
 	handler.heartbeatEvery = time.Millisecond
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -755,7 +755,7 @@ func TestSessionRouteRefreshesTheCookie(t *testing.T) {
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -818,7 +818,7 @@ func TestFileRoutesAnswer503WithoutTheSidecar(t *testing.T) {
 	closedURL, _ := url.Parse(closed.URL)
 	closed.Close()
 	port, _ := strconv.Atoi(closedURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
@@ -855,7 +855,7 @@ func TestUploadCappedByTheGrant(t *testing.T) {
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})
 	agentURL, _ := url.Parse(agent.URL)
 	port, _ := strconv.Atoi(agentURL.Port())
-	handler.agentPort = int32(port)
+	handler.agent.Port = int32(port)
 	server := httptest.NewServer(handler)
 	defer server.Close()
 

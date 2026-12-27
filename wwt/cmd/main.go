@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/xorhub/waas/wwt/internal/agent"
 	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/jwks"
 	"github.com/xorhub/waas/wwt/internal/kasm"
@@ -64,7 +65,10 @@ func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr str
 	// WebSocket) is reverse-proxied under /p/<protocol>/{sessionID}/ — see
 	// internal/kasm and internal/selkies, mounted behind the mux every
 	// annex protocol shares (internal/gateway).
-	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api), selkies.NewAnnex(api)).Register(mux)
+	// A vnc session only has the /ws WebSocket: the file routes of its
+	// desktop's waas-agent are served under /p/agent/{sessionID}/ behind
+	// the same mux (internal/agent).
+	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api), selkies.NewAnnex(api), agent.NewAnnex()).Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	// Prometheus scrape endpoint, opt-in and cluster-internal only: the

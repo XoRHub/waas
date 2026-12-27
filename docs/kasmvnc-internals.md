@@ -99,8 +99,9 @@ HTTP on the same path and posture.
 
 A small HTTP server (`waas-agent/`, stdlib plus `gorilla/websocket`)
 the operator injects as a sidecar of a kasmvnc workload
-(`operator/internal/protocol/kasmvnc/agent.go`), unless its template
-turns it off. The contract the three modules share (port `4800`, env,
+(`operator/internal/protocol/agent.go`), unless its template
+turns it off. A vnc template gets it too, files only, once its entry
+declares the `agent` block (ADR 0005 § waas-agent on vnc amendment); the rest of this section describes the kasmvnc case. The contract the three modules share (port `4800`, env,
 route names, the PulseAudio paths and the audio wire format) lives in
 `shared/waasagent`.
 
@@ -108,8 +109,9 @@ route names, the PulseAudio paths and the audio wire format) lives in
 
 Which protocols have an agent, and what it serves there, is declared in
 the shared registry (`shared/protocol` `Info.AgentFeatures`; kasmvnc:
-`files`, `audio`) and served by `GET /api/v1/meta/protocols`
-(`agentFeatures`, `agentDefaults`). A template configures it on the
+`files`, `audio`; vnc: `files`, on declaration, `AgentOptIn`)
+and served by `GET /api/v1/meta/protocols` (`agentFeatures`,
+`agentOptIn`, `agentDefaults`). A template configures it on the
 protocol entry:
 
 ```yaml
@@ -125,7 +127,7 @@ protocols:
 ```
 
 - `protocolrules.ValidateTemplate` (webhook and api-server) refuses the
-  block on a protocol without an agent, `files` without the files
+  block on a protocol without an agent, on a windows template, `files` without the files
   feature, a non-positive upload size, resource claims, a non-positive
   cpu or memory limit and a merged request above its limit.
 - `ProtocolAgent.EffectiveResources` (the CRD package) is the one merge
@@ -152,7 +154,8 @@ protocols:
 ### File routes and statuses
 
 Relative to the sidecar; the browser reaches them as
-`/p/kasmvnc/{sid}/waas/files…`:
+`/p/kasmvnc/{sid}/waas/files…` (`/p/agent/{sid}/waas/files…` for a vnc
+session):
 
 - `GET /files?path=<rel>` lists a directory (`[{name, dir, size, mtime}]`,
   directories first). A symlink reads as its target; a link `os.Root`
@@ -176,7 +179,8 @@ the files already stored, and the error body names them.
 
 ### Gate in wwt
 
-`agentRouteStatus` (`kasm.go`): after the connection JWT is validated,
+`routeStatus` (`wwt/internal/agent`, shared with the `/p/agent/` mount
+of the vnc sessions): after the connection JWT is validated,
 each route is checked against the token's grants. List needs upload
 *or* download, download and upload their own grant, `/waas/audio`
 `audio.playback`, `/waas/mic` `audio.microphone`. Each route has

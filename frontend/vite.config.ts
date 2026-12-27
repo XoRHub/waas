@@ -27,6 +27,8 @@ export default defineConfig({
       // KasmVNC and Selkies sessions: whole client app + its WebSocket, see wwt.
       '/p/kasmvnc': { target: 'http://localhost:8081', ws: true },
       '/p/selkies': { target: 'http://localhost:8081', ws: true },
+      // The waas-agent's file routes of a vnc session.
+      '/p/agent': 'http://localhost:8081',
     },
   },
 });

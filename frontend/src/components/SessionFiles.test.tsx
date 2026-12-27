@@ -26,12 +26,12 @@ const documents = [
   { name: 'report.pdf', dir: false, size: 5 << 20, mtime: '2026-10-23T00:00:00Z' },
 ];
 
-// The routes wwt serves under /p/kasmvnc/{sid}/waas/, by (method, path, query);
+// The routes wwt serves under the session's agent path, by (method, path, query);
 // the cookie refresh answers 204 for every session.
 function stubFiles(routes: Record<string, () => Response>) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (/^\/p\/kasmvnc\/[^/]+\/waas\/session\?token=tok$/.test(url)) {
+    if (/^\/p\/[a-z]+\/[^/]+\/waas\/session\?token=tok$/.test(url)) {
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     const key = `${init?.method ?? 'GET'} ${url}`;
@@ -51,13 +51,41 @@ afterEach(() => {
 });
 
 describe('SessionFiles', () => {
+  // A guacd session: the same routes under /p/agent, the cookie set there.
+  it('addresses the path it is given', async () => {
+    const fetchMock = stubFiles({ 'GET /p/agent/s1/waas/files?path=': () => json(home) });
+    renderWithProviders(
+      <SessionFiles
+        path="p/agent/s1"
+        workspaceId="w1"
+        sessionId="s1"
+        canUpload={false}
+        canDownload
+      />,
+    );
+    expect(await screen.findByText('notes.txt')).toHaveAttribute(
+      'href',
+      '/p/agent/s1/waas/files/download?path=notes.txt',
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/p/agent/s1/waas/session?token=tok',
+      '/p/agent/s1/waas/files?path=',
+    ]);
+  });
+
   it('browses the home, follows folders and links downloads to the gated route', async () => {
     const fetchMock = stubFiles({
       'GET /p/kasmvnc/s1/waas/files?path=': () => json(home),
       'GET /p/kasmvnc/s1/waas/files?path=Documents': () => json(documents),
     });
     renderWithProviders(
-      <SessionFiles workspaceId="w1" sessionId="s1" canUpload={false} canDownload />,
+      <SessionFiles
+        path="p/kasmvnc/s1"
+        workspaceId="w1"
+        sessionId="s1"
+        canUpload={false}
+        canDownload
+      />,
     );
 
     expect(await screen.findByText('notes.txt')).toHaveAttribute(
@@ -102,6 +130,7 @@ describe('SessionFiles', () => {
     const onActivity = vi.fn();
     renderWithProviders(
       <SessionFiles
+        path="p/kasmvnc/s1"
         workspaceId="w1"
         sessionId="s1"
         canUpload
@@ -143,7 +172,14 @@ describe('SessionFiles', () => {
       data: { connectionToken: 'tok', capabilities: { fileUploadMaxBytes: 2048 } },
     });
     renderWithProviders(
-      <SessionFiles workspaceId="w1" sessionId="s1" canUpload canDownload maxUploadBytes={4096} />,
+      <SessionFiles
+        path="p/kasmvnc/s1"
+        workspaceId="w1"
+        sessionId="s1"
+        canUpload
+        canDownload
+        maxUploadBytes={4096}
+      />,
     );
     await screen.findByText('notes.txt');
     expect(await screen.findByText(/Upload limit: 2 KiB per upload/)).toBeInTheDocument();
@@ -180,7 +216,9 @@ describe('SessionFiles', () => {
       'GET /p/kasmvnc/s1/waas/files?path=': () => json(home),
       'POST /p/kasmvnc/s1/waas/files/upload': () => new Response('too big', { status: 413 }),
     });
-    renderWithProviders(<SessionFiles workspaceId="w1" sessionId="s1" canUpload canDownload />);
+    renderWithProviders(
+      <SessionFiles path="p/kasmvnc/s1" workspaceId="w1" sessionId="s1" canUpload canDownload />,
+    );
     await screen.findByText('notes.txt');
     await userEvent.upload(
       screen.getByLabelText('Upload files…'),
@@ -189,11 +227,15 @@ describe('SessionFiles', () => {
     expect(await screen.findByText(/Too large/)).toBeInTheDocument();
 
     stubFiles({ 'GET /p/kasmvnc/s2/waas/files?path=': () => new Response('no', { status: 403 }) });
-    renderWithProviders(<SessionFiles workspaceId="w1" sessionId="s2" canUpload canDownload />);
+    renderWithProviders(
+      <SessionFiles path="p/kasmvnc/s2" workspaceId="w1" sessionId="s2" canUpload canDownload />,
+    );
     expect(await screen.findByText('Denied by your policy')).toBeInTheDocument();
 
     stubFiles({ 'GET /p/kasmvnc/s3/waas/files?path=': () => new Response('no', { status: 503 }) });
-    renderWithProviders(<SessionFiles workspaceId="w1" sessionId="s3" canUpload canDownload />);
+    renderWithProviders(
+      <SessionFiles path="p/kasmvnc/s3" workspaceId="w1" sessionId="s3" canUpload canDownload />,
+    );
     await waitFor(() =>
       expect(screen.getByText(/not available on this workspace/)).toBeInTheDocument(),
     );
@@ -202,7 +244,9 @@ describe('SessionFiles', () => {
     // stale cookie: the listing says so instead of a generic error.
     stubFiles({ 'GET /p/kasmvnc/s4/waas/files?path=': () => new Response('no', { status: 401 }) });
     apiMock.api.post.mockRejectedValue(new Error('409 session already ended'));
-    renderWithProviders(<SessionFiles workspaceId="w1" sessionId="s4" canUpload canDownload />);
+    renderWithProviders(
+      <SessionFiles path="p/kasmvnc/s4" workspaceId="w1" sessionId="s4" canUpload canDownload />,
+    );
     expect(await screen.findByText(/Session expired/)).toBeInTheDocument();
   });
 });

@@ -118,7 +118,7 @@ func WorkloadContainersViolation(spec *WorkspaceTemplateSpec) string {
 	for _, p := range spec.DesktopPorts() {
 		ports[portKey{corev1.ProtocolTCP, p.ContainerPort}] = fmt.Sprintf("the desktop's %s port", p.Name)
 	}
-	if spec.HasKasmVNC() {
+	if spec.HasKasmVNC() || spec.AgentEntry() != nil {
 		ports[portKey{corev1.ProtocolTCP, waasagent.Port}] = "the waas-agent port"
 	}
 	// A hostPort is held on the node, whatever the container.

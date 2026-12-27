@@ -12,8 +12,10 @@
 //     windows), then exposeAudioPort only on vnc, then config only on a
 //     protocol that reads a config file, then options (declared keys,
 //     "true"/"false" values; in key order), then agent (only on a
-//     protocol with a waas-agent; files, then resources);
-//  2. the PulseAudio port collision, then "at most one default";
+//     protocol with a waas-agent, never on a windows template; files,
+//     then resources);
+//  2. the PulseAudio port collision, the waas-agent port collision,
+//     then "at most one default";
 //  3. exclusivity;
 //  4. the keys and the env a protocol's operator driver owns (kasmvnc:
 //     its entry's config parsed, its policy-managed keys, its refused
@@ -119,7 +121,7 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		if v := validateConfigAndOptions(entry); v != nil {
 			return v
 		}
-		if v := validateAgent(entry); v != nil {
+		if v := validateAgent(entry, os); v != nil {
 			return v
 		}
 	}
@@ -127,6 +129,15 @@ func ValidateTemplate(spec *waasv1alpha2.WorkspaceTemplateSpec) *Violation {
 		for i := range spec.Protocols {
 			if spec.Protocols[i].Port == waasv1alpha2.PulseAudioPort {
 				return violation("protocols[%s].port: %d collides with the exposed PulseAudio port", spec.Protocols[i].Name, waasv1alpha2.PulseAudioPort)
+			}
+		}
+	}
+	// The sidecar listens in the desktop's network namespace: a protocol
+	// on its port would take wwt's session password for the agent.
+	if spec.AgentEntry() != nil {
+		for i := range spec.Protocols {
+			if spec.Protocols[i].Port == waasagent.Port {
+				return violation("protocols[%s].port: %d collides with the waas-agent port", spec.Protocols[i].Name, waasagent.Port)
 			}
 		}
 	}
@@ -290,7 +301,7 @@ func validateConfigAndOptions(entry *waasv1alpha2.WorkspaceProtocol) *Violation 
 // validateAgent checks an entry's agent block against the waas-agent its
 // protocol declares (shared/protocol Info.AgentFeatures), then the values
 // the pod would carry: a refusal here beats a pod Kubernetes rejects.
-func validateAgent(entry *waasv1alpha2.WorkspaceProtocol) *Violation {
+func validateAgent(entry *waasv1alpha2.WorkspaceProtocol, os string) *Violation {
 	agent := entry.Agent
 	if agent == nil {
 		return nil
@@ -298,6 +309,9 @@ func validateAgent(entry *waasv1alpha2.WorkspaceProtocol) *Violation {
 	info, _ := protocol.Lookup(entry.Name)
 	if len(info.AgentFeatures) == 0 {
 		return violation("protocols[%s].agent: the %s protocol has no waas-agent", entry.Name, entry.Name)
+	}
+	if os == protocol.OSWindows {
+		return violation("protocols[%s].agent: the waas-agent is a sidecar of a linux desktop pod, a windows VM has none", entry.Name)
 	}
 	if agent.Files != nil {
 		if !info.HasAgent(protocol.AgentFiles) {

@@ -19,7 +19,7 @@ describe('AgentFieldset', () => {
   it('shows nothing for a protocol without an agent, nor for a cached body', () => {
     const cached: ProtocolMeta = { ...kasmvnc };
     delete cached.agentFeatures;
-    for (const meta of [servedProtocol('vnc'), servedProtocol('selkies'), cached, undefined]) {
+    for (const meta of [servedProtocol('ssh'), servedProtocol('selkies'), cached, undefined]) {
       const { container, unmount } = renderWithProviders(
         <AgentFieldset agent={undefined} meta={meta} onChange={() => {}} />,
       );
@@ -84,6 +84,35 @@ describe('AgentFieldset', () => {
     expect(screen.getByText(p.agentDisabledHint)).toBeVisible();
 
     // Checked again, the default is not written.
+    await userEvent.click(toggle());
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  // vnc: nothing runs unless declared, and an empty block declares it.
+  it('opt-in: off until checked, an empty block switches it on', async () => {
+    const vnc = servedProtocol('vnc');
+    const onChange = vi.fn();
+    const { rerender } = renderWithProviders(
+      <AgentFieldset agent={undefined} meta={vnc} onChange={onChange} />,
+    );
+    expect(toggle()).not.toBeChecked();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+
+    await userEvent.click(toggle());
+    expect(onChange).toHaveBeenLastCalledWith({});
+
+    rerender(<AgentFieldset agent={{}} meta={vnc} onChange={onChange} />);
+    expect(toggle()).toBeChecked();
+    await userEvent.type(upload(), '5');
+    expect(onChange).toHaveBeenLastCalledWith({ files: { maxUploadSize: '5' } });
+
+    // Emptying the last value keeps the declaration.
+    rerender(
+      <AgentFieldset agent={{ files: { maxUploadSize: '5' } }} meta={vnc} onChange={onChange} />,
+    );
+    await userEvent.clear(upload());
+    expect(onChange).toHaveBeenLastCalledWith({});
+
     await userEvent.click(toggle());
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });

@@ -1,8 +1,10 @@
-// waas-agent is the WaaS sidecar of kasmvnc workspaces: it serves the
-// session user's home directory (list / download / upload) and the
-// session's audio (playback and microphone WebSockets, backed by its own
-// PulseAudio daemon) to wwt, which gates every request on the connection
-// token's grants. It is a separate container the session's occupant
+// waas-agent is the WaaS sidecar of linux desktops: it serves the
+// session user's home directory (list / download / upload) and, next to
+// a kasmvnc desktop, the session's audio (playback and microphone
+// WebSockets, backed by its own PulseAudio daemon) to wwt, which gates
+// every request on the connection token's grants. Next to a vnc
+// desktop, whose sound guacd carries, it serves the files alone
+// (WAAS_AGENT_FILES_ONLY). It is a separate container the session's occupant
 // cannot modify — the governed path for normal use, where everything
 // started inside the desktop container is soft against its own occupant
 // (docs/kasmvnc-internals.md § Threat model).
@@ -55,17 +57,20 @@ func main() {
 
 	mux := http.NewServeMux()
 	files.Register(mux, root, maxUpload)
-	audio.Register(mux, &audio.Handler{Dir: waasagent.PulseDir, Exec: exec.CommandContext, WriteTimeout: 5 * time.Second})
-	// The daemon is supervised for the sidecar's whole life; the routes
-	// answer 503 while it is down.
-	go (&audio.Pulse{Dir: waasagent.PulseDir, Exec: exec.CommandContext, Backoff: time.Second}).Run(context.Background())
+	filesOnly := os.Getenv(waasagent.EnvFilesOnly) == "true"
+	if !filesOnly {
+		audio.Register(mux, &audio.Handler{Dir: waasagent.PulseDir, Exec: exec.CommandContext, WriteTimeout: 5 * time.Second})
+		// The daemon is supervised for the sidecar's whole life; the routes
+		// answer 503 while it is down.
+		go (&audio.Pulse{Dir: waasagent.PulseDir, Exec: exec.CommandContext, Backoff: time.Second}).Run(context.Background())
+	}
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", waasagent.Port),
 		Handler:           basicauth.Require(password, mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	slog.Info("waas-agent listening", "addr", srv.Addr, "home", home, "maxUploadBytes", maxUpload)
+	slog.Info("waas-agent listening", "addr", srv.Addr, "home", home, "maxUploadBytes", maxUpload, "filesOnly", filesOnly)
 	err = srv.ListenAndServe()
 	slog.Error("waas-agent exited", "error", err)
 	os.Exit(1)

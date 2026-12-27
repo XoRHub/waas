@@ -1,7 +1,8 @@
 // Package guacd is the operator driver of the protocols guacd brokers
 // (vnc, rdp): one type, instantiated per protocol name. guacd connects
 // INTO the desktop on the protocol's own port, so all a driver adds is
-// the generated session password.
+// the generated session password and, when the template declares it on
+// the driver's entry, the waas-agent (file transfer only).
 package guacd
 
 import (
@@ -12,6 +13,7 @@ import (
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	sharedprotocol "github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 // passwordEnv is the env the waas-core-images read their session
@@ -19,11 +21,15 @@ import (
 const passwordEnv = "WAAS_DESKTOP_PASSWORD"
 
 type driver struct {
-	name string
+	name  string
+	agent protocol.AgentConfig
 }
 
-// New returns the driver of one guacd protocol.
-func New(name string) protocol.Driver { return driver{name: name} }
+// New returns the driver of one guacd protocol; an empty sidecar image
+// turns the sidecar off.
+func New(name string, agent protocol.AgentConfig) protocol.Driver {
+	return driver{name: name, agent: agent}
+}
 
 func (d driver) Name() string { return d.name }
 
@@ -65,12 +71,33 @@ func (driver) RenderConfig(*waasv1alpha2.WorkspaceTemplate, protocol.PolicyDecis
 	return nil, nil
 }
 
-func (driver) Contribute(protocol.BuildInput) protocol.PodContribution {
-	return protocol.PodContribution{}
+// agentEnabled says whether THIS workspace gets the sidecar from this
+// instance (protocol.AgentConfig.Enabled): the one of the template's
+// AgentEntry, never the rdp instance.
+func (d driver) agentEnabled(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) bool {
+	return d.agent.Enabled(ws, tpl, d.name, d.Credentials(ws, tpl))
 }
 
-func (driver) ServicePorts(*waasv1alpha2.Workspace, *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
-	return nil
+// Contribute adds the waas-agent, files only: guacd carries the sound.
+// The sidecar authenticates wwt with the desktop's own session password,
+// the one a vnc session resolves, copied from the desktop's
+// WAAS_DESKTOP_PASSWORD entry whatever its source.
+func (d driver) Contribute(in protocol.BuildInput) protocol.PodContribution {
+	pw := protocol.FindEnv(in.Env, passwordEnv)
+	if pw == nil || !d.agentEnabled(in.Workspace, in.Template) {
+		return protocol.PodContribution{}
+	}
+	agent := d.agent.AgentContainer(in, *pw)
+	agent.Env = append(agent.Env, corev1.EnvVar{Name: waasagent.EnvFilesOnly, Value: "true"})
+	return protocol.PodContribution{Sidecars: []corev1.Container{agent}}
+}
+
+// ServicePorts is the sidecar's port, when the sidecar is injected.
+func (d driver) ServicePorts(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) []corev1.ServicePort {
+	if !d.agentEnabled(ws, tpl) {
+		return nil
+	}
+	return protocol.AgentServicePorts()
 }
 
 func (driver) ManagedEnv() []string { return nil }

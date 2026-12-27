@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 import type { ConnectResult } from '@/types';
 
@@ -61,8 +61,9 @@ export const refreshKasmCookie = (workspaceId: string, sessionId: string) =>
 /**
  * Re-sets an annex session's cookie at half the token life for as long as
  * the session is up, starting from the token the session was opened
- * with. A failed refresh is retried at the next tick. Returns the stop
- * function (the session ended).
+ * with. A failed refresh is retried at the next tick, unless the server
+ * says the session is over (404, 409): its id is dead, and so is the
+ * loop. Returns the stop function (the session ended).
  */
 export function keepAnnexCookieFresh(
   path: string,
@@ -80,8 +81,10 @@ export function keepAnnexCookieFresh(
     if (stopped) return;
     try {
       ttl = tokenTTL((await refreshAnnexCookie(path, workspaceId, sessionId)).connectionToken);
-    } catch {
-      // retried at the next tick
+    } catch (e) {
+      // The session ended or is gone: no later tick can revive its id.
+      if (e instanceof ApiError && [404, 409].includes(e.problem.status)) return;
+      // anything else is retried at the next tick
     }
     if (!stopped) schedule();
   };

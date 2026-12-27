@@ -2,7 +2,8 @@
 
 Monorepo: `operator/` (Go, controller-runtime), `api-server/` (Go, chi),
 `wwt/` (Go websocket proxy), `waas-agent/` (Go, workspace
-sidecar: file transfer and audio, injected on kasmvnc workloads),
+sidecar: file transfer and audio, injected on kasmvnc workloads and,
+files only, on the vnc ones whose template declares it),
 `frontend/` (React 19 + Vite), `shared/` (Go), `helm/waas/` (single chart). Architecture overview: [README](README.md).
 
 ## Hard boundaries — never cross these

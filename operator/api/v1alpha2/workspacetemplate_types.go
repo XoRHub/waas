@@ -467,18 +467,21 @@ type WorkspaceProtocol struct {
 	Options map[string]string `json:"options,omitempty"`
 
 	// Agent configures the waas-agent, the optional sidecar the operator
-	// runs next to the desktop on a protocol that has one (kasmvnc: file
-	// transfer and audio; the admission webhook refuses the block on the
-	// other protocols). Absent: the agent runs with its defaults.
+	// runs next to a linux desktop on a protocol that has one (the
+	// admission webhook refuses the block on the other protocols and on
+	// windows templates). kasmvnc: file transfer and audio; absent, the
+	// agent runs with its defaults. vnc: file transfer only (guacd
+	// carries the sound), and only when the block is declared, an empty
+	// one included.
 	// +optional
 	Agent *ProtocolAgent `json:"agent,omitempty"`
 }
 
 // ProtocolAgent is a template's configuration of the waas-agent.
 type ProtocolAgent struct {
-	// Enabled runs the agent next to the desktop (default true). Without
-	// it, the features it serves are unavailable whatever the
-	// WorkspacePolicy grants.
+	// Enabled runs the agent next to the desktop (default true, once the
+	// block is declared on vnc). Without it, the features it serves
+	// are unavailable whatever the WorkspacePolicy grants.
 	// +optional
 	Enabled *bool `json:"enabled,omitempty"`
 
@@ -918,16 +921,29 @@ func (s *WorkspaceTemplateSpec) HasKasmVNC() bool {
 }
 
 // AgentEntry returns the protocol entry the waas-agent runs for: the first
-// one whose protocol has an agent that the template leaves enabled, nil
-// when there is none. The one predicate behind the pod, the quota math and
-// the session grants.
+// one whose protocol has an agent that the template leaves enabled (on an
+// opt-in protocol: declares and leaves enabled), nil when there is none.
+// Never on a windows template: a VM has no pod to run a sidecar in. The
+// one predicate behind the pod, the quota math and the session grants.
 func (s *WorkspaceTemplateSpec) AgentEntry() *WorkspaceProtocol {
+	if s.OS == OSWindows {
+		return nil
+	}
 	for i := range s.Protocols {
-		if info, _ := protocol.Lookup(s.Protocols[i].Name); len(info.AgentFeatures) > 0 && s.Protocols[i].Agent.IsEnabled() {
-			return &s.Protocols[i]
+		entry := &s.Protocols[i]
+		info, _ := protocol.Lookup(entry.Name)
+		if len(info.AgentFeatures) > 0 && (entry.Agent != nil || !info.AgentOptIn) && entry.Agent.IsEnabled() {
+			return entry
 		}
 	}
 	return nil
+}
+
+// AgentServes reports whether the template's waas-agent serves the
+// sessions of the named protocol: those of its own entry.
+func (s *WorkspaceTemplateSpec) AgentServes(name string) bool {
+	entry := s.AgentEntry()
+	return entry != nil && entry.Name == name
 }
 
 // WorkloadKindOrDefault returns the workload kind, defaulting to Deployment.

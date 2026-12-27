@@ -648,6 +648,29 @@ describe('TemplateDialog — sectioned form', () => {
     expect(entry(tp.protocols)).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText(tp.noProtocolsYet)).toBeVisible();
   });
+
+  // The agent block is hidden on windows (a VM has no sidecar): one
+  // declared while the template was linux must not be saved unseen.
+  it('submits no agent block on a windows template', async () => {
+    const agent = { files: { maxUploadSize: '2Gi' } };
+    const input: TemplateInput = {
+      ...initial,
+      image: 'img:1',
+      protocols: [{ name: 'vnc', port: 5901, default: true, agent }],
+    };
+    const saved = () =>
+      (apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>).at(-1)![1];
+
+    renderWithProviders(<TemplateDialog isNew initial={input} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(saved().protocols?.[0].agent).toEqual(agent);
+
+    renderWithProviders(
+      <TemplateDialog isNew initial={{ ...input, os: 'windows' }} onClose={() => {}} />,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);
+    expect(saved().protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
+  });
 });
 
 describe('TemplateDialog — architecture nodeSelector prefill', () => {

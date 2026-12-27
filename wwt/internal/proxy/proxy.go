@@ -45,6 +45,11 @@ type ConnectionInfo struct {
 	// Params are extra guacd connection parameters (template + vetted
 	// user overrides), resolved server-side.
 	Params map[string]string `json:"params,omitempty"`
+	// Agent: the api-server marks a desktop pod of this cluster whose
+	// template runs the waas-agent for this session's protocol and, on
+	// vnc, that carries the sidecar; never a remote machine. The guacd
+	// sessions' file routes need it.
+	Agent bool `json:"agent,omitempty"`
 }
 
 // Handler upgrades /ws requests and relays them to guacd.

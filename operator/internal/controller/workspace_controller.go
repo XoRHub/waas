@@ -30,7 +30,6 @@ import (
 	"github.com/xorhub/waas/operator/internal/kubevirt"
 	"github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/internal/protocol"
-	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/schedule"
 )
@@ -95,7 +94,7 @@ type WorkspaceReconciler struct {
 	// Agent is the waas-agent's image (WAAS_AGENT_IMAGE env); empty
 	// disables it everywhere, and each template configures the rest. Only
 	// handed to the protocol drivers (enabledDrivers).
-	Agent kasmvnc.AgentConfig
+	Agent protocol.AgentConfig
 }
 
 func (r *WorkspaceReconciler) now() time.Time {

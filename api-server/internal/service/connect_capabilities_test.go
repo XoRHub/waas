@@ -8,6 +8,7 @@ import (
 	"context"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
@@ -91,9 +92,39 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		if err != nil {
 			t.Fatalf("connect: %v", err)
 		}
-		// The template locks disable-copy on vnc; the sidebar is not vnc's.
+		// The template locks disable-copy on vnc; the sidebar is not vnc's,
+		// nor is the kasmvnc entry's agent: no files without declaring one.
 		want := granted
-		want.copy, want.copyLock = false, model.ClipboardLockParams
+		want.copy, want.copyLock, want.upload = false, model.ClipboardLockParams, false
+		assertConnect(t, f, res, want)
+	})
+
+	// The vnc entry declares the agent: the file grant is kept, on a
+	// refreshed token too. Audio stays guacd's.
+	t.Run("vnc with the agent declared", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = tpl.Spec.Protocols[:1]
+		tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		// Declared, but the pod runs without the sidecar: no file right.
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want := granted
+		want.copy, want.copyLock, want.upload = false, model.ClipboardLockParams, false
+		assertConnect(t, f, res, want)
+
+		seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "waas-agent")
+		if res, err = f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{}); err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want.upload = true
+		assertConnect(t, f, res, want)
+		if res, err = f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", res.SessionID); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
 		assertConnect(t, f, res, want)
 	})
 
@@ -133,7 +164,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			t.Fatalf("connect vnc: %v", err)
 		}
 		vnc := granted
-		vnc.copy, vnc.copyLock = false, model.ClipboardLockParams
+		vnc.copy, vnc.copyLock, vnc.upload = false, model.ClipboardLockParams, false
 		assertConnect(t, f, res, vnc)
 	})
 
@@ -184,7 +215,14 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		if err != nil {
 			t.Fatalf("connect: %v", err)
 		}
-		assertConnect(t, f, res, granted)
+		// A remote machine has no waas-agent: no file right in the token
+		// nor the capabilities, and the gateway is never pointed at it.
+		want := granted
+		want.upload = false
+		assertConnect(t, f, res, want)
+		if info, err := f.workspace.ConnectionInfo(ctx, res.SessionID); err != nil || info.Agent {
+			t.Fatalf("a remote session must never be marked as served by the agent, got %+v (%v)", info, err)
+		}
 	})
 
 	// Deleted before the workspace left Running: the session still opens,

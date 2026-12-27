@@ -66,6 +66,18 @@ is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
 the smoke test, this subtest needs `kubectl` in the PATH (skipped
 otherwise, same as when no template exposes the port).
 
+## `vnc-files` subtest: the waas-agent on vnc
+
+A vnc template may declare the waas-agent (`protocols[].agent`, seeded in
+dev by `ubuntu-xfce`): its sessions then transfer files through the
+sidecar, on a path the guacd stream says nothing about (wwt's `/p/agent/`
+route on the ingress, the Service's `waas-files` port, the namespace
+NetworkPolicy, the sidecar's credential). The `vnc-files` subtest
+establishes the session, then lists the home with
+`GET /p/agent/{session}/waas/files` and expects a `200` and a JSON list.
+The caller's policy must grant file transfer (the dev admin's does);
+skipped when no vnc template declares the agent.
+
 ## `vnc-sidecars` subtest: sidecars and init containers
 
 A template may declare `workload.sidecars` and `workload.initContainers`.
