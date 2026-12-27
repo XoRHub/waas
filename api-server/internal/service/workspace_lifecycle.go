@@ -15,6 +15,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/util/retry"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/policy"
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // updateWithConflictRetry runs one fetch → mutate → Update cycle under
@@ -119,9 +121,11 @@ type UpdateOverridesInput struct {
 
 // UpdateOverrides reconfigures an instantiated workspace's runtime
 // deviations (env, node placement, sizing). The admission webhook
-// re-runs CheckOverrides on the update — the UI mirrors the rights but
-// this service never judges them itself (defense in depth: the
-// webhook's "[Reason] message" denial comes back as a 403). The change
+// re-runs CheckOverrides on the update — the UI mirrors the rights and
+// the webhook's "[Reason] message" denial comes back as a 403. This
+// service judges one case itself, the one the webhook cannot see: a
+// caller who lost the admin role the workspace was created with
+// (checkChangeAsCaller). The change
 // reaches the live desktop at the next scale-up boundary or on manual
 // reload (docs/adr/0001); the drift badge flags it meanwhile.
 func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id string, in UpdateOverridesInput) (*model.Workspace, error) {
@@ -145,6 +149,7 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 		}
 	}
 	ws, err := s.updateWithConflictRetry(ctx, actor, id, func(ws *waasv1alpha2.Workspace) error {
+		stored := ws.Spec.DeepCopy()
 		ov := ws.Spec.Overrides
 		if ov == nil {
 			ov = &waasv1alpha2.WorkspaceOverrides{}
@@ -211,7 +216,7 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 		if in.Resources != nil {
 			ws.Spec.Resources = rr
 		}
-		return nil
+		return s.checkChangeAsCaller(ctx, actor, stored, ws)
 	})
 	if err != nil {
 		if denial, ok := policyDenial(err); ok {
@@ -227,6 +232,87 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 		"name="+ws.Name+" "+updateOverridesSummary(in))
 	m := s.view(ctx, ws, s.templateOf(ctx, ws))
 	return &m, nil
+}
+
+// checkChangeAsCaller judges an update with the caller's current rights
+// when the workspace carries the admin role and the caller does not: the
+// role annotation is frozen at creation, so the webhook would still admit
+// anything. Only what the update changes is judged, on a copy under the
+// caller's identity of today: what an admin stored stays, never blocks
+// another edit, and can always be removed. A field is removable when
+// cleared as a whole: trimming it is a change like any other.
+func (s *WorkspaceService) checkChangeAsCaller(ctx context.Context, actor Actor, stored *waasv1alpha2.WorkspaceSpec, ws *waasv1alpha2.Workspace) error {
+	if actor.Role == string(auth.RoleAdmin) || ws.Annotations[waasv1alpha2.AnnotationRole] != string(auth.RoleAdmin) {
+		return nil
+	}
+	judged := &waasv1alpha2.Workspace{Spec: *ws.Spec.DeepCopy()}
+	judged.Spec.TargetNamespace = "" // immutable: never part of the change
+	if equality.Semantic.DeepEqual(stored.Resources, judged.Spec.Resources) {
+		judged.Spec.Resources = nil
+	}
+	// Settings are granted name by name: only the names added or changed
+	// are judged. Their values, and the quality rule that spans several,
+	// are judged on the whole map (rejectUnknownSettings, the webhook).
+	var settings []string
+	unchanged := judged.Spec.Resources == nil
+	if ov := judged.Spec.Overrides; ov != nil {
+		was := stored.Overrides
+		if was == nil {
+			was = &waasv1alpha2.WorkspaceOverrides{}
+		}
+		for _, name := range slices.Sorted(maps.Keys(ov.ProtocolSettings)) {
+			if old, ok := was.ProtocolSettings[name]; !ok || old != ov.ProtocolSettings[name] {
+				settings = append(settings, name)
+			}
+		}
+		ov.ProtocolSettings = nil
+		now, before := reflect.ValueOf(ov).Elem(), reflect.ValueOf(was).Elem()
+		for i := range now.NumField() {
+			if equality.Semantic.DeepEqual(now.Field(i).Interface(), before.Field(i).Interface()) {
+				now.Field(i).SetZero()
+			}
+		}
+		unchanged = unchanged && len(settings) == 0 && now.IsZero()
+	}
+	// Nothing to judge needs no template and no policy.
+	if unchanged {
+		return nil
+	}
+	tpl, _, err := s.templateEntry(ctx, ws, "")
+	if apierrors.IsNotFound(err) {
+		return apierror.Conflict(fmt.Sprintf("template %q is gone: the change cannot be checked against your rights", ws.Spec.TemplateRef))
+	}
+	if err != nil {
+		return fmt.Errorf("getting template %s: %w", ws.Spec.TemplateRef, err)
+	}
+	user, err := s.users.FindByID(ctx, actor.ID)
+	if err != nil {
+		return fmt.Errorf("looking up user %s: %w", actor.ID, err)
+	}
+	policies, err := s.policies(ctx)
+	if err != nil {
+		return err
+	}
+	judged.Annotations = identityAnnotations(user)
+	id := userIdentity(user)
+	pol, _, denial := policy.Resolve(policies, id)
+	if denial == nil {
+		denial = policy.CheckOverrides(judged, tpl, pol, id, s.defaultNamespacePattern)
+	}
+	if denial == nil && len(settings) > 0 {
+		settable := policy.SettableProtocolSettings(judged, tpl, pol)
+		if i := slices.IndexFunc(settings, func(name string) bool { return !slices.Contains(settable, name) }); i >= 0 {
+			denial = &policy.Denial{Reason: policy.ReasonOverrideNotAllowed,
+				Message: fmt.Sprintf("overrides.protocolSettings: %q is not open to you", settings[i])}
+		}
+	}
+	if denial == nil {
+		return nil
+	}
+	// Same shape and audit line as a webhook denial.
+	msg := fmt.Sprintf("[%s] %s", denial.Reason, denial.Message)
+	s.audit.Record(ctx, actor, "workspace.denied", "workspace", string(ws.UID), msg)
+	return apierror.Forbidden(msg)
 }
 
 // rejectValueFromEnv refuses any override env entry sourced from a

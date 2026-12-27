@@ -79,9 +79,12 @@ export function ConnectionSettingsDialog({
   // would write stale values back over it.
   const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
   const settingsShown = { ...storedSettings, ...settingsDraft };
-  // The server's own judgment (role frozen on the workspace, template
-  // owner, policy): the current user's role says nothing here.
+  // The server's own judgment (the owner's current rights, template
+  // owner, policy), not something to derive from the signed-in user.
   const settable = workspace.settableProtocolSettings ?? [];
+  // Set by an admin the owner no longer is: still applied, and accepted
+  // back unchanged, where any other unsettable name is refused.
+  const kept = workspace.keptProtocolSettings ?? [];
   const settingNames = protocols.flatMap((p) =>
     delegatedSettings(meta.data?.data, p.name, settable).map((s) => s.name),
   );
@@ -97,7 +100,9 @@ export function ConnectionSettingsDialog({
     if (touched || (dropStale && staleNames.length > 0)) {
       // PATCH replaces the whole map. Unset = not sent.
       const protocolSettings = Object.fromEntries(
-        Object.entries(settingsShown).filter(([n, v]) => v && settable.includes(n)),
+        Object.entries(settingsShown).filter(
+          ([n, v]) => v && (settable.includes(n) || (!dropStale && kept.includes(n))),
+        ),
       );
       updateOverrides.mutate(
         { id: workspace.id, input: { protocolSettings } },
@@ -258,7 +263,7 @@ export function ConnectionSettingsDialog({
                       {staleNames.length > 0 && (
                         <div className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
                           <p>
-                            {t('portal.staleSettings', {
+                            {t(kept.length > 0 ? 'portal.keptSettings' : 'portal.staleSettings', {
                               list: staleNames.map((n) => `${n} = ${storedSettings[n]}`).join(', '),
                             })}
                           </p>

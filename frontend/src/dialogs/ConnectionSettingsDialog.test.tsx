@@ -424,12 +424,13 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
   const WIDTH = 'desktop.resolution.width';
   const RESIZE = 'desktop.allow_resize';
   // What is settable is the server's judgment, carried by the workspace.
-  const kasm = (settable: string[], stored: Record<string, string>) =>
+  const kasm = (settable: string[], stored: Record<string, string>, kept?: string[]) =>
     ({
       ...workspace,
       id: 'w3',
       protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
       settableProtocolSettings: settable,
+      keptProtocolSettings: kept,
       runtime: { protocolSettings: stored },
     }) as unknown as Workspace;
   const setting = (name: string, kind: string) => ({
@@ -439,7 +440,7 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
     category: 'display',
     description: '',
   });
-  const open = (settable: string[], stored: Record<string, string>) => {
+  const open = (settable: string[], stored: Record<string, string>, kept?: string[]) => {
     apiMock.api.patch.mockClear();
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -451,7 +452,7 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
     apiMock.route('/api/v1/workspaces/w3/protocols/kasmvnc/config', { config: '' });
     signIn({ username: 'marc' });
     return renderWithProviders(
-      <ConnectionSettingsDialog workspace={kasm(settable, stored)} onClose={() => {}} />,
+      <ConnectionSettingsDialog workspace={kasm(settable, stored, kept)} onClose={() => {}} />,
     );
   };
   const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -471,8 +472,27 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
     expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({ [FPS]: '30' }));
   });
 
+  it('sends back what an admin set for an owner who is no longer one, unless told to remove it', async () => {
+    open([FPS], { [RESIZE]: 'false' }, [RESIZE]);
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    expect(
+      screen.getByText(/Set by an administrator.*desktop\.allow_resize = false/),
+    ).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(
+      overridesPatch({ [RESIZE]: 'false', [FPS]: '30' }),
+    );
+
+    apiMock.api.patch.mockClear();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Remove them when I save' }));
+    await save();
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({ [FPS]: '30' }));
+  });
+
   it('keeps the values of a workspace an admin created, whoever edits it', async () => {
-    // The signed-in user is no admin: the workspace's own role decides.
+    // The signed-in user is no admin: the server's list decides.
     open([FPS, WIDTH, RESIZE], { [RESIZE]: 'false' });
     await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
     expect(screen.queryByText(/No longer open to you/)).toBeNull();

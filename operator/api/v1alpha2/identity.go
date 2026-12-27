@@ -18,11 +18,14 @@ const (
 	// the owner belonged to at creation time.
 	AnnotationGroups = "waas.xorhub.io/groups"
 
-	// AnnotationRole is the platform role ("admin" or "user") of the
-	// owner at creation time. Platform admins may override any template
-	// field. Honoured from trusted writers and bypass subjects only,
-	// rejected for any other caller and frozen after creation, like the
-	// other identity annotations.
+	// AnnotationRole is the platform role ("admin" or "user") the
+	// workspace's creator had at creation time: a workspace created by a
+	// platform admin may override any template field. Honoured from
+	// trusted writers and bypass subjects only, rejected for any other
+	// caller and frozen after creation, like the other identity
+	// annotations. Frozen means it outlives the role itself: the
+	// api-server judges later override changes by the caller's current
+	// role.
 	AnnotationRole = "waas.xorhub.io/role"
 
 	// AnnotationManualStateAt is the RFC3339 timestamp of the last manual

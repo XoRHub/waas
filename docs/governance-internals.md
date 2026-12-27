@@ -19,7 +19,10 @@ live in code.
   annotations must be absent. Anything else is `IdentityViolation`.
 - **Both paths**: owner and identity annotations (`username`, `groups`,
   `role`) are **immutable** after creation, whoever calls. This check
-  runs first, for trusted and bypassed callers alike.
+  runs first, for trusted and bypassed callers alike. Frozen is not
+  forever granted: the api-server judges a later override change by the
+  caller's current role, so an owner who lost the admin role keeps what
+  was set but changes only what their rights of today allow.
 - The group mirror `users.user_groups` has two writers by design: the IdP
   `groups` claim, overwritten at every SSO login, and admin editing
   (`PATCH /api/v1/users/{id}`), the only writer when OIDC is not

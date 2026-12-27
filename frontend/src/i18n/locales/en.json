@@ -99,6 +99,7 @@
     "userSettings": "Your settings",
     "userSettingsHint": "Your own settings for this desktop. Empty = the template's value. They apply at the desktop's next restart.",
     "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
+    "keptSettings": "Set by an administrator and still applied: {{list}}. You can remove them, not change them.",
     "staleSettingsRemove": "Remove them when I save",
     "protocolParamDefault": "template default",
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",

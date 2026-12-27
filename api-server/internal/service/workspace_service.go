@@ -99,9 +99,9 @@ type CreateWorkspaceInput struct {
 	Name        string `json:"name"`
 	TemplateRef string `json:"templateRef"`
 	DisplayName string `json:"displayName"`
-	// OwnerID lets admins create workspaces for other users; ignored for
-	// non-admin callers.
-	OwnerID string `json:"ownerId"`
+	// OwnerID is read only to be refused when it names someone else: a
+	// workspace is created by its owner, whatever the caller's role.
+	OwnerID string `json:"ownerId,omitempty"`
 	// Resources is the user-chosen sizing ("cpu"/"memory" quantities).
 	// Bounds are enforced by the admission webhook, not here.
 	Resources map[string]string `json:"resources"`
@@ -181,6 +181,7 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 		if all && owner != nil {
 			ws.OwnerUsername = owner.Username
 		}
+		offerSettings(&ws, &list.Items[i], templates[list.Items[i].Spec.TemplateRef], owner, policies)
 		offerUserParams(&ws, templates[list.Items[i].Spec.TemplateRef], paramRightsOf(owner, policies, policiesErr))
 		out = append(out, ws)
 	}
@@ -189,16 +190,15 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 
 // Create stamps a new Workspace CR after checking quota.
 func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWorkspaceInput) (*model.Workspace, error) {
-	ownerID := actor.ID
-	if in.OwnerID != "" && actor.Role == string(auth.RoleAdmin) {
-		ownerID = in.OwnerID
+	if in.OwnerID != "" && in.OwnerID != actor.ID {
+		return nil, apierror.BadRequest("ownerId: a workspace can only be created for yourself")
 	}
-	owner, err := s.users.FindByID(ctx, ownerID)
+	owner, err := s.users.FindByID(ctx, actor.ID)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			return nil, apierror.NotFound("owner user not found")
 		}
-		return nil, fmt.Errorf("looking up owner %s: %w", ownerID, err)
+		return nil, fmt.Errorf("looking up owner %s: %w", actor.ID, err)
 	}
 	if in.TemplateRef == "" {
 		return nil, apierror.BadRequest("templateRef is required")
@@ -253,16 +253,10 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 	// configured trusted writer, and freezes them afterwards.
 	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: s.namespace,
-			Labels:    map[string]string{ownerLabel: owner.ID},
-			Annotations: map[string]string{
-				waasv1alpha2.AnnotationUsername: owner.Username,
-				waasv1alpha2.AnnotationGroups:   strings.Join(owner.Groups, ","),
-				// The creator's platform role: it lets the webhook grant
-				// admins full override rights on any template.
-				waasv1alpha2.AnnotationRole: actor.Role,
-			},
+			Name:        name,
+			Namespace:   s.namespace,
+			Labels:      map[string]string{ownerLabel: owner.ID},
+			Annotations: identityAnnotations(owner),
 		},
 		Spec: waasv1alpha2.WorkspaceSpec{
 			TemplateRef:     in.TemplateRef,
@@ -275,6 +269,9 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 			Paused:          in.Paused,
 		},
 	}
+	// The creator's platform role: it lets the webhook grant admins full
+	// override rights on any template.
+	ws.Annotations[waasv1alpha2.AnnotationRole] = actor.Role
 	rr, err := requirementsFrom(in.Resources)
 	if err != nil {
 		return nil, err
@@ -379,6 +376,7 @@ func (s *WorkspaceService) view(ctx context.Context, ws *waasv1alpha2.Workspace,
 	policies, policiesErr := s.policies(ctx)
 	owner, _ := s.users.FindByID(ctx, ws.Spec.Owner)
 	m := workspaceToModel(ws, tpl, policies)
+	offerSettings(&m, ws, tpl, owner, policies)
 	offerUserParams(&m, tpl, paramRightsOf(owner, policies, policiesErr))
 	return m
 }
@@ -739,6 +737,46 @@ func paramRightsOf(user *model.User, policies []waasv1alpha2.WorkspacePolicy, po
 
 func userIdentity(u *model.User) policy.Identity {
 	return policy.Identity{Owner: u.ID, Username: u.Username, Groups: u.Groups}
+}
+
+// identityAnnotations is a user's identity as a workspace carries it.
+func identityAnnotations(u *model.User) map[string]string {
+	return map[string]string{
+		waasv1alpha2.AnnotationUsername: u.Username,
+		waasv1alpha2.AnnotationGroups:   strings.Join(u.Groups, ","),
+	}
+}
+
+// settableSettings lists the settings the identity ws carries may set.
+// No policy resolved = no setting rendered by the operator either.
+func settableSettings(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, policies []waasv1alpha2.WorkspacePolicy) []string {
+	pol, _, denial := policy.Resolve(policies, policy.IdentityOf(ws))
+	if denial != nil {
+		return nil
+	}
+	return policy.SettableProtocolSettings(ws, tpl, pol)
+}
+
+// offerSettings re-lists the settable settings of a workspace that carries
+// the admin role when its owner no longer holds it, the way
+// checkChangeAsCaller judges their changes: under the owner's identity of
+// today. The stored settings left out are the kept ones. An unknown owner
+// changes nothing: the API still refuses what the portal then over-offers.
+func offerSettings(m *model.Workspace, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, owner *model.User, policies []waasv1alpha2.WorkspacePolicy) {
+	if tpl == nil || owner == nil || owner.Role == auth.RoleAdmin || ws.Annotations[waasv1alpha2.AnnotationRole] != string(auth.RoleAdmin) {
+		return
+	}
+	today := &waasv1alpha2.Workspace{Spec: ws.Spec}
+	today.Annotations = identityAnnotations(owner)
+	m.SettableProtocolSettings = settableSettings(today, tpl, policies)
+	if ws.Spec.Overrides == nil {
+		return
+	}
+	for _, name := range slices.Sorted(maps.Keys(ws.Spec.Overrides.ProtocolSettings)) {
+		if !slices.Contains(m.SettableProtocolSettings, name) {
+			m.KeptProtocolSettings = append(m.KeptProtocolSettings, name)
+		}
+	}
 }
 
 // offerUserParams fills each protocol's connect-time allow-list. Left nil
@@ -1128,7 +1166,6 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				})
 			}
 		}
-		pol, _, denial := policy.Resolve(policies, policy.IdentityOf(ws))
 		for i := range m.Protocols {
 			if entry := tpl.Spec.ProtocolNamed(m.Protocols[i].Name); entry != nil {
 				// Connect-time forms get the RESOLVED allow-list (flat
@@ -1142,10 +1179,7 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 				m.Protocols[i].ExposeAudioPort = entry.ExposeAudioPort
 			}
 		}
-		// No policy resolved = no setting rendered by the operator either.
-		if denial == nil {
-			m.SettableProtocolSettings = policy.SettableProtocolSettings(ws, tpl, pol)
-		}
+		m.SettableProtocolSettings = settableSettings(ws, tpl, policies)
 		// Effective schedule: the workspace override wins over the
 		// template's (the webhook vetted the override right).
 		m.Schedule = tpl.Spec.Schedule
