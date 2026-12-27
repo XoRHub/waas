@@ -243,7 +243,11 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     await act(() => vi.advanceTimersByTimeAsync(239_000));
     expect(screen.queryByRole('alert')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(2_000));
-    expect(screen.getByRole('alert').textContent).toContain('connect.idleWarning');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('connect.idleWarning');
+    // Outside the pane's stacking context, above the pull-down tab (z-20).
+    expect(screen.getByRole('application').contains(alert)).toBe(false);
+    expect(alert.className).toContain('z-30');
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     await act(() => vi.advanceTimersByTimeAsync(60_000));

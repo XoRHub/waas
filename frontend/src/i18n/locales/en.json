@@ -225,6 +225,7 @@
     "failed": "Could not connect to the desktop.",
     "insecureContext": "This desktop needs a secure connection: open the portal over HTTPS.",
     "leave": "Leave session",
+    "panelToggle": "Session panel",
     "waking": "Waking your workspace…",
     "starting": "Starting your desktop…",
     "wakeHint": "This can take a moment while the workspace scales back up.",

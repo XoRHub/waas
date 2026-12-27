@@ -225,6 +225,7 @@
     "failed": "Impossible de se connecter au bureau.",
     "insecureContext": "Ce bureau nécessite une connexion sécurisée : ouvrez le portail en HTTPS.",
     "leave": "Quitter la session",
+    "panelToggle": "Panneau de session",
     "waking": "Réveil de votre workspace…",
     "starting": "Démarrage de votre bureau…",
     "wakeHint": "Cela peut prendre un instant, le temps que le workspace redémarre.",

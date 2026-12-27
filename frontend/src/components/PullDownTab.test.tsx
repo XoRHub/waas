@@ -30,6 +30,31 @@ describe('PullDownTab', () => {
     expect(screen.getByRole('button', { name: 'leave' })).toBeTruthy();
   });
 
+  it('opens and closes on its handle, without hover or focus', () => {
+    render(<PullDownTab actions={leave} warnings={[]} onDismiss={() => undefined} />);
+    const handle = screen.getByRole('button', { name: 'connect.panelToggle' });
+
+    fireEvent.click(handle);
+    expect(shown()).toBe(true);
+    fireEvent.click(handle);
+    expect(shown()).toBe(false);
+  });
+
+  it('closes a peeking panel on its handle', () => {
+    render(<PullDownTab actions={leave} warnings={['w']} onDismiss={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'connect.panelToggle' }));
+    expect(shown()).toBe(false);
+  });
+
+  it('leaves the keyboard where it is on a press', () => {
+    render(<PullDownTab actions={leave} warnings={[]} onDismiss={() => undefined} />);
+    // fireEvent returns false when the default (moving focus) was prevented.
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'connect.panelToggle' }))).toBe(
+      false,
+    );
+    expect(fireEvent.mouseDown(panel())).toBe(false);
+  });
+
   it('closes through onDismiss', () => {
     const onDismiss = vi.fn();
     render(<PullDownTab actions={leave} warnings={['w']} onDismiss={onDismiss} />);

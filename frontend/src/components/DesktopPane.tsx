@@ -101,7 +101,6 @@ export const DesktopPane = forwardRef<
   const [idleWarning, setIdleWarning] = useState(false);
   // What /connect did not grant as asked (dropped parameters).
   const [warnings, setWarnings] = useState<string[]>([]);
-  const idleBannerRef = useRef<HTMLDivElement>(null);
   // What held the keyboard when the warning came up, through same-origin
   // iframes: a client drops its inner focus once the page takes it away.
   const desktopFocus = useRef<Element | null>(null);
@@ -250,11 +249,7 @@ export const DesktopPane = forwardRef<
     const container = containerRef.current;
     if (!idleAfterMs || state !== 'connected' || !container) return;
     markActive();
-    // Not the warning's own events: a press that removed it would land
-    // its click on the desktop underneath. Its button does the reset.
-    const unwatch = watchActivity(container, (e) => {
-      if (!idleBannerRef.current?.contains(e.target as Node)) markActive();
-    });
+    const unwatch = watchActivity(container, markActive);
     // Timestamps, not a countdown: a background tab throttles its timers.
     const tick = setInterval(() => {
       const left = lastActivity.current + idleAfterMs - Date.now();
@@ -301,25 +296,6 @@ export const DesktopPane = forwardRef<
             autoFocus={autoFocus}
           />
         )}
-        {state === 'connected' && idleWarning && (
-          <div
-            ref={idleBannerRef}
-            role="alert"
-            className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
-          >
-            <span>{t('connect.idleWarning')}</span>
-            <button
-              type="button"
-              onClick={() => {
-                focusDesktop();
-                markActive();
-              }}
-              className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
-            >
-              {t('connect.idleStay')}
-            </button>
-          </div>
-        )}
         {state !== 'connected' && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
             <p>
@@ -333,7 +309,30 @@ export const DesktopPane = forwardRef<
           </div>
         )}
       </div>
-      {/* Outside the pane: its keys and pointer are not the desktop's. */}
+      {/* Outside the pane: its keys and pointer are not the desktop's (nor
+          activity: a press that removed the warning would land its click on
+          the desktop underneath). Above the pull-down tab, and at the bottom
+          so as not to cover its actions. */}
+      {state === 'connected' && idleWarning && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keeps focus where it is
+        <div
+          role="alert"
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
+        >
+          <span>{t('connect.idleWarning')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              focusDesktop();
+              markActive();
+            }}
+            className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
+          >
+            {t('connect.idleStay')}
+          </button>
+        </div>
+      )}
       {state === 'connected' && (
         <PullDownTab
           actions={tabActions}
