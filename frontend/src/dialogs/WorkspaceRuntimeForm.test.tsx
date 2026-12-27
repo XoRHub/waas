@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { UpdateOverridesInput } from '@/hooks/useApi';
 import type { Workspace } from '@/types';
+import { parseMemory } from '@/lib/quantity';
 import { WorkspaceRuntimeForm } from './WorkspaceRuntimeForm';
 
 const template = (allowedOverrides: string[]) => ({
@@ -208,5 +209,55 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenCalledWith({
       schedule: { timezone: 'Europe/Paris', uptime: ['0 9 * * 1-5'] },
     });
+  });
+
+  it('keeps off-step sizing: nothing sent untouched, the other slider stays exact', async () => {
+    const onApply = renderForm(workspace({ resources: { cpu: '350m', memory: '556Mi' } }));
+    const memory = await screen.findByRole('slider', { name: /Memory/ });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
+
+    fireEvent.change(memory, { target: { value: String(1024 ** 3) } });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '350m', memory: '1Gi' } });
+  });
+
+  it('an env-only edit leaves off-step sizing alone', async () => {
+    const onApply = renderForm(workspace({ resources: { cpu: '350m', memory: '556Mi' } }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Add/ }));
+    await userEvent.type(screen.getByPlaceholderText(/name/i), 'A');
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ env: [{ name: 'A', value: '' }] });
+  });
+
+  it.each([
+    ['above the policy cap', { cpu: '2', memory: '4Gi' }, { cpu: '3', memory: '6Gi' }],
+    ['above the no-cap fallback', undefined, { cpu: '6', memory: '12Gi' }],
+    ['below the UI floor', undefined, { cpu: '100m', memory: '128Mi' }],
+  ])('sends a stored value %s unchanged', async (_what, perWorkspace, resources) => {
+    apiMock.route('/api/v1/me/quota', { policy: 'default', perWorkspace });
+    try {
+      const onApply = renderForm(workspace({ resources }));
+      const cpu = await screen.findByRole('slider', { name: /CPU/ });
+      const memory = screen.getByRole('slider', { name: /Memory/ });
+      await submit();
+      expect(onApply).toHaveBeenLastCalledWith(null);
+
+      // Move one slider: the other keeps its real value.
+      fireEvent.change(cpu, { target: { value: '1100' } });
+      await submit();
+      expect(onApply.mock.lastCall?.[0]?.resources?.memory).toBe(resources.memory);
+      expect(memory).toHaveValue(String(parseMemory(resources.memory)));
+    } finally {
+      apiMock.route('/api/v1/me/quota', { policy: 'default' });
+    }
+  });
+
+  it('ticking custom sizing then Apply sends the displayed values', async () => {
+    const onApply = renderForm(workspace(undefined));
+    await userEvent.click(await screen.findByRole('checkbox'));
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '250m', memory: '512Mi' } });
   });
 });

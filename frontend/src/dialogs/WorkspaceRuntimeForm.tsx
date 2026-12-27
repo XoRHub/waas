@@ -10,6 +10,7 @@ import {
   MEM_STEP,
   ResourceSlider,
   clampRange,
+  type SliderBounds,
 } from '@/dialogs/CreateWorkspaceDialog';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
@@ -47,6 +48,19 @@ const fromEnvRows = (rows: EnvRow[]): EnvVar[] =>
         ? { name: r.name.trim(), valueFrom: r.valueFrom }
         : { name: r.name.trim(), value: r.value },
     );
+
+// An edit never resizes what the user did not touch: the stored value stays
+// on the slider even outside today's bounds (the server enforces the caps).
+const keepStored = (
+  bounds: SliderBounds,
+  stored: string | undefined,
+  parse: (q: string) => number,
+): SliderBounds => {
+  const value = stored ? parse(stored) : NaN;
+  return Number.isNaN(value)
+    ? bounds
+    : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
+};
 
 /**
  * The runtime sections of the connection-settings dialog: runtime
@@ -132,39 +146,45 @@ export function WorkspaceRuntimeForm({
     if (!limit) return undefined;
     return parse(limit) - parse(q?.used?.[kind] ?? '0') + (current ? parse(current) : 0);
   };
-  const cpuBounds = clampRange(
-    {
-      min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
-      maxes: [
-        image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
-        q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
-        remaining('cpu', parseCpu, currentCpu),
-      ],
-      defaults: [
-        currentCpu ? parseCpu(currentCpu) : undefined,
-        image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
-        q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
-      ],
-    },
-    CPU_FLOOR,
-    CPU_STEP,
+  const cpuBounds = keepStored(
+    clampRange(
+      {
+        min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
+        maxes: [
+          image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
+          q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
+          remaining('cpu', parseCpu, currentCpu),
+        ],
+        defaults: [
+          currentCpu ? parseCpu(currentCpu) : undefined,
+          image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
+          q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
+        ],
+      },
+      CPU_FLOOR,
+    ),
+    runtime?.resources?.cpu,
+    parseCpu,
   );
-  const memBounds = clampRange(
-    {
-      min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
-      maxes: [
-        image?.max?.memory ? parseMemory(image.max.memory) : undefined,
-        q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
-        remaining('memory', parseMemory, currentMem),
-      ],
-      defaults: [
-        currentMem ? parseMemory(currentMem) : undefined,
-        image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
-        q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
-      ],
-    },
-    MEM_FLOOR,
-    MEM_STEP,
+  const memBounds = keepStored(
+    clampRange(
+      {
+        min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
+        maxes: [
+          image?.max?.memory ? parseMemory(image.max.memory) : undefined,
+          q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
+          remaining('memory', parseMemory, currentMem),
+        ],
+        defaults: [
+          currentMem ? parseMemory(currentMem) : undefined,
+          image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
+          q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
+        ],
+      },
+      MEM_FLOOR,
+    ),
+    runtime?.resources?.memory,
+    parseMemory,
   );
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
@@ -212,8 +232,10 @@ export function WorkspaceRuntimeForm({
     }
     if (canOverride('resources')) {
       if (customSizing) {
+        // Untouched stored sizing is not resent; newly enabled sizing sends what is shown.
+        const moved = !hadResources || cpu !== null || memory !== null;
         const res = { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) };
-        if (JSON.stringify(res) !== JSON.stringify(runtime?.resources ?? null)) {
+        if (moved && JSON.stringify(res) !== JSON.stringify(runtime?.resources ?? null)) {
           input.resources = res;
         }
       } else if (hadResources) {

@@ -30,6 +30,7 @@ describe('memory quantities', () => {
     expect(parseMemory('512Mi')).toBe(512 * 1024 ** 2);
     expect(parseMemory('2Gi')).toBe(2 * 1024 ** 3);
     expect(parseMemory('1K')).toBe(1000);
+    expect(parseMemory('500k')).toBe(500_000);
     expect(parseMemory('1073741824')).toBe(1024 ** 3);
   });
 
@@ -41,7 +42,8 @@ describe('memory quantities', () => {
   it('formats into the tightest binary suffix', () => {
     expect(formatMemory(2 * 1024 ** 3)).toBe('2Gi');
     expect(formatMemory(1536 * 1024 ** 2)).toBe('1536Mi');
-    expect(formatMemory(1024 + 512)).toBe('2Ki');
+    expect(formatMemory(3 * 1024)).toBe('3Ki');
+    expect(formatMemory(1024 + 512)).toBe('1536');
   });
 
   it('displays in Gi with one decimal', () => {

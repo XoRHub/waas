@@ -57,17 +57,17 @@ export interface SliderBounds {
 // clampRange derives one slider's bounds: min from the image, max from
 // min(image.max, policy.perWorkspace, remaining aggregate), initial from
 // image.defaults ?? policy defaults ?? template requests (then clamped).
+// Never snapped to the slider step: that would resize a 350m workspace to 250m.
 // Exported for its unit tests: this is where quota UX bugs would live.
 export function clampRange(
   candidates: { min?: number; maxes: (number | undefined)[]; defaults: (number | undefined)[] },
   floor: number,
-  step: number,
 ): SliderBounds {
   const min = candidates.min ?? floor;
   const maxes = candidates.maxes.filter((v): v is number => v !== undefined && !Number.isNaN(v));
   const max = maxes.length > 0 ? Math.max(min, Math.min(...maxes)) : min * 16;
   const preferred = candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
-  const initial = Math.min(Math.max(Math.round(preferred / step) * step, min), max);
+  const initial = Math.min(Math.max(preferred, min), max);
   return { min, max, initial };
 }
 
@@ -159,7 +159,6 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       ],
     },
     CPU_FLOOR,
-    CPU_STEP,
   );
   const memBounds = clampRange(
     {
@@ -176,7 +175,6 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       ],
     },
     MEM_FLOOR,
-    MEM_STEP,
   );
 
   const cpuValue = cpu ?? cpuBounds.initial;
