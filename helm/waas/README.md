@@ -113,6 +113,7 @@ table is a quick *what*.
 | workspaces.namespace | string | `""` | Namespace for Workspace/WorkspaceTemplate CRs; empty defaults to the release namespace. |
 | workspaces.create | bool | `true` | Create the namespace above when it differs from the release namespace. |
 | workspaces.defaultNamespacePattern | string | `""` | Operator-wide namespace placement pattern; empty uses the built-in default. |
+| workspaces.metadataDenylist | list | `["argoproj.io","istio.io","istio-injection","linkerd.io","vault.hashicorp.com","cilium.io","openshift.io","gatekeeper.sh"]` | Reserved label/annotation domains and bare keys, besides the always-denied Kubernetes and platform domains. |
 | defaultPolicy.enabled | bool | `true` | Bootstrap a catch-all baseline WorkspacePolicy (priority 0) applying to every user. |
 | defaultPolicy.name | string | `"default"` | Name of the bootstrap default WorkspacePolicy. |
 | defaultPolicy.priority | int | `0` | Priority of the bootstrap default WorkspacePolicy (0 = fallback, per the CRD's own convention). |

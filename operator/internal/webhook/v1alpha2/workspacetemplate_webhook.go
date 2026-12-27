@@ -1,6 +1,7 @@
 package v1alpha2
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -83,10 +84,12 @@ func (v *WorkspaceTemplateValidator) ValidateDelete(context.Context, *waasv1alph
 // validate judges tpl; old is the stored template on update, nil on
 // create.
 func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waasv1alpha2.WorkspaceTemplate) (admission.Warnings, error) {
+	// An unchanged spec is not judged again by the rules below that can
+	// tighten after it was stored (protocols, the configurable metadata
+	// denylist): it must stay updatable (finalizers, metadata).
+	specChanged := old == nil || !equality.Semantic.DeepEqual(old.Spec, tpl.Spec)
 	// The protocol rules are shared with the api-server template service.
-	// An unchanged spec is not judged again: a template stored before a
-	// rule must stay updatable (finalizers, metadata).
-	if old == nil || !equality.Semantic.DeepEqual(old.Spec, tpl.Spec) {
+	if specChanged {
 		if violation := protocolrules.ValidateTemplate(&tpl.Spec); violation != nil {
 			return nil, v.deny(tpl, violation.Message)
 		}
@@ -105,20 +108,8 @@ func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waa
 				return nil, v.deny(tpl, fmt.Sprintf("placement.namespace: %v", err))
 			}
 		}
-		if err := metakeys.Check(p.NamespaceLabels); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("placement.namespaceLabels: %v", err))
-		}
-		if err := metakeys.Check(p.NamespaceAnnotations); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("placement.namespaceAnnotations: %v", err))
-		}
 	}
-	if w := tpl.Spec.Workload; w != nil {
-		if err := metakeys.Check(w.Labels); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("workload.labels: %v", err))
-		}
-		if err := metakeys.Check(w.Annotations); err != nil {
-			return nil, v.deny(tpl, fmt.Sprintf("workload.annotations: %v", err))
-		}
+	if tpl.Spec.Workload != nil {
 		// Shared with the api-server template service.
 		if message := waasv1alpha2.WorkloadContainersViolation(&tpl.Spec); message != "" {
 			return nil, v.deny(tpl, message)
@@ -132,12 +123,10 @@ func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waa
 	if message := waasv1alpha2.HomeClaimViolation(oldSpec, &tpl.Spec); message != "" {
 		return nil, v.deny(tpl, message)
 	}
-	meta := tpl.Spec.HomeClaimTemplate().Meta()
-	if err := metakeys.Check(meta.Labels); err != nil {
-		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
-	}
-	if err := metakeys.Check(meta.Annotations); err != nil {
-		return nil, v.deny(tpl, fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.annotations: %v", err))
+	if specChanged {
+		if message := reservedMetadataViolation(&tpl.Spec); message != "" {
+			return nil, v.deny(tpl, message)
+		}
 	}
 	// Admitted, but which policy applies depends on each workspace's
 	// owner: say now what an aggregate cap will refuse later.
@@ -157,6 +146,32 @@ func (v *WorkspaceTemplateValidator) validate(ctx context.Context, old, tpl *waa
 		warnings = append(warnings, warning)
 	}
 	return warnings, nil
+}
+
+// reservedMetadataViolation names the first field setting a denylisted key.
+func reservedMetadataViolation(spec *waasv1alpha2.WorkspaceTemplateSpec) string {
+	check := func(field string, meta map[string]string) string {
+		if err := metakeys.Check(meta); err != nil {
+			return fmt.Sprintf("%s: %v", field, err)
+		}
+		return ""
+	}
+	var namespaceLabels, namespaceAnnotations, labels, annotations map[string]string
+	if p := spec.Placement; p != nil {
+		namespaceLabels, namespaceAnnotations = p.NamespaceLabels, p.NamespaceAnnotations
+	}
+	if w := spec.Workload; w != nil {
+		labels, annotations = w.Labels, w.Annotations
+	}
+	claim := spec.HomeClaimTemplate().Meta()
+	return cmp.Or(
+		check("placement.namespaceLabels", namespaceLabels),
+		check("placement.namespaceAnnotations", namespaceAnnotations),
+		check("workload.labels", labels),
+		check("workload.annotations", annotations),
+		check("homeVolume.volumeClaimTemplate.metadata.labels", claim.Labels),
+		check("homeVolume.volumeClaimTemplate.metadata.annotations", claim.Annotations),
+	)
 }
 
 func (v *WorkspaceTemplateValidator) deny(tpl *waasv1alpha2.WorkspaceTemplate, message string) error {

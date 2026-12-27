@@ -24,6 +24,7 @@ import (
 	waasmetrics "github.com/xorhub/waas/operator/internal/metrics"
 	"github.com/xorhub/waas/operator/internal/protocol"
 	webhookv1alpha2 "github.com/xorhub/waas/operator/internal/webhook/v1alpha2"
+	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/policy"
 )
@@ -118,6 +119,7 @@ func main() {
 	setupLog.Info("workspace placement configured",
 		"defaultNamespacePattern", naming.EffectivePattern("", defaultNamespacePattern),
 		"defaultPodSecurity", defaultPodSecurity)
+	setupLog.Info("metadata denylist configured", "entries", metakeys.Denylist())
 
 	// Where guacd/wwt run (the release namespace, injected by the chart
 	// via the downward API): the default-deny ingress of placed workload

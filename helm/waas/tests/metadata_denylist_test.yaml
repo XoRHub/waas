@@ -1,0 +1,34 @@
+suite: metadata denylist wiring (shared between operator and api-server)
+templates:
+  - operator/deployment.yaml
+  - api-server/deployment.yaml
+release:
+  name: waas
+tests:
+  - it: feeds the default list to both components
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_METADATA_DENYLIST
+            value: argoproj.io,istio.io,istio-injection,linkerd.io,vault.hashicorp.com,cilium.io,openshift.io,gatekeeper.sh
+
+  - it: sets the env empty for an empty list, which denies nothing more
+    set:
+      workspaces.metadataDenylist: []
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAAS_METADATA_DENYLIST
+            value: ""
+
+  - it: leaves the env unset without the value, so the binaries keep their default
+    set:
+      workspaces.metadataDenylist: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: WAAS_METADATA_DENYLIST

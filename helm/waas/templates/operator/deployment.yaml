@@ -76,6 +76,13 @@ spec:
             # "waas-{user}"). Same values key as the api-server.
             - name: WAAS_DEFAULT_NAMESPACE_PATTERN
               value: {{ .Values.workspaces.defaultNamespacePattern | quote }}
+            # Unset (not empty) when the key is missing, as after
+            # --reuse-values from an older release: the binaries then
+            # apply their default list.
+            {{- if not (kindIs "invalid" .Values.workspaces.metadataDenylist) }}
+            - name: WAAS_METADATA_DENYLIST
+              value: {{ join "," .Values.workspaces.metadataDenylist | quote }}
+            {{- end }}
             # Platform Pod Security defaults of operator-created namespaces
             # (template placement.podSecurity > these > built-in).
             - name: WAAS_POD_SECURITY_ENFORCE

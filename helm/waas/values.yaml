@@ -99,6 +99,23 @@ workspaces:
   # existing ones keep their frozen spec.targetNamespace.
   # -- Operator-wide namespace placement pattern; empty uses the built-in default.
   defaultNamespacePattern: ""
+  # Label/annotation keys templates and workspace overrides may not set,
+  # fed to BOTH the operator and the api-server. An entry is a domain
+  # (denies that prefix and its subdomains), a bare key name or a full key
+  # (denies that exact key). kubernetes.io, k8s.io and xorhub.io are always denied
+  # on top of this list. Every entry may be removed; [] denies nothing
+  # more. A key already stamped on a namespace, home volume, Deployment or
+  # StatefulSet and added here later stays there: remove it by hand.
+  # -- Reserved label/annotation domains and bare keys, besides the always-denied Kubernetes and platform domains.
+  metadataDenylist:
+    - argoproj.io
+    - istio.io
+    - istio-injection
+    - linkerd.io
+    - vault.hashicorp.com
+    - cilium.io
+    - openshift.io
+    - gatekeeper.sh
 
 # Bootstrap of a catch-all baseline WorkspacePolicy at priority 0 — the
 # CRD's own documented convention for "default fallback"

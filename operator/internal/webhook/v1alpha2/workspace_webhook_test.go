@@ -326,6 +326,33 @@ func TestProtocolMismatchDenied(t *testing.T) {
 	}
 }
 
+// A key denied after the workspace was stored (the denylist is
+// configurable) must not block later writes such as finalizer removal.
+func TestStoredReservedMetadataStaysUpdatable(t *testing.T) {
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+		w.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Labels: map[string]string{"istio-injection": "enabled"}}
+	})
+	if _, err := v.ValidateUpdate(asCaller(apiSA), ws, ws.DeepCopy()); err != nil {
+		t.Fatalf("unchanged stored key must pass: %v", err)
+	}
+	if _, err := v.ValidateUpdate(asCaller(apiSA), workspace("w1"), ws); err == nil {
+		t.Fatal("bringing a reserved key must be denied")
+	}
+
+	for name, ov := range map[string]waasv1alpha2.WorkspaceOverrides{
+		"moved to annotations": {Annotations: map[string]string{"istio-injection": "enabled"}},
+		"value changed":        {Labels: map[string]string{"istio-injection": "disabled"}},
+		"harmless key added":   {Labels: map[string]string{"istio-injection": "enabled", "team": "red"}},
+	} {
+		edited := ws.DeepCopy()
+		edited.Spec.Overrides = &ov
+		if _, err := v.ValidateUpdate(asCaller(apiSA), ws, edited); err == nil {
+			t.Errorf("%s: must be denied", name)
+		}
+	}
+}
+
 // TestOverrideEnvValueFromDenied pins the exfiltration guard (audit
 // finding #3): a tenant override env entry carrying ANY valueFrom source
 // is denied — on create and on update — while literal values keep

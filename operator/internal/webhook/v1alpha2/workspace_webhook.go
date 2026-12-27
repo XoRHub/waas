@@ -4,6 +4,7 @@ package v1alpha2
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -142,7 +143,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 
 	// Structural validity of placement/naming/metadata: not policy —
 	// applies to every caller, bypass subjects included.
-	if denial := v.validateShape(ws); denial != nil {
+	if denial := v.validateShape(oldWS, ws); denial != nil {
 		return nil, v.deny(ws, denial.Reason, denial.Message)
 	}
 
@@ -296,7 +297,7 @@ func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1al
 // validateShape rejects structurally invalid placement, workload naming
 // and reserved metadata keys. These are validity rules, not policy: they
 // hold for every caller.
-func (v *WorkspaceValidator) validateShape(ws *waasv1alpha2.Workspace) *policy.Denial {
+func (v *WorkspaceValidator) validateShape(oldWS, ws *waasv1alpha2.Workspace) *policy.Denial {
 	if tns := ws.Spec.TargetNamespace; tns != "" {
 		if err := naming.ValidateLabel(tns); err != nil {
 			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf("spec.targetNamespace: %v", err)}
@@ -314,10 +315,17 @@ func (v *WorkspaceValidator) validateShape(ws *waasv1alpha2.Workspace) *policy.D
 		}
 	}
 	if ov := ws.Spec.Overrides; ov != nil {
-		if err := metakeys.Check(ov.Labels); err != nil {
+		// Judged only when this request brings them: the denylist is
+		// configurable, and a stored key added to it later must not block
+		// finalizer removal or pause. The reconciler drops it anyway.
+		stored := &waasv1alpha2.WorkspaceOverrides{}
+		if oldWS != nil && oldWS.Spec.Overrides != nil {
+			stored = oldWS.Spec.Overrides
+		}
+		if err := metakeys.Check(ov.Labels); err != nil && !maps.Equal(stored.Labels, ov.Labels) {
 			return &policy.Denial{Reason: policy.ReasonOverrideNotAllowed, Message: fmt.Sprintf("overrides.labels: %v", err)}
 		}
-		if err := metakeys.Check(ov.Annotations); err != nil {
+		if err := metakeys.Check(ov.Annotations); err != nil && !maps.Equal(stored.Annotations, ov.Annotations) {
 			return &policy.Denial{Reason: policy.ReasonOverrideNotAllowed, Message: fmt.Sprintf("overrides.annotations: %v", err)}
 		}
 		// Override env entries must be literal values. valueFrom in a
