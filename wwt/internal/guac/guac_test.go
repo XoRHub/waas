@@ -5,6 +5,8 @@ import (
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/xorhub/waas/shared/auth"
 )
 
 func TestInstructionEncodeDecodeRoundTrip(t *testing.T) {
@@ -149,6 +151,42 @@ func TestParamValueExtraPrecedence(t *testing.T) {
 	rdp := ConnectionParams{Protocol: "rdp", Hostname: "ws.svc", Extra: map[string]string{"audio-servername": "sound.svc"}}
 	if got := paramValue("audio-servername", rdp); got != "" {
 		t.Fatalf("audio-servername is vnc-only, got %q", got)
+	}
+}
+
+// A denied audio direction is switched off over the template and user
+// params; a granted one leaves them alone.
+func TestParamValueAudioPolicy(t *testing.T) {
+	on := map[string]string{"enable-audio": "true", "disable-audio": "false", "enable-audio-input": "true"}
+	off := map[string]string{"enable-audio": "false", "disable-audio": "true", "enable-audio-input": "false"}
+	playback := auth.AudioGrant{Playback: true}
+	microphone := auth.AudioGrant{Microphone: true}
+	for _, tc := range []struct {
+		protocol, name string
+		grant          auth.AudioGrant
+		extra          map[string]string
+		want           string
+	}{
+		{"vnc", "enable-audio", microphone, on, "false"},
+		{"vnc", "enable-audio", microphone, nil, "false"},
+		{"vnc", "enable-audio", playback, on, "true"},
+		{"vnc", "enable-audio", playback, off, "false"},
+		{"vnc", "enable-audio", playback, nil, ""},
+		{"rdp", "disable-audio", microphone, on, "true"},
+		{"rdp", "disable-audio", microphone, nil, "true"},
+		{"rdp", "disable-audio", playback, on, "false"},
+		{"rdp", "disable-audio", playback, off, "true"},
+		{"rdp", "disable-audio", playback, nil, ""},
+		{"rdp", "enable-audio-input", playback, on, "false"},
+		{"rdp", "enable-audio-input", playback, nil, "false"},
+		{"rdp", "enable-audio-input", microphone, on, "true"},
+		{"rdp", "enable-audio-input", microphone, off, "false"},
+		{"rdp", "enable-audio-input", microphone, nil, ""},
+	} {
+		params := ConnectionParams{Protocol: tc.protocol, Audio: tc.grant, Extra: tc.extra}
+		if got := paramValue(tc.name, params); got != tc.want {
+			t.Errorf("%s %s, grant %+v, extra %v: got %q, want %q", tc.protocol, tc.name, tc.grant, tc.extra, got, tc.want)
+		}
 	}
 }
 

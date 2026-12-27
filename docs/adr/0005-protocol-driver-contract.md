@@ -691,9 +691,9 @@ it is neither exercised by CI nor checked in a live session.
 |---|---|---|---|---|
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `ClipboardFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
 | File transfer | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform` (`operator/pkg/params/params.go:406-412`) | same as vnc | same as vnc (`enable-sftp`) | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token by `agentRouteStatus` (`wwt/internal/kasm/kasm.go:194-219`); KasmVNC's own downloads blocked outright (`:153-156`) |
-| Audio | supported · `native` · **none**: `enable-audio` (`params.go:154-157`) reaches guacd whatever `audio.playback` (below); no microphone | supported · `native` · **none**: redirected unless `disable-audio` (`params.go:201-204`, default `false`); `enable-audio-input` ungated (`:206-208`) | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
+| Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (`kasm.go:205-208`) |
 | Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
-| Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:65`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
+| Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:73`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
 | Clipboard size limit (obligation, like the watermark) | unavailable · **none**: wwt's `ClipboardFilter` does not measure a stream, so a policy limit is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc's DLP `size` keys in `kasmvnc.yaml`, owner's policy, soft |
@@ -722,35 +722,13 @@ them in `/connect`'s `capabilities.unenforcedDenials` (§ 4.2, § Lot 2b
 amendments); this list and `TestUnenforcedDecisions` (`shared/protocol`)
 change together.
 
-- **vnc audio playback.** `/connect` stamps the connecting user's
-  `audio` grant into the token and the capabilities
-  (`api-server/internal/service/workspace_service.go:571`, `:575`), but
-  nothing on the guacd path reads it: `ConnectionInfo` merges the
-  template params and the session's overrides verbatim
-  (`workspace_service.go:821-826`); wwt hands them to guacd
-  (`wwt/internal/proxy/proxy.go:114-126`, `handshake.go:110-111`),
-  always declares `audio/L16` (`handshake.go:66`) and relays every
-  non-clipboard instruction; the portal's `Guacamole.Client` sets no
-  `onaudio` (`DesktopPane.tsx:340`), so guacamole-common-js (1.6.0, per
-  `frontend/package-lock.json`) plays every stream with its default
-  player (`guacamole-common.js:2919-2924` in that version). A
-  template with `enable-audio: "true"` plays sound to a user whose policy
-  denies playback; a user whose template delegates `enable-audio`
-  (`userParams`) can turn it on themselves. On **remote** vnc and rdp
-  workspaces the owner can set `enable-audio`, `disable-audio=false` and
-  `enable-audio-input=true` at every connect
-  (`api-server/internal/service/remote_workspace_service.go:443-448`) and
-  at registration (`:220`), with no template delegation involved; the
-  remote path merges the same way (`mergeParams`, `:470`) and signs the
-  same token (`:471`, grants from the connecting user, as
-  `workspace_service.go:571`). The operator's
-  `exposeAudioPort` is not gated either. The session menu shows no audio
-  control on guacd, so nothing claims protection today.
-- **rdp audio.** Same path; guacd redirects rdp audio by default, so
-  every rdp session plays sound unless `disable-audio` is set, whatever
-  `audio.playback`. `enable-audio-input` is not gated by
-  `audio.microphone` either: the portal opens no microphone stream, but
-  wwt would relay one from a custom client holding the token.
+Audio on guacd vnc and rdp was on this list until the gateway enforced
+it: `wwt` imposes the connecting user's denials on the handshake
+(`wwt/internal/guac/handshake.go`, `paramValue`) over the template's and
+the user's parameters, on in-cluster and remote workspaces alike; a
+granted direction forces nothing. No capability a session grant decides
+is on the list today, so `unenforcedDenials` is currently never set.
+
 - **Watermark on vnc, rdp, ssh and selkies.** An obligation (§ 4.5): a
   policy watermark is rendered only on kasmvnc; the same user's guacd
   and selkies sessions carry none (selkies: § Lot S-A amendment).
@@ -998,8 +976,9 @@ lot 5** (main @ `d9df7ba`): every "After" states what 0.8.0 ships.
 | Session menu protocol | Derived from the user's preference (`SessionOverlay.tsx:148`), while the pane follows the server's answer (`DesktopPane.tsx:276`): the two can disagree | The protocol `/connect` answered (`frontend/src/pages/ConnectPage.tsx:262` passes it, `SessionOverlay.tsx:139`); the preference only until `/connect` answers | None | 4 |
 | Policy, grants, capability states | Policy decisions in `operator/pkg/policy`; kasmvnc silently hides the key remap | Same decisions, same package, same token keys (permissions only, additive; no wire break). Each protocol's capability states (`supported`, `enforced-by-policy`, `unavailable` with a reason) are served by `/meta/protocols`, and the session menu is derived from them (`frontend/src/lib/viewers/menu.ts`): key remap on kasmvnc shows as unavailable with its reason instead of disappearing, and a denial the protocol does not enforce shows a warning, never as protected. No admin screen lists the states: admins read them from `/meta/protocols` | None | 2, 4 |
 | Placed-namespace NetworkPolicy | The operator's `waas-default-ingress` NetworkPolicy in an operator-created (placed) namespace admits ingress from the CR namespace and the platform namespace on every port | Same peers, but only on the TCP ports the workspace Services of the namespace expose (protocol ports, the PulseAudio port when exposed, the kasmvnc sidecar port; `namespaceIngressPorts`, `operator/internal/controller/placement.go:236-273`) | None with the chart; anything else that reached a desktop port no Service exposes from those namespaces must go through a Service port | none (PR #379) |
-| guacd `audio-servername` | A template or user value of the vnc `audio-servername` connection parameter overrode the default (the session host) | Platform-managed, like `hostname` and `port`: vnc always gets the session host, other protocols get none; a template or user value is ignored (`wwt/internal/guac/handshake.go:109-118`); the registry still accepts the parameter and says it has no effect (`operator/pkg/params/params.go:158-161`) | Templates that set it: remove it (it is ignored) | none (PR #379) |
+| guacd `audio-servername` | A template or user value of the vnc `audio-servername` connection parameter overrode the default (the session host) | Platform-managed, like `hostname` and `port`: vnc always gets the session host, other protocols get none; a template or user value is ignored (`wwt/internal/guac/handshake.go:117-125`); the registry still accepts the parameter and says it has no effect (`operator/pkg/params/params.go:158-161`) | Templates that set it: remove it (it is ignored) | none (PR #379) |
 | `AudioPolicy` scope | The `AudioPolicy` CRD comment read as a gate for every protocol, while the policy scaffold said kasmvnc only | Both say it: enforced on kasmvnc only (`operator/api/v1alpha2/workspacepolicy_types.go:80-87`, `api-server/internal/scaffold/scaffold.go:67-68`), where wwt gates the sidecar's `/audio` and `/mic`. On guacd vnc and rdp nothing applies the decision: a denial the session switches on is surfaced in `capabilities.unenforcedDenials` and as a session-menu warning (§ Unenforced decisions) | None; know that `audio` denies nothing on guacd sessions | 2 (surfacing), 5 (CRD text) |
+| guacd audio enforcement | `audio.playback` / `audio.microphone` had no effect on vnc and rdp sessions | The gateway switches a denied direction off; a policy without an `audio` block mutes vnc and rdp (superseding the row above) | Grant `audio.playback` in the policies whose users need sound | none |
 | No change: REST API version | `/api/v1` | `/api/v1` (only the fields above change) | None | none |
 | No change: database | `sessions.protocol`, `remote_workspaces.protocol` are plain `TEXT` | Unchanged, no migration | None | none |
 | No change: image catalog | Schema and coupling `v1`, closed `protocols` enum | Unchanged (a future annex image needs a schema evolution) | None | none |
@@ -1168,21 +1147,14 @@ field is replaced yet (lot 2c).
   mixed up.
 - **Unenforced denials are surfaced** in a new `/connect` field,
   `capabilities.unenforcedDenials`: the capability names whose cell is
-  `none` and on which the grants deny a direction the session has
-  switched on. The driver reads that off the session's merged
-  connection parameters (the ones guacd receives), falling back on the
-  parameter registry's defaults: vnc playback is on with
-  `enable-audio`, rdp playback unless `disable-audio`, the rdp
-  microphone with `enable-audio-input` (the registry offers it for rdp
-  only, so vnc has none). A default vnc session whose policy denies
-  playback is therefore not flagged: its sound is off. A value that
-  does not parse as a boolean, or a template that failed to resolve (no
-  parameters to read), counts as switched on. Not surfaced there: the
-  watermark on guacd (an obligation, not a grant: `/connect` does not
-  resolve it), and the `config` cells for a guest stricter than the owner (kasmvnc
-  clipboard), because `/connect` is strictly owner-only
-  (`WorkspaceService.fetchByID`), so the two subjects are the same user
-  today. The portal does not read the field before lot 4.
+  `none` and on which the grants deny a direction. No cell feeds it today:
+  lot 2b flagged guacd audio, reading the session's merged connection
+  parameters, until the gateway enforced it (§ Unenforced decisions). Not
+  surfaced there: the watermark on guacd (an obligation, not a grant:
+  `/connect` does not resolve it), and the `config` cells for a guest
+  stricter than the owner (kasmvnc clipboard), because `/connect` is
+  strictly owner-only (`WorkspaceService.fetchByID`), so the two subjects
+  are the same user today. The portal did not read the field before lot 4.
 - **Image profile**: only the user name is data so far
   (`protocol.Info.DefaultUser`), read by the api-server
   (`profileDefaults`) and by wwt's fallback. Since lot 5 the template's

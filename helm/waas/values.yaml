@@ -145,7 +145,7 @@ defaultPolicy:
     pasteToWorkspace: true
   # -- File transfer directions (upload / download); empty = both denied. On kasmvnc and selkies, download also enables printing. Optional `maxUploadBytes` caps one upload in bytes, under the template's own limit (kasmvnc only; absent = no policy limit).
   fileTransfer: {}
-  # -- Audio directions on kasmvnc (playback: workspace sound in the browser; microphone: the browser's into the workspace); empty = both denied. Playback is on by default — plain usability, no egress; the microphone stays opt-in.
+  # -- Audio directions, on every protocol that carries sound (playback: workspace sound in the browser; microphone: the browser's into the workspace, kasmvnc and selkies only in the portal — it opens none on rdp, vnc has none); empty = both denied. Playback is on by default — plain usability, no egress; the microphone stays opt-in.
   audio: { playback: true }
   # -- KasmVNC desktop watermark text ({user} = owner's username, strftime directives); empty = none.
   watermark: ""

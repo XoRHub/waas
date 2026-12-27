@@ -580,9 +580,6 @@ func (s *WorkspaceService) templateEntry(ctx context.Context, ws *waasv1alpha2.W
 // kasmvnc), from the token as from the capabilities.
 func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *waasv1alpha2.Workspace, session *model.Session, tpl *waasv1alpha2.WorkspaceTemplate, entry *waasv1alpha2.WorkspaceProtocol, tplErr error) (*ConnectResult, error) {
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	// The session's merged params stay nil when the template failed to
-	// resolve: the driver then assumes nothing about them.
-	var merged map[string]string
 	if tplErr != nil {
 		// Rights are dropped; the idle bound is an obligation and stays,
 		// when the policy resolved (none otherwise, see resolvePolicyGrants).
@@ -592,8 +589,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		if entry != nil {
 			locked = entry.Params
 		}
-		merged = mergeParams(locked, session.Params)
-		grants.Clipboard = clampClipboardGrant(grants.Clipboard, merged)
+		grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(locked, session.Params))
 		grants = grants.WithoutAgent(entry)
 	}
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, string(ws.UID), grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
@@ -601,7 +597,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
 	drv := driver.For(session.Protocol)
-	capabilities := drv.Capabilities(grants, merged)
+	capabilities := drv.Capabilities(grants)
 	if tplErr == nil && entry != nil {
 		drv.Extras(tpl, capabilities)
 	}

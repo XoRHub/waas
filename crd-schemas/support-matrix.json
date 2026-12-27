@@ -91,11 +91,11 @@
         },
         {
           "name": "audio",
-          "state": "supported",
+          "state": "enforced-by-policy",
           "handler": "native",
           "reason": "",
-          "enforcement": "none",
-          "note": "the WorkspacePolicy's audio decision is not applied to this protocol; playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port"
+          "enforcement": "gateway",
+          "note": "playback only, no microphone; off unless enable-audio is set and, in-cluster, the template's exposeAudioPort opens the image's PulseAudio port"
         },
         {
           "name": "keyRemap",
@@ -333,11 +333,11 @@
         },
         {
           "name": "audio",
-          "state": "supported",
+          "state": "enforced-by-policy",
           "handler": "native",
           "reason": "",
-          "enforcement": "none",
-          "note": "the WorkspacePolicy's audio decision is not applied to this protocol; playback only in the portal, on unless disable-audio is set; the portal opens no microphone stream"
+          "enforcement": "gateway",
+          "note": "playback only in the portal, on unless disable-audio is set; the portal opens no microphone stream"
         },
         {
           "name": "keyRemap",

@@ -6,6 +6,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // ConnectionParams describes the desktop guacd should connect to, plus the
@@ -20,8 +22,14 @@ type ConnectionParams struct {
 	// Extra are additional guacd connection parameters resolved by the
 	// API server (template params merged with vetted user overrides).
 	// They win over the built-in defaults but never over the
-	// platform-managed hostname/port/audio-servername.
+	// platform-managed hostname/port/audio-servername, nor over a denial
+	// of Audio.
 	Extra map[string]string
+
+	// Audio is the connecting user's grant: a denied direction is switched
+	// off whatever Extra says, a granted one forces nothing. The zero value
+	// denies both.
+	Audio auth.AudioGrant
 
 	Width  int
 	Height int
@@ -115,6 +123,14 @@ func paramValue(name string, params ConnectionParams) string {
 			return params.Hostname
 		}
 		return ""
+	// The policy's audio denials, each on a parameter only one protocol
+	// announces: enable-audio is vnc's, the other two are rdp's.
+	case name == "enable-audio" && !params.Audio.Playback:
+		return "false"
+	case name == "disable-audio" && !params.Audio.Playback:
+		return "true"
+	case name == "enable-audio-input" && !params.Audio.Microphone:
+		return "false"
 	}
 	if v, ok := params.Extra[name]; ok {
 		return v

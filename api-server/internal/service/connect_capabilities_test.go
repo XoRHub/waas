@@ -6,7 +6,6 @@ package service
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -203,95 +202,4 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		}
 		assertConnect(t, f, res, capsView{copyLock: model.ClipboardLockPolicy, pasteLock: model.ClipboardLockPolicy})
 	})
-}
-
-// A denied right the session's protocol does not apply is surfaced in the
-// /connect payload (ADR 0005 § 4.2), on both connect paths, when the
-// session's merged params leave it switched on: vnc plays sound only with
-// enable-audio, rdp plays it unless disable-audio and carries a
-// microphone only with enable-audio-input, kasmvnc gates both at wwt.
-// mixedPolicy grants playback and denies the microphone.
-func TestConnectSurfacesUnenforcedDenials(t *testing.T) {
-	ctx := context.Background()
-	actor := Actor{ID: "u1", Username: "alice", Role: string(auth.RoleUser)}
-	users := []model.User{{ID: "u1", Username: "alice"}}
-	noAudio := clipboardPolicy(true, true)
-	audio := []string{"audio"}
-	withAudio := func() *waasv1alpha2.WorkspaceTemplate {
-		tpl := grandfatheredTemplate()
-		tpl.Spec.Protocols[0].Params["enable-audio"] = "true"
-		return tpl
-	}
-
-	for _, tc := range []struct {
-		name     string
-		policy   waasv1alpha2.WorkspacePolicy
-		tpl      *waasv1alpha2.WorkspaceTemplate
-		protocol string
-		want     []string
-	}{
-		{"vnc, playback denied, audio off by default", noAudio, grandfatheredTemplate(), "", nil},
-		{"vnc, playback denied, enable-audio", noAudio, withAudio(), "", audio},
-		{"vnc, playback granted", mixedPolicy(), withAudio(), "", nil},
-		{"kasmvnc, audio denied", noAudio, withAudio(), "kasmvnc", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{tc.policy})
-			seedRunningWorkspace(t, f, "uid-1", tc.tpl)
-			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: tc.protocol})
-			if err != nil {
-				t.Fatalf("connect: %v", err)
-			}
-			if got := res.Capabilities.UnenforcedDenials; !slices.Equal(got, tc.want) {
-				t.Fatalf("unenforced denials %v, want %v", got, tc.want)
-			}
-		})
-	}
-
-	// The template is gone, and the session's params with it: nothing
-	// shows the sound is off, so the denial stays flagged.
-	t.Run("vnc, unresolved template", func(t *testing.T) {
-		f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{noAudio})
-		tpl := grandfatheredTemplate()
-		seedRunningWorkspace(t, f, "uid-1", tpl)
-		if err := f.kube.Delete(ctx, tpl); err != nil {
-			t.Fatal(err)
-		}
-		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
-		if err != nil {
-			t.Fatalf("connect: %v", err)
-		}
-		if got := res.Capabilities.UnenforcedDenials; !slices.Equal(got, audio) {
-			t.Fatalf("unenforced denials %v, want %v", got, audio)
-		}
-	})
-
-	for _, tc := range []struct {
-		name   string
-		policy waasv1alpha2.WorkspacePolicy
-		stored map[string]string
-		params map[string]string
-		want   []string
-	}{
-		{"remote rdp, playback denied, audio on by default", noAudio, nil, nil, audio},
-		{"remote rdp, playback denied, disable-audio stored", noAudio, map[string]string{"disable-audio": "true"}, nil, nil},
-		{"remote rdp, playback denied, disable-audio at connect", noAudio, nil, map[string]string{"disable-audio": "true"}, nil},
-		{"remote rdp, microphone denied, off by default", mixedPolicy(), nil, nil, nil},
-		{"remote rdp, microphone denied, enable-audio-input", mixedPolicy(), nil, map[string]string{"enable-audio-input": "true"}, audio},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newRemoteFixture(t, users, []waasv1alpha2.WorkspacePolicy{tc.policy})
-			rw, err := f.remote.Create(ctx, actor, RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 3389, Protocol: "rdp", Params: tc.stored})
-			if err != nil {
-				t.Fatalf("create: %v", err)
-			}
-			res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{Params: tc.params})
-			if err != nil {
-				t.Fatalf("connect: %v", err)
-			}
-			if got := res.Capabilities.UnenforcedDenials; !slices.Equal(got, tc.want) {
-				t.Fatalf("unenforced denials %v, want %v", got, tc.want)
-			}
-		})
-	}
 }

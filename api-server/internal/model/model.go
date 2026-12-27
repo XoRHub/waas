@@ -828,8 +828,8 @@ type UserUsage struct {
 // so the overlay can tell an admin policy denial (immutable for the
 // user) from the user's own disable-copy/disable-paste connection setting
 // (undo + reconnect). File transfer and audio have no params to clamp
-// them: the policy alone decides. Not every protocol applies every
-// denial: UnenforcedDenials says which are not.
+// them: the policy alone decides. A denial a protocol did not apply would
+// be named in UnenforcedDenials.
 type SessionCapabilities struct {
 	ClipboardCopy  bool `json:"clipboardCopy"`
 	ClipboardPaste bool `json:"clipboardPaste"`

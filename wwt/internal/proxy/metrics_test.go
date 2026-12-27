@@ -34,7 +34,7 @@ func TestValidateConnectionTokenCountsFailures(t *testing.T) {
 }
 
 func TestTunnelGaugeAndByteCounters(t *testing.T) {
-	guacdAddr, _ := newFakeGuacd(t)
+	guacdAddr, _, _ := newFakeGuacd(t)
 	api := &fakeAPI{info: &ConnectionInfo{Protocol: "vnc", Hostname: "ws-marc", Port: 5901, Password: "pw"}}
 	handler, signer := newTestHandler(t, api, guacdAddr)
 	server := httptest.NewServer(handler)

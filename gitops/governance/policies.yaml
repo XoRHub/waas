@@ -43,10 +43,11 @@ spec:
   #   maxCopyBytes: 1048576      # taille max d'une copie, en octets (kasmvnc
   #   maxPasteBytes: 1048576     # uniquement ; absent = pas de limite)
   # Transfert de fichiers, par direction — opt-in (absent = tout refusé).
-  # Sur kasmvnc, download active aussi l'impression. Audio kasmvnc, par
-  # direction — opt-in (absent = tout refusé) : playback = le son du
-  # workspace dans le navigateur, microphone = celui du navigateur vers le
-  # workspace. Filigrane KasmVNC : texte, {user} = username du
+  # Sur kasmvnc, download active aussi l'impression. Audio, sur tous les
+  # protocoles qui portent du son, par direction — opt-in (absent = tout
+  # refusé) : playback = le son du workspace dans le navigateur, microphone
+  # = celui du navigateur vers le workspace (le portail n'en ouvre pas en
+  # rdp, vnc n'en a pas). Filigrane KasmVNC : texte, {user} = username du
   # propriétaire, directives strftime.
   # fileTransfer:
   #   upload: false
@@ -54,9 +55,7 @@ spec:
   #   maxUploadBytes: 104857600  # taille max d'un envoi (tous ses fichiers),
   #                              # en octets, sous la limite du template
   #                              # (kasmvnc uniquement)
-  # audio:
-  #   playback: true
-  #   microphone: false
+  audio: { playback: true }
   # watermark: "{user} %H:%M"
 ---
 apiVersion: waas.xorhub.io/v1alpha2
@@ -87,6 +86,7 @@ spec:
   # Remote Workspaces (machines hors cluster via guacd) : opt-in explicite
   # par policy — absent/false = fonctionnalité invisible et refusée.
   remoteWorkspaces: true
+  audio: { playback: true }
   # Mode avancé à l'instanciation : les devs peuvent dévier des templates
   # sur ces champs UNIQUEMENT (intersection avec l'allow-list du template ;
   # bloc absent = seule l'allow-list du template s'applique).
