@@ -398,7 +398,7 @@ describe('SessionOverlay apply & reconnect', () => {
     const ws: Workspace = {
       ...workspace('vnc'),
       protocols: [
-        { name: 'vnc', default: true, resolvedUserParams: ['enable-audio'] },
+        { name: 'vnc', default: true, resolvedUserParams: ['enable-audio', 'color-depth'] },
         ...(live === 'vnc' ? [] : [{ name: live, resolvedUserParams: ['enable-audio'] }]),
       ],
     };
@@ -456,6 +456,17 @@ describe('SessionOverlay apply & reconnect', () => {
     await apply();
 
     expect(connects()).toHaveLength(2);
+  });
+
+  it('keeps the params saved for a protocol the session does not run out of its own', async () => {
+    // The preference names a protocol the server no longer offers: it
+    // answered vnc, and rdp's params must not follow.
+    await openWithAudioParam({ protocol: 'rdp', params: { 'color-depth': '8' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+
+    await apply();
+
+    expect(connects()[1][1]).toEqual({ protocol: 'vnc', params: { 'enable-audio': 'true' } });
   });
 
   it('pins the live protocol with its params when the preference resolves to another', async () => {

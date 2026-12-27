@@ -40,9 +40,14 @@ the driver's `Capabilities` (`api-server/internal/driver/driver.go`).
    delegated by `userParams` AND both the template and the policy allow
    the `protocolParams` override field (the declared template owner
    skips the template's side of that field only); otherwise the
-   template's `params` value if present; otherwise absent. A param the
-   user may not override is dropped with a response warning naming it,
-   never a refused connect.
+   template's `params` value if present; otherwise absent. A connect never
+   fails on a stale preference: what no longer fits is dropped with a
+   response warning. That covers a param the user may not override; an
+   invalid value or unregistered name (admins included); every param when
+   the template is gone or no longer describes the running protocol; and a
+   requested protocol the template no longer offers, replaced by the
+   default without the params sent for it. Remote workspaces do the same
+   for an undeclared protocol and an invalid param.
    A dropped restrictive param (e.g. `disable-copy=true`) therefore no longer
    restricts the session; rights stay bounded by the policy and the template.
 3. `effectiveGrant.direction = policyGrant.direction AND NOT(effective

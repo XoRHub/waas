@@ -43,7 +43,7 @@ export interface UserPreferences {
   workspaceFolders?: { [key: string]: string };
   /**
    * WorkspaceSettings stores per-workspace connection choices; the
-   * server still validates them against the template at connect time.
+   * server judges them at connect time and ignores what no longer fits.
    */
   workspaceSettings?: { [key: string]: WorkspaceConnectionPrefs };
   /**

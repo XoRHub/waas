@@ -123,7 +123,8 @@ type CreateWorkspaceInput struct {
 }
 
 // ConnectInput is the optional connect-time payload: a protocol choice and
-// guacd parameter overrides among the template's user-tunable names.
+// guacd parameter overrides among the template's user-tunable names. What
+// no longer fits is ignored with a warning (see Connect).
 type ConnectInput struct {
 	Protocol string            `json:"protocol,omitempty"`
 	Params   map[string]string `json:"params,omitempty"`
@@ -456,27 +457,44 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 	// need vetting: its locked params (disable-copy/disable-paste) feed
 	// the clipboard clamp below even on a plain no-override connect.
 	tpl, entry, tplErr := s.templateEntry(ctx, ws, protocol)
-	applied := in.Params
+	requested := in.Params
 	var warnings []string
-	if len(in.Params) > 0 || in.Protocol != "" {
-		if tplErr != nil {
+	// A saved preference outlives what it was saved against: whatever no
+	// longer fits is ignored and named, the desktop opens anyway.
+	if len(requested) > 0 || in.Protocol != "" {
+		// A deleted template is one of those; a failed lookup is not.
+		if tplErr != nil && !apierrors.IsNotFound(tplErr) {
 			return nil, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, tplErr)
 		}
-		if entry == nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q is not offered by this workspace", protocol))
+		if entry == nil && protocol != ws.Status.Protocol {
+			warnings = append(warnings, protocolFallbackWarning(protocol, ws.Status.Protocol, requested))
+			protocol, requested = ws.Status.Protocol, nil
+			tpl, entry, tplErr = s.templateEntry(ctx, ws, protocol)
 		}
+	}
+	var applied map[string]string
+	switch {
+	case len(requested) == 0:
+	case entry == nil:
+		warnings = append(warnings, fmt.Sprintf("connection parameters not applied: %s (the workspace's template no longer describes protocol %q)",
+			strings.Join(slices.Sorted(maps.Keys(requested)), ", "), protocol))
+	default:
 		// Locked parameters stay locked (the template's userParams expanded
 		// to flat names — cat: selectors resolved — admins bypass it).
 		isAdmin := actor.Role == string(auth.RoleAdmin)
 		allowList := params.ResolveUserParamNames(protocol, entry.UserParams)
-		if !isAdmin && len(in.Params) > 0 {
-			applied, warnings = s.delegatedParams(ctx, actor, tpl, protocol, allowList, in.Params)
+		if !isAdmin {
+			var denied []string
+			requested, denied = s.delegatedParams(ctx, actor, tpl, protocol, allowList, requested)
+			warnings = append(warnings, denied...)
 		}
 		// The registry gates what remains, names AND values: platform-owned
-		// parameters are rejected for everyone.
-		if violation := params.ValidateUserOverrides(protocol, applied, allowList, isAdmin); violation != nil {
-			return nil, apierror.Forbidden(violation.Error())
-		}
+		// parameters are dropped for everyone.
+		var invalid []string
+		applied, invalid = validParams(requested, func(one map[string]string) *params.Violation {
+			return params.ValidateUserOverrides(protocol, one, allowList, isAdmin)
+		})
+		warnings = append(warnings, invalid...)
 	}
 
 	session := &model.Session{
@@ -639,6 +657,31 @@ func (s *WorkspaceService) EffectiveProtocolConfig(ctx context.Context, actor Ac
 		return "", notFound
 	}
 	return content, nil
+}
+
+// protocolFallbackWarning says a connect used another protocol than asked,
+// and that the params tuned for the asked one did not follow.
+func protocolFallbackWarning(asked, used string, requested map[string]string) string {
+	msg := fmt.Sprintf("protocol %q is no longer offered: connected with %q", asked, used)
+	if len(requested) > 0 {
+		msg += fmt.Sprintf(", without the connection parameters saved for %q", asked)
+	}
+	return msg
+}
+
+// validParams keeps the params `check` accepts, judged one at a time (the
+// validators stop at their first violation), and warns about each other.
+func validParams(requested map[string]string, check func(map[string]string) *params.Violation) (map[string]string, []string) {
+	kept := map[string]string{}
+	var warnings []string
+	for _, name := range slices.Sorted(maps.Keys(requested)) {
+		if v := check(map[string]string{name: requested[name]}); v != nil {
+			warnings = append(warnings, fmt.Sprintf("connection parameters not applied: %s (%s)", name, v.Message))
+			continue
+		}
+		kept[name] = requested[name]
+	}
+	return kept, warnings
 }
 
 // delegatedParams keeps what a non-admin may override among a connect's

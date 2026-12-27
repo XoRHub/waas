@@ -436,9 +436,26 @@ func TestRemoteWorkspaceMultiProtocol(t *testing.T) {
 		t.Fatal("remote vnc must not inherit the cluster desktop username default")
 	}
 
-	// Unknown protocol is refused.
-	if _, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{Protocol: "rdp"}); err == nil {
-		t.Fatal("connecting on an undeclared protocol must fail")
+	// An undeclared protocol falls back to the default, without its params;
+	// an invalid param is dropped, the others apply.
+	for _, tc := range []struct {
+		in   ConnectInput
+		kept string
+	}{
+		{ConnectInput{Protocol: "rdp", Params: map[string]string{"font-size": "16"}}, ""},
+		{ConnectInput{Params: map[string]string{"font-size": "16", "gone-param": "1"}}, "16"},
+	} {
+		res, err := f.remote.Connect(ctx, actor, rw.ID, tc.in)
+		if err != nil {
+			t.Fatalf("connect %+v: %v", tc.in, err)
+		}
+		session, err := f.sessionsDB.FindByID(ctx, res.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Protocol != "ssh" || session.Params["font-size"] != tc.kept || session.Params["gone-param"] != "" || len(res.Warnings) != 1 {
+			t.Fatalf("connect %+v: protocol = %s, params = %v, warnings = %q", tc.in, res.Protocol, session.Params, res.Warnings)
+		}
 	}
 
 	// Duplicate names and multiple defaults are rejected.

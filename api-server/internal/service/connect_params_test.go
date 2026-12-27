@@ -156,10 +156,70 @@ func TestConnectParamsCategorySelector(t *testing.T) {
 	connectDropping(t, f,
 		map[string]string{"read-only": "true", "password": "x", "color-depth": "16"},
 		map[string]string{"color-depth": "16"}, "password, read-only", "not user-configurable")
-	// A malformed value of an allowed param is still refused.
-	if _, err := f.workspace.Connect(context.Background(), actor, "uid-1",
-		ConnectInput{Params: map[string]string{"color-depth": "batman"}}); err == nil {
-		t.Fatal("a malformed allowed param must be refused")
+	// Invalid values and unregistered names are dropped one by one.
+	connectDropping(t, f,
+		map[string]string{"color-depth": "batman", "encodings": "zrle"},
+		map[string]string{"encodings": "zrle"}, "color-depth", "must be")
+	connectDropping(t, f,
+		map[string]string{"gone-param": "1", "color-depth": "16"},
+		map[string]string{"color-depth": "16"}, "gone-param", "not user-configurable")
+}
+
+// Admins skip the delegation, not the registry.
+func TestConnectParamsAdminInvalidDropped(t *testing.T) {
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "root", Role: auth.RoleAdmin}}, nil)
+	runningWorkspace(t, f, "uid-1")
+	res, err := f.workspace.Connect(context.Background(), Actor{ID: "u1", Role: string(auth.RoleAdmin)}, "uid-1",
+		ConnectInput{Params: map[string]string{"gone-param": "1", "color-depth": "batman", "password": "x", "read-only": "true"}})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	session, err := f.sessionsDB.FindByID(context.Background(), res.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(session.Params, map[string]string{"read-only": "true"}) || len(res.Warnings) != 3 {
+		t.Fatalf("params = %v, warnings = %q", session.Params, res.Warnings)
+	}
+}
+
+// A preference for a protocol the template dropped, or for a template that
+// is gone, opens the default desktop without the stale params.
+func TestConnectStalePreference(t *testing.T) {
+	saved := map[string]string{"color-depth": "16"}
+	for name, tc := range map[string]struct {
+		protocol string
+		deleted  bool
+		warning  string
+	}{
+		"protocol no longer offered": {protocol: "rdp", warning: `protocol "rdp" is no longer offered: connected with "vnc", without`},
+		"template deleted":           {deleted: true, warning: "no longer describes protocol"},
+		"both":                       {protocol: "rdp", deleted: true, warning: `connected with "vnc"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+			runningWorkspace(t, f, "uid-1")
+			if tc.deleted {
+				tpl := &waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS}}
+				if err := f.kube.Delete(ctx, tpl); err != nil {
+					t.Fatal(err)
+				}
+			}
+			res, err := f.workspace.Connect(ctx, Actor{ID: "u1", Role: string(auth.RoleUser)}, "uid-1",
+				ConnectInput{Protocol: tc.protocol, Params: saved})
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			session, err := f.sessionsDB.FindByID(ctx, res.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(res.Warnings, "\n")
+			if res.Protocol != "vnc" || session.Protocol != "vnc" || len(session.Params) != 0 || !strings.Contains(got, tc.warning) {
+				t.Fatalf("protocol = %s, params = %v, warnings = %q", res.Protocol, session.Params, got)
+			}
+		})
 	}
 }
 

@@ -426,12 +426,15 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// quick-switch); default when unspecified — same contract as
 	// provisioned workspaces.
 	entry := rw.DefaultProtocol()
+	requested := in.Params
+	var warnings []string
 	if in.Protocol != "" {
-		chosen := rw.ProtocolNamed(in.Protocol)
-		if chosen == nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("protocol %q is not declared by this remote workspace", in.Protocol))
+		if chosen := rw.ProtocolNamed(in.Protocol); chosen != nil {
+			entry = *chosen
+		} else {
+			warnings = append(warnings, protocolFallbackWarning(in.Protocol, entry.Name, requested))
+			requested = nil
 		}
-		entry = *chosen
 	}
 	// Entries stored before the kasmvnc ban stay rejected at connect time.
 	if err := validateRemoteProtocolName(entry.Name); err != nil {
@@ -444,9 +447,10 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// Connect-time tweaks go through the same registry gate as the stored
 	// params; the owner registered the machine, so no template allow-list
 	// applies beyond the platform tier ban.
-	if v := params.ValidateTemplateParams(entry.Name, in.Params); v != nil {
-		return nil, apierror.BadRequest("params: " + v.Error())
-	}
+	applied, invalid := validParams(requested, func(one map[string]string) *params.Violation {
+		return params.ValidateTemplateParams(entry.Name, one)
+	})
+	warnings = append(warnings, invalid...)
 
 	session := &model.Session{
 		ID:            uuid.NewString(),
@@ -456,7 +460,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		Protocol:      entry.Name,
 		ClientIP:      actor.ClientIP,
 		StartedAt:     time.Now().UTC(),
-		Params:        in.Params,
+		Params:        applied,
 		Kind:          model.SessionKindRemote,
 	}
 	if err := s.sessions.Create(ctx, session); err != nil {
@@ -467,7 +471,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 	// params (stored registration overlaid with connect-time tweaks) —
 	// same rule as provisioned workspaces: params restrict, never grant.
 	grants := resolvePolicyGrants(ctx, s.kube, s.namespace, s.users, actor)
-	grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, in.Params))
+	grants.Clipboard = clampClipboardGrant(grants.Clipboard, mergeParams(entry.Params, applied))
 	token, err := s.signer.Sign(auth.NewConnectionClaims(s.issuer, actor.ID, session.ID, rw.ID, grants.Clipboard, grants.Files, grants.Audio, s.connectionTTL))
 	if err != nil {
 		return nil, fmt.Errorf("issuing connection token: %w", err)
@@ -480,6 +484,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		ConnectionToken: token,
 		Protocol:        entry.Name,
 		Capabilities:    driver.For(entry.Name).Capabilities(grants),
+		Warnings:        warnings,
 	}, nil
 }
 

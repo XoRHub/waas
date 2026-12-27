@@ -168,7 +168,10 @@ export function SessionOverlay({
   const allowList = isRemote || isAdmin ? undefined : (entry?.resolvedUserParams ?? []);
   // In-cluster tuning lives in the profile; remote tuning lives on the
   // chosen endpoint server-side.
-  const savedParams = isRemote ? (entry?.params ?? {}) : (saved?.params ?? {});
+  // saved.params belong to the preferred protocol; the session may run another.
+  const profileParams =
+    protocol === protoSwitch.preferred ? saved?.params : saved?.paramsByProtocol?.[protocol];
+  const savedParams = (isRemote ? entry?.params : profileParams) ?? {};
   // Template-locked values are the session's inherited defaults: surfaced
   // on the "Default" segment exactly like the connection-settings dialog
   // does (ProtocolParamsForm placeholders) — otherwise the two menus show
@@ -248,7 +251,11 @@ export function SessionOverlay({
       // as that other protocol's.
       ...(protocol !== protoSwitch.preferred && { protocol }),
       params: cleaned,
-      paramsByProtocol: { ...saved?.paramsByProtocol, [protocol]: cleaned },
+      paramsByProtocol: {
+        ...saved?.paramsByProtocol,
+        ...(saved?.params && { [protoSwitch.preferred]: saved.params }),
+        [protocol]: cleaned,
+      },
     };
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
