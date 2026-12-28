@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/util/retry"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -38,28 +39,37 @@ import (
 // the opaque 500 the raw error would otherwise become.
 func (s *WorkspaceService) updateWithConflictRetry(ctx context.Context, actor Actor, id string,
 	mutate func(*waasv1alpha2.Workspace) error) (*waasv1alpha2.Workspace, error) {
-	var ws *waasv1alpha2.Workspace
+	return retryUpdate(ctx, s.kube, "workspace", func() (*waasv1alpha2.Workspace, error) {
+		return s.fetchByID(ctx, actor, id)
+	}, mutate)
+}
+
+// retryUpdate is that cycle for any object: fetch is its re-fetch, kind
+// names it in the errors.
+func retryUpdate[T client.Object](ctx context.Context, kube client.Client, kind string,
+	fetch func() (T, error), mutate func(T) error) (T, error) {
+	var obj, zero T
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		var err error
-		ws, err = s.fetchByID(ctx, actor, id)
+		obj, err = fetch()
 		if err != nil {
 			return err
 		}
-		if err := mutate(ws); err != nil {
+		if err := mutate(obj); err != nil {
 			return err
 		}
-		if err := s.kube.Update(ctx, ws); err != nil {
-			return fmt.Errorf("updating workspace %s: %w", ws.Name, err)
+		if err := kube.Update(ctx, obj); err != nil {
+			return fmt.Errorf("updating %s %s: %w", kind, obj.GetName(), err)
 		}
 		return nil
 	})
 	if apierrors.IsConflict(err) {
-		return nil, apierror.Conflict("workspace was modified concurrently; retry the request")
+		return zero, apierror.Conflict(kind + " was modified concurrently; retry the request")
 	}
 	if err != nil {
-		return nil, err
+		return zero, err
 	}
-	return ws, nil
+	return obj, nil
 }
 
 // setPaused sets spec.paused and stamps the time, so the schedule

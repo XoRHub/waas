@@ -60,3 +60,18 @@ func TestWorkspaceOverridesNeverTouchTemplateContainers(t *testing.T) {
 		t.Fatal("the built pod aliases the template's containers")
 	}
 }
+
+// "Same name wins" is per volume: the override's mounts replace every
+// template mount of the volumes they name, where the first one was, and
+// none of them is dropped.
+func TestMergeVolumeMountsKeepsEveryOverrideMount(t *testing.T) {
+	base := []corev1.VolumeMount{{Name: "data", MountPath: "/tpl"}, {Name: "keep", MountPath: "/keep"}}
+	over := []corev1.VolumeMount{{Name: "new", MountPath: "/new"}, {Name: "data", MountPath: "/a"}, {Name: "data", MountPath: "/b"}}
+	want := []corev1.VolumeMount{{Name: "data", MountPath: "/a"}, {Name: "data", MountPath: "/b"}, {Name: "keep", MountPath: "/keep"}, {Name: "new", MountPath: "/new"}}
+	if got := mergeVolumeMounts(base, over); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if base[0].MountPath != "/tpl" {
+		t.Fatal("the template's mounts must not be modified")
+	}
+}

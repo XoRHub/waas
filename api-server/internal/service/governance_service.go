@@ -483,14 +483,20 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	}
 	spec.Catalog = catalog
 
-	img := &waasv1alpha2.WorkspaceImage{}
-	err = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img)
 	// Creation always syncs; an update only when spec.catalog itself
 	// moved — display-field edits must not refetch (same rule as the
 	// watch path's source discriminant).
 	needsSync := true
+	img, err := s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) {
+		// An entry that was not eligible before (exact-image mode, or no
+		// catalog block: nothing forbids carrying one) syncs too — this is
+		// the first time it ever could, even if the catalog block itself
+		// is byte-identical.
+		needsSync = !reflect.DeepEqual(img.Spec.Catalog, spec.Catalog) || !catalogSyncEligible(img)
+		img.Spec = spec
+	})
 	switch {
-	case apierrors.IsNotFound(err):
+	case apierror.IsNotFound(err):
 		img = &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,
@@ -500,17 +506,8 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 		}
 		s.audit.Record(ctx, actor, "catalog.image_created", "workspaceimage", name, "image="+in.Image)
 	case err != nil:
-		return nil, fmt.Errorf("fetching workspace image %s: %w", name, err)
+		return nil, err
 	default:
-		// An entry that was not eligible before (exact-image mode, or no
-		// catalog block: nothing forbids carrying one) syncs too — this is
-		// the first time it ever could, even if the catalog block itself
-		// is byte-identical.
-		needsSync = !reflect.DeepEqual(img.Spec.Catalog, spec.Catalog) || !catalogSyncEligible(img)
-		img.Spec = spec
-		if err := s.kube.Update(ctx, img); err != nil {
-			return nil, fmt.Errorf("updating workspace image %s: %w", name, err)
-		}
 		s.audit.Record(ctx, actor, "catalog.image_updated", "workspaceimage", name,
 			fmt.Sprintf("enabled=%t image=%s", spec.Enabled, in.Image))
 	}
@@ -533,18 +530,29 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	return &m, nil
 }
 
+// updateImage applies mutate to the named catalog image, retrying a
+// conflict with the catalog sync worker's status writes on a fresh copy.
+func (s *GovernanceService) updateImage(ctx context.Context, name string, mutate func(*waasv1alpha2.WorkspaceImage)) (*waasv1alpha2.WorkspaceImage, error) {
+	return retryUpdate(ctx, s.kube, "catalog image", func() (*waasv1alpha2.WorkspaceImage, error) {
+		img := &waasv1alpha2.WorkspaceImage{}
+		if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img); err != nil {
+			if apierrors.IsNotFound(err) {
+				return nil, apierror.NotFound("catalog image not found")
+			}
+			return nil, fmt.Errorf("fetching workspace image %s: %w", name, err)
+		}
+		return img, nil
+	}, func(img *waasv1alpha2.WorkspaceImage) error {
+		mutate(img)
+		return nil
+	})
+}
+
 // AdminSetImageEnabled is the one-click kill switch.
 func (s *GovernanceService) AdminSetImageEnabled(ctx context.Context, actor Actor, name string, enabled bool) (*model.CatalogImage, error) {
-	img := &waasv1alpha2.WorkspaceImage{}
-	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img); err != nil {
-		if apierrors.IsNotFound(err) {
-			return nil, apierror.NotFound("catalog image not found")
-		}
-		return nil, fmt.Errorf("fetching workspace image %s: %w", name, err)
-	}
-	img.Spec.Enabled = enabled
-	if err := s.kube.Update(ctx, img); err != nil {
-		return nil, fmt.Errorf("updating workspace image %s: %w", name, err)
+	img, err := s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) { img.Spec.Enabled = enabled })
+	if err != nil {
+		return nil, err
 	}
 	s.audit.Record(ctx, actor, "catalog.image_toggled", "workspaceimage", name, fmt.Sprintf("enabled=%t", enabled))
 	m, err := s.imageToModel(ctx, img)
