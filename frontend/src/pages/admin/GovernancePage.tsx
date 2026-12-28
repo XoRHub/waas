@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isMap, parseDocument, stringify as yamlStringify } from 'yaml';
+import { isMap, isSeq, parseDocument, stringify as yamlStringify } from 'yaml';
 import {
   useAdminImages,
   useAdminPolicies,
@@ -553,14 +553,25 @@ function GovernanceEditor({
     if (parseYaml(text).issues.length > 0) return;
     const doc = parseDocument(text);
     if (doc.contents !== null && !isMap(doc.contents)) return;
-    const next = doc.createNode(
-      selectedFields.includes(field)
-        ? selectedFields.filter((f) => f !== field)
-        : [...selectedFields, field],
-    );
-    // The scaffold's empty `overrides:` is a null, not a mapping to set into.
-    if (isMap(doc.get('overrides', true))) doc.setIn(['overrides', 'allowedFields'], next);
-    else doc.set('overrides', doc.createNode({ allowedFields: next }));
+    const list = doc.getIn(['overrides', 'allowedFields'], true);
+    if (isSeq(list)) {
+      // In place: replacing the sequence would drop its comments.
+      list.flow = false;
+      if (!selectedFields.includes(field)) list.add(doc.createNode(field));
+      else
+        for (let i = selectedFields.length - 1; i >= 0; i--) {
+          if (selectedFields[i] === field) list.delete(i);
+        }
+    } else {
+      const next = doc.createNode(
+        selectedFields.includes(field)
+          ? selectedFields.filter((f) => f !== field)
+          : [...selectedFields, field],
+      );
+      // The scaffold's empty `overrides:` is a null, not a mapping to set into.
+      if (isMap(doc.get('overrides', true))) doc.setIn(['overrides', 'allowedFields'], next);
+      else doc.set('overrides', doc.createNode({ allowedFields: next }));
+    }
     setTouched(true);
     // lineWidth 0: never fold the admin's long lines.
     setText(doc.toString({ lineWidth: 0 }));

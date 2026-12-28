@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '@/i18n';
 import type { User } from '@/types';
 import { useAuthStore } from '@/stores/authStore';
 import { ApiError, api } from './api';
@@ -154,5 +155,12 @@ describe('api empty responses', () => {
 
     expect(res.data).toBeUndefined();
     expect(useAuthStore.getState().user).toEqual(user);
+  });
+});
+
+describe('api error message', () => {
+  it('is never empty when the error body has neither detail nor title', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 500 }));
+    await expect(api.get('/api/v1/workspaces')).rejects.toThrow('Something went wrong');
   });
 });

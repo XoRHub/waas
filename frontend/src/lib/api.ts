@@ -1,3 +1,6 @@
+// The shared instance, initialised by @/i18n at boot: importing that here
+// would load the translations into every test that imports this module.
+import i18n from 'i18next';
 import { useAuthStore, type SignedOutReason } from '@/stores/authStore';
 import type { ListMeta } from '@/types';
 
@@ -13,7 +16,8 @@ export class ApiError extends Error {
   readonly problem: Problem;
 
   constructor(problem: Problem) {
-    super(problem.detail ?? problem.title);
+    // An error body may carry neither: never an empty message.
+    super(problem.detail || problem.title || i18n.t('app.error'));
     this.problem = problem;
   }
 }

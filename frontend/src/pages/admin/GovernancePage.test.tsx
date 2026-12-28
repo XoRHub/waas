@@ -430,6 +430,19 @@ describe('policy editor', () => {
     expect(editor.value).toBe(`${head}  allowedFields:\n    - requests.cpu\n`);
   });
 
+  it('a chip keeps the comments on and inside the allowedFields list', async () => {
+    const editor = await openEditor();
+    // yaml moves a comment on the key to the line below it.
+    const head = 'overrides:\n  allowedFields:\n    # keep it short\n';
+    const list = '    # disks first\n    - requests.cpu # up to 2\n';
+    const text = `${head.replace(':\n    #', ': #')}${list}`;
+    fireEvent.change(editor, { target: { value: text } });
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(`${head}${list}    - homeSize\n`);
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(`${head}${list}`);
+  });
+
   // The library folds at 80 columns unless told not to.
   it('a chip does not fold the long lines of the YAML', async () => {
     const editor = await openEditor();
