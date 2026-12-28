@@ -143,9 +143,12 @@ func TestOverridesSummaryIsAuditSafe(t *testing.T) {
 		},
 		Protocol:     "rdp",
 		NodeSelector: map[string]string{"zone": "a"},
+		Schedule:     &waasv1alpha2.WorkspaceSchedule{},
+		Labels:       map[string]string{"team": "a"},
+		Annotations:  map[string]string{"note": "b"},
 	}
 	got := overridesSummary(ov)
-	for _, want := range []string{"env=WAAS_DESKTOP_PASSWORD,HTTP_PROXY", "protocol=rdp", "nodeSelector"} {
+	for _, want := range []string{"env=WAAS_DESKTOP_PASSWORD,HTTP_PROXY", "protocol=rdp", "nodeSelector", "schedule", "labels", "annotations"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("summary %q must contain %q", got, want)
 		}

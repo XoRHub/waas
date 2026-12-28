@@ -234,7 +234,9 @@ soft against them. Hardening the pod is the admin's, with these levers:
     files section keep following the WorkspacePolicy.
 
   They narrow what the desktop offers; they are not a sandbox (the
-  container still starts as root).
+  container still starts as root). To keep these switches in force,
+  leave `env` out of the template's `overrides.allowedFields` (admins
+  and template owners are not bound by that list).
 - **A derived image** without sudo, or one built to run as a non-root
   user. The linuxserver.io images as published start as root (s6), so
   `runAsNonRoot` cannot simply be set on the template.

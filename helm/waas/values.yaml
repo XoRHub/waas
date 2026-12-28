@@ -106,6 +106,7 @@ workspaces:
   # on top of this list. Every entry may be removed; [] denies nothing
   # more. A key already stamped on a namespace, home volume, Deployment or
   # StatefulSet and added here later stays there: remove it by hand.
+  # With Multus, add cni.cncf.io to control which workspaces attach secondary networks.
   # -- Reserved label/annotation domains and bare keys, besides the always-denied Kubernetes and platform domains.
   metadataDenylist:
     - argoproj.io

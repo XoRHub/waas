@@ -178,14 +178,14 @@ comparison errs toward revocation).
 |---|---|---|---|
 | 1 | owner, identity annotations, `targetNamespace`, `workloadName`, `homeVolumeName` unchanged (update) | everyone | `IdentityViolation` / `PlacementDenied` |
 | 2 | home volume adoption: retained, WaaS-managed, same owner (create) | everyone | `VolumeDenied` |
-| 3 | shape: namespace/workload name valid, not a platform or `kube-*` namespace, reserved metadata keys, literal-only override env | everyone | `PlacementDenied` / `OverrideNotAllowed` |
+| 3 | shape: name and owner usable as label values (create), namespace/workload name valid, not a platform or `kube-*` namespace, reserved metadata keys, literal-only override env | everyone | `PlacementDenied` / `OverrideNotAllowed` |
 | 4 | spec unchanged, or a pure pause → **admit** (grandfathering) | everyone | — |
 | 5 | template missing → **admit with warning** (GitOps ordering; the reconciler enforces before compute) | everyone | — |
 | 6 | windows template without KubeVirt | everyone | `ProtocolMismatch` |
 | 7 | `homeVolumeName` on a template with `homeVolume.enabled: false` (create) | everyone | `VolumeDenied` |
 | 8 | caller in `WAAS_POLICY_BYPASS` → **admit with warning** | everyone | — |
 | 9 | identity resolution (trusted writer vs `userInfo`) | non-bypassed callers | `IdentityViolation` |
-| 10 | placement ownership (admins excepted), workload-name collision | non-bypassed callers | `PlacementDenied` |
+| 10 | placement ownership (admins excepted; at creation, a resolved default labeled `waas.xorhub.io/owner` for another user is refused: an admin relabels the namespace or changes the pattern), workload-name collision | non-bypassed callers | `PlacementDenied` |
 | 11 | a policy matches | non-bypassed callers | `NoPolicyMatches` |
 | 12 | image in catalog, enabled, allowed (groups + policy subset), template groups | non-bypassed callers | `ImageNotInCatalog` / `ImageDisabled` / `ImageNotAllowed` |
 | 13 | tag discipline | non-bypassed callers | `ImageTagPolicy` |

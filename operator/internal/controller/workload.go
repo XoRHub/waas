@@ -529,21 +529,33 @@ func mergeVolumes(base, over []corev1.Volume) []corev1.Volume {
 	return out
 }
 
+// mergeVolumeMounts keeps "same name wins" per volume, not per mount: an
+// override naming a volume replaces every template mount of it, and all
+// of the override's own mounts are kept. They take the place of the
+// first mount they replace, so the order of a stored pod spec holds.
 func mergeVolumeMounts(base, over []corev1.VolumeMount) []corev1.VolumeMount {
 	if len(over) == 0 {
 		return base
 	}
-	out := append([]corev1.VolumeMount{}, base...)
-	for _, o := range over {
-		replaced := false
-		for i := range out {
-			if out[i].Name == o.Name {
-				out[i] = o
-				replaced = true
-				break
+	out := make([]corev1.VolumeMount, 0, len(base)+len(over))
+	placed := map[string]bool{}
+	for _, m := range base {
+		if !slices.ContainsFunc(over, func(o corev1.VolumeMount) bool { return o.Name == m.Name }) {
+			out = append(out, m)
+			continue
+		}
+		if placed[m.Name] {
+			continue
+		}
+		placed[m.Name] = true
+		for _, o := range over {
+			if o.Name == m.Name {
+				out = append(out, o)
 			}
 		}
-		if !replaced {
+	}
+	for _, o := range over {
+		if !placed[o.Name] {
 			out = append(out, o)
 		}
 	}

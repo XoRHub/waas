@@ -338,6 +338,43 @@ func TestLifecycleUpdateConflictOutlivingRetriesIs409(t *testing.T) {
 	}
 }
 
+// TestDeleteAndImageWritesRetryConflicts: the delete-home stamp and the
+// catalog image writers share the lifecycle writers' contract — a
+// transient conflict is retried, a lasting one is a 409.
+func TestDeleteAndImageWritesRetryConflicts(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "marc"}}, nil)
+	actor := Actor{ID: "u1", Username: "marc", Role: "user"}
+	gov := newGovernanceFixture(t, nil, nil)
+	if _, err := gov.AdminUpsertImage(ctx, actor, "img", registryImageInput(nil)); err != nil {
+		t.Fatal(err)
+	}
+	govKube := gov.kube
+
+	for _, fail := range []int{2, 1 << 30} {
+		lasting := fail > 2
+		check := func(what string, err error) {
+			t.Helper()
+			if lasting && !apierror.IsConflict(err) {
+				t.Fatalf("%s: a conflict outliving the retries must surface as 409, got %v", what, err)
+			}
+			if !lasting && err != nil {
+				t.Fatalf("%s: a transient conflict must be retried to success, got %v", what, err)
+			}
+		}
+		ws := seedWorkspace(t, f, "marc-box", "u1")
+		svc := NewWorkspaceService(&conflictingUpdate{Client: f.kube, fail: fail}, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
+		check("Delete", svc.Delete(ctx, actor, string(ws.UID), false, false))
+
+		gov.kube = &conflictingUpdate{Client: govKube, fail: fail}
+		_, err := gov.AdminSetImageEnabled(ctx, actor, "img", false)
+		check("AdminSetImageEnabled", err)
+		gov.kube = &conflictingUpdate{Client: govKube, fail: fail}
+		_, err = gov.AdminUpsertImage(ctx, actor, "img", registryImageInput(nil))
+		check("AdminUpsertImage", err)
+	}
+}
+
 // TestUpdateOverridesScoping: someone else's workspace is invisible
 // (404, not 403 — existence must not leak).
 func TestUpdateOverridesScoping(t *testing.T) {
@@ -661,6 +698,11 @@ func TestCreateRefusesAnotherOwner(t *testing.T) {
 	if err != nil || own.OwnerID != "a1" {
 		t.Fatalf("creating for oneself must succeed, got %+v, %v", own, err)
 	}
+	// The name becomes a label value on the workload: 63 characters at most.
+	if _, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", Name: strings.Repeat("a", 64)}); !apierror.IsBadRequest(err) ||
+		!strings.Contains(err.Error(), "at most 63 characters") {
+		t.Fatalf("a 64-character name must be a bad request, got %v", err)
+	}
 }
 
 // A workspace created paused is stamped as a pause is: unstamped, the
@@ -676,8 +718,13 @@ func TestCreatePausedIsStamped(t *testing.T) {
 	}
 	admin := Actor{ID: "a1", Username: "root", Role: "admin"}
 	for _, paused := range []bool{true, false} {
-		if _, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", Paused: paused}); err != nil {
+		if _, err := f.workspace.Create(ctx, admin, CreateWorkspaceInput{TemplateRef: "xfce", Paused: paused,
+			Resources: map[string]string{"memory": "2Gi", "cpu": "1"}}); err != nil {
 			t.Fatal(err)
+		}
+		// The chosen sizing is part of the creation's audit line.
+		if a := lastAudit(t, f.auditSvc); a == nil || a.Action != "workspace.created" || !strings.HasSuffix(a.Detail, " resources=cpu=1,memory=2Gi") {
+			t.Fatalf("creation audit must carry the sizing, got %+v", a)
 		}
 	}
 	all := &waasv1alpha2.WorkspaceList{}

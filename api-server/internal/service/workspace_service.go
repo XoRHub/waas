@@ -243,6 +243,11 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
 		return nil, apierror.BadRequest("name must be a valid DNS-1123 subdomain")
 	}
+	// The name is also the value of the label that ties the workload to
+	// its workspace.
+	if len(name) > validation.LabelValueMaxLength {
+		return nil, apierror.BadRequest(fmt.Sprintf("name must be at most %d characters", validation.LabelValueMaxLength))
+	}
 
 	// Placement + workload naming are resolved HERE, once, and frozen into
 	// the spec (the webhook enforces immutability and ownership; it
@@ -306,7 +311,15 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		}
 		return nil, fmt.Errorf("creating workspace %s: %w", name, err)
 	}
-	s.audit.Record(ctx, actor, "workspace.created", "workspace", string(ws.UID), "name="+name)
+	detail := "name=" + name
+	if len(in.Resources) > 0 {
+		sizing := make([]string, 0, len(in.Resources))
+		for _, k := range slices.Sorted(maps.Keys(in.Resources)) {
+			sizing = append(sizing, k+"="+in.Resources[k])
+		}
+		detail += " resources=" + strings.Join(sizing, ",")
+	}
+	s.audit.Record(ctx, actor, "workspace.created", "workspace", string(ws.UID), detail)
 	// Overrides get their own audit line: "who deviated from the template,
 	// on what" must be answerable without diffing CRs. Values are omitted
 	// on purpose (an env override may carry a credential).
@@ -352,6 +365,15 @@ func overridesSummary(ov *waasv1alpha2.WorkspaceOverrides) string {
 	}
 	if len(ov.ProtocolSettings) > 0 {
 		parts = append(parts, "protocolSettings="+strings.Join(slices.Sorted(maps.Keys(ov.ProtocolSettings)), ","))
+	}
+	if ov.Schedule != nil {
+		parts = append(parts, "schedule")
+	}
+	if len(ov.Labels) > 0 {
+		parts = append(parts, "labels")
+	}
+	if len(ov.Annotations) > 0 {
+		parts = append(parts, "annotations")
 	}
 	if len(parts) == 0 {
 		return ""
@@ -408,24 +430,27 @@ func (s *WorkspaceService) view(ctx context.Context, ws *waasv1alpha2.Workspace,
 // guarantees the role) and marks the audit line — fleet cleanup of any
 // user's workspace, same contract as DeleteRetainedVolume.
 func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, keepVolume, asAdmin bool) error {
+	fetch := func() (*waasv1alpha2.Workspace, error) {
+		if asAdmin {
+			return s.findByUID(ctx, id)
+		}
+		return s.fetchByID(ctx, actor, id)
+	}
 	var ws *waasv1alpha2.Workspace
 	var err error
-	if asAdmin {
-		ws, err = s.findByUID(ctx, id)
+	if keepVolume {
+		ws, err = fetch()
 	} else {
-		ws, err = s.fetchByID(ctx, actor, id)
+		ws, err = retryUpdate(ctx, s.kube, "workspace", fetch, func(ws *waasv1alpha2.Workspace) error {
+			if ws.Annotations == nil {
+				ws.Annotations = map[string]string{}
+			}
+			ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
+			return nil
+		})
 	}
 	if err != nil {
 		return err
-	}
-	if !keepVolume {
-		if ws.Annotations == nil {
-			ws.Annotations = map[string]string{}
-		}
-		ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
-		if err := s.kube.Update(ctx, ws); err != nil {
-			return fmt.Errorf("stamping volume choice on %s: %w", ws.Name, err)
-		}
 	}
 	if err := s.kube.Delete(ctx, ws); err != nil {
 		return fmt.Errorf("deleting workspace %s: %w", ws.Name, err)

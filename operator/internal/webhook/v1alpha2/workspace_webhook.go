@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -252,7 +253,7 @@ func (v *WorkspaceValidator) validate(ctx context.Context, oldWS, ws *waasv1alph
 		return append(homeWarnings, fmt.Sprintf("workspace policy enforcement bypassed for %q", caller)), nil
 	}
 
-	warnings, denial := v.enforce(ctx, ws, tpl, id, settingsBrought)
+	warnings, denial := v.enforce(ctx, ws, tpl, id, settingsBrought, oldWS == nil)
 	if denial == nil {
 		return append(warnings, homeWarnings...), nil
 	}
@@ -298,6 +299,17 @@ func (v *WorkspaceValidator) resolveIdentity(req admission.Request, ws *waasv1al
 // and reserved metadata keys. These are validity rules, not policy: they
 // hold for every caller.
 func (v *WorkspaceValidator) validateShape(oldWS, ws *waasv1alpha2.Workspace) *policy.Denial {
+	// The name and the owner are stamped as label values on everything the
+	// workspace owns. Creation only: a stored workspace must stay editable
+	// and deletable.
+	if oldWS == nil {
+		for field, value := range map[string]string{"metadata.name": ws.Name, "spec.owner": ws.Spec.Owner} {
+			if errs := validation.IsValidLabelValue(value); len(errs) > 0 {
+				return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
+					"%s %q cannot be used as a label value: %s", field, value, strings.Join(errs, "; "))}
+			}
+		}
+	}
 	if tns := ws.Spec.TargetNamespace; tns != "" {
 		if err := naming.ValidateLabel(tns); err != nil {
 			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf("spec.targetNamespace: %v", err)}
@@ -352,9 +364,10 @@ func (v *WorkspaceValidator) validateShape(oldWS, ws *waasv1alpha2.Workspace) *p
 //     identity — this is the platform's own decision, and it may be a
 //     SHARED namespace (an admin-chosen literal like "waas-workspaces"
 //     or an {os}/{templateName} pattern), so no per-user rule applies to
-//     it. Under the built-in "waas-{user}" default this branch coincides
-//     with (2) in the nominal case; it stays necessary for the shared
-//     patterns an admin opts into;
+//     it, UNLESS, at creation, it already exists labeled for another
+//     owner. Under the built-in "waas-{user}" default this branch
+//     coincides with (2) in the nominal case; it stays necessary for the
+//     shared patterns an admin opts into;
 //  2. a deviation to an existing namespace carrying this owner's
 //     ownership label;
 //  3. a deviation matching the identity-derived personal-namespace
@@ -362,17 +375,35 @@ func (v *WorkspaceValidator) validateShape(oldWS, ws *waasv1alpha2.Workspace) *p
 //     someone else (the prefix is a name rule, not proof of ownership).
 //
 // Admins may place anywhere.
-func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity) *policy.Denial {
+func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity, creating bool) *policy.Denial {
 	tns := ws.Spec.TargetNamespace
 	if tns == "" || ws.Annotations[waasv1alpha2.AnnotationRole] == "admin" {
 		return nil
 	}
+	existing := &corev1.Namespace{}
+	err := v.Client.Get(ctx, types.NamespacedName{Name: tns}, existing)
+	if err != nil && !apierrors.IsNotFound(err) {
+		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("fetching namespace %s: %v", tns, err)}
+	}
+	nsExists := err == nil
+	nsOwner := existing.Labels[waasv1alpha2.LabelOwner]
+	// A name is not proof of ownership, whichever rule produced it: a
+	// namespace labeled for another owner is refused.
+	foreign := &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
+		"spec.targetNamespace %q is the personal namespace of another user", tns)}
 	if def, err := policy.ResolvedDefaultNamespace(ws, tpl, id, v.DefaultNamespacePattern); err == nil && tns == def {
+		// The operator labels personal namespaces only, but a pattern can
+		// resolve to the name of one, and an admin can label any namespace.
+		// Creation only: the placement is frozen, and a stored workspace
+		// must still resume and be edited.
+		if creating && nsExists && nsOwner != "" && nsOwner != ws.Spec.Owner {
+			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
+				"the default namespace %q is labeled for another owner; an administrator must set its %s label to %s, or change the placement pattern",
+				tns, waasv1alpha2.LabelOwner, ws.Spec.Owner)}
+		}
 		return nil
 	}
-	existing := &corev1.Namespace{}
-	nsExists := v.Client.Get(ctx, types.NamespacedName{Name: tns}, existing) == nil
-	if nsExists && existing.Labels[waasv1alpha2.LabelOwner] == ws.Spec.Owner {
+	if nsExists && nsOwner == ws.Spec.Owner {
 		return nil
 	}
 	// Shared resolution (naming): a hand-made "waas-"+Sanitize(user)
@@ -381,12 +412,10 @@ func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *wa
 	// denial message; the rule itself is the shared predicate.
 	userNS := naming.PersonalNamespace(id.Username, id.Owner)
 	if naming.IsPersonalNamespaceOf(id.Username, id.Owner, tns) {
-		// A name rule is not proof of ownership (see the predicate's
-		// doc): an existing namespace owned by someone else is refused,
-		// a free name stays this user's to create.
-		if nsExists && existing.Labels[waasv1alpha2.LabelOwner] != "" {
-			return &policy.Denial{Reason: policy.ReasonPlacementDenied, Message: fmt.Sprintf(
-				"spec.targetNamespace %q is the personal namespace of another user", tns)}
+		// An existing namespace owned by someone else is refused, a free
+		// name stays this user's to create.
+		if nsExists && nsOwner != "" {
+			return foreign
 		}
 		return nil
 	}
@@ -443,8 +472,8 @@ func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws 
 }
 
 // enforce runs the full governance decision for one workspace.
-func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity, settingsBrought bool) (admission.Warnings, *policy.Denial) {
-	if d := v.checkPlacementOwnership(ctx, ws, tpl, id); d != nil {
+func (v *WorkspaceValidator) enforce(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, id policy.Identity, settingsBrought, creating bool) (admission.Warnings, *policy.Denial) {
+	if d := v.checkPlacementOwnership(ctx, ws, tpl, id, creating); d != nil {
 		return nil, d
 	}
 	if d := v.checkWorkloadNameCollision(ctx, ws); d != nil {

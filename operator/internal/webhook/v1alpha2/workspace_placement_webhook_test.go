@@ -7,11 +7,15 @@ package v1alpha2
 // every caller.
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
@@ -180,10 +184,10 @@ func TestReservedMetadataKeysDenied(t *testing.T) {
 }
 
 // The precedence chain's resolved default is the PLATFORM's decision:
-// it must be admitted for everyone — even a shared namespace (an
-// admin-chosen literal or {os}/{templateName} pattern), even without the
-// "placement" override right. Deviations stay gated.
-func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
+// it needs no "placement" override right, even when it is a shared
+// namespace (an admin-chosen literal or {os}/{templateName} pattern).
+// Deviations stay gated.
+func TestPlacementResolvedDefaultNeedsNoOverrideRight(t *testing.T) {
 	// No placement on the template, no override right, global pattern set.
 	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
 	v.DefaultNamespacePattern = "waas-{os}-pool"
@@ -225,5 +229,86 @@ func TestPlacementResolvedDefaultIsAlwaysAdmitted(t *testing.T) {
 	if _, err := v.ValidateCreate(asCaller(apiSA), deviant); err == nil ||
 		!strings.Contains(err.Error(), "OverrideNotAllowed") {
 		t.Fatalf("deviating from the default must need the placement right, got %v", err)
+	}
+}
+
+// The resolved default is a name too: when a pattern makes it land on a
+// namespace labeled for another owner, it is refused at creation, with
+// the way out for an admin. A stored workspace still resumes and is
+// edited.
+func TestPlacementResolvedDefaultOwnedByAnotherUserDenied(t *testing.T) {
+	ns := func(owner string) *corev1.Namespace {
+		n := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "waas-alice-lab"}}
+		if owner != "" {
+			n.Labels = map[string]string{waasv1alpha2.LabelOwner: owner}
+		}
+		return n
+	}
+	for owner, denied := range map[string]bool{"someone-else-uuid": true, ownerUUID: false, "": false} {
+		template := tpl()
+		template.Spec.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "waas-{user}-{workspace}"}
+		template.Spec.Overrides = &waasv1alpha2.TemplateOverrides{
+			AllowedFields: []waasv1alpha2.OverridableField{waasv1alpha2.FieldMetadata},
+		}
+		v := newValidator(t, template, catalogImage(), defaultPolicy(), ns(owner))
+		ws := workspace("w1", func(w *waasv1alpha2.Workspace) {
+			w.Spec.DisplayName = "lab"
+			w.Spec.TargetNamespace = "waas-alice-lab"
+		})
+		_, err := v.ValidateCreate(asCaller(apiSA), ws)
+		if denied != (err != nil && strings.Contains(err.Error(), "PlacementDenied") &&
+			strings.Contains(err.Error(), waasv1alpha2.LabelOwner+" label to "+ownerUUID)) {
+			t.Fatalf("namespace owner %q: denied=%t expected, got %v", owner, denied, err)
+		}
+		stored := ws.DeepCopy()
+		stored.Spec.Paused = true
+		resumed := stored.DeepCopy()
+		resumed.Spec.Paused = false
+		if _, err := v.ValidateUpdate(asCaller(apiSA), stored, resumed); err != nil {
+			t.Fatalf("namespace owner %q: a stored workspace must resume, got %v", owner, err)
+		}
+		edited := stored.DeepCopy()
+		edited.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Labels: map[string]string{"team": "a"}}
+		if _, err := v.ValidateUpdate(asCaller(apiSA), stored, edited); err != nil {
+			t.Fatalf("namespace owner %q: a stored workspace must stay editable, got %v", owner, err)
+		}
+	}
+}
+
+// A namespace that cannot be read is an internal error, not a free name.
+func TestPlacementNamespaceReadErrorIsInternal(t *testing.T) {
+	v := newValidator(t, placementTemplate(), catalogImage(), defaultPolicy())
+	v.Client = interceptor.NewClient(v.Client.(client.WithWatch), interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*corev1.Namespace); ok {
+				return errors.New("boom")
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+	ws := workspace("w1", func(w *waasv1alpha2.Workspace) { w.Spec.TargetNamespace = "waas-alice" })
+	if _, err := v.ValidateCreate(asCaller(apiSA), ws); err == nil || !strings.Contains(err.Error(), "fetching namespace") {
+		t.Fatalf("expected an internal error, got %v", err)
+	}
+}
+
+// The name and the owner become label values: refused at creation when
+// they cannot be one, while a stored workspace stays editable.
+func TestCreateRefusesNameOrOwnerUnusableAsLabelValue(t *testing.T) {
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
+	long := strings.Repeat("a", 64)
+	for _, ws := range []*waasv1alpha2.Workspace{
+		workspace(long),
+		workspace("w1", func(w *waasv1alpha2.Workspace) { w.Spec.Owner = long }),
+	} {
+		if _, err := v.ValidateCreate(asCaller(apiSA), ws); err == nil || !strings.Contains(err.Error(), "label value") {
+			t.Fatalf("expected a label-value denial, got %v", err)
+		}
+	}
+	stored := workspace(long)
+	edited := stored.DeepCopy()
+	edited.Spec.DisplayName = "renamed"
+	if _, err := v.ValidateUpdate(asCaller(apiSA), stored, edited); err != nil {
+		t.Fatalf("a stored workspace must stay editable, got %v", err)
 	}
 }
