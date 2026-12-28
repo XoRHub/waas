@@ -217,8 +217,8 @@ func TestServesTheFileRoutesAlone(t *testing.T) {
 
 // Nothing is dialed for a session the api-server did not mark (a remote
 // machine, a desktop without the sidecar, kasmvnc included) nor for a
-// protocol the agent does not serve: the session password never goes to
-// port 4800 of an unmarked host.
+// protocol the agent does not serve: the session password only ever goes
+// to a sidecar.
 func TestRefusesSessionsWithoutTheAgent(t *testing.T) {
 	for name, info := range map[string]proxy.ConnectionInfo{
 		"remote or undeclared vnc": {Protocol: "vnc", Port: 5900},

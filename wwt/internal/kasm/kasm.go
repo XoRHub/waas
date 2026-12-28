@@ -107,9 +107,8 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 
 	// /waas is the platform's own subtree, never the desktop's: only the
 	// mux's cookie refresh and wrapper page live there. The waas-agent's
-	// routes moved to /p/agent/{sid}/waas/…, and a portal still asking for
-	// them here must get a plain 404, not whatever the desktop serves under
-	// that name.
+	// routes moved to /p/agent/{sid}/waas/…: asked for here, they are a
+	// plain 404.
 	if p := path.Clean(rest); p == "/waas" || strings.HasPrefix(p, "/waas/") {
 		http.NotFound(w, r)
 		return

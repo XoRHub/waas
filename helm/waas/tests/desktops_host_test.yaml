@@ -52,8 +52,7 @@ tests:
           pattern: "--set desktops.host=desktops.waas.example.com"
         template: NOTES.txt
 
-  # The desktops' pages leave the portal's rule: a route kept there would
-  # be a way back onto the portal's origin.
+  # The desktops' pages leave the portal's rule: none of their routes stays.
   - it: routes the desktops' pages on their own hostname only (Ingress)
     template: ingress.yaml
     set:

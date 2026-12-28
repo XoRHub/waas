@@ -53,10 +53,9 @@ func cspHash(inline string) string {
 
 // serveFrame answers the wrapper page of a session. The page's own query
 // is the client's. The portal sets the session cookie first and asks for
-// this page without a token: the client shares the page's origin and can
-// read its URL. A token that came all the same is not handed on (a client
-// may have a token parameter of its own, Selkies), nor is the page's URL
-// sent as a referrer. portal is the portal's origin where it is not the
+// this page without a token; one that came all the same is not handed on
+// (a client may have a token parameter of its own, Selkies), nor is the
+// page's URL sent as a referrer. portal is the portal's origin where it is not the
 // page's own ("" on one hostname): the page is told whom it talks to.
 func serveFrame(w http.ResponseWriter, r *http.Request, a Annex, f Framed, sid, portal string) {
 	page, marker := f.ClientPage()

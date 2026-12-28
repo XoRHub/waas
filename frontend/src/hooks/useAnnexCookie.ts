@@ -7,9 +7,8 @@ import type { ConnectResult } from '@/types';
 /**
  * The first step of a viewer whose client is a page of the desktop
  * (KasmVNC, Selkies): wwt gets the session cookie from the connection
- * token BEFORE anything is framed, so that no URL the desktop's page can
- * read (its own, its parent's) ever carries the token, and a refused
- * token fails here, at once. The cookie IS the token and the desktop
+ * token BEFORE anything is framed, so that no framed page's URL ever
+ * carries the token, and a refused token fails here, at once. The cookie IS the token and the desktop
  * outlives its TTL: it is then re-set for as long as the viewer is
  * mounted, with the waas-agent's own (`agent`: files, audio) when the
  * session uses any of its routes; wwt answers 409 there for a desktop

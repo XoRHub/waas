@@ -11,6 +11,10 @@
 // Status.Address or broken credentials all pass readiness and only die at
 // connection time.
 //
+// When the deployment keeps the desktops' pages on a hostname of their own
+// (/connect answers desktopsHost), the kasmvnc and selkies sessions are
+// established there, after checking what each hostname refuses.
+//
 // It drives the SAME ingress the browser uses, so it needs a running
 // deployment (make dev-up dev-build dev-load dev-deploy dev-load-images,
 // or any validation environment):
@@ -287,6 +291,9 @@ type sessionInfo struct {
 	SessionID       string `json:"sessionId"`
 	ConnectionToken string `json:"connectionToken"`
 	Protocol        string `json:"protocol"`
+	// DesktopsHost is set when the deployment serves the kasmvnc and
+	// selkies pages on a hostname of their own (the chart's desktops.host).
+	DesktopsHost string `json:"desktopsHost"`
 }
 
 // connectOnce runs the full lifecycle for one protocol: create → ready →
@@ -330,26 +337,99 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 	case "kasmvnc":
 		// kasmvnc bypasses guacd: the proof is the KasmVNC RFB banner
 		// through wwt's reverse proxy.
-		if err := establishKasmSession(c.base, conn.SessionID, conn.ConnectionToken); err != nil {
+		if err := establishKasmSession(c.desktopsBase(t, conn), conn.SessionID, conn.ConnectionToken); err != nil {
 			t.Fatalf("kasmvnc session via wwt failed: %v", err)
 		}
 		t.Logf("kasmvnc session established through wwt (template %s)", template)
 	case "selkies":
 		// selkies bypasses guacd too: the proof is its client page and
 		// its WebSocket handshake through wwt's reverse proxy.
-		if err := establishSelkiesSession(c.base, conn.SessionID, conn.ConnectionToken); err != nil {
+		if err := establishSelkiesSession(c.desktopsBase(t, conn), conn.SessionID, conn.ConnectionToken); err != nil {
 			t.Fatalf("selkies session via wwt failed: %v", err)
 		}
 		t.Logf("selkies session established through wwt (template %s)", template)
 	default:
-		if err := establishSession(c.base, conn.ConnectionToken); err != nil {
+		tunnel, err := establishSession(c.base, conn.ConnectionToken)
+		if err != nil {
 			t.Fatalf("%s session via guacd failed: %v", protocol, err)
 		}
+		// Closing the tunnel ends the session: hold it until the checks ran.
+		defer tunnel.Close()
 		t.Logf("%s session established through guacd (template %s)", protocol, template)
 	}
 	for _, check := range checks {
 		check(t, ws, conn)
 	}
+}
+
+// desktopsBase is the base URL the session's pages are served at: c.base on
+// one hostname. On two, the desktops' hostname with the portal's scheme and
+// port (what the portal builds), once the split is proven to hold at the
+// ingress: no desktop page on the portal's hostname, no API on the
+// desktops', and the API refusing a cookie-borne request that comes from
+// the desktops' origin.
+func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
+	if conn.DesktopsHost == "" {
+		t.Logf("one hostname: %s pages on the portal's, no hostname split to check", conn.Protocol)
+		return c.base
+	}
+	u, err := url.Parse(c.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desktops := *u
+	desktops.Host = conn.DesktopsHost
+	if port := u.Port(); port != "" {
+		desktops.Host += ":" + port
+	}
+	base := desktops.String()
+
+	const api = "/api/v1/workspace-templates"
+	session := fmt.Sprintf("/p/%s/%s/", conn.Protocol, conn.SessionID)
+	query := "?token=" + url.QueryEscape(conn.ConnectionToken)
+	page, frame := session+query, session+"waas/frame"+query
+	bearer := http.Header{"Authorization": {"Bearer " + c.token}}
+	// A cookie-borne request of that origin, with Fetch Metadata over
+	// https only, as browsers do.
+	fromPage := func(origin, site string) http.Header {
+		h := http.Header{"Cookie": {"waas_session=" + c.token}, "Origin": {origin}}
+		if u.Scheme == "https" {
+			h.Set("Sec-Fetch-Site", site)
+		}
+		return h
+	}
+	for _, probe := range []struct {
+		what, url string
+		header    http.Header
+		want      int
+	}{
+		{"the desktop page on the portal's hostname", c.base + page, nil, http.StatusNotFound},
+		{"the wrapper page on the portal's hostname", c.base + frame, nil, http.StatusNotFound},
+		{"the wrapper page on the desktops' hostname", base + frame, nil, http.StatusOK},
+		{"the API on the desktops' hostname", base + api, bearer, http.StatusNotFound},
+		// The control: the same cookie-borne call from the portal's own
+		// origin is served, so the refusals around it are the hostnames'
+		// doing.
+		{"the API called from the portal's origin", c.base + api, fromPage(u.Scheme+"://"+u.Host, "same-origin"), http.StatusOK},
+		// The desktops' origin is not the API's.
+		{"the API called from the desktops' origin", c.base + api, fromPage(base, "same-site"), http.StatusUnauthorized},
+	} {
+		req, err := http.NewRequest(http.MethodGet, probe.url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header = probe.header.Clone()
+		resp, err := c.http.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", probe.what, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != probe.want {
+			t.Fatalf("%s: status %d, want %d", probe.what, resp.StatusCode, probe.want)
+		}
+	}
+	t.Logf("two hostnames: %s pages on %s, refused on the portal's; API refused there and from there", conn.Protocol, conn.DesktopsHost)
+	return base
 }
 
 // establishSession opens the wwt WebSocket and reads the guacd stream
@@ -358,10 +438,11 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 // "ready" — so an open socket is not success. Success is the first "sync"
 // (the protocol client completed its own connection and flushed a frame);
 // failure is an "error"/"disconnect" instruction or the stream closing.
-func establishSession(base, token string) error {
+// On success the open tunnel is returned for the caller to close.
+func establishSession(base, token string) (io.Closer, error) {
 	u, err := url.Parse(base)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	scheme := "ws"
 	if u.Scheme == "https" {
@@ -373,29 +454,35 @@ func establishSession(base, token string) error {
 	if err != nil {
 		if resp != nil {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return fmt.Errorf("websocket dial: %w (status %d: %s)", err, resp.StatusCode, strings.TrimSpace(string(body)))
+			return nil, fmt.Errorf("websocket dial: %w (status %d: %s)", err, resp.StatusCode, strings.TrimSpace(string(body)))
 		}
-		return fmt.Errorf("websocket dial: %w", err)
+		return nil, fmt.Errorf("websocket dial: %w", err)
 	}
-	defer sock.Close()
+	up := false
+	defer func() {
+		if !up {
+			sock.Close()
+		}
+	}()
 
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		sock.SetReadDeadline(deadline)
 		_, message, err := sock.ReadMessage()
 		if err != nil {
-			return fmt.Errorf("stream closed before the desktop came up: %w", err)
+			return nil, fmt.Errorf("stream closed before the desktop came up: %w", err)
 		}
 		instructions, err := parseInstructions(string(message))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, ins := range instructions {
 			switch ins.opcode {
 			case "sync":
-				return nil // desktop reached: protocol client is streaming
+				up = true
+				return sock, nil // desktop reached: protocol client is streaming
 			case "error", "disconnect":
-				return fmt.Errorf("guacd refused the session: %s %v", ins.opcode, ins.args)
+				return nil, fmt.Errorf("guacd refused the session: %s %v", ins.opcode, ins.args)
 			}
 		}
 	}

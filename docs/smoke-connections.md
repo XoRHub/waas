@@ -52,6 +52,21 @@ KubeVirt; `selkies` is opt-in, `WAAS_SMOKE_PROTOCOLS=vnc,kasmvnc,selkies`:
 its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY_TIMEOUT` (default 5m),
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
 
+## Two hostnames
+
+Nothing to set: when `/connect` answers `desktopsHost` (the chart's
+`desktops.host`; in dev, `make dev-deploy DEV_DESKTOPS_HOST=…`), the
+kasmvnc and selkies proofs above run on that hostname, with the portal's
+scheme and port, as the portal builds the URL. Before that, each of
+these sessions checks the split at the ingress: its page and its wrapper
+page are a `404` on the portal's hostname (the wrapper page a `200` on
+the desktops'), the API is a `404` on the desktops' hostname, and the API
+answers `401` to a cookie-borne request of the desktops' origin (`200`
+with the portal's, the control). Without `desktopsHost` the run is the
+one-hostname one: the log says so for each of these sessions, so a run
+meant to prove the split can be told from one that skipped it. The rest (`/ws`, `/p/agent`) stays on
+the portal's hostname in both modes.
+
 ## `vnc-audio` subtest: the PulseAudio port (4713)
 
 A live VNC session proves nothing about the audio port: guacd

@@ -36,10 +36,9 @@ WaaS {{ .Chart.AppVersion }} installed.
 
 {{- if not (include "waas.desktopsHost" .) }}
 WARNING: KasmVNC and Selkies desktops are served on the portal's own
-hostname (desktops.host is not set). A page such a desktop serves runs on
-the portal's origin: whoever controls the desktop can act through the API
-as the user who opened it. Do not administer WaaS from an account that
-opens these desktops, or give them a hostname of their own:
+hostname (desktops.host is not set) and share its origin. Do not
+administer WaaS from an account that opens these desktops, or give them a
+hostname of their own:
 
      --set desktops.host=desktops.{{ $portal | trimPrefix "*." }}
 

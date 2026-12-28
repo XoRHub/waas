@@ -83,22 +83,17 @@ applies whichever answered. `SameSite=Strict` is affordable because the
 SPA document is static and served without auth, and every authenticated
 call is a same-site XHR.
 
-**CSRF.** A cookie rides along by itself, so it is the transport a
-cross-site page could abuse; a header is not, since such a page cannot
-set one. A cookie-authenticated request is rejected unless
-`Sec-Fetch-Site` says `same-origin` (`api-server/internal/middleware/middleware.go`).
-Fetch Metadata rather than a synchronizer token: every current browser
-sends it and a script cannot forge it. A request without the header is
-not a browser (it uses the header transport), and `SameSite=Strict` is
-the backstop. CORS never sets `Access-Control-Allow-Credentials`: **do
+**CSRF.** The guard applies to the cookie transport only. A
+cookie-authenticated request is rejected unless `Sec-Fetch-Site` says
+`same-origin` (`auth.SameOriginRequest`, `shared/auth/fetchsite.go`).
+Without that header (not a browser, or a portal on plain http) the
+`Origin` header, when present, must name the host the request was sent
+to. `SameSite=Strict` is the backstop. CORS never sets `Access-Control-Allow-Credentials`: **do
 not add it.**
 
-The same gate guards `POST /auth/login`, which *mints* the cookie.
-`SameSite` does not help there (it governs whether a cookie is sent, not
-whether one may be set, and a top-level form POST is first-party).
-Ungated, a cross-site form carrying the attacker's credentials would
-sign the victim's browser into the attacker's account, and the victim's
-workspaces and clipboard would follow. The OIDC callback also mints the
+The same gate guards `POST /auth/login`, which *mints* the cookie: only
+the portal's own pages may sign a browser in. `SameSite` does not cover
+it (it governs whether a cookie is sent, not set). The OIDC callback also mints the
 cookie but is deliberately **not** gated: it arrives as a cross-site
 navigation from the IdP, and the one-shot state cookie authenticates it.
 
@@ -108,8 +103,8 @@ also sends a clearing `Set-Cookie`: `POST /auth/logout` sits behind
 `Auth` itself, so a browser whose session had died could never reach it.
 Two deliberate exceptions: a **503** never clears (it says nothing about
 the session, and clearing would turn a database hiccup into a
-fleet-wide sign-out), and neither does a **cross-site rejection**, which
-would otherwise hand any page on the internet a one-request sign-out.
+fleet-wide sign-out), and neither does a **cross-site rejection**: a
+request the platform refuses to trust must not change the session.
 
 ## Session revocation (`users.tokens_valid_after`)
 

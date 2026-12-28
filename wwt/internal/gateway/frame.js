@@ -1,9 +1,8 @@
 // The script of the wrapper page (frame.go). The page sits between the
 // portal and the desktop's own web client, which it frames on its own
 // origin: the portal never reads the client's document, it exchanges the
-// closed list of messages below with this page. The client shares this
-// page's origin and can forge anything sent from here: the portal takes
-// every message as a hint, never as a fact.
+// closed list of messages below with this page, and takes every one as a
+// hint, never as a fact.
 (() => {
   const frame = document.getElementById('client');
   // The portal is on this very origin, unless wwt names another: the

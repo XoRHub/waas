@@ -162,8 +162,7 @@ func (h *Annex) PortalOnly() {}
 // Authorize: a session of a protocol the agent serves whose desktop the
 // api-server marked as served by it, and nothing else. The mark is only
 // ever set for a pod of this cluster whose template runs the agent and
-// that carries the sidecar, so wwt never sends the session password to
-// port 4800 of a remote machine, nor of a desktop without the sidecar.
+// that carries the sidecar: the session password only ever goes to one.
 func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) (int, string) {
 	if p, _ := protocol.Lookup(info.Protocol); len(p.AgentFeatures) == 0 || !info.Agent {
 		return http.StatusConflict, "this session has no waas-agent"
