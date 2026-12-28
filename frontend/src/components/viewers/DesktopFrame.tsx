@@ -136,24 +136,20 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       ref={frameRef}
       src={src}
       title={t('connect.desktopFrame', 'Remote desktop')}
+      // No sandbox: it breaks printing and KasmVNC's second display
+      // (docs/kasmvnc-internals.md, "Two hostnames").
       // What the policy grants, and no more: it bounds the client where
       // the wrapper is served from another origin (desktops.host).
       allow={[
         caps?.clipboardPaste && 'clipboard-read',
         caps?.clipboardCopy && 'clipboard-write',
         ...features,
+        // AZERTY detection and the Ctrl remap; no sleep during a session.
+        'keyboard-map',
+        'screen-wake-lock',
       ]
         .filter(Boolean)
         .join('; ')}
-      // On a hostname of its own the desktop's page may do there what a
-      // page does, but not navigate the portal's tab away (no
-      // allow-top-navigation): a look-alike of the portal in its place.
-      // Not on the portal's origin, where a page can lift its own sandbox.
-      sandbox={
-        origin === window.location.origin
-          ? undefined
-          : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock'
-      }
       className="absolute inset-0 h-full w-full border-0"
       onLoad={() => {
         if (answered.current) return;

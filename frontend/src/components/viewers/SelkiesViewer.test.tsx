@@ -104,10 +104,8 @@ describe('SelkiesViewer', () => {
     );
     await waitFor(() => expect(frame()).not.toBeNull());
     expect(frame()!.src).toBe(`${there}/p/selkies/s%201/waas/frame`);
-    // The desktop's page cannot navigate the portal's tab away.
-    const sandbox = frame()!.getAttribute('sandbox')!.split(' ');
-    expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-same-origin']));
-    expect(sandbox.filter((flag) => flag.includes('top-navigation'))).toEqual([]);
+    // No sandbox: it breaks printing and KasmVNC's second display.
+    expect(frame()!.hasAttribute('sandbox')).toBe(false);
 
     // Only that origin is listened to: not the portal's own any more.
     await report(frame()!, 'ready');
@@ -125,12 +123,14 @@ describe('SelkiesViewer', () => {
     });
     await waitFor(() => expect(all.frame()).not.toBeNull());
     expect(all.frame()!.getAttribute('allow')).toBe(
-      'clipboard-read; clipboard-write; microphone; autoplay; camera; gamepad; fullscreen',
+      'clipboard-read; clipboard-write; microphone; autoplay; camera; gamepad; fullscreen; keyboard-map; screen-wake-lock',
     );
     cleanup();
     const none = mount(false, { clipboardCopy: false, clipboardPaste: false, microphone: false });
     await waitFor(() => expect(none.frame()).not.toBeNull());
-    expect(none.frame()!.getAttribute('allow')).toBe('camera; gamepad; fullscreen');
+    expect(none.frame()!.getAttribute('allow')).toBe(
+      'camera; gamepad; fullscreen; keyboard-map; screen-wake-lock',
+    );
   });
 
   it('reports connected, and takes the keyboard when asked to, once the client page loaded', async () => {

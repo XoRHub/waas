@@ -581,8 +581,8 @@ func TestDesktopsHostNamesThePortalOrigin(t *testing.T) {
 		}
 		// Delegated by name: on another origin than the portal's nothing
 		// is granted by default (KasmVNC's extra displays).
-		if !strings.Contains(w.Body.String(), "; window-management\"") {
-			t.Errorf("%s: the client must be allowed window-management: %s", tc.host, w.Body)
+		if !strings.Contains(w.Body.String(), "; window-management; keyboard-map; screen-wake-lock\"") {
+			t.Errorf("%s: the client must be allowed window-management, keyboard-map and screen-wake-lock: %s", tc.host, w.Body)
 		}
 		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "; frame-ancestors "+tc.origin+";") || !strings.Contains(csp, "frame-src 'self'") {
 			t.Errorf("%s: the page must be framed by %s alone, got %q", tc.host, tc.origin, csp)

@@ -447,7 +447,8 @@ served from another origin than the portal's (§ Two hostnames).
 - **Browser features.** The portal's iframe carries an `allow` list
   built from the session capabilities (clipboard directions; for
   Selkies also the microphone, autoplay, and the camera, gamepad and
-  fullscreen the policy does not model); the page passes on all it was
+  fullscreen the policy does not model; for both, `keyboard-map` and
+  `screen-wake-lock`); the page passes on all it was
   given. It only bounds the client once the two origins differ (two
   hostnames): a feature a same-origin frame gets without being listed
   is then refused unless the list names it.
@@ -471,7 +472,7 @@ portal has more than one. One value feeds four places:
 | Ingress, HTTPRoute | `/p/kasmvnc` and `/p/selkies` are routed on the desktops' hostname only (a second rule, a second `HTTPRoute`), with the Ingress' certificate extended to it (a Gateway's listener and its certificate are the operator's to extend) |
 | wwt (`WWT_DESKTOPS_HOST`, `WWT_PORTAL_HOST`) | `Mux.Guard`, in front of every route: the `Framed` annexes answer on the desktops' hostname only (404 on the portal's), and that hostname serves nothing else (no `/ws`, no `/p/agent`, no probe). Matching is on the name in the `Host` header, whatever the port |
 | api-server (`WAAS_DESKTOPS_HOST`) | `/connect` answers `desktopsHost`; the portal builds the route's URL from it with its own scheme and port (`frontend/src/lib/desktopRoute.ts`). Every request sent to that hostname is answered 404 (`middleware.NotOnHost`): the API there would be same-origin with a desktop's page |
-| portal's nginx (a mounted one-line file) | the CSP gets `frame-src` and `connect-src` for that hostname (`frontend/nginx.conf`, `$csp_desktops`) |
+| portal's nginx (a mounted one-line file) | the CSP gets `frame-src` and `connect-src` for that hostname (`frontend/nginx.conf`, `$csp_desktops`). On either setting it answers 404, not the SPA, under `/p/kasmvnc` and `/p/selkies` |
 
 What wwt then does on the desktops' hostname:
 
@@ -490,9 +491,12 @@ What wwt then does on the desktops' hostname:
   `frame-ancestors 'self'`): `gateway.Upstream` rewrites it to
   `'self' <portal>`, adds it where the client had none, and drops
   `X-Frame-Options`.
-- **Sandbox.** The portal's iframe gets `sandbox` without
-  `allow-top-navigation`: the desktop's page cannot replace the portal's
-  tab. Not on one hostname, where a page can lift its own sandbox.
+- **The portal's tab (accepted risk).** The iframe has no `sandbox`: it
+  breaks printing and KasmVNC's second display. After a click of the user
+  in it, a desktop's page can therefore navigate the portal's tab away,
+  to a look-alike of the sign-in page (phishing). It still cannot reach
+  the API, which the separate origin protects. The admin limiting which
+  images users can run is what bounds this.
 - **The API stays out of reach.** A request from the desktops' hostname
   to the portal's is same-site: the browser attaches `waas_session`, and
   the Fetch Metadata guard refuses it (`Sec-Fetch-Site: same-site`;
@@ -502,7 +506,8 @@ What wwt then does on the desktops' hostname:
   is one, to name the host the request was sent to.
 - **Delegation.** Nothing is granted by default to a frame of another
   origin: the portal's `allow` and the wrapper's name each feature,
-  `window-management` included (KasmVNC's extra displays).
+  `window-management` (KasmVNC's extra displays), `keyboard-map` (AZERTY
+  detection, Ctrl remap) and `screen-wake-lock` included.
 
 Not covered: a desktop attacking another desktop opened in the same
 browser (one hostname for all), and a cookie planted on a parent domain

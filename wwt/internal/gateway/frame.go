@@ -36,7 +36,7 @@ const frameCSS = `html,body,iframe{display:block;width:100%;height:100%;margin:0
 // this page (its own iframe's allow, set from the policy): all of them are
 // passed on.
 const frameHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote desktop</title><style>` + frameCSS + `</style></head>` +
-	`<body><iframe id="client" title="Remote desktop" allow="clipboard-read; clipboard-write; microphone; camera; gamepad; fullscreen; autoplay; window-management"`
+	`<body><iframe id="client" title="Remote desktop" allow="clipboard-read; clipboard-write; microphone; camera; gamepad; fullscreen; autoplay; window-management; keyboard-map; screen-wake-lock"`
 
 // frameCSP lets the page run its one script, apply its one style and
 // frame its own origin, nothing else, under the portal only: ancestor is
