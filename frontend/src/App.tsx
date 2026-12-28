@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ErrorToast } from '@/components/ErrorToast';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { applyTheme, storedTheme, watchSystemTheme } from '@/lib/theme';
 import { useSessionBoot } from '@/hooks/useSessionBoot';
 import { usePreferencesSync } from '@/hooks/usePreferencesSync';
 import { useAuthStore } from '@/stores/authStore';
+import { errorToastMutationCache } from '@/stores/errorToastStore';
 import type { Theme } from '@/types';
 import { LoginPage } from '@/pages/LoginPage';
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
@@ -21,6 +23,7 @@ import { GovernancePage } from '@/pages/admin/GovernancePage';
 import { AuditPage } from '@/pages/admin/AuditPage';
 
 const queryClient = new QueryClient({
+  mutationCache: errorToastMutationCache(),
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false },
   },
@@ -78,6 +81,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <ErrorToast />
     </QueryClientProvider>
   );
 }

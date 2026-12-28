@@ -86,7 +86,7 @@ function IdentityCard() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user)!;
   const sso = user.sso;
-  const update = useUpdateProfile();
+  const update = useUpdateProfile({ inlineError: true });
   const [displayName, setDisplayName] = useState(user.displayName ?? '');
   const [email, setEmail] = useState(user.email ?? '');
   const [saved, setSaved] = useState(false);
@@ -148,7 +148,7 @@ function IdentityCard() {
 function PreferencesCard() {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user)!;
-  const update = useUpdateProfile();
+  const update = useUpdateProfile({ inlineError: true });
   const [saved, setSaved] = useState(false);
 
   const save = (prefs: Partial<NonNullable<typeof user.preferences>>) => {
@@ -243,7 +243,7 @@ function PasswordCard() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user)!;
   const sso = user.sso;
-  const update = useUpdateProfile();
+  const update = useUpdateProfile({ inlineError: true });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');

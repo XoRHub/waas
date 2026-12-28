@@ -27,8 +27,9 @@ export function TemplatesPage() {
   const templates = useTemplates();
   const remove = useDeleteTemplate();
   const [editing, setEditing] = useState<{ isNew: boolean; input: TemplateInput } | null>(null);
-  // The portal has no toast: what the server says about the last save
-  // stays above the list until dismissed or the next save.
+  // Warnings, not failures, so not for the error toast: what the server
+  // says about the last save stays above the list until dismissed or the
+  // next save.
   const [warnings, setWarnings] = useState<string[]>([]);
 
   return (

@@ -86,7 +86,7 @@ export function SessionOverlay({
   const meta = useProtocolMeta();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
-  const updateRemap = useUpdateProfile(); // own instance: its error is the remap editor's alone
+  const updateRemap = useUpdateProfile({ inlineError: true }); // own instance: its error is the remap editor's alone
   const saveRemote = useSaveRemoteWorkspace();
   const [open, setOpen] = useState(false);
   // Live clipboard state starts at the grant (wwt starts there too).

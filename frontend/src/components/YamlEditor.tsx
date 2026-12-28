@@ -1,5 +1,7 @@
-import { useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { parseDocument, LineCounter } from 'yaml';
+import { useEscape } from '@/hooks/useEscape';
 
 export interface YamlIssue {
   /** 1-based line, 0 = document-level. */
@@ -167,8 +169,18 @@ export function YamlEditor({
   readOnly?: boolean;
   placeholder?: string;
 }) {
+  const { t } = useTranslation();
+  const hintId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  // Tab indents, so the keyboard needs another way out: Escape hands Tab
+  // back to the browser until the editor is left or typed in again.
+  // Through useEscape, so that this Escape does not also close the dialog
+  // the editor sits in.
+  const [focused, setFocused] = useState(false);
+  const [released, setReleased] = useState(false);
+  const capturesTab = !readOnly && !released;
+  useEscape(focused && capturesTab, () => setReleased(true));
 
   const { issues } = useMemo(() => parseYaml(value, validate), [value, validate]);
   const badLines = useMemo(() => new Set(issues.map((i) => i.line)), [issues]);
@@ -184,7 +196,7 @@ export function YamlEditor({
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Modified Tab keeps its native meaning (focus traversal etc.), and
     // a readOnly editor must stay tabbable-through.
-    if (readOnly || e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!capturesTab || e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     const el = e.currentTarget;
     const edit = computeTabEdit(el.value, el.selectionStart, el.selectionEnd, e.shiftKey);
@@ -233,8 +245,17 @@ export function YamlEditor({
         <textarea
           ref={textareaRef}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            setReleased(false);
+            onChange(e.target.value);
+          }}
           onKeyDown={onKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setReleased(false);
+          }}
+          aria-describedby={readOnly ? undefined : hintId}
           onScroll={syncScroll}
           rows={rows}
           readOnly={readOnly}
@@ -249,6 +270,12 @@ export function YamlEditor({
           style={{ lineHeight: '1.25rem' }}
         />
       </div>
+      {/* Under the editor, never over its text. */}
+      {!readOnly && (
+        <p id={hintId} className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          {t(released ? 'app.yamlTabReleasedHint' : 'app.yamlTabHint')}
+        </p>
+      )}
       {!readOnly && issues.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-xs text-red-600 dark:text-red-400">
           {issues.slice(0, 5).map((issue, i) => (

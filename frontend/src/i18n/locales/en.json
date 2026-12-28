@@ -13,6 +13,8 @@
     "actions": "Actions",
     "edit": "Edit",
     "close": "Close",
+    "yamlTabHint": "Tab indents. To leave the editor, press Escape, then Tab.",
+    "yamlTabReleasedHint": "Tab now leaves the editor. Typing makes it indent again.",
     "unreachable": "Can't reach the server right now. Your session may still be valid — try again in a moment."
   },
   "login": {
@@ -80,7 +82,9 @@
     "cpu": "CPU",
     "memory": "Memory",
     "max": "max {{value}}",
-    "quotaRemaining": "Remaining quota: {{cpu}} vCPU / {{memory}}",
+    "quotaRemaining": "Remaining quota: {{cpu}} / {{memory}}",
+    "quotaUnlimitedCpu": "unlimited CPU",
+    "quotaUnlimitedMemory": "unlimited memory",
     "openWhere": "Where should your workspace open?",
     "openWhereHint": "You can change this anytime from your profile.",
     "openSameTab": "This tab",
@@ -249,6 +253,7 @@
     "starting": "Starting your desktop…",
     "wakeHint": "This can take a moment while the workspace scales back up.",
     "suspended": "“{{name}}” has been suspended.",
+    "resumeRefused": "“{{name}}” could not be resumed.",
     "wakeTimeout": "“{{name}}” did not become ready in time. It may still be starting — retry, or check its status from the portal.",
     "notFound": "This workspace no longer exists."
   },
@@ -333,6 +338,7 @@
       "imageFreeHint": "Free field: any image reference is accepted — with a catalog selected, typing also filters its images.",
       "applyRecommendation": "Apply catalog recommendations",
       "applyRecommendationHint": "Prefills securityContext/volumes/env from the catalog into the workload below, and the protocols when none is set yet — review and adjust before saving.",
+      "recommendationInvalidYaml": "The workload YAML has errors or is not a mapping: fix it, then apply the recommendations.",
       "profileHardened": "Hardened",
       "profileNormal": "Normal",
       "imageVersion": "Version",
@@ -702,6 +708,7 @@
     "filesUploading": "Uploading…",
     "filesDownloading": "Downloading…",
     "filesReplaceConfirm": "Replace {{names}} on the remote machine?",
+    "filesReplaceUnknownConfirm": "The content of this folder is not known: files of the same name on the remote machine will be replaced. Send anyway?",
     "filesUploaded_one": "{{count}} file uploaded to Uploads",
     "filesUploaded_other": "{{count}} files uploaded to Uploads",
     "filesTooLarge": "Too large for this workspace's upload limit",
