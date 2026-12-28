@@ -519,7 +519,9 @@ signed in takes the planted cookie for its session and works in the
 planter's account. The `__Host-` prefix closes both (a later change).
 
 Dev env: `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
-(empty, the default, is one hostname).
+(empty, the default, is one hostname); `make smoke` then runs on both
+names (`docs/smoke-connections.md` § Two hostnames). The decision is
+ADR 0008 (`docs/adr/0008-desktops-hostname.md`).
 
 ## Capabilities vs the Kasm platform
 

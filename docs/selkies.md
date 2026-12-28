@@ -138,7 +138,8 @@ token, session match, session-scoped cookie).
   its session path nor raise the browser's Basic prompt on the portal's
   origin. For the same reason the fetch of a service worker's script
   (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the answer
-  (ADR 0005, Lot S-A): the chart's optional `desktops.host`
+  (ADR 0008, `docs/adr/0008-desktops-hostname.md`): the chart's optional
+  `desktops.host`
   (`docs/kasmvnc-internals.md` § Two hostnames).
 - **Token.** The portal first sets the gateway cookie
   (`/p/selkies/{sid}/waas/session?token=…`, answered by the mux), then
