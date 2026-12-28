@@ -338,9 +338,8 @@ func TestFramePageIsServedByTheMuxNotTheAnnex(t *testing.T) {
 	expect(t, f.do(get("/fake/sess-1/waas/frame?token="+token)), http.StatusConflict, "refused by the annex")
 }
 
-// A desktop's page must not install a service worker: it would answer for
-// the session's subtree, the wrapper page included. The browser names the
-// fetch of a worker's script, which never reaches the annex.
+// No service worker under a session's path: the fetch of a worker's
+// script never reaches the annex.
 func TestServiceWorkerScriptIsRefused(t *testing.T) {
 	f := newFixture(t)
 	r := get("/fake/sess-1/sw.js?token=" + f.token(t, "sess-1", time.Minute))
@@ -511,9 +510,8 @@ func onHost(r *http.Request, host string) *http.Request {
 }
 
 // With a hostname for the desktops, their pages are served there and
-// nowhere else, and nothing else is served there: a desktop's page keeps
-// no URL on the portal's origin, and finds none of the portal's routes on
-// its own. Without one, the guard is not even in the way.
+// nowhere else, and nothing else is served there. Without one, the guard
+// is not even in the way.
 func TestGuardKeepsTheTwoHostnamesApart(t *testing.T) {
 	passed := false
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true })

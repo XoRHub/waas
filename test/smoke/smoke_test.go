@@ -389,9 +389,8 @@ func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
 	query := "?token=" + url.QueryEscape(conn.ConnectionToken)
 	page, frame := session+query, session+"waas/frame"+query
 	bearer := http.Header{"Authorization": {"Bearer " + c.token}}
-	// What a browser sends with a fetch from a page of that origin: the
-	// user's session cookie (same site), the origin and, over https only,
-	// Fetch Metadata.
+	// A cookie-borne request of that origin, with Fetch Metadata over
+	// https only, as browsers do.
 	fromPage := func(origin, site string) http.Header {
 		h := http.Header{"Cookie": {"waas_session=" + c.token}, "Origin": {origin}}
 		if u.Scheme == "https" {
@@ -412,7 +411,7 @@ func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
 		// origin is served, so the refusals around it are the hostnames'
 		// doing.
 		{"the API called from the portal's origin", c.base + api, fromPage(u.Scheme+"://"+u.Host, "same-origin"), http.StatusOK},
-		// The same from a desktop's page.
+		// The desktops' origin is not the API's.
 		{"the API called from the desktops' origin", c.base + api, fromPage(base, "same-site"), http.StatusUnauthorized},
 	} {
 		req, err := http.NewRequest(http.MethodGet, probe.url, nil)

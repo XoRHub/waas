@@ -584,7 +584,7 @@ func TestWrapperPageIsNotTheDesktops(t *testing.T) {
 // The waas-agent's routes moved to /p/agent: under the kasmvnc session
 // they are a 404 whatever the token grants, answered here — neither the
 // sidecar (nothing relays to it from this annex any more) nor the
-// desktop, which could serve anything under that name, is reached.
+// desktop is reached.
 func TestFormerAgentRoutesAreGone(t *testing.T) {
 	upstream, hits := newFakeKasmVNC(t)
 	handler, signer := newTestHandler(t, &fakeAPI{info: kasmInfo(t, upstream)})

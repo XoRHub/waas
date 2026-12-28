@@ -129,10 +129,9 @@ func (s *WorkspaceService) workspacePod(ctx context.Context, ws *waasv1alpha2.Wo
 // agentServes reports whether a waas-agent serves the workspace's
 // sessions of the named protocol: its template runs the agent for it
 // and every running pod of the workspace carries the sidecar. The
-// template alone is not enough: a pod started before the agent was
-// declared (or existed), an operator without the agent image or a
-// password the sidecar cannot read leave port 4800 to whatever the
-// desktop runs, and wwt would hand it the session password.
+// template alone is not enough: a running pod may lack the sidecar
+// (started before the agent was declared, operator without the agent
+// image), and the session password only ever goes to a sidecar.
 // Fails closed (no pod, a list error). On kasmvnc the sidecar also
 // counts under the name v0.8.0 gave it, until those pods restart.
 func (s *WorkspaceService) agentServes(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, name string) bool {

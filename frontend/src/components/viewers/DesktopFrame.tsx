@@ -47,10 +47,8 @@ interface Props {
  * A desktop's own web client (KasmVNC, Selkies), embedded through the
  * wrapper page wwt serves for the session: the portal never reads the
  * client's document, it exchanges a closed list of messages with the
- * wrapper. The desktop can forge every one of them, so each is taken as
- * a hint, and none carries more than a desktop may do to its own user:
- * open the menu, close a surface, pass for active (which holds off the
- * idle disconnect), end its own session, take the keyboard once.
+ * wrapper. Each is taken as a hint, never as a fact, and none carries
+ * more than a desktop may do to its own user.
  */
 export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function DesktopFrame(
   { path, query, capabilities: caps, features = [], ...callbacks },
@@ -89,8 +87,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       taken = now;
       tellKeys();
     });
-    // Anything not posted by THIS pane's wrapper is ignored: another
-    // pane, a popup or a foreign origin must not drive this session.
+    // Anything not posted by THIS pane's wrapper is ignored.
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frameRef.current?.contentWindow || e.origin !== origin) return;
       const msg = (e.data ?? {}) as FrameMessage;

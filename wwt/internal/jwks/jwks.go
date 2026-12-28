@@ -32,8 +32,8 @@ type Client struct {
 
 const (
 	cacheTTL = 5 * time.Minute
-	// The kid is read before the signature is checked, so junk tokens must
-	// not be able to drive fetches. A key rotated within this delay of the
+	// At most one fetch per retryDelay, whatever kid is asked for (it is
+	// read before the signature is checked). A key rotated within this delay of the
 	// last attempt is refused until it elapses, and so is every uncached kid
 	// after a failed fetch, the very first one at startup included.
 	retryDelay = 10 * time.Second

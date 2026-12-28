@@ -12,12 +12,11 @@ stands, the path prefix `/p/<protocol>/<session>` included.
 The annex protocols (kasmvnc, selkies) show a web client that the
 desktop image serves, reverse-proxied by `wwt` under
 `/p/<protocol>/<session>`. On one hostname, that content shares the
-portal's origin: the browser gives a page a desktop serves the same
-standing as the portal itself, the API included. vnc, rdp and ssh are
-not concerned: guacd draws them, the desktop serves no page.
+portal's origin. vnc, rdp and ssh are not concerned: guacd draws them,
+the desktop serves no page.
 
-ADR 0005 narrowed that exposure (headers dropped from every annex
-answer) and left the separation as a long-term answer. It had also
+ADR 0005 dropped a few headers from every annex answer and left the
+separation of the two origins as a long-term answer. It had also
 refused a wildcard hostname per session, for its DNS and certificate
 cost.
 
@@ -35,20 +34,19 @@ cost.
    Ingress and HTTPRoute route the two prefixes on the desktops'
    hostname only; `wwt` answers them there only and serves nothing else
    on that name; the api-server refuses every request sent to that name,
-   and guards cookie-borne requests against another origin (over https by
-   Fetch Metadata, `same-origin` only: same-site is not enough, the
-   desktops' hostname is a sibling; over plain http, where browsers send
-   none, by the `Origin` header when present); the portal's CSP names that hostname for framing and for the session cookie's refresh,
-   nothing more.
+   and serves cookie-borne requests of its own origin only (Fetch
+   Metadata over https, the `Origin` header over plain http); the
+   portal's CSP names that hostname for framing and for the session
+   cookie's refresh, nothing more.
 4. **One code path for both modes.** The portal never reads the client's
    document: a WaaS wrapper page, served on the desktops' origin, frames
    the client and relays a closed list of messages. The portal takes
    each message as a hint (`docs/kasmvnc-internals.md` § Wrapper page).
    One hostname runs the same page, on the portal's origin.
 5. **No `sandbox` on the portal's iframe.** It breaks printing and
-   KasmVNC's second display. What it would have closed is accepted and
-   described in `docs/kasmvnc-internals.md` § Two hostnames; the images
-   an admin lets users run bound it.
+   KasmVNC's second display. The limit is accepted
+   (`docs/kasmvnc-internals.md` § Two hostnames); the admin's control is
+   the list of images users can run.
 6. **The option stays an option for now.** Whether kasmvnc and selkies
    should require it is decided after a release with it in the field.
 
@@ -83,11 +81,10 @@ Refused:
   The rollout cuts running sessions, open portal tabs need a reload, and
   the kasmvnc and selkies clients' browser-side settings start over. No CRD or database change.
 - Both names must use the same scheme, or they are no longer one site.
-- Not covered, on purpose: a desktop against another desktop open in the
-  same browser (one name for all), and a cookie set for a parent domain
-  from the desktops' hostname. The api-server refuses a request with two
-  session cookies; the `__Host-` prefix on the session cookie closes the
-  rest and is a later change (it signs everyone out once).
+- Limits: the desktops share one origin between themselves, and both
+  names share the cookies of a common parent domain. The api-server
+  refuses a request with two session cookies; the `__Host-` prefix on
+  the session cookie is a later change (it signs everyone out once).
 - The smoke test covers both modes from what `/connect` answers
   (`docs/smoke-connections.md` § Two hostnames); the dev environment
   takes the name with `make dev-deploy DEV_DESKTOPS_HOST=…`.

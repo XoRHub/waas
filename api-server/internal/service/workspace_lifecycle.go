@@ -250,8 +250,8 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 
 // checkChangeAsCaller judges an update with the caller's current rights
 // when the workspace carries the admin role and the caller does not: the
-// role annotation is frozen at creation, so the webhook would still admit
-// anything. Only what the update changes is judged, on a copy under the
+// role annotation is frozen at creation, so the webhook cannot judge
+// this. Only what the update changes is judged, on a copy under the
 // caller's identity of today: what an admin stored stays, never blocks
 // another edit, and can always be removed. A field is removable when
 // cleared as a whole: trimming it is a change like any other.

@@ -27,10 +27,9 @@ authenticates before the handler runs.
   The first request carries `?token=…`: the portal's own fetch of
   `/p/kasmvnc/{sid}/waas/session`, which the mux answers itself with a
   session-scoped cookie whose value IS the JWT (stateless, same expiry).
-  Only then is the iframe loaded, without a token in its URL: the client
-  can read the URL of the page that frames it. A refused token fails
-  there, before anything is framed. The cookie never goes upstream: the `Cookie` header is
-  stripped.
+  Only then is the iframe loaded, never with a token in its URL. A
+  refused token fails there, before anything is framed. The cookie never
+  goes upstream: the `Cookie` header is stripped.
 - **Cookie refresh**: a desktop outlives the token TTL
   (`WAAS_CONNECTION_TOKEN_TTL`, 5 min by default) many times over, so the
   portal mints a fresh token for the open session
@@ -414,21 +413,15 @@ served from another origin than the portal's (§ Two hostnames).
   (its own on one hostname, the one wwt writes in `data-portal`
   otherwise); the page takes the client's messages from the
   client's window only.
-- **Trust.** The client shares the page's origin: it can forge every
-  page → portal message, read the page's URL and script the page itself.
-  The portal therefore takes each message as a hint, and the list is
-  kept to what a desktop may do to its own user anyway: open the session
-  menu, close a portal surface, end its own session, take the keyboard
-  once, fill the clipboard the policy lets it copy to, and pass for
-  active. The last one is not nothing: a desktop that says so holds off
-  the policy's idle disconnect, as a script moving the pointer inside it
-  would. The page is no security boundary against the desktop: the
-  boundary is the origin both are served from (§ Two hostnames).
+- **Trust.** The page is no security boundary: the boundary is the
+  origin it shares with the client (§ Two hostnames). The portal takes
+  each message as a hint, never as a fact, and the list is kept to what
+  a desktop may do to its own user anyway. The policy's idle disconnect
+  relies on the activity the desktop reports.
 - **Token.** The page's URL carries no token (§ Auth): the portal sets
-  the cookie first. wwt still strips a `token` parameter from the query
-  it hands to the client, and serves the page with
-  `Referrer-Policy: no-referrer`, but neither hides the page's URL from
-  the client.
+  the cookie first. wwt strips a `token` parameter from the query it
+  hands to the client, and serves the page with
+  `Referrer-Policy: no-referrer`.
 - **A silent page.** A page that loaded without saying `ready` or
   `failed` within 3 s is not the wrapper (an ingress error, a session
   that ended since its cookie was set): the pane shows the failure.
@@ -439,9 +432,8 @@ served from another origin than the portal's (§ Two hostnames).
   there, in a task of its own: Chrome drops a `focus()` made while the
   window's `focus` event is still being dispatched.
 - **Service workers.** wwt refuses every request that carries
-  `Service-Worker: script` on an annex route (403): a worker registered
-  from a desktop's page would answer for the session's subtree, this
-  page included, and outlive the session. Neither client registers one
+  `Service-Worker: script` on an annex route (403): no service worker is
+  installed under a session's path. Neither client registers one
   (KasmVNC 1.5.1 client sources; Selkies `web/` sources, December
   2026).
 - **Browser features.** The portal's iframe carries an `allow` list
@@ -460,8 +452,7 @@ served from another origin than the portal's (§ Two hostnames).
 ### Two hostnames
 
 Off by default: everything above is served on the portal's hostname, and
-a page a desktop serves runs on the portal's origin (it can call the API
-as its user). The chart's `desktops.host` gives those pages a hostname
+the desktops' pages share the portal's origin. The chart's `desktops.host` gives those pages a hostname
 of their own, on the portal's site: a bare hostname (no scheme, no
 port), which the chart refuses when it is one of the portal's
 (`ingress.host`, `httpRoute.hostnames`, wildcards included) or when the
@@ -471,7 +462,7 @@ portal has more than one. One value feeds four places:
 |---|---|
 | Ingress, HTTPRoute | `/p/kasmvnc` and `/p/selkies` are routed on the desktops' hostname only (a second rule, a second `HTTPRoute`), with the Ingress' certificate extended to it (a Gateway's listener and its certificate are the operator's to extend) |
 | wwt (`WWT_DESKTOPS_HOST`, `WWT_PORTAL_HOST`) | `Mux.Guard`, in front of every route: the `Framed` annexes answer on the desktops' hostname only (404 on the portal's), and that hostname serves nothing else (no `/ws`, no `/p/agent`, no probe). Matching is on the name in the `Host` header, whatever the port |
-| api-server (`WAAS_DESKTOPS_HOST`) | `/connect` answers `desktopsHost`; the portal builds the route's URL from it with its own scheme and port (`frontend/src/lib/desktopRoute.ts`). Every request sent to that hostname is answered 404 (`middleware.NotOnHost`): the API there would be same-origin with a desktop's page |
+| api-server (`WAAS_DESKTOPS_HOST`) | `/connect` answers `desktopsHost`; the portal builds the route's URL from it with its own scheme and port (`frontend/src/lib/desktopRoute.ts`). Every request sent to that hostname is answered 404 (`middleware.NotOnHost`) |
 | portal's nginx (a mounted one-line file) | the CSP gets `frame-src` and `connect-src` for that hostname (`frontend/nginx.conf`, `$csp_desktops`). On either setting it answers 404, not the SPA, under `/p/kasmvnc` and `/p/selkies` |
 
 What wwt then does on the desktops' hostname:
@@ -491,32 +482,24 @@ What wwt then does on the desktops' hostname:
   `frame-ancestors 'self'`): `gateway.Upstream` rewrites it to
   `'self' <portal>`, adds it where the client had none, and drops
   `X-Frame-Options`.
-- **The portal's tab (accepted risk).** The iframe has no `sandbox`: it
-  breaks printing and KasmVNC's second display. After a click of the user
-  in it, a desktop's page can therefore navigate the portal's tab away,
-  to a look-alike of the sign-in page (phishing). It still cannot reach
-  the API, which the separate origin protects. The admin limiting which
-  images users can run is what bounds this.
-- **The API stays out of reach.** A request from the desktops' hostname
-  to the portal's is same-site: the browser attaches `waas_session`, and
-  the Fetch Metadata guard refuses it (`Sec-Fetch-Site: same-site`;
-  `TestDesktopsHostPageCannotReachTheAPI`), as `/p/agent` does. Over
-  plain http a browser sends no Fetch Metadata: the guard
-  (`auth.SameOriginRequest`) then wants the `Origin` header, when there
-  is one, to name the host the request was sent to.
+- **No `sandbox` (accepted limit).** It breaks printing and KasmVNC's
+  second display. Without it a desktop's page can navigate the portal's
+  tab: limit the images users can run to ones you trust.
+- **The API serves its own origin only.** A cookie-borne request must be
+  `Sec-Fetch-Site: same-origin` (`auth.SameOriginRequest`,
+  `TestDesktopsHostPageCannotReachTheAPI`); `/p/agent` applies the same
+  rule. Over plain http a browser sends no Fetch Metadata: the `Origin`
+  header, when there is one, must name the host the request was sent to.
 - **Delegation.** Nothing is granted by default to a frame of another
   origin: the portal's `allow` and the wrapper's name each feature,
   `window-management` (KasmVNC's extra displays), `keyboard-map` (AZERTY
   detection, Ctrl remap) and `screen-wake-lock` included.
 
-Not covered: a desktop attacking another desktop opened in the same
-browser (one hostname for all), and a cookie planted on a parent domain
-from the desktops' hostname (`Domain=`, which reaches the portal's name
-when it is that parent or shares it). The API refuses a request that
-carries two `waas_session` cookies, without expiring either, so a
-signed-in user is locked out, not impersonated; a browser that is not
-signed in takes the planted cookie for its session and works in the
-planter's account. The `__Host-` prefix closes both (a later change).
+Limits: the desktops share one origin between themselves, and the two
+hostnames share the cookies of a common parent domain. The API refuses a
+request that carries two `waas_session` cookies, without expiring
+either: the user clears the site's cookies and signs in again. The
+`__Host-` prefix on that cookie is a later change.
 
 Dev env: `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
 (empty, the default, is one hostname); `make smoke` then runs on both

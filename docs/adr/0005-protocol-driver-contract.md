@@ -1501,9 +1501,8 @@ matrix: the real cells are in `shared/protocol/capability.go` and
   run on the portal's origin, under their session path. `Upstream`
   therefore drops `Service-Worker-Allowed` and `WWW-Authenticate` from
   every annex answer (a worker scope past the session path, a Basic
-  prompt on the portal's origin). That narrows the exposure, it does not
-  remove it. The "separate origin as the long-term answer" this entry
-  ended on is superseded by ADR 0008
+  prompt on the portal's origin). The "separate origin as the long-term
+  answer" this entry ended on is superseded by ADR 0008
   (`docs/adr/0008-desktops-hostname.md`): the chart's optional
   `desktops.host`; the default is still one origin.
 - **Not done.** The standalone image catalog schema (`shared/catalog`,

@@ -52,23 +52,17 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 				apierror.Write(w, apierror.Unauthorized("missing bearer token"))
 				return
 			}
-			// A cookie rides along automatically, so it is the transport a
-			// cross-site page could abuse; the header is not, since an
-			// attacker's page cannot set it. Hence the check applies to the
-			// cookie only.
-			// Two cookies of that name: one was planted by a page of a
-			// sibling hostname (a cookie set for the parent domain), and
-			// which one the browser lists first is not ours to trust.
-			// Refused without expiring anything: clearing ours would leave
-			// the planted one as the session.
+			// The origin check applies to the cookie transport only: the
+			// browser attaches a cookie by itself, never the header.
+			// A request carries one session cookie: two are refused, and
+			// neither is expired.
 			if fromCookie && len(r.CookiesNamed(SessionCookie)) > 1 {
 				apierror.Write(w, apierror.Unauthorized("more than one session cookie"))
 				return
 			}
 			if fromCookie && !auth.SameOriginRequest(r) {
-				// Written directly, NOT through denySession: expiring the
-				// cookie here would hand any cross-site page a one-request
-				// way to sign the user out.
+				// Written directly, NOT through denySession: a refused
+				// request must not touch the user's cookie.
 				apierror.Write(w, apierror.Unauthorized("cross-site request rejected"))
 				return
 			}
@@ -99,14 +93,10 @@ func accessToken(r *http.Request) (token string, fromCookie bool) {
 }
 
 // SameOrigin applies the cookie transport's CSRF guard
-// (auth.SameOriginRequest) to the routes that MINT the session cookie. Auth covers the routes that consume it, but login runs before
-// any credential exists, so SameSite is no protection there: it governs
-// whether a cookie is SENT, not whether one may be SET, and a top-level
-// form POST lands in a first-party context. Ungated, a cross-site form
-// submitting the attacker's own credentials silently signs the victim's
-// browser into the attacker's account (login CSRF / session fixation) —
-// and since the SPA now derives identity solely from the cookie, the
-// victim's workspaces and clipboard land in that account.
+// (auth.SameOriginRequest) to the routes that MINT the session cookie:
+// only the portal's own pages may sign a browser in. SameSite does not
+// cover it (it governs whether a cookie is SENT, not SET); Auth guards the
+// routes that consume the cookie.
 //
 // The "header absent" branch keeps non-browser clients working: they read
 // the token from the JSON body and never rely on the cookie. The OIDC
@@ -305,8 +295,7 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 // what the Kubernetes API stores, and file transfers go through wwt.
 const MaxBodyBytes = 1 << 20
 
-// MaxBody bounds every request body so an unauthenticated caller cannot
-// make the JSON decoder buffer an arbitrarily large one. The handler's
+// MaxBody bounds every request body, authenticated or not. The handler's
 // decode turns the resulting read error into a 413.
 func MaxBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -317,8 +306,7 @@ func MaxBody(next http.Handler) http.Handler {
 
 // NotOnHost refuses every request sent to host, the hostname of the
 // desktops' own pages (config.DesktopsHost): the API is not served there,
-// whatever a proxy in front routes. A request on that name would be
-// same-origin with a desktop's page. Empty host: nothing is refused.
+// whatever a proxy in front routes. Empty host: nothing is refused.
 func NotOnHost(host string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		if host == "" {

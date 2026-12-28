@@ -102,9 +102,7 @@ func (m *Mux) WithHosts(portal, desktops string) *Mux {
 
 // Guard keeps the two hostnames apart, in front of every route of wwt:
 // the desktops' host serves the Framed annexes and nothing else (no /ws,
-// no waas-agent route), and the portal's refuses them. Without the
-// second half a desktop's page would keep a way onto the portal's
-// origin: its own URL there.
+// no waas-agent route), and the portal's refuses them.
 func (m *Mux) Guard(next http.Handler) http.Handler {
 	if m.desktops == "" {
 		return next
@@ -169,27 +167,23 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request path", http.StatusBadRequest)
 		return
 	}
-	// A service worker registered from a desktop's page would answer for
-	// the session's whole subtree, the wrapper page included, and outlive
-	// the session. No client needs one (KasmVNC 1.5.1, Selkies): the
-	// browser names the fetch of a worker's script, which is refused.
+	// No service worker is installed under a session's path: the browser
+	// names the fetch of a worker's script, which is refused. No client
+	// needs one (KasmVNC 1.5.1, Selkies).
 	if r.Header.Get("Service-Worker") == "script" {
 		http.Error(w, "service workers are not allowed here", http.StatusForbidden)
 		return
 	}
-	// Cross-site WebSocket hijacking, in depth beyond the SameSite=Strict
-	// cookie: browsers always send Origin on a WebSocket handshake, and
-	// every legitimate one here (the annex client, framed by the wrapper
-	// page of its own origin, the portal's own sockets) comes from the
-	// very host it is sent to. An
-	// absent Origin is a non-browser client (health probes) and passes.
+	// A WebSocket handshake must come from the very host it is sent to,
+	// as the annex clients' and the portal's do. Browsers always send
+	// Origin on one; an absent Origin is a non-browser client (health
+	// probes) and passes.
 	if IsWebSocketUpgrade(r) && !auth.OriginIsHost(r) {
 		http.Error(w, "cross-origin WebSocket refused", http.StatusForbidden)
 		return
 	}
-	// The cookie is SameSite=Strict, which a sibling subdomain (same site)
-	// still gets attached. A WebSocket handshake is left to the Origin
-	// check above, stricter and sent by every browser.
+	// A portal-only annex takes requests of its own origin only. A
+	// WebSocket handshake is held to the Origin check above.
 	userGET := r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") == "none"
 	if _, only := annex.(PortalOnly); only && !IsWebSocketUpgrade(r) && !userGET && !auth.SameOriginRequest(r) {
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)

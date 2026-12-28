@@ -80,13 +80,8 @@ func TestLoginSetsTheSessionCookie(t *testing.T) {
 	}
 }
 
-// Login CSRF: a cross-site page must never be able to make the browser
-// store a session cookie. The attacker submits their OWN valid
-// credentials, so authentication succeeding is precisely the problem —
-// the victim's browser would silently operate as the attacker's account.
-// enctype="text/plain" is what lets a plain HTML form reach a JSON
-// endpoint with no preflight: json.Decoder stops after the first value,
-// so the trailing "=" the form appends is ignored.
+// Login CSRF: only the portal's own pages may make the browser store a
+// session cookie, valid credentials or not, whatever the content type.
 func TestCrossSiteLoginIsRejected(t *testing.T) {
 	h, _ := newTestServer(t)
 
@@ -386,13 +381,10 @@ func TestLogoutExpiresTheSessionCookie(t *testing.T) {
 	}
 }
 
-// The acceptance test of the desktops' own hostname: a page a desktop
-// serves there (KasmVNC, Selkies) is same-site with the portal, so the
-// browser attaches the admin's session cookie to whatever it sends to the
-// API. The Fetch Metadata guard is what refuses it, a read as much as a
-// write; over plain http, where a browser sends no Fetch Metadata, the
-// Origin header is; and no CORS answer lets the page read anything
-// either. The same calls from the portal's own page pass.
+// The acceptance test of the desktops' own hostname: the API serves
+// cookie-borne requests, reads and writes alike, from the portal's own
+// origin only (Fetch Metadata over https, the Origin header over plain
+// http), and never answers cross-origin.
 func TestDesktopsHostPageCannotReachTheAPI(t *testing.T) {
 	h, _ := newTestServer(t)
 	c := sessionCookieOf(doJSON(t, h, http.MethodPost, "/api/v1/auth/login", "", map[string]string{
@@ -414,10 +406,9 @@ func TestDesktopsHostPageCannotReachTheAPI(t *testing.T) {
 			"the desktops' page, https":      {"same-site", "https://" + desktops, portal, 1, http.StatusUnauthorized},
 			"the desktops' page, plain http": {"", "http://" + desktops, portal, 1, http.StatusUnauthorized},
 			"an opaque origin, plain http":   {"", "null", portal, 1, http.StatusUnauthorized},
-			// A cookie the page planted for the parent domain rides along
-			// with the user's own.
+			// One session cookie per request, whatever the origin.
 			"a second session cookie": {"same-origin", "https://" + portal, portal, 2, http.StatusUnauthorized},
-			// The API on the desktops' own name would be same-origin there.
+			// The API is not served on the desktops' hostname.
 			"sent to the desktops' hostname": {"same-origin", "https://" + desktops, desktops + ":8443", 1, http.StatusNotFound},
 			"the portal, https":              {"same-origin", "https://" + portal, portal, 1, 0},
 			"the portal, plain http":         {"", "http://" + portal, portal, 1, 0},

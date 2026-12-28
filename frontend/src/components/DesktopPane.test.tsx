@@ -797,7 +797,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       ['/p/kasmvnc/s1/waas/session?token=tok', expect.anything()],
     ]);
     expect(new URL(frame.src).pathname).toBe('/p/kasmvnc/s1/waas/frame');
-    // The client can read the page's URL: the token is not in it.
+    // The page's URL never carries the token.
     expect(frame.src).not.toContain('tok');
     const q = new URL(frame.src).searchParams;
     expect(q.get('autoconnect')).toBe('1');
@@ -1224,7 +1224,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     try {
       fromFrame({ waas: 'key', key: 'menu' });
       fromFrame({ waas: 'key', key: 'escape' });
-      // A desktop forging the message gets no other key replayed.
+      // No other key is replayed.
       fromFrame({ waas: 'key', key: 'a' });
       fromFrame({ waas: 'key', key: 'Enter', ctrlKey: true });
       fromFrame({ waas: 'key', key: 'menu' }, { source: window });

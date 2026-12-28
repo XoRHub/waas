@@ -61,9 +61,8 @@ scheme and port, as the portal builds the URL. Before that, each of
 these sessions checks the split at the ingress: its page and its wrapper
 page are a `404` on the portal's hostname (the wrapper page a `200` on
 the desktops'), the API is a `404` on the desktops' hostname, and the API
-answers `401` to a request carrying the session cookie with the desktops'
-origin, what a browser sends from a desktop's page (`200` with the
-portal's origin, the control). Without `desktopsHost` the run is the
+answers `401` to a cookie-borne request of the desktops' origin (`200`
+with the portal's, the control). Without `desktopsHost` the run is the
 one-hostname one: the log says so for each of these sessions, so a run
 meant to prove the split can be told from one that skipped it. The rest (`/ws`, `/p/agent`) stays on
 the portal's hostname in both modes.

@@ -357,9 +357,8 @@ func TestCrossOriginUpgradeRefused(t *testing.T) {
 }
 
 // Only the portal's own pages call this mount: a request a browser marks
-// as coming from another page (another site, a sibling subdomain such as
-// a desktop's own origin) is refused before the token is even read — no
-// cookie set, nothing dialed. A request without the header is not a
+// as coming from another origin is refused before the token is even read:
+// no cookie set, nothing dialed. A request without the header is not a
 // browser's and passes, as on the api-server; so does a GET the user
 // started themselves ("none": a pasted download link), but no other
 // method.
