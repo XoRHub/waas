@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       drift:
-        description: Whether operator/** or shared/** changed (gates go-generated-drift).
+        description: Whether a generated file or one of its sources changed (gates go-generated-drift).
         required: true
         type: boolean
 
@@ -93,11 +93,20 @@ jobs:
           restore-keys: go-${{ runner.os }}-${{ matrix.module }}-
       # The operator's test/envtest suite needs a real apiserver+etcd;
       # exporting KUBEBUILDER_ASSETS makes the plain `go test ./...`
-      # below run it (the suite skips itself when unset).
+      # below run it. The suite skips itself when unset, so a failed
+      # install must not pass for a green run: the assignment fails the
+      # step (a command substitution inside `echo` would not), and
+      # WAAS_REQUIRE_ENVTEST makes the suite refuse to skip.
       - name: Install envtest control plane
         if: matrix.module == 'operator'
         working-directory: operator
-        run: echo "KUBEBUILDER_ASSETS=$(make -s envtest-assets)" >> "$GITHUB_ENV"
+        run: |
+          assets="$(make -s envtest-assets)"
+          test -d "$assets"
+          {
+            echo "KUBEBUILDER_ASSETS=$assets"
+            echo "WAAS_REQUIRE_ENVTEST=1"
+          } >> "$GITHUB_ENV"
       - name: Test
         working-directory: ${{ matrix.module }}
         env:
@@ -148,10 +157,12 @@ jobs:
       # go: same rationale as go-lint above. uv: `make manifests` shells
       # out to hack/ci/check_operator_rbac.py (its own pyyaml pin, no
       # venv) to verify the Helm operator ClusterRole against this same
-      # regenerated RBAC.
+      # regenerated RBAC. node: `make generate-types` formats
+      # types.gen.ts with the prettier of frontend/package-lock.json
+      # (the target runs `npm ci` itself).
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          install_args: go uv
+          install_args: go uv node
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -159,5 +170,4 @@ jobs:
             ~/.cache/go-build
           key: go-${{ runner.os }}-operator-${{ hashFiles('operator/go.sum', 'shared/go.sum') }}
           restore-keys: go-${{ runner.os }}-operator-
-      - run: make generate manifests docs-params generate-types crd-schemas
-      - run: git diff --exit-code -- operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
+      - run: make generate-check

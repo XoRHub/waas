@@ -10,7 +10,10 @@
 //
 // Run with `make test-envtest` (downloads the apiserver binaries via
 // setup-envtest). Without KUBEBUILDER_ASSETS every test skips, so a bare
-// `go test ./...` stays fast and toolchain-free.
+// `go test ./...` stays fast and toolchain-free. A caller that means to
+// run the suite (make test-envtest, CI) sets WAAS_REQUIRE_ENVTEST=1: a
+// control plane that could not be installed then fails instead of
+// skipping everything.
 package envtest
 
 import (
@@ -33,8 +36,10 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/yaml"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/internal/controller"
@@ -63,6 +68,10 @@ func requireEnv(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		if os.Getenv("WAAS_REQUIRE_ENVTEST") != "" {
+			fmt.Fprintln(os.Stderr, "WAAS_REQUIRE_ENVTEST is set but KUBEBUILDER_ASSETS is empty: the envtest control plane was not installed")
+			os.Exit(1)
+		}
 		// No control plane binaries: run (and skip) the tests.
 		os.Exit(m.Run())
 	}
@@ -106,11 +115,23 @@ func TestMain(m *testing.M) {
 
 		// The exact wiring of cmd/main.go: both validating webhooks plus
 		// the workspace reconciler, on one manager bound to the local
-		// serving host/port envtest rewrote the webhook manifests to.
+		// serving host/port envtest rewrote the webhook manifests to. It
+		// runs with the operator's generated ClusterRole and nothing
+		// more: a call the role does not cover fails here as it would on
+		// a cluster, where an administrator's credentials would hide it.
+		operatorCfg, err := operatorConfig(testEnv, cfg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "operator credentials: %v\n", err)
+			return 1
+		}
 		whOpts := &testEnv.WebhookInstallOptions
-		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+		mgr, err := ctrl.NewManager(operatorCfg, ctrl.Options{
 			Scheme:  scheme,
 			Metrics: metricsserver.Options{BindAddress: "0"},
+			// As cmd/main.go: the role grants no watch on these two.
+			Client: client.Options{Cache: &client.CacheOptions{
+				DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}},
+			}},
 			WebhookServer: webhook.NewServer(webhook.Options{
 				Host:    whOpts.LocalServingHost,
 				Port:    whOpts.LocalServingPort,
@@ -130,9 +151,10 @@ func TestMain(m *testing.M) {
 			return 1
 		}
 		if err := (&controller.WorkspaceReconciler{
-			Client:   mgr.GetClient(),
-			Recorder: mgr.GetEventRecorderFor("waas-operator"), //nolint:staticcheck // SA1019: same as cmd/main.go
-			Probe:    func(string) error { return nil },
+			Client:    mgr.GetClient(),
+			APIReader: mgr.GetAPIReader(),
+			Recorder:  mgr.GetEventRecorderFor("waas-operator"), //nolint:staticcheck // SA1019: same as cmd/main.go
+			Probe:     func(string) error { return nil },
 		}).SetupWithManager(mgr); err != nil {
 			fmt.Fprintf(os.Stderr, "reconciler: %v\n", err)
 			return 1
@@ -149,14 +171,14 @@ func TestMain(m *testing.M) {
 		}
 
 		// Authenticated non-admin users: envtest runs the apiserver with
-		// RBAC, so grant them broad rights — these tests exercise
-		// ADMISSION, not authorization.
-		aliceCli, err = userClient(testEnv, cfg, scheme, "alice", []string{"devs"})
+		// RBAC, so grant them broad rights — for THEM these tests
+		// exercise admission, not authorization.
+		aliceCli, err = adminUserClient(testEnv, cfg, scheme, "alice", []string{"devs"})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "alice client: %v\n", err)
 			return 1
 		}
-		trustedCli, err = userClient(testEnv, cfg, scheme, trustedWriter, nil)
+		trustedCli, err = adminUserClient(testEnv, cfg, scheme, trustedWriter, nil)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "trusted client: %v\n", err)
 			return 1
@@ -168,7 +190,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func userClient(testEnv *envtest.Environment, cfg *rest.Config, scheme *runtime.Scheme, name string, groups []string) (client.Client, error) {
+// userConfig returns the credentials of a new user bound to one ClusterRole.
+func userConfig(testEnv *envtest.Environment, cfg *rest.Config, name string, groups []string, clusterRole string) (*rest.Config, error) {
 	user, err := testEnv.AddUser(envtest.User{Name: name, Groups: groups}, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("adding user %s: %w", name, err)
@@ -176,12 +199,38 @@ func userClient(testEnv *envtest.Environment, cfg *rest.Config, scheme *runtime.
 	crb := &rbacv1.ClusterRoleBinding{
 		ObjectMeta: metav1.ObjectMeta{Name: "envtest-" + name},
 		Subjects:   []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: name}},
-		RoleRef:    rbacv1.RoleRef{Kind: "ClusterRole", APIGroup: rbacv1.GroupName, Name: "cluster-admin"},
+		RoleRef:    rbacv1.RoleRef{Kind: "ClusterRole", APIGroup: rbacv1.GroupName, Name: clusterRole},
 	}
 	if err := adminCli.Create(context.Background(), crb); err != nil {
 		return nil, fmt.Errorf("binding %s: %w", name, err)
 	}
-	return client.New(user.Config(), client.Options{Scheme: scheme})
+	return user.Config(), nil
+}
+
+func adminUserClient(testEnv *envtest.Environment, cfg *rest.Config, scheme *runtime.Scheme, name string, groups []string) (client.Client, error) {
+	userCfg, err := userConfig(testEnv, cfg, name, groups, "cluster-admin")
+	if err != nil {
+		return nil, err
+	}
+	return client.New(userCfg, client.Options{Scheme: scheme})
+}
+
+// operatorConfig installs the ClusterRole controller-gen writes from the
+// +kubebuilder:rbac markers, the one the chart's is checked against, and
+// returns the credentials of a user holding only it.
+func operatorConfig(testEnv *envtest.Environment, cfg *rest.Config) (*rest.Config, error) {
+	raw, err := os.ReadFile("../../config/rbac/role.yaml")
+	if err != nil {
+		return nil, err
+	}
+	role := &rbacv1.ClusterRole{}
+	if err := yaml.Unmarshal(raw, role); err != nil {
+		return nil, fmt.Errorf("decoding the generated role: %w", err)
+	}
+	if err := adminCli.Create(context.Background(), role); err != nil {
+		return nil, fmt.Errorf("installing the generated role: %w", err)
+	}
+	return userConfig(testEnv, cfg, "waas-operator", nil, role.Name)
 }
 
 func waitForWebhookServer(whOpts *envtest.WebhookInstallOptions) error {

@@ -98,13 +98,22 @@ test-go-pg:
 	@(cd api-server && WAAS_TEST_PG_URL="postgres://postgres:pg@localhost:5432/postgres" go test -race ./...); \
 		rc=$$?; docker stop waas-test-pg >/dev/null; exit $$rc
 
-test-frontend:
+# Frontend tools come from the lockfile, never from whatever an older
+# install left behind: npm writes node_modules/.package-lock.json on
+# every install, so this re-runs `npm ci` only when the lockfile moved.
+FRONTEND_DEPS := frontend/node_modules/.package-lock.json
+$(FRONTEND_DEPS): frontend/package-lock.json
+	cd frontend && npm ci
+	@touch $@
+
+test-frontend: $(FRONTEND_DEPS)
 	cd frontend && npm test
 
 # Self-tests of the hack/ scripts and of the dev targets' cluster
 # pinning: stub kubectl and `make -n` only, no cluster is ever reached.
 test-scripts:
 	sh hack/audit-orphans-test.sh
+	sh hack/ci/worktree-tree-test.sh
 	sh hack/dev/context-test.sh
 
 lint: lint-go lint-frontend
@@ -119,12 +128,12 @@ lint-go:
 # Mirrors ci-frontend.yml: eslint + prettier check + tsc. The prettier
 # gate is the one a pure-editor workflow misses — run `make format`
 # to fix instead of reading the CI failure.
-lint-frontend:
+lint-frontend: $(FRONTEND_DEPS)
 	cd frontend && npm run lint && npm run format:check && npm run typecheck
 
 # Rewrites instead of checking: prettier on the frontend, the
 # golangci-lint formatters (gofmt) on the Go modules.
-format:
+format: $(FRONTEND_DEPS)
 	cd frontend && npm run format
 	@for m in $(GO_MODULES); do \
 		echo "==> fmt $$m"; \
@@ -142,9 +151,19 @@ crd-schemas:
 
 # Generated code must be committed: regenerating is a no-op or the CI
 # drift gate fails (CRDs, RBAC, deepcopy, guacd docs, types.gen.ts,
-# editor CRD schemas, support matrix).
-generate-check: generate manifests docs-params generate-types crd-schemas
-	git diff --exit-code -- operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
+# editor CRD schemas, support matrix). The gate compares the files on
+# disk before and after regenerating, not against the last commit: work
+# in progress under these paths passes as long as its generated files are
+# up to date, and a generated file git does not track yet still counts.
+# On a clean checkout (CI) "before" is the commit itself.
+GENERATED_PATHS := operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
+generate-check: $(FRONTEND_DEPS)
+	@before=$$(sh hack/ci/worktree-tree.sh $(GENERATED_PATHS)) || exit 1; \
+	$(MAKE) generate manifests docs-params generate-types crd-schemas || exit 1; \
+	after=$$(sh hack/ci/worktree-tree.sh $(GENERATED_PATHS)) || exit 1; \
+	[ "$$before" = "$$after" ] && exit 0; \
+	git --no-pager diff "$$before" "$$after"; \
+	echo "FATAL generated files were stale — commit the regenerated result shown above"; exit 1
 
 # Every ci-helm.yml gate, in one command — run when the chart changed
 # (CI only fires them on helm/** changes, so check does not chain this).
@@ -188,7 +207,7 @@ coverage-go:
 			&& go tool cover -func=coverage.out | tail -n 1) || exit 1; \
 	done
 
-coverage-frontend:
+coverage-frontend: $(FRONTEND_DEPS)
 	cd frontend && npx vitest run --coverage.enabled --coverage.provider=v8 \
 		--coverage.reporter=text-summary \
 		--coverage.all --coverage.include='src/**/*.{ts,tsx}' \
@@ -224,7 +243,7 @@ docs-params:
 # Generated TypeScript API models (tygo): api-server/internal/model is
 # the single source of the frontend types (frontend/src/types.gen.ts,
 # facade in types.ts). Drift-checked in CI like the CRDs.
-generate-types:
+generate-types: $(FRONTEND_DEPS)
 	cd api-server && go run github.com/gzuidhof/tygo@v0.2.21 generate
 	cd frontend && npx prettier --write src/types.gen.ts
 

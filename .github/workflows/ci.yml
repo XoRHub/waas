@@ -117,8 +117,15 @@ jobs:
           filters: |
             ci: &ci
               - '.github/workflows/**'
-            go-global: &go-global
+            # Toolchain pins and the root Makefile drive every gate CI
+            # shares with `make check`, but no image build: a PR that only
+            # bumps a tool must still face the gates that tool runs.
+            tooling: &tooling
               - *ci
+              - '.mise.toml'
+              - 'Makefile'
+            go-global: &go-global
+              - *tooling
               - 'go.work'
               - 'go.work.sum'
               - '.golangci.yml'
@@ -140,20 +147,32 @@ jobs:
             smoke:
               - *go-global
               - 'test/smoke/**'
-            # Editor CRD schemas: a hand edit must face the same drift
-            # gate a CRD change does (see the DRIFT composition below).
-            crd-schemas:
-              - *ci
+            # Drift-checked output and its sources outside operator/ and
+            # shared/: a hand edit of the editor CRD schemas or of the
+            # generated TypeScript models, or a change of the API models
+            # they come from, must face the same drift gate a CRD change
+            # does (see the DRIFT composition below).
+            generated:
+              - *tooling
               - 'crd-schemas/**'
+              - 'helm/waas/crds/**'
+              - 'hack/ci/crd_to_jsonschema.py'
+              - 'hack/ci/worktree-tree.sh'
+              - 'api-server/internal/model/**'
+              - 'api-server/tygo.yaml'
+              - 'frontend/src/types.gen.ts'
+              # generate-types formats with the lockfile's prettier.
+              - 'frontend/package-lock.json'
+              - 'frontend/.prettierrc*'
             frontend:
-              - *ci
+              - *tooling
               - 'frontend/**'
               # A frontend test reads the settings catalogue.
               - 'operator/pkg/params/settings.go'
               # A frontend test runs the wrapper page's script.
               - 'wwt/internal/gateway/frame.js'
             helm:
-              - *ci
+              - *tooling
               - 'helm/**'
               - 'gitops/**'
               - 'hack/dev/*.yaml'
@@ -197,7 +216,7 @@ jobs:
           F_WWT: ${{ steps.filter.outputs.wwt }}
           F_AGENT: ${{ steps.filter.outputs.waas-agent }}
           F_SMOKE: ${{ steps.filter.outputs.smoke }}
-          F_CRDSCHEMAS: ${{ steps.filter.outputs.crd-schemas }}
+          F_GENERATED: ${{ steps.filter.outputs.generated }}
           F_FRONTEND: ${{ steps.filter.outputs.frontend }}
           F_HELM: ${{ steps.filter.outputs.helm }}
           F_IMG_OPERATOR: ${{ steps.filter.outputs.image-operator }}
@@ -257,9 +276,9 @@ jobs:
           DRIFT=false
           [ "$F_OPERATOR" = "true" ] && DRIFT=true
           [ "$F_SHARED" = "true" ] && DRIFT=true
-          # crd-schemas/ is drift-checked output: a hand edit alone must
-          # not dodge the gate (push runs always set DRIFT via operator).
-          [ "$F_CRDSCHEMAS" = "true" ] && DRIFT=true
+          # Generated output or a source outside operator/ and shared/:
+          # must not dodge the gate (push runs always set DRIFT via operator).
+          [ "$F_GENERATED" = "true" ] && DRIFT=true
           echo "drift=${DRIFT}" >> "$GITHUB_OUTPUT"
 
   # ------------------------------------------------------------------

@@ -77,6 +77,15 @@ func TestFinalizerLifecycle(t *testing.T) {
 			return fmt.Errorf("home pvcs: %d", len(pvcs.Items))
 		}
 		pvcName = pvcs.Items[0].Name
+		// The reconciler reports through the status subresource, a right
+		// of its own in the operator's role.
+		got := &waasv1alpha2.Workspace{}
+		if err := adminCli.Get(ctx, key, got); err != nil {
+			return err
+		}
+		if got.Status.Phase == "" {
+			return fmt.Errorf("no status reported yet")
+		}
 		return nil
 	})
 

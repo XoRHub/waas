@@ -24,7 +24,7 @@ Granular targets when iterating on one side only:
 
 ```sh
 make test-go / test-frontend     # unit tests with -race / vitest (make test = both + test-scripts)
-make test-scripts                # self-tests of hack/audit-orphans.sh and of the dev targets' k3d context (no cluster)
+make test-scripts                # self-tests of hack/audit-orphans.sh, of generate-check's snapshot and of the dev targets' k3d context (no cluster)
 make test-envtest                # operator envtest suite (real apiserver+etcd)
 make test-go-pg                  # api-server postgres leg (throwaway container, needs docker)
 make lint-go / lint-frontend     # golangci-lint (incl. test/smoke) / eslint + prettier check + tsc

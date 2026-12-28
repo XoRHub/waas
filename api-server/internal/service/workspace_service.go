@@ -34,6 +34,7 @@ import (
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/internalapi"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -926,7 +927,7 @@ func (s *WorkspaceService) HeartbeatSession(ctx context.Context, sessionID strin
 // ConnectionInfo resolves a session into the guacd connection parameters.
 // Internal endpoint only: this is where desktop credentials would surface,
 // so it must never be reachable from outside the cluster.
-func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string) (*model.ConnectionInfo, error) {
+func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string) (*internalapi.ConnectionInfo, error) {
 	session, err := s.sessions.FindByID(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, repository.ErrSessionNotFound) {
@@ -952,7 +953,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 		return nil, apierror.Conflict("workspace is not running")
 	}
 
-	info := &model.ConnectionInfo{
+	info := &internalapi.ConnectionInfo{
 		Protocol: ws.Status.Protocol,
 		Hostname: ws.Status.Address,
 		Port:     ws.Status.Port,
@@ -1024,7 +1025,7 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 // (in-cluster rdp is a windows VM) keeps the Secret's username or none
 // (guacd then prompts): the profile invents none. Never applied to a
 // remote workspace, whose machine is outside the image contract.
-func profileDefaults(info *model.ConnectionInfo, profile *waasv1alpha2.ImageProfile) {
+func profileDefaults(info *internalapi.ConnectionInfo, profile *waasv1alpha2.ImageProfile) {
 	p, known := protocol.Lookup(info.Protocol)
 	if !known || info.Username != "" || p.DefaultUser == "" {
 		return
@@ -1038,7 +1039,7 @@ func profileDefaults(info *model.ConnectionInfo, profile *waasv1alpha2.ImageProf
 // remoteConnectionInfo resolves a remote-workspace session: target from
 // the registry row, credentials from its dedicated Secret, parameters =
 // stored params merged with the session's vetted connect-time tweaks.
-func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *model.Session) (*model.ConnectionInfo, error) {
+func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *model.Session) (*internalapi.ConnectionInfo, error) {
 	if s.remotes == nil {
 		return nil, apierror.NotFound("remote workspaces are not configured on this server")
 	}
@@ -1058,7 +1059,7 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 			entry = *chosen
 		}
 	}
-	info := &model.ConnectionInfo{
+	info := &internalapi.ConnectionInfo{
 		Protocol: entry.Name,
 		Hostname: rw.Hostname,
 		Port:     entry.Port,
@@ -1079,11 +1080,11 @@ func (s *WorkspaceService) remoteConnectionInfo(ctx context.Context, session *mo
 // sftpLogin resolves the SSH side of an endpoint's SFTP from the sftp-*
 // keys of its credentials Secret; nil when the Secret holds no complete
 // login (the row's key list said otherwise), which turns the SFTP off.
-func sftpLogin(secret *corev1.Secret, entry model.RemoteProtocol) *model.SFTPLogin {
+func sftpLogin(secret *corev1.Secret, entry model.RemoteProtocol) *internalapi.SFTPLogin {
 	if !sftpLoginStored(func(key string) bool { return len(secret.Data[key]) > 0 }) {
 		return nil
 	}
-	login := &model.SFTPLogin{
+	login := &internalapi.SFTPLogin{
 		Username:   string(secret.Data[sftpUsernameKey]),
 		Password:   string(secret.Data[sftpPasswordKey]),
 		PrivateKey: string(secret.Data[sftpPrivateKeyKey]),
@@ -1102,7 +1103,7 @@ func sftpLogin(secret *corev1.Secret, entry model.RemoteProtocol) *model.SFTPLog
 // here: no in-cluster protocol consumes them (vnc and windows rdp are
 // username/password only), remote ssh sessions do. It returns the Secret
 // for what else a caller reads from it (a remote endpoint's SFTP login).
-func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name string, info *model.ConnectionInfo) (*corev1.Secret, error) {
+func (s *WorkspaceService) applyCredentialsSecret(ctx context.Context, name string, info *internalapi.ConnectionInfo) (*corev1.Secret, error) {
 	secret := &corev1.Secret{}
 	if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, secret); err != nil {
 		return nil, fmt.Errorf("resolving credentials secret %s: %w", name, err)

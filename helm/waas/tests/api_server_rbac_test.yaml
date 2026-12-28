@@ -1,0 +1,93 @@
+suite: api-server RBAC
+templates:
+  - api-server/roles.yaml
+# The api-server's Kubernetes rights, pinned whole: the api-server never
+# creates pods or VMs itself, reads Secrets by name only, and deletes
+# volumes without ever creating or changing one. A wider grant is a
+# decision to take here, next to the reason for it in roles.yaml.
+tests:
+  - it: grants the namespaced Role only the WaaS resources and by-name Secrets
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: NAMESPACE
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [waas.xorhub.io]
+              resources: [workspaces, workspacetemplates]
+              verbs: [create, delete, get, list, patch, update, watch]
+            - apiGroups: [waas.xorhub.io]
+              resources: [workspaceimages, workspacepolicies]
+              verbs: [create, delete, get, list, patch, update, watch]
+            - apiGroups: [waas.xorhub.io]
+              resources: [workspaceimages/status]
+              verbs: [get, patch]
+            - apiGroups: [""]
+              resources: [secrets]
+              verbs: [get, create, update, delete]
+
+  - it: grants the ClusterRole reads, volume deletion and pod exec, and no other write
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [persistentvolumeclaims]
+              verbs: [get, list, delete, watch]
+            - apiGroups: [""]
+              resources: [events, pods, services]
+              verbs: [get, list]
+            - apiGroups: [""]
+              resources: [configmaps]
+              verbs: [get]
+            - apiGroups: [""]
+              resources: [pods/exec]
+              verbs: [create]
+            - apiGroups: [apps]
+              resources: [deployments, statefulsets, replicasets]
+              verbs: [get, list]
+            - apiGroups: [kubevirt.io]
+              resources: [virtualmachines]
+              verbs: [get, list]
+
+  - it: binds both roles to the api-server ServiceAccount and to no one else
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: RELEASE-NAME-api-server
+              namespace: NAMESPACE
+      - equal:
+          path: roleRef.name
+          value: RELEASE-NAME-api-server
+
+  - it: binds the ClusterRole to the api-server ServiceAccount and to no one else
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: RELEASE-NAME-api-server
+              namespace: NAMESPACE
+      - equal:
+          path: roleRef.name
+          value: RELEASE-NAME-api-server-volumes
+
+  - it: renders nothing beyond the ServiceAccount, the two roles and their bindings
+    asserts:
+      - hasDocuments:
+          count: 5

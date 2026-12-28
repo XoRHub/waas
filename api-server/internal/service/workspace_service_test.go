@@ -565,18 +565,14 @@ func TestAdminDeleteWorksAcrossOwners(t *testing.T) {
 		{ID: "u1", Username: "alice"},
 	}, nil)
 	seedOwnedWorkspace(t, f, "alices", "u1")
+	holdDeleted(t, f, "alices")
 	admin := Actor{ID: "admin1", Username: "boss", Role: string(auth.RoleAdmin)}
 
 	if err := f.workspace.Delete(ctx, admin, "uid-alices", true, true); err != nil {
 		t.Fatalf("admin fleet delete: %v", err)
 	}
-	ws := &waasv1alpha2.Workspace{}
-	if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "alices"}, ws); err == nil {
-		// The fake client has no finalizer machinery: still present means
-		// the volume opt-in must NOT have been stamped.
-		if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
-			t.Fatalf("fleet delete must never stamp the delete-home opt-in")
-		}
+	if deletedWorkspace(t, f, "alices").Annotations[waasv1alpha2.AnnotationDeleteHome] == "true" {
+		t.Fatalf("keepVolume=true must never stamp the delete-home opt-in")
 	}
 	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "workspace.deleted"}, 1, 10)
 	if err != nil || len(logs) != 1 {

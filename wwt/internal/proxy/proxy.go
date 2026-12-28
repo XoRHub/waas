@@ -21,6 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/internalapi"
 	"github.com/xorhub/waas/shared/protocol"
 	"github.com/xorhub/waas/wwt/internal/guac"
 	"github.com/xorhub/waas/wwt/internal/jwks"
@@ -35,28 +36,9 @@ type APIClient interface {
 	Heartbeat(ctx context.Context, sessionID string)
 }
 
-// ConnectionInfo mirrors the API server's internal payload.
-type ConnectionInfo struct {
-	Protocol string `json:"protocol"`
-	Hostname string `json:"hostname"`
-	Port     int32  `json:"port"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	// Params are extra guacd connection parameters (template + vetted
-	// user overrides), resolved server-side.
-	Params map[string]string `json:"params,omitempty"`
-	// Agent: the api-server marks a desktop pod of this cluster whose
-	// template runs the waas-agent for this session's protocol and that
-	// carries the sidecar; never a remote machine. The agent routes
-	// (/p/agent) need it.
-	Agent bool `json:"agent,omitempty"`
-	// SFTP: a remote endpoint that opted in to guacd's SFTP. Without it
-	// the session gets no SFTP whatever its token grants.
-	SFTP bool `json:"sftp,omitempty"`
-	// SFTPLogin: the SSH login of that SFTP where the session's own is not
-	// SSH's (vnc).
-	SFTPLogin *guac.SFTPLogin `json:"sftpLogin,omitempty"`
-}
+// ConnectionInfo is the api-server's internal payload: the one definition
+// both ends share.
+type ConnectionInfo = internalapi.ConnectionInfo
 
 // Handler upgrades /ws requests and relays them to guacd.
 type Handler struct {

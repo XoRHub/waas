@@ -51,6 +51,10 @@ own the whole state (`*/metrics_test.go` in each module,
 `operator/test/envtest/` starts a real kube-apiserver + etcd
 (controller-runtime envtest) and runs the exact wiring of
 `cmd/main.go`: both validating webhooks plus the workspace reconciler.
+The manager runs with the generated ClusterRole
+(`operator/config/rbac/role.yaml`, the one the chart's is checked
+against) and nothing more: a call that role does not cover fails here,
+for the paths the suite walks.
 
 It exists for the three things nothing else evaluates:
 
@@ -82,7 +86,9 @@ first run downloads the control-plane binaries via `setup-envtest`, pins
 live in `operator/Makefile`). Without `KUBEBUILDER_ASSETS` the suite
 skips itself, so plain `go test ./...` stays fast. `make check` chains
 it; in CI the operator leg of `go-test` exports `KUBEBUILDER_ASSETS`,
-which makes the ordinary `go test ./...` include the suite.
+which makes the ordinary `go test ./...` include the suite. Both also
+set `WAAS_REQUIRE_ENVTEST=1`: the suite then fails instead of skipping
+when the control plane could not be installed.
 
 ## Tier 2b — dual-backend repository suites (api-server)
 
