@@ -38,6 +38,13 @@ func newTestServer(t *testing.T) (http.Handler, *auth.Signer) {
 // handler.
 func newTestServerWithKube(t *testing.T) (http.Handler, *auth.Signer, client.Client) {
 	t.Helper()
+	return newTestServerWithConfig(t, func(*config.Config) {})
+}
+
+// newTestServerWithConfig is newTestServerWithKube with the router's
+// config adjusted first.
+func newTestServerWithConfig(t *testing.T, adjust func(*config.Config)) (http.Handler, *auth.Signer, client.Client) {
+	t.Helper()
 
 	db, err := database.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -64,6 +71,7 @@ func newTestServerWithKube(t *testing.T) (http.Handler, *auth.Signer, client.Cli
 		AdminUsername:      "admin",
 		DesktopsHost:       "desktops.waas.example.com",
 	}
+	adjust(cfg)
 
 	users := repository.NewSQLUserRepository(db)
 	sessions := repository.NewSQLSessionRepository(db)

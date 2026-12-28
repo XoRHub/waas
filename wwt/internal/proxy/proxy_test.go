@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,43 @@ func (f *fakeAPI) ConnectionInfo(context.Context, string) (*ConnectionInfo, erro
 func (f *fakeAPI) EndSession(context.Context, string) { f.ended.Add(1) }
 
 func (f *fakeAPI) Heartbeat(context.Context, string) {}
+
+// The client reads the api-server's answer as that server writes it: the
+// payload under "data", fetched with the internal token; anything but a
+// 200 is no connection at all.
+func TestConnectionInfoClientReadsTheInternalPayload(t *testing.T) {
+	want := ConnectionInfo{
+		Protocol: "vnc", Hostname: "203.0.113.10", Port: 5900, Username: "u", Password: "vnc-secret",
+		Params: map[string]string{"color-depth": "24"}, Agent: true, SFTP: true,
+		SFTPLogin: &guac.SFTPLogin{Port: 2222, HostKey: "hk", Username: "ops", Password: "ssh-secret"},
+	}
+	status := http.StatusOK
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/internal/v1/sessions/sess-1/connection" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if got := r.Header.Get("X-Internal-Token"); got != "tok" {
+			t.Errorf("internal token = %q", got)
+		}
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": want})
+	}))
+	defer api.Close()
+	client := NewHTTPAPIClient(api.URL, "tok")
+
+	got, err := client.ConnectionInfo(context.Background(), "sess-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(*got, want) {
+		t.Fatalf("decoded %+v, want %+v", *got, want)
+	}
+
+	status = http.StatusNotFound
+	if got, err := client.ConnectionInfo(context.Background(), "sess-1"); err == nil {
+		t.Fatalf("a 404 must be an error, got %+v", got)
+	}
+}
 
 // A non-2xx answer to a session callback (e.g. an unknown session) is not a
 // transport error but must still surface in the logs.

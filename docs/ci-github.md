@@ -39,14 +39,18 @@ builds read but don't write the gha layer cache.
 ## Pipeline map
 
 ```
-PR — selective by path (job `changes`, dorny/paths-filter)
+PR — selective by path (job `changes`, dorny/paths-filter); a change to
+│    .github/workflows/** re-runs everything, one to .mise.toml or the
+│    root Makefile every gate below but the image builds
 ├─ ci-go.yml
 │  ├─ go-lint / go-test     DYNAMIC matrix per module, follows the real graph:
 │  │                        api-server ← operator + shared ; wwt ← shared ;
 │  │                        waas-agent ← shared ; operator ← shared ;
 │  │                        test/smoke ← operator (lint only, tests = cluster)
-│  └─ go-generated-drift    operator/** + crd-schemas/** — regenerating
-│                            must be a no-op (incl. editor CRD schemas)
+│  └─ go-generated-drift    operator/** + shared/** + crd-schemas/** + the
+│                            API models and types.gen.ts — `make
+│                            generate-check`: regenerating must be a no-op,
+│                            new files included
 ├─ ci-frontend.yml          typecheck + vitest (frontend/**)
 ├─ ci-helm.yml              lint + render + helm-docs drift + helm unittest
 │                            + kubeconform vs CRDs of THIS commit

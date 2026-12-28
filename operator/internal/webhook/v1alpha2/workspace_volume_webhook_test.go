@@ -5,6 +5,7 @@ package v1alpha2
 // field is immutable and retained volumes weigh on the storage quota.
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -118,5 +119,59 @@ func TestAttachedVolumeOfASiblingWeighsItsRealSize(t *testing.T) {
 	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1"))
 	if err == nil || !strings.Contains(err.Error(), "QuotaExceeded") {
 		t.Fatalf("expected QuotaExceeded with a 50Gi attached volume in the aggregate, got %v", err)
+	}
+}
+
+// What binds a workspace to its owner's identity and to its volume is set
+// at creation and never moves afterwards, whoever asks: the platform's
+// own writer, and a subject the policy checks do not apply to.
+func TestIdentityAndHomeVolumeAreImmutableOnUpdate(t *testing.T) {
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy())
+	withRole := func(w *waasv1alpha2.Workspace) { w.Annotations[waasv1alpha2.AnnotationRole] = "user" }
+	attached := func(w *waasv1alpha2.Workspace) { w.Spec.HomeVolumeName = "old-home" }
+	for name, tc := range map[string]struct {
+		before, change func(*waasv1alpha2.Workspace)
+		names          string
+	}{
+		"username changed": {nil, func(w *waasv1alpha2.Workspace) {
+			w.Annotations[waasv1alpha2.AnnotationUsername] = "bob"
+		}, waasv1alpha2.AnnotationUsername},
+		"groups changed": {nil, func(w *waasv1alpha2.Workspace) {
+			w.Annotations[waasv1alpha2.AnnotationGroups] = "nymphe:users,platform-admins"
+		}, waasv1alpha2.AnnotationGroups},
+		"groups removed": {nil, func(w *waasv1alpha2.Workspace) {
+			delete(w.Annotations, waasv1alpha2.AnnotationGroups)
+		}, waasv1alpha2.AnnotationGroups},
+		"role added": {nil, func(w *waasv1alpha2.Workspace) {
+			w.Annotations[waasv1alpha2.AnnotationRole] = "admin"
+		}, waasv1alpha2.AnnotationRole},
+		"role changed": {withRole, func(w *waasv1alpha2.Workspace) {
+			w.Annotations[waasv1alpha2.AnnotationRole] = "admin"
+		}, waasv1alpha2.AnnotationRole},
+		"volume attached after creation": {nil, attached, "spec.homeVolumeName"},
+		"volume swapped": {attached, func(w *waasv1alpha2.Workspace) {
+			w.Spec.HomeVolumeName = "another-home"
+		}, "spec.homeVolumeName"},
+		"volume detached": {attached, func(w *waasv1alpha2.Workspace) {
+			w.Spec.HomeVolumeName = ""
+		}, "spec.homeVolumeName"},
+	} {
+		for caller, ctx := range map[string]context.Context{
+			"trusted writer": asCaller(apiSA),
+			"bypass subject": asCaller("gitops", "system:masters"),
+		} {
+			t.Run(name+"/"+caller, func(t *testing.T) {
+				old := workspace("w1")
+				if tc.before != nil {
+					tc.before(old)
+				}
+				changed := old.DeepCopy()
+				tc.change(changed)
+				_, err := v.ValidateUpdate(ctx, old, changed)
+				if err == nil || !strings.Contains(err.Error(), "immutable") || !strings.Contains(err.Error(), tc.names) {
+					t.Fatalf("expected an immutability denial naming %s, got %v", tc.names, err)
+				}
+			})
+		}
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/internalapi"
 	"github.com/xorhub/waas/shared/protocol"
 )
 
@@ -606,7 +607,7 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 		t.Fatalf("stored sftp = %+v", got)
 	}
 
-	connect := func() (*ConnectResult, *model.ConnectionInfo) {
+	connect := func() (*ConnectResult, *internalapi.ConnectionInfo) {
 		t.Helper()
 		res, err := f.remote.Connect(ctx, actor, rw.ID, ConnectInput{})
 		if err != nil {
@@ -639,7 +640,7 @@ func TestRemoteVNCFilesNeedAnSSHLogin(t *testing.T) {
 	if c := res.Capabilities; !c.FileUpload || !c.FileDownload || len(res.Warnings) != 0 {
 		t.Fatalf("with a login: capabilities %+v, warnings %v", c, res.Warnings)
 	}
-	want := model.SFTPLogin{Port: 2222, HostKey: hostKey, Username: "ops", Password: "ssh-secret"}
+	want := internalapi.SFTPLogin{Port: 2222, HostKey: hostKey, Username: "ops", Password: "ssh-secret"}
 	if !info.SFTP || info.SFTPLogin == nil || *info.SFTPLogin != want || info.Password != "vnc-secret" {
 		t.Fatalf("info sftp=%t login=%+v password=%q", info.SFTP, info.SFTPLogin, info.Password)
 	}
@@ -700,7 +701,7 @@ func TestRemoteSecretsDroppedWhenTargetMoves(t *testing.T) {
 	if _, err := f.remote.Update(ctx, actor, rw.ID, dup); err == nil {
 		t.Fatal("duplicate name accepted")
 	}
-	info := &model.ConnectionInfo{}
+	info := &internalapi.ConnectionInfo{}
 	if _, err := f.workspace.applyCredentialsSecret(ctx, rw.SecretName, info); err != nil || info.Password != "vnc-secret" {
 		t.Fatalf("refused rename wrote the secret: password %q, err %v", info.Password, err)
 	}

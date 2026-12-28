@@ -29,7 +29,7 @@ envtest-assets:
 
 test-envtest:
 	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path)" \
-		go test ./test/envtest/ -count=1
+		WAAS_REQUIRE_ENVTEST=1 go test ./test/envtest/ -count=1
 
 generate:
 	$(CONTROLLER_GEN) object:headerFile="hack/boilerplate.go.txt" paths="./..."

@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -360,14 +359,9 @@ func newStubIdP(t *testing.T) *stubIdP {
 	return idp
 }
 
-func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
-	idp := newStubIdP(t)
-	idp.claims = map[string]any{
-		"preferred_username": "carol",
-		"email":              "carol@example.com",
-		"groups":             []string{"idp:dev", "idp:admins"},
-	}
-
+// newOIDCTestServer wires the stack with SSO pointed at the stub IdP.
+func newOIDCTestServer(t *testing.T, idp *stubIdP) (http.Handler, repository.UserRepository) {
+	t.Helper()
 	db, err := database.Open(filepath.Join(t.TempDir(), "oidc.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +395,7 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 		service.NewGovernanceService(kube, cfg.WorkspaceNamespace, users, audit, repository.NewSQLCatalogRepository(db)))
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
 		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL)
-	h := New(cfg, signer, users, Handlers{
+	return New(cfg, signer, users, Handlers{
 		Auth:       handler.NewAuthHandler(authSvc, oidcSvc, cfg.OIDC, signer),
 		Users:      handler.NewUserHandler(userSvc),
 		Templates:  handler.NewTemplateHandler(templateSvc),
@@ -409,25 +403,106 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 		Admin:      handler.NewAdminHandler(audit, service.NewSessionService(sessions)),
 		Internal:   handler.NewInternalHandler(workspaceSvc),
 		Meta:       handler.NewMetaHandler(),
-	})
+	}), users
+}
 
-	// 1. /oidc/start: capture the state cookie + the state in the URL.
+// oidcStart begins a login: the authorize URL the browser is sent to and
+// the state cookie it keeps for the callback.
+func oidcStart(t *testing.T, h http.Handler) (*url.URL, *http.Cookie) {
+	t.Helper()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/start", nil))
 	if rec.Code != http.StatusFound {
 		t.Fatalf("start must redirect to the IdP, got %d %s", rec.Code, rec.Body.String())
 	}
 	loc, _ := url.Parse(rec.Header().Get("Location"))
-	state := loc.Query().Get("state")
 	var stateCookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
 		if strings.Contains(c.Name, "state") {
 			stateCookie = c
 		}
 	}
-	if state == "" || stateCookie == nil {
-		t.Fatalf("state handshake incomplete: state=%q cookies=%v", state, rec.Result().Cookies())
+	if loc.Query().Get("state") == "" || stateCookie == nil {
+		t.Fatalf("state handshake incomplete: location=%s cookies=%v", loc, rec.Result().Cookies())
 	}
+	return loc, stateCookie
+}
+
+// oidcCallback answers the IdP's redirect for a login oidcStart began.
+func oidcCallback(h http.Handler, loc *url.URL, stateCookie *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/auth/oidc/callback?code=c&state="+url.QueryEscape(loc.Query().Get("state")), nil)
+	req.AddCookie(stateCookie)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func sessionCookieSet(rec *httptest.ResponseRecorder) bool {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "waas_session" && c.Value != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// A login the callback refuses ends on the frontend with the reason and
+// without a session: an id_token answering another authorization request
+// than the one this browser started, and an account deactivated since
+// its last login.
+func TestOIDCCallbackRefusals(t *testing.T) {
+	idp := newStubIdP(t)
+	idp.claims = map[string]any{"preferred_username": "carol"}
+	h, users := newOIDCTestServer(t, idp)
+	refused := func(t *testing.T, rec *httptest.ResponseRecorder, reason string) {
+		t.Helper()
+		redirect, _ := url.Parse(rec.Header().Get("Location"))
+		fragment, _ := url.ParseQuery(redirect.Fragment)
+		if rec.Code != http.StatusFound || !strings.Contains(fragment.Get("error"), reason) {
+			t.Fatalf("expected a redirect carrying %q, got %d %s", reason, rec.Code, rec.Header().Get("Location"))
+		}
+		if sessionCookieSet(rec) {
+			t.Fatal("a refused login must not open a session")
+		}
+	}
+
+	loc, stateCookie := oidcStart(t, h)
+	idp.nonce = "nonce-of-another-request"
+	refused(t, oidcCallback(h, loc, stateCookie), "nonce")
+	if _, err := users.FindByUsername(context.Background(), "carol"); err == nil {
+		t.Fatal("a refused login must not provision the account")
+	}
+
+	// A first, valid login provisions carol; an admin then deactivates her.
+	loc, stateCookie = oidcStart(t, h)
+	idp.nonce = loc.Query().Get("nonce")
+	if rec := oidcCallback(h, loc, stateCookie); !sessionCookieSet(rec) {
+		t.Fatalf("the valid login must open a session, got %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	carol, err := users.FindByUsername(context.Background(), "carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := users.SetActive(context.Background(), carol.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	loc, stateCookie = oidcStart(t, h)
+	idp.nonce = loc.Query().Get("nonce")
+	refused(t, oidcCallback(h, loc, stateCookie), "deactivated")
+}
+
+func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
+	idp := newStubIdP(t)
+	idp.claims = map[string]any{
+		"preferred_username": "carol",
+		"email":              "carol@example.com",
+		"groups":             []string{"idp:dev", "idp:admins"},
+	}
+	h, users := newOIDCTestServer(t, idp)
+
+	// 1. /oidc/start: capture the state cookie + the state in the URL.
+	loc, stateCookie := oidcStart(t, h)
 	// PKCE and nonce must ride the authorization request; the stub echoes
 	// the nonce into the id_token like a real IdP.
 	challenge := loc.Query().Get("code_challenge")
@@ -442,7 +517,7 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 	// 2. State mismatch is rejected before any token exchange.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?code=c&state=WRONG", nil)
 	req.AddCookie(stateCookie)
-	rec = httptest.NewRecorder()
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("state mismatch must 401, got %d", rec.Code)
@@ -451,11 +526,7 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 	// 3. The real callback: token exchange against the stub, id_token
 	// verified by go-oidc, user provisioned with mirrored groups and the
 	// admin role (idp:admins ∈ adminGroups).
-	req = httptest.NewRequest(http.MethodGet,
-		fmt.Sprintf("/api/v1/auth/oidc/callback?code=c&state=%s", url.QueryEscape(state)), nil)
-	req.AddCookie(stateCookie)
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	rec = oidcCallback(h, loc, stateCookie)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("callback must redirect to the frontend, got %d %s", rec.Code, rec.Body.String())
 	}

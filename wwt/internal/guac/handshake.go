@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/xorhub/waas/shared/auth"
+	"github.com/xorhub/waas/shared/internalapi"
 )
 
 // ConnectionParams describes the desktop guacd should connect to, plus the
@@ -54,17 +55,9 @@ type ConnectionParams struct {
 	ClientLayout string
 }
 
-// SFTPLogin is the SSH server and credentials of a vnc session's SFTP, as
-// the api-server resolved them from the endpoint and its Secret. The host
-// is not in it: it is always the session's own.
-type SFTPLogin struct {
-	Port       int32  `json:"port,omitempty"`
-	HostKey    string `json:"hostKey,omitempty"`
-	Username   string `json:"username"`
-	Password   string `json:"password,omitempty"`
-	PrivateKey string `json:"privateKey,omitempty"`
-	Passphrase string `json:"passphrase,omitempty"`
-}
+// SFTPLogin is the SSH server and credentials of a vnc session's SFTP:
+// the api-server's payload, sent to guacd as it came.
+type SFTPLogin = internalapi.SFTPLogin
 
 // Handshake drives the client side of the guacd handshake:
 // select → args → size/audio/video/image → connect → ready.
