@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -415,5 +415,63 @@ describe('policy editor', () => {
     const chip = screen.getByRole('button', { name: 'requests.cpu' });
     await userEvent.click(chip);
     expect(editor.value).toMatch(/allowedFields:\n\s+- requests.cpu/);
+  });
+
+  it('a chip keeps the comments the admin wrote', async () => {
+    const editor = await openEditor();
+    const text =
+      '# who may override what\npriority: 10 # above the default\noverrides:\n  allowedFields: [homeSize]\n';
+    fireEvent.change(editor, { target: { value: text } });
+    await userEvent.click(screen.getByRole('button', { name: 'requests.cpu' }));
+    const head = '# who may override what\npriority: 10 # above the default\noverrides:\n';
+    expect(editor.value).toBe(`${head}  allowedFields:\n    - homeSize\n    - requests.cpu\n`);
+    // And back off.
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(`${head}  allowedFields:\n    - requests.cpu\n`);
+  });
+
+  it('a chip keeps the comments on and inside the allowedFields list', async () => {
+    const editor = await openEditor();
+    // yaml moves a comment on the key to the line below it.
+    const head = 'overrides:\n  allowedFields:\n    # keep it short\n';
+    const list = '    # disks first\n    - requests.cpu # up to 2\n';
+    const text = `${head.replace(':\n    #', ': #')}${list}`;
+    fireEvent.change(editor, { target: { value: text } });
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(`${head}${list}    - homeSize\n`);
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(`${head}${list}`);
+  });
+
+  // The library folds at 80 columns unless told not to.
+  it('a chip does not fold the long lines of the YAML', async () => {
+    const editor = await openEditor();
+    const long = `watermark: ${'a very long watermark '.repeat(8)}end\n`;
+    fireEvent.change(editor, { target: { value: long } });
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value.startsWith(long)).toBe(true);
+  });
+
+  // What the editor flags as an error is not rewritten: here the alias
+  // would be replaced by a mapping, and the admin's intent lost.
+  it('a chip leaves a YAML with an unknown alias alone', async () => {
+    const editor = await openEditor();
+    const text = 'priority: 10\noverrides: *nowhere\n';
+    fireEvent.change(editor, { target: { value: text } });
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toBe(text);
+  });
+
+  // An emptied editor, or the scaffold's empty `overrides:`, is no error.
+  it.each([
+    ['an empty YAML', ''],
+    ['a comment alone', '# nothing yet\n'],
+    ['an empty overrides key', 'priority: 1\noverrides:\n'],
+  ])('a chip writes its field into %s', async (_what, text) => {
+    const editor = await openEditor();
+    fireEvent.change(editor, { target: { value: text } });
+    await userEvent.click(screen.getByRole('button', { name: 'homeSize' }));
+    expect(editor.value).toMatch(/overrides:\n\s+allowedFields:\n\s+- homeSize/);
+    expect(editor.value.startsWith(text.split('overrides:')[0])).toBe(true);
   });
 });

@@ -39,7 +39,7 @@ export function ConnectionSettingsDialog({
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const updateProfile = useUpdateProfile();
+  const updateProfile = useUpdateProfile({ inlineError: true });
   const updateOverrides = useUpdateWorkspaceOverrides();
   const meta = useProtocolMeta();
   const [section, setSection] = useState('connection');

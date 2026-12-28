@@ -119,6 +119,10 @@ function WorkspaceConnect({ id }: { id: string }) {
   if (phase && resuming === null) setResuming(isDown);
   if (isRunning && resuming) setResuming(false);
   const suspended = isDown && resuming === false;
+  // A refused resume (quota, policy) will not come true by waiting. Only
+  // while this page is the one resuming: an old refusal says nothing of a
+  // workspace that ran since and was suspended again.
+  const refused = isDown && resuming === true && resume.isError;
 
   // Resume a down workspace once per ask.
   useEffect(() => {
@@ -130,7 +134,7 @@ function WorkspaceConnect({ id }: { id: string }) {
 
   // While waking/starting, poll the workspace fast and enforce the timeout.
   useEffect(() => {
-    if (isRunning || isFailed || timedOut || suspended) return;
+    if (isRunning || isFailed || timedOut || suspended || refused) return;
     if (!workspace) return;
     const timer = setInterval(() => {
       if (Date.now() - startedAt > WAKE_TIMEOUT_MS) {
@@ -140,7 +144,7 @@ function WorkspaceConnect({ id }: { id: string }) {
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, [isRunning, isFailed, timedOut, suspended, workspace, workspaces, startedAt]);
+  }, [isRunning, isFailed, timedOut, suspended, refused, workspace, workspaces, startedAt]);
 
   const retry = () => {
     setTimedOut(false);
@@ -151,6 +155,8 @@ function WorkspaceConnect({ id }: { id: string }) {
   const resumeNow = () => {
     setStartedAt(Date.now());
     wokeRef.current = false;
+    // Clears a refused resume, whose error would otherwise stay on screen.
+    resume.reset();
     setResuming(true);
   };
 
@@ -172,6 +178,18 @@ function WorkspaceConnect({ id }: { id: string }) {
     return <DesktopView id={id} kind="workspace" workspace={workspace} />;
   }
 
+  if (refused) {
+    return (
+      <ErrorScreen
+        message={t('connect.resumeRefused', { name: workspace.displayName || workspace.name })}
+        detail={resume.error.message}
+        actionLabel={t('app.retry')}
+        onAction={resumeNow}
+        secondaryLabel={t('connect.back')}
+        onSecondary={() => navigate('/')}
+      />
+    );
+  }
   if (timedOut) {
     return (
       <ErrorScreen
@@ -338,10 +356,15 @@ function ScreenActions({ actionLabel, onAction, secondaryLabel, onSecondary }: S
   );
 }
 
-function ErrorScreen({ message, ...actions }: ScreenActionsProps & { message: string }) {
+function ErrorScreen({
+  message,
+  detail,
+  ...actions
+}: ScreenActionsProps & { message: string; detail?: string }) {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black text-white [view-transition-name:workspace-open]">
       <p className="max-w-md text-center text-sm text-white/80">{message}</p>
+      {detail && <p className="max-w-md break-words text-center text-xs text-white/50">{detail}</p>}
       <ScreenActions {...actions} />
     </div>
   );

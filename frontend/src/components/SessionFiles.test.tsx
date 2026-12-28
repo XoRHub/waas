@@ -210,4 +210,74 @@ describe('SessionFiles', () => {
     renderWithProviders(<SessionFiles transport={agentFiles('w1', 's4')} canUpload canDownload />);
     expect(await screen.findByText(/Session expired/)).toBeInTheDocument();
   });
+
+  // SFTP empties a file of the same name. The listing of the folder left
+  // says nothing of the one shown: without its own, the user is asked.
+  it.each([
+    ['is still loading', () => new Promise<never>(() => {})],
+    ['could not be listed', () => Promise.reject(0)],
+  ])('asks before an SFTP upload into a folder that %s', async (_what, listSrv) => {
+    const transport = {
+      sftp: true as const,
+      list: vi.fn((dir: string) =>
+        dir ? listSrv() : Promise.resolve([{ name: 'srv', dir: true }]),
+      ),
+      upload: vi.fn((files: File[], dir: string) => Promise.resolve({ stored: files.length, dir })),
+    };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      const { container } = renderWithProviders(
+        <SessionFiles transport={transport} canUpload canDownload />,
+      );
+      await userEvent.click(await screen.findByRole('button', { name: /srv/ }));
+      await waitFor(() => expect(transport.list).toHaveBeenCalledWith('srv'));
+      // The folder left is no longer shown under the new path.
+      await waitFor(() => expect(screen.queryAllByRole('listitem')).toHaveLength(0));
+
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await userEvent.upload(input, new File(['new'], 'notes.txt'));
+      expect(confirm).toHaveBeenCalledWith(
+        'The content of this folder is not known: files of the same name on the remote machine will be replaced. Send anyway?',
+      );
+      expect(transport.upload).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  // After an upload the folder is listed again: what was there stays on
+  // screen meanwhile, but is no longer what the next upload is checked
+  // against.
+  it('keeps the listing shown while it reloads after an SFTP upload, and asks until it has', async () => {
+    let lists = 0;
+    const transport = {
+      sftp: true as const,
+      list: vi.fn(() =>
+        lists++ === 0
+          ? Promise.resolve([{ name: 'notes.txt', dir: false }])
+          : new Promise<never>(() => {}),
+      ),
+      upload: vi.fn((files: File[], dir: string) => Promise.resolve({ stored: files.length, dir })),
+    };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      const { container } = renderWithProviders(
+        <SessionFiles transport={transport} canUpload canDownload />,
+      );
+      await screen.findByText('notes.txt');
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await userEvent.upload(input, new File(['new'], 'new.txt'));
+      await waitFor(() => expect(transport.list).toHaveBeenCalledTimes(2));
+      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.getByText('notes.txt')).toBeInTheDocument();
+
+      await userEvent.upload(input, new File(['more'], 'other.txt'));
+      expect(confirm).toHaveBeenCalledWith(
+        'The content of this folder is not known: files of the same name on the remote machine will be replaced. Send anyway?',
+      );
+      expect(transport.upload).toHaveBeenCalledTimes(1);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
 });

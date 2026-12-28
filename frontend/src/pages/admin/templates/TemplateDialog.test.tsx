@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
@@ -8,6 +8,7 @@ import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import type { TemplateInput } from '@/hooks/useApi';
+import { useErrorToastStore } from '@/stores/errorToastStore';
 import { TemplateDialog } from './TemplateDialog';
 
 const apiMock = createApiMock();
@@ -85,6 +86,7 @@ beforeEach(() => {
   apiMock.route('/api/v1/meta/override-fields', []);
   apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
+afterEach(() => useErrorToastStore.getState().dismiss());
 
 /** The navigation entry of one section. Regex names: the ● injection
  * badge and the count pill join the entry's accessible name (the label
@@ -314,6 +316,36 @@ describe('TemplateDialog — apply catalog recommendation', () => {
 
     // The non-colliding no-default hint is still offered, as a suggestion.
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
+  });
+
+  // The workload is typed by hand: a typo must not cost the whole text,
+  // nor a list or a scalar be replaced by the mapping written over it.
+  it.each([
+    ['does not parse', 'nodeSelector:\n  disk: ssd\ntolerations: [unclosed'],
+    ['is a list', '- name: sidecar\n'],
+    ['is a scalar', 'later\n'],
+  ])('leaves a workload YAML that %s alone, and says why', async (_what, broken) => {
+    renderWithProviders(<TemplateDialog isNew initial={withVnc} onClose={() => {}} />);
+    const workload = () =>
+      document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement;
+    fireEvent.change(workload(), { target: { value: broken } });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
+    );
+
+    expect(workload().value).toBe(broken);
+    expect(useErrorToastStore.getState().toast?.message).toBe(
+      en.admin.templatesPage.recommendationInvalidYaml,
+    );
+    // Nothing half-applied either.
+    await openSection(en.admin.templatesPage.env);
+    expect(screen.queryByDisplayValue('WAAS_VNC_RESOLUTION')).toBeNull();
   });
 });
 
@@ -718,6 +750,25 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
     await selectImage(/Chromium/);
     expect(workloadYaml()).toContain('zone: eu-west');
     expect(workloadYaml()).not.toContain('kubernetes.io/arch');
+  });
+
+  // Picking an image writes the label by itself: all the more reason not
+  // to write over what is no mapping. Firefox is amd64-only.
+  it.each([
+    ['a list', '- name: sidecar\n', '- name: sidecar\n'],
+    ['a scalar', 'later\n', 'later\n'],
+    ['a comment alone', '# nothing yet\n', 'nodeSelector:\n  kubernetes.io/arch: amd64\n'],
+  ])('picking a single-arch image over a workload that is %s', async (_what, text, after) => {
+    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    fireEvent.change(document.querySelector('[data-panel="workload"] textarea')!, {
+      target: { value: text },
+    });
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
+    );
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+    await selectImage(/Firefox/);
+    expect(workloadYaml()).toBe(after);
   });
 });
 

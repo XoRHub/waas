@@ -165,6 +165,86 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
+  it('says a resource without aggregate cap is unlimited, not that none is left', async () => {
+    const quota = await apiMock.api.get('/api/v1/me/quota');
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { memory: '8Gi' },
+      used: { memory: '2Gi' },
+    });
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+      expect(await screen.findByText('Remaining quota: unlimited CPU / 6 Gi')).toBeInTheDocument();
+    } finally {
+      apiMock.route('/api/v1/me/quota', quota.data);
+    }
+  });
+
+  // A retained volume lives in one namespace: chosen under a template,
+  // it must not follow to a template that resolves to another one, where
+  // the selector no longer shows it. Only a resolved namespace can tell:
+  // with the preview failed the choice goes as made, for the server to
+  // judge.
+  it.each([
+    ['drops', 'changes namespace', 'waas-team', undefined],
+    ['keeps', 'has no namespace preview', null, 'home-old'],
+  ])('%s the chosen retained volume when the template %s', async (_verb, _when, kde, sent) => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const template = (name: string, displayName: string) => ({
+      name,
+      displayName,
+      os: 'linux',
+      protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+    });
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop'),
+      template('kde', 'KDE Desktop'),
+    ]);
+    apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
+    apiMock.route('/api/v1/volumes', [{ name: 'home-old', namespace: 'waas-marc', size: '5Gi' }]);
+    apiMock.api.get.mockImplementation((path: string) => {
+      if (path.startsWith('/api/v1/workspaces/namespace-preview')) {
+        if (!path.includes('template=kde'))
+          return Promise.resolve({ data: { namespace: 'waas-marc' } });
+        return kde
+          ? Promise.resolve({ data: { namespace: kde } })
+          : Promise.reject(new Error('down'));
+      }
+      return tableGet(path);
+    });
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      const offered = await screen.findByRole('option', { name: /home-old/ });
+      await userEvent.selectOptions(offered.closest('select')!, 'home-old');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /KDE Desktop/ }));
+      await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
+      if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: /home-old/ })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
+        string,
+        { templateRef: string; homeVolumeName?: string },
+      ];
+      expect(input.templateRef).toBe('kde');
+      expect(input.homeVolumeName).toBe(sent);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
+      apiMock.route('/api/v1/volumes', []);
+    }
+  });
+
   // The overhead is the template's own (waas-agent, its sidecars):
   // the server computes it, the dialog only subtracts it.
   it.each([

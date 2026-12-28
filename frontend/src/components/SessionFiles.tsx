@@ -63,7 +63,13 @@ export function SessionFiles({
   const { t } = useTranslation();
   const [limit, setLimit] = useState(maxUploadBytes);
   const [dir, setDir] = useState('');
-  const [entries, setEntries] = useState<FileEntry[] | null>(null);
+  // The last listing received, with the request it answers.
+  const [listing, setListing] = useState<{
+    transport: FilesTransport;
+    dir: string;
+    generation: number;
+    entries: FileEntry[];
+  } | null>(null);
   // Failures are kept as the status they came with and worded at render.
   const [error, setError] = useState<number | null>(null);
   // Of the last transfer, either way.
@@ -72,6 +78,14 @@ export function SessionFiles({
   const [busy, setBusy] = useState<'upload' | 'download' | null>(null);
   // Bumped after an upload so the listing shows the new files.
   const [generation, setGeneration] = useState(0);
+
+  // null while the folder shown is loading or could not be listed: the
+  // listing of another folder says nothing of it.
+  const shown = listing?.transport === transport && listing.dir === dir ? listing : null;
+  const entries = shown?.entries ?? null;
+  // What the folder holds now: a listing from before an upload stays on
+  // screen while the next one loads, but no longer says what is in there.
+  const current = shown?.generation === generation ? shown.entries : null;
 
   useEffect(() => transport.keepFresh?.(), [transport]);
 
@@ -84,12 +98,12 @@ export function SessionFiles({
       })
       .then((list) => {
         if (cancelled) return;
-        setEntries(list);
+        setListing({ transport, dir, generation, entries: list });
         setError(null);
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setEntries(null);
+        setListing(null);
         setError(typeof e === 'number' ? e : 0);
       });
     return () => {
@@ -120,15 +134,16 @@ export function SessionFiles({
     // Read before any await: the input is reset as soon as this returns.
     const files = Array.from(picked);
     // SFTP writes over a file of the same name, emptying it first. The
-    // listing shown is all the portal knows of the folder.
-    const replaced = transport.sftp
-      ? files.filter((f) => entries?.some((e) => e.name === f.name)).map((f) => f.name)
-      : [];
-    if (
-      replaced.length > 0 &&
-      !window.confirm(t('overlay.filesReplaceConfirm', { names: replaced.join(', ') }))
-    ) {
-      return;
+    // current listing is all the portal knows of the folder: without one,
+    // any of the files may be a replacement.
+    if (transport.sftp) {
+      const replaced = files.filter((f) => current?.some((e) => e.name === f.name));
+      const question = !current
+        ? t('overlay.filesReplaceUnknownConfirm')
+        : replaced.length > 0
+          ? t('overlay.filesReplaceConfirm', { names: replaced.map((f) => f.name).join(', ') })
+          : null;
+      if (question && !window.confirm(question)) return;
     }
     setUploaded(null);
     // What the cap bounds: the whole request, or each file over SFTP.

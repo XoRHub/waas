@@ -24,7 +24,7 @@ export function RemoteWorkspaceDialog({
   const meta = useProtocolMeta();
   const metaData = meta.data?.data;
   const portOf = (name: string) => defaultPort(metaData, name, { remote: true });
-  const save = useSaveRemoteWorkspace();
+  const save = useSaveRemoteWorkspace({ inlineError: true });
   const [name, setName] = useState(remote?.name ?? '');
   const [hostname, setHostname] = useState(remote?.hostname ?? '');
   const [macAddress, setMacAddress] = useState(remote?.macAddress ?? '');

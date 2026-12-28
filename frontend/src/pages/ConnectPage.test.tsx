@@ -159,6 +159,46 @@ describe('down workspace', () => {
     expect(apiMock.api.post).toHaveBeenCalledWith(resumePath);
   });
 
+  // A refusal (running quota, policy) will not come true by waiting: the
+  // page says it at once instead of waking for minutes, then timing out.
+  it('shows why a resume was refused, and resumes again on Retry', async () => {
+    apiMock.route('/api/v1/workspaces', [paused]);
+    apiMock.api.post.mockRejectedValueOnce(new Error('running workspace limit reached (2/2)'));
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+
+    // What happened, then the server's reason.
+    expect(await screen.findByText('“w1” could not be resumed.')).toBeInTheDocument();
+    expect(screen.getByText('running workspace limit reached (2/2)')).toBeInTheDocument();
+    expect(screen.queryByText('Waking your workspace…')).toBeNull();
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledTimes(2);
+  });
+
+  // The refusal is about that one resume: a workspace that ran since
+  // (resumed from the portal) and is suspended again was not refused.
+  it('forgets a refused resume once the workspace has run', async () => {
+    apiMock.route('/api/v1/workspaces', [paused]);
+    apiMock.api.post.mockRejectedValueOnce(new Error('running workspace limit reached (2/2)'));
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+    expect(await screen.findByText('running workspace limit reached (2/2)')).toBeInTheDocument();
+
+    apiMock.route('/api/v1/workspaces', [workspace]);
+    fireEvent(window, new Event('visibilitychange'));
+    await screen.findByTestId('desktop-pane');
+
+    apiMock.route('/api/v1/workspaces', [paused]);
+    fireEvent(window, new Event('visibilitychange'));
+    expect(await screen.findByText('“w1” has been suspended.')).toBeInTheDocument();
+    expect(screen.queryByText('running workspace limit reached (2/2)')).toBeNull();
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
+  });
+
   // An idle disconnect lets the sweeper pause the workspace: the tab left
   // open on it must not wake it again by itself.
   it('asks before resuming a workspace suspended under the open page', async () => {

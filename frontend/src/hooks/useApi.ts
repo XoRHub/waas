@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
 import { useAuthStore } from '@/stores/authStore';
+import { toastError } from '@/stores/errorToastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
   WorkspaceEventsPayload,
@@ -151,9 +152,14 @@ export function useRemoteWorkspaces(enabled: boolean) {
   });
 }
 
-export function useSaveRemoteWorkspace() {
+// No mutation fails in silence: a hook whose callers render its error next
+// to the form leaves it to them; every other one sends it to the error
+// toast (`onError: toastError`), which also outlives the caller. A hook
+// with callers of both kinds takes `inlineError` from those that render it.
+export function useSaveRemoteWorkspace({ inlineError = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: inlineError ? undefined : toastError,
     mutationFn: ({ id, input }: { id?: string; input: RemoteWorkspaceInput }) =>
       id
         ? api.put<RemoteWorkspace>(`/api/v1/remote-workspaces/${id}`, input)
@@ -165,6 +171,7 @@ export function useSaveRemoteWorkspace() {
 export function useDeleteRemoteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/remote-workspaces/${id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['remote-workspaces'] }),
   });
@@ -173,6 +180,7 @@ export function useDeleteRemoteWorkspace() {
 // Wake-on-LAN a remote workspace via the platform relay.
 export function useWakeRemoteWorkspace() {
   return useMutation({
+    onError: toastError,
     mutationFn: (id: string) => api.post<void>(`/api/v1/remote-workspaces/${id}/wake`),
   });
 }
@@ -215,6 +223,7 @@ export function usePauseAndWait() {
 export function useReloadWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (id: string) => api.post<Workspace>(`/api/v1/workspaces/${id}/reload`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
   });
@@ -253,6 +262,7 @@ export function useUpdateWorkspaceOverrides() {
 export function useDeleteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     // keepVolume is EXPLICIT: the dialog always decides; the server keeps
     // the volume unless told otherwise (never a silent deletion).
     mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
@@ -283,6 +293,7 @@ export function useAdminWorkspaces() {
 export function useAdminDeleteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
       api.delete<void>(`/api/v1/admin/workspaces/${id}?keepVolume=${keepVolume}`),
     onSuccess: () => {
@@ -306,6 +317,7 @@ export function useVolumes() {
 export function useDeleteVolume() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: ({ namespace, name }: { namespace: string; name: string }) =>
       api.delete<void>(`/api/v1/volumes/${namespace}/${name}`),
     onSuccess: () => {
@@ -325,6 +337,7 @@ export function useAdminVolumes() {
 export function useAdminDeleteVolume() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: ({ namespace, name }: { namespace: string; name: string }) =>
       api.delete<void>(`/api/v1/admin/volumes/${namespace}/${name}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] }),
@@ -470,6 +483,7 @@ export function useSaveTemplate() {
 export function useDeleteTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/workspace-templates/${name}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] }),
   });
@@ -484,9 +498,10 @@ export interface UpdateProfileInput {
 }
 
 // Updates the caller's own profile and refreshes the signed-in user.
-export function useUpdateProfile() {
+export function useUpdateProfile({ inlineError = false } = {}) {
   const setUser = useAuthStore((s) => s.setUser);
   return useMutation({
+    onError: inlineError ? undefined : toastError,
     mutationFn: (input: UpdateProfileInput) => api.patch<User>('/api/v1/me', input),
     onSuccess: (res) => {
       // A password change revokes every session of the account, this
@@ -530,6 +545,7 @@ export function useCreateUser() {
 export function useDeleteUser() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/users/${id}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['users'] }),
   });
@@ -630,6 +646,7 @@ export function useUpsertImage() {
 export function useToggleImage() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
       api.post<CatalogImage>(`/api/v1/admin/images/${name}/${enabled ? 'enable' : 'disable'}`),
     onSuccess: () => {
@@ -655,6 +672,7 @@ export function useSyncImage() {
 export function useDeleteImage() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/admin/images/${name}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
@@ -682,6 +700,7 @@ export function useUpsertPolicy() {
 export function useDeletePolicy() {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/admin/policies/${name}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-policies'] }),
   });

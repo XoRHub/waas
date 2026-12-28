@@ -121,6 +121,15 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const template = creatable.find((tpl) => tpl.name === templateRef);
   // A template without a persistent home accepts no retained volume.
   const persistentHome = template?.homeVolume?.enabled !== false;
+  // The choice only counts while the selector offers it: another template
+  // may resolve to another namespace, where it is neither shown nor valid.
+  // Only a known namespace can tell: with the preview failed the choice is
+  // sent as made, and the server decides.
+  const homeVolume =
+    persistentHome &&
+    (!nsPreview.isSuccess || attachableVolumes.some((v) => v.name === homeVolumeName))
+      ? homeVolumeName
+      : '';
   const image = catalog.isSuccess
     ? catalog.data.data.find((img) => img.templates?.includes(templateRef))
     : undefined;
@@ -132,6 +141,9 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     if (!limit) return undefined;
     return parse(limit) - parse(q?.used?.[kind] ?? '0');
   };
+  // undefined = the policy sets no aggregate cap on that resource.
+  const cpuLeft = remaining('cpu', parseCpu);
+  const memLeft = remaining('memory', parseMemory);
   // Room for the slider: the template's pod also runs containers beside
   // the desktop (waas-agent, template sidecars), which the aggregate
   // counts but the slider does not size.
@@ -288,7 +300,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           ? { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) }
           : undefined,
         overrides,
-        homeVolumeName: (persistentHome && homeVolumeName) || undefined,
+        homeVolumeName: homeVolume || undefined,
         paused: paused || undefined,
       },
       {
@@ -430,11 +442,17 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                   display={displayMemory}
                   onChange={setMemory}
                 />
-                {q?.limits && (
+                {(cpuLeft !== undefined || memLeft !== undefined) && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t('portal.quotaRemaining', {
-                      cpu: displayCpu(remaining('cpu', parseCpu) ?? 0),
-                      memory: displayMemory(remaining('memory', parseMemory) ?? 0),
+                      cpu:
+                        cpuLeft === undefined
+                          ? t('portal.quotaUnlimitedCpu')
+                          : `${displayCpu(cpuLeft)} vCPU`,
+                      memory:
+                        memLeft === undefined
+                          ? t('portal.quotaUnlimitedMemory')
+                          : displayMemory(memLeft),
                     })}
                   </p>
                 )}
@@ -656,7 +674,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             </span>
             <select
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              value={homeVolumeName}
+              value={homeVolume}
               onChange={(e) => setHomeVolumeName(e.target.value)}
             >
               <option value="">{t('volumes.attachNone')}</option>

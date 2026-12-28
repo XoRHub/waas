@@ -13,6 +13,7 @@ import { Dialog } from '@/components/Dialog';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml } from '@/components/YamlEditor';
 import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
+import { useErrorToastStore } from '@/stores/errorToastStore';
 import type {
   DeploymentRecommendation,
   PersistentVolumeClaimSpec,
@@ -190,6 +191,18 @@ export function TemplateDialog({
     return next;
   };
 
+  // The workload YAML as the mapping the prefills below write into: {} for
+  // an empty text, undefined for what they must never rewrite — YAML left
+  // unparseable, or a list or scalar where the mapping belongs.
+  const workloadMapping = (): Record<string, unknown> | undefined => {
+    const { value, issues } = parseYaml(workloadText);
+    if (issues.length > 0) return undefined;
+    if (value == null) return {};
+    return typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  };
+
   // Explicit "apply catalog recommendation" action (CatalogImageField's
   // button) — never triggered by selecting an image. Unlike a silent
   // auto-fill, an explicit click overwriting existing YAML is not a
@@ -200,10 +213,12 @@ export function TemplateDialog({
   // first (fillProtocols); env hints are then filtered to the protocols
   // the template actually uses.
   const applyRecommendation = (recommended: DeploymentRecommendation, imageProtocols: string[]) => {
-    const { value } = parseYaml(workloadText);
-    const base = (
-      value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    ) as Record<string, unknown>;
+    const base = workloadMapping();
+    // Say why nothing happens.
+    if (!base) {
+      useErrorToastStore.getState().show(t('admin.templatesPage.recommendationInvalidYaml'));
+      return;
+    }
     const next: Record<string, unknown> = { ...base };
     if (recommended.podSecurityContext) next.podSecurityContext = recommended.podSecurityContext;
     if (recommended.securityContext) next.securityContext = recommended.securityContext;
@@ -294,12 +309,8 @@ export function TemplateDialog({
   // via node affinity; this makes the per-image constraint visible and
   // editable on the template.)
   const applyArchitectures = (archs: string[]) => {
-    const { value, issues } = parseYaml(workloadText);
-    // Never rewrite YAML the admin has left unparseable.
-    if (issues.length > 0) return;
-    const base = (
-      value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    ) as Record<string, unknown>;
+    const base = workloadMapping();
+    if (!base) return;
     const rawSel = base.nodeSelector;
     const sel = {
       ...((rawSel && typeof rawSel === 'object' && !Array.isArray(rawSel) ? rawSel : {}) as Record<

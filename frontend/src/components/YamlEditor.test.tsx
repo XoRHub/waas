@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+import '@/i18n';
+import { Dialog } from './Dialog';
 import { YamlEditor, computeTabEdit, parseYaml } from './YamlEditor';
 
 afterEach(cleanup);
@@ -155,6 +157,54 @@ describe('YamlEditor Tab handling', () => {
     const editable = screen.getByRole('textbox') as HTMLTextAreaElement;
     expect(fireEvent.keyDown(editable, { key: 'Tab', ctrlKey: true })).toBe(true);
     expect(editable).toHaveValue('key: value');
+  });
+});
+
+// Tab indents, so the keyboard needs a way out (WCAG 2.1.2): Escape
+// hands Tab back to the browser.
+describe('YamlEditor keyboard way out', () => {
+  it('Escape releases Tab and Shift+Tab until the editor is typed in again', async () => {
+    render(<Harness initial="key: value" />);
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(textarea).toHaveAccessibleDescription(/press Escape, then Tab/);
+    // Under the editor, not over its text.
+    expect(textarea.parentElement).not.toContainElement(screen.getByText(/press Escape, then Tab/));
+    await userEvent.click(textarea);
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    // The hint under the editor says what Tab does now.
+    expect(textarea).toHaveAccessibleDescription(/Tab now leaves the editor/);
+    expect(fireEvent.keyDown(textarea, { key: 'Tab' })).toBe(true);
+    expect(fireEvent.keyDown(textarea, { key: 'Tab', shiftKey: true })).toBe(true);
+    expect(textarea).toHaveValue('key: value');
+
+    await userEvent.type(textarea, 'x');
+    expect(fireEvent.keyDown(textarea, { key: 'Tab' })).toBe(false);
+    expect(textarea).toHaveAccessibleDescription(/press Escape, then Tab/);
+  });
+
+  it('captures Tab again once left and entered anew', async () => {
+    render(<Harness initial="key: value" />);
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    await userEvent.click(textarea);
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    fireEvent.blur(textarea);
+    fireEvent.focus(textarea);
+    expect(fireEvent.keyDown(textarea, { key: 'Tab' })).toBe(false);
+  });
+
+  it('that Escape does not close the dialog around it; the next one does', async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Edit" onClose={onClose} footer={null}>
+        <Harness initial="key: value" />
+      </Dialog>,
+    );
+    const textarea = screen.getByRole('textbox');
+    await userEvent.click(textarea);
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
