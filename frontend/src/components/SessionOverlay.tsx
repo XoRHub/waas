@@ -26,13 +26,12 @@ import {
   type AudioLink,
 } from '@/lib/kasmAudio';
 import { useAuthStore } from '@/stores/authStore';
-import { useEscape } from '@/hooks/useEscape';
+import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { ParamField, paramsFor } from '@/components/ParamField';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
 import { menu, type ClipboardDirection, type MenuSection } from '@/lib/viewers/menu';
-import { agentPath } from '@/lib/viewers/registry';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // Placeholder keeping the hook order stable while neither prop is set.
@@ -120,16 +119,7 @@ export function SessionOverlay({
   const audio = useAudioLink(workspaceId, sid, startPlayback, !!capabilities?.audioPlayback);
   const mic = useAudioLink(workspaceId, sid, startMicrophone, !!capabilities?.microphone);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.altKey && (e.key === 'm' || e.key === 'M')) {
-        e.preventDefault();
-        setOpen((o) => !o);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useMenuShortcut(() => setOpen((o) => !o));
   useEscape(open, () => setOpen(false));
   // The menu is a sibling of the pane, which cannot see input here: it
   // is the user's presence all the same, for this pane's session only.
@@ -151,10 +141,7 @@ export function SessionOverlay({
   });
   const protocol = protoSwitch.active;
   // In-cluster: the waas-agent's routes, addressed by the live session id.
-  const agent = useMemo(
-    () => (sid ? agentFiles(agentPath(protocol, encodeURIComponent(sid)), workspaceId, sid) : null),
-    [protocol, workspaceId, sid],
-  );
+  const agent = useMemo(() => (sid ? agentFiles(workspaceId, sid) : null), [workspaceId, sid]);
   const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator

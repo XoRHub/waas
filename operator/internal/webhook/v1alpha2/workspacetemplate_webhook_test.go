@@ -709,6 +709,7 @@ func TestTemplateWebhookValidatesWorkloadContainers(t *testing.T) {
 		{"duplicate across lists", with(plainTpl(), []corev1.Container{box("a")}, []corev1.Container{box("a")}), `workload.initContainers[0].name "a" is already used`},
 		{"reserved desktop", with(plainTpl(), []corev1.Container{box("desktop")}, nil), `workload.sidecars[0].name "desktop" is reserved`},
 		{"reserved waas-agent", with(plainTpl(), nil, []corev1.Container{box("waas-agent")}), `workload.initContainers[0].name "waas-agent" is reserved`},
+		{"reserved former waas-agent name", with(plainTpl(), []corev1.Container{box("kasmvnc-sidecar")}, nil), `workload.sidecars[0].name "kasmvnc-sidecar" is reserved`},
 		{"no image", with(plainTpl(), []corev1.Container{{Name: "a"}}, nil), "workload.sidecars[0].image is required"},
 		{"undeclared volume", with(plainTpl(), []corev1.Container{box("a", mount("nope"))}, nil), `workload.sidecars[0].volumeMounts: volume "nope"`},
 		{"undeclared volume on init", with(plainTpl(), nil, []corev1.Container{box("a", mount("nope"))}), `workload.initContainers[0].volumeMounts: volume "nope"`},

@@ -47,6 +47,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 		r.Use(chimiddleware.ClientIPFromXFFTrustedProxies(1))
 	}
 	r.Use(chimiddleware.Recoverer)
+	r.Use(middleware.NotOnHost(cfg.DesktopsHost))
 	r.Use(middleware.MaxBody)
 	if cfg.MetricsEnabled {
 		r.Use(middleware.Metrics)

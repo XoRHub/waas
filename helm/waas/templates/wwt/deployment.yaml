@@ -52,6 +52,14 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.internalTokenSecretRef.name | default (printf "%s-app-secrets" .Release.Name) }}
                   key: {{ .Values.internalTokenSecretRef.key | default "internal-token" }}
+            {{- with include "waas.desktopsHost" . }}
+            # The desktops' pages on a hostname of their own: wwt serves
+            # them there only, and names the portal's origin to them.
+            - name: WWT_DESKTOPS_HOST
+              value: {{ . | quote }}
+            - name: WWT_PORTAL_HOST
+              value: {{ include "waas.portalHosts" $ | fromJsonArray | first | quote }}
+            {{- end }}
             {{- if .Values.metrics.enabled }}
             # Serves Prometheus /metrics on the app port (cluster-internal
             # only — the ingress allow-list never routes it).

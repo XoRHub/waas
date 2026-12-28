@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/xorhub/waas/shared/protocol"
@@ -50,6 +51,9 @@ func Upstream(name string, transport http.RoundTripper, target *url.URL, info *p
 		ModifyResponse: func(resp *http.Response) error {
 			resp.Header.Del("Service-Worker-Allowed")
 			resp.Header.Del("WWW-Authenticate")
+			if portal, _ := resp.Request.Context().Value(portalKey{}).(string); portal != "" {
+				frameAncestors(resp.Header, portal)
+			}
 			return nil
 		},
 		Transport: transport,
@@ -65,6 +69,29 @@ func Upstream(name string, transport http.RoundTripper, target *url.URL, info *p
 			slog.Error(name+" upstream error", "session", sid, "upstream", target.Host, "error", err)
 			http.Error(w, unreachableMsg, unreachableStatus)
 		},
+	}
+}
+
+var ancestorsDirective = regexp.MustCompile(`(?i)(^|[;,]\s*)frame-ancestors[^;,]*`)
+
+// frameAncestors lets the portal frame a desktop's page through the
+// wrapper page once the two are on different origins. A framing rule
+// names every ancestor, and the client's own ('self' on Selkies, an
+// X-Frame-Options) only knows its origin: it is replaced by the wrapper's
+// origin and the portal's, and set where the client had none.
+func frameAncestors(h http.Header, portal string) {
+	allowed := "frame-ancestors 'self' " + portal
+	h.Del("X-Frame-Options")
+	found := false
+	policies := h.Values("Content-Security-Policy")
+	for i, policy := range policies {
+		if ancestorsDirective.MatchString(policy) {
+			policies[i] = ancestorsDirective.ReplaceAllString(policy, "${1}"+allowed)
+			found = true
+		}
+	}
+	if !found {
+		h.Add("Content-Security-Policy", allowed)
 	}
 }
 

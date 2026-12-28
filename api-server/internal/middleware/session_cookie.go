@@ -2,8 +2,9 @@ package middleware
 
 import (
 	"net/http"
-	"strings"
 	"time"
+
+	"github.com/xorhub/waas/shared/auth"
 )
 
 // The session cookie has exactly one owner: this file. Name, path and
@@ -34,7 +35,7 @@ func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, expi
 		Path:     sessionCookiePath,
 		Expires:  expiresAt,
 		HttpOnly: true,
-		Secure:   IsHTTPS(r),
+		Secure:   auth.IsHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -47,7 +48,7 @@ func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
 		Path:     sessionCookiePath,
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   IsHTTPS(r),
+		Secure:   auth.IsHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -84,22 +85,4 @@ const (
 func EndSession(w http.ResponseWriter, r *http.Request, reason string) {
 	ClearSessionCookie(w, r)
 	w.Header().Set(SessionEndedHeader, reason)
-}
-
-// IsHTTPS reports whether the request reached the platform over TLS. The
-// ingress terminates it, so the connection to this process is plain http
-// and the forwarded header is the only truth available.
-//
-// The header is a comma-separated list when more than one proxy is in the
-// path, client hop first — comparing the whole value would read
-// "https, http" as not-https and hand out the session cookie without
-// Secure on a perfectly ordinary chained-proxy deployment, leaving the
-// browser free to send a bearer-equivalent credential in cleartext. The
-// value is case-insensitive per RFC 9110.
-func IsHTTPS(r *http.Request) bool {
-	if r.TLS != nil {
-		return true
-	}
-	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
-	return strings.EqualFold(strings.TrimSpace(proto), "https")
 }

@@ -1,9 +1,9 @@
 import workletUrl from './pcmWorklet.js?url&no-inline';
-import { refreshKasmCookie } from '@/lib/annexCookie';
-import { kasmvncPath } from '@/lib/kasmvncPath';
+import { agentPath } from '@/lib/agentPath';
+import { refreshAgentCookie } from '@/lib/annexCookie';
 
 // Audio of kasmvnc sessions, through the waas-agent's WebSockets
-// (wwt routes /p/kasmvnc/{sid}/waas/audio and /waas/mic, each gated on the
+// (wwt routes /p/agent/{sid}/waas/audio and /waas/mic, each gated on the
 // connection token's audio grant). Wire format: raw PCM s16le 48 kHz in
 // 20 ms binary frames — stereo out of the workspace, mono into it.
 // ponytail: raw PCM; Opus when the ≈1.5 Mbit/s matter.
@@ -53,6 +53,12 @@ export function resampleLinear(
   return out;
 }
 
+/**
+ * Fired on the window for a click in a kasmvnc desktop, which the portal
+ * cannot see: the session's viewer hears of it from the client.
+ */
+export const DESKTOP_GESTURE = 'waas:desktop-gesture';
+
 export interface AudioLink {
   stop(): void;
 }
@@ -62,7 +68,7 @@ export type AudioEnd = 'unavailable' | 'closed';
 
 /** Exported for its test only. */
 export const wsUrl = (sessionId: string, route: 'audio' | 'mic') =>
-  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/${kasmvncPath(encodeURIComponent(sessionId))}/waas/${route}`;
+  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/${agentPath(encodeURIComponent(sessionId))}/waas/${route}`;
 
 const closeQuietly = (ctx: AudioContext) => void ctx.close().catch(() => undefined);
 
@@ -88,7 +94,7 @@ export class CaptureRefused extends Error {
 }
 
 /**
- * Plays the workspace's sound. The socket rides the session cookie, so it
+ * Plays the workspace's sound. The socket rides the agent route's cookie, so it
  * is re-set from a fresh token first (best effort, like the Files
  * section). `onEnd` fires when the stream ends on its own, never on stop().
  */
@@ -97,7 +103,7 @@ export async function startPlayback(
   sessionId: string,
   onEnd: (reason: AudioEnd) => void,
 ): Promise<AudioLink> {
-  await refreshKasmCookie(workspaceId, sessionId).catch(() => undefined);
+  await refreshAgentCookie(workspaceId, sessionId).catch(() => undefined);
   const ctx = await newContext();
   const node = new AudioWorkletNode(ctx, 'waas-pcm-player', { outputChannelCount: [2] });
   node.connect(ctx.destination);
@@ -116,17 +122,15 @@ export async function startPlayback(
     closeQuietly(ctx);
     onEnd(opened ? 'closed' : 'unavailable');
   };
-  // The KasmVNC client posts enable_audio to its parent on every click in
-  // the desktop — a user gesture, which lets a context the browser kept
-  // suspended (autoplay policy) start.
-  const onGesture = (e: MessageEvent) => {
-    if (e.origin !== location.origin || ctx.state !== 'suspended') return;
-    if ((e.data as { action?: string } | null)?.action === 'enable_audio') void ctx.resume();
+  // A click in the desktop is a user gesture, which lets a context the
+  // browser kept suspended (autoplay policy) start.
+  const onGesture = () => {
+    if (ctx.state === 'suspended') void ctx.resume();
   };
-  window.addEventListener('message', onGesture);
+  window.addEventListener(DESKTOP_GESTURE, onGesture);
   return {
     stop() {
-      window.removeEventListener('message', onGesture);
+      window.removeEventListener(DESKTOP_GESTURE, onGesture);
       ws.onclose = null;
       ws.close();
       closeQuietly(ctx);
@@ -155,7 +159,7 @@ export async function startMicrophone(
   let ctx: AudioContext | undefined;
   let node: AudioWorkletNode;
   try {
-    await refreshKasmCookie(workspaceId, sessionId).catch(() => undefined);
+    await refreshAgentCookie(workspaceId, sessionId).catch(() => undefined);
     ctx = await newContext();
     node = new AudioWorkletNode(ctx, 'waas-pcm-capture', { outputChannelCount: [1] });
     ctx.createMediaStreamSource(stream).connect(node);

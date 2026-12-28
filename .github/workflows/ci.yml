@@ -150,6 +150,8 @@ jobs:
               - 'frontend/**'
               # A frontend test reads the settings catalogue.
               - 'operator/pkg/params/settings.go'
+              # A frontend test runs the wrapper page's script.
+              - 'wwt/internal/gateway/frame.js'
             helm:
               - *ci
               - 'helm/**'

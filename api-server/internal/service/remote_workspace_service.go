@@ -56,6 +56,14 @@ type RemoteWorkspaceService struct {
 
 	issuer        string
 	connectionTTL time.Duration
+	// desktopsHost is config.DesktopsHost, for ConnectResult.
+	desktopsHost string
+}
+
+// WithDesktopsHost wires the desktops' own hostname.
+func (s *RemoteWorkspaceService) WithDesktopsHost(host string) *RemoteWorkspaceService {
+	s.desktopsHost = host
+	return s
 }
 
 func NewRemoteWorkspaceService(kube client.Client, namespace string, users repository.UserRepository,
@@ -611,6 +619,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		ConnectionToken: token,
 		Protocol:        entry.Name,
 		Capabilities:    driver.For(entry.Name).Capabilities(grants),
+		DesktopsHost:    s.desktopsHost,
 		Warnings:        warnings,
 	}, nil
 }

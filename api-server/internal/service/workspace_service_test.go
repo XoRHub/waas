@@ -456,6 +456,7 @@ func TestRefreshConnectionToken(t *testing.T) {
 	}})
 	seedOwnedWorkspace(t, f, "alices", "u1")
 	seedOwnedWorkspace(t, f, "other", "u1")
+	seedPod(t, f.kube, "alices", corev1.PodRunning, "desktop", "waas-agent")
 	// A resolvable template: without one the grants fail closed.
 	tpl := &waasv1alpha2.WorkspaceTemplate{
 		ObjectMeta: metav1.ObjectMeta{Name: "xfce", Namespace: testNS},

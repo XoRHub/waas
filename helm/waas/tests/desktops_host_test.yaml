@@ -1,0 +1,318 @@
+suite: desktops.host (second hostname for the KasmVNC and Selkies pages)
+templates:
+  - ingress.yaml
+  - httproute.yaml
+  - wwt/deployment.yaml
+  - api-server/deployment.yaml
+  - frontend/deployment.yaml
+  - NOTES.txt
+release:
+  name: waas
+tests:
+  # Off by default: one hostname, nothing told to any component.
+  - it: changes nothing when unset
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - lengthEqual:
+          path: spec.rules
+          count: 1
+        template: ingress.yaml
+      - equal:
+          path: spec.tls[0].hosts
+          value: [waas.example.com]
+        template: ingress.yaml
+      - hasDocuments:
+          count: 1
+        template: httproute.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_DESKTOPS_HOST")]
+        template: wwt/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_PORTAL_HOST")]
+        template: wwt/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_HOST")]
+        template: api-server/deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: frontend/deployment.yaml
+      - notExists:
+          path: spec.template.spec.volumes
+        template: frontend/deployment.yaml
+      - notExists:
+          path: spec.template.metadata.annotations
+        template: frontend/deployment.yaml
+      - matchRegexRaw:
+          pattern: "WARNING: KasmVNC and Selkies desktops are served on the portal's own"
+        template: NOTES.txt
+      - matchRegexRaw:
+          pattern: "--set desktops.host=desktops.waas.example.com"
+        template: NOTES.txt
+
+  # The desktops' pages leave the portal's rule: a route kept there would
+  # be a way back onto the portal's origin.
+  - it: routes the desktops' pages on their own hostname only (Ingress)
+    template: ingress.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+    asserts:
+      - equal:
+          path: spec.tls[0].hosts
+          value: [waas.example.com, desktops.waas.example.com]
+      - equal:
+          path: spec.rules[0].host
+          value: waas.example.com
+      - notContains:
+          path: spec.rules[0].http.paths
+          any: true
+          content:
+            path: /p/kasmvnc
+      - notContains:
+          path: spec.rules[0].http.paths
+          any: true
+          content:
+            path: /p/selkies
+      - contains:
+          path: spec.rules[0].http.paths
+          any: true
+          content:
+            path: /p/agent
+      - equal:
+          path: spec.rules[1]
+          value:
+            host: desktops.waas.example.com
+            http:
+              paths:
+                - path: /p/kasmvnc
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: waas-wwt
+                      port: { name: http }
+                - path: /p/selkies
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: waas-wwt
+                      port: { name: http }
+
+  - it: routes the desktops' pages on their own hostname only (HTTPRoute)
+    template: httproute.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      httpRoute.enabled: true
+      httpRoute.parentRefs:
+        - name: my-gateway
+          sectionName: https
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.rules[2].matches
+          value:
+            - path: { type: PathPrefix, value: /ws }
+            - path: { type: PathPrefix, value: /p/agent }
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: waas-desktops
+        documentIndex: 1
+      - equal:
+          path: spec
+          value:
+            parentRefs:
+              - name: my-gateway
+                sectionName: https
+            hostnames: [desktops.waas.example.com]
+            rules:
+              - matches:
+                  - path: { type: PathPrefix, value: /p/kasmvnc }
+                  - path: { type: PathPrefix, value: /p/selkies }
+                backendRefs:
+                  - name: waas-wwt
+                    port: 8081
+        documentIndex: 1
+
+  - it: tells wwt, the api-server and the portal's CSP, and drops the warning
+    set:
+      desktops.host: desktops.waas.example.com
+      frontend.extraVolumes:
+        - name: kept
+          emptyDir: {}
+      frontend.podAnnotations:
+        kept: "yes"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_DESKTOPS_HOST")].value
+          value: desktops.waas.example.com
+        template: wwt/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_PORTAL_HOST")].value
+          value: waas.example.com
+        template: wwt/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_HOST")].value
+          value: desktops.waas.example.com
+        template: api-server/deployment.yaml
+      # nginx reads the CSP source from the mounted file, at start only.
+      - equal:
+          path: data["csp-desktops.conf"]
+          value: |
+            desktops "desktops.waas.example.com:*";
+        template: frontend/deployment.yaml
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: csp
+              configMap:
+                name: waas-frontend-csp
+            - name: kept
+              emptyDir: {}
+        template: frontend/deployment.yaml
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: csp
+              mountPath: /etc/nginx/waas
+              readOnly: true
+        template: frontend/deployment.yaml
+        documentIndex: 1
+      - equal:
+          path: spec.template.metadata.annotations
+          value:
+            kept: "yes"
+            waas.xorhub.io/csp-desktops: "desktops.waas.example.com:*"
+        template: frontend/deployment.yaml
+        documentIndex: 1
+      - notMatchRegexRaw:
+          pattern: "WARNING"
+        template: NOTES.txt
+
+  # H1: a bare hostname, nothing else. A port or a scheme would be taken
+  # as part of the name by the Ingress, the HTTPRoute and the CSP.
+  - it: refuses a port
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com:443
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must be a bare hostname"
+  - it: refuses a scheme
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: https://desktops.waas.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must be a bare hostname"
+  - it: refuses a path or a wildcard
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: "*.waas.example.com/x"
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must be a bare hostname"
+
+  - it: is told in lower case
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: Desktops.WaaS.example.com
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_DESKTOPS_HOST")].value
+          value: desktops.waas.example.com
+
+  # wwt would refuse the portal's own routes on that name.
+  - it: refuses the portal's own hostname, whatever the case
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: WAAS.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must differ from the portal's hostnames"
+  - it: refuses a hostname of the HTTPRoute
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      httpRoute.hostnames: [waas.example.com, Desktops.waas.example.com]
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must differ from the portal's hostnames"
+  - it: refuses a hostname a wildcard of the HTTPRoute covers
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      httpRoute.enabled: true
+      httpRoute.hostnames: ["*.Example.com"]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host must differ from the portal's hostnames"
+
+  # H3: wwt names ONE portal origin to the desktops' pages.
+  - it: names the portal by the HTTPRoute's hostname when there is no Ingress
+    set:
+      desktops.host: desktops.portal.example.org
+      ingress.enabled: false
+      httpRoute.enabled: true
+      httpRoute.hostnames: [portal.example.org]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_PORTAL_HOST")].value
+          value: portal.example.org
+        template: wwt/deployment.yaml
+      - matchRegexRaw:
+          pattern: "Open https://portal.example.org in a browser"
+        template: NOTES.txt
+  - it: suggests a name next to the HTTPRoute's hostname when there is no Ingress
+    template: NOTES.txt
+    set:
+      ingress.enabled: false
+      httpRoute.enabled: true
+      httpRoute.hostnames: [portal.example.org]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - matchRegexRaw:
+          pattern: "--set desktops.host=desktops.portal.example.org"
+  - it: takes the Ingress and an HTTPRoute on the same hostname as one portal
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      httpRoute.enabled: true
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WWT_PORTAL_HOST")].value
+          value: waas.example.com
+  - it: refuses a portal on two hostnames
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      httpRoute.enabled: true
+      httpRoute.hostnames: [portal.example.org]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host needs the portal on exactly one hostname.*waas.example.com, portal.example.org"
+  - it: refuses a portal on a wildcard
+    template: wwt/deployment.yaml
+    set:
+      desktops.host: desktops.waas.example.com
+      ingress.enabled: false
+      httpRoute.enabled: true
+      httpRoute.hostnames: ["*.example.org"]
+      httpRoute.parentRefs:
+        - name: my-gateway
+    asserts:
+      - failedTemplate:
+          errorPattern: "desktops.host needs the portal on exactly one hostname"

@@ -191,6 +191,9 @@ export interface ConnectResult {
   connectionToken: string;
   protocol: string;
   capabilities?: SessionCapabilities;
+  /** The hostname of the desktops' own pages (KasmVNC, Selkies), when the
+   *  platform keeps them off the portal's (lib/desktopRoute.ts). */
+  desktopsHost?: string;
 }
 
 export interface ListMeta {

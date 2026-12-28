@@ -1,6 +1,7 @@
+{{- $portal := include "waas.portalHosts" . | fromJsonArray | first -}}
 WaaS {{ .Chart.AppVersion }} installed.
 
-1. Open https://{{ .Values.ingress.host }} in a browser.
+1. Open https://{{ $portal }} in a browser.
 
 2. Sign in as "{{ .Values.apiServer.adminUsername }}".
 {{- if not .Values.apiServer.adminPassword }}
@@ -33,6 +34,18 @@ WaaS {{ .Chart.AppVersion }} installed.
                  storage: 10Gi
      EOF
 
+{{- if not (include "waas.desktopsHost" .) }}
+WARNING: KasmVNC and Selkies desktops are served on the portal's own
+hostname (desktops.host is not set). A page such a desktop serves runs on
+the portal's origin: whoever controls the desktop can act through the API
+as the user who opened it. Do not administer WaaS from an account that
+opens these desktops, or give them a hostname of their own:
+
+     --set desktops.host=desktops.{{ $portal | trimPrefix "*." }}
+
+VNC, RDP and SSH sessions are not concerned.
+
+{{ end -}}
 Workspaces are plain Kubernetes resources — kubectl, ArgoCD and Flux all
 work. KubeVirt is auto-detected: with it, windows templates provision VMs;
 without it, windows workspaces are rejected at admission time.

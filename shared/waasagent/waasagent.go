@@ -26,6 +26,12 @@ const PortName = "waas-files"
 // template container may take it.
 const ContainerName = "waas-agent"
 
+// LegacyKasmVNCContainerName is what v0.8.0 named the same sidecar next
+// to a kasmvnc desktop (same port, routes and credential). A desktop
+// started by that version keeps it until its pod restarts, so it still
+// counts as the agent for kasmvnc, and stays reserved for as long.
+const LegacyKasmVNCContainerName = "kasmvnc-sidecar"
+
 // EnvPassword is the kasmweb images' own password variable. The sidecar
 // accepts the exact Basic pair wwt already injects for KasmVNC
 // (kasm_user:$VNC_PW), so the existing per-workspace Secret is the only
@@ -47,9 +53,9 @@ const EnvFilesOnly = "WAAS_AGENT_FILES_ONLY"
 const DefaultMaxUploadBytes int64 = 1 << 30
 
 // Routes, relative to the sidecar's root. wwt serves them to the browser
-// under /p/kasmvnc/{sessionID}/waas/… (the file routes alone under
-// /p/agent/{sessionID}/waas/… for a vnc session, which has no route
-// of its own) and gates each on the connection token:
+// under /p/agent/{sessionID}/waas/… (the file routes alone for a vnc
+// session, whose sound guacd carries) and gates each on the connection
+// token:
 // the file routes on its file-transfer grant (list: upload or download,
 // download, upload), the audio WebSockets on its audio grant (playback,
 // microphone).

@@ -648,7 +648,7 @@ describe('SessionOverlay kasmvnc files', () => {
 
     expect(screen.getByText('Files')).toBeInTheDocument();
     expect(await screen.findByText('Empty folder')).toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledWith('/p/kasmvnc/s1/waas/files?path=', expect.anything());
+    expect(fetch).toHaveBeenCalledWith('/p/agent/s1/waas/files?path=', expect.anything());
   });
 
   it('hides it entirely without any grant', async () => {

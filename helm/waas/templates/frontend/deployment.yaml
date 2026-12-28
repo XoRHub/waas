@@ -1,3 +1,26 @@
+{{- /* What the portal's CSP lets it frame and fetch besides itself: the
+desktops' own hostname, on the portal's port, which nothing here knows
+(any). nginx reads it from a mounted file. */}}
+{{- $csp := include "waas.desktopsHost" . }}
+{{- if $csp }}
+{{- $csp = printf "%s:*" $csp }}
+{{- end }}
+{{- $podAnnotations := .Values.frontend.podAnnotations }}
+{{- if $csp }}
+{{- /* nginx reads the file at start only: a new value rolls the pods. */}}
+{{- $podAnnotations = merge (dict "waas.xorhub.io/csp-desktops" $csp) ($podAnnotations | default dict) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-frontend-csp
+  labels:
+    app.kubernetes.io/name: waas-frontend
+    {{- include "waas.labels" . | nindent 4 }}
+data:
+  csp-desktops.conf: |
+    desktops {{ $csp | quote }};
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,7 +49,7 @@ spec:
         {{- with include "waas.podLabels" (dict "root" $ "podLabels" .Values.frontend.podLabels) }}
         {{- . | nindent 8 }}
         {{- end }}
-      {{- with include "waas.podAnnotations" (dict "root" $ "podAnnotations" .Values.frontend.podAnnotations) }}
+      {{- with include "waas.podAnnotations" (dict "root" $ "podAnnotations" $podAnnotations) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
@@ -53,16 +76,30 @@ spec:
             httpGet: { path: /healthz, port: http }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
-          {{- with .Values.frontend.extraVolumeMounts }}
+          {{- if or $csp .Values.frontend.extraVolumeMounts }}
           volumeMounts:
+            {{- if $csp }}
+            - name: csp
+              mountPath: /etc/nginx/waas
+              readOnly: true
+            {{- end }}
+            {{- with .Values.frontend.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           resources:
             {{- toYaml .Values.frontend.resources | nindent 12 }}
-      {{- with .Values.frontend.extraVolumes }}
+      {{- if or $csp .Values.frontend.extraVolumes }}
       volumes:
+        {{- if $csp }}
+        - name: csp
+          configMap:
+            name: {{ .Release.Name }}-frontend-csp
+        {{- end }}
+        {{- with .Values.frontend.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}

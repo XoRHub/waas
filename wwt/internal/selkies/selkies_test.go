@@ -172,6 +172,20 @@ func TestProxiesTheClientAtTheUpstreamRoot(t *testing.T) {
 	}
 }
 
+// The wrapper page the portal embeds is WaaS's own: Selkies, which answers
+// every path, is never asked for it, and the page frames the client's
+// index of this session.
+func TestWrapperPageIsNotTheDesktops(t *testing.T) {
+	f := newFixture(t, nil)
+	resp, body := f.get(t, "/p/selkies/sess-1/waas/frame?token="+f.token(t))
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, ` src="/p/selkies/sess-1/" data-ready="script"`) {
+		t.Fatalf("got %d %q", resp.StatusCode, body)
+	}
+	if f.hits.Load() != 0 {
+		t.Fatalf("the wrapper page must not reach the desktop; got %d hits", f.hits.Load())
+	}
+}
+
 // The image profile's user (CUSTOM_USER) replaces the registry default.
 func TestInjectsTheResolvedUsername(t *testing.T) {
 	f := newFixture(t, nil)

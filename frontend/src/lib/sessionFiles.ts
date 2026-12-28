@@ -1,4 +1,5 @@
-import { keepAnnexCookieFresh, refreshAnnexCookie } from '@/lib/annexCookie';
+import { agentPath } from '@/lib/agentPath';
+import { keepAnnexCookieFresh, refreshAgentCookie } from '@/lib/annexCookie';
 import type { SessionCapabilities } from '@/types';
 
 export interface FileEntry {
@@ -33,25 +34,26 @@ export interface FilesTransport {
 }
 
 /**
- * The routes wwt serves under the session's agent path (lib/viewers
- * agentPath, its session id encoded) and relays to the waas-agent
+ * The routes wwt serves under the session's agent path (lib/agentPath)
+ * and relays to the waas-agent
  * container, each gated on the connection token's file-transfer grant.
  * Plain fetch, not the api client: the body is the sidecar's own JSON (no
  * envelope), and a 401 here — a session cookie wwt no longer accepts —
  * must not sign the user out of the portal the way an api-server 401 does.
  */
-export function agentFiles(path: string, workspaceId: string, sessionId: string): FilesTransport {
+export function agentFiles(workspaceId: string, sessionId: string): FilesTransport {
+  const path = agentPath(encodeURIComponent(sessionId));
   const url = `/${path}/waas/files`;
   return {
-    // The download links are plain navigations riding the cookie, and a
-    // guacd session has no viewer keeping it valid.
+    // The download links are plain navigations riding the cookie, which
+    // no viewer keeps valid for a guacd session.
     keepFresh: () => keepAnnexCookieFresh(path, workspaceId, sessionId, ''),
     // Every request rides the session cookie, which wwt only accepts while
     // the connection token inside it is valid: re-set it first,
     // best-effort — a refresh that fails leaves the request to answer 401
     // on its own.
     refresh: () =>
-      refreshAnnexCookie(path, workspaceId, sessionId).then(
+      refreshAgentCookie(workspaceId, sessionId).then(
         (r) => r.capabilities ?? undefined,
         () => undefined,
       ),

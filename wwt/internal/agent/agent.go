@@ -3,11 +3,11 @@
 // kasmvnc desktop, audio. Every request is gated on the connection
 // token's grants before anything is dialed — the governed path.
 //
-// Two mounts share this one gate: the kasmvnc annex serves the agent
-// under its own session prefix (/p/kasmvnc/{sid}/waas/…, files and
-// audio), and the Annex here serves the file routes alone under
-// /p/agent/{sid}/waas/… for the vnc sessions (guacd), whose data
-// plane is the single /ws WebSocket and whose sound guacd carries.
+// One mount, /p/agent/{sid}/waas/…, for every session the agent serves:
+// the kasmvnc ones (files and audio) and the vnc ones (guacd: files
+// alone, guacd carries their sound). It is the portal's own surface,
+// apart from the desktop client's pages (/p/kasmvnc/…): only the
+// portal's pages call it.
 package agent
 
 import (
@@ -36,9 +36,9 @@ const (
 	routePrefix = "/p/agent/"
 )
 
-// CutPath returns the agent route a session path names (rest, below the
+// cutPath returns the agent route a session path names (rest, below the
 // session), cleaned; false when the path is not in the agent's subtree.
-func CutPath(rest string) (string, bool) {
+func cutPath(rest string) (string, bool) {
 	p, ok := strings.CutPrefix(rest, pathPrefix)
 	if !ok || p != "" && p[0] != '/' {
 		return "", false
@@ -70,11 +70,10 @@ func NewProxy() Proxy {
 	}
 }
 
-// Serve gates one agent route (CutPath's result) on the token's grants
-// and relays it. name is the caller's name in the logs. The audio
-// WebSockets ride ReverseProxy's upgrade handling; they are not desktop
-// streams and never heartbeat the session.
-func (p Proxy) Serve(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, name, sid, agentPath string) {
+// serve gates one agent route (cutPath's result) on the token's grants
+// and relays it. The audio WebSockets ride ReverseProxy's upgrade
+// handling; they are not desktop streams and never heartbeat the session.
+func (p Proxy) serve(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, agentPath string) {
 	if status, msg := routeStatus(claims, r.Method, agentPath); status != 0 {
 		http.Error(w, msg, status)
 		return
@@ -93,7 +92,7 @@ func (p Proxy) Serve(w http.ResponseWriter, r *http.Request, claims *auth.Connec
 	target := &url.URL{Scheme: "http", Host: net.JoinHostPort(info.Hostname, strconv.Itoa(int(p.Port)))}
 	// 503 rather than 502: the sidecar is optional (the template's agent
 	// block, or a workspace started before it was enabled).
-	up := gateway.Upstream(name, p.Transport, target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session")
+	up := gateway.Upstream(annexName, p.Transport, target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session")
 	// The answers carry the user's files on the portal's origin: no
 	// cookie may be set from there, and a file opened in the browser
 	// (rather than saved, as the portal's download links do) is neither
@@ -141,13 +140,16 @@ func routeStatus(claims *auth.ConnectionClaims, method, p string) (int, string) 
 	return 0, ""
 }
 
-// Annex serves /p/agent/{sessionID}/waas/files… behind the gateway mux:
-// the file routes of a guacd session's desktop sidecar.
+// Annex serves /p/agent/{sessionID}/waas/… behind the gateway mux: the
+// routes of a session's desktop sidecar.
 type Annex struct {
 	Proxy
 }
 
-var _ gateway.Annex = (*Annex)(nil)
+var (
+	_ gateway.Annex      = (*Annex)(nil)
+	_ gateway.PortalOnly = (*Annex)(nil)
+)
 
 func NewAnnex() *Annex { return &Annex{NewProxy()} }
 
@@ -155,33 +157,33 @@ func (h *Annex) Protocol() string { return annexName }
 
 func (h *Annex) Prefix() string { return routePrefix }
 
-// Authorize: a guacd session whose desktop the api-server marked as
-// served by the waas-agent, and nothing else. The mark is only ever set
-// for a pod of this cluster whose template runs the agent and that
-// carries the sidecar, so wwt never sends the session password to port
-// 4800 of a remote machine, nor of a desktop without the sidecar; the
-// annex protocols keep their own data plane.
+func (h *Annex) PortalOnly() {}
+
+// Authorize: a session of a protocol the agent serves whose desktop the
+// api-server marked as served by it, and nothing else. The mark is only
+// ever set for a pod of this cluster whose template runs the agent and
+// that carries the sidecar, so wwt never sends the session password to
+// port 4800 of a remote machine, nor of a desktop without the sidecar.
 func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) (int, string) {
-	if p, _ := protocol.Lookup(info.Protocol); p.Class != protocol.ClassGuacd || !info.Agent {
-		return http.StatusConflict, "this session has no waas-agent file transfer"
+	if p, _ := protocol.Lookup(info.Protocol); len(p.AgentFeatures) == 0 || !info.Agent {
+		return http.StatusConflict, "this session has no waas-agent"
 	}
 	return 0, ""
 }
 
 // ServeHTTP serves the authenticated, authorized remainder of
-// /p/agent/{sessionID}/{rest…}: the file routes only, whatever the
-// token's audio grant (guacd carries the sound of these sessions, and
-// their sidecar serves none).
+// /p/agent/{sessionID}/{rest…}: the routes of the features the agent has
+// for the session's protocol, whatever the token grants (guacd carries
+// the sound of a vnc session, whose sidecar serves none).
 func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
-	agentPath, ok := CutPath(rest)
-	switch agentPath {
-	case waasagent.PathList, waasagent.PathDownload, waasagent.PathUpload:
-	default:
-		ok = false
+	agentPath, ok := cutPath(rest)
+	feature := protocol.AgentFiles
+	if agentPath == waasagent.PathAudio || agentPath == waasagent.PathMic {
+		feature = protocol.AgentAudio
 	}
-	if !ok {
+	if p, _ := protocol.Lookup(info.Protocol); !ok || !p.HasAgent(feature) {
 		http.NotFound(w, r)
 		return
 	}
-	h.Serve(w, r, claims, info, annexName, sid, agentPath)
+	h.serve(w, r, claims, info, sid, agentPath)
 }

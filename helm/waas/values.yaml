@@ -383,6 +383,16 @@ ingress:
       # -- cert-manager issuer name; empty skips the cert-manager annotation.
       name: ""
 
+# Optional second hostname for the pages the desktops serve themselves
+# (KasmVNC and Selkies clients). On the portal's own hostname such a page
+# runs on the portal's origin: whoever controls a desktop can act through
+# the API as the user who opened it, an administrator included. On a
+# hostname of its own the browser keeps it out of the portal and the API.
+# VNC, RDP and SSH sessions are not concerned.
+desktops:
+  # -- Second hostname for the KasmVNC and Selkies pages; empty (default) serves them on the portal's. A bare hostname (no scheme, port or path) on the portal's site, e.g. `desktops.waas.example.com` next to `waas.example.com` (same registrable domain, scheme and port), different from `ingress.host` and from every `httpRoute.hostnames` entry, and resolving to the same ingress or gateway. `/p/kasmvnc` and `/p/selkies` are then routed on that name only, wwt and the api-server serve each name its own routes, and the portal must have exactly one hostname (`ingress.host`, or the single `httpRoute.hostnames` entry). The Ingress adds the name to its TLS hosts; with `httpRoute`, the Gateway's listener must accept the name and hold a certificate for it, which is yours to set. Known limit: a desktop's page can still set a `waas_session` cookie for a parent domain it shares with the portal. The API refuses a request carrying two of them, so a signed-in user is locked out until that cookie is removed, and a browser not signed in works in the account of the planted cookie (closed by the `__Host-` cookie prefix, in a later release).
+  host: ""
+
 # Gateway API alternative to ingress. Can be enabled alongside or instead
 # of ingress. TLS is terminated by the Gateway's listener, not here.
 httpRoute:

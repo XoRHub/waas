@@ -385,3 +385,71 @@ func TestLogoutExpiresTheSessionCookie(t *testing.T) {
 		t.Fatalf("revoked cookie: expected 401, got %d: %s", rec.Code, rec.Body)
 	}
 }
+
+// The acceptance test of the desktops' own hostname: a page a desktop
+// serves there (KasmVNC, Selkies) is same-site with the portal, so the
+// browser attaches the admin's session cookie to whatever it sends to the
+// API. The Fetch Metadata guard is what refuses it, a read as much as a
+// write; over plain http, where a browser sends no Fetch Metadata, the
+// Origin header is; and no CORS answer lets the page read anything
+// either. The same calls from the portal's own page pass.
+func TestDesktopsHostPageCannotReachTheAPI(t *testing.T) {
+	h, _ := newTestServer(t)
+	c := sessionCookieOf(doJSON(t, h, http.MethodPost, "/api/v1/auth/login", "", map[string]string{
+		"username": "admin", "password": "admin-password",
+	}))
+	if c == nil {
+		t.Fatal("login must set the waas_session cookie")
+	}
+	const portal, desktops = "waas.example.com", "desktops.waas.example.com"
+	newAdmin := `{"username":"mallory","password":"mallory-password-1","role":"admin"}`
+	created := 0
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		for name, tc := range map[string]struct {
+			site, origin, host string
+			cookies            int
+			want               int // 0: served
+		}{
+			"the desktops' page, https":      {"same-site", "https://" + desktops, portal, 1, http.StatusUnauthorized},
+			"the desktops' page, plain http": {"", "http://" + desktops, portal, 1, http.StatusUnauthorized},
+			"an opaque origin, plain http":   {"", "null", portal, 1, http.StatusUnauthorized},
+			// A cookie the page planted for the parent domain rides along
+			// with the user's own.
+			"a second session cookie": {"same-origin", "https://" + portal, portal, 2, http.StatusUnauthorized},
+			// The API on the desktops' own name would be same-origin there.
+			"sent to the desktops' hostname": {"same-origin", "https://" + desktops, desktops + ":8443", 1, http.StatusNotFound},
+			"the portal, https":              {"same-origin", "https://" + portal, portal, 1, 0},
+			"the portal, plain http":         {"", "http://" + portal, portal, 1, 0},
+		} {
+			req := httptest.NewRequest(method, "/api/v1/users", strings.NewReader(newAdmin))
+			req.Host = tc.host
+			for range tc.cookies {
+				req.AddCookie(c)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", tc.origin)
+			if tc.site != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if tc.want == 0 && rec.Code >= 300 || tc.want != 0 && rec.Code != tc.want {
+				t.Errorf("%s from %s: got %d: %s", method, name, rec.Code, rec.Body)
+			}
+			if tc.want != 0 && sessionCookieOf(rec) != nil {
+				t.Errorf("%s from %s: a refusal must not touch the user's cookie: %v", method, name, rec.Header())
+			}
+			if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("%s from %s: the API must not answer cross-origin, got %v", method, name, rec.Header())
+			}
+			if method == http.MethodPost && rec.Code < 300 {
+				created++
+				newAdmin = strings.Replace(newAdmin, "mallory", "mallory2", 1)
+			}
+		}
+	}
+	if rec := withCookie(t, h, http.MethodGet, "/api/v1/users", c); created != 2 || strings.Count(rec.Body.String(), `"mallory`) != 2 {
+		t.Fatalf("only the portal's own calls may have created an account (%d): %s", created, rec.Body)
+	}
+}

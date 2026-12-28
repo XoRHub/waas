@@ -15,6 +15,13 @@ DEV_KUBECTL      := kubectl --context $(DEV_CONTEXT)
 DEV_HELM         := helm --kube-context $(DEV_CONTEXT)
 DEV_NAMESPACE    := waas
 IMAGE_TAG        := dev
+# The chart's desktops.host in the dev env: empty (default) serves the
+# KasmVNC and Selkies pages on the portal's hostname, as the chart does;
+# a second name runs the two-hostname mode, e.g.
+#   make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io
+# Over HTTPS, open that name once to accept its self-signed certificate:
+# a browser shows no warning to click through inside an iframe.
+DEV_DESKTOPS_HOST ?=
 DEV_IMAGES       := operator api-server wwt waas-agent frontend
 
 # Workspace desktop images. hack/dev/images-dev.yaml + templates-dev.yaml
@@ -302,7 +309,8 @@ dev-deploy:
 	$(MAKE) crds-apply KUBECTL="$(DEV_KUBECTL)"
 	$(DEV_HELM) upgrade --install waas helm/waas \
 		--namespace $(DEV_NAMESPACE) --create-namespace \
-		-f hack/dev/values-dev.yaml
+		-f hack/dev/values-dev.yaml \
+		--set-string desktops.host=$(DEV_DESKTOPS_HOST)
 	# Governance seeds live here, not in dev-load-images: the chart's
 	# bootstrap default policy is disabled in dev (values-dev.yaml) so
 	# kubectl stays the SINGLE field manager of the policies — helm and

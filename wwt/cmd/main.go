@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -29,9 +30,18 @@ func main() {
 	internalToken := os.Getenv("WWT_INTERNAL_TOKEN")
 	tlsCert := os.Getenv("WWT_TLS_CERT_FILE")
 	tlsKey := os.Getenv("WWT_TLS_KEY_FILE")
+	// Optional second hostname, for the pages the desktops serve
+	// (KasmVNC, Selkies); the portal's is then needed to name its origin.
+	desktopsHost := os.Getenv("WWT_DESKTOPS_HOST")
+	portalHost := os.Getenv("WWT_PORTAL_HOST")
 
 	if internalToken == "" {
 		slog.Error("WWT_INTERNAL_TOKEN is required")
+		os.Exit(1)
+	}
+
+	if desktopsHost != "" && (portalHost == "" || strings.EqualFold(portalHost, desktopsHost)) {
+		slog.Error("WWT_DESKTOPS_HOST needs WWT_PORTAL_HOST, another hostname")
 		os.Exit(1)
 	}
 
@@ -41,7 +51,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              listenAddr,
-		Handler:           newMux(issuer, keys, apiClient, guacdAddr, metricsEnabled),
+		Handler:           newMux(issuer, keys, apiClient, guacdAddr, metricsEnabled, portalHost, desktopsHost),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -50,15 +60,16 @@ func main() {
 		slog.Error("wwt cannot listen", "addr", listenAddr, "error", err)
 		os.Exit(1)
 	}
-	slog.Info("wwt listening", "addr", listenAddr, "guacd", guacdAddr, "tls", tlsCert != "", "metrics", metricsEnabled)
+	slog.Info("wwt listening", "addr", listenAddr, "guacd", guacdAddr, "tls", tlsCert != "", "metrics", metricsEnabled, "desktopsHost", desktopsHost)
 	err = serve(srv, ln, tlsCert, tlsKey)
 	slog.Error("wwt exited", "error", err)
 	os.Exit(1)
 }
 
 // newMux is wwt's whole route table. Split from main so a test exercises
-// the real wiring.
-func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr string, metricsEnabled bool) *http.ServeMux {
+// the real wiring. desktopsHost, when set, is the only hostname the
+// desktops' own pages are served on, and they are all it serves.
+func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr string, metricsEnabled bool, portalHost, desktopsHost string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/ws", proxy.NewHandler(issuer, keys, api, guacdAddr))
 	// KasmVNC and Selkies sessions: the whole client web app (assets +
@@ -68,7 +79,9 @@ func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr str
 	// A vnc session only has the /ws WebSocket: the file routes of its
 	// desktop's waas-agent are served under /p/agent/{sessionID}/ behind
 	// the same mux (internal/agent).
-	gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api), selkies.NewAnnex(api), agent.NewAnnex()).Register(mux)
+	annexes := gateway.NewMux(issuer, keys, api, kasm.NewAnnex(api), selkies.NewAnnex(api), agent.NewAnnex()).
+		WithHosts(portalHost, desktopsHost)
+	annexes.Register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	// Prometheus scrape endpoint, opt-in and cluster-internal only: the
@@ -76,7 +89,7 @@ func newMux(issuer string, keys *jwks.Client, api proxy.APIClient, guacdAddr str
 	if metricsEnabled {
 		mux.Handle("/metrics", promhttp.Handler())
 	}
-	return mux
+	return annexes.Guard(mux)
 }
 
 // serve runs the server on ln, with TLS when BOTH cert and key are set

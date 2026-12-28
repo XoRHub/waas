@@ -67,3 +67,41 @@ platform pods run) unless workspaces.namespace is set explicitly. */}}
 {{- define "waas.workspacesNamespace" -}}
 {{ .Values.workspaces.namespace | default .Release.Namespace }}
 {{- end }}
+
+{{/* The hostnames the portal is reached at, as a JSON list: ingress.host
+with the Ingress, httpRoute.hostnames (ingress.host when empty) with the
+HTTPRoute, ingress.host when the chart routes nothing itself. */}}
+{{- define "waas.portalHosts" -}}
+{{- $hosts := list -}}
+{{- if .Values.ingress.enabled -}}
+{{- $hosts = list .Values.ingress.host -}}
+{{- end -}}
+{{- if .Values.httpRoute.enabled -}}
+{{- $hosts = concat $hosts (.Values.httpRoute.hostnames | default (list .Values.ingress.host)) -}}
+{{- end -}}
+{{- $hosts | default (list .Values.ingress.host) | uniq | toJson -}}
+{{- end }}
+
+{{/* desktops.host, checked. A bare hostname: the Ingress, the HTTPRoute,
+wwt and the portal's CSP each take it as one, on the portal's scheme and
+port. Not one of the portal's own names, a wildcard's included: wwt would
+refuse the portal's routes there. And the portal on one name only: wwt
+names that origin to the desktops' pages, the one allowed to frame them. */}}
+{{- define "waas.desktopsHost" -}}
+{{- with .Values.desktops.host -}}
+{{- $host := lower . -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$" $host) -}}
+{{- fail "desktops.host must be a bare hostname, without scheme, port or path (e.g. desktops.waas.example.com)" -}}
+{{- end -}}
+{{- range concat (list $.Values.ingress.host) $.Values.httpRoute.hostnames -}}
+{{- if or (eq (lower .) $host) (and (hasPrefix "*." .) (hasSuffix (lower (trimPrefix "*" .)) $host)) -}}
+{{- fail (printf "desktops.host must differ from the portal's hostnames (ingress.host, httpRoute.hostnames): %s" .) -}}
+{{- end -}}
+{{- end -}}
+{{- $portal := include "waas.portalHosts" $ | fromJsonArray -}}
+{{- if or (ne (len $portal) 1) (contains "*" (first $portal)) -}}
+{{- fail (printf "desktops.host needs the portal on exactly one hostname, not a wildcard; got: %s" (join ", " $portal)) -}}
+{{- end -}}
+{{ $host }}
+{{- end -}}
+{{- end }}

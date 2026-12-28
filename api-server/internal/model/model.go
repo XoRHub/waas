@@ -945,10 +945,9 @@ type ConnectionInfo struct {
 	// allow-listed names).
 	Params map[string]string `json:"params,omitempty"`
 	// Agent: the session's desktop is a pod of this cluster whose
-	// template runs the waas-agent for the session's protocol and, on
-	// vnc, whose running pod carries the sidecar. wwt only relays a guacd
-	// session's file routes to the sidecar with it; never set for a
-	// remote workspace.
+	// template runs the waas-agent for the session's protocol and whose
+	// running pod carries the sidecar. wwt only relays a session's agent
+	// routes to the sidecar with it; never set for a remote workspace.
 	Agent bool `json:"agent,omitempty"`
 	// SFTP: the session targets a remote endpoint that opted in to guacd's
 	// SFTP. wwt only enables it, within the token's fileTransfer grant,

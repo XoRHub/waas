@@ -39,7 +39,6 @@ import (
 
 	"github.com/xorhub/waas/shared/auth"
 	"github.com/xorhub/waas/shared/waasagent"
-	"github.com/xorhub/waas/wwt/internal/agent"
 	"github.com/xorhub/waas/wwt/internal/gateway"
 	"github.com/xorhub/waas/wwt/internal/metrics"
 	"github.com/xorhub/waas/wwt/internal/proxy"
@@ -62,12 +61,12 @@ type Annex struct {
 	// heartbeatEvery is waasagent.HeartbeatInterval; a field so tests
 	// can shorten it.
 	heartbeatEvery time.Duration
-	// agent relays the session's waas-agent routes
-	// (/p/kasmvnc/{sid}/waas/files…, /waas/audio, /waas/mic).
-	agent agent.Proxy
 }
 
-var _ gateway.Annex = (*Annex)(nil)
+var (
+	_ gateway.Annex  = (*Annex)(nil)
+	_ gateway.Framed = (*Annex)(nil)
+)
 
 func NewAnnex(api proxy.APIClient) *Annex {
 	transport := &http.Transport{
@@ -82,13 +81,15 @@ func NewAnnex(api proxy.APIClient) *Annex {
 		API:            api,
 		transport:      transport,
 		heartbeatEvery: waasagent.HeartbeatInterval,
-		agent:          agent.NewProxy(),
 	}
 }
 
 func (h *Annex) Protocol() string { return protocolName }
 
 func (h *Annex) Prefix() string { return routePrefix }
+
+// ClientPage: the client's page, and the container only it has.
+func (h *Annex) ClientPage() (page, marker string) { return "vnc.html", "#noVNC_container" }
 
 // Authorize mirrors the guard in the guacd path: each protocol family
 // sticks to its own data plane.
@@ -104,12 +105,13 @@ func (h *Annex) Authorize(_ *auth.ConnectionClaims, info *proxy.ConnectionInfo) 
 func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string) {
 	ctx := r.Context()
 
-	// File transfer and audio go through the waas-agent, gated on
-	// the token's policy grants — the governed path (internal/agent).
-	// The audio WebSockets are NOT desktop streams: they never heartbeat
-	// the session (the heartbeat below is skipped).
-	if agentPath, ok := agent.CutPath(rest); ok {
-		h.agent.Serve(w, r, claims, info, logName, sid, agentPath)
+	// /waas is the platform's own subtree, never the desktop's: only the
+	// mux's cookie refresh and wrapper page live there. The waas-agent's
+	// routes moved to /p/agent/{sid}/waas/…, and a portal still asking for
+	// them here must get a plain 404, not whatever the desktop serves under
+	// that name.
+	if p := path.Clean(rest); p == "/waas" || strings.HasPrefix(p, "/waas/") {
+		http.NotFound(w, r)
 		return
 	}
 
@@ -122,7 +124,7 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 	// enable-sftp/enable-drive ("until the file-transfer feature ships
 	// with its own policy gate", operator/pkg/params/params.go). They
 	// stay blocked outright even with a download grant: the governed
-	// route is the sidecar above (one auditable surface, no symlinked
+	// route is the waas-agent's (one auditable surface, no symlinked
 	// directory listings). The rest of the kasmvnc /api surface stays
 	// open by design: a WaaS kasmvnc session is single-user and
 	// self-owned (kasm_user holds the owner role), with no third party to

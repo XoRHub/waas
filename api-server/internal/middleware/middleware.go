@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 
@@ -55,7 +56,16 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 			// cross-site page could abuse; the header is not, since an
 			// attacker's page cannot set it. Hence the check applies to the
 			// cookie only.
-			if fromCookie && !sameOriginRequest(r) {
+			// Two cookies of that name: one was planted by a page of a
+			// sibling hostname (a cookie set for the parent domain), and
+			// which one the browser lists first is not ours to trust.
+			// Refused without expiring anything: clearing ours would leave
+			// the planted one as the session.
+			if fromCookie && len(r.CookiesNamed(SessionCookie)) > 1 {
+				apierror.Write(w, apierror.Unauthorized("more than one session cookie"))
+				return
+			}
+			if fromCookie && !auth.SameOriginRequest(r) {
 				// Written directly, NOT through denySession: expiring the
 				// cookie here would hand any cross-site page a one-request
 				// way to sign the user out.
@@ -88,27 +98,8 @@ func accessToken(r *http.Request) (token string, fromCookie bool) {
 	return "", false
 }
 
-// sameOriginRequest is the CSRF guard on the cookie transport. Fetch
-// Metadata rather than a synchronized token: every current browser sends
-// Sec-Fetch-Site, and the header cannot be forged from a page (it is
-// forbidden to scripts). Requests without it are not browsers — they use
-// the Authorization transport — and SameSite=Strict on the cookie is the
-// backstop that stops it from being attached cross-site in the first
-// place. "same-origin" only: the platform is served from one origin, so
-// "same-site" would needlessly admit a sibling subdomain.
-func sameOriginRequest(r *http.Request) bool {
-	switch site := r.Header.Get("Sec-Fetch-Site"); site {
-	case "":
-		return true // not a browser; SameSite already governed the cookie
-	case "same-origin":
-		return true
-	default: // same-site, cross-site, none
-		return false
-	}
-}
-
-// SameOrigin applies that same guard to the routes that MINT the session
-// cookie. Auth covers the routes that consume it, but login runs before
+// SameOrigin applies the cookie transport's CSRF guard
+// (auth.SameOriginRequest) to the routes that MINT the session cookie. Auth covers the routes that consume it, but login runs before
 // any credential exists, so SameSite is no protection there: it governs
 // whether a cookie is SENT, not whether one may be SET, and a top-level
 // form POST lands in a first-party context. Ungated, a cross-site form
@@ -124,7 +115,7 @@ func sameOriginRequest(r *http.Request) bool {
 // what authenticates it.
 func SameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !sameOriginRequest(r) {
+		if !auth.SameOriginRequest(r) {
 			apierror.Write(w, apierror.Forbidden("cross-site request rejected"))
 			return
 		}
@@ -322,4 +313,27 @@ func MaxBody(next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// NotOnHost refuses every request sent to host, the hostname of the
+// desktops' own pages (config.DesktopsHost): the API is not served there,
+// whatever a proxy in front routes. A request on that name would be
+// same-origin with a desktop's page. Empty host: nothing is refused.
+func NotOnHost(host string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if host == "" {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			name := r.Host
+			if h, _, err := net.SplitHostPort(name); err == nil {
+				name = h
+			}
+			if strings.EqualFold(name, host) {
+				apierror.Write(w, apierror.NotFound("not served on this hostname"))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

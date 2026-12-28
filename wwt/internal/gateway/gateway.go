@@ -17,8 +17,8 @@ package gateway
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -58,12 +58,24 @@ type Annex interface {
 	ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.ConnectionClaims, info *proxy.ConnectionInfo, sid, rest string)
 }
 
+// PortalOnly is an Annex whose routes only the portal's own pages call
+// (fetch, links, sockets): the mux refuses its requests a browser marks
+// as coming from another page, the session route included. A GET the
+// user started themselves (Sec-Fetch-Site: none: a pasted or bookmarked
+// download link, a download manager) still passes: no page sees its
+// answer. The desktop clients' annexes cannot be portal-only: their
+// pages are loaded by navigation.
+type PortalOnly interface{ PortalOnly() }
+
 // Mux serves {prefix}{sessionID}/… for each registered Annex.
 type Mux struct {
 	issuer  string
 	keys    *jwks.Client
 	api     proxy.APIClient
 	annexes []Annex
+	// portal and desktops are the two hostnames of a split deployment
+	// (WithHosts); both empty, everything is served on one.
+	portal, desktops string
 
 	mu    sync.Mutex
 	infos map[string]cachedInfo
@@ -77,6 +89,61 @@ type cachedInfo struct {
 func NewMux(issuer string, keys *jwks.Client, api proxy.APIClient, annexes ...Annex) *Mux {
 	return &Mux{issuer: issuer, keys: keys, api: api, annexes: annexes, infos: map[string]cachedInfo{}}
 }
+
+// WithHosts gives the desktops a hostname of their own: the Framed
+// annexes (pages a desktop serves) answer there and nowhere else, so that
+// such a page is on another origin than the portal and its API. Both are
+// bare hostnames, on whatever port the browser used; portal is the one
+// the portal is reached at.
+func (m *Mux) WithHosts(portal, desktops string) *Mux {
+	m.portal, m.desktops = portal, desktops
+	return m
+}
+
+// Guard keeps the two hostnames apart, in front of every route of wwt:
+// the desktops' host serves the Framed annexes and nothing else (no /ws,
+// no waas-agent route), and the portal's refuses them. Without the
+// second half a desktop's page would keep a way onto the portal's
+// origin: its own URL there.
+func (m *Mux) Guard(next http.Handler) http.Handler {
+	if m.desktops == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		annex, _, _, _ := m.route(r.URL.Path)
+		if _, framed := annex.(Framed); framed != m.onDesktops(r) {
+			http.Error(w, "not served on this hostname", http.StatusNotFound)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// onDesktops reports whether the request came in on the desktops' host,
+// whatever the port.
+func (m *Mux) onDesktops(r *http.Request) bool {
+	name := r.Host
+	if h, _, err := net.SplitHostPort(name); err == nil {
+		name = h
+	}
+	return strings.EqualFold(name, m.desktops)
+}
+
+// portalOrigin is the portal's origin as the browser that sent r to the
+// desktops' host knows it: the two names are one site behind one ingress,
+// so the same scheme and the same port.
+func (m *Mux) portalOrigin(r *http.Request) string {
+	host := m.portal
+	if _, port, err := net.SplitHostPort(r.Host); err == nil {
+		host = net.JoinHostPort(host, port)
+	}
+	if auth.IsHTTPS(r) {
+		return "https://" + host
+	}
+	return "http://" + host
+}
+
+type portalKey struct{}
 
 // Register mounts the mux on every annex's prefix.
 func (m *Mux) Register(mux *http.ServeMux) {
@@ -102,18 +169,51 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request path", http.StatusBadRequest)
 		return
 	}
+	// A service worker registered from a desktop's page would answer for
+	// the session's whole subtree, the wrapper page included, and outlive
+	// the session. No client needs one (KasmVNC 1.5.1, Selkies): the
+	// browser names the fetch of a worker's script, which is refused.
+	if r.Header.Get("Service-Worker") == "script" {
+		http.Error(w, "service workers are not allowed here", http.StatusForbidden)
+		return
+	}
 	// Cross-site WebSocket hijacking, in depth beyond the SameSite=Strict
 	// cookie: browsers always send Origin on a WebSocket handshake, and
-	// every legitimate one here (the annex client in its same-origin
-	// iframe, the portal's own sockets) comes from this very host. An
+	// every legitimate one here (the annex client, framed by the wrapper
+	// page of its own origin, the portal's own sockets) comes from the
+	// very host it is sent to. An
 	// absent Origin is a non-browser client (health probes) and passes.
-	if IsWebSocketUpgrade(r) && !sameOrigin(r) {
+	if IsWebSocketUpgrade(r) && !auth.OriginIsHost(r) {
 		http.Error(w, "cross-origin WebSocket refused", http.StatusForbidden)
 		return
 	}
+	// The cookie is SameSite=Strict, which a sibling subdomain (same site)
+	// still gets attached. A WebSocket handshake is left to the Origin
+	// check above, stricter and sent by every browser.
+	userGET := r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Site") == "none"
+	if _, only := annex.(PortalOnly); only && !IsWebSocketUpgrade(r) && !userGET && !auth.SameOriginRequest(r) {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
 
-	// 1. Authenticate: token query (first hit, from the iframe URL) or
-	// the session-scoped cookie (every subsequent page request).
+	// Two hostnames: the portal is another origin than this request's.
+	// Its cookie refresh is the one cross-origin call answered, to that
+	// exact origin, and a client's page may be framed under it.
+	portal := ""
+	if _, framed := annex.(Framed); framed && m.desktops != "" {
+		portal = m.portalOrigin(r)
+		if path.Clean(rest) == SessionPath {
+			w.Header().Add("Vary", "Origin")
+			if r.Header.Get("Origin") == portal {
+				w.Header().Set("Access-Control-Allow-Origin", portal)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+			}
+		}
+		r = r.WithContext(context.WithValue(ctx, portalKey{}, portal))
+	}
+
+	// 1. Authenticate: token query (first hit, the portal's cookie
+	// request) or the session-scoped cookie (every page request).
 	token := r.URL.Query().Get("token")
 	fromQuery := token != ""
 	if token == "" {
@@ -154,7 +254,7 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Name:     cookieName,
 			Value:    token,
 			Path:     annex.Prefix() + sid,
-			Secure:   r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+			Secure:   auth.IsHTTPS(r),
 			HttpOnly: true,
 			SameSite: http.SameSiteStrictMode,
 		})
@@ -165,6 +265,10 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// authenticating. Nothing upstream is touched.
 	if path.Clean(rest) == SessionPath {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if f, ok := annex.(Framed); ok && path.Clean(rest) == FramePath {
+		serveFrame(w, r, annex, f, sid, portal)
 		return
 	}
 	annex.ServeHTTP(w, r, claims, info, sid, rest)
@@ -213,15 +317,4 @@ func (m *Mux) connectionInfo(ctx context.Context, sid string) (*proxy.Connection
 // mux origin-checks those, and an annex tells its streams from its assets.
 func IsWebSocketUpgrade(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
-}
-
-// sameOrigin reports whether the request's Origin, when present, names
-// the host it was sent to (an opaque "null" origin never does).
-func sameOrigin(r *http.Request) bool {
-	o := r.Header.Get("Origin")
-	if o == "" {
-		return true
-	}
-	u, err := url.Parse(o)
-	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }

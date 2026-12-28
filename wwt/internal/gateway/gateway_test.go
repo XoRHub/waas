@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -280,6 +282,85 @@ func TestSessionRouteRefreshesTheCookieWithoutTheAnnex(t *testing.T) {
 	}
 }
 
+// framedAnnex is a fakeAnnex whose client is a page of the desktop's.
+type framedAnnex struct{ *fakeAnnex }
+
+func (framedAnnex) ClientPage() (string, string) { return "client.html", "#client-root" }
+
+// The wrapper page of a framed annex is the mux's own answer, under the
+// same gate as everything else: the annex, hence the desktop, never serves
+// that path. It frames the client of this session with the page's own
+// query but the token, and may run nothing but the script it carries.
+func TestFramePageIsServedByTheMuxNotTheAnnex(t *testing.T) {
+	f := newFixture(t)
+	f.mux.annexes = []Annex{framedAnnex{f.annex}}
+	token := f.token(t, "sess-1", time.Minute)
+
+	for _, target := range []string{"/fake/sess-1/waas/frame", "/fake/sess-1//waas/./frame/"} {
+		w := f.do(get(target + "?path=p/x&token=" + token + "&a=%22%3E"))
+		expect(t, w, http.StatusOK, "")
+		body := w.Body.String()
+		if !strings.Contains(body, ` src="/fake/sess-1/client.html?a=%22%3E&amp;path=p%2Fx" data-ready="#client-root"`) {
+			t.Fatalf("%s: the page must frame this session's client, without the token: %s", target, body)
+		}
+		if strings.Contains(body, token) {
+			t.Fatalf("%s: the token must not be handed to the client", target)
+		}
+		_, script, _ := strings.Cut(body, "<script>")
+		script, _, _ = strings.Cut(script, "</script>")
+		sum := sha256.Sum256([]byte(script))
+		csp := w.Header().Get("Content-Security-Policy")
+		for _, want := range []string{
+			"default-src 'none'",
+			"script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "';",
+			"frame-src 'self'",
+			"frame-ancestors 'self'",
+		} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s: CSP %q lacks %q", target, csp, want)
+			}
+		}
+		if strings.Contains(csp, "unsafe") || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+			w.Header().Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: unexpected headers %v", target, w.Header())
+		}
+		// The cookie that authenticates the client's own requests.
+		if cookies := w.Result().Cookies(); len(cookies) != 1 || cookies[0].Path != "/fake/sess-1" {
+			t.Errorf("%s: expected the session cookie, got %v", target, cookies)
+		}
+	}
+	if f.annex.served != 0 {
+		t.Fatalf("the wrapper page must not reach the annex, served %d", f.annex.served)
+	}
+
+	expect(t, f.do(get("/fake/sess-1/waas/frame")), http.StatusUnauthorized, "invalid connection token")
+	f.annex.refuse = http.StatusConflict
+	expect(t, f.do(get("/fake/sess-1/waas/frame?token="+token)), http.StatusConflict, "refused by the annex")
+}
+
+// A desktop's page must not install a service worker: it would answer for
+// the session's subtree, the wrapper page included. The browser names the
+// fetch of a worker's script, which never reaches the annex.
+func TestServiceWorkerScriptIsRefused(t *testing.T) {
+	f := newFixture(t)
+	r := get("/fake/sess-1/sw.js?token=" + f.token(t, "sess-1", time.Minute))
+	r.Header.Set("Service-Worker", "script")
+	expect(t, f.do(r), http.StatusForbidden, "service workers are not allowed here")
+	if f.annex.served != 0 {
+		t.Fatalf("the worker's script must not reach the annex, served %d", f.annex.served)
+	}
+}
+
+// An annex without a client page of the desktop's (the waas-agent's) has
+// no wrapper page: the path is its own.
+func TestFramePathBelongsToAnUnframedAnnex(t *testing.T) {
+	f := newFixture(t)
+	w := f.do(get("/fake/sess-1/waas/frame?token=" + f.token(t, "sess-1", time.Minute)))
+	if w.Body.String() != "SERVED fake" {
+		t.Fatalf("expected the annex's answer, got %q", w.Body.String())
+	}
+}
+
 // A bare /{prefix}/{sid} (no trailing slash) is the annex's index page.
 func TestBareSessionPathIsTheIndex(t *testing.T) {
 	f := newFixture(t)
@@ -411,6 +492,186 @@ func TestUpstreamInjectsBasicAndStripsOriginWideHeaders(t *testing.T) {
 		}
 		if h.Get("Service-Worker-Allowed") != "" || h.Get("WWW-Authenticate") != "" {
 			t.Errorf("%s: Service-Worker-Allowed and WWW-Authenticate must not reach the browser, got %v", protocol, h)
+		}
+	}
+}
+
+// twoHosts is the fixture with the desktops on a hostname of their own:
+// a framed annex under /fake/, a portal-side one under /agent/.
+func twoHosts(t *testing.T, portal, desktops string) *fixture {
+	f := newFixture(t)
+	f.mux.annexes = []Annex{framedAnnex{f.annex}, &fakeAnnex{protocol: "agent", prefix: "/agent/"}}
+	f.mux.WithHosts(portal, desktops)
+	return f
+}
+
+func onHost(r *http.Request, host string) *http.Request {
+	r.Host = host
+	return r
+}
+
+// With a hostname for the desktops, their pages are served there and
+// nowhere else, and nothing else is served there: a desktop's page keeps
+// no URL on the portal's origin, and finds none of the portal's routes on
+// its own. Without one, the guard is not even in the way.
+func TestGuardKeepsTheTwoHostnamesApart(t *testing.T) {
+	passed := false
+	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true })
+	for _, tc := range []struct {
+		portal, desktops, host, target string
+		want                           bool
+	}{
+		{"waas.example.com", "desktops.example.com", "waas.example.com", "/fake/sess-1/x", false},
+		{"waas.example.com", "desktops.example.com", "waas.example.com:8443", "/fake/sess-1/waas/frame", false},
+		{"waas.example.com", "desktops.example.com", "waas.example.com", "/fake/", false},
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "/fake/sess-1/x", true},
+		{"waas.example.com", "desktops.example.com", "Desktops.Example.com:8443", "/fake/sess-1/x", true},
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "/agent/sess-1/waas/files", false},
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "/ws", false},
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "/healthz", false},
+		{"waas.example.com", "desktops.example.com", "waas.example.com", "/agent/sess-1/waas/files", true},
+		{"waas.example.com", "desktops.example.com", "waas.example.com", "/ws", true},
+		// A probe, or anything else that is not the desktops' name.
+		{"waas.example.com", "desktops.example.com", "10.42.0.7:8081", "/healthz", true},
+		{"waas.example.com", "desktops.example.com", "evil.example", "/fake/sess-1/x", false},
+		// One hostname: as before.
+		{"", "", "waas.example.com", "/fake/sess-1/x", true},
+		{"", "", "waas.example.com", "/ws", true},
+	} {
+		f := twoHosts(t, tc.portal, tc.desktops)
+		passed = false
+		w := httptest.NewRecorder()
+		f.mux.Guard(next).ServeHTTP(w, onHost(get(tc.target), tc.host))
+		if passed != tc.want || !passed && w.Code != http.StatusNotFound {
+			t.Errorf("desktops %q, %s%s: passed=%v (%d), want %v", tc.desktops, tc.host, tc.target, passed, w.Code, tc.want)
+		}
+	}
+}
+
+// On the desktops' hostname the portal is another origin: the wrapper
+// page is told which (scheme and port of the request, as the first proxy
+// saw them) and may be framed by it alone, and the cookie
+// refresh, the one route the portal fetches there, answers that exact
+// origin with credentials. Nothing else gets a CORS answer.
+func TestDesktopsHostNamesThePortalOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		portal, desktops, host, proto, origin string
+	}{
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "https", "https://waas.example.com"},
+		{"waas.127.0.0.1.nip.io", "desktops.waas.127.0.0.1.nip.io", "desktops.waas.127.0.0.1.nip.io:8080", "", "http://waas.127.0.0.1.nip.io:8080"},
+		{"waas.127.0.0.1.nip.io", "desktops.waas.127.0.0.1.nip.io", "desktops.waas.127.0.0.1.nip.io:8443", "https", "https://waas.127.0.0.1.nip.io:8443"},
+		{"waas.example.com", "desktops.example.com", "desktops.example.com", "https, http", "https://waas.example.com"},
+	} {
+		f := twoHosts(t, tc.portal, tc.desktops)
+		token := f.token(t, "sess-1", time.Minute)
+		do := func(target, origin string) *httptest.ResponseRecorder {
+			r := onHost(get(target+"?token="+token), tc.host)
+			if tc.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tc.proto)
+			}
+			if origin != "" {
+				r.Header.Set("Origin", origin)
+			}
+			return f.do(r)
+		}
+
+		w := do("/fake/sess-1/waas/frame", "")
+		if !strings.Contains(w.Body.String(), ` data-ready="#client-root" data-portal="`+tc.origin+`">`) {
+			t.Errorf("%s: the page must be told the portal's origin %s: %s", tc.host, tc.origin, w.Body)
+		}
+		// Delegated by name: on another origin than the portal's nothing
+		// is granted by default (KasmVNC's extra displays).
+		if !strings.Contains(w.Body.String(), "; window-management; keyboard-map; screen-wake-lock\"") {
+			t.Errorf("%s: the client must be allowed window-management, keyboard-map and screen-wake-lock: %s", tc.host, w.Body)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "; frame-ancestors "+tc.origin+";") || !strings.Contains(csp, "frame-src 'self'") {
+			t.Errorf("%s: the page must be framed by %s alone, got %q", tc.host, tc.origin, csp)
+		}
+
+		w = do("/fake/sess-1/waas/session", tc.origin)
+		h := w.Header()
+		if w.Code != http.StatusNoContent || h.Get("Access-Control-Allow-Origin") != tc.origin ||
+			h.Get("Access-Control-Allow-Credentials") != "true" || h.Get("Vary") != "Origin" || len(w.Result().Cookies()) != 1 {
+			t.Errorf("%s: the portal's cookie refresh: got %d %v", tc.host, w.Code, h)
+		}
+		for name, w := range map[string]*httptest.ResponseRecorder{
+			"another site":       do("/fake/sess-1/waas/session", "https://evil.example"),
+			"the desktops' page": do("/fake/sess-1/waas/session", "https://"+tc.host),
+			"an opaque origin":   do("/fake/sess-1/waas/session", "null"),
+			"not the session":    do("/fake/sess-1/x", tc.origin),
+			"not a framed annex": do("/agent/sess-1/waas/session", tc.origin),
+			"the wrapper page":   do("/fake/sess-1/waas/frame", tc.origin),
+		} {
+			if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
+				t.Errorf("%s, %s: no cross-origin answer expected, got %q", tc.host, name, got)
+			}
+		}
+
+		// A refusal is answered to the portal too: without it the portal
+		// could not read the status that tells it the session ended.
+		r := onHost(get("/fake/sess-1/waas/session"), tc.host)
+		r.Header.Set("X-Forwarded-Proto", tc.proto)
+		r.Header.Set("Origin", tc.origin)
+		if w := f.do(r); w.Code != http.StatusUnauthorized || w.Header().Get("Access-Control-Allow-Origin") != tc.origin {
+			t.Errorf("%s: a refused refresh must be readable by the portal: got %d %v", tc.host, w.Code, w.Header())
+		}
+	}
+
+	// One hostname: no CORS, the portal is the page's own origin.
+	f := newFixture(t)
+	f.mux.annexes = []Annex{framedAnnex{f.annex}}
+	r := get("/fake/sess-1/waas/session?token=" + f.token(t, "sess-1", time.Minute))
+	r.Header.Set("Origin", "http://example.com")
+	if h := f.do(r).Header(); h.Get("Access-Control-Allow-Origin") != "" || h.Get("Vary") != "" {
+		t.Errorf("one hostname: no CORS answer expected, got %v", h)
+	}
+	if body := f.do(get("/fake/sess-1/waas/frame?token=" + f.token(t, "sess-1", time.Minute))).Body.String(); strings.Contains(body, "data-portal") {
+		t.Errorf("one hostname: the page's portal is its own origin: %s", body)
+	}
+}
+
+// A client's own framing rule names every ancestor and only knows its
+// origin (Selkies: frame-ancestors 'self'): with the portal on another
+// one, wwt puts the portal next to it, in the client's policy or in one
+// of its own, and leaves the answer alone on one hostname.
+func TestUpstreamLetsThePortalFrameTheClientAcrossOrigins(t *testing.T) {
+	var sent http.Header
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for k, v := range sent {
+			w.Header()[k] = v
+		}
+	}))
+	defer upstream.Close()
+	target, _ := url.Parse(upstream.URL)
+	const portal = "https://waas.example.com"
+	const allowed = "frame-ancestors 'self' " + portal
+	for name, tc := range map[string]struct {
+		portal string
+		sent   http.Header
+		want   []string
+	}{
+		"selkies": {portal, http.Header{"Content-Security-Policy": {"frame-ancestors 'self'"}}, []string{allowed}},
+		"among other directives": {portal,
+			http.Header{"Content-Security-Policy": {"default-src 'self'; Frame-Ancestors 'none' ; img-src *", "script-src 'self'"}},
+			[]string{"default-src 'self'; " + allowed + "; img-src *", "script-src 'self'"}},
+		"no rule, an X-Frame-Options": {portal, http.Header{"X-Frame-Options": {"SAMEORIGIN"}, "Content-Security-Policy": {"img-src *"}},
+			[]string{"img-src *", allowed}},
+		"one hostname": {"", http.Header{"X-Frame-Options": {"SAMEORIGIN"}, "Content-Security-Policy": {"frame-ancestors 'self'"}},
+			[]string{"frame-ancestors 'self'"}},
+	} {
+		sent = tc.sent
+		r := get("/x")
+		if tc.portal != "" {
+			r = r.WithContext(context.WithValue(r.Context(), portalKey{}, tc.portal))
+		}
+		w := httptest.NewRecorder()
+		Upstream("fake", http.DefaultTransport, target, &proxy.ConnectionInfo{Protocol: "selkies"}, "sess-1", "/x", http.StatusBadGateway, "unreachable").ServeHTTP(w, r)
+		h := w.Result().Header
+		if got := h.Values("Content-Security-Policy"); strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+			t.Errorf("%s: got policies %q, want %q", name, got, tc.want)
+		}
+		if got := h.Get("X-Frame-Options"); (got != "") != (tc.portal == "" && tc.sent.Get("X-Frame-Options") != "") {
+			t.Errorf("%s: unexpected X-Frame-Options %q", name, got)
 		}
 	}
 }

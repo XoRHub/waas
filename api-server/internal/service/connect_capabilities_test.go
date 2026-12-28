@@ -6,6 +6,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -128,11 +130,69 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		assertConnect(t, f, res, want)
 	})
 
+	// The desktops' own hostname is told with every connection, and not
+	// at all without one: the portal then stays on its own origin.
+	t.Run("desktops host", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		for _, host := range []string{"", "desktops.example.com"} {
+			f.workspace.WithDesktopsHost(host)
+			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			body, _ := json.Marshal(res)
+			if res.DesktopsHost != host || strings.Contains(string(body), "desktopsHost") != (host != "") {
+				t.Errorf("host %q: got %s", host, body)
+			}
+		}
+	})
+
+	// The sidecar's v0.8.0 name is kasmvnc's alone: vnc had no agent then.
+	t.Run("vnc next to a v0.8.0 sidecar", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = tpl.Spec.Protocols[:1]
+		tpl.Spec.Protocols[0].Agent = &waasv1alpha2.ProtocolAgent{}
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "kasmvnc-sidecar")
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want := granted
+		want.copy, want.copyLock, want.upload = false, model.ClipboardLockParams, false
+		assertConnect(t, f, res, want)
+	})
+
+	// A desktop started by v0.8.0 keeps its sidecar under the former
+	// name: files and audio stay served until it restarts.
+	t.Run("kasmvnc next to a v0.8.0 sidecar", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "kasmvnc-sidecar")
+		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		want := granted
+		want.sidebar = "true"
+		assertConnect(t, f, res, want)
+	})
+
 	t.Run("kasmvnc", func(t *testing.T) {
 		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		// The agent is on by default, but the pod runs without the sidecar
+		// (started before the agent existed): neither files nor audio.
 		res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
 		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		assertConnect(t, f, res, capsView{copy: true, pasteLock: model.ClipboardLockPolicy, sidebar: "true"})
+
+		seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "waas-agent")
+		if res, err = f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"}); err != nil {
 			t.Fatalf("connect: %v", err)
 		}
 		want := granted
@@ -176,6 +236,7 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		pol.Spec.FileTransfer.MaxUploadBytes = ptr.To[int64](4096)
 		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{pol})
 		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		seedPod(t, f.kube, "w1", corev1.PodRunning, "desktop", "waas-agent")
 		capOf := func(res *ConnectResult) (token, shown int64) {
 			t.Helper()
 			claims, err := auth.VerifyConnectionToken(res.ConnectionToken, "waas-test", f.signer.Public())

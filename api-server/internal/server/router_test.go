@@ -62,6 +62,7 @@ func newTestServerWithKube(t *testing.T) (http.Handler, *auth.Signer, client.Cli
 		WorkspaceNamespace: "test-ns",
 		InternalToken:      "internal-secret",
 		AdminUsername:      "admin",
+		DesktopsHost:       "desktops.waas.example.com",
 	}
 
 	users := repository.NewSQLUserRepository(db)

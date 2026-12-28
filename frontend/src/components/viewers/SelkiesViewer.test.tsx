@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import '@/i18n';
-import type { ConnectResult } from '@/types';
-import { forwardKey } from './forwardKey';
+import type { ConnectResult, SessionCapabilities } from '@/types';
 import { SelkiesViewer } from './SelkiesViewer';
 import type { ViewerHandle, ViewerProps } from './types';
 
@@ -30,12 +29,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = (autoFocus = false) => {
+const mount = (
+  autoFocus = false,
+  capabilities?: Partial<SessionCapabilities>,
+  desktopsHost?: string,
+) => {
   const onStateChange = vi.fn();
   const onEnd = vi.fn();
   const ref = createRef<ViewerHandle>();
   const props = {
-    result: { sessionId: 's 1', connectionToken: 'tok+1', protocol: 'selkies' } as ConnectResult,
+    result: {
+      sessionId: 's 1',
+      connectionToken: 'tok+1',
+      protocol: 'selkies',
+      capabilities,
+      desktopsHost,
+    } as ConnectResult,
     workspaceId: 'w1',
     kind: 'workspace',
     onStateChange,
@@ -48,17 +57,28 @@ const mount = (autoFocus = false) => {
   return { container, frame, onStateChange, onEnd, ref, unmount };
 };
 
-/** Fires the iframe's load on a document of the given shape. */
-const load = (frame: HTMLIFrameElement, contentType: string, scripts: number) => {
-  Object.defineProperty(frame, 'contentDocument', {
-    configurable: true,
-    value: { contentType, scripts: { length: scripts } },
+/** What the session's wrapper page posts about the page it framed. */
+const report = async (
+  frame: HTMLIFrameElement,
+  waas: 'ready' | 'failed',
+  origin = window.location.origin,
+) => {
+  // The iframe is in the DOM at commit, before the passive effect that
+  // listens to it has run: settle it first.
+  await act(async () => {});
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { waas },
+        source: frame.contentWindow,
+        origin,
+      }),
+    );
   });
-  fireEvent.load(frame);
 };
 
 describe('SelkiesViewer', () => {
-  it('sets the session cookie first, then loads the client without the token', async () => {
+  it('sets the session cookie first, then loads the wrapper page without the token', async () => {
     const { frame } = mount();
     // Not before wwt holds the cookie: the client URL carries no token.
     expect(frame()).toBeNull();
@@ -68,25 +88,72 @@ describe('SelkiesViewer', () => {
     );
     await waitFor(() => expect(frame()).not.toBeNull());
     const url = new URL(frame()!.src);
-    // Trailing slash: the client reads its route prefix from its own URL.
-    expect(url.pathname + url.search).toBe('/p/selkies/s%201/');
+    expect(url.pathname + url.search).toBe('/p/selkies/s%201/waas/frame');
+    expect(url.origin).toBe(window.location.origin);
+    expect(frame()!.hasAttribute('sandbox')).toBe(false);
   });
 
-  it('reports connected once the client page loaded', async () => {
-    const { frame, onStateChange, onEnd } = mount();
+  // The desktops' own hostname, on the portal's scheme and port; the
+  // cookie is then a cross-origin credential.
+  it('sets the cookie and loads the page on the desktops host', async () => {
+    const there = `http://desktops.example.com:${window.location.port}`;
+    const { frame, onStateChange } = mount(false, undefined, 'desktops.example.com');
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${there}/p/selkies/s%201/waas/session?token=tok%2B1`,
+      expect.objectContaining({ credentials: 'include' }),
+    );
     await waitFor(() => expect(frame()).not.toBeNull());
-    load(frame()!, 'text/html', 2);
+    expect(frame()!.src).toBe(`${there}/p/selkies/s%201/waas/frame`);
+    // No sandbox: it breaks printing and KasmVNC's second display.
+    expect(frame()!.hasAttribute('sandbox')).toBe(false);
+
+    // Only that origin is listened to: not the portal's own any more.
+    await report(frame()!, 'ready');
+    expect(onStateChange).not.toHaveBeenCalled();
+    await report(frame()!, 'ready', there);
+    expect(onStateChange).toHaveBeenCalledWith('connected');
+  });
+
+  it('delegates to the iframe what the policy grants of the clipboard and the microphone', async () => {
+    const all = mount(false, {
+      clipboardCopy: true,
+      clipboardPaste: true,
+      microphone: true,
+      audioPlayback: true,
+    });
+    await waitFor(() => expect(all.frame()).not.toBeNull());
+    expect(all.frame()!.getAttribute('allow')).toBe(
+      'clipboard-read; clipboard-write; microphone; autoplay; camera; gamepad; fullscreen; keyboard-map; screen-wake-lock',
+    );
+    cleanup();
+    const none = mount(false, { clipboardCopy: false, clipboardPaste: false, microphone: false });
+    await waitFor(() => expect(none.frame()).not.toBeNull());
+    expect(none.frame()!.getAttribute('allow')).toBe(
+      'camera; gamepad; fullscreen; keyboard-map; screen-wake-lock',
+    );
+  });
+
+  it('reports connected, and takes the keyboard when asked to, once the client page loaded', async () => {
+    const { frame, onStateChange, onEnd } = mount(true);
+    await waitFor(() => expect(frame()).not.toBeNull());
+    await report(frame()!, 'ready');
     expect(onStateChange).toHaveBeenCalledWith('connected');
     expect(onEnd).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(frame());
+
+    // The client reloads itself (or the desktop repeats the message): the
+    // keyboard is not taken back from where the user has put it since.
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    await report(frame()!, 'ready');
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 
-  it.each([
-    ['a wwt refusal (plain text)', 'text/plain', 0],
-    ['an ingress error page (no client script)', 'text/html', 0],
-  ])('fails on %s instead of showing it as a desktop', async (_name, contentType, scripts) => {
+  it('fails on a page that is not the client instead of showing it as a desktop', async () => {
     const { frame, onStateChange, onEnd } = mount();
     await waitFor(() => expect(frame()).not.toBeNull());
-    load(frame()!, contentType, scripts);
+    await report(frame()!, 'failed');
     expect(onEnd).toHaveBeenCalledWith('failed');
     expect(onStateChange).not.toHaveBeenCalled();
   });
@@ -119,22 +186,6 @@ describe('SelkiesViewer', () => {
     unmount();
     await act(async () => {});
     expect(keepFresh).not.toHaveBeenCalled();
-  });
-
-  it("forwards the client's keystrokes to the portal, a binding that goes with the iframe", async () => {
-    const { container, frame, unmount } = mount();
-    await waitFor(() => expect(frame()).not.toBeNull());
-    const addEventListener = vi.fn();
-    Object.defineProperty(frame()!, 'contentWindow', {
-      configurable: true,
-      value: { addEventListener },
-    });
-    load(frame()!, 'text/html', 2);
-    // Capture phase, on the iframe's own window: nothing to unbind, the
-    // listener dies with the document the unmount removes.
-    expect(addEventListener).toHaveBeenCalledWith('keydown', forwardKey, true);
-    unmount();
-    expect(container.querySelector('iframe')).toBeNull();
   });
 
   it('explains the failure outside a secure context instead of framing a client that refuses to run', async () => {

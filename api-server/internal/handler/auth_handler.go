@@ -155,7 +155,7 @@ func (h *AuthHandler) OIDCStart(w http.ResponseWriter, r *http.Request) {
 		Path:     "/api/v1/auth/oidc",
 		MaxAge:   int((10 * time.Minute).Seconds()),
 		HttpOnly: true,
-		Secure:   middleware.IsHTTPS(r),
+		Secure:   auth.IsHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, req.URL, http.StatusFound)
