@@ -112,7 +112,8 @@ func run() error {
 	workspaceSvc := service.NewWorkspaceService(kube, cfg.WorkspaceNamespace, users, sessions, audit, signer,
 		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithRemoteWorkspaces(remotes).
-		WithDefaultNamespacePattern(cfg.DefaultNamespacePattern)
+		WithDefaultNamespacePattern(cfg.DefaultNamespacePattern).
+		WithDesktopsHost(cfg.DesktopsHost)
 	if !cfg.DevMode {
 		// pods/exec needs a plain client-go clientset (SPDY streaming);
 		// dev mode has no cluster and the resize endpoint answers 503.
@@ -123,7 +124,8 @@ func run() error {
 		workspaceSvc = workspaceSvc.WithPodExecutor(podExec)
 	}
 	remoteSvc := service.NewRemoteWorkspaceService(kube, cfg.WorkspaceNamespace, users, remotes, sessions,
-		audit, signer, cfg.JWTIssuer, cfg.ConnectionTokenTTL)
+		audit, signer, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
+		WithDesktopsHost(cfg.DesktopsHost)
 	// Host guard: refuses remote workspaces pointed at the cluster's own
 	// address space. A guardrail, not a boundary (guacd re-resolves at
 	// dial time) — see remote_host_guard.go. Same startup contract as the

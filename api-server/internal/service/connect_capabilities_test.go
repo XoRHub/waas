@@ -6,6 +6,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -126,6 +128,24 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			t.Fatalf("refresh: %v", err)
 		}
 		assertConnect(t, f, res, want)
+	})
+
+	// The desktops' own hostname is told with every connection, and not
+	// at all without one: the portal then stays on its own origin.
+	t.Run("desktops host", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		seedRunningWorkspace(t, f, "uid-1", grandfatheredTemplate())
+		for _, host := range []string{"", "desktops.example.com"} {
+			f.workspace.WithDesktopsHost(host)
+			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+			if err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			body, _ := json.Marshal(res)
+			if res.DesktopsHost != host || strings.Contains(string(body), "desktopsHost") != (host != "") {
+				t.Errorf("host %q: got %s", host, body)
+			}
+		}
 	})
 
 	// The sidecar's v0.8.0 name is kasmvnc's alone: vnc had no agent then.

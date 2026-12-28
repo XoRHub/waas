@@ -1,4 +1,17 @@
+{{- /* The pages the desktops serve: each annex protocol's client web app
+and its WebSocket, reverse-proxied by wwt under /p/<protocol>/{sessionID}/. */}}
+{{- define "waas.ingress.desktopPaths" -}}
+{{- range list "/p/kasmvnc" "/p/selkies" }}
+- path: {{ . }}
+  pathType: Prefix
+  backend:
+    service:
+      name: {{ $.Release.Name }}-wwt
+      port: { name: http }
+{{- end }}
+{{- end }}
 {{- if .Values.ingress.enabled }}
+{{- $desktops := include "waas.desktopsHost" . }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -33,7 +46,11 @@ spec:
   {{- end }}
   {{- if .Values.ingress.tls.enabled }}
   tls:
-    - hosts: [{{ .Values.ingress.host | quote }}]
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+        {{- with $desktops }}
+        - {{ . | quote }}
+        {{- end }}
       secretName: {{ .Release.Name }}-public-tls
   {{- end }}
   rules:
@@ -58,21 +75,9 @@ spec:
               service:
                 name: {{ .Release.Name }}-wwt
                 port: { name: http }
-          # KasmVNC sessions: the client web app and its WebSocket are
-          # reverse-proxied by wwt under /p/kasmvnc/{sessionID}/.
-          - path: /p/kasmvnc
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-wwt
-                port: { name: http }
-          # Selkies sessions: same, under /p/selkies/{sessionID}/.
-          - path: /p/selkies
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-wwt
-                port: { name: http }
+          {{- if not $desktops }}
+          {{- include "waas.ingress.desktopPaths" . | trim | nindent 10 }}
+          {{- end }}
           # The waas-agent's routes: files of a vnc or kasmvnc session,
           # audio WebSockets of a kasmvnc one.
           - path: /p/agent
@@ -87,4 +92,11 @@ spec:
               service:
                 name: {{ .Release.Name }}-frontend
                 port: { name: http }
+    {{- with $desktops }}
+    # The desktops' own hostname: their pages, and nothing of the portal.
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- include "waas.ingress.desktopPaths" $ | trim | nindent 10 }}
+    {{- end }}
 {{- end }}

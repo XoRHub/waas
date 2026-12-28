@@ -85,6 +85,16 @@ those cannot be upgraded in place.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
   envs and silently run without the agent.
 
+### Setting `desktops.host` on a running platform
+
+Portal tabs opened before the upgrade keep the page and the
+Content-Security-Policy they were served: KasmVNC and Selkies desktops
+no longer open in them (wwt stops serving these pages on the portal's
+hostname, and the old page cannot frame the new one). Reload the open
+tabs once the rollout is over; the same holds when the value is changed
+or removed. Sessions running during the rollout are cut by it, as on
+every upgrade of wwt.
+
 ### Upgrading from 0.7 to 0.8
 
 0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then

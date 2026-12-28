@@ -13,8 +13,8 @@ import type { ConnectResult } from '@/types';
  * outlives its TTL: it is then re-set for as long as the viewer is
  * mounted, with the waas-agent's own (`agent`: files, audio) when the
  * session uses any of its routes; wwt answers 409 there for a desktop
- * without the agent. `path` is the session's route, its id already
- * encoded. Returns whether the client can be loaded.
+ * without the agent. `path` is the session's route (desktopRoute), its
+ * id already encoded; the agent's stays on the portal's hostname. Returns whether the client can be loaded.
  */
 export function useAnnexCookie(
   path: string,

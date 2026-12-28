@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { useAnnexCookie } from '@/hooks/useAnnexCookie';
 import { DESKTOP_GESTURE } from '@/lib/kasmAudio';
+import { desktopRoute } from '@/lib/desktopRoute';
 import { kasmvncPath } from '@/lib/kasmvncPath';
 import { DesktopFrame, type DesktopFrameHandle } from '@/components/viewers/DesktopFrame';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
@@ -31,7 +32,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
   const frameRef = useRef<DesktopFrameHandle>(null);
   const caps = result.capabilities;
 
-  const path = kasmvncPath(encodeURIComponent(result.sessionId));
+  const path = desktopRoute(kasmvncPath(encodeURIComponent(result.sessionId)), result.desktopsHost);
   // Files and sound ride the waas-agent's routes, which have a cookie of
   // their own.
   const ready = useAnnexCookie(path, result, workspaceId, () => onEnd('failed'), {
@@ -127,6 +128,8 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       path={path}
       query={query}
       capabilities={caps}
+      // The client's extra displays: it asks where the screens are.
+      features={['window-management']}
       // The client reports its own state (connection_state): a loaded
       // page is not yet a connection.
       onFailed={() => onEnd('failed')}

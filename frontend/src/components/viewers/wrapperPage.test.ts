@@ -13,10 +13,10 @@ const newFrame = (attrs: Record<string, string> = {}) => {
   return document.body.appendChild(el);
 };
 
-const setup = (marker = '#noVNC_container') => {
+const setup = (marker = '#noVNC_container', attrs: Record<string, string> = {}) => {
   const portal = newFrame().contentWindow!;
   const toPortal = vi.spyOn(portal, 'postMessage').mockImplementation(() => {});
-  const frame = newFrame({ id: 'client', 'data-ready': marker });
+  const frame = newFrame({ id: 'client', 'data-ready': marker, ...attrs });
   const client = frame.contentWindow! as Window & typeof globalThis;
   const listeners: [string, EventListener][] = [];
   const addEventListener = (type: string, fn: EventListener) => {
@@ -71,6 +71,31 @@ describe('wrapper page script (wwt frame.js)', () => {
     expect(page.press({ key: 'm', ctrlKey: true, altKey: true }).withheld).toBe(false);
   });
 
+  // A browser's own error page, or one of another origin: its window
+  // refuses every call, and the portal must still be told.
+  it('says failed for a page it cannot touch', () => {
+    vi.spyOn(page.client, 'removeEventListener').mockImplementation(() => {
+      throw new DOMException('cross-origin', 'SecurityError');
+    });
+    Object.defineProperty(page.frame, 'contentDocument', { get: () => null });
+    page.frame.dispatchEvent(new Event('load'));
+    expect(page.toPortal.mock.calls).toEqual([[{ waas: 'failed' }, origin]]);
+  });
+
+  it('stops asking for the window of a client that never loads', () => {
+    page.stop();
+    document.body.replaceChildren();
+    vi.useFakeTimers();
+    page = setup();
+    const bound = vi.spyOn(page.client, 'addEventListener');
+    vi.advanceTimersByTime(1000);
+    expect(bound).toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    bound.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(bound).not.toHaveBeenCalled();
+  });
+
   it('tells the selkies client, which has no element of its own, by its scripts', () => {
     page.stop();
     document.body.replaceChildren();
@@ -109,6 +134,42 @@ describe('wrapper page script (wwt frame.js)', () => {
       expect(page.press(init).withheld).toBe(false);
     },
   );
+
+  // Selkies: the client's script, run before the page's load event, takes
+  // its keys on the window itself, in the capture phase.
+  it("keeps a taken shortcut from the client's own listener on its window", () => {
+    const desktop = vi.fn();
+    page.client.addEventListener('keydown', desktop, true);
+    page.loadClient();
+    page.message({ waas: 'keys', menu: true, escape: true }, page.portal);
+
+    expect(page.press({ key: 'Escape' }).withheld).toBe(true);
+    expect(page.press({ key: 'm', ctrlKey: true, altKey: true }).withheld).toBe(true);
+    expect(desktop).not.toHaveBeenCalled();
+    page.press({ key: 'a' });
+    expect(desktop).toHaveBeenCalledOnce();
+  });
+
+  it('talks to the portal wwt names, where the desktops have a hostname of their own', () => {
+    page.stop();
+    document.body.replaceChildren();
+    const there = 'https://waas.example.com';
+    page = setup('#noVNC_container', { 'data-portal': there });
+    page.loadClient();
+    expect(page.toPortal.mock.calls).toEqual([[{ waas: 'ready' }, there]]);
+
+    // The page's own origin is the desktops': not the portal's any more.
+    page.message({ waas: 'keys', escape: true }, page.portal);
+    expect(page.press({ key: 'Escape' }).withheld).toBe(false);
+    page.message({ waas: 'keys', escape: true }, page.portal, there);
+    expect(page.press({ key: 'Escape' }).withheld).toBe(true);
+    // The client is still on the page's origin.
+    page.message({ action: 'connection_state', value: 'connected' }, page.client);
+    expect(page.toPortal).toHaveBeenLastCalledWith(
+      { waas: 'client', action: 'connection_state', value: 'connected' },
+      there,
+    );
+  });
 
   it('never relays another key: what the user types stays in the desktop', () => {
     page.loadClient();

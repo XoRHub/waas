@@ -139,7 +139,7 @@ func TestServeFailsLoudlyOnBadCert(t *testing.T) {
 // 404), and the former /kasm/ route is gone, with no alias.
 func TestMuxRoutesAnnexesUnderTheirProtocolPrefix(t *testing.T) {
 	// No token, so neither the JWKS endpoint nor the API is ever called.
-	mux := newMux("waas-test", jwks.NewClient("http://127.0.0.1:0"), nil, "127.0.0.1:0", false)
+	mux := newMux("waas-test", jwks.NewClient("http://127.0.0.1:0"), nil, "127.0.0.1:0", false, "", "")
 	for target, want := range map[string]struct {
 		status int
 		body   string
@@ -159,6 +159,39 @@ func TestMuxRoutesAnnexesUnderTheirProtocolPrefix(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
 		if w.Code != want.status || w.Body.String() != want.body {
 			t.Errorf("%s: expected %d %q, got %d %q", target, want.status, want.body, w.Code, w.Body.String())
+		}
+	}
+}
+
+// The real route table with a hostname for the desktops: the clients'
+// pages answer there only (the gateway's 401 for want of a token), and
+// the portal's routes on the portal's name only.
+func TestMuxServesEachHostnameItsOwnRoutes(t *testing.T) {
+	const portal, desktops = "waas.example.com", "desktops.waas.example.com"
+	mux := newMux("waas-test", jwks.NewClient("http://127.0.0.1:0"), nil, "127.0.0.1:0", true, portal, desktops)
+	for _, tc := range []struct {
+		host, target string
+		status       int
+	}{
+		{desktops, "/p/kasmvnc/sess-1/waas/frame", http.StatusUnauthorized},
+		{desktops, "/p/selkies/sess-1/", http.StatusUnauthorized},
+		{desktops, "/p/agent/sess-1/waas/files", http.StatusNotFound},
+		{desktops, "/ws", http.StatusNotFound},
+		{desktops, "/metrics", http.StatusNotFound},
+		{desktops, "/healthz", http.StatusNotFound},
+		{portal, "/p/kasmvnc/sess-1/waas/frame", http.StatusNotFound},
+		{portal, "/p/selkies/sess-1/", http.StatusNotFound},
+		{portal, "/p/agent/sess-1/waas/files", http.StatusUnauthorized},
+		{portal, "/ws", http.StatusUnauthorized},
+		{"10.42.0.7:8081", "/healthz", http.StatusOK},
+		{"10.42.0.7:8081", "/metrics", http.StatusOK},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.target, nil)
+		r.Host = tc.host
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%s%s: expected %d, got %d %q", tc.host, tc.target, tc.status, w.Code, w.Body.String())
 		}
 	}
 }

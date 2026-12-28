@@ -1140,13 +1140,15 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     }
   });
 
-  it('delegates to the iframe the clipboard directions the policy grants, and nothing else', async () => {
+  it('delegates to the iframe the clipboard directions the policy grants and the extra displays, nothing else', async () => {
     const none = { fileUpload: false, fileDownload: false, audioPlayback: true, microphone: true };
     const both = await renderKasm({ ...none, clipboardCopy: true, clipboardPaste: true });
-    expect(both.frame.getAttribute('allow')).toBe('clipboard-read; clipboard-write');
+    expect(both.frame.getAttribute('allow')).toBe(
+      'clipboard-read; clipboard-write; window-management',
+    );
     cleanup();
     const copy = await renderKasm({ ...none, clipboardCopy: true, clipboardPaste: false });
-    expect(copy.frame.getAttribute('allow')).toBe('clipboard-write');
+    expect(copy.frame.getAttribute('allow')).toBe('clipboard-write; window-management');
   });
 
   it('cues the playback link on a click in the desktop (enable_audio)', async () => {

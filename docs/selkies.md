@@ -137,8 +137,9 @@ token, session match, session-scoped cookie).
   portal, so a desktop must neither widen a service worker's scope past
   its session path nor raise the browser's Basic prompt on the portal's
   origin. For the same reason the fetch of a service worker's script
-  (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the long-term answer
-  (ADR 0005, Lot S-A).
+  (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the answer
+  (ADR 0005, Lot S-A): the chart's optional `desktops.host`
+  (`docs/kasmvnc-internals.md` § Two hostnames).
 - **Token.** The portal first sets the gateway cookie
   (`/p/selkies/{sid}/waas/session?token=…`, answered by the mux), then
   loads the client **without** a token in its URL: Selkies has a `token`
@@ -149,7 +150,10 @@ token, session match, session-scoped cookie).
   heartbeat (`SessionSweeper`), as for kasmvnc.
 - **Iframe.** Selkies sends `frame-ancestors 'self'`
   (`SELKIES_FRAME_ANCESTORS`): the portal and the client share an origin
-  through wwt, so nothing is to set. wwt adds no framing header.
+  through wwt, so nothing is to set. wwt adds no framing header on one
+  hostname; with `desktops.host` it rewrites that rule to
+  `'self' <portal origin>`, the portal being an ancestor on another
+  origin (`docs/kasmvnc-internals.md` § Two hostnames).
 - **Transport.** WebSocket only. Selkies' WebRTC mode needs UDP or a TURN
   relay to the pod, which wwt does not carry.
 

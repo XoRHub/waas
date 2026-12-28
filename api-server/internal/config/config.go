@@ -38,6 +38,13 @@ type Config struct {
 	// headers) and the frontend re-mints one on every reconnect.
 	StreamTokenTTL time.Duration
 
+	// DesktopsHost is the optional second hostname the pages the
+	// desktops serve (KasmVNC, Selkies) are reached at, handed to the
+	// portal with every connection. wwt and the ingress get the same
+	// value (one Helm values key); empty = everything on one hostname.
+	// The API itself is refused on that name (middleware.NotOnHost).
+	DesktopsHost string
+
 	// InternalToken authenticates service-to-service calls from the
 	// WebSocket proxy (mounted from the same Secret in both pods).
 	InternalToken string
@@ -174,6 +181,7 @@ func Load() (*Config, error) {
 		ConnectionTokenTTL:      durationOr("WAAS_CONNECTION_TOKEN_TTL", 5*time.Minute),
 		StreamTokenTTL:          durationOr("WAAS_STREAM_TOKEN_TTL", 2*time.Minute),
 		InternalToken:           os.Getenv("WAAS_INTERNAL_TOKEN"),
+		DesktopsHost:            os.Getenv("WAAS_DESKTOPS_HOST"),
 		ClusterDomain:           envOr("WAAS_CLUSTER_DOMAIN", DiscoverClusterDomain()),
 		RemoteBlockedCIDRs:      splitList(os.Getenv("WAAS_REMOTE_BLOCKED_CIDRS")),
 		AdminUsername:           envOr("WAAS_ADMIN_USERNAME", "admin"),

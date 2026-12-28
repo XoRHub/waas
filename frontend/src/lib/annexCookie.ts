@@ -1,5 +1,6 @@
 import { api, ApiError } from '@/lib/api';
 import { agentPath } from '@/lib/agentPath';
+import { routeURL } from '@/lib/desktopRoute';
 import type { ConnectResult } from '@/types';
 
 /**
@@ -25,12 +26,15 @@ const REFRESH_MIN_MS = 30_000;
 /**
  * Sets an annex session's cookie from a connection token: wwt answers
  * /waas/session with the session-scoped cookie and touches nothing else.
- * `path` is the session's route (kasmvncPath, selkiesPath), its session
- * id already encoded.
+ * `path` is the session's route (kasmvncPath, selkiesPath; desktopRoute
+ * where the desktops have a hostname of their own), its session id
+ * already encoded. On that other hostname the cookie is a cross-origin
+ * credential, which wwt lets the portal's origin alone set.
  */
 export async function setAnnexCookie(path: string, token: string): Promise<void> {
-  const r = await fetch(`/${path}/waas/session?token=${encodeURIComponent(token)}`, {
-    credentials: 'same-origin',
+  const url = routeURL(path);
+  const r = await fetch(`${url}/waas/session?token=${encodeURIComponent(token)}`, {
+    credentials: url.startsWith('/') ? 'same-origin' : 'include',
   });
   if (!r.ok) throw r.status;
 }

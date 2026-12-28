@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnexCookie } from '@/hooks/useAnnexCookie';
+import { desktopRoute } from '@/lib/desktopRoute';
 import { selkiesPath } from '@/lib/selkiesPath';
 import { DesktopFrame, type DesktopFrameHandle } from '@/components/viewers/DesktopFrame';
 import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
@@ -21,7 +22,7 @@ export const SelkiesViewer = forwardRef<ViewerHandle, ViewerProps>(function Selk
   const { t } = useTranslation();
   const frameRef = useRef<DesktopFrameHandle>(null);
   const caps = result.capabilities;
-  const path = selkiesPath(encodeURIComponent(result.sessionId));
+  const path = desktopRoute(selkiesPath(encodeURIComponent(result.sessionId)), result.desktopsHost);
   // The Selkies client refuses to run outside a secure context (it
   // decodes with WebCodecs): say so instead of framing its refusal.
   const secure = window.isSecureContext;

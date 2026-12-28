@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 
 import { useTranslation } from 'react-i18next';
 import { useLatest } from '@/hooks/useLatest';
 import { watchTakenKeys, type TakenKeys } from '@/hooks/useEscape';
+import { routeURL } from '@/lib/desktopRoute';
 import type { SessionCapabilities } from '@/types';
 
 // How long after the iframe loaded the wrapper page may still say what it
@@ -26,8 +27,8 @@ export interface DesktopFrameHandle {
 }
 
 interface Props {
-  /** The session's route (kasmvncPath, selkiesPath) and the client's own
-   *  query; the route's session id already encoded. */
+  /** The session's route (kasmvncPath, selkiesPath, through desktopRoute)
+   *  and the client's own query; the route's session id already encoded. */
   path: string;
   query?: URLSearchParams;
   capabilities?: SessionCapabilities;
@@ -58,7 +59,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
   const { t } = useTranslation();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const latest = useLatest(callbacks);
-  const src = `/${path}/waas/frame${query ? `?${query.toString()}` : ''}`;
+  const src = `${routeURL(path)}/waas/frame${query ? `?${query.toString()}` : ''}`;
   // The wrapper's origin, wherever the route is served from: the only one
   // posted to and listened to, never '*'.
   const origin = new URL(src, window.location.href).origin;
@@ -135,8 +136,8 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       ref={frameRef}
       src={src}
       title={t('connect.desktopFrame', 'Remote desktop')}
-      // What the policy grants, and no more: it bounds the client once the
-      // wrapper is served from another origin.
+      // What the policy grants, and no more: it bounds the client where
+      // the wrapper is served from another origin (desktops.host).
       allow={[
         caps?.clipboardPaste && 'clipboard-read',
         caps?.clipboardCopy && 'clipboard-write',
@@ -144,6 +145,15 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       ]
         .filter(Boolean)
         .join('; ')}
+      // On a hostname of its own the desktop's page may do there what a
+      // page does, but not navigate the portal's tab away (no
+      // allow-top-navigation): a look-alike of the portal in its place.
+      // Not on the portal's origin, where a page can lift its own sandbox.
+      sandbox={
+        origin === window.location.origin
+          ? undefined
+          : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock'
+      }
       className="absolute inset-0 h-full w-full border-0"
       onLoad={() => {
         if (answered.current) return;

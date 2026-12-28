@@ -395,23 +395,24 @@ at that path. The page frames the client (`vnc.html`, or the Selkies
 index) on its own origin, hands it the page's own query (the client's
 settings), and exchanges a closed list of messages with the portal
 (`frame.js` there, `frontend/src/components/viewers/DesktopFrame.tsx`
-here). The portal never reads the client's document, so the page can
-later be served from another origin than the portal's.
+here). The portal never reads the client's document, so the page can be
+served from another origin than the portal's (§ Two hostnames).
 
 | Direction | Message | Meaning |
 |---|---|---|
 | page → portal | `{waas: 'ready'}` | the framed page is the client: it is `text/html` and matches the annex's marker (`#noVNC_container`; `script` for Selkies, whose client has no element of its own). Sent at every load of the client |
 | page → portal | `{waas: 'failed'}` | the framed page is not the client: wwt refusing the request in plain text, an ingress 502/503 |
 | page → portal | `{waas: 'active'}` | user input in the client (the pane's own list of events), once a second at most: feeds the pane's idle timer |
-| page → portal | `{waas: 'key', key: 'menu' \| 'escape'}` | `Ctrl+Alt+M` or `Escape`, while the portal says it takes it (`keys` below): kept from the client's own handlers below the window, and replayed by the portal on its own window, where its handlers listen. No other key leaves the page. So on a page with a session menu the overlay shortcut does not reach a KasmVNC desktop, whereas guac sessions forward it as well |
+| page → portal | `{waas: 'key', key: 'menu' \| 'escape'}` | `Ctrl+Alt+M` or `Escape`, while the portal says it takes it (`keys` below): kept from the client's own handlers, those on its window included (Selkies; the page adds its listener there before the client's scripts run, see `bindEarly` in `frame.js` for the limit), and replayed by the portal on its own window, where its handlers listen. No other key leaves the page. So on a page with a session menu the overlay shortcut does not reach a KasmVNC desktop, whereas guac sessions forward it as well |
 | page → portal | `{waas: 'client', action, value}` | a message of the KasmVNC client, among `connection_state`, `idle_session_timeout`, `fullscreen`, `clipboardrx`, `enable_audio`; `value` is a string or absent |
 | portal → page | `{waas: 'keys', menu, escape}` | the shortcuts the portal takes (`hooks/useEscape.ts`), at `ready` and at every change: `Ctrl+Alt+M` where a session menu exists (not in the split view), `Escape` while a surface it closes is open. The rest of the time, and until the portal has said anything, both keys are the desktop's |
 | portal → page | `{waas: 'clipboard', text}` | posted to the client as `clipboardsnd` |
 
 - **Both ends check `event.source` and `event.origin`** and post to the
   other's origin, never `*`: the portal takes the iframe's window and
-  the origin of its URL, the page its parent and (one hostname today)
-  its own origin; the page takes the client's messages from the
+  the origin of its URL, the page its parent and the portal's origin
+  (its own on one hostname, the one wwt writes in `data-portal`
+  otherwise); the page takes the client's messages from the
   client's window only.
 - **Trust.** The client shares the page's origin: it can forge every
   page → portal message, read the page's URL and script the page itself.
@@ -421,8 +422,8 @@ later be served from another origin than the portal's.
   once, fill the clipboard the policy lets it copy to, and pass for
   active. The last one is not nothing: a desktop that says so holds off
   the policy's idle disconnect, as a script moving the pointer inside it
-  would. The page is no security boundary against the desktop until it
-  is served from another origin than the client's.
+  would. The page is no security boundary against the desktop: the
+  boundary is the origin both are served from (§ Two hostnames).
 - **Token.** The page's URL carries no token (§ Auth): the portal sets
   the cookie first. wwt still strips a `token` parameter from the query
   it hands to the client, and serves the page with
@@ -447,11 +448,73 @@ later be served from another origin than the portal's.
   built from the session capabilities (clipboard directions; for
   Selkies also the microphone, autoplay, and the camera, gamepad and
   fullscreen the policy does not model); the page passes on all it was
-  given. It only bounds the client once the two origins differ.
+  given. It only bounds the client once the two origins differ (two
+  hostnames): a feature a same-origin frame gets without being listed
+  is then refused unless the list names it.
 - **Headers.** The page is served with a CSP that allows its one inline
   script and style by hash, framing of its own origin, and nothing else
-  (`default-src 'none'`), `frame-ancestors 'self'`, `nosniff` and
-  `Referrer-Policy: no-referrer`.
+  (`default-src 'none'`), `frame-ancestors 'self'` (the portal's origin
+  with two hostnames), `nosniff` and `Referrer-Policy: no-referrer`.
+
+### Two hostnames
+
+Off by default: everything above is served on the portal's hostname, and
+a page a desktop serves runs on the portal's origin (it can call the API
+as its user). The chart's `desktops.host` gives those pages a hostname
+of their own, on the portal's site: a bare hostname (no scheme, no
+port), which the chart refuses when it is one of the portal's
+(`ingress.host`, `httpRoute.hostnames`, wildcards included) or when the
+portal has more than one. One value feeds four places:
+
+| Where | What changes |
+|---|---|
+| Ingress, HTTPRoute | `/p/kasmvnc` and `/p/selkies` are routed on the desktops' hostname only (a second rule, a second `HTTPRoute`), with the Ingress' certificate extended to it (a Gateway's listener and its certificate are the operator's to extend) |
+| wwt (`WWT_DESKTOPS_HOST`, `WWT_PORTAL_HOST`) | `Mux.Guard`, in front of every route: the `Framed` annexes answer on the desktops' hostname only (404 on the portal's), and that hostname serves nothing else (no `/ws`, no `/p/agent`, no probe). Matching is on the name in the `Host` header, whatever the port |
+| api-server (`WAAS_DESKTOPS_HOST`) | `/connect` answers `desktopsHost`; the portal builds the route's URL from it with its own scheme and port (`frontend/src/lib/desktopRoute.ts`). Every request sent to that hostname is answered 404 (`middleware.NotOnHost`): the API there would be same-origin with a desktop's page |
+| portal's nginx (a mounted one-line file) | the CSP gets `frame-src` and `connect-src` for that hostname (`frontend/nginx.conf`, `$csp_desktops`) |
+
+What wwt then does on the desktops' hostname:
+
+- **The portal's origin** is derived per request (`portalOrigin`): the
+  request's scheme (`auth.IsHTTPS`: the first `X-Forwarded-Proto`),
+  `WWT_PORTAL_HOST` and the request's port. So the k3d ports 8080 and
+  8443 need no setting.
+- **Cookie.** `waas_annex` is set there, host-only as before. The
+  portal's refresh (`/waas/session`) becomes a cross-origin `fetch` with
+  `credentials: 'include'`: wwt answers `Access-Control-Allow-Origin`
+  with the portal's exact origin and `Allow-Credentials`, on that route
+  alone and to that origin alone.
+- **Framing.** The wrapper page is told the portal's origin
+  (`data-portal`) and sends `frame-ancestors <portal>`. A client's own
+  rule names every ancestor and only knows its origin (Selkies:
+  `frame-ancestors 'self'`): `gateway.Upstream` rewrites it to
+  `'self' <portal>`, adds it where the client had none, and drops
+  `X-Frame-Options`.
+- **Sandbox.** The portal's iframe gets `sandbox` without
+  `allow-top-navigation`: the desktop's page cannot replace the portal's
+  tab. Not on one hostname, where a page can lift its own sandbox.
+- **The API stays out of reach.** A request from the desktops' hostname
+  to the portal's is same-site: the browser attaches `waas_session`, and
+  the Fetch Metadata guard refuses it (`Sec-Fetch-Site: same-site`;
+  `TestDesktopsHostPageCannotReachTheAPI`), as `/p/agent` does. Over
+  plain http a browser sends no Fetch Metadata: the guard
+  (`auth.SameOriginRequest`) then wants the `Origin` header, when there
+  is one, to name the host the request was sent to.
+- **Delegation.** Nothing is granted by default to a frame of another
+  origin: the portal's `allow` and the wrapper's name each feature,
+  `window-management` included (KasmVNC's extra displays).
+
+Not covered: a desktop attacking another desktop opened in the same
+browser (one hostname for all), and a cookie planted on a parent domain
+from the desktops' hostname (`Domain=`, which reaches the portal's name
+when it is that parent or shares it). The API refuses a request that
+carries two `waas_session` cookies, without expiring either, so a
+signed-in user is locked out, not impersonated; a browser that is not
+signed in takes the planted cookie for its session and works in the
+planter's account. The `__Host-` prefix closes both (a later change).
+
+Dev env: `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
+(empty, the default, is one hostname).
 
 ## Capabilities vs the Kasm platform
 

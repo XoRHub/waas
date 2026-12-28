@@ -68,6 +68,15 @@ type WorkspaceService struct {
 
 	issuer        string
 	connectionTTL time.Duration
+	// desktopsHost is config.DesktopsHost, for ConnectResult.
+	desktopsHost string
+}
+
+// WithDesktopsHost wires the desktops' own hostname (same optional-setter
+// style as WithRemoteWorkspaces).
+func (s *WorkspaceService) WithDesktopsHost(host string) *WorkspaceService {
+	s.desktopsHost = host
+	return s
 }
 
 // WithDefaultNamespacePattern wires the global placement pattern (same
@@ -138,6 +147,11 @@ type ConnectResult struct {
 	// Capabilities mirror what the token/policy actually enforce, so the
 	// in-session overlay can show or grey out its toggles truthfully.
 	Capabilities *model.SessionCapabilities `json:"capabilities,omitempty"`
+	// DesktopsHost is the hostname the session's page is served at when
+	// the protocol's client is a page of the desktop and the platform
+	// keeps those on a hostname of their own (a bare hostname: the
+	// portal's scheme and port apply). Empty: the portal's.
+	DesktopsHost string `json:"desktopsHost,omitempty"`
 	// Warnings travel in the response envelope, not in the result.
 	Warnings []string `json:"-"`
 }
@@ -614,6 +628,7 @@ func (s *WorkspaceService) connectResult(ctx context.Context, actor Actor, ws *w
 		ConnectionToken: token,
 		Protocol:        session.Protocol,
 		Capabilities:    capabilities,
+		DesktopsHost:    s.desktopsHost,
 	}, nil
 }
 

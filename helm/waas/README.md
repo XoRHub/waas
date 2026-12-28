@@ -85,6 +85,16 @@ those cannot be upgraded in place.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
   envs and silently run without the agent.
 
+### Setting `desktops.host` on a running platform
+
+Portal tabs opened before the upgrade keep the page and the
+Content-Security-Policy they were served: KasmVNC and Selkies desktops
+no longer open in them (wwt stops serving these pages on the portal's
+hostname, and the old page cannot frame the new one). Reload the open
+tabs once the rollout is over; the same holds when the value is changed
+or removed. Sessions running during the rollout are cut by it, as on
+every upgrade of wwt.
+
 ### Upgrading from 0.7 to 0.8
 
 0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then
@@ -189,6 +199,7 @@ table is a quick *what*.
 | ingress.tls.enabled | bool | `true` | Terminate TLS on the Ingress using the issuer below. |
 | ingress.tls.issuerRef.kind | string | `"ClusterIssuer"` | cert-manager issuer kind (`ClusterIssuer` or `Issuer`). |
 | ingress.tls.issuerRef.name | string | `""` | cert-manager issuer name; empty skips the cert-manager annotation. |
+| desktops.host | string | `""` | Second hostname for the KasmVNC and Selkies pages; empty (default) serves them on the portal's. A bare hostname (no scheme, port or path) on the portal's site, e.g. `desktops.waas.example.com` next to `waas.example.com` (same registrable domain, scheme and port), different from `ingress.host` and from every `httpRoute.hostnames` entry, and resolving to the same ingress or gateway. `/p/kasmvnc` and `/p/selkies` are then routed on that name only, wwt and the api-server serve each name its own routes, and the portal must have exactly one hostname (`ingress.host`, or the single `httpRoute.hostnames` entry). The Ingress adds the name to its TLS hosts; with `httpRoute`, the Gateway's listener must accept the name and hold a certificate for it, which is yours to set. Known limit: a desktop's page can still set a `waas_session` cookie for a parent domain it shares with the portal. The API refuses a request carrying two of them, so a signed-in user is locked out until that cookie is removed, and a browser not signed in works in the account of the planted cookie (closed by the `__Host-` cookie prefix, in a later release). |
 | httpRoute.enabled | bool | `false` | Deploy a Gateway API HTTPRoute instead of/alongside the Ingress. |
 | httpRoute.hostnames | list | `[]` | Hostnames to match; empty reuses ingress.host. |
 | httpRoute.parentRefs | list | `[{"name":"","namespace":"","sectionName":""}]` | Gateway(s) this route attaches to. |

@@ -1,4 +1,25 @@
+{{- define "waas.httpRoute.parentRefs" -}}
+{{- range .Values.httpRoute.parentRefs }}
+- name: {{ required "httpRoute.parentRefs[].name is required when httpRoute.enabled" .name | quote }}
+  {{- if .namespace }}
+  namespace: {{ .namespace | quote }}
+  {{- end }}
+  {{- if .sectionName }}
+  sectionName: {{ .sectionName | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- /* KasmVNC and Selkies sessions: client web app + WebSocket proxied by wwt. */}}
+{{- define "waas.httpRoute.desktopMatches" -}}
+- path:
+    type: PathPrefix
+    value: /p/kasmvnc
+- path:
+    type: PathPrefix
+    value: /p/selkies
+{{- end }}
 {{- if .Values.httpRoute.enabled }}
+{{- $desktops := include "waas.desktopsHost" . }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -11,15 +32,7 @@ metadata:
   {{- end }}
 spec:
   parentRefs:
-    {{- range .Values.httpRoute.parentRefs }}
-    - name: {{ required "httpRoute.parentRefs[].name is required when httpRoute.enabled" .name | quote }}
-      {{- if .namespace }}
-      namespace: {{ .namespace | quote }}
-      {{- end }}
-      {{- if .sectionName }}
-      sectionName: {{ .sectionName | quote }}
-      {{- end }}
-    {{- end }}
+    {{- include "waas.httpRoute.parentRefs" . | trim | nindent 4 }}
   hostnames:
     {{- $hostnames := .Values.httpRoute.hostnames }}
     {{- if not $hostnames }}
@@ -47,14 +60,9 @@ spec:
         - path:
             type: PathPrefix
             value: /ws
-        # KasmVNC and Selkies sessions: client web app + WebSocket proxied
-        # by wwt.
-        - path:
-            type: PathPrefix
-            value: /p/kasmvnc
-        - path:
-            type: PathPrefix
-            value: /p/selkies
+        {{- if not $desktops }}
+        {{- include "waas.httpRoute.desktopMatches" . | trim | nindent 8 }}
+        {{- end }}
         # The waas-agent's routes: files of a vnc or kasmvnc session,
         # audio WebSockets of a kasmvnc one.
         - path:
@@ -70,4 +78,30 @@ spec:
       backendRefs:
         - name: {{ .Release.Name }}-frontend
           port: 8080
+{{- with $desktops }}
+---
+# The desktops' own hostname: their pages, and nothing of the portal. The
+# Gateway's listener must accept this hostname, with a certificate for it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $.Release.Name }}-desktops
+  labels:
+    {{- include "waas.labels" $ | nindent 4 }}
+  {{- with $.Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- include "waas.httpRoute.parentRefs" $ | trim | nindent 4 }}
+  hostnames:
+    - {{ . | quote }}
+  rules:
+    - matches:
+        {{- include "waas.httpRoute.desktopMatches" $ | trim | nindent 8 }}
+      backendRefs:
+        - name: {{ $.Release.Name }}-wwt
+          port: 8081
+{{- end }}
 {{- end }}

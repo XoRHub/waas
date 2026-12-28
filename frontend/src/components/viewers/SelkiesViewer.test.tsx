@@ -29,7 +29,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mount = (autoFocus = false, capabilities?: Partial<SessionCapabilities>) => {
+const mount = (
+  autoFocus = false,
+  capabilities?: Partial<SessionCapabilities>,
+  desktopsHost?: string,
+) => {
   const onStateChange = vi.fn();
   const onEnd = vi.fn();
   const ref = createRef<ViewerHandle>();
@@ -39,6 +43,7 @@ const mount = (autoFocus = false, capabilities?: Partial<SessionCapabilities>) =
       connectionToken: 'tok+1',
       protocol: 'selkies',
       capabilities,
+      desktopsHost,
     } as ConnectResult,
     workspaceId: 'w1',
     kind: 'workspace',
@@ -53,7 +58,11 @@ const mount = (autoFocus = false, capabilities?: Partial<SessionCapabilities>) =
 };
 
 /** What the session's wrapper page posts about the page it framed. */
-const report = async (frame: HTMLIFrameElement, waas: 'ready' | 'failed') => {
+const report = async (
+  frame: HTMLIFrameElement,
+  waas: 'ready' | 'failed',
+  origin = window.location.origin,
+) => {
   // The iframe is in the DOM at commit, before the passive effect that
   // listens to it has run: settle it first.
   await act(async () => {});
@@ -62,7 +71,7 @@ const report = async (frame: HTMLIFrameElement, waas: 'ready' | 'failed') => {
       new MessageEvent('message', {
         data: { waas },
         source: frame.contentWindow,
-        origin: window.location.origin,
+        origin,
       }),
     );
   });
@@ -80,6 +89,31 @@ describe('SelkiesViewer', () => {
     await waitFor(() => expect(frame()).not.toBeNull());
     const url = new URL(frame()!.src);
     expect(url.pathname + url.search).toBe('/p/selkies/s%201/waas/frame');
+    expect(url.origin).toBe(window.location.origin);
+    expect(frame()!.hasAttribute('sandbox')).toBe(false);
+  });
+
+  // The desktops' own hostname, on the portal's scheme and port; the
+  // cookie is then a cross-origin credential.
+  it('sets the cookie and loads the page on the desktops host', async () => {
+    const there = `http://desktops.example.com:${window.location.port}`;
+    const { frame, onStateChange } = mount(false, undefined, 'desktops.example.com');
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${there}/p/selkies/s%201/waas/session?token=tok%2B1`,
+      expect.objectContaining({ credentials: 'include' }),
+    );
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()!.src).toBe(`${there}/p/selkies/s%201/waas/frame`);
+    // The desktop's page cannot navigate the portal's tab away.
+    const sandbox = frame()!.getAttribute('sandbox')!.split(' ');
+    expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-same-origin']));
+    expect(sandbox.filter((flag) => flag.includes('top-navigation'))).toEqual([]);
+
+    // Only that origin is listened to: not the portal's own any more.
+    await report(frame()!, 'ready');
+    expect(onStateChange).not.toHaveBeenCalled();
+    await report(frame()!, 'ready', there);
+    expect(onStateChange).toHaveBeenCalledWith('connected');
   });
 
   it('delegates to the iframe what the policy grants of the clipboard and the microphone', async () => {
