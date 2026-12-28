@@ -32,3 +32,6 @@ kubeconfig
 
 # Helm
 *.tgz
+
+# Audit reports stay local
+docs/audit/
