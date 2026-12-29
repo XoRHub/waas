@@ -107,6 +107,8 @@
     "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
     "keptSettings": "Set by an administrator and still applied: {{list}}. You can remove them, not change them.",
     "staleSettingsRemove": "Remove them when I save",
+    "discardRuntimeConfirm": "Changes in the other sections are not applied and will be lost. Save anyway?",
+    "discardConnectionConfirm": "Changes in the Connection section are not saved and will be lost. Apply anyway?",
     "protocolParamDefault": "template default",
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",
     "kasmvncManagedConfig": "KasmVNC configuration (managed by the administrator)",

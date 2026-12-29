@@ -310,6 +310,8 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
       { name: 'ssh', params: [] },
     ]);
     try {
+      // The typed param is unsaved: accept losing it.
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
       signIn({ username: 'marc' });
       const onClose = vi.fn();
       renderWithProviders(
@@ -331,13 +333,57 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
       await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-      // Submitted (nothing changed: plain close), still on Environment.
+      // Submitted (nothing to apply: plain close), still on Environment.
       expect(onClose).toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Environment' })).toHaveAttribute(
         'aria-current',
         'true',
       );
       expect(apiMock.api.patch).not.toHaveBeenCalled();
+    } finally {
+      apiMock.route('/api/v1/meta/protocols', [
+        { name: 'vnc', params: [] },
+        { name: 'ssh', params: [] },
+      ]);
+    }
+  });
+
+  it('Apply asks for an edited connection param, not for one cleared again', async () => {
+    apiMock.api.patch.mockClear();
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'vnc',
+        params: [
+          {
+            name: 'color-depth',
+            protocols: ['vnc'],
+            kind: 'int',
+            tier: 'ui',
+            category: 'display',
+            live: false,
+            description: '',
+          },
+        ],
+      },
+    ]);
+    try {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      signIn({ username: 'marc', role: 'admin' });
+      const onClose = vi.fn();
+      renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={onClose} />);
+      const depth = await screen.findByRole('spinbutton');
+      await userEvent.type(depth, '16');
+      await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Connection' }));
+      await userEvent.clear(depth);
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(onClose).toHaveBeenCalled();
     } finally {
       apiMock.route('/api/v1/meta/protocols', [
         { name: 'vnc', params: [] },
@@ -419,6 +465,101 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
   });
 });
 
+describe('ConnectionSettingsDialog — edits on the other side', () => {
+  const open = (accept: boolean) => {
+    apiMock.api.patch.mockClear();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(accept);
+    const onClose = vi.fn();
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={onClose} />);
+    return { confirm, onClose };
+  };
+  const section = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  const editEnv = async () => {
+    await section('Environment');
+    await userEvent.type(screen.getByDisplayValue('http://proxy:3128'), '9');
+  };
+  const chooseProtocol = async (name: RegExp) => {
+    await userEvent.click(screen.getByRole('button', { name }));
+    await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+  };
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  const patched = () => apiMock.api.patch.mock.calls.map((call) => call[0]);
+
+  it.each([true, false])('Save with unapplied runtime changes asks first (%s)', async (accept) => {
+    const { confirm, onClose } = open(accept);
+    await editEnv();
+    await section('Connection');
+    await chooseProtocol(/^ssh/);
+    await click('Save');
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Save anyway/));
+    if (accept) await waitFor(() => expect(onClose).toHaveBeenCalled());
+    else expect(onClose).not.toHaveBeenCalled();
+    expect(patched()).toEqual(accept ? ['/api/v1/me'] : []);
+  });
+
+  it.each([true, false])(
+    'Apply with unsaved connection changes asks first (%s)',
+    async (accept) => {
+      const { confirm, onClose } = open(accept);
+      await chooseProtocol(/^ssh/);
+      await editEnv();
+      await click('Apply');
+
+      expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Apply anyway/));
+      if (accept) await waitFor(() => expect(onClose).toHaveBeenCalled());
+      else expect(onClose).not.toHaveBeenCalled();
+      expect(patched()).toEqual(accept ? ['/api/v1/workspaces/w1/overrides'] : []);
+    },
+  );
+
+  it.each([true, false])(
+    'Apply with nothing to apply still asks before closing (%s)',
+    async (accept) => {
+      const { confirm, onClose } = open(accept);
+      await chooseProtocol(/^ssh/);
+      await section('Environment');
+      await click('Apply');
+
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(onClose).toHaveBeenCalledTimes(accept ? 1 : 0);
+      expect(patched()).toEqual([]);
+    },
+  );
+
+  it('reverted edits on the other side do not prompt', async () => {
+    const { confirm, onClose } = open(false);
+    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^vnc/);
+    await editEnv();
+    await userEvent.type(screen.getByDisplayValue('http://proxy:31289'), '{Backspace}');
+    await click('Apply');
+    expect(onClose).toHaveBeenCalled();
+
+    await section('Connection');
+    await click('Save');
+    await waitFor(() => expect(patched()).toEqual(['/api/v1/me']));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('Enter in a Connection section asks once and saves once', async () => {
+    const { confirm } = open(true);
+    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
+    await editEnv();
+    await section('Connection');
+    // What Enter does (implicit submit); the second one finds the save in flight.
+    const form = document.getElementById('workspace-runtime-form') as HTMLFormElement;
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    fireEvent.submit(form);
+
+    expect(patched()).toEqual(['/api/v1/me']);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+});
+
 describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
   const FPS = 'encoding.max_frame_rate';
   const WIDTH = 'desktop.resolution.width';
@@ -460,6 +601,25 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
     '/api/v1/workspaces/w3/overrides',
     { protocolSettings },
   ];
+
+  it.each([
+    ['an edited setting', async () => userEvent.type(screen.getByLabelText(/Max frames/), '0')],
+    [
+      'removing stale settings',
+      async () =>
+        userEvent.click(screen.getByRole('checkbox', { name: 'Remove them when I save' })),
+    ],
+  ])('Apply asks before losing %s', async (_, edit) => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    open([FPS], { [FPS]: '30', [RESIZE]: 'false' });
+    await screen.findByLabelText(/Max frames/);
+    await edit();
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
 
   it('announces a stored value that is no longer settable and drops it on save', async () => {
     open([FPS, WIDTH], { [RESIZE]: 'false' });
