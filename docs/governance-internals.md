@@ -45,6 +45,42 @@ live in code.
   `user.sso_placement_conflict`. The detail stays in the audit entry,
   never in the response (the caller is unauthenticated). Rationale:
   ADR 0007 (`docs/adr/0007-accepted-portal-gaps.md`) § 4.
+- **Linking a local account (`WAAS_OIDC_LINK_CLAIM`, chart
+  `apiServer.oidc.linkClaim`, off by default).** For a platform that
+  gets SSO after local accounts exist. The variable names a claim whose
+  value is the username of the local account the person already has. On
+  the first login of an unknown subject, and only then, a string value
+  that equals exactly the username of an active account with no subject
+  binds the subject to that account (`OIDCService.linkLocalAccount`,
+  audit `user.sso_linked`). The account id does not change, so
+  workspaces, volumes and namespace follow, and the username stays the
+  local one whatever the username claim says. A subject already bound
+  never reads the claim.
+  - **Trust.** This is the one claim allowed to select an account, so it
+    must be set by the IdP administrator and never be editable by the
+    user (a profile attribute the user can change is a takeover of any
+    unlinked local account, the bootstrap admin included). The username
+    claim and the email never link, with or without this setting.
+  - **Refusals** fail closed with the generic login message, audited
+    `user.sso_link_conflict`: the named account is deactivated, or is
+    already bound to a subject. No spare account is provisioned. A value
+    that names no account, or is not a string, is not a link request:
+    the login goes on as without the setting.
+  - **Race-safe by the write.** `LinkOIDCSubject` is a single
+    `UPDATE … WHERE oidc_subject = '' AND active`, so two subjects
+    claiming one account cannot both land and a subject is never
+    replaced. `Update` no longer writes `oidc_subject`: a full-row write
+    from a copy read before the link would have unbound the account.
+  - **After the link** the account is an SSO account: groups are
+    overwritten by the IdP at every login, and the role too when
+    `adminGroups` is configured, so a local admin who is not in those
+    groups becomes a user at the linking login, the last admin included
+    (the OIDC role sync exemption below; undone by adding the group).
+    Without `adminGroups` the role is untouched. The local password
+    still signs in unless `WAAS_LOGIN_OIDC_ONLY` is set, but `PATCH /me`
+    no longer changes it or the identity fields (rule for every account
+    with a subject); an administrator still can.
+  - There is no unlink operation.
 - The authorization flow always sends **PKCE (S256)** and a **nonce**
   and verifies both at the callback (RFC 7636, OIDC Core §3.1.2.1),
   nothing IdP-specific; the client secret is always sent, so the

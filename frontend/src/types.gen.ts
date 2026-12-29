@@ -96,7 +96,8 @@ export interface User {
    */
   preferences: UserPreferences;
   /**
-   * SSO reports whether the account is IdP-owned (OIDC-provisioned).
+   * SSO reports whether the account is IdP-owned (OIDC-provisioned, or
+   * a local account linked to its subject afterwards).
    * Output-only: derived from OIDCSubject at serialization time,
    * ignored on input and never persisted.
    */

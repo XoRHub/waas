@@ -23,6 +23,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/handler"
 	"github.com/xorhub/waas/api-server/internal/k8s"
 	"github.com/xorhub/waas/api-server/internal/middleware"
+	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	"github.com/xorhub/waas/api-server/internal/service"
 	"github.com/xorhub/waas/shared/auth"
@@ -382,7 +383,7 @@ func newOIDCTestServer(t *testing.T, idp *stubIdP) (http.Handler, repository.Use
 			IssuerURL: idp.server.URL, ClientID: "waas-client", ClientSecret: "s",
 			RedirectURL: "http://waas.test/api/v1/auth/oidc/callback", FrontendURL: "/",
 			Scopes: []string{"openid", "profile"}, UsernameClaim: "preferred_username",
-			GroupsClaim: "groups", AdminGroups: []string{"idp:admins"},
+			GroupsClaim: "groups", AdminGroups: []string{"idp:admins"}, LinkClaim: "waas_account",
 		},
 	}
 	users := repository.NewSQLUserRepository(db)
@@ -568,5 +569,43 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 	}
 	if user.Role != auth.RoleAdmin {
 		t.Fatalf("idp:admins membership must sync the admin role, got %s", user.Role)
+	}
+}
+
+// SSO introduced after local accounts exist: the link claim hands the
+// person their local account back through the real callback, id_token
+// decoding included, instead of provisioning a second one.
+func TestOIDCCallbackLinksLocalAccount(t *testing.T) {
+	idp := newStubIdP(t)
+	idp.claims = map[string]any{
+		"preferred_username": "carol.durand",
+		"waas_account":       "carol",
+		"groups":             []string{"idp:dev"},
+	}
+	h, users := newOIDCTestServer(t, idp)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	local := &model.User{
+		ID: "u-carol", Username: "carol", PasswordHash: "argon2:x", Role: auth.RoleUser, Active: true,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := users.Create(ctx, local); err != nil {
+		t.Fatal(err)
+	}
+
+	loc, stateCookie := oidcStart(t, h)
+	idp.nonce = loc.Query().Get("nonce")
+	if rec := oidcCallback(h, loc, stateCookie); !sessionCookieSet(rec) {
+		t.Fatalf("the linking login must open a session, got %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	linked, err := users.FindByOIDCSubject(ctx, "idp-sub-1")
+	if err != nil || linked.ID != "u-carol" {
+		t.Fatalf("the subject must be bound to the local account, got %+v (%v)", linked, err)
+	}
+	if len(linked.Groups) != 1 || linked.Groups[0] != "idp:dev" || linked.PasswordHash != "argon2:x" {
+		t.Fatalf("want IdP groups and the local password kept, got %+v", linked)
+	}
+	if n, _ := users.Count(ctx); n != 1 {
+		t.Fatalf("no second account may be provisioned, got %d", n)
 	}
 }

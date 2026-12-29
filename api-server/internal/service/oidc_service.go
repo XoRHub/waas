@@ -178,6 +178,10 @@ type oidcIdentity struct {
 	Email       string
 	DisplayName string
 	Groups      []string
+	// LinkUsername is the value of the configured link claim: the local
+	// account this person already has. Empty when the claim is not
+	// configured, absent, or not a string.
+	LinkUsername string
 }
 
 func (s *OIDCService) identityFromClaims(subject string, claims map[string]any) oidcIdentity {
@@ -200,6 +204,9 @@ func (s *OIDCService) identityFromClaims(subject string, claims map[string]any) 
 				id.Groups = append(id.Groups, name)
 			}
 		}
+	}
+	if s.cfg.LinkClaim != "" {
+		id.LinkUsername, _ = claims[s.cfg.LinkClaim].(string)
 	}
 	return id
 }
@@ -280,6 +287,10 @@ func (s *OIDCService) syncUser(ctx context.Context, subject string, id oidcIdent
 // claim — and fails closed. A username that merely NORMALIZES onto an
 // existing one fails closed too, for a different reason: both accounts
 // would share a placement namespace (placementUsernameConflict).
+//
+// The one way an unknown subject reaches an existing account is the link
+// claim (linkLocalAccount), consulted before any of the above and only
+// here: a subject already bound never reads it.
 func (s *OIDCService) resolveUser(ctx context.Context, subject string, id oidcIdentity, clientIP string) (*model.User, error) {
 	user, err := s.users.FindByOIDCSubject(ctx, subject)
 	if err == nil {
@@ -287,6 +298,12 @@ func (s *OIDCService) resolveUser(ctx context.Context, subject string, id oidcId
 	}
 	if !errors.Is(err, repository.ErrUserNotFound) {
 		return nil, fmt.Errorf("looking up SSO subject: %w", err)
+	}
+
+	if id.LinkUsername != "" {
+		if user, err := s.linkLocalAccount(ctx, subject, id, clientIP); user != nil || err != nil {
+			return user, err
+		}
 	}
 
 	user, err = s.users.FindByUsername(ctx, id.Username)
@@ -306,7 +323,7 @@ func (s *OIDCService) resolveUser(ctx context.Context, subject string, id oidcId
 			s.audit.Record(ctx, Actor{Username: id.Username, ClientIP: clientIP}, "user.sso_placement_conflict",
 				"user", "", fmt.Sprintf("username %q resolves to the personal namespace %q, already used by account %q",
 					id.Username, conflict.Namespace, conflict.Username))
-			return nil, apierror.Unauthorized("SSO login failed for this account — contact an administrator")
+			return nil, errSSOLoginRefused()
 		}
 		return nil, nil
 	}
@@ -316,7 +333,59 @@ func (s *OIDCService) resolveUser(ctx context.Context, subject string, id oidcId
 
 	s.audit.Record(ctx, Actor{Username: id.Username, ClientIP: clientIP}, "user.sso_link_conflict",
 		"user", user.ID, "username claim collides with an existing account")
-	return nil, apierror.Unauthorized("SSO login failed for this account — contact an administrator")
+	return nil, errSSOLoginRefused()
+}
+
+// errSSOLoginRefused is the single answer to every refused account
+// resolution. The reason goes to the audit trail, never to the login page:
+// the caller is unauthenticated, and it would disclose another account.
+func errSSOLoginRefused() error {
+	return apierror.Unauthorized("SSO login failed for this account — contact an administrator")
+}
+
+// linkLocalAccount binds an unknown subject to the local account its link
+// claim names, so a person who had an account before SSO arrived keeps it
+// (same id: workspaces, volumes and namespace follow). Returns nil, nil
+// when the claim names no account, leaving the login to ordinary
+// provisioning.
+//
+// Unlike the username claim, this one is trusted to select an account:
+// the operator opted in and vouches that only the IdP administrator can
+// set it. It still never takes an account away from a subject, and never
+// revives a deactivated one — both fail closed rather than fall through,
+// since provisioning a second account for a person the IdP says already
+// has one would hide the problem.
+func (s *OIDCService) linkLocalAccount(ctx context.Context, subject string, id oidcIdentity, clientIP string) (*model.User, error) {
+	target, err := s.users.FindByUsername(ctx, id.LinkUsername)
+	if errors.Is(err, repository.ErrUserNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("looking up link target %s: %w", id.LinkUsername, err)
+	}
+
+	// The write is the judge, not the copy read above: its conditions
+	// hold against a concurrent link or deactivation.
+	err = s.users.LinkOIDCSubject(ctx, target.ID, subject)
+	if errors.Is(err, repository.ErrNotLinkable) || errors.Is(err, repository.ErrDuplicate) {
+		reason := "the account or the subject was linked during this login"
+		switch {
+		case target.OIDCSubject != "":
+			reason = "the account is already linked to another SSO subject"
+		case !target.Active:
+			reason = "the account is deactivated"
+		}
+		s.audit.Record(ctx, Actor{Username: id.Username, ClientIP: clientIP}, "user.sso_link_conflict",
+			"user", target.ID, fmt.Sprintf("link claim %q names account %q: %s", s.cfg.LinkClaim, target.Username, reason))
+		return nil, errSSOLoginRefused()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("linking SSO subject to %s: %w", target.Username, err)
+	}
+	target.OIDCSubject = subject
+	s.audit.Record(ctx, Actor{ID: target.ID, Username: target.Username, ClientIP: clientIP}, "user.sso_linked",
+		"user", target.ID, fmt.Sprintf("claim=%s subject=%s idp_username=%s", s.cfg.LinkClaim, subject, id.Username))
+	return target, nil
 }
 
 func (s *OIDCService) adminByGroups(groups []string) bool {

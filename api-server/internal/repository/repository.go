@@ -17,6 +17,9 @@ var (
 	ErrSessionNotFound         = errors.New("session not found")
 	ErrRemoteWorkspaceNotFound = errors.New("remote workspace not found")
 	ErrDuplicate               = errors.New("duplicate record")
+	// ErrNotLinkable: the account cannot take an SSO subject — it already
+	// has one, is deactivated, or is gone.
+	ErrNotLinkable = errors.New("account not linkable")
 	// ErrLastAdmin: the write would have left no active administrator.
 	ErrLastAdmin = errors.New("last active administrator")
 )
@@ -44,8 +47,14 @@ type UserRepository interface {
 	// those are revocation substrate, written only through the targeted
 	// setters below so a read-modify-write can never carry a stale copy
 	// over a concurrent revocation, demotion or deactivation (rationale
-	// on SQLUserRepository.Update).
+	// on SQLUserRepository.Update). It leaves oidc_subject alone too:
+	// Create and LinkOIDCSubject are that column's only writers.
 	Update(ctx context.Context, user *model.User) error
+	// LinkOIDCSubject binds an active account that has no SSO subject to
+	// one, and never replaces a subject: ErrNotLinkable when the account
+	// has one already, is deactivated or does not exist, ErrDuplicate
+	// when the subject is bound to another account.
+	LinkOIDCSubject(ctx context.Context, id, subject string) error
 	// RecordLogin stamps last_login_at/updated_at in one targeted write —
 	// the login paths' only row write, since their copy of the row
 	// predates password verification.

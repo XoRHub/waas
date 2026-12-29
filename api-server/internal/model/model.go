@@ -74,7 +74,8 @@ type User struct {
 	// SSO login. It is the durable SSO identity — username is only a
 	// display/provisioning hint. Empty = local-only account.
 	OIDCSubject string `json:"-"`
-	// SSO reports whether the account is IdP-owned (OIDC-provisioned).
+	// SSO reports whether the account is IdP-owned (OIDC-provisioned, or
+	// a local account linked to its subject afterwards).
 	// Output-only: derived from OIDCSubject at serialization time,
 	// ignored on input and never persisted.
 	SSO bool `json:"sso"`

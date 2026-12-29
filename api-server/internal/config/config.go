@@ -143,6 +143,13 @@ type OIDCConfig struct {
 	// GroupsClaim carries the IdP group names mirrored into
 	// users.user_groups at every login (drives WorkspacePolicy matching).
 	GroupsClaim string
+	// LinkClaim names an optional claim carrying the username of the
+	// LOCAL account the person already has: the first SSO login then
+	// takes that account over instead of provisioning a new one — for a
+	// platform that gets SSO after local accounts exist. Empty = no
+	// linking. The claim must be set by the IdP administrator and never
+	// be editable by the user: whoever controls it picks the account.
+	LinkClaim string
 	// AdminGroups grant the platform admin role; when set, role is synced
 	// at every login (membership lost = demoted). Empty = roles stay
 	// admin-managed.
@@ -204,6 +211,7 @@ func Load() (*Config, error) {
 		Scopes:        splitList(envOr("WAAS_OIDC_SCOPES", "openid,profile,email")),
 		UsernameClaim: envOr("WAAS_OIDC_USERNAME_CLAIM", "preferred_username"),
 		GroupsClaim:   envOr("WAAS_OIDC_GROUPS_CLAIM", "groups"),
+		LinkClaim:     os.Getenv("WAAS_OIDC_LINK_CLAIM"),
 		AdminGroups:   splitList(os.Getenv("WAAS_OIDC_ADMIN_GROUPS")),
 		ProviderName:  envOr("WAAS_OIDC_PROVIDER_NAME", "OIDC"),
 		FrontendURL:   envOr("WAAS_OIDC_FRONTEND_URL", "/"),
