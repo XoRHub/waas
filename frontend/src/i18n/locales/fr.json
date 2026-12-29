@@ -687,7 +687,7 @@
     "capture": "Appuyer sur la touche elle-même…",
     "pressKey": "Appuyez…",
     "pressKeyLabel": "Appuyez sur une touche…",
-    "pickKey": "Tapez ou choisissez une touche…",
+    "pickKey": "Choisissez une touche…",
     "source": "Touche source",
     "target": "Envoyer à la place",
     "targetFor": "Envoyer à la place de {{key}}",
@@ -695,7 +695,11 @@
     "named": "Touches nommées",
     "other": "Toute autre touche",
     "captureFor": "{{field}} : appuyer sur la touche elle-même",
-    "howTo": "Pour choisir une touche : tapez son caractère dans une liste, choisissez-y une touche nommée, ou utilisez {{sign}} puis appuyez sur la touche elle-même (F5, flèches…)."
+    "charFor": "{{field}} : taper un caractère",
+    "charHint": "a…",
+    "newRule": "Nouvelle règle",
+    "addFirst": "Choisissez d'abord la touche source",
+    "howTo": "Pour choisir une touche : choisissez une touche nommée dans la liste, tapez son caractère dans la case à côté, ou utilisez {{sign}} puis appuyez sur la touche elle-même (F5, flèches…). Une règle s'applique une fois ajoutée."
   },
   "overlay": {
     "title": "Menu de session",

@@ -221,7 +221,8 @@ function PreferencesCard() {
           <option value="fr">Français</option>
         </select>
       </Field>
-      <fieldset className="relative">
+      {/* min-w-0: a fieldset is as wide as its lists' longest entry otherwise, past a phone's screen. */}
+      <fieldset className="relative min-w-0">
         <legend className="text-sm text-slate-600 dark:text-slate-300">
           {t('keyRemap.title')}{' '}
           <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>

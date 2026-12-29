@@ -8,16 +8,22 @@ import { charKeysym, KEYSYM_PRESETS, keysymHex, keysymName } from '@/lib/keyboar
 const CAPTURE = '__capture__';
 const KEYBOARD = '⌨';
 
+/** The character a keysym types, '' for a named key or none. */
+const charOf = (hex: string) =>
+  hex && !KEYSYM_PRESETS.some((p) => p.keysym === hex) && keysymName(hex) !== hex
+    ? keysymName(hex)
+    : '';
+
 /**
  * One key of a rule (hex keysym, '' for none yet). Three ways to say
- * which, none needing a keysym name: type its character in the list, pick
- * a named key there, or press the key itself (the ⌨ button, also the
- * list's last entry).
+ * which, none needing a keysym name: pick a named key in the list, type
+ * its character in the box, or press the key itself (the ⌨ button, also
+ * the list's last entry).
  */
 function KeyPicker({
   label,
   value,
-  onChange,
+  onChange: report,
   placeholder,
 }: {
   label: string;
@@ -26,6 +32,18 @@ function KeyPicker({
   placeholder?: string;
 }) {
   const { t } = useTranslation();
+  // The key already chosen is no change: a held key repeats, and a rule is saved at each change.
+  const onChange = (v: string) => {
+    if (v !== value) report(v);
+  };
+  // What a composition (dead key, IME) shows in the box until it ends.
+  const [composing, setComposing] = useState<string | null>(null);
+  const char = charOf(value);
+  // The box shows the last character: the one typed is the other one, wherever the caret was.
+  const typed = (text: string) => {
+    const c = Array.from(text).find((c) => c !== char);
+    if (c) onChange(keysymHex(charKeysym(c)));
+  };
   const captureRef = useRef<HTMLButtonElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const returnFocus = useRef(false);
@@ -80,7 +98,7 @@ function KeyPicker({
   }
   return (
     // Wide enough to read a key's name: in the session menu the two keys of a new rule wrap.
-    <div className="flex min-w-36 flex-1 items-center gap-1">
+    <div className="flex min-w-48 flex-1 items-center gap-1">
       <select
         ref={selectRef}
         aria-label={label}
@@ -117,6 +135,29 @@ function KeyPicker({
           </option>
         </optgroup>
       </select>
+      {/* A box of its own: an open native list keeps the keys to itself, and
+          a touch keyboard only comes up for a text field. */}
+      <input
+        type="text"
+        aria-label={t('keyRemap.charFor', { field: label })}
+        title={t('keyRemap.charFor', { field: label })}
+        placeholder={t('keyRemap.charHint')}
+        className={`w-12 shrink-0 text-center ${rowInput}`}
+        autoCapitalize="none"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        value={composing ?? char}
+        onFocus={(e) => e.target.select()}
+        onCompositionStart={(e) => setComposing(e.currentTarget.value)}
+        onCompositionEnd={(e) => {
+          setComposing(null);
+          typed(e.currentTarget.value);
+        }}
+        onChange={(e) =>
+          composing === null ? typed(e.target.value) : setComposing(e.target.value)
+        }
+      />
       <button
         type="button"
         onClick={() => setCapturing(true)}
@@ -151,8 +192,9 @@ export function KeyRemapEditor({
     <div className="space-y-2">
       {rules.length === 0 && <p className="text-xs text-slate-400">{t('keyRemap.empty')}</p>}
       {rules.map(([from, to]) => (
-        <div key={from} className="flex items-center gap-2">
-          <span className={`min-w-0 flex-1 truncate ${rowInput}`}>{keysymName(from)}</span>
+        // Wraps in the session menu: a key's name stays readable next to the three controls.
+        <div key={from} className="flex flex-wrap items-center gap-2">
+          <span className={`min-w-20 flex-1 truncate ${rowInput}`}>{keysymName(from)}</span>
           <span aria-hidden>→</span>
           <KeyPicker
             label={t('keyRemap.targetFor', { key: keysymName(from) })}
@@ -169,7 +211,12 @@ export function KeyRemapEditor({
           </button>
         </div>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One frame around the two keys and their button: a rule only exists once added. */}
+      <div
+        role="group"
+        aria-label={t('keyRemap.newRule')}
+        className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-slate-300 p-2 dark:border-slate-600"
+      >
         {/* Keys the browser never receives (Super…) cannot be pressed: they are in the list. */}
         <KeyPicker
           label={t('keyRemap.source')}
@@ -186,11 +233,10 @@ export function KeyRemapEditor({
             onChange({ ...value, [source]: target });
             setSource('');
           }}
-          className={`${removeButton} disabled:opacity-50`}
-          aria-label={t('keyRemap.add')}
-          title={t('keyRemap.add')}
+          className="w-full rounded-md bg-blue-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          title={source ? undefined : t('keyRemap.addFirst')}
         >
-          +
+          <span aria-hidden>+</span> {t('keyRemap.add')}
         </button>
       </div>
       <p className="text-[11px] text-slate-500">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>

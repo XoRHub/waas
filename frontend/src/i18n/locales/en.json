@@ -687,7 +687,7 @@
     "capture": "Press the key itself…",
     "pressKey": "Press…",
     "pressKeyLabel": "Press a key…",
-    "pickKey": "Type or pick a key…",
+    "pickKey": "Pick a key…",
     "source": "Source key",
     "target": "Send instead",
     "targetFor": "Send instead of {{key}}",
@@ -695,7 +695,11 @@
     "named": "Named keys",
     "other": "Any other key",
     "captureFor": "{{field}}: press the key itself",
-    "howTo": "To choose a key: type its character in a list, pick a named key there, or use {{sign}} and press the key itself (F5, arrows…)."
+    "charFor": "{{field}}: type a character",
+    "charHint": "a…",
+    "newRule": "New rule",
+    "addFirst": "Choose the source key first",
+    "howTo": "To choose a key: pick a named key in the list, type its character in the box next to it, or use {{sign}} and press the key itself (F5, arrows…). A rule applies once added."
   },
   "overlay": {
     "title": "Session menu",
