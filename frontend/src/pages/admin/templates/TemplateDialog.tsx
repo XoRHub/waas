@@ -16,11 +16,7 @@ import { parseYaml } from '@/components/YamlEditor';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
 import { useErrorToastStore } from '@/stores/errorToastStore';
-import type {
-  DeploymentRecommendation,
-  PersistentVolumeClaimSpec,
-  RecommendedEnvVar,
-} from '@/types';
+import type { DeploymentRecommendation, PersistentVolumeClaimSpec } from '@/types';
 import { AgentFieldset } from './AgentFieldset';
 import { EnvFieldset } from './EnvFieldset';
 import { setHomeVolumeKey } from './homeVolume';
@@ -31,6 +27,15 @@ import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
 import { SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
+import {
+  archPatch,
+  identityPatch,
+  mergeWorkload,
+  OS_PROTOCOLS,
+  protocolFill,
+  relevantHints,
+  workloadMapping,
+} from './prefill';
 import { ProtocolsFieldset } from './ProtocolsFieldset';
 import { ResourcesFieldset } from './ResourcesFieldset';
 import { ScheduleFieldset } from './ScheduleFieldset';
@@ -38,18 +43,6 @@ import { SidecarsFieldset } from './SidecarsFieldset';
 import { WorkloadSection } from './WorkloadSection';
 import { parseWorkload, readRows } from './sidecars';
 import { validateClaimSpec, validateWorkload } from './validate';
-
-/**
- * What the editor offers per template OS: an explicit editor choice,
- * narrower than the served `inClusterOs` the admission webhook enforces.
- * The webhook also admits vnc on windows (KubeVirt VM), but that path is
- * unproven, so the editor does not offer it. It may offer less than the
- * registry, never more (pinned by a test); the webhook stays the gate.
- */
-export const OS_PROTOCOLS: Record<string, string[]> = {
-  linux: ['vnc', 'kasmvnc', 'selkies'],
-  windows: ['rdp'],
-};
 
 /**
  * The template create/edit form. This component owns the SINGLE source
@@ -168,41 +161,14 @@ export function TemplateDialog({
   // Protocol prefill, on picking a catalog image (new templates only: a
   // pick never writes the protocols of a saved one) and on applying its
   // recommendation: ONLY a template with no protocol yet gets the
-  // image's supported ones (cut down to the OS-bound rule, like the "+"
-  // menu — an image approved for rdp still gets vnc only on a linux
-  // template); a list the admin already has is never touched. Returns
-  // the protocols the template ends up with.
+  // image's supported ones; a list the admin already has is never
+  // touched. Returns the protocols the template ends up with.
   const fillProtocols = (imageProtocols: string[]) => {
-    // Only protocols the registry serves (like the "+" menu): without the
-    // metadata, nothing is added rather than an entry with no port.
-    const usable = imageProtocols.filter(
-      (p) => osProtocols.includes(p) && protocolMetaOf(metaData, p),
-    );
-    if (protocols.length > 0 || usable.length === 0) return protocols;
-    // Exclusivity (webhook-enforced): a mixed supported list keeps the
-    // shareable protocols; an exclusive-only one adds its first.
-    const shared = usable.filter((p) => !exclusive(p));
-    const names = [...new Set(shared.length > 0 ? shared : usable.slice(0, 1))];
-    const next = names.map((name, i) => ({
-      name,
-      port: defaultPort(metaData, name, { remote: false }),
-      default: i === 0,
-    }));
-    setActiveProto(names[0]);
+    const next = protocols.length === 0 && protocolFill(imageProtocols, osProtocols, metaData);
+    if (!next) return protocols;
+    setActiveProto(next[0].name);
     set({ protocols: next });
     return next;
-  };
-
-  // The workload YAML as the mapping the prefills below write into: {} for
-  // an empty text, undefined for what they must never rewrite — YAML left
-  // unparseable, or a list or scalar where the mapping belongs.
-  const workloadMapping = (): Record<string, unknown> | undefined => {
-    const { value, issues } = parseYaml(workloadText);
-    if (issues.length > 0) return undefined;
-    if (value == null) return {};
-    return typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
   };
 
   // Explicit "apply catalog recommendation" action (CatalogImageField's
@@ -215,62 +181,28 @@ export function TemplateDialog({
   // first (fillProtocols); env hints are then filtered to the protocols
   // the template actually uses.
   const applyRecommendation = (recommended: DeploymentRecommendation, imageProtocols: string[]) => {
-    const base = workloadMapping();
+    const base = workloadMapping(workloadText);
     // Say why nothing happens.
     if (!base) {
       useErrorToastStore.getState().show(t('admin.templatesPage.recommendationInvalidYaml'));
       return;
     }
-    const next: Record<string, unknown> = { ...base };
-    if (recommended.podSecurityContext) next.podSecurityContext = recommended.podSecurityContext;
-    if (recommended.securityContext) next.securityContext = recommended.securityContext;
-    if (recommended.volumes?.length) {
-      // RecommendedVolume (name/mountPath/readOnly) expands to the
-      // corev1.Volume/VolumeMount pair the workload actually needs —
-      // always a plain emptyDir (see shared/catalog.RecommendedVolume).
-      next.volumes = recommended.volumes.map((v) => ({ name: v.name, emptyDir: {} }));
-      next.volumeMounts = recommended.volumes.map((v) => ({
-        name: v.name,
-        mountPath: v.mountPath,
-        readOnly: v.readOnly,
-      }));
-    }
-    setWorkloadText(yamlStringify(next));
+    setWorkloadText(yamlStringify(mergeWorkload(base, recommended)));
     markTouched('workload');
 
     const nextProtocols = fillProtocols(imageProtocols);
     // Nothing added (metadata absent or failed): the protocols the editor
     // offers for the OS stand in, so an rdp hint never lands on linux.
-    const targetSet = new Set(
+    const applied = relevantHints(
+      recommended.env ?? [],
       nextProtocols.length > 0 ? nextProtocols.map((p) => p.name) : osProtocols,
     );
 
-    // A hint is relevant when protocol-unscoped or intersecting the
-    // target protocols (none at all, unknown OS ⇒ everything applies). Relevance
-    // then closes over `requires`: a required sibling is pulled in
-    // regardless of its own protocols.
-    const hints = recommended.env ?? [];
-    const byName = new Map(hints.map((h) => [h.name, h]));
-    const applied = new Map<string, RecommendedEnvVar>();
-    const queue = hints.filter(
-      (h) =>
-        !h.protocols?.length || targetSet.size === 0 || h.protocols.some((p) => targetSet.has(p)),
-    );
-    while (queue.length > 0) {
-      const hint = queue.shift()!;
-      if (applied.has(hint.name)) continue;
-      applied.set(hint.name, hint);
-      for (const req of hint.requires ?? []) {
-        const sibling = byName.get(req);
-        if (sibling) queue.push(sibling);
-      }
-    }
-
     const existingNames = new Set((input.env ?? []).map((e) => e.name));
-    const additions = [...applied.values()]
+    const additions = applied
       .filter((h) => h.default != null && !existingNames.has(h.name))
       .map((h) => ({ name: h.name, value: h.default! }));
-    const suggested = [...applied.values()]
+    const suggested = applied
       .filter((h) => h.default == null && !existingNames.has(h.name))
       .map((h) => ({ name: h.name, description: h.description, adopted: false }));
     if (additions.length > 0) set({ env: [...(input.env ?? []), ...additions] });
@@ -284,53 +216,24 @@ export function TemplateDialog({
     if (additions.length > 0 || suggested.length > 0) markTouched('environment');
   };
 
-  // Identity prefill on catalog selection: the discovered entry's
-  // displayName/description land in the template's matching fields,
-  // but ONLY where those are still empty — a value the admin already
-  // typed is never overwritten (each field decided independently).
-  // Non-destructive by design, unlike the explicit apply-recommendation
-  // button above; no ● badge either — the target fields sit on the
-  // same screen as the picker.
+  // Identity prefill on catalog selection: non-destructive, unlike the
+  // explicit apply-recommendation button above; no ● badge either — the
+  // target fields sit on the same screen as the picker.
   const prefillIdentity = (displayName: string, description: string) => {
-    const patch: Partial<TemplateInput> = {};
-    if (displayName && input.displayName.trim() === '') patch.displayName = displayName;
-    if (description && (input.description ?? '').trim() === '') patch.description = description;
+    const patch = identityPatch(input, displayName, description);
     if (Object.keys(patch).length > 0) set(patch);
   };
 
-  /** The standard architecture scheduling label (kubernetes.io/arch). */
-  const ARCH_LABEL = 'kubernetes.io/arch';
-  // Arch prefill on catalog selection: exactly one published
-  // architecture stamps the standard label into the workload's
-  // nodeSelector; a multi-arch (or unknown) pick removes a stale
-  // ARCH_LABEL instead — other nodeSelector keys are never touched.
-  // Narrow, deliberate exception to the no-silent-autofill doctrine
-  // above: the picker click is itself the explicit action, and only
-  // this single platform-derived key is ever written. (The operator
-  // already constrains scheduling from the ENTRY-level architectures
-  // via node affinity; this makes the per-image constraint visible and
-  // editable on the template.)
+  // Arch prefill on catalog selection. Narrow, deliberate exception to the
+  // no-silent-autofill doctrine above: the picker click is itself the
+  // explicit action, and only this single platform-derived key is ever
+  // written. (The operator already constrains scheduling from the
+  // ENTRY-level architectures via node affinity; this makes the per-image
+  // constraint visible and editable on the template.)
   const applyArchitectures = (archs: string[]) => {
-    const base = workloadMapping();
-    if (!base) return;
-    const rawSel = base.nodeSelector;
-    const sel = {
-      ...((rawSel && typeof rawSel === 'object' && !Array.isArray(rawSel) ? rawSel : {}) as Record<
-        string,
-        unknown
-      >),
-    };
-    if (archs.length === 1) {
-      if (sel[ARCH_LABEL] === archs[0]) return;
-      sel[ARCH_LABEL] = archs[0];
-    } else {
-      if (!(ARCH_LABEL in sel)) return;
-      delete sel[ARCH_LABEL];
-    }
-    const next = { ...base };
-    if (Object.keys(sel).length > 0) next.nodeSelector = sel;
-    else delete next.nodeSelector;
-    setWorkloadText(Object.keys(next).length > 0 ? yamlStringify(next) : '');
+    const next = archPatch(workloadText, archs);
+    if (next === undefined) return;
+    setWorkloadText(next);
     markTouched('workload');
   };
   const protocols = input.protocols ?? [];

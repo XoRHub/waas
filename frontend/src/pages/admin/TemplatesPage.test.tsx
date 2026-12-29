@@ -10,7 +10,7 @@ import fr from '@/i18n/locales/fr.json';
 import i18n from '@/i18n';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplateDialog, TemplatesPage } from './TemplatesPage';
-import { OS_PROTOCOLS } from './templates/TemplateDialog';
+import { OS_PROTOCOLS } from './templates/prefill';
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
