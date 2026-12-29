@@ -167,6 +167,23 @@ describe('DesktopPane', () => {
     expect(display.scale).toHaveBeenCalledWith(Math.min(800 / 1000, 600 / 500));
   });
 
+  it('announces the connection state in a status region that stays mounted', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+
+    render(<DesktopPane workspaceId="w1" />);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('connect.connecting');
+    expect(screen.getByRole('application').contains(status)).toBe(false);
+
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('');
+
+    act(() => guac.instances[0].onstatechange?.(5));
+    expect(status.textContent).toBe('connect.disconnected');
+  });
+
   it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
     const capabilities: SessionCapabilities = {
       clipboardCopy: true,
@@ -198,9 +215,10 @@ describe('DesktopPane', () => {
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     act(() => guac.instances[0].onstatechange?.(3));
 
-    expect(screen.getByRole('status').textContent).toContain('not applied: enable-audio');
+    // Two status regions: the pane's own state (empty once connected) first.
+    expect(screen.getAllByRole('status')[1].textContent).toContain('not applied: enable-audio');
     fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByRole('application'));
   });
 });
@@ -254,7 +272,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
 
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
-    expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+    expect(screen.getAllByText('connect.idleTimeout')).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -466,14 +484,14 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     const onStateChange = await closeTunnelWhenConnected(true);
 
     expect(onStateChange).toHaveBeenLastCalledWith('failed');
-    expect(screen.getByText('connect.failed')).toBeTruthy();
+    expect(screen.getAllByText('connect.failed')).toHaveLength(2);
   });
 
   it('reports a tunnel that closed without any error as a disconnect', async () => {
     const onStateChange = await closeTunnelWhenConnected(false);
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
-    expect(screen.getByText('connect.disconnected')).toBeTruthy();
+    expect(screen.getAllByText('connect.disconnected')).toHaveLength(2);
   });
 
   it('keeps a client error as failed although the library then disconnects', async () => {
@@ -1005,7 +1023,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     expect(frame.className).not.toContain('invisible');
     expect(getComputedStyle(frame).visibility).not.toBe('hidden');
-    expect(screen.getByText('connect.connecting')).toBeTruthy();
+    expect(screen.getAllByText('connect.connecting')).toHaveLength(2);
   });
 
   it('focuses the iframe on the first connect when autoFocus is set', async () => {
@@ -1062,7 +1080,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
       await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
-      expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+      expect(screen.getAllByText('connect.idleTimeout')).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
@@ -1075,7 +1093,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
     expect(container.querySelector('iframe')).toBeNull();
-    expect(screen.getByText('connect.idleTimeout')).toBeTruthy();
+    expect(screen.getAllByText('connect.idleTimeout')).toHaveLength(2);
     expect(screen.queryByText('connect.openedElsewhere')).toBeNull();
   });
 
@@ -1086,8 +1104,8 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     fromClient({ action: 'connection_state', value: 'disconnected' });
     fromClient({ action: 'idle_session_timeout', value: 'Idle session timeout exceeded' });
 
-    expect(screen.getByText('connect.disconnected')).toBeTruthy();
-    expect(screen.getByText('connect.openedElsewhere')).toBeTruthy();
+    expect(screen.getAllByText('connect.disconnected')).toHaveLength(2);
+    expect(screen.getAllByText('connect.openedElsewhere')).toHaveLength(2);
   });
 
   it('ignores messages from another window or another origin', async () => {
@@ -1271,7 +1289,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
 
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
     expect(container.querySelector('iframe')).toBeNull();
-    expect(screen.getByText('connect.disconnected')).toBeTruthy();
+    expect(screen.getAllByText('connect.disconnected')).toHaveLength(2);
     expect(pane.current!.readSessionId()).toBeNull();
   });
 

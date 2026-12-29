@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import en from '@/i18n/locales/en.json';
-import { KasmVNCConfigView, protocolRemovalBlock } from './ProtocolTabs';
+import { KasmVNCConfigView, ProtocolTabs, protocolRemovalBlock } from './ProtocolTabs';
 
 describe('protocolRemovalBlock', () => {
   it('allows removing a protocol when others remain', () => {
@@ -29,6 +29,23 @@ describe('protocolRemovalBlock', () => {
 
   it('locked wins even where an empty set is valid', () => {
     expect(protocolRemovalBlock({ count: 1, locked: true, allowEmpty: true })).toBe('locked');
+  });
+});
+
+describe('ProtocolTabs', () => {
+  it('keeps the remove button beside the tab, and marks the active tab', () => {
+    const { container } = renderWithProviders(
+      <ProtocolTabs
+        protocols={['vnc', 'rdp']}
+        active="vnc"
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(container.querySelector('button button')).toBeNull();
+    expect(screen.getByRole('button', { name: 'vnc' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'rdp' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByTitle('Remove VNC')).toBeInTheDocument();
   });
 });
 

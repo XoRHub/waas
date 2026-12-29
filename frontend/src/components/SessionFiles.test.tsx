@@ -115,6 +115,11 @@ describe('SessionFiles', () => {
     expect(screen.getByTitle('Denied by your policy')).toBeInTheDocument();
 
     const input = screen.getByLabelText('Upload files…') as HTMLInputElement;
+    // Reachable by keyboard: visually hidden, not display:none.
+    expect(input).toHaveClass('sr-only');
+    expect(input).not.toHaveClass('hidden');
+    input.focus();
+    expect(input).toHaveFocus();
     await userEvent.upload(input, new File(['abc'], 'a.txt', { type: 'text/plain' }));
 
     expect(await screen.findByText('1 file uploaded to Uploads')).toBeInTheDocument();

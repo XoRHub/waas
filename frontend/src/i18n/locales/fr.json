@@ -264,7 +264,9 @@
     "changeWorkspace": "Changer d'espace",
     "closePane": "Fermer le panneau",
     "pickWorkspace": "Choisissez un espace pour ce panneau",
-    "noRunning": "Aucun espace en cours d'exécution. Démarrez-en un depuis le portail."
+    "noRunning": "Aucun espace en cours d'exécution. Démarrez-en un depuis le portail.",
+    "paneControls": "Commandes du panneau {{index}}",
+    "resize": "Redimensionner les panneaux"
   },
   "profile": {
     "title": "Mon profil",

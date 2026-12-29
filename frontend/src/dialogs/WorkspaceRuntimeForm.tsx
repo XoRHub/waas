@@ -285,6 +285,7 @@ export function WorkspaceRuntimeForm({
           <input
             className={`w-2/5 ${rowInput}`}
             placeholder={t('portal.envName')}
+            aria-label={t('portal.envName')}
             value={row.name}
             disabled={!envEditable}
             onChange={(e) =>
@@ -296,6 +297,7 @@ export function WorkspaceRuntimeForm({
           <input
             className={`flex-1 ${rowInput}`}
             placeholder={row.valueFrom ? t('portal.runtime.valueFromRef') : t('portal.envValue')}
+            aria-label={t('portal.envValue')}
             value={row.valueFrom ? '' : row.value}
             disabled={!envEditable || Boolean(row.valueFrom)}
             onChange={(e) =>

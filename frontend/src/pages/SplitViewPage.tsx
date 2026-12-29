@@ -83,6 +83,10 @@ type Len = { f: number; px: number };
 type Rect = { x: Len; y: Len; w: Len; h: Len };
 
 const DIVIDER_PX = 6;
+const MIN_RATIO = 0.15;
+const MAX_RATIO = 0.85;
+const KEY_STEP = 0.05;
+const clampRatio = (ratio: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
 const ZERO: Len = { f: 0, px: 0 };
 const FULL: Len = { f: 1, px: 0 };
 const add = (a: Len, b: Len, px = 0): Len => ({ f: a.f + b.f, px: a.px + b.px + px });
@@ -137,6 +141,7 @@ export function SplitViewPage() {
   const [root, setRoot] = useState<PaneNode>(() => newLeaf(search.get('ws')));
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
 
   const leaves: { leaf: LeafNode; rect: Rect }[] = [];
   const dividers: { split: SplitNode; rect: Rect }[] = [];
@@ -160,16 +165,47 @@ export function SplitViewPage() {
         <span className="text-xs text-slate-400">{t('splitView.hint', { max: MAX_PANES })}</span>
       </header>
       <div ref={containerRef} className="relative min-h-0 flex-1">
-        {leaves.map(({ leaf, rect }) => (
-          <Leaf
-            key={leaf.id}
-            leaf={leaf}
-            style={rectStyle(rect)}
-            canSplit={canSplit}
-            onSplit={onSplit}
-            onClose={onClose}
-            onPick={onPick}
-          />
+        {/* The desktops capture Tab: every control comes before every pane
+            in the DOM, and is stacked over them by z-index. */}
+        {leaves.map(({ leaf, rect }, i) => (
+          <div key={leaf.id} className="pointer-events-none absolute z-40" style={rectStyle(rect)}>
+            <div
+              role="group"
+              aria-label={t('splitView.paneControls', { index: i + 1 })}
+              data-toolbar={leaf.id}
+              className={`pointer-events-auto absolute right-2 top-2 flex gap-1 rounded-md bg-slate-900/85 p-1 shadow transition-opacity focus-within:opacity-100 hover:opacity-100 ${
+                hovered === leaf.id ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              {canSplit && (
+                <>
+                  <ToolButton
+                    title={t('splitView.splitRight')}
+                    onClick={() => onSplit(leaf.id, 'row')}
+                  >
+                    ◫
+                  </ToolButton>
+                  <ToolButton
+                    title={t('splitView.splitDown')}
+                    onClick={() => onSplit(leaf.id, 'col')}
+                  >
+                    ⬒
+                  </ToolButton>
+                </>
+              )}
+              {leaf.workspaceId && (
+                <ToolButton
+                  title={t('splitView.changeWorkspace')}
+                  onClick={() => onPick(leaf.id, null)}
+                >
+                  ⇄
+                </ToolButton>
+              )}
+              <ToolButton title={t('splitView.closePane')} onClick={() => onClose(leaf.id)}>
+                ✕
+              </ToolButton>
+            </div>
+          </div>
         ))}
         {dividers.map(({ split, rect }) => (
           <Divider
@@ -180,16 +216,18 @@ export function SplitViewPage() {
             onRatio={onRatio}
           />
         ))}
+        {leaves.map(({ leaf, rect }) => (
+          <Leaf
+            key={leaf.id}
+            leaf={leaf}
+            style={rectStyle(rect)}
+            onPick={onPick}
+            onHover={setHovered}
+          />
+        ))}
       </div>
     </div>
   );
-}
-
-interface PaneActions {
-  canSplit: boolean;
-  onSplit: (leafId: number, dir: 'row' | 'col') => void;
-  onClose: (leafId: number) => void;
-  onPick: (leafId: number, workspaceId: string | null) => void;
 }
 
 function Divider({
@@ -203,6 +241,7 @@ function Divider({
   containerRef: React.RefObject<HTMLDivElement | null>;
   onRatio: (splitId: number, ratio: number) => void;
 }) {
+  const { t } = useTranslation();
   // The split's own extent in viewport pixels, along its axis.
   const dragRef = useRef<{ start: number; length: number } | null>(null);
   const horizontal = split.dir === 'row';
@@ -226,7 +265,7 @@ function Divider({
     const drag = dragRef.current;
     if (!drag || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const ratio = ((horizontal ? e.clientX : e.clientY) - drag.start) / drag.length;
-    onRatio(split.id, Math.min(0.85, Math.max(0.15, ratio)));
+    onRatio(split.id, clampRatio(ratio));
   };
   const onDividerUp = (e: React.PointerEvent) => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -234,9 +273,26 @@ function Divider({
     }
     dragRef.current = null;
   };
+  const onDividerKey = (e: React.KeyboardEvent) => {
+    const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    if (e.key !== back && e.key !== forward) return;
+    e.preventDefault();
+    onRatio(split.id, clampRatio(split.ratio + (e.key === back ? -KEY_STEP : KEY_STEP)));
+  };
 
   return (
+    // A focusable separator is a widget (window splitter).
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
+      role="separator"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      aria-label={t('splitView.resize')}
+      aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+      aria-valuenow={Math.round(split.ratio * 100)}
+      aria-valuemin={MIN_RATIO * 100}
+      aria-valuemax={MAX_RATIO * 100}
+      onKeyDown={onDividerKey}
       onPointerDown={onDividerDown}
       onPointerMove={onDividerMove}
       onPointerUp={onDividerUp}
@@ -245,7 +301,7 @@ function Divider({
         [pos]: add(rect[pos], scale(rect[size], split.ratio)),
         [size]: { f: 0, px: DIVIDER_PX },
       })}
-      className={`absolute touch-none bg-slate-700 transition-colors hover:bg-blue-500 ${
+      className={`absolute z-10 touch-none bg-slate-700 outline-none transition-colors hover:bg-blue-500 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-300 ${
         horizontal ? 'cursor-col-resize' : 'cursor-row-resize'
       }`}
     />
@@ -255,17 +311,27 @@ function Divider({
 function Leaf({
   leaf,
   style,
-  canSplit,
-  onSplit,
-  onClose,
   onPick,
-}: { leaf: LeafNode; style: React.CSSProperties } & PaneActions) {
+  onHover,
+}: {
+  leaf: LeafNode;
+  style: React.CSSProperties;
+  onPick: (leafId: number, workspaceId: string | null) => void;
+  onHover: (leafId: number | null) => void;
+}) {
   const { t } = useTranslation();
   const pane = useRef<DesktopPaneHandle>(null);
   const [state, setState] = useState<ConnectionState>('connecting');
 
   return (
-    <div className="group/pane absolute" style={style}>
+    // Mouse events, not pointer ones: a tap keeps the toolbar shown.
+    <div
+      className="absolute"
+      style={style}
+      data-pane={leaf.id}
+      onMouseEnter={() => onHover(leaf.id)}
+      onMouseLeave={() => onHover(null)}
+    >
       {leaf.workspaceId ? (
         <DesktopPane ref={pane} workspaceId={leaf.workspaceId} onStateChange={setState} />
       ) : (
@@ -283,27 +349,6 @@ function Leaf({
           </button>
         </div>
       )}
-      {/* Hover toolbar: split horizontally/vertically, swap workspace, close. */}
-      <div className="absolute right-2 top-2 z-30 flex gap-1 rounded-md bg-slate-900/85 p-1 opacity-0 shadow transition-opacity group-hover/pane:opacity-100">
-        {canSplit && (
-          <>
-            <ToolButton title={t('splitView.splitRight')} onClick={() => onSplit(leaf.id, 'row')}>
-              ◫
-            </ToolButton>
-            <ToolButton title={t('splitView.splitDown')} onClick={() => onSplit(leaf.id, 'col')}>
-              ⬒
-            </ToolButton>
-          </>
-        )}
-        {leaf.workspaceId && (
-          <ToolButton title={t('splitView.changeWorkspace')} onClick={() => onPick(leaf.id, null)}>
-            ⇄
-          </ToolButton>
-        )}
-        <ToolButton title={t('splitView.closePane')} onClick={() => onClose(leaf.id)}>
-          ✕
-        </ToolButton>
-      </div>
     </div>
   );
 }

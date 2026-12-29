@@ -235,6 +235,7 @@ export function TabbedPanels({
                 id={entryId(tab.id)}
                 data-tab={tab.id}
                 type="button"
+                aria-current={tab.id === effective ? 'true' : undefined}
                 aria-controls={panelId(tab.id)}
                 onClick={() => select(tab.id)}
                 className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-sm font-medium ${

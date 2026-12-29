@@ -650,6 +650,7 @@ function GovernanceEditor({
                       key={f.name}
                       type="button"
                       title={f.description}
+                      aria-pressed={active}
                       onClick={() => toggleField(f.name)}
                       className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
                         active

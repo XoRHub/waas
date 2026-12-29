@@ -257,6 +257,15 @@ export const DesktopPane = forwardRef<
 
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
+  const statusText =
+    state === 'connecting'
+      ? t('connect.connecting')
+      : state === 'disconnected'
+        ? t(idle ? 'connect.idleTimeout' : 'connect.disconnected')
+        : state === 'failed'
+          ? t('connect.failed')
+          : '';
+
   return (
     <>
       <div
@@ -289,16 +298,25 @@ export const DesktopPane = forwardRef<
           />
         )}
         {state !== 'connected' && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white">
-            <p>
-              {state === 'connecting' && t('connect.connecting')}
-              {state === 'disconnected' && t(idle ? 'connect.idleTimeout' : 'connect.disconnected')}
-              {state === 'failed' && t('connect.failed')}
-            </p>
+          // Read out by the status region below, not from here.
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white"
+          >
+            <p>{statusText}</p>
             {failDetail && (
               <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
             )}
           </div>
+        )}
+      </div>
+      {/* Always mounted: a live region announces changes of its content. */}
+      <div role="status" className="sr-only">
+        {state !== 'connected' && (
+          <>
+            <p>{statusText}</p>
+            {failDetail && <p>{failDetail}</p>}
+          </>
         )}
       </div>
       {/* Outside the pane: its keys and pointer are not the desktop's (nor
