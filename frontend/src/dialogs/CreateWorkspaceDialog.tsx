@@ -30,7 +30,15 @@ import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import { displayCpu, displayMemory, parseCpu, parseMemory } from '@/lib/quantity';
-import { CPU_STEP, MEM_STEP, keepStored, sizingBounds, templateSizing } from '@/lib/sizing';
+import {
+  CPU_STEP,
+  MEM_STEP,
+  keepStored,
+  limitsFit,
+  sizingBounds,
+  templateSizing,
+  type SliderBounds,
+} from '@/lib/sizing';
 import type { WorkspaceSchedule } from '@/types';
 
 export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
@@ -118,24 +126,29 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     return left === undefined || !sidecar ? left : left - parse(sidecar);
   };
 
-  const tplSizing = templateSizing(template);
-  const sized = sizingBounds({
-    image,
-    quota: q,
-    current: tplSizing,
-    left: { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) },
-  });
-  // A template sizing both resources applies as is while no slider moved:
-  // resending it would lower its limits to its requests (an override sets both
-  // to the same value). The sliders then show it unclamped.
-  const fullSizing = Boolean(tplSizing.cpu && tplSizing.memory);
-  const cpuBounds = fullSizing ? keepStored(sized.cpu, tplSizing.cpu, parseCpu) : sized.cpu;
-  const memBounds = fullSizing
-    ? keepStored(sized.memory, tplSizing.memory, parseMemory)
+  const left = { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) };
+  const sized = sizingBounds({ image, quota: q, requests: template?.requests, left });
+  // Limits that fit apply as is while no slider moved: resending them would
+  // lower the template's limits to its requests (an override sets both to the
+  // same value). Once one moved, both sliders size the workspace as usual.
+  const keepTemplateSizing =
+    cpu === null &&
+    memory === null &&
+    limitsFit({ image, quota: q, limits: template?.limits, left });
+  const cpuBounds = keepTemplateSizing
+    ? keepStored(sized.cpu, template?.limits?.cpu, parseCpu)
+    : sized.cpu;
+  const memBounds = keepTemplateSizing
+    ? keepStored(sized.memory, template?.limits?.memory, parseMemory)
     : sized.memory;
 
-  const cpuValue = cpu ?? cpuBounds.initial;
-  const memValue = memory ?? memBounds.initial;
+  // A move made on the wider template bounds is brought back within the usual ones.
+  const within = (v: number | null, b: SliderBounds) =>
+    v === null ? b.initial : Math.min(Math.max(v, b.min), b.max);
+  const cpuValue = within(cpu, cpuBounds);
+  const memValue = within(memory, memBounds);
+  // Read-only text: what the template really sizes, never clamped.
+  const tplSizing = templateSizing(template);
 
   const selectTemplate = (name: string) => {
     setTemplateRef(name);
@@ -218,7 +231,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       annotations: annotationsOv,
       cpu: cpuValue,
       memory: memValue,
-      keepTemplateSizing: fullSizing && cpu === null && memory === null,
+      keepTemplateSizing,
       canOverride,
       paramsAllowList,
       settingsAllowList,
@@ -546,8 +559,8 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           // rejects it. Display only.
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {t('portal.fixedSizing', {
-              cpu: displayCpu(cpuBounds.initial),
-              memory: displayMemory(memBounds.initial),
+              cpu: displayCpu(tplSizing.cpu ? parseCpu(tplSizing.cpu) : cpuValue),
+              memory: displayMemory(tplSizing.memory ? parseMemory(tplSizing.memory) : memValue),
             })}
           </p>
         )}

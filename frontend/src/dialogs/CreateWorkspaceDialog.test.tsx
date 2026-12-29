@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
+import { t } from 'i18next';
+import { displayMemory } from '@/lib/quantity';
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 
 const apiMock = createApiMock({
@@ -122,11 +124,10 @@ describe('CreateWorkspaceDialog', () => {
   // A sizing override sets requests = limits: resending the template's own
   // sizing would lower its limits.
   describe('a template with its own sizing', () => {
-    const open = async (sizing: object, quota: object = {}) => {
-      const restore = await Promise.all(
-        ['/api/v1/workspace-templates', '/api/v1/me/quota'].map((p) => apiMock.api.get(p)),
-      );
-      apiMock.route('/api/v1/workspace-templates', [
+    const open = async (sizing: object, quota: object = {}, image: object = {}) => {
+      const paths = ['/api/v1/workspace-templates', '/api/v1/me/quota', '/api/v1/catalog'];
+      const restore = await Promise.all(paths.map((p) => apiMock.api.get(p)));
+      apiMock.route(paths[0], [
         {
           name: 'xfce',
           displayName: 'XFCE Desktop',
@@ -136,67 +137,113 @@ describe('CreateWorkspaceDialog', () => {
           ...sizing,
         },
       ]);
-      apiMock.route('/api/v1/me/quota', {
+      apiMock.route(paths[1], {
         policy: 'default',
         defaults: { cpu: '1', memory: '2Gi' },
         ...quota,
       });
+      apiMock.route(paths[2], [{ name: 'xfce-img', templates: ['xfce'], ...image }]);
       signIn({ username: 'marc' });
       renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
       await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
       await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
-      const [cpu, memory] = await screen.findAllByRole('slider');
       return {
-        cpu,
-        memory,
+        sliders: async () => {
+          await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+          return screen.findAllByRole('slider');
+        },
         create: async () => {
           fireEvent.submit(screen.getByRole('button', { name: 'Create' }).closest('form')!);
           await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
           return (apiMock.api.post.mock.calls[0] as unknown as [string, { resources?: object }])[1]
             .resources;
         },
-        restore: () => {
-          apiMock.route('/api/v1/workspace-templates', restore[0].data);
-          apiMock.route('/api/v1/me/quota', restore[1].data);
-        },
+        restore: () => paths.forEach((p, i) => apiMock.route(p, restore[i].data)),
       };
     };
     const sized = {
       requests: { cpu: '500m', memory: '1Gi' },
       limits: { cpu: '2', memory: '4Gi' },
     };
+    const tiny = { limits: { cpu: '100m', memory: '256Mi' } };
+    const gi = 1024 ** 3;
 
     it.each([
-      ['its limits', sized, {}],
-      ['its requests without limits', { requests: { cpu: '2', memory: '4Gi' } }, {}],
-      // The slider still shows what the server will judge.
-      ['a sizing above the cap', sized, { limits: { cpu: '3' }, used: { cpu: '2' } }],
-    ])('shows %s and sends nothing untouched', async (_what, sizing, quota) => {
-      const form = await open(sizing, quota);
+      ['its limits', sized, 2000, 4 * gi],
+      ['limits under the slider floor', tiny, 100, gi / 4],
+    ])('shows %s and sends nothing untouched', async (_what, sizing, cpu, memory) => {
+      const form = await open(sizing);
       try {
-        expect(form.cpu).toHaveValue('2000');
-        expect(form.memory).toHaveValue(String(4 * 1024 ** 3));
+        const [cpuSlider, memorySlider] = await form.sliders();
+        expect(cpuSlider).toHaveValue(String(cpu));
+        expect(memorySlider).toHaveValue(String(memory));
         expect(await form.create()).toBeUndefined();
       } finally {
         form.restore();
       }
     });
 
-    it('sends both once a slider moved', async () => {
-      const form = await open(sized);
+    const requests = { requests: { cpu: '2', memory: '4Gi' } };
+    it.each([
+      [
+        'the remaining quota',
+        sized,
+        { limits: { cpu: '3' }, used: { cpu: '2' } },
+        {},
+        { cpu: '1', memory: '2Gi' },
+      ],
+      [
+        'the policy cap',
+        sized,
+        { perWorkspace: { memory: '1Gi' } },
+        {},
+        { cpu: '1', memory: '1Gi' },
+      ],
+      ['the image max', sized, {}, { max: { cpu: '1' } }, { cpu: '1', memory: '2Gi' }],
+      ['the image min', sized, {}, { min: { cpu: '3' } }, { cpu: '3', memory: '2Gi' }],
+      ['requests only, policy defaults', requests, {}, {}, { cpu: '1', memory: '2Gi' }],
+      ['requests only', requests, { defaults: {} }, {}, { cpu: '2', memory: '4Gi' }],
+      ['one limit only', { limits: { memory: '4Gi' } }, {}, {}, { cpu: '1', memory: '2Gi' }],
+    ])('sends a sizing as usual with %s', async (_what, sizing, quota, image, sent) => {
+      const form = await open(sizing, quota, image);
       try {
-        fireEvent.change(form.cpu, { target: { value: '1000' } });
-        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
+        expect(await form.create()).toEqual(sent);
       } finally {
         form.restore();
       }
     });
 
-    it('still sends a sizing when the template lacks a resource', async () => {
-      const form = await open({ limits: { memory: '4Gi' } });
+    it.each([
+      ['both fit', sized, {}, 0, 1500, { cpu: '1500m', memory: '2Gi' }],
+      [
+        'the other is over its cap',
+        sized,
+        { perWorkspace: { memory: '1Gi' } },
+        0,
+        1500,
+        { cpu: '1500m', memory: '1Gi' },
+      ],
+      ['under the floor', tiny, { defaults: {} }, 1, gi, { cpu: '250m', memory: '1Gi' }],
+    ])('sends both once a slider moved: %s', async (_what, sizing, quota, index, value, sent) => {
+      const form = await open(sizing, quota);
       try {
-        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
+        const sliders = await form.sliders();
+        fireEvent.change(sliders[index], { target: { value: String(value) } });
+        expect(await form.create()).toEqual(sent);
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('shows the template sizing without the override right', async () => {
+      const form = await open(
+        { ...sized, allowedOverrides: [] },
+        { perWorkspace: { memory: '1Gi' } },
+      );
+      try {
+        const text = t('portal.fixedSizing', { cpu: '2', memory: displayMemory(4 * gi) });
+        expect(screen.getByText(text)).toBeInTheDocument();
+        expect(await form.create()).toBeUndefined();
       } finally {
         form.restore();
       }

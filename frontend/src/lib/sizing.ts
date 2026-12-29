@@ -51,18 +51,47 @@ export const keepStored = (
     : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
 };
 
+// Whether a template's limits sit within every cap unchanged. The slider
+// floors are a UI default, not a bound: only the image declares a minimum.
+export function limitsFit({
+  image,
+  quota,
+  limits,
+  left,
+}: {
+  image?: CatalogImage;
+  quota?: QuotaStatus;
+  limits?: Record<string, string>;
+  left: { cpu?: number; memory?: number };
+}): boolean {
+  const fits = (kind: 'cpu' | 'memory', parse: (q: string) => number) => {
+    const read = (q: string | undefined) => (q ? parse(q) : NaN);
+    const value = read(limits?.[kind]);
+    const maxes = [read(image?.max?.[kind]), read(quota?.perWorkspace?.[kind]), left[kind] ?? NaN];
+    // An absent bound is NaN: it compares false.
+    return (
+      !Number.isNaN(value) &&
+      !(value < read(image?.min?.[kind])) &&
+      !maxes.some((max) => value > max)
+    );
+  };
+  return fits('cpu', parseCpu) && fits('memory', parseMemory);
+}
+
 // Both sliders' bounds. The initial value is the first defined of current
-// (or template) sizing, image default, policy default. `left` is the room
-// under the aggregate cap, already corrected by the caller.
+// sizing, image default, policy default, template requests. `left` is the
+// room under the aggregate cap, already corrected by the caller.
 export function sizingBounds({
   image,
   quota,
   current,
+  requests,
   left,
 }: {
   image?: CatalogImage;
   quota?: QuotaStatus;
   current?: Amounts;
+  requests?: Record<string, string>;
   left: { cpu?: number; memory?: number };
 }): { cpu: SliderBounds; memory: SliderBounds } {
   const bounds = (kind: 'cpu' | 'memory', parse: (q: string) => number, floor: number) => {
@@ -75,6 +104,7 @@ export function sizingBounds({
           read(current?.[kind]),
           read(image?.defaults?.[kind]),
           read(quota?.defaults?.[kind]),
+          read(requests?.[kind]),
         ],
       },
       floor,
