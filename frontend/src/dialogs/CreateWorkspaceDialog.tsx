@@ -7,13 +7,7 @@ import { ImagePicker } from '@/components/ImagePicker';
 import { ResourceSlider } from '@/components/ResourceSlider';
 import { MetadataEditor } from '@/components/MetadataEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
-import {
-  delegatedSettings,
-  ProtocolParamsForm,
-  ProtocolTabs,
-  UserSettingsForm,
-} from '@/components/ProtocolTabs';
-import { allowedParams } from '@/lib/userParams';
+import { ProtocolParamsForm, ProtocolTabs, UserSettingsForm } from '@/components/ProtocolTabs';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import {
   useCatalog,
@@ -27,23 +21,17 @@ import {
   useVolumes,
   useWorkspaces,
 } from '@/hooks/useApi';
+import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
 import { useAuthStore } from '@/stores/authStore';
-import { fromEnvRows, type EnvRow } from '@/lib/envRows';
+import type { EnvRow } from '@/lib/envRows';
 import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
-import {
-  displayCpu,
-  displayMemory,
-  formatCpu,
-  formatMemory,
-  parseCpu,
-  parseMemory,
-} from '@/lib/quantity';
+import { displayCpu, displayMemory, parseCpu, parseMemory } from '@/lib/quantity';
 import { CPU_STEP, MEM_STEP, sizingBounds } from '@/lib/sizing';
-import type { TemplateEnvVar, WorkspaceSchedule } from '@/types';
+import type { WorkspaceSchedule } from '@/types';
 
 export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -204,71 +192,46 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   };
 
   const submitCreate = (paused: boolean) => {
-    const chosenProtocol =
-      protocolOverridable && effectiveProtocol !== defaultProtocol ? effectiveProtocol : undefined;
-    const cleanedByProto: Record<string, Record<string, string>> = {};
-    for (const [proto, draft] of Object.entries(protoParamsByProto)) {
-      const cleaned = allowedParams(
-        draft,
-        paramsAllowList(tplProtocols.find((p) => p.name === proto)),
-      );
-      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-    }
-    const env: TemplateEnvVar[] = fromEnvRows(envRows);
-    const scheduleOv = canOverride('schedule') ? scheduleOverride : undefined;
-    const labels =
-      canOverride('metadata') && Object.keys(labelsOv).length > 0 ? labelsOv : undefined;
-    const annotations =
-      canOverride('metadata') && Object.keys(annotationsOv).length > 0 ? annotationsOv : undefined;
-    // Unset = not sent: the template's value applies.
-    const settings = tplProtocols
-      .flatMap((p) => delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)))
-      .flatMap((s) => (settingsDraft[s.name] ? [[s.name, settingsDraft[s.name]]] : []));
-    const protocolSettings = settings.length > 0 ? Object.fromEntries(settings) : undefined;
-    const overrides =
-      chosenProtocol || env.length > 0 || scheduleOv || labels || annotations || protocolSettings
-        ? {
+    const { input, chosenProtocol, cleanedByProto } = buildCreateInput({
+      templateRef,
+      displayName,
+      homeVolumeName: homeVolume,
+      paused,
+      protocols: tplProtocols,
+      meta: meta.data?.data,
+      defaultProtocol,
+      effectiveProtocol,
+      protoParamsByProto,
+      settingsDraft,
+      envRows,
+      schedule: scheduleOverride,
+      labels: labelsOv,
+      annotations: annotationsOv,
+      cpu: cpuValue,
+      memory: memValue,
+      canOverride,
+      paramsAllowList,
+      settingsAllowList,
+    });
+    create.mutate(input, {
+      onSuccess: ({ data: workspace }) => {
+        // Connection tuning lives in the profile (as the post-creation
+        // "Connection settings" dialog writes it); server re-validates
+        // at connect time.
+        if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
+          const settings = { ...user?.preferences?.workspaceSettings };
+          settings[workspace.id] = {
             protocol: chosenProtocol,
-            env: env.length > 0 ? env : undefined,
-            schedule: scheduleOv,
-            labels,
-            annotations,
-            protocolSettings,
-          }
-        : undefined;
-    create.mutate(
-      {
-        templateRef,
-        displayName: displayName || undefined,
-        // spec.resources present = override (webhook contract): omit it
-        // entirely when the right is absent, the template sizing applies.
-        resources: canOverride('resources')
-          ? { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) }
-          : undefined,
-        overrides,
-        homeVolumeName: homeVolume || undefined,
-        paused: paused || undefined,
+            params: cleanedByProto[effectiveProtocol],
+            paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
+          };
+          updateProfile.mutate({
+            preferences: { ...user?.preferences, workspaceSettings: settings },
+          });
+        }
+        onClose();
       },
-      {
-        onSuccess: ({ data: workspace }) => {
-          // Connection tuning lives in the profile (as the post-creation
-          // "Connection settings" dialog writes it); server re-validates
-          // at connect time.
-          if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
-            const settings = { ...user?.preferences?.workspaceSettings };
-            settings[workspace.id] = {
-              protocol: chosenProtocol,
-              params: cleanedByProto[effectiveProtocol],
-              paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-            };
-            updateProfile.mutate({
-              preferences: { ...user?.preferences, workspaceSettings: settings },
-            });
-          }
-          onClose();
-        },
-      },
-    );
+    });
   };
 
   // Sections of a selected template, mirroring the connection-settings

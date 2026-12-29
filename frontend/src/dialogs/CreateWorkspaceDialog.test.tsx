@@ -369,8 +369,10 @@ describe('CreateWorkspaceDialog', () => {
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
       string,
-      { overrides?: { labels?: Record<string, string> } },
+      { resources?: unknown; overrides?: { labels?: Record<string, string> } },
     ];
+    // No resources right: the sizing is left to the template.
+    expect(input.resources).toBeUndefined();
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
   });
 
