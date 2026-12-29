@@ -137,13 +137,13 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Container tools run via `docker run` in GitHub workflows and the root Makefile (gitleaks, kubeconform, hadolint — helm-check runs kubeconform locally too).",
+      "description": "Container tools run via `docker run` in GitHub workflows and the root Makefile (gitleaks, kubeconform, hadolint — helm-check runs kubeconform, locally and in CI): tag and @digest bumped together.",
       "managerFilePatterns": [
         "/^\\.github/workflows/.+\\.ya?ml$/",
         "/^Makefile$/"
       ],
       "matchStrings": [
-        "(?<depName>[a-z0-9.\\/-]+\\/(?:gitleaks|kubeconform|hadolint)):(?<currentValue>v?[a-zA-Z0-9.-]+)"
+        "(?<depName>[a-z0-9.\\/-]+\\/(?:gitleaks|kubeconform|hadolint)):(?<currentValue>v?[a-zA-Z0-9.-]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker"
     },

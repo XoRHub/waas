@@ -351,8 +351,8 @@ file.
 ## Renovate pinning
 
 Actions pinned by commit SHA (`helpers:pinGitHubActionDigests`),
-`docker run` images in workflows covered by a regex customManager
-(gitleaks, kubeconform, hadolint). Toolchain versions (go, node, helm,
+`docker run` images in workflows and the root Makefile are digest-pinned
+and covered by a regex customManager (gitleaks, kubeconform, hadolint). Toolchain versions (go, node, helm,
 golangci-lint, k3d, helm-docs, uv) live in `.mise.toml` only — CI
 installs from it via `jdx/mise-action`, so the formerly manual bumps
 (`version:` of golangci-lint-action and setup-helm, `node-version`)

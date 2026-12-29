@@ -191,7 +191,7 @@ helm-check: ## Every Helm CI gate (docker, network)
 	uv run hack/ci/crd_to_jsonschema.py helm/waas/crds dist/crd-schemas
 	uv run hack/ci/check_operator_rbac.py helm/waas/templates/operator/roles.yaml operator/config/rbac/role.yaml
 	docker run --rm -v "$$PWD:/work" -w /work \
-		ghcr.io/yannh/kubeconform:v0.8.0-alpine \
+		ghcr.io/yannh/kubeconform:v0.8.0-alpine@sha256:6b90a5f23d846140ce0194fe050b1995e546eba938f3a6bf10c039dd5e24588f \
 		-strict -summary \
 		-skip CustomResourceDefinition \
 		-schema-location default \
