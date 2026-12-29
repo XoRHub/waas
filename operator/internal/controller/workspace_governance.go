@@ -99,6 +99,31 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	return pol, nil
 }
 
+// admitCompute decides whether a workspace that has no compute yet may
+// get some; an admission under a policy is announced. A paused workspace
+// skips governance, which judges it when it starts, but not the Pod
+// Security check: it still gets its 0-replica workload, grandfathered at
+// resume.
+func (r *WorkspaceReconciler) admitCompute(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage, catalogErr error) (*policy.Denial, error) {
+	var pol *waasv1alpha2.WorkspacePolicy
+	if !ws.Spec.Paused {
+		var denial *policy.Denial
+		if pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog, catalogErr); denial != nil {
+			return denial, nil
+		}
+	}
+	// The existing target namespace must enforce the template's explicit
+	// Pod Security level (shared namespaces keep their first creator's).
+	if denial, err := r.checkNamespacePodSecurity(ctx, ws, tpl); denial != nil || err != nil {
+		return denial, err
+	}
+	if pol != nil {
+		r.recordEvent(ws, corev1.EventTypeNormal, "PolicyApplied",
+			fmt.Sprintf("workspace admitted under policy %q for owner %s", pol.Name, ws.Spec.Owner))
+	}
+	return nil, nil
+}
+
 // enforceLifetime applies lifecycle.maxLifetime: expired workspaces are
 // deleted — home volume included, that is the announced contract of a
 // TTL — and live ones get a requeue hint at their expiry instant.

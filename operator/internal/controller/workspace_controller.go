@@ -142,27 +142,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	if !ws.DeletionTimestamp.IsZero() {
-		// Same-namespace compute (pod/VM/service) is garbage-collected
-		// through owner references. Cross-namespace workloads cannot carry
-		// one: the teardown finalizer deletes them explicitly. The home
-		// PVC has no owner reference either way: the finalizer applies the
-		// user's deletion-time choice — delete it with the workspace
-		// (explicit opt-in annotation) or detach it as a retained volume.
-		if controllerutil.ContainsFinalizer(ws, finalizerTeardown) {
-			if err := r.finalizeHomeVolume(ctx, ws); err != nil {
-				r.reportTeardownFailure(ctx, ws, "finalizing home volume", err)
-				return ctrl.Result{}, fmt.Errorf("finalizing home volume of %s: %w", ws.Name, err)
-			}
-			if err := r.teardownPlacement(ctx, ws); err != nil {
-				r.reportTeardownFailure(ctx, ws, "tearing down placed objects", err)
-				return ctrl.Result{}, fmt.Errorf("tearing down workspace %s: %w", ws.Name, err)
-			}
-			controllerutil.RemoveFinalizer(ws, finalizerTeardown)
-			if err := r.Update(ctx, ws); err != nil {
-				return ctrl.Result{}, client.IgnoreNotFound(err)
-			}
-		}
-		return ctrl.Result{}, nil
+		return r.finalize(ctx, ws)
 	}
 	// Every workspace carries the teardown finalizer before any compute
 	// exists: placed ones because cross-namespace objects would leak, and
@@ -175,38 +155,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
-	tpl := &waasv1alpha2.WorkspaceTemplate{}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl); err != nil {
-		if apierrors.IsNotFound(err) {
-			// GitOps may apply the Workspace before its template: keep
-			// retrying instead of failing terminally.
-			if err := r.setUnready(ctx, ws, waasv1alpha2.PhasePending, "TemplateNotFound",
-				fmt.Sprintf("workspace template %q not found", ws.Spec.TemplateRef)); err != nil {
-				return ctrl.Result{}, err
-			}
-			return ctrl.Result{RequeueAfter: requeueMissing}, nil
-		}
-		return ctrl.Result{}, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, err)
-	}
-
-	if tpl.Spec.OS == waasv1alpha2.OSWindows && !r.KubeVirtAvailable {
-		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "KubeVirtUnavailable",
-			"windows workspaces require KubeVirt, which is not installed in this cluster"); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{}, nil
-	}
-
-	// Admission requires a protocol, but never re-checks a template
-	// stored before it did: nothing can be built from none (port-0
-	// probes, a Service without ports), so no object is touched. The
-	// template watch re-queues the workspace once one is declared.
-	if len(tpl.Spec.Protocols) == 0 {
-		if err := r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "TemplateInvalid",
-			fmt.Sprintf("template %q declares no protocol", tpl.Name)); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{}, nil
+	tpl, stop, res, err := r.loadTemplate(ctx, ws)
+	if stop || err != nil {
+		return res, err
 	}
 
 	// Lifecycle TTL first: an expired workspace is deleted whatever its
@@ -232,27 +183,13 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 	if !hasCompute {
-		var pol *waasv1alpha2.WorkspacePolicy
-		var denial *policy.Denial
-		if !ws.Spec.Paused {
-			pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, catalogErr)
-		}
-		if denial == nil {
-			// The existing target namespace must enforce the template's
-			// explicit Pod Security level (shared namespaces keep their
-			// first creator's). Paused too: a workspace created paused
-			// still gets its 0-replica workload, grandfathered at resume.
-			if denial, err = r.checkNamespacePodSecurity(ctx, ws, tpl); err != nil {
-				return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
-			}
+		denial, err := r.admitCompute(ctx, ws, tpl, catalog.Items, catalogErr)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 		}
 		if denial != nil {
 			// Policies, catalog and namespace labels can change.
 			return r.refuse(ctx, ws, string(denial.Reason), denial.Message)
-		}
-		if pol != nil {
-			r.recordEvent(ws, corev1.EventTypeNormal, "PolicyApplied",
-				fmt.Sprintf("workspace admitted under policy %q for owner %s", pol.Name, ws.Spec.Owner))
 		}
 	}
 
@@ -546,6 +483,63 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{RequeueAfter: rq}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+// finalize runs the teardown finalizer of a workspace being deleted.
+// Same-namespace compute (pod/VM/service) is garbage-collected through
+// owner references. Cross-namespace workloads cannot carry one: the
+// finalizer deletes them explicitly. The home PVC has no owner reference
+// either way: the finalizer applies the user's deletion-time choice —
+// delete it with the workspace (explicit opt-in annotation) or detach it
+// as a retained volume.
+func (r *WorkspaceReconciler) finalize(ctx context.Context, ws *waasv1alpha2.Workspace) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(ws, finalizerTeardown) {
+		return ctrl.Result{}, nil
+	}
+	if err := r.finalizeHomeVolume(ctx, ws); err != nil {
+		r.reportTeardownFailure(ctx, ws, "finalizing home volume", err)
+		return ctrl.Result{}, fmt.Errorf("finalizing home volume of %s: %w", ws.Name, err)
+	}
+	if err := r.teardownPlacement(ctx, ws); err != nil {
+		r.reportTeardownFailure(ctx, ws, "tearing down placed objects", err)
+		return ctrl.Result{}, fmt.Errorf("tearing down workspace %s: %w", ws.Name, err)
+	}
+	controllerutil.RemoveFinalizer(ws, finalizerTeardown)
+	return ctrl.Result{}, client.IgnoreNotFound(r.Update(ctx, ws))
+}
+
+// loadTemplate fetches the workspace's template. stop ends the reconcile
+// with res and err: the template is missing (retried on the slow loop) or
+// nothing can be built from it (reported, and left to the template watch).
+func (r *WorkspaceReconciler) loadTemplate(ctx context.Context, ws *waasv1alpha2.Workspace) (tpl *waasv1alpha2.WorkspaceTemplate, stop bool, res ctrl.Result, err error) {
+	tpl = &waasv1alpha2.WorkspaceTemplate{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl); err != nil {
+		if apierrors.IsNotFound(err) {
+			// GitOps may apply the Workspace before its template: keep
+			// retrying instead of failing terminally.
+			if err := r.setUnready(ctx, ws, waasv1alpha2.PhasePending, "TemplateNotFound",
+				fmt.Sprintf("workspace template %q not found", ws.Spec.TemplateRef)); err != nil {
+				return nil, true, ctrl.Result{}, err
+			}
+			return nil, true, ctrl.Result{RequeueAfter: requeueMissing}, nil
+		}
+		return nil, true, ctrl.Result{}, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, err)
+	}
+
+	if tpl.Spec.OS == waasv1alpha2.OSWindows && !r.KubeVirtAvailable {
+		return nil, true, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "KubeVirtUnavailable",
+			"windows workspaces require KubeVirt, which is not installed in this cluster")
+	}
+
+	// Admission requires a protocol, but never re-checks a template
+	// stored before it did: nothing can be built from none (port-0
+	// probes, a Service without ports), so no object is touched. The
+	// template watch re-queues the workspace once one is declared.
+	if len(tpl.Spec.Protocols) == 0 {
+		return nil, true, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "TemplateInvalid",
+			fmt.Sprintf("template %q declares no protocol", tpl.Name))
+	}
+	return tpl, false, ctrl.Result{}, nil
 }
 
 // clearReloadRequest consumes the one-shot reload annotation. A patch:
