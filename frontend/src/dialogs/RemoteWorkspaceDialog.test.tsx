@@ -295,6 +295,31 @@ describe('RemoteWorkspaceDialog', () => {
     expect(input.protocols?.find((p) => p.name === 'ssh')?.default).toBe(true);
   });
 
+  it('promotes the first survivor when the default protocol is removed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    signIn({ username: 'marc' });
+    const remote = {
+      ...lab,
+      protocols: [
+        { name: 'ssh', port: 22, default: true },
+        { name: 'vnc', port: 5900 },
+        { name: 'rdp', port: 3389 },
+      ],
+    };
+    renderWithProviders(<RemoteWorkspaceDialog remote={remote} onClose={() => {}} />);
+    await userEvent.click(screen.getByTitle(/Remove SSH/i));
+    expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(5900);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    const [, input] = apiMock.api.put.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+    expect(input.protocols?.map((p) => [p.name, !!p.default])).toEqual([
+      ['vnc', true],
+      ['rdp', false],
+    ]);
+    confirm.mockRestore();
+  });
+
   it('keeps the last endpoint unremovable (a machine without any is unreachable)', () => {
     signIn({ username: 'marc' });
     renderWithProviders(<RemoteWorkspaceDialog remote={null} onClose={() => {}} />);

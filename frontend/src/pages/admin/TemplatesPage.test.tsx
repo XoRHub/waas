@@ -406,6 +406,22 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(null);
   });
 
+  it('promotes the first survivor when the default protocol is removed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await renderDialog(withProtocols('vnc', 'selkies', 'kasmvnc'));
+    await userEvent.click(
+      await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'VNC')),
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols?.map((p) => [p.name, p.default])).toEqual([
+      ['selkies', true],
+      ['kasmvnc', false],
+    ]);
+    confirm.mockRestore();
+  });
+
   it('removes the last protocol, then refuses to save until one is declared', async () => {
     // kasmvnc-only is the worst case: exclusivity blocks any addition,
     // so removing the last protocol is the ONLY way to change course.
