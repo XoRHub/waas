@@ -4,6 +4,7 @@ import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { useProtocolMeta, useSaveRemoteWorkspace } from '@/hooks/useApi';
+import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { targetFromRemote } from '@/lib/target';
 import { defaultPort } from '@/lib/viewers/registry';
 import type { RemoteProtocol, RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
@@ -91,16 +92,13 @@ export function RemoteWorkspaceDialog({
   const patchCurrent = (patch: Partial<RemoteProtocol>) =>
     setProtocols((prev) => prev.map((p) => (p.name === tab ? { ...p, ...patch } : p)));
   const addProtocol = (name: string) => {
-    setProtocols((prev) => [...prev, { name, port: portOf(name), default: prev.length === 0 }]);
+    setProtocols((prev) => addProtocolEntry<RemoteProtocol>(prev, { name, port: portOf(name) }));
     setTab(name);
   };
   const removeProtocol = (name: string) => {
-    setProtocols((prev) => {
-      const next = prev.filter((p) => p.name !== name);
-      if (next.length > 0 && !next.some((p) => p.default)) next[0] = { ...next[0], default: true };
-      setTab(next[0]?.name ?? '');
-      return next;
-    });
+    const next = removeProtocolEntry(protocols, name);
+    setEdited(next);
+    setTab(next[0]?.name ?? '');
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -248,9 +246,7 @@ export function RemoteWorkspaceDialog({
                   type="radio"
                   name="remote-default-protocol"
                   checked={!!current.default}
-                  onChange={() =>
-                    setProtocols((prev) => prev.map((p) => ({ ...p, default: p.name === tab })))
-                  }
+                  onChange={() => setProtocols((prev) => makeDefaultProtocol(prev, tab))}
                 />
                 {t('portal.protocolDefault')}
               </label>

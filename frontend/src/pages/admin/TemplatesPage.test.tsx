@@ -10,7 +10,7 @@ import fr from '@/i18n/locales/fr.json';
 import i18n from '@/i18n';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplateDialog, TemplatesPage } from './TemplatesPage';
-import { OS_PROTOCOLS } from './templates/TemplateDialog';
+import { OS_PROTOCOLS } from './templates/prefill';
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
@@ -404,6 +404,22 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
     expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(null);
+  });
+
+  it('promotes the first survivor when the default protocol is removed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await renderDialog(withProtocols('vnc', 'selkies', 'kasmvnc'));
+    await userEvent.click(
+      await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'VNC')),
+    );
+    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
+    expect(calls.at(-1)?.[1].protocols?.map((p) => [p.name, p.default])).toEqual([
+      ['selkies', true],
+      ['kasmvnc', false],
+    ]);
+    confirm.mockRestore();
   });
 
   it('removes the last protocol, then refuses to save until one is declared', async () => {
