@@ -21,7 +21,6 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/params"
-	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 // annotationPodTemplateHash fingerprints the desired pod template so
@@ -43,7 +42,7 @@ func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 // workload passthrough, the workspace's admitted overrides and what the
 // template's protocol drivers contribute. The home mount and the
 // protocol ports are platform-managed and always present.
-func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
+func (r *WorkspaceReconciler) podTemplate(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
 	wl := tpl.Spec.Workload
 	if wl == nil {
 		wl = &waasv1alpha2.WorkspaceWorkload{}
@@ -63,16 +62,13 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	// constraint (pre-governance).
 	var affinity *corev1.Affinity
 	var pullSecrets []corev1.LocalObjectReference
-	catalog := &waasv1alpha2.WorkspaceImageList{}
-	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err == nil {
-		if img := policy.FindImage(catalog.Items, tpl.Spec.Image); img != nil {
-			affinity = archAffinity(img.Spec.Architectures)
-			// Private registry: the namespace-local copy (or the source
-			// itself when unplaced) ensured by ensurePullSecret.
-			if img.Spec.ImagePullSecretRef != "" {
-				pullSecrets = append(pullSecrets,
-					corev1.LocalObjectReference{Name: pullSecretPodName(ws, img.Spec.ImagePullSecretRef)})
-			}
+	if img := protocols.catalogImage; img != nil {
+		affinity = archAffinity(img.Spec.Architectures)
+		// Private registry: the namespace-local copy (or the source
+		// itself when unplaced) ensured by ensurePullSecret.
+		if img.Spec.ImagePullSecretRef != "" {
+			pullSecrets = append(pullSecrets,
+				corev1.LocalObjectReference{Name: pullSecretPodName(ws, img.Spec.ImagePullSecretRef)})
 		}
 	}
 
@@ -359,7 +355,7 @@ func (r *WorkspaceReconciler) convergeWorkload(ctx context.Context, ws *waasv1al
 	// is the owner asking for one immediate boundary; Recreate (or the
 	// single-replica StatefulSet rolling update) stops the old pod before
 	// the new one starts, so no two pods share the RWO home volume.
-	desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	desired := r.podTemplate(ws, tpl, pvcName, protocols)
 	hash := desired.Annotations[annotationPodTemplateHash]
 	applied := template.Annotations[annotationPodTemplateHash] != hash && (wasDown || want == 0 || reloadRequested(ws))
 	if applied {
@@ -434,7 +430,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 		return false, false, false, fmt.Errorf("fetching deployment %s: %w", name, err)
 	}
 
-	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	template := r.podTemplate(ws, tpl, pvcName, protocols)
 	dep := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -473,7 +469,7 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		return false, false, false, fmt.Errorf("fetching statefulset %s: %w", name, err)
 	}
 
-	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	template := r.podTemplate(ws, tpl, pvcName, protocols)
 	sts := &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,

@@ -17,15 +17,21 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/internal/protocol/kasmvnc"
 	"github.com/xorhub/waas/operator/pkg/kasmcfg"
+	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 // The goldens read the config hash by its annotation key.
 const annotationKasmConfigHash = kasmvnc.ConfigHashAnnotation
 
 // buildPodTemplate is the pod template a reconcile would build right now:
-// the drivers' side resolved, then the builder, as Reconcile chains them.
+// the catalog read, the drivers' side resolved, then the builder, as
+// Reconcile chains them.
 func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string) corev1.PodTemplateSpec {
-	return r.podTemplate(ctx, ws, tpl, pvcName, r.resolveProtocols(ctx, ws, tpl))
+	catalog := &waasv1alpha2.WorkspaceImageList{}
+	_ = r.List(ctx, catalog, client.InNamespace(ws.Namespace))
+	protocols := r.resolveProtocols(ctx, ws, tpl)
+	protocols.catalogImage = policy.FindImage(catalog.Items, tpl.Spec.Image)
+	return r.podTemplate(ws, tpl, pvcName, protocols)
 }
 
 // listCounter counts the lists of kind L a reconciler issues; a non-nil
@@ -72,7 +78,7 @@ func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 		if err := r.ensureProtocolConfig(ctx, ws, protocols); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		r.podTemplate(ctx, ws, tc.tpl, "home", protocols)
+		r.podTemplate(ws, tc.tpl, "home", protocols)
 		if err := r.ensureService(ctx, ws, tc.tpl, protocols); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -102,7 +108,7 @@ func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
 	if copyE, pasteE, _ := clipboardEnabled(t, protocols.configs[0][kasmcfg.ConfigKey]); copyE || pasteE {
 		t.Fatalf("a failed policy list must deny the clipboard: copy=%v paste=%v", copyE, pasteE)
 	}
-	built := r.podTemplate(ctx, ws, tpl, "home", protocols)
+	built := r.podTemplate(ws, tpl, "home", protocols)
 	if e := protocol.FindEnv(built.Spec.Containers[0].Env, "KASM_SVC_PRINTER"); e == nil || e.Value != "0" {
 		t.Fatalf("a failed policy list must turn printing off, got %+v", e)
 	}
@@ -128,7 +134,7 @@ func TestProtocolsAreResolvedOncePerReconcile(t *testing.T) {
 	if err := c.Delete(ctx, pol); err != nil {
 		t.Fatal(err)
 	}
-	built := r.podTemplate(ctx, ws, tpl, "home", protocols)
+	built := r.podTemplate(ws, tpl, "home", protocols)
 
 	cm := &corev1.ConfigMap{}
 	if err := c.Get(ctx, computeKey(ws), cm); err != nil {

@@ -213,13 +213,14 @@ func TestReconcileWindowsVMHasNoFailureDetection(t *testing.T) {
 	}
 }
 
-// The catalog feeds governance, the pull secret and the pod template.
+// The catalog feeds governance, the pull secret and the pod template: one
+// read serves them all.
 func TestReconcileCatalogLists(t *testing.T) {
 	ws := workspace()
 	r, lists := listCounter[*waasv1alpha2.WorkspaceImageList](t, nil, linuxTemplate(), ws, catalogEntry(true, "amd64"), openPolicy(nil))
 	reconcile(t, r, ws)
-	if *lists != 3 {
-		t.Fatalf("%d WorkspaceImage list(s) for one reconcile, want 3", *lists)
+	if *lists != 1 {
+		t.Fatalf("%d WorkspaceImage list(s) for one reconcile, want 1", *lists)
 	}
 }
 

@@ -29,11 +29,11 @@ import (
 // Never against running workspaces.
 
 // evaluateGovernance runs the same decision the webhook runs, from the
-// identity persisted on the CR.
-func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
-	catalog := &waasv1alpha2.WorkspaceImageList{}
-	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
-		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", err)}
+// identity persisted on the CR. catalog is the reconcile's one read of
+// the namespace's catalog, catalogErr what that read failed on.
+func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage, catalogErr error) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
+	if catalogErr != nil {
+		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", catalogErr)}
 	}
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
@@ -44,7 +44,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	// No governance objects at all: the platform predates this feature or
 	// runs without it — do not strand every workspace. Template groups are
 	// independent of both, so they are still enforced (deferred templates).
-	if len(policies.Items) == 0 && len(catalog.Items) == 0 {
+	if len(policies.Items) == 0 && len(catalog) == 0 {
 		return nil, policy.TemplateAllowed(tpl, id)
 	}
 
@@ -53,7 +53,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 		return nil, denial
 	}
 
-	img := policy.FindImage(catalog.Items, tpl.Spec.Image)
+	img := policy.FindImage(catalog, tpl.Spec.Image)
 	if img == nil {
 		return pol, &policy.Denial{
 			Reason:  policy.ReasonImageNotInCatalog,
@@ -92,7 +92,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	// Judged as started: this runs only when compute is about to be
 	// granted, also to a paused workspace its schedule starts.
 	load.Paused = false
-	others := inv.OwnerLoads(ws.Spec.Owner, ws, tpl, catalog.Items)
+	others := inv.OwnerLoads(ws.Spec.Owner, ws, tpl, catalog)
 	if d := policy.CheckLimits(load, known, img, pol, others); d != nil {
 		return pol, d
 	}

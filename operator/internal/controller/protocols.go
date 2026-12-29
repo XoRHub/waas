@@ -52,6 +52,10 @@ type workspaceProtocols struct {
 	// ignoredSettings names the overrides.protocolSettings left out of
 	// the render (policy.Settings).
 	ignoredSettings []string
+	// catalogImage is the template's catalog entry (architectures, pull
+	// secret), nil when it has none. Set by Reconcile from its one read
+	// of the catalog.
+	catalogImage *waasv1alpha2.WorkspaceImage
 }
 
 func (r *WorkspaceReconciler) resolveProtocols(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) workspaceProtocols {

@@ -219,6 +219,11 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, nil
 	}
 
+	// The catalog, read once: governance, the pull secret and the pod
+	// template judge the same entries.
+	catalog := &waasv1alpha2.WorkspaceImageList{}
+	catalogErr := r.List(ctx, catalog, client.InNamespace(ws.Namespace))
+
 	// Governance re-check, second line behind the admission webhook (see
 	// workspace_governance.go). Only gates the creation of NEW compute:
 	// running pods are never torn down by policy (grandfathering).
@@ -230,7 +235,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		var pol *waasv1alpha2.WorkspacePolicy
 		var denial *policy.Denial
 		if !ws.Spec.Paused {
-			pol, denial = r.evaluateGovernance(ctx, ws, tpl)
+			pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, catalogErr)
 		}
 		if denial == nil {
 			// The existing target namespace must enforce the template's
@@ -266,6 +271,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// What the template's protocols need, resolved once for the whole
 	// reconcile (workspaceProtocols).
 	protocols := r.resolveProtocols(ctx, ws, tpl)
+	if catalogErr == nil {
+		protocols.catalogImage = policy.FindImage(catalog.Items, tpl.Spec.Image)
+	}
 
 	// The generated credential must exist before the workload: its
 	// password secretKeyRef references the pod-namespace copy.
@@ -282,7 +290,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Private-registry pull credentials, fail-closed: a workspace whose
 	// catalog entry references an unresolvable secret must say so instead
 	// of crash-looping in ImagePullBackOff.
-	if denial, err := r.ensurePullSecret(ctx, ws, tpl); err != nil {
+	if denial, err := r.ensurePullSecret(ctx, ws, tpl, protocols.catalogImage); err != nil {
 		return r.failReconcile(ctx, ws, err)
 	} else if denial != nil {
 		// The secret may arrive via GitOps.
@@ -304,7 +312,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// never stopped by policy.
 	var held *policy.Denial
 	if !down && ws.Spec.Paused && !started {
-		if _, held = r.evaluateGovernance(ctx, ws, tpl); held != nil {
+		if _, held = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, catalogErr); held != nil {
 			down = true
 		}
 	}
@@ -908,7 +916,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha2.Wo
 		// A bare Pod converges by recreation only (docs/adr/0001): a
 		// template edit while it runs is REPORTED as drift and applies
 		// at the next pause/resume, which rebuilds the pod from scratch.
-		desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+		desired := r.podTemplate(ws, tpl, pvcName, protocols)
 		drifted := existing.Annotations[annotationPodTemplateHash] != desired.Annotations[annotationPodTemplateHash]
 		// Manual reload: recreation IS a bare Pod's only boundary — delete
 		// now, the workload watch requeues and the next reconcile rebuilds
@@ -929,7 +937,7 @@ func (r *WorkspaceReconciler) ensurePod(ctx context.Context, ws *waasv1alpha2.Wo
 		return false, false, false, nil
 	}
 
-	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	template := r.podTemplate(ws, tpl, pvcName, protocols)
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,

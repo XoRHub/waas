@@ -50,28 +50,16 @@ func pullSecretPodName(ws *waasv1alpha2.Workspace, ref string) string {
 	return "waas-pull-" + ref
 }
 
-// imagePullSecretRef resolves the template's catalog entry and returns
-// its pull-secret reference ("" when none applies).
-func (r *WorkspaceReconciler) imagePullSecretRef(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) string {
-	catalog := &waasv1alpha2.WorkspaceImageList{}
-	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err != nil {
-		return ""
-	}
-	if img := policy.FindImage(catalog.Items, tpl.Spec.Image); img != nil {
-		return img.Spec.ImagePullSecretRef
-	}
-	return ""
-}
-
 // ensurePullSecret materializes the pull credentials in the workspace's
 // target namespace. A denial (not an error) is returned when the source
 // is missing — same handling as a governance denial: Event + PhaseFailed
 // condition + slow requeue, since the secret may arrive via GitOps.
-func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (*policy.Denial, error) {
-	ref := r.imagePullSecretRef(ctx, ws, tpl)
-	if ref == "" {
+// img is the template's catalog entry, nil when it has none.
+func (r *WorkspaceReconciler) ensurePullSecret(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, img *waasv1alpha2.WorkspaceImage) (*policy.Denial, error) {
+	if img == nil || img.Spec.ImagePullSecretRef == "" {
 		return nil, nil
 	}
+	ref := img.Spec.ImagePullSecretRef
 
 	source := &corev1.Secret{}
 	if err := r.Get(ctx, client.ObjectKey{Namespace: ws.Namespace, Name: ref}, source); err != nil {
