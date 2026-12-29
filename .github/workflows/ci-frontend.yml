@@ -37,14 +37,14 @@ jobs:
       - name: Test with coverage
         # @vitest/coverage-v8 comes from the lockfile via `npm ci` (a
         # devDependency pinned next to vitest itself).
-        # --coverage.all + include counts every src/ file, not just the
+        # --coverage.include counts every src/ file, not just the
         # ones already imported by a test (audit-2 C14).
         # lcov, on top of the human-readable text-summary, is what the
         # Codecov upload below reads.
         run: |
           npx vitest run --coverage.enabled --coverage.provider=v8 \
             --coverage.reporter=text-summary --coverage.reporter=lcov \
-            --coverage.all --coverage.include='src/**/*.{ts,tsx}' \
+            --coverage.include='src/**/*.{ts,tsx}' \
             --coverage.exclude='src/**/*.test.{ts,tsx}' \
             --coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts'
       # Per-component coverage (see codecov.yml): flag = frontend, so the
