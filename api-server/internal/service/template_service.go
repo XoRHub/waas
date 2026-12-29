@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -287,7 +288,7 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q already exists", in.Name))
 		}
-		return nil, fmt.Errorf("creating template %s: %w", in.Name, err)
+		return nil, templateWriteError("creating", in.Name, err)
 	}
 	s.audit.Record(ctx, actor, "workspace_template.created", "workspace_template", in.Name, "")
 	m := templateToModel(tpl)
@@ -310,11 +311,20 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	}
 	tpl.Spec = *spec
 	if err := s.kube.Update(ctx, tpl); err != nil {
-		return nil, fmt.Errorf("updating template %s: %w", name, err)
+		return nil, templateWriteError("updating", name, err)
 	}
 	s.audit.Record(ctx, actor, "workspace_template.updated", "workspace_template", name, "")
 	m := templateToModel(tpl)
 	return &m, nil
+}
+
+// templateWriteError turns the template webhook's refusal into a 400. Only
+// its tag: any other Forbidden (RBAC) is the server's fault.
+func templateWriteError(verb, name string, err error) error {
+	if denial, ok := policyDenial(err); ok && strings.HasPrefix(denial, "[InvalidTemplate] ") {
+		return apierror.BadRequest(denial)
+	}
+	return fmt.Errorf("%s template %s: %w", verb, name, err)
 }
 
 // restHomeVolume is a template's homeVolume as the REST carries it, in
@@ -469,8 +479,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	}
 
 	spec.Schedule, spec.Placement = in.Schedule, in.Placement
-	// The admission webhook's own rules, with a clean 400 and the reason:
-	// an admission denial would otherwise reach the admin as a wrapped 500.
+	// The admission webhook's own rules, checked before the write: the 400
+	// carries the reason alone and needs no webhook round trip.
 	// No previous spec: the REST grandfathers nothing (a stored empty
 	// storage class has just been unset by restHomeVolume).
 	if v := protocolrules.ValidateSpec(nil, spec); v != nil {

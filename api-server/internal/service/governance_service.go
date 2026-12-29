@@ -735,8 +735,8 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	if in.Audio != nil {
 		spec.Audio = &waasv1alpha2.AudioPolicy{Playback: in.Audio.Playback, Microphone: in.Audio.Microphone}
 	}
-	// Mirrors the CRD markers with a clean 400 (the admission refusal
-	// would reach the admin as a wrapped 500) — see kasmcfg.ValidateWatermark.
+	// Mirrors the CRD markers with a 400 worded for the admin rather than
+	// by the schema — see kasmcfg.ValidateWatermark.
 	if err := kasmcfg.ValidateWatermark(in.Watermark); err != nil {
 		return nil, apierror.BadRequest("watermark: " + err.Error())
 	}

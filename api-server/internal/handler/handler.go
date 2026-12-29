@@ -4,11 +4,15 @@
 package handler
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/response"
@@ -51,18 +55,33 @@ func decode(r *http.Request, into any) error {
 // no-double-logging rule) and renders the RFC 7807 response.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var problem *apierror.Problem
-	if !asProblem(err, &problem) || problem.Status >= 500 {
+	isProblem := errors.As(err, &problem)
+	switch {
+	// The cluster's schema refusing what the caller sent: their 400.
+	case !isProblem && apierrors.IsInvalid(err):
+		slog.WarnContext(r.Context(), "request refused by the cluster", "method", r.Method, "path", r.URL.Path, "error", err)
+		err = apierror.BadRequest(invalidDetail(err))
+	case !isProblem || problem.Status >= 500:
 		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}
 	apierror.Write(w, err)
 }
 
-func asProblem(err error, target **apierror.Problem) bool {
-	p, ok := err.(*apierror.Problem)
-	if ok {
-		*target = p
+// invalidDetail words an Invalid error from its causes alone: the message
+// around them names internal objects.
+func invalidDetail(err error) string {
+	var status apierrors.APIStatus
+	var causes []string
+	if errors.As(err, &status) && status.Status().Details != nil {
+		for _, c := range status.Status().Details.Causes {
+			// "<nil>" is how a rule on the object's root names its path.
+			if c.Field != "" && c.Field != "<nil>" {
+				c.Message = c.Field + ": " + c.Message
+			}
+			causes = append(causes, c.Message)
+		}
 	}
-	return ok
+	return cmp.Or(strings.Join(causes, "; "), "the cluster refused the object as invalid")
 }
 
 func ok(w http.ResponseWriter, data any) {
