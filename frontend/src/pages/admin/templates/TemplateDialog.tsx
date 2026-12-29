@@ -13,6 +13,7 @@ import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml } from '@/components/YamlEditor';
+import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
 import { useErrorToastStore } from '@/stores/errorToastStore';
 import type {
@@ -365,22 +366,12 @@ export function TemplateDialog({
     return true;
   });
   const addProtocol = (name: string) => {
-    set({
-      protocols: [
-        ...protocols,
-        {
-          name,
-          port: defaultPort(metaData, name, { remote: false }),
-          default: protocols.length === 0,
-        },
-      ],
-    });
+    const port = defaultPort(metaData, name, { remote: false });
+    set({ protocols: addProtocolEntry<TemplateProtocolInput>(protocols, { name, port }) });
     setActiveProto(name);
   };
   const removeProtocol = (name: string) => {
-    const next = protocols.filter((p) => p.name !== name);
-    // Keep exactly one default among the survivors.
-    if (next.length > 0 && !next.some((p) => p.default)) next[0] = { ...next[0], default: true };
+    const next = removeProtocolEntry(protocols, name);
     set({ protocols: next });
     setActiveProto(next[0]?.name ?? '');
   };
@@ -500,9 +491,7 @@ export function TemplateDialog({
                   onRemove={removeProtocol}
                   onPatchActive={patchActive}
                   onMakeDefault={() =>
-                    set({
-                      protocols: protocols.map((p) => ({ ...p, default: p.name === activeProto })),
-                    })
+                    set({ protocols: makeDefaultProtocol(protocols, activeProto) })
                   }
                 />
                 {/* The active entry's viewer options and config file, as
