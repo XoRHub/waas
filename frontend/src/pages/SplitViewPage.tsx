@@ -75,6 +75,56 @@ function setSplitRatio(node: PaneNode, splitId: number, ratio: number): PaneNode
   };
 }
 
+// ---- Geometry: every pane and divider is placed from the tree ----
+
+// A length along the container: a fraction of its size plus a pixel offset
+// (the dividers have a fixed width).
+type Len = { f: number; px: number };
+type Rect = { x: Len; y: Len; w: Len; h: Len };
+
+const DIVIDER_PX = 6;
+const ZERO: Len = { f: 0, px: 0 };
+const FULL: Len = { f: 1, px: 0 };
+const add = (a: Len, b: Len, px = 0): Len => ({ f: a.f + b.f, px: a.px + b.px + px });
+const scale = (a: Len, k: number): Len => ({ f: a.f * k, px: a.px * k });
+const css = (l: Len) => `calc(${+(l.f * 100).toFixed(4)}% + ${+l.px.toFixed(4)}px)`;
+const rectStyle = (r: Rect) => ({
+  left: css(r.x),
+  top: css(r.y),
+  width: css(r.w),
+  height: css(r.h),
+});
+const axis = (dir: 'row' | 'col') =>
+  dir === 'row' ? (['x', 'w'] as const) : (['y', 'h'] as const);
+
+// layout walks the tree in order, so surviving leaves keep their relative
+// order across splits and closes: React never has to move them in the DOM.
+function layout(
+  node: PaneNode,
+  rect: Rect,
+  leaves: { leaf: LeafNode; rect: Rect }[],
+  dividers: { split: SplitNode; rect: Rect }[],
+) {
+  if (node.type === 'leaf') {
+    leaves.push({ leaf: node, rect });
+    return;
+  }
+  dividers.push({ split: node, rect });
+  const [pos, size] = axis(node.dir);
+  const a = scale(rect[size], node.ratio);
+  layout(node.a, { ...rect, [size]: a }, leaves, dividers);
+  layout(
+    node.b,
+    {
+      ...rect,
+      [pos]: add(rect[pos], a, DIVIDER_PX),
+      [size]: add(rect[size], scale(a, -1), -DIVIDER_PX),
+    },
+    leaves,
+    dividers,
+  );
+}
+
 // ---- Page ----
 
 // Multi-desktop split view: 1 to 3 workspaces side by side, split
@@ -86,8 +136,12 @@ export function SplitViewPage() {
   const [search] = useSearchParams();
   const [root, setRoot] = useState<PaneNode>(() => newLeaf(search.get('ws')));
 
-  const leaves = countLeaves(root);
-  const canSplit = leaves < MAX_PANES;
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const canSplit = countLeaves(root) < MAX_PANES;
+  const leaves: { leaf: LeafNode; rect: Rect }[] = [];
+  const dividers: { split: SplitNode; rect: Rect }[] = [];
+  layout(root, { x: ZERO, y: ZERO, w: FULL, h: FULL }, leaves, dividers);
 
   const onSplit = (leafId: number, dir: 'row' | 'col') =>
     setRoot((r) => (countLeaves(r) < MAX_PANES ? splitLeaf(r, leafId, dir) : r));
@@ -105,15 +159,27 @@ export function SplitViewPage() {
         </button>
         <span className="text-xs text-slate-400">{t('splitView.hint', { max: MAX_PANES })}</span>
       </header>
-      <div className="min-h-0 flex-1">
-        <PaneTree
-          node={root}
-          canSplit={canSplit}
-          onSplit={onSplit}
-          onClose={onClose}
-          onPick={onPick}
-          onRatio={onRatio}
-        />
+      <div ref={containerRef} className="relative min-h-0 flex-1">
+        {leaves.map(({ leaf, rect }) => (
+          <Leaf
+            key={leaf.id}
+            leaf={leaf}
+            style={rectStyle(rect)}
+            canSplit={canSplit}
+            onSplit={onSplit}
+            onClose={onClose}
+            onPick={onPick}
+          />
+        ))}
+        {dividers.map(({ split, rect }) => (
+          <Divider
+            key={split.id}
+            split={split}
+            rect={rect}
+            containerRef={containerRef}
+            onRatio={onRatio}
+          />
+        ))}
       </div>
     </div>
   );
@@ -124,79 +190,82 @@ interface PaneActions {
   onSplit: (leafId: number, dir: 'row' | 'col') => void;
   onClose: (leafId: number) => void;
   onPick: (leafId: number, workspaceId: string | null) => void;
+}
+
+function Divider({
+  split,
+  rect,
+  containerRef,
+  onRatio,
+}: {
+  split: SplitNode;
+  rect: Rect;
+  containerRef: React.RefObject<HTMLDivElement | null>;
   onRatio: (splitId: number, ratio: number) => void;
-}
-
-function PaneTree({ node, ...actions }: { node: PaneNode } & PaneActions) {
-  if (node.type === 'leaf') {
-    return <Leaf leaf={node} {...actions} />;
-  }
-  return <Split split={node} {...actions} />;
-}
-
-function Split({ split, ...actions }: { split: SplitNode } & PaneActions) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const dragRectRef = useRef<DOMRect | null>(null);
+}) {
+  // The split's own extent in viewport pixels, along its axis.
+  const dragRef = useRef<{ start: number; length: number } | null>(null);
   const horizontal = split.dir === 'row';
+  const [pos, size] = axis(split.dir);
 
   // Pointer capture instead of window listeners: move/up stay on the
   // divider element, so an unmount mid-drag releases everything with the
   // node — nothing to leak.
   const onDividerDown = (down: React.PointerEvent) => {
     down.preventDefault();
-    const container = containerRef.current;
-    if (!container) return;
-    dragRectRef.current = container.getBoundingClientRect();
+    const box = containerRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const [origin, total] = horizontal ? [box.left, box.width] : [box.top, box.height];
+    dragRef.current = {
+      start: origin + rect[pos].f * total + rect[pos].px,
+      length: rect[size].f * total + rect[size].px,
+    };
     down.currentTarget.setPointerCapture(down.pointerId);
   };
   const onDividerMove = (e: React.PointerEvent) => {
-    const rect = dragRectRef.current;
-    if (!rect || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const ratio = horizontal
-      ? (e.clientX - rect.left) / rect.width
-      : (e.clientY - rect.top) / rect.height;
-    actions.onRatio(split.id, Math.min(0.85, Math.max(0.15, ratio)));
+    const drag = dragRef.current;
+    if (!drag || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const ratio = ((horizontal ? e.clientX : e.clientY) - drag.start) / drag.length;
+    onRatio(split.id, Math.min(0.85, Math.max(0.15, ratio)));
   };
   const onDividerUp = (e: React.PointerEvent) => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    dragRectRef.current = null;
+    dragRef.current = null;
   };
 
   return (
     <div
-      ref={containerRef}
-      className={`flex h-full w-full ${horizontal ? 'flex-row' : 'flex-col'}`}
-    >
-      <div
-        style={{ flexBasis: `${split.ratio * 100}%` }}
-        className="min-h-0 min-w-0 shrink-0 grow-0"
-      >
-        <PaneTree node={split.a} {...actions} />
-      </div>
-      <div
-        onPointerDown={onDividerDown}
-        onPointerMove={onDividerMove}
-        onPointerUp={onDividerUp}
-        className={`shrink-0 touch-none bg-slate-700 transition-colors hover:bg-blue-500 ${
-          horizontal ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'
-        }`}
-      />
-      <div className="min-h-0 min-w-0 flex-1">
-        <PaneTree node={split.b} {...actions} />
-      </div>
-    </div>
+      onPointerDown={onDividerDown}
+      onPointerMove={onDividerMove}
+      onPointerUp={onDividerUp}
+      style={rectStyle({
+        ...rect,
+        [pos]: add(rect[pos], scale(rect[size], split.ratio)),
+        [size]: { f: 0, px: DIVIDER_PX },
+      })}
+      className={`absolute touch-none bg-slate-700 transition-colors hover:bg-blue-500 ${
+        horizontal ? 'cursor-col-resize' : 'cursor-row-resize'
+      }`}
+    />
   );
 }
 
-function Leaf({ leaf, canSplit, onSplit, onClose, onPick }: { leaf: LeafNode } & PaneActions) {
+function Leaf({
+  leaf,
+  style,
+  canSplit,
+  onSplit,
+  onClose,
+  onPick,
+}: { leaf: LeafNode; style: React.CSSProperties } & PaneActions) {
   const { t } = useTranslation();
   const pane = useRef<DesktopPaneHandle>(null);
   const [state, setState] = useState<ConnectionState>('connecting');
 
   return (
-    <div className="group/pane relative h-full w-full">
+    <div className="group/pane absolute" style={style}>
       {leaf.workspaceId ? (
         <DesktopPane ref={pane} workspaceId={leaf.workspaceId} onStateChange={setState} />
       ) : (
