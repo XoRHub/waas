@@ -122,6 +122,12 @@ the URL for the api-server leg.
 cascade, RBAC as deployed, webhook certificates, wwt connectivity. See
 `docs/smoke-connections.md`.
 
+**Capability table** (`TestEveryCapabilityHasAProof`,
+`test/smoke/capabilities_test.go`): the one test of the package that
+needs no cluster, so CI runs it. Every capability `shared/protocol` says
+a protocol offers must name its smoke check, the test that proves it
+elsewhere, or what is still pending.
+
 **Zero-orphan gate** (`TestZeroOrphansAfterDeletion`,
 `test/smoke/orphans_test.go`): per protocol under test, creates a real
 workspace through the API, deletes it (home volume included) and asserts

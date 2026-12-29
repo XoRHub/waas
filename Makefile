@@ -1,8 +1,9 @@
 # WaaS — root Makefile. Each component keeps its own Makefile; this one fans out.
 
 GO_MODULES := shared operator api-server wwt waas-agent
-# test/smoke is lint-only (its tests need a live cluster) — same split
-# as ci.yml's change-scope plan.
+# test/smoke builds nothing: linted, and tested for what needs no cluster
+# (the rest skips itself without WAAS_SMOKE_URL) — same split as ci.yml's
+# change-scope plan.
 GO_LINT_MODULES := $(GO_MODULES) test/smoke
 
 # --- local k3d dev environment -------------------------------------------
@@ -80,7 +81,7 @@ check: lint test test-envtest generate-check ## Local CI gates, run before pushi
 test: test-go test-frontend test-scripts ## Go, frontend and hack/ script tests
 
 test-go:
-	@for m in $(GO_MODULES); do \
+	@for m in $(GO_LINT_MODULES); do \
 		echo "==> test $$m"; \
 		(cd $$m && go test -race ./...) || exit 1; \
 	done

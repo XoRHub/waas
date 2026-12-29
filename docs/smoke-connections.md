@@ -30,7 +30,31 @@ from July 2026.
    (opt-in) bypasses guacd too: its proof is the Selkies client page
    (`200`, HTML) served through wwt's `/p/selkies/` route, then its
    `/api/websockets` upgrade being accepted;
-6. delete the workspace (always, even on failure).
+6. close the session, connect again to the same workspace and expect a
+   real session (steps 4 and 5) again;
+7. pause the workspace, wait for `Paused`, resume it, wait for `Running`
+   and expect a real session once more;
+8. delete the workspace (always, even on failure).
+
+Then come the protocol's capability checks, below.
+
+## Capabilities: one proof each
+
+`shared/protocol` lists what each protocol offers (clipboard, file
+transfer, audio…). The `proofs` table (`test/smoke/capabilities_test.go`)
+holds one entry for each capability that is not `unavailable`, one of:
+
+- `check`: a function run against the deployment, as the
+  `<protocol>-<capability>` subtest, when the protocol is under test;
+- `elsewhere`: the test that proves it, when a live session would prove
+  nothing more (the portal's idle disconnect and key remap are vitest
+  tests);
+- `pending`: what no test proves yet. The run logs it for each protocol
+  under test.
+
+`TestEveryCapabilityHasAProof` fails on an offered capability without an
+entry, and on an entry for a capability no longer offered. It needs no
+cluster: `make test-go` and CI run it.
 
 ## Running it
 
@@ -84,13 +108,13 @@ is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
 the smoke test, this subtest needs `kubectl` in the PATH (skipped
 otherwise, same as when no template exposes the port).
 
-## `vnc-files` subtest: the waas-agent on vnc
+## `vnc-fileTransfer` subtest: the waas-agent on vnc
 
 A vnc template may declare the waas-agent (`protocols[].agent`, seeded in
 dev by `ubuntu-xfce`): its sessions then transfer files through the
 sidecar, on a path the guacd stream says nothing about (wwt's `/p/agent/`
 route on the ingress, the Service's `waas-files` port, the namespace
-NetworkPolicy, the sidecar's credential). The `vnc-files` subtest
+NetworkPolicy, the sidecar's credential). The `vnc-fileTransfer` subtest
 establishes the session, then lists the home with
 `GET /p/agent/{session}/waas/files` and expects a `200` and a JSON list.
 The caller's policy must grant file transfer (the dev admin's does);
@@ -119,9 +143,9 @@ when no template has both sidecars and init containers.
 
 An iteration is not shippable if `make smoke` doesn't pass on
 the validation environment. `make smoke` is run by hand against the
-k3d dev env (`make dev-bootstrap`); it is not part of CI. It uses
-exactly the browser's path (same ingress, same WebSocket), without a
-browser or Selenium.
+k3d dev env (`make dev-bootstrap`); CI only runs the capability table's
+test. It uses exactly the browser's path (same ingress, same WebSocket),
+without a browser or Selenium.
 
 The validation environment's catalog must cover every
 protocol (the test fails if a protocol has no template — this is

@@ -86,7 +86,7 @@ spec:
       # Declares the waas-agent: on vnc nothing runs unless declared (an
       # empty block is enough). The session menu then gets a Files
       # section (browse the home, upload, download) for the users whose
-      # policy grants fileTransfer; the smoke vnc-files subtest picks
+      # policy grants fileTransfer; the smoke vnc-fileTransfer subtest picks
       # this template up.
       agent:
         files:

@@ -68,13 +68,7 @@ type client_ struct{ client }
 func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, template, protocol string) {
 	ctx := context.Background()
 	name := fmt.Sprintf("orphan %s %d", protocol, time.Now().UnixNano()%100000)
-	var ws struct {
-		ID           string `json:"id"`
-		Name         string `json:"name"`
-		Phase        string `json:"phase"`
-		Namespace    string `json:"namespace"`
-		WorkloadName string `json:"workloadName"`
-	}
+	var ws workspaceInfo
 	c.do("POST", "/api/v1/workspaces", map[string]any{
 		"templateRef": template,
 		"displayName": name,
@@ -89,19 +83,7 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 
 	// Wait until the workspace actually acquired compute: deleting a
 	// Pending shell would not exercise the teardown at all.
-	deadline := time.Now().Add(readinessTimeout())
-	resumed := false
-	for ws.Phase != "Running" {
-		if time.Now().After(deadline) {
-			t.Fatalf("workspace %s (%s) not Running after %s, last phase %q", ws.ID, template, readinessTimeout(), ws.Phase)
-		}
-		if !resumed && (ws.Phase == "Stopped" || ws.Phase == "Paused") {
-			c.do("POST", "/api/v1/workspaces/"+ws.ID+"/resume", nil, nil)
-			resumed = true
-		}
-		time.Sleep(3 * time.Second)
-		c.do("GET", "/api/v1/workspaces/"+ws.ID, nil, &ws)
-	}
+	c.waitPhase(t, &ws, "Running")
 
 	// Open a session so the deletion also has session state to clean.
 	var conn struct {

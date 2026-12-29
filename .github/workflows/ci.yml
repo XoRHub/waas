@@ -107,7 +107,8 @@ jobs:
       # Change scopes follow the REAL dependency graph (go.mod replace
       # directives):
       #   api-server -> operator + shared, wwt -> shared,
-      #   waas-agent -> shared, operator -> shared, test/smoke -> operator.
+      #   waas-agent -> shared, operator -> shared,
+      #   test/smoke -> operator + shared.
       # &ci is the global-rebuild trap: shared CI config changes retrigger
       # every scope. Keep it FIRST in every list.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -248,9 +249,10 @@ jobs:
           if [ "$F_AGENT" = "true" ] || [ "$F_SHARED" = "true" ]; then
             LINT+=(waas-agent); TEST+=(waas-agent)
           fi
-          # test/smoke is lint-only: its tests need a live cluster.
-          if [ "$F_SMOKE" = "true" ] || [ "$F_OPERATOR" = "true" ]; then
-            LINT+=(test/smoke)
+          # The tests that need a live cluster skip themselves; the one
+          # that holds the capability table to shared/ runs.
+          if [ "$F_SMOKE" = "true" ] || [ "$F_OPERATOR" = "true" ] || [ "$F_SHARED" = "true" ]; then
+            LINT+=(test/smoke); TEST+=(test/smoke)
           fi
 
           to_json() {
