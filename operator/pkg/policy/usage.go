@@ -146,7 +146,9 @@ func (inv *Inventory) OwnerLoads(owner string, under *waasv1alpha2.Workspace, un
 		}
 		if !ws.DeletionTimestamp.IsZero() {
 			if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] != "true" {
-				kept[inv.attached(ws, inv.templates[ws.Spec.TemplateRef])] = true
+				// nil template: the finalizer retains a claim the
+				// workspace owns whatever the template says.
+				kept[inv.attached(ws, nil)] = true
 			}
 			continue
 		}

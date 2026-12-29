@@ -319,6 +319,29 @@ func TestInventoryTerminatingWorkspaceHome(t *testing.T) {
 	if got := loads(dying, sharing); len(got) != 1 || got[0].Detached {
 		t.Errorf("claim attached by a live workspace: want its load only, got %+v", got)
 	}
+	// The finalizer keeps the claim whatever the template now says.
+	disabled := false
+	homeless := waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "nohome"}}
+	homeless.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: &disabled}
+	onHomeless := *dying.DeepCopy()
+	onHomeless.Spec.TemplateRef = "nohome"
+	inv := NewInventory([]waasv1alpha2.Workspace{onHomeless}, []waasv1alpha2.WorkspaceTemplate{homeless}, []corev1.PersistentVolumeClaim{home})
+	if got := inv.OwnerLoads("me", nil, nil, nil); len(got) != 1 || !got[0].Detached {
+		t.Errorf("home disabled on the template: want one retained load, got %+v", got)
+	}
+
+	// The derived "<workload>-home", still labeled for the dying workspace.
+	derived := *dying.DeepCopy()
+	derived.Spec.HomeVolumeName = ""
+	own := *home.DeepCopy()
+	own.Name = derived.EffectiveHomeVolumeName()
+	own.Labels[waasv1alpha2.LabelWorkspace] = derived.Name
+	own.Labels[waasv1alpha2.LabelWorkspaceNamespace] = derived.Namespace
+	inv = NewInventory([]waasv1alpha2.Workspace{derived}, nil, []corev1.PersistentVolumeClaim{own})
+	if got := inv.OwnerLoads("me", nil, nil, nil); len(got) != 1 || !got[0].Detached {
+		t.Errorf("derived home: want one retained load, got %+v", got)
+	}
+
 	dying.Annotations = map[string]string{waasv1alpha2.AnnotationDeleteHome: "true"}
 	if got := loads(dying); len(got) != 0 {
 		t.Errorf("delete-home: want no load, got %+v", got)

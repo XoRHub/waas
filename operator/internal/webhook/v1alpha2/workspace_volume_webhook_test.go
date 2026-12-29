@@ -202,6 +202,21 @@ func TestVolumeAdoptionOfAVolumeASiblingNamesDenied(t *testing.T) {
 		t.Fatalf("expected admit, got %v", err)
 	}
 
+	// A sibling whose template keeps no home attaches nothing; a vanished
+	// template still counts as holding it.
+	homeless := tpl()
+	homeless.Name = "nohome"
+	disabled := false
+	homeless.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: &disabled}
+	for ref, held := range map[string]bool{"nohome": false, "gone": true} {
+		v := newValidator(t, tpl(), homeless.DeepCopy(), catalogImage(), defaultPolicy(),
+			retainedPVC("old-home", "default", ownerUUID, "10Gi"),
+			workspace("w0", attached, func(w *waasv1alpha2.Workspace) { w.Spec.TemplateRef = ref }))
+		if _, err := v.ValidateCreate(asCaller(apiSA), workspace("w1", attached)); apierrors.IsForbidden(err) != held {
+			t.Fatalf("sibling on template %q: want denied=%v, got %v", ref, held, err)
+		}
+	}
+
 	paused := workspace("w1", attached, func(w *waasv1alpha2.Workspace) { w.Spec.Paused = true })
 	resumed := paused.DeepCopy()
 	resumed.Spec.Paused = false

@@ -448,28 +448,47 @@ func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *wa
 		return &policy.Denial{Reason: policy.ReasonVolumeDenied,
 			Message: fmt.Sprintf("volume %q belongs to another user", key.Name)}
 	}
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
-		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspaces: %v", err)}
+	all, d := v.listWorkspaces(ctx, ws.Namespace)
+	if d != nil {
+		return d
 	}
 	for i := range all.Items {
 		sib := &all.Items[i]
-		if sib.Name != ws.Name && sib.Spec.Owner == ws.Spec.Owner && sib.DeletionTimestamp.IsZero() &&
-			sib.EffectiveTargetNamespace() == key.Namespace && sib.EffectiveHomeVolumeName() == key.Name {
-			return &policy.Denial{Reason: policy.ReasonVolumeDenied,
-				Message: fmt.Sprintf("volume %q is already the home of workspace %q", key.Name, sib.Name)}
+		if sib.Name == ws.Name || sib.Spec.Owner != ws.Spec.Owner || !sib.DeletionTimestamp.IsZero() ||
+			sib.EffectiveTargetNamespace() != key.Namespace || sib.EffectiveHomeVolumeName() != key.Name {
+			continue
 		}
+		// A template without a home attaches no claim; a missing one still
+		// counts as holding it.
+		tpl := &waasv1alpha2.WorkspaceTemplate{}
+		err := v.Client.Get(ctx, types.NamespacedName{Namespace: sib.Namespace, Name: sib.Spec.TemplateRef}, tpl)
+		if err != nil && !apierrors.IsNotFound(err) {
+			return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("fetching template %s: %v", sib.Spec.TemplateRef, err)}
+		}
+		if err == nil && !tpl.Spec.HomeEnabled() {
+			continue
+		}
+		return &policy.Denial{Reason: policy.ReasonVolumeDenied,
+			Message: fmt.Sprintf("volume %q is already the home of workspace %q", key.Name, sib.Name)}
 	}
 	return nil
+}
+
+func (v *WorkspaceValidator) listWorkspaces(ctx context.Context, namespace string) (*waasv1alpha2.WorkspaceList, *policy.Denial) {
+	all := &waasv1alpha2.WorkspaceList{}
+	if err := v.Client.List(ctx, all, client.InNamespace(namespace)); err != nil {
+		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspaces: %v", err)}
+	}
+	return all, nil
 }
 
 // checkWorkloadNameCollision refuses two workspaces sharing a workload
 // name inside the same target namespace (their Deployment/Service/PVC
 // names would collide). Legacy names ("ws-<CR name>") are covered too.
 func (v *WorkspaceValidator) checkWorkloadNameCollision(ctx context.Context, ws *waasv1alpha2.Workspace) *policy.Denial {
-	all := &waasv1alpha2.WorkspaceList{}
-	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
-		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspaces: %v", err)}
+	all, d := v.listWorkspaces(ctx, ws.Namespace)
+	if d != nil {
+		return d
 	}
 	name, namespace := ws.EffectiveWorkloadName(), ws.EffectiveTargetNamespace()
 	for i := range all.Items {

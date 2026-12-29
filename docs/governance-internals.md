@@ -177,7 +177,7 @@ comparison errs toward revocation).
 | # | Check | Applies to | Failure → reason |
 |---|---|---|---|
 | 1 | owner, identity annotations, `targetNamespace`, `workloadName`, `homeVolumeName` unchanged (update) | everyone | `IdentityViolation` / `PlacementDenied` |
-| 2 | home volume adoption: retained, WaaS-managed, same owner (create) | everyone | `VolumeDenied` |
+| 2 | home volume adoption: retained, WaaS-managed, same owner, not already the home of another live workspace (create) | everyone | `VolumeDenied` |
 | 3 | shape: name and owner usable as label values (create), namespace/workload name valid, not a platform or `kube-*` namespace, reserved metadata keys, literal-only override env | everyone | `PlacementDenied` / `OverrideNotAllowed` |
 | 4 | spec unchanged, or a pure pause → **admit** (grandfathering) | everyone | — |
 | 5 | template missing → **admit with warning** (GitOps ordering; the reconciler enforces before compute) | everyone | — |
