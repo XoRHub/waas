@@ -15,14 +15,7 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
-import {
-  CPU_FLOOR,
-  CPU_STEP,
-  MEM_FLOOR,
-  MEM_STEP,
-  clampRange,
-  type SliderBounds,
-} from '@/lib/sizing';
+import { CPU_STEP, MEM_STEP, sizingBounds, type SliderBounds } from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvVar, Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
@@ -157,46 +150,17 @@ export function WorkspaceRuntimeForm({
     if (!limit) return undefined;
     return parse(limit) - parse(q?.used?.[kind] ?? '0') + (current ? parse(current) : 0);
   };
-  const cpuBounds = keepStored(
-    clampRange(
-      {
-        min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
-        maxes: [
-          image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
-          q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
-          remaining('cpu', parseCpu, currentCpu),
-        ],
-        defaults: [
-          currentCpu ? parseCpu(currentCpu) : undefined,
-          image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
-          q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
-        ],
-      },
-      CPU_FLOOR,
-    ),
-    workspace.runtime?.resources?.cpu,
-    parseCpu,
-  );
-  const memBounds = keepStored(
-    clampRange(
-      {
-        min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
-        maxes: [
-          image?.max?.memory ? parseMemory(image.max.memory) : undefined,
-          q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
-          remaining('memory', parseMemory, currentMem),
-        ],
-        defaults: [
-          currentMem ? parseMemory(currentMem) : undefined,
-          image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
-          q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
-        ],
-      },
-      MEM_FLOOR,
-    ),
-    workspace.runtime?.resources?.memory,
-    parseMemory,
-  );
+  const sized = sizingBounds({
+    image,
+    quota: q,
+    current: { cpu: currentCpu, memory: currentMem },
+    left: {
+      cpu: remaining('cpu', parseCpu, currentCpu),
+      memory: remaining('memory', parseMemory, currentMem),
+    },
+  });
+  const cpuBounds = keepStored(sized.cpu, workspace.runtime?.resources?.cpu, parseCpu);
+  const memBounds = keepStored(sized.memory, workspace.runtime?.resources?.memory, parseMemory);
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
 

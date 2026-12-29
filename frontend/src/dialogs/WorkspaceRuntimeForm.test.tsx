@@ -266,6 +266,22 @@ describe('WorkspaceRuntimeForm', () => {
     }
   });
 
+  it('gives the current sizing back to the aggregate slider cap', async () => {
+    // The quota's `used` already counts this workspace.
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { cpu: '3' },
+      used: { cpu: '3' },
+    });
+    try {
+      renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
+      const cpu = await screen.findByRole('slider', { name: /CPU/ });
+      await waitFor(() => expect(cpu).toHaveAttribute('max', '1000'));
+    } finally {
+      apiMock.route('/api/v1/me/quota', { policy: 'default' });
+    }
+  });
+
   it('ticking custom sizing then Apply sends the displayed values', async () => {
     const onApply = renderForm(workspace(undefined));
     await userEvent.click(await screen.findByRole('checkbox'));

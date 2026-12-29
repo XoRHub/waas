@@ -40,7 +40,7 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
-import { CPU_FLOOR, CPU_STEP, MEM_FLOOR, MEM_STEP, clampRange } from '@/lib/sizing';
+import { CPU_STEP, MEM_STEP, sizingBounds } from '@/lib/sizing';
 import type { TemplateEnvVar, WorkspaceSchedule } from '@/types';
 
 export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
@@ -128,38 +128,12 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     return left === undefined || !sidecar ? left : left - parse(sidecar);
   };
 
-  const cpuBounds = clampRange(
-    {
-      min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
-      maxes: [
-        image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
-        q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
-        room('cpu', parseCpu),
-      ],
-      defaults: [
-        image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
-        q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
-        template?.requests?.cpu ? parseCpu(template.requests.cpu) : undefined,
-      ],
-    },
-    CPU_FLOOR,
-  );
-  const memBounds = clampRange(
-    {
-      min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
-      maxes: [
-        image?.max?.memory ? parseMemory(image.max.memory) : undefined,
-        q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
-        room('memory', parseMemory),
-      ],
-      defaults: [
-        image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
-        q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
-        template?.requests?.memory ? parseMemory(template.requests.memory) : undefined,
-      ],
-    },
-    MEM_FLOOR,
-  );
+  const { cpu: cpuBounds, memory: memBounds } = sizingBounds({
+    image,
+    quota: q,
+    requests: template?.requests,
+    left: { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) },
+  });
 
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;

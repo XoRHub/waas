@@ -1,9 +1,12 @@
+import { parseCpu, parseMemory } from '@/lib/quantity';
+import type { CatalogImage, QuotaStatus } from '@/types';
+
 // Slider steps: 0.25 vCPU and 256Mi, shared by creation and runtime settings.
 export const CPU_STEP = 250;
 export const MEM_STEP = 256 * 1024 * 1024;
 // Floors when neither the image nor the policy declares a minimum.
-export const CPU_FLOOR = 250;
-export const MEM_FLOOR = 512 * 1024 * 1024;
+const CPU_FLOOR = 250;
+const MEM_FLOOR = 512 * 1024 * 1024;
 
 export interface SliderBounds {
   min: number;
@@ -25,4 +28,44 @@ export function clampRange(
   const preferred = candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
   const initial = Math.min(Math.max(preferred, min), max);
   return { min, max, initial };
+}
+
+type Amounts = { cpu?: string; memory?: string };
+
+// Both sliders' bounds. The initial value is the first defined of current
+// sizing, image default, policy default, template requests. `left` is the
+// room under the aggregate cap, already corrected by the caller.
+export function sizingBounds({
+  image,
+  quota,
+  current,
+  requests,
+  left,
+}: {
+  image?: CatalogImage;
+  quota?: QuotaStatus;
+  current?: Amounts;
+  requests?: Record<string, string>;
+  left: { cpu?: number; memory?: number };
+}): { cpu: SliderBounds; memory: SliderBounds } {
+  const bounds = (kind: 'cpu' | 'memory', parse: (q: string) => number, floor: number) => {
+    const read = (q: string | undefined) => (q ? parse(q) : undefined);
+    return clampRange(
+      {
+        min: read(image?.min?.[kind]),
+        maxes: [read(image?.max?.[kind]), read(quota?.perWorkspace?.[kind]), left[kind]],
+        defaults: [
+          read(current?.[kind]),
+          read(image?.defaults?.[kind]),
+          read(quota?.defaults?.[kind]),
+          read(requests?.[kind]),
+        ],
+      },
+      floor,
+    );
+  };
+  return {
+    cpu: bounds('cpu', parseCpu, CPU_FLOOR),
+    memory: bounds('memory', parseMemory, MEM_FLOOR),
+  };
 }
