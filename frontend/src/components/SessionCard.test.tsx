@@ -161,3 +161,22 @@ describe('SessionCard drift badge', () => {
     expect(screen.queryByRole('button', { name: /configuration changed/i })).toBeNull();
   });
 });
+
+describe('SessionCard menu', () => {
+  it('leaves the focus on its trigger, where a dialog gives it back', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionCard
+        target={target()}
+        buttons={<></>}
+        onDelete={() => {}}
+        deletePending={false}
+        menuItems={[{ label: 'Events', onClick: () => {} }]}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: '⋯' });
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByText('Events'));
+    expect(trigger).toHaveFocus();
+  });
+});

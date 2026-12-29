@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -58,6 +58,7 @@ export function SessionCard({
   const reload = useReloadWorkspace();
   const [menuOpen, setMenuOpen] = useState(false);
   useEscape(menuOpen, () => setMenuOpen(false));
+  const menuButton = useRef<HTMLButtonElement>(null);
   const { active, switchTo, pending: switching } = useProtocolSwitch(target);
   // The drift badge triggers the manual reload only where it can work:
   // reload-capable targets (operator-managed compute) that are Running —
@@ -175,6 +176,7 @@ export function SessionCard({
           )}
           <div className="relative">
             <button
+              ref={menuButton}
               onClick={() => setMenuOpen((v) => !v)}
               className="rounded px-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
               aria-haspopup="menu"
@@ -199,6 +201,8 @@ export function SessionCard({
                       key={item.label}
                       onClick={() => {
                         setMenuOpen(false);
+                        // The item unmounts: a dialog it opens returns the focus here.
+                        menuButton.current?.focus();
                         item.onClick();
                       }}
                     >
