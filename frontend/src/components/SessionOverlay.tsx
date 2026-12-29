@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   useProtocolMeta,
@@ -7,21 +6,21 @@ import {
   useUpdateProfile,
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
-import { KasmVNCConfigView } from '@/components/ProtocolTabs';
-import { InfoTip } from '@/components/InfoTip';
-import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { SessionFiles } from '@/components/SessionFiles';
 import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
-import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
 import { useAudioLink } from '@/hooks/useAudioLink';
 import { ClipboardStatus } from '@/components/sessionOverlay/ClipboardStatus';
 import { OverlayToggle } from '@/components/sessionOverlay/OverlayToggle';
+import { ViewSection } from '@/components/sessionOverlay/ViewSection';
+import { KeyRemapSection } from '@/components/sessionOverlay/KeyRemapSection';
+import { ProtocolSwitchSection } from '@/components/sessionOverlay/ProtocolSwitchSection';
+import { ConfigSection } from '@/components/sessionOverlay/ConfigSection';
 import { useAuthStore } from '@/stores/authStore';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
@@ -79,7 +78,6 @@ export function SessionOverlay({
   pane: React.RefObject<DesktopPaneHandle | null>;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const meta = useProtocolMeta();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
@@ -278,89 +276,30 @@ export function SessionOverlay({
   const renderSection = (s: MenuSection) => {
     switch (s.id) {
       case 'view':
-        return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.view')}</h4>
-            <button
-              onClick={() => target.capabilities.splitView && navigate(`/view?ws=${target.id}`)}
-              disabled={!target.capabilities.splitView}
-              title={!target.capabilities.splitView ? t('overlay.notAvailableRemote') : undefined}
-              className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {t('overlay.openSplitView')}
-              {!target.capabilities.splitView && <span className="ml-1 text-xs">🔒</span>}
-            </button>
-            {/* The whole page, not the pane: the overlay must stay
-                reachable in full screen. */}
-            {document.fullscreenEnabled && (
-              <button
-                onClick={() => void toggleFullscreen()}
-                className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600"
-              >
-                {t('overlay.fullscreen')}
-              </button>
-            )}
-          </section>
-        );
+        return <ViewSection key={s.id} target={target} />;
 
-      // DesktopPane applies the remap per key where the protocol offers it;
-      // elsewhere the server's reason is shown, never a silent absence.
       case 'keyRemap':
         return (
-          <section key={s.id} className="relative space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('keyRemap.title')}{' '}
-              <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
-            </h4>
-            {s.state === 'unavailable' ? (
-              <p className="flex gap-1.5 rounded-md bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-400">
-                <span className="text-xs">🔒</span>
-                <span>{s.reason}</span>
-              </p>
-            ) : (
-              <>
-                <KeyRemapEditor
-                  value={user?.preferences?.keyRemap ?? {}}
-                  onChange={(keyRemap) =>
-                    updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
-                  }
-                />
-                {updateRemap.isError && (
-                  <p className="text-xs text-red-500">{updateRemap.error.message}</p>
-                )}
-                <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
-              </>
-            )}
-          </section>
+          <KeyRemapSection
+            key={s.id}
+            section={s}
+            value={user?.preferences?.keyRemap ?? {}}
+            onChange={(keyRemap) =>
+              updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
+            }
+            error={updateRemap.error}
+          />
         );
 
-      // Quick switch, any kind.
       case 'protocolSwitch':
-        if (target.protocols.length < 2) return null;
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.protocol')}
-            </h4>
-            <div className="flex gap-1">
-              {target.protocols.map((p) => (
-                <button
-                  key={p.name}
-                  aria-pressed={p.name === protocol}
-                  onClick={() => protoSwitch.switchTo(p.name)}
-                  disabled={pending}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
-                    p.name === protocol
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
-                  }`}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-slate-500">{t('overlay.switchHint')}</p>
-          </section>
+          <ProtocolSwitchSection
+            key={s.id}
+            protocols={target.protocols}
+            active={protocol}
+            disabled={pending}
+            onSwitch={protoSwitch.switchTo}
+          />
         );
 
       case 'clipboard': {
@@ -535,13 +474,8 @@ export function SessionOverlay({
         );
       }
 
-      // The effective admin-managed config.
       case 'config':
-        return (
-          <section key={s.id} className="space-y-2">
-            <KasmVNCConfigView config={kasmCfg.data?.data.config ?? ''} variant="effective" />
-          </section>
-        );
+        return <ConfigSection key={s.id} config={kasmCfg.data?.data.config ?? ''} />;
 
       // Reconnect-scoped protocol params.
       case 'params':
