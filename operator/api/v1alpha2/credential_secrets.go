@@ -4,7 +4,7 @@ package v1alpha2
 // live next to the Workspace CR — the shared half of the contract
 // between the operator (which generates them, internal/controller/
 // credentials.go) and the api-server (which resolves the
-// password at connect time, workspace_service.go): ONE name serves both
+// password at connect time, workspace_connect.go): ONE name serves both
 // sides instead of two comment-aligned copies. The generation predicates
 // stay operator-side: the api-server only ever falls back to these
 // Secrets when every explicit credential source came up empty.

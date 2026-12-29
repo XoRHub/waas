@@ -29,7 +29,7 @@ server-side (the protocol driver's `Capabilities`,
 ## Resolution chain — guacd (`vnc`/`rdp`)
 
 Code: `WorkspaceService.Connect`, `clampClipboardGrant` and
-`mergeParams` (`api-server/internal/service/workspace_service.go`), then
+`mergeParams` (`api-server/internal/service/workspace_connect.go`), then
 the driver's `Capabilities` (`api-server/internal/driver/driver.go`).
 
 1. `policyGrant = policy.ClipboardOf(resolved policy of the CONNECTING
