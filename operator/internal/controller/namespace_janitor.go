@@ -29,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -119,9 +120,12 @@ const (
 // is never reclaimed.
 //
 // With foreign set, what WaaS did not create counts too: an object of
-// those same kinds without the managed-by label, apart from the two
-// Kubernetes puts in every namespace by itself. The namespace's own
-// bootstrap (quota, network policy, pull-secret copies) never counts.
+// those same kinds or of foreignContentGVKs without the managed-by label,
+// apart from what Kubernetes puts in every namespace by itself. The
+// namespace's own bootstrap (quota, network policy, pull-secret copies)
+// never counts while it carries the managed-by label; without it, an
+// administrator took it over and it counts. Kinds outside those lists —
+// custom resources above all — are not looked at.
 func (j *NamespaceJanitor) occupancy(ctx context.Context, name string, foreign bool) (namespaceOccupancy, error) {
 	state := namespaceEmpty
 	workspaces := &waasv1alpha2.WorkspaceList{}
@@ -137,7 +141,12 @@ func (j *NamespaceJanitor) occupancy(ctx context.Context, name string, foreign b
 		}
 		state = namespaceDraining
 	}
-	for _, gvk := range waasv1alpha2.WorkspaceContentGVKs() {
+	gvks := waasv1alpha2.WorkspaceContentGVKs()
+	if foreign {
+		gvks = append(gvks, waasv1alpha2.NamespaceBootstrapGVKs()...)
+		gvks = append(gvks, foreignContentGVKs...)
+	}
+	for _, gvk := range gvks {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk)
 		opts := []client.ListOption{client.InNamespace(name)}
@@ -153,7 +162,7 @@ func (j *NamespaceJanitor) occupancy(ctx context.Context, name string, foreign b
 		}
 		err := j.List(ctx, list, opts...)
 		if meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err) {
-			continue // optional kind (KubeVirt) not installed
+			continue // optional kind (KubeVirt, snapshots) not installed
 		}
 		if err != nil {
 			return namespaceOccupied, fmt.Errorf("listing %s in %s: %w", gvk.Kind, name, err)
@@ -171,18 +180,51 @@ func (j *NamespaceJanitor) occupancy(ctx context.Context, name string, foreign b
 	return state, nil
 }
 
+// volumeSnapshotGVK: the CSI snapshot CRD, absent from many clusters.
+var volumeSnapshotGVK = schema.GroupVersionKind{Group: "snapshot.storage.k8s.io", Version: "v1", Kind: "VolumeSnapshot"}
+
+// foreignContentGVKs are kinds the operator never creates, which someone
+// else may have put in a personal namespace: data, something that runs or
+// is reachable, a grant. Only the deleted-owner check reads them, and only
+// lists them.
+var foreignContentGVKs = []schema.GroupVersionKind{
+	volumeSnapshotGVK,
+	{Group: "batch", Version: "v1", Kind: "CronJob"},
+	{Group: "batch", Version: "v1", Kind: "Job"},
+	{Group: "apps", Version: "v1", Kind: "DaemonSet"},
+	{Group: "networking.k8s.io", Version: "v1", Kind: "Ingress"},
+	{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "RoleBinding"},
+	{Group: "", Version: "v1", Kind: "ServiceAccount"},
+}
+
+// +kubebuilder:rbac:groups=snapshot.storage.k8s.io,resources=volumesnapshots,verbs=list
+// +kubebuilder:rbac:groups=batch,resources=cronjobs;jobs,verbs=list
+// +kubebuilder:rbac:groups=apps,resources=daemonsets,verbs=list
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=ingresses,verbs=list
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=list
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=list
+
 // notContent reports the objects that never hold a namespace open: the
-// operator's pull-secret copies, and what Kubernetes itself creates in
-// every namespace (the cluster CA bundle, the default service account's
-// token on clusters that still mint one).
+// operator's pull-secret copies and namespace bootstrap, and what
+// Kubernetes itself creates in every namespace (the cluster CA bundle,
+// the default service account and, on clusters that still mint one, its
+// token).
 func notContent(kind string, obj *unstructured.Unstructured) bool {
 	labels := obj.GetLabels()
 	if labels[labelManagedBy] == managerName {
-		return kind == "Secret" && labels[waasv1alpha2.LabelPullSecret] == "true"
+		switch kind {
+		case "Secret":
+			return labels[waasv1alpha2.LabelPullSecret] == "true"
+		case "ResourceQuota", "NetworkPolicy":
+			return true
+		}
+		return false
 	}
 	switch kind {
 	case "ConfigMap":
 		return obj.GetName() == "kube-root-ca.crt"
+	case "ServiceAccount":
+		return obj.GetName() == "default"
 	case "Secret":
 		secretType, _, _ := unstructured.NestedString(obj.Object, "type")
 		return secretType == string(corev1.SecretTypeServiceAccountToken) &&

@@ -3,14 +3,21 @@ package controller
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -56,6 +63,7 @@ func bootstrap(namespace string) []client.Object {
 			labelManagedBy: managerName, waasv1alpha2.LabelPullSecret: "true",
 		})},
 		&corev1.ConfigMap{ObjectMeta: inNS(namespace, "kube-root-ca.crt", nil)},
+		&corev1.ServiceAccount{ObjectMeta: inNS(namespace, "default", nil)},
 		&corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
 				Namespace: namespace, Name: "default-token-abcde",
@@ -66,9 +74,21 @@ func bootstrap(namespace string) []client.Object {
 	}
 }
 
+func volumeSnapshot(namespace, name string) *unstructured.Unstructured {
+	snap := &unstructured.Unstructured{}
+	snap.SetGroupVersionKind(volumeSnapshotGVK)
+	snap.SetNamespace(namespace)
+	snap.SetName(name)
+	return snap
+}
+
 func sweep(t *testing.T, c client.Client) {
 	t.Helper()
-	j := &NamespaceJanitor{Client: c, MarkerNamespace: markerNS}
+	sweepWith(t, &NamespaceJanitor{Client: c, MarkerNamespace: markerNS})
+}
+
+func sweepWith(t *testing.T, j *NamespaceJanitor) {
+	t.Helper()
 	if err := j.sweepDeletedOwners(context.Background()); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
@@ -127,13 +147,30 @@ func TestDeletedOwnerNonEmptyNamespaceIsKept(t *testing.T) {
 			},
 			Type: corev1.SecretTypeServiceAccountToken,
 		},
-		"retained volume":     &corev1.PersistentVolumeClaim{ObjectMeta: inNS(ns, "cad-station-home", managed)},
-		"managed secret":      &corev1.Secret{ObjectMeta: inNS(ns, "cad-station", managed)},
-		"targeting workspace": placedWorkspace(),
+		// An administrator took the bootstrap over: no managed-by label.
+		"admin quota":             &corev1.ResourceQuota{ObjectMeta: inNS(ns, "waas-quota", nil)},
+		"admin network policy":    &networkingv1.NetworkPolicy{ObjectMeta: inNS(ns, netpolName, nil)},
+		"volume snapshot":         volumeSnapshot(ns, "home-backup"),
+		"cronjob":                 &batchv1.CronJob{ObjectMeta: inNS(ns, "backup", nil)},
+		"job":                     &batchv1.Job{ObjectMeta: inNS(ns, "migrate", nil)},
+		"daemonset":               &appsv1.DaemonSet{ObjectMeta: inNS(ns, "agent", nil)},
+		"ingress":                 &networkingv1.Ingress{ObjectMeta: inNS(ns, "app", nil)},
+		"role binding":            &rbacv1.RoleBinding{ObjectMeta: inNS(ns, "team-edit", nil)},
+		"another service account": &corev1.ServiceAccount{ObjectMeta: inNS(ns, "ci", nil)},
+		"retained volume":         &corev1.PersistentVolumeClaim{ObjectMeta: inNS(ns, "cad-station-home", managed)},
+		"managed secret":          &corev1.Secret{ObjectMeta: inNS(ns, "cad-station", managed)},
+		"targeting workspace":     placedWorkspace(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			marker := deletedOwnerMarker(deletedOwner)
-			_, c := newFixture(t, append(bootstrap(ns), marker, personalNS(ns, deletedOwner), obj)...)
+			objs := []client.Object{marker, personalNS(ns, deletedOwner), obj}
+			for _, b := range bootstrap(ns) {
+				// A taken-over quota or policy replaces the operator's.
+				if b.GetName() != obj.GetName() || reflect.TypeOf(b) != reflect.TypeOf(obj) {
+					objs = append(objs, b)
+				}
+			}
+			_, c := newFixture(t, objs...)
 
 			sweep(t, c)
 
@@ -154,7 +191,7 @@ func TestDeletedOwnerLeavesOtherNamespacesAlone(t *testing.T) {
 	unmanaged := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name: "team-prod", Labels: map[string]string{labelOwner: deletedOwner},
 	}}
-	// A shared namespace never carries an owner label.
+	// A shared namespace, named unlike a personal one: no owner label.
 	shared := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "waas-workspaces", Labels: map[string]string{
 		labelManagedBy:            managerName,
 		waasv1alpha2.LabelCleanup: string(waasv1alpha2.CleanupRetain),
@@ -220,26 +257,141 @@ func TestDeletedOwnerWaitsForTerminatingContent(t *testing.T) {
 	}
 }
 
-// Never delete on doubt: a listing that fails proves nothing.
+// Never delete on doubt: a listing that fails proves nothing, whichever
+// kind it is — one the operator may lack the right to list included.
 func TestDeletedOwnerKeepsEverythingOnListError(t *testing.T) {
+	for _, kind := range []string{"ConfigMap", "RoleBinding", "VolumeSnapshot"} {
+		t.Run(kind, func(t *testing.T) {
+			ns := personalNS("waas-alice", deletedOwner)
+			marker := deletedOwnerMarker(deletedOwner)
+			c := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(ns, marker).
+				WithInterceptorFuncs(interceptor.Funcs{
+					List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+						if list.GetObjectKind().GroupVersionKind().Kind == kind {
+							return apierrors.NewForbidden(schema.GroupResource{Resource: kind}, "", errors.New("denied"))
+						}
+						return c.List(ctx, list, opts...)
+					},
+				}).Build()
+
+			sweep(t, c)
+
+			if !exists(t, c, ns) || !exists(t, c, marker) {
+				t.Fatal("namespace and marker must both stay when the namespace could not be evaluated")
+			}
+			if err := c.Get(context.Background(), types.NamespacedName{Name: ns.Name}, ns); err != nil || !ns.DeletionTimestamp.IsZero() {
+				t.Fatalf("namespace must be untouched (err=%v)", err)
+			}
+		})
+	}
+}
+
+// The namespace deleted is the one that was evaluated: relabelled to
+// another owner since it was listed, it is left alone.
+func TestDeletedOwnerLeavesANamespaceChangedSinceListed(t *testing.T) {
 	ns := personalNS("waas-alice", deletedOwner)
 	marker := deletedOwnerMarker(deletedOwner)
+	relabelled := false
 	c := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(ns, marker).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if list.GetObjectKind().GroupVersionKind().Kind == "ConfigMap" {
-					return errors.New("apiserver unavailable")
+				err := c.List(ctx, list, opts...)
+				if _, ok := list.(*corev1.NamespaceList); ok && !relabelled {
+					relabelled = true
+					live := &corev1.Namespace{}
+					if err := c.Get(ctx, client.ObjectKeyFromObject(ns), live); err != nil {
+						t.Fatal(err)
+					}
+					live.Labels[labelOwner] = "8f4e1f1a-0000-4000-8000-000000000002"
+					if err := c.Update(ctx, live); err != nil {
+						t.Fatal(err)
+					}
 				}
-				return c.List(ctx, list, opts...)
+				return err
 			},
 		}).Build()
 
 	sweep(t, c)
-
 	if !exists(t, c, ns) || !exists(t, c, marker) {
-		t.Fatal("namespace and marker must both stay when the namespace could not be evaluated")
+		t.Fatal("a namespace changed since it was listed must be kept, and re-evaluated on the next pass")
 	}
-	if err := c.Get(context.Background(), types.NamespacedName{Name: ns.Name}, ns); err != nil || !ns.DeletionTimestamp.IsZero() {
-		t.Fatalf("namespace must be untouched (err=%v)", err)
+
+	sweep(t, c)
+	if !exists(t, c, ns) {
+		t.Fatal("a namespace that now belongs to another owner must be kept")
+	}
+	if exists(t, c, marker) {
+		t.Fatal("the marker must be removed once nothing of that owner is left")
+	}
+}
+
+// A kept namespace is reported once, when the marker is settled — not on
+// every pass spent waiting for another namespace to drain.
+func TestDeletedOwnerReportsAKeptNamespaceOnce(t *testing.T) {
+	ctx := context.Background()
+	kept, draining := personalNS("waas-alice", deletedOwner), personalNS("waas-alice-lab", deletedOwner)
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
+		Namespace: draining.Name, Name: "data",
+		Finalizers: []string{"kubernetes.io/pvc-protection"},
+	}}
+	_, c := newFixture(t, kept, draining, pvc, deletedOwnerMarker(deletedOwner),
+		&corev1.ConfigMap{ObjectMeta: inNS(kept.Name, "settings", nil)})
+	if err := c.Delete(ctx, pvc); err != nil {
+		t.Fatal(err)
+	}
+	recorder := record.NewFakeRecorder(10)
+	j := &NamespaceJanitor{Client: c, MarkerNamespace: markerNS, Recorder: recorder}
+
+	sweepWith(t, j)
+	sweepWith(t, j)
+	if n := len(recorder.Events); n != 0 {
+		t.Fatalf("nothing is settled while a namespace drains, got %d event(s)", n)
+	}
+
+	if err := c.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
+		t.Fatal(err)
+	}
+	pvc.Finalizers = nil
+	if err := c.Update(ctx, pvc); err != nil {
+		t.Fatal(err)
+	}
+	sweepWith(t, j)
+	sweepWith(t, j)
+
+	close(recorder.Events)
+	var keptEvents int
+	for event := range recorder.Events {
+		if strings.Contains(event, "DeletedOwnerNamespaceKept") {
+			keptEvents++
+		}
+	}
+	if keptEvents != 1 {
+		t.Fatalf("a kept namespace must be reported exactly once, got %d", keptEvents)
+	}
+	if !exists(t, c, kept) || exists(t, c, draining) {
+		t.Fatal("the occupied namespace must be kept and the drained one reclaimed")
+	}
+}
+
+// The strict check is for deleted owners only: under DeleteWhenEmpty, what
+// WaaS did not create never holds a namespace open.
+func TestDeleteWhenEmptyStillIgnoresForeignContent(t *testing.T) {
+	const name = "waas-alice"
+	ns := personalNS(name, deletedOwner)
+	ns.Labels[waasv1alpha2.LabelCleanup] = string(waasv1alpha2.CleanupDeleteWhenEmpty)
+	_, c := newFixture(t, append(bootstrap(name), ns,
+		&corev1.ConfigMap{ObjectMeta: inNS(name, "settings", nil)},
+		&corev1.Secret{ObjectMeta: inNS(name, "token", nil)},
+		&corev1.PersistentVolumeClaim{ObjectMeta: inNS(name, "data", nil)},
+		&corev1.ResourceQuota{ObjectMeta: inNS(name, "team-quota", nil)},
+		&batchv1.CronJob{ObjectMeta: inNS(name, "backup", nil)},
+		&rbacv1.RoleBinding{ObjectMeta: inNS(name, "team-edit", nil)},
+		&corev1.ServiceAccount{ObjectMeta: inNS(name, "ci", nil)},
+	)...)
+
+	reconcileNS(t, &NamespaceJanitor{Client: c}, name)
+
+	if exists(t, c, ns) {
+		t.Fatal("foreign content must not hold a DeleteWhenEmpty namespace open")
 	}
 }

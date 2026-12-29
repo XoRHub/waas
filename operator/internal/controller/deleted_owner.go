@@ -69,9 +69,13 @@ func (j *NamespaceJanitor) sweepDeletedOwners(ctx context.Context) error {
 }
 
 // reclaimDeletedOwner deletes the empty namespaces the operator created
-// for owner. Only personal namespaces carry the owner label, so a shared
-// one is never a candidate. settled is false while a namespace still
-// drains.
+// for owner: those carrying its id in the owner label. That label follows
+// a name rule (the owner's personal name, or that name plus a "-suffix"),
+// stamped for the workspace that created the namespace: one an admin
+// meant to share but whose name has that shape, first used by this owner,
+// is a candidate too, once empty. settled is false while a namespace
+// still drains or changed under the deletion. Kept namespaces are reported
+// once, when everything is settled, not on every pass spent waiting.
 func (j *NamespaceJanitor) reclaimDeletedOwner(ctx context.Context, owner string) (settled bool, err error) {
 	if owner == "" {
 		return true, nil
@@ -82,6 +86,7 @@ func (j *NamespaceJanitor) reclaimDeletedOwner(ctx context.Context, owner string
 	}
 	log := logf.FromContext(ctx)
 	settled = true
+	var kept []*corev1.Namespace
 	for i := range namespaces.Items {
 		ns := &namespaces.Items[i]
 		if !ns.DeletionTimestamp.IsZero() {
@@ -95,19 +100,32 @@ func (j *NamespaceJanitor) reclaimDeletedOwner(ctx context.Context, owner string
 		case namespaceDraining:
 			settled = false
 		case namespaceOccupied:
-			log.Info("namespace of a deleted user is not empty; keeping it", "namespace", ns.Name, "owner", owner)
-			j.event(ns, "DeletedOwnerNamespaceKept",
-				fmt.Sprintf("namespace %q belonged to the deleted user %s but is not empty; it is kept and must be removed by hand", ns.Name, owner))
+			kept = append(kept, ns)
 		case namespaceEmpty:
-			// The UID pins the namespace that was evaluated, not a
-			// same-named one created since.
-			if err := j.Delete(ctx, ns, client.Preconditions{UID: &ns.UID}); err != nil && !apierrors.IsNotFound(err) {
+			// Preconditions: never delete a namespace recreated or changed
+			// (relabelled to another owner) since it was listed.
+			err := j.Delete(ctx, ns, client.Preconditions{UID: &ns.UID, ResourceVersion: &ns.ResourceVersion})
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			if apierrors.IsConflict(err) {
+				settled = false // the next pass re-evaluates it
+				continue
+			}
+			if err != nil {
 				return false, fmt.Errorf("deleting namespace %s: %w", ns.Name, err)
 			}
 			metrics.NamespaceReclaims.Inc()
 			log.Info("reclaimed the empty namespace of a deleted user", "namespace", ns.Name, "owner", owner)
 			j.event(ns, "NamespaceReclaimed",
 				fmt.Sprintf("namespace %q is empty and its owner %s was deleted; deleting it", ns.Name, owner))
+		}
+	}
+	if settled {
+		for _, ns := range kept {
+			log.Info("namespace of a deleted user is not empty; keeping it", "namespace", ns.Name, "owner", owner)
+			j.event(ns, "DeletedOwnerNamespaceKept",
+				fmt.Sprintf("namespace %q belonged to the deleted user %s but is not empty; it is kept and must be removed by hand", ns.Name, owner))
 		}
 	}
 	return settled, nil

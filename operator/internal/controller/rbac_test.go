@@ -123,3 +123,27 @@ func TestRBACAllowsWorkloadScaling(t *testing.T) {
 		}
 	}
 }
+
+// The deleted-owner emptiness check reads kinds the operator never
+// manages: it may list them, and nothing more.
+func TestRBACOnlyListsWhatTheDeletedOwnerCheckReads(t *testing.T) {
+	generated := loadGeneratedRole(t)
+	for _, want := range []struct{ group, resource string }{
+		{"", "serviceaccounts"},
+		{"apps", "daemonsets"},
+		{"batch", "cronjobs"},
+		{"batch", "jobs"},
+		{"networking.k8s.io", "ingresses"},
+		{"rbac.authorization.k8s.io", "rolebindings"},
+		{"snapshot.storage.k8s.io", "volumesnapshots"},
+	} {
+		if !allows(generated.Rules, want.group, want.resource, "list") {
+			t.Errorf("generated role must allow list on %s.%s", want.resource, want.group)
+		}
+		for _, verb := range []string{"get", "watch", "create", "update", "patch", "delete"} {
+			if allows(generated.Rules, want.group, want.resource, verb) {
+				t.Errorf("generated role must not allow %s on %s.%s", verb, want.resource, want.group)
+			}
+		}
+	}
+}

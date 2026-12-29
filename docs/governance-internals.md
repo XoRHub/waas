@@ -66,17 +66,31 @@ the same username, which gets a new id.
   are never watched) and deletes the namespaces that carry the
   operator's managed-by label **and** that owner id, when they are
   empty, whatever their cleanup policy: `Retain` keeps a namespace for an
-  owner that no longer exists. Shared namespaces carry no owner label and
-  are never candidates.
+  owner that no longer exists. The owner label follows a name rule: the
+  operator stamps it when the namespace it creates is named after the
+  workspace's owner (`waas-alice`, or `waas-alice-<suffix>`). A shared
+  namespace named otherwise carries none and is never a candidate; one
+  whose name has that shape and that this owner used first carries the
+  label and is reclaimed like a personal one, once empty.
 - Empty is stricter than for `DeleteWhenEmpty`: no workspace targets the
-  namespace, and it holds no pod, Deployment, StatefulSet, Service, PVC,
-  Secret, ConfigMap or VirtualMachine, WaaS-made or not. Not counted: the
-  operator's quota, network policy and pull-secret copies,
-  `kube-root-ca.crt` and the `default` service account's token.
+  namespace, and it holds none of the following, WaaS-made or not: pod,
+  Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PVC,
+  VolumeSnapshot, Secret, ConfigMap, VirtualMachine, RoleBinding,
+  ServiceAccount. Not counted: the operator's pull-secret copies, its
+  quota and network policy while they carry the managed-by label (without
+  it an administrator took them over, and they count),
+  `kube-root-ca.crt`, the `default` service account and its token.
+  **Other kinds are not checked**, custom resources above all: a
+  namespace holding only those is deleted with them. The operator may
+  only `list` the kinds it does not manage itself.
+- The deletion carries the UID and resourceVersion the namespace was
+  evaluated at: one recreated or relabelled meanwhile is left for the
+  next pass.
 - A namespace that is not empty is kept, with a `DeletedOwnerNamespaceKept`
-  event and a log line, and the marker is removed: no retry, an
-  administrator removes it by hand. The marker only stays while content
-  is still terminating or a listing failed.
+  event and a log line, emitted once, when the marker is removed: no
+  retry, an administrator removes it by hand. The marker only stays while
+  content is still terminating, a listing failed or a namespace changed
+  under its deletion.
 
 ## Session transport and CSRF
 
