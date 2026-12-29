@@ -98,7 +98,7 @@ test-go-pg: ## api-server tests on postgres (docker)
 	@docker rm -f waas-test-pg >/dev/null 2>&1 || true
 	docker run -d --rm --name waas-test-pg -e POSTGRES_PASSWORD=pg -p 5432:5432 $(PG_TEST_IMAGE)
 	@for i in $$(seq 1 30); do \
-		docker exec waas-test-pg pg_isready -q -U postgres && break; \
+		docker exec waas-test-pg pg_isready -q -h 127.0.0.1 -U postgres && break; \
 		[ $$i -eq 30 ] && { echo "FATAL postgres never became ready"; docker stop waas-test-pg; exit 1; }; \
 		sleep 1; \
 	done
