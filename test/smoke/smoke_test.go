@@ -43,6 +43,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"k8s.io/apimachinery/pkg/types"
+	k8sclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/shared/protocol"
 	"github.com/xorhub/waas/shared/waasagent"
@@ -53,6 +54,10 @@ type client struct {
 	token string
 	http  *http.Client
 	t     *testing.T
+	// user is the account of a governed client.
+	user string
+	// kasm is shared by the copies of one run's client.
+	kasm *kasmDesktops
 }
 
 func env(name, def string) string {
@@ -67,7 +72,7 @@ func TestProtocolConnections(t *testing.T) {
 	if base == "" {
 		t.Skip("WAAS_SMOKE_URL not set — smoke test needs a running deployment (make smoke)")
 	}
-	c := &client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 30 * time.Second}, t: t}
+	c := &client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 30 * time.Second}, t: t, kasm: &kasmDesktops{}}
 	c.login(env("WAAS_SMOKE_USER", "admin"), env("WAAS_SMOKE_PASSWORD", "admin123"))
 
 	byProtocol := c.templatesByProtocol()
@@ -123,17 +128,7 @@ func (c *client) verifyReconnectAndResume(t *testing.T, ws workspaceInfo, conn s
 		t.Fatalf("no pod is labeled for the running workspace %s: is the kubeconfig the deployment's?", ws.Name)
 	}
 
-	c.do("POST", "/api/v1/workspaces/"+ws.ID+"/pause", nil, nil)
-	c.waitPhase(t, &ws, "Paused")
-	if kube != nil {
-		deadline := time.Now().Add(readinessTimeout())
-		for len(podUIDs(t, kube, ws.Name)) > 0 {
-			if time.Now().After(deadline) {
-				t.Fatalf("workspace %s is Paused and its pod still there after %s", ws.ID, readinessTimeout())
-			}
-			time.Sleep(time.Second)
-		}
-	}
+	c.pause(t, &ws, kube)
 	c.waitPhase(t, &ws, "Running") // resumes it
 	if kube != nil {
 		after := podUIDs(t, kube, ws.Name)
@@ -144,6 +139,24 @@ func (c *client) verifyReconnectAndResume(t *testing.T, ws workspaceInfo, conn s
 	}
 	c.endSession(t, ws, c.openSession(t, ws, conn.Protocol))
 	t.Log("reconnected after a pause and a resume")
+}
+
+// pause pauses the workspace and, with cluster access (kube not nil), waits
+// for its pod to be gone.
+func (c *client) pause(t *testing.T, ws *workspaceInfo, kube k8sclient.Client) {
+	t.Helper()
+	c.do("POST", "/api/v1/workspaces/"+ws.ID+"/pause", nil, nil)
+	c.waitPhase(t, ws, "Paused")
+	if kube == nil {
+		return
+	}
+	deadline := time.Now().Add(readinessTimeout())
+	for len(podUIDs(t, kube, ws.Name)) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("workspace %s is Paused and its pod still there after %s", ws.ID, readinessTimeout())
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // endSession closes the session's stream and, on the guacd protocols,
@@ -177,28 +190,18 @@ func (c *client) endSession(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 // the admin sessions endpoint; false when the account is not an admin.
 func (c *client) openSessions(workspaceID string) (int, bool) {
 	c.t.Helper()
-	req, err := http.NewRequest("GET", c.base+"/api/v1/sessions?page_size=100", nil)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.t.Fatalf("listing sessions: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden {
+	status, raw := c.send("GET", "/api/v1/sessions?page_size=100", nil)
+	if status == http.StatusForbidden {
 		return 0, false
 	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var envelope struct {
 		Data []struct {
 			WorkspaceID string  `json:"workspaceId"`
 			EndedAt     *string `json:"endedAt"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(raw, &envelope); err != nil || resp.StatusCode != http.StatusOK {
-		c.t.Fatalf("listing sessions: status %d: %v (%.200s)", resp.StatusCode, err, raw)
+	if err := json.Unmarshal(raw, &envelope); err != nil || status != http.StatusOK {
+		c.t.Fatalf("listing sessions: status %d: %v (%.200s)", status, err, raw)
 	}
 	open := 0
 	for _, s := range envelope.Data {
@@ -214,34 +217,9 @@ func (c *client) openSessions(workspaceID string) (int, bool) {
 // caller's policy must grant file transfer both ways (the dev admin's does).
 func (c *client) verifyFiles(t *testing.T, _ workspaceInfo, conn sessionInfo) {
 	content := []byte("waas smoke " + conn.SessionID + "\n\x00\xff")
-	var form bytes.Buffer
-	mw := multipart.NewWriter(&form)
-	part, err := mw.CreateFormFile("files", "waas-smoke.bin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	part.Write(content)
-	mw.Close()
-
-	var uploaded struct {
-		Stored []string `json:"stored"`
-	}
-	body := c.agentFiles(t, conn, http.MethodPost, waasagent.PathUpload, "", mw.FormDataContentType(), &form)
-	if err := json.Unmarshal(body, &uploaded); err != nil || len(uploaded.Stored) != 1 {
-		t.Fatalf("upload stored %v, want one file: %v (%.200s)", uploaded.Stored, err, body)
-	}
-	name := uploaded.Stored[0]
-
-	type entry struct {
-		Name string `json:"name"`
-	}
-	var entries []entry
-	body = c.agentFiles(t, conn, http.MethodGet, waasagent.PathList, waasagent.DefaultUploadDir, "", nil)
-	if err := json.Unmarshal(body, &entries); err != nil {
-		t.Fatalf("decoding the listing: %v (%.200s)", err, body)
-	}
-	if !slices.ContainsFunc(entries, func(e entry) bool { return e.Name == name }) {
-		t.Fatalf("%s is not in the listing of %s: %.200s", name, waasagent.DefaultUploadDir, body)
+	name := c.uploadFile(t, conn, content)
+	if listed := c.uploads(t, conn); !slices.Contains(listed, name) {
+		t.Fatalf("%s is not in the listing of %s: %v", name, waasagent.DefaultUploadDir, listed)
 	}
 
 	got := c.agentFiles(t, conn, http.MethodGet, waasagent.PathDownload, waasagent.DefaultUploadDir+"/"+name, "", nil)
@@ -251,9 +229,66 @@ func (c *client) verifyFiles(t *testing.T, _ workspaceInfo, conn sessionInfo) {
 	t.Logf("%s uploaded, listed and downloaded back through the waas-agent", name)
 }
 
+// filesForm is the multipart body of an upload of one file, and its type.
+func filesForm(t *testing.T, content []byte) (string, *bytes.Buffer) {
+	t.Helper()
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	part, err := mw.CreateFormFile("files", "waas-smoke.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	part.Write(content)
+	mw.Close()
+	return mw.FormDataContentType(), &form
+}
+
+// uploadFile uploads one file to the session's default upload directory and
+// returns the name it was stored under.
+func (c *client) uploadFile(t *testing.T, conn sessionInfo, content []byte) string {
+	t.Helper()
+	contentType, form := filesForm(t, content)
+	var uploaded struct {
+		Stored []string `json:"stored"`
+	}
+	body := c.agentFiles(t, conn, http.MethodPost, waasagent.PathUpload, "", contentType, form)
+	if err := json.Unmarshal(body, &uploaded); err != nil || len(uploaded.Stored) != 1 {
+		t.Fatalf("upload stored %v, want one file: %v (%.200s)", uploaded.Stored, err, body)
+	}
+	return uploaded.Stored[0]
+}
+
+// uploads lists the names in the session's default upload directory.
+func (c *client) uploads(t *testing.T, conn sessionInfo) []string {
+	t.Helper()
+	var entries []struct {
+		Name string `json:"name"`
+	}
+	body := c.agentFiles(t, conn, http.MethodGet, waasagent.PathList, waasagent.DefaultUploadDir, "", nil)
+	if err := json.Unmarshal(body, &entries); err != nil {
+		t.Fatalf("decoding the listing: %v (%.200s)", err, body)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name)
+	}
+	return names
+}
+
 // agentFiles calls one file route of the session's waas-agent through wwt
 // and returns the body of its 200.
 func (c *client) agentFiles(t *testing.T, conn sessionInfo, method, route, path, contentType string, body io.Reader) []byte {
+	t.Helper()
+	status, raw := c.agentRequest(t, conn, method, route, path, contentType, body)
+	if status != http.StatusOK {
+		t.Fatalf("%s %s through the waas-agent: status %d: %.200s", method, route, status, raw)
+	}
+	return raw
+}
+
+// agentRequest calls one file route of the session's waas-agent through wwt
+// and returns its status and body.
+func (c *client) agentRequest(t *testing.T, conn sessionInfo, method, route, path, contentType string, body io.Reader) (int, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(method, fmt.Sprintf("%s/p/agent/%s/waas%s?path=%s&token=%s",
 		c.base, conn.SessionID, route, url.QueryEscape(path), url.QueryEscape(conn.ConnectionToken)), body)
@@ -269,16 +304,21 @@ func (c *client) agentFiles(t *testing.T, conn sessionInfo, method, route, path,
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s %s through the waas-agent: status %d: %v: %.200s", method, route, resp.StatusCode, err, raw)
+	if err != nil {
+		t.Fatalf("%s %s through the waas-agent: status %d: %v", method, route, resp.StatusCode, err)
 	}
-	return raw
+	return resp.StatusCode, raw
+}
+
+// kubectlExec prepares a command in one container of the workspace's pod.
+func kubectlExec(ctx context.Context, ws workspaceInfo, container string, command ...string) *exec.Cmd {
+	return exec.CommandContext(ctx, "kubectl", append([]string{"exec", "-i", "-n", workloadNamespace(ws),
+		"deploy/" + ws.WorkloadName, "-c", container, "--"}, command...)...)
 }
 
 // verifySidecars reads the markers the init container and the sidecar
 // leave on the shared volume, from each container of the Deployment's pod.
 func verifySidecars(t *testing.T, ws workspaceInfo, _ sessionInfo) {
-	namespace := workloadNamespace(ws)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	for _, c := range []struct{ container, file string }{
@@ -289,8 +329,7 @@ func verifySidecars(t *testing.T, ws workspaceInfo, _ sessionInfo) {
 		var out []byte
 		var err error
 		for attempt := 0; attempt < 10; attempt++ {
-			out, err = exec.CommandContext(ctx, "kubectl", "exec", "-n", namespace,
-				"deploy/"+ws.WorkloadName, "-c", c.container, "--", "cat", c.file).CombinedOutput()
+			out, err = kubectlExec(ctx, ws, c.container, "cat", c.file).CombinedOutput()
 			if err == nil && strings.TrimSpace(string(out)) == "ok" {
 				break
 			}
@@ -725,6 +764,27 @@ func (c *client) templatesByProtocol() map[string]string {
 // the response's "data" envelope is decoded into out when non-nil.
 func (c *client) do(method, path string, body any, out any) {
 	c.t.Helper()
+	status, raw := c.send(method, path, body)
+	if status < 200 || status > 299 {
+		c.t.Fatalf("%s %s: status %d: %s", method, path, status, strings.TrimSpace(string(raw)))
+	}
+	if out == nil {
+		return
+	}
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Data == nil {
+		c.t.Fatalf("%s %s: unexpected response shape: %.200s", method, path, raw)
+	}
+	if err := json.Unmarshal(envelope.Data, out); err != nil {
+		c.t.Fatalf("%s %s: decoding data: %v", method, path, err)
+	}
+}
+
+// send performs an authenticated API call and returns its status and body.
+func (c *client) send(method, path string, body any) (int, []byte) {
+	c.t.Helper()
 	var payload io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -749,21 +809,7 @@ func (c *client) do(method, path string, body any, out any) {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		c.t.Fatalf("%s %s: status %d: %s", method, path, resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	if out == nil {
-		return
-	}
-	var envelope struct {
-		Data json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &envelope); err != nil || envelope.Data == nil {
-		c.t.Fatalf("%s %s: unexpected response shape: %.200s", method, path, raw)
-	}
-	if err := json.Unmarshal(envelope.Data, out); err != nil {
-		c.t.Fatalf("%s %s: decoding data: %v", method, path, err)
-	}
+	return resp.StatusCode, raw
 }
 
 // establishKasmSession opens wwt's kasm reverse proxy and reads the
