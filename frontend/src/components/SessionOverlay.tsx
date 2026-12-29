@@ -10,6 +10,7 @@ import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
+import { profileWithParams, remoteParamsInput } from '@/lib/sessionParams';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
 import { useAudioLink } from '@/hooks/useAudioLink';
@@ -60,8 +61,8 @@ const EMPTY_TARGET: SessionTarget = {
  * Every control only REFLECTS rights: clipboard toggles are clamped by
  * wwt to the policy grant, params are re-validated server-side at
  * connect time. The sections come from the protocol's capability-driven
- * menu (lib/viewers/menu.ts); this component only gates what needs the
- * live session (protocol count, reconnect params, session id).
+ * menu (lib/viewers/menu.ts). They unmount when the menu closes: whatever
+ * must outlive it (drafts, toggles, audio links, mutations) lives here.
  */
 export function SessionOverlay({
   workspace,
@@ -190,31 +191,8 @@ export function SessionOverlay({
     // An absent list is unknown, not "nothing": purge nothing then.
     const cleaned = allowedParams(merged, allowList && entry?.resolvedUserParams);
     if (isRemote) {
-      // Remote params live server-side on the entry itself; omitting the
-      // credentials keeps the stored Secret untouched. The tweaks land on
-      // the endpoint being used — other protocols keep their own params.
       saveRemote.mutate(
-        {
-          id: remote!.id,
-          input: {
-            name: remote!.name,
-            hostname: remote!.hostname,
-            protocols: target.protocols.map((p) => ({
-              name: p.name,
-              port: p.port ?? 0,
-              default: p.default,
-              files: p.files,
-              sftp: p.sftp,
-              params:
-                p.name === protocol
-                  ? Object.keys(cleaned).length > 0
-                    ? cleaned
-                    : undefined
-                  : p.params,
-            })),
-            macAddress: remote!.macAddress,
-          },
-        },
+        { id: remote!.id, input: remoteParamsInput(remote!, target.protocols, protocol, cleaned) },
         {
           onSuccess: () => {
             setParamDraft({});
@@ -225,19 +203,7 @@ export function SessionOverlay({
       return;
     }
     const settings = { ...user?.preferences?.workspaceSettings };
-    settings[workspace!.id] = {
-      ...saved,
-      // The params are tuned for the protocol the session runs: when the
-      // preference resolves to another one, name it, or they would read
-      // as that other protocol's.
-      ...(protocol !== protoSwitch.preferred && { protocol }),
-      params: cleaned,
-      paramsByProtocol: {
-        ...saved?.paramsByProtocol,
-        ...(saved?.params && { [protoSwitch.preferred]: saved.params }),
-        [protocol]: cleaned,
-      },
-    };
+    settings[workspace!.id] = profileWithParams(saved, protocol, protoSwitch.preferred, cleaned);
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
       {
