@@ -9,7 +9,7 @@ that can actually catch the failure you care about.
 |---|---|---|---|
 | Unit / component | fake client, sqlite, `httptest` | logic: reconcile decisions, policy math, handler contracts | `internal/**/*_test.go` in every module |
 | Integration | envtest (real apiserver + etcd), PostgreSQL service container | the **contracts of the real backends**: CRD schema/CEL, admission through the apiserver, SQL dialect divergence | `operator/test/envtest/`, `api-server/internal/repository/` |
-| End-to-end | kind cluster, deployed images | the assembled system: GC cascades, RBAC, webhook certs, networking | `test/smoke/` |
+| End-to-end | k3d cluster, deployed images | the assembled system: GC cascades, RBAC, webhook certs, networking | `test/smoke/` |
 
 ## Tier 1 — unit and component tests
 
@@ -114,7 +114,7 @@ the URL for the api-server leg.
 
 ## Tier 3 — smoke tests
 
-`test/smoke/` runs against a kind cluster with the real images: the GC
+`test/smoke/` runs against a k3d cluster with the real images: the GC
 cascade, RBAC as deployed, webhook certificates, wwt connectivity. See
 `docs/smoke-connections.md`.
 
@@ -131,9 +131,10 @@ access.
 
 ## Guard rails
 
-- **Coverage ratchet** (api-server): `hack/ci/coverage-ratchet.sh`
-  fails CI when per-package coverage drops below the floor
-  (handler ≥ 40 %, repository ≥ 50 %; measured 56 % / 78 % when set).
+- **Coverage ratchet**: `hack/ci/coverage-ratchet.sh` fails CI when
+  per-package coverage drops below the floor (api-server: handler ≥ 40 %,
+  repository ≥ 50 %, measured 56 % / 78 % when set; operator:
+  `pkg/policy` ≥ 84 %).
   Raise the floors as coverage grows; never lower them.
 - **Registry + exhaustiveness tests**: enumerations that exist in two
   representations (Go registry vs CRD enum, API model vs generated TS)

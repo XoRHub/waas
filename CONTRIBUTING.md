@@ -13,8 +13,10 @@ so local and CI can't drift.
 
 ## Before opening a PR
 
-One command reproduces the blocking CI gates that run locally without
-docker (details: [docs/ci-github.md](docs/ci-github.md)):
+One command runs the main local gates (details:
+[docs/ci-github.md](docs/ci-github.md)). CI blocks on more than this: the
+api-server postgres leg, the Helm gates, govulncheck and the security and
+image scans are not part of it.
 
 ```sh
 make check                       # lint + test (-race, incl. operator envtest) + generated-code drift, Go AND frontend
@@ -45,8 +47,8 @@ envtest and the smoke suite) is described in
 by release-please for versioning: `<type>(<scope>): <description>`, or
 `<type>: <description>` when no scope fits. Types in use: `feat`, `fix`,
 `docs`, `refactor`, `chore`, `ci`, `style`, `test`. Scopes in use:
-`operator`, `api-server`, `frontend`, `helm`, `shared`. Breaking
-changes take a `!`.
+`operator`, `api-server`, `wwt`, `frontend`, `helm`, `shared`, `deps`.
+Breaking changes take a `!`.
 
 Real examples from the history:
 

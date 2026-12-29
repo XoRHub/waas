@@ -6,7 +6,7 @@
 //
 // Scope note: envtest has NO kube-controller-manager, so ownerReference
 // garbage collection never runs here. These tests assert that ownerRefs
-// are SET; the actual cascade is only observable in the kind smoke test.
+// are SET; the actual cascade is only observable in the k3d smoke test.
 //
 // Run with `make test-envtest` (downloads the apiserver binaries via
 // setup-envtest). Without KUBEBUILDER_ASSETS every test skips, so a bare

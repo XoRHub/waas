@@ -24,11 +24,11 @@ change — stop and ask, don't route around it.
 ## Generated code — regenerate, never hand-edit
 
 CRDs/RBAC/deepcopy (`operator/`, `helm/waas/crds/`),
-`frontend/src/types.gen.ts` and `operator/docs/guacd-parameters.md` are
-generated. CI fails on drift. After touching their sources:
+`frontend/src/types.gen.ts`, `operator/docs/guacd-parameters.md` and
+`crd-schemas/` are generated. CI fails on drift. After touching their sources:
 
 ```sh
-make generate manifests docs-params generate-types
+make generate manifests docs-params generate-types crd-schemas
 ```
 
 ## Commits
@@ -36,7 +36,8 @@ make generate manifests docs-params generate-types
 Conventional Commits, atomic (one logical change, never a broken
 commit): `<type>(<scope>): <description>` — types `feat` `fix` `docs`
 `refactor` `chore` `ci` `style` `test`; scopes `operator` `api-server`
-`frontend` `helm` `shared` (omit when none fits); `!` for breaking.
+`wwt` `frontend` `helm` `shared` `deps` (omit when none fits); `!` for
+breaking.
 Real examples:
 
 ```
