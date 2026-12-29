@@ -225,9 +225,11 @@ consumers.
   the git tag only). The chart's release PR bumps its own
   `CHANGELOG.md` and `Chart.yaml`'s `version` field natively (helm
   strategy) — comments and the `appVersion` line are untouched.
-- **Procedure: merge either release PR, that's it.** The subsequent main
-  run rebuilds/scans the merged SHA, creates that package's tag + Release,
-  then runs the matching promotion job.
+- **Procedure, for either release PR: "Approve and run" the `smoke` run,
+  wait for it to be green, then merge.** `always-update` refreshes the
+  release PR on pushes to main, and each new head needs a fresh approval.
+  The subsequent main run rebuilds/scans the merged SHA, creates that
+  package's tag + Release, then runs the matching promotion job.
 - **Only the run for main's tip runs release-please.** release-please
   decides from main's *current* head (API), not from the run's
   `GITHUB_SHA`; main runs are long and never cancelled while running,

@@ -49,13 +49,14 @@ jobs:
       - name: Dump cluster state
         if: failure()
         run: |
+          set +e # one failing command must not skip the rest
           df -h /
           kubectl get pods -A -o wide
           kubectl get workspaces -A
           kubectl get events -A --sort-by=.lastTimestamp
           kubectl describe nodes
-          for w in $(kubectl -n waas get deploy,statefulset -o name); do
+          for w in $(kubectl -n waas get deploy,statefulset,job -o name); do
             echo "::group::logs $w"
-            kubectl -n waas logs "$w" --all-containers --tail=200 || true
+            kubectl -n waas logs "$w" --all-pods --all-containers --tail=200
             echo "::endgroup::"
           done
