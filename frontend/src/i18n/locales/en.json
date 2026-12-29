@@ -1,6 +1,5 @@
 {
   "app": {
-    "name": "WaaS",
     "loading": "Loading…",
     "error": "Something went wrong",
     "retry": "Retry",
@@ -47,12 +46,10 @@
     "empty": "You have no workspace yet. Ask your administrator to create one for you.",
     "open": "Open desktop",
     "starting": "Starting…",
-    "paused": "Paused",
     "resume": "Resume",
     "pause": "Pause",
     "newWorkspace": "New workspace",
     "template": "Template",
-    "name": "Name (optional)",
     "displayName": "Display name (optional)",
     "phase": {
       "Pending": "Pending",
@@ -101,7 +98,6 @@
     "removeFromFolder": "Remove from folder",
     "protocol": "Protocol",
     "protocolDefault": "default",
-    "protocolParams": "Connection parameters",
     "userSettings": "Your settings",
     "userSettingsHint": "Your own settings for this desktop. Empty = the template's value. They apply at the desktop's next restart.",
     "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
@@ -109,7 +105,6 @@
     "staleSettingsRemove": "Remove them when I save",
     "discardRuntimeConfirm": "Changes in the other sections are not applied and will be lost. Save anyway?",
     "discardConnectionConfirm": "Changes in the Connection section are not saved and will be lost. Apply anyway?",
-    "protocolParamDefault": "template default",
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",
     "kasmvncManagedConfig": "KasmVNC configuration (managed by the administrator)",
     "kasmvncManagedConfigHintTemplate": "Defined by the administrator on this template; your clipboard policy is layered on top when the workspace starts. Informational — not editable here.",
@@ -124,7 +119,6 @@
     "templatePlaceholder": "Select a template…",
     "showAdvancedParams": "Show advanced parameters",
     "advancedModeHint": "Deviations from the template, limited to what your policy and the template allow. Every override is recorded in the audit trail.",
-    "envOverrides": "Environment variables",
     "envName": "NAME",
     "envValue": "value",
     "addEnvVar": "Add variable",
@@ -235,8 +229,7 @@
     "wake": "Wake",
     "wakeHint": "Send a Wake-on-LAN magic packet via the platform relay.",
     "waking": "Waking the machine…",
-    "wakeWaitHint": "Sent a Wake-on-LAN packet; giving the machine time to boot before retrying.",
-    "addProtocol": "Add protocol"
+    "wakeWaitHint": "Sent a Wake-on-LAN packet; giving the machine time to boot before retrying."
   },
   "connect": {
     "connecting": "Connecting to your desktop…",
@@ -302,7 +295,6 @@
     "templates": "Templates",
     "users": "Users",
     "audit": "Audit trail",
-    "sessions": "Sessions",
     "backToPortal": "Back to portal",
     "fleetPage": {
       "workspace": "Workspace",
@@ -588,7 +580,6 @@
       "email": "Email",
       "password": "Password",
       "role": "Role",
-      "active": "Active",
       "maxWorkspaces": "Workspace quota",
       "lastLogin": "Last sign-in",
       "never": "Never",
@@ -723,7 +714,6 @@
     "clipboardManual": "Manual exchange",
     "clipboardReceived": "Received from workspace",
     "clipboardReceivedEmpty": "Nothing received yet — copy some text inside the workspace.",
-    "clipboardCopyLocal": "Copy",
     "clipboardSendPlaceholder": "Text to send to the workspace clipboard…",
     "clipboardSend": "Send to workspace",
     "clipboardInsecureHint": "Without HTTPS the browser blocks automatic sync: use Ctrl+V inside the session to paste, and this manual exchange to fetch a copy.",

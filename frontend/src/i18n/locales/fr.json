@@ -1,6 +1,5 @@
 {
   "app": {
-    "name": "WaaS",
     "loading": "Chargement…",
     "error": "Une erreur est survenue",
     "retry": "Réessayer",
@@ -47,12 +46,10 @@
     "empty": "Vous n'avez pas encore d'espace de travail. Demandez à votre administrateur d'en créer un.",
     "open": "Ouvrir le bureau",
     "starting": "Démarrage…",
-    "paused": "En pause",
     "resume": "Reprendre",
     "pause": "Mettre en pause",
     "newWorkspace": "Nouvel espace",
     "template": "Modèle",
-    "name": "Nom (optionnel)",
     "displayName": "Nom d'affichage (optionnel)",
     "phase": {
       "Pending": "En attente",
@@ -101,7 +98,6 @@
     "removeFromFolder": "Retirer du dossier",
     "protocol": "Protocole",
     "protocolDefault": "défaut",
-    "protocolParams": "Paramètres de connexion",
     "userSettings": "Vos réglages",
     "userSettingsHint": "Pour ce bureau uniquement. Vide = la valeur du template. Ils s'appliquent au prochain redémarrage du bureau.",
     "staleSettings": "Plus ouverts pour vous et ignorés par le bureau : {{list}}. Enregistrer une modification de vos réglages les supprime.",
@@ -109,7 +105,6 @@
     "staleSettingsRemove": "Les supprimer à l'enregistrement",
     "discardRuntimeConfirm": "Les modifications des autres sections ne sont pas appliquées et seront perdues. Enregistrer quand même ?",
     "discardConnectionConfirm": "Les modifications de la section Connexion ne sont pas enregistrées et seront perdues. Appliquer quand même ?",
-    "protocolParamDefault": "valeur du modèle",
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",
     "kasmvncManagedConfig": "Configuration KasmVNC (gérée par l'administrateur)",
     "kasmvncManagedConfigHintTemplate": "Définie par l'administrateur sur ce modèle ; votre policy presse-papiers s'y superpose au démarrage du workspace. Informative — non modifiable ici.",
@@ -124,7 +119,6 @@
     "templatePlaceholder": "Choisir un template…",
     "showAdvancedParams": "Afficher les paramètres avancés",
     "advancedModeHint": "Déviations par rapport au template, limitées à ce que votre policy et le template autorisent. Chaque override est journalisé dans l'audit.",
-    "envOverrides": "Variables d'environnement",
     "envName": "NOM",
     "envValue": "valeur",
     "addEnvVar": "Ajouter une variable",
@@ -235,8 +229,7 @@
     "wake": "Réveiller",
     "wakeHint": "Envoie un magic packet Wake-on-LAN via le relais de la plateforme.",
     "waking": "Réveil de la machine…",
-    "wakeWaitHint": "Paquet Wake-on-LAN envoyé ; on laisse la machine démarrer avant de réessayer.",
-    "addProtocol": "Ajouter un protocole"
+    "wakeWaitHint": "Paquet Wake-on-LAN envoyé ; on laisse la machine démarrer avant de réessayer."
   },
   "connect": {
     "connecting": "Connexion à votre bureau…",
@@ -302,7 +295,6 @@
     "templates": "Modèles",
     "users": "Utilisateurs",
     "audit": "Journal d'audit",
-    "sessions": "Sessions",
     "backToPortal": "Retour au portail",
     "fleetPage": {
       "workspace": "Espace de travail",
@@ -588,7 +580,6 @@
       "email": "Email",
       "password": "Mot de passe",
       "role": "Rôle",
-      "active": "Actif",
       "maxWorkspaces": "Quota d'espaces",
       "lastLogin": "Dernière connexion",
       "never": "Jamais",
@@ -723,7 +714,6 @@
     "clipboardManual": "Échange manuel",
     "clipboardReceived": "Reçu du workspace",
     "clipboardReceivedEmpty": "Rien reçu pour l’instant — copiez du texte dans le workspace.",
-    "clipboardCopyLocal": "Copier",
     "clipboardSendPlaceholder": "Texte à envoyer au presse-papiers du workspace…",
     "clipboardSend": "Envoyer au workspace",
     "clipboardInsecureHint": "Sans HTTPS, le navigateur bloque la synchronisation automatique : utilisez Ctrl+V dans la session pour coller, et cet échange manuel pour récupérer une copie.",
