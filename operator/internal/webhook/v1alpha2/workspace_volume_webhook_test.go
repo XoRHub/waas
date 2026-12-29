@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -173,5 +174,38 @@ func TestIdentityAndHomeVolumeAreImmutableOnUpdate(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// One retained volume, one workspace: a second claimant is refused at
+// creation, stored duplicates stay resumable.
+func TestVolumeAdoptionOfAVolumeASiblingNamesDenied(t *testing.T) {
+	attached := func(w *waasv1alpha2.Workspace) { w.Spec.HomeVolumeName = "old-home" }
+	v := newValidator(t, tpl(), catalogImage(), defaultPolicy(),
+		retainedPVC("old-home", "default", ownerUUID, "10Gi"), workspace("w0", attached))
+
+	_, err := v.ValidateCreate(asCaller(apiSA), workspace("w1", attached))
+	if !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "VolumeDenied") || !strings.Contains(err.Error(), `"w0"`) {
+		t.Fatalf("expected a Forbidden VolumeDenied naming w0, got %v", err)
+	}
+
+	// Neither a sibling on its way out nor a same-named claim in another
+	// namespace holds the volume.
+	now := metav1.Now()
+	dying := workspace("w0", attached, func(w *waasv1alpha2.Workspace) {
+		w.DeletionTimestamp, w.Finalizers = &now, []string{"waas.xorhub.io/test"}
+	})
+	elsewhere := workspace("w2", attached, func(w *waasv1alpha2.Workspace) { w.Spec.TargetNamespace = "elsewhere" })
+	free := newValidator(t, tpl(), catalogImage(), defaultPolicy(),
+		retainedPVC("old-home", "default", ownerUUID, "10Gi"), dying, elsewhere)
+	if _, err := free.ValidateCreate(asCaller(apiSA), workspace("w1", attached)); err != nil {
+		t.Fatalf("expected admit, got %v", err)
+	}
+
+	paused := workspace("w1", attached, func(w *waasv1alpha2.Workspace) { w.Spec.Paused = true })
+	resumed := paused.DeepCopy()
+	resumed.Spec.Paused = false
+	if _, err := v.ValidateUpdate(asCaller(apiSA), paused, resumed); err != nil {
+		t.Fatalf("a stored duplicate must stay resumable, got %v", err)
 	}
 }

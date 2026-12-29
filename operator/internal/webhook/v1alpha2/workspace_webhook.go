@@ -426,7 +426,9 @@ func (v *WorkspaceValidator) checkPlacementOwnership(ctx context.Context, ws *wa
 
 // checkHomeVolumeAdoption vets spec.homeVolumeName at creation: the PVC
 // must exist in the target namespace, be waas-managed, RETAINED (a live
-// workspace's home is never adoptable) and belong to the same owner.
+// workspace's home is never adoptable), belong to the same owner and not be
+// the home of another workspace already: the retained label stays until the
+// operator adopts the volume.
 func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *waasv1alpha2.Workspace) *policy.Denial {
 	key := types.NamespacedName{Namespace: ws.EffectiveTargetNamespace(), Name: ws.Spec.HomeVolumeName}
 	pvc := &corev1.PersistentVolumeClaim{}
@@ -445,6 +447,18 @@ func (v *WorkspaceValidator) checkHomeVolumeAdoption(ctx context.Context, ws *wa
 	if pvc.Labels[waasv1alpha2.LabelOwner] != ws.Spec.Owner {
 		return &policy.Denial{Reason: policy.ReasonVolumeDenied,
 			Message: fmt.Sprintf("volume %q belongs to another user", key.Name)}
+	}
+	all := &waasv1alpha2.WorkspaceList{}
+	if err := v.Client.List(ctx, all, client.InNamespace(ws.Namespace)); err != nil {
+		return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing workspaces: %v", err)}
+	}
+	for i := range all.Items {
+		sib := &all.Items[i]
+		if sib.Name != ws.Name && sib.Spec.Owner == ws.Spec.Owner && sib.DeletionTimestamp.IsZero() &&
+			sib.EffectiveTargetNamespace() == key.Namespace && sib.EffectiveHomeVolumeName() == key.Name {
+			return &policy.Denial{Reason: policy.ReasonVolumeDenied,
+				Message: fmt.Sprintf("volume %q is already the home of workspace %q", key.Name, sib.Name)}
+		}
 	}
 	return nil
 }
