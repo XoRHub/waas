@@ -544,6 +544,30 @@ describe('ConnectionSettingsDialog — edits on the other side', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it('no prompt for a saved protocol the workspace no longer offers', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onClose = vi.fn();
+    signIn({ username: 'marc', preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } } });
+    renderWithProviders(<ConnectionSettingsDialog workspace={workspace} onClose={onClose} />);
+    await section('Environment');
+    await click('Apply');
+
+    expect(onClose).toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('a profile save in flight disables Apply too, without prompting', async () => {
+    const { confirm } = open(false);
+    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
+    await chooseProtocol(/^ssh/);
+    await click('Save');
+    await section('Environment');
+
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    fireEvent.submit(document.getElementById('workspace-runtime-form') as HTMLFormElement);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it('Enter in a Connection section asks once and saves once', async () => {
     const { confirm } = open(true);
     apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
@@ -619,6 +643,21 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
 
     expect(confirm).toHaveBeenCalledOnce();
     expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
+
+  it('switching section while the settings are saving still saves the profile', async () => {
+    open([FPS], {});
+    let release = () => {};
+    apiMock.api.patch.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ data: {} } as never))),
+    );
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await save();
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    release();
+
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.api.patch.mock.calls[1][0]).toBe('/api/v1/me');
   });
 
   it('announces a stored value that is no longer settable and drops it on save', async () => {

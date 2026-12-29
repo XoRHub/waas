@@ -261,4 +261,66 @@ describe('WorkspaceRuntimeForm', () => {
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '250m', memory: '512Mi' } });
   });
+
+  it('a workspace polled while open neither counts as an edit nor gets overwritten', async () => {
+    const onApply = vi.fn();
+    const form = (ws: Workspace) => (
+      <>
+        <WorkspaceRuntimeForm workspace={ws} formId="rt" onApply={onApply} />
+        <button type="submit" form="rt">
+          Apply
+        </button>
+      </>
+    );
+    const { rerender } = renderWithProviders(form(workspace({ labels: { team: 'blue' } })));
+    await userEvent.click(await screen.findByRole('button', { name: /Metadata/ }));
+    await waitFor(() => expect(screen.getByDisplayValue('blue')).toBeEnabled());
+
+    rerender(
+      form(
+        workspace({
+          labels: { team: 'red' },
+          env: [{ name: 'A', value: '1' }],
+          nodeSelector: { zone: 'a' },
+          schedule: { timezone: 'UTC' },
+          resources: { cpu: '1', memory: '1Gi' },
+        }),
+      ),
+    );
+    await submit();
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('a downtime typed then erased is no change', async () => {
+    const onApply = renderForm(workspace(undefined));
+    await userEvent.click(await screen.findByRole('button', { name: /Schedule/ }));
+    const downtime = await screen.findByRole('textbox', { name: /Downtime|Stop/i });
+    await waitFor(() => expect(downtime).toBeEnabled());
+    await userEvent.type(downtime, '0');
+    await userEvent.clear(downtime);
+    await submit();
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('an absent toleration operator set back to Equal is no change', async () => {
+    const onApply = renderForm(workspace({ tolerations: [{ key: 'gpu' }] }));
+    const operator = await screen.findByRole('combobox', { name: /operator/i });
+    await waitFor(() => expect(operator).toBeEnabled());
+    await userEvent.selectOptions(operator, 'Exists');
+    await userEvent.selectOptions(operator, 'Equal');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('a label removed and added back in another position is no change', async () => {
+    const onApply = renderForm(workspace({ labels: { a: '1', b: '2' } }));
+    await userEvent.click(await screen.findByRole('button', { name: /Metadata/ }));
+    await waitFor(() => expect(screen.getByDisplayValue('a')).toBeEnabled());
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: /Add label/ }));
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'key' })[1], 'a');
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], '1');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
 });

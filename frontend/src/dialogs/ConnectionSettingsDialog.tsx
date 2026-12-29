@@ -161,7 +161,7 @@ export function ConnectionSettingsDialog({
           onCancel={onClose}
           label={t(onConnection ? 'app.save' : 'app.apply')}
           form={RUNTIME_FORM_ID}
-          disabled={updateOverrides.isPending || (onConnection && updateProfile.isPending)}
+          disabled={updateOverrides.isPending || updateProfile.isPending}
         />
       }
     >
@@ -175,15 +175,16 @@ export function ConnectionSettingsDialog({
         active={section}
         onSelect={(next) => {
           // The two kinds of sections share the mutation, not its error.
-          updateOverrides.reset();
+          // A reset in flight would drop the callback that saves the profile.
+          if (!updateOverrides.isPending) updateOverrides.reset();
           setSection(next);
         }}
         onApply={(input) => {
-          // Enter in a Connection field submits the hosting form too:
-          // there it means what the visible button says — disabled
-          // while a save is in flight, like the button.
+          // Enter in a field submits the hosting form too: it means what
+          // the visible button says, disabled while a save is in flight.
+          if (updateProfile.isPending || updateOverrides.isPending) return;
+          // In a Connection field, that button is Save.
           if (onConnection) {
-            if (updateProfile.isPending || updateOverrides.isPending) return;
             if (input && !window.confirm(t('portal.discardRuntimeConfirm'))) return;
             onSave();
             return;
