@@ -270,6 +270,51 @@ func TestUpdateProfileSSOAccountLocksIdentityAndPassword(t *testing.T) {
 	}
 }
 
+// A local account linked to SSO keeps its password (it still signs in
+// with it unless local login is off), so it must be able to change it.
+// Its identity stays the IdP's.
+func TestUpdateProfileLinkedAccountChangesItsPassword(t *testing.T) {
+	hash, err := HashPassword("old-password")
+	if err != nil {
+		t.Fatalf("hashing seed password: %v", err)
+	}
+	svc, users := newUserFixture(t, []model.User{
+		{ID: "u-alice", Username: "alice", PasswordHash: hash, OIDCSubject: "sub-alice"},
+	})
+	ctx := context.Background()
+	if _, err := svc.UpdateProfile(ctx, Actor{ID: "u-alice"}, UpdateProfileInput{DisplayName: strptr("New Name")}); err == nil {
+		t.Fatal("identity fields must stay IdP-owned on a linked account")
+	} else {
+		forbidden(t, err)
+	}
+	_, err = svc.UpdateProfile(ctx, Actor{ID: "u-alice"}, UpdateProfileInput{CurrentPassword: "wrong", NewPassword: "new-password"})
+	if !apierror.IsBadRequest(err) {
+		t.Fatalf("the current password is still required, got %v", err)
+	}
+	if _, err := svc.UpdateProfile(ctx, Actor{ID: "u-alice"}, UpdateProfileInput{CurrentPassword: "old-password", NewPassword: "new-password"}); err != nil {
+		t.Fatalf("password change on a linked account: %v", err)
+	}
+	stored, _ := users.FindByID(ctx, "u-alice")
+	if ok, _ := VerifyPassword("new-password", stored.PasswordHash); !ok {
+		t.Fatal("the new password must be stored")
+	}
+	if stored.TokensValidAfter == nil || stored.OIDCSubject != "sub-alice" {
+		t.Fatalf("want tokens revoked and the link kept, got %+v", stored)
+	}
+
+	// SSO as the only way in: the password opens nothing, so changing it
+	// is not offered, even with the right current one.
+	svc.WithLocalLoginDisabled(true)
+	_, err = svc.UpdateProfile(ctx, Actor{ID: "u-alice"}, UpdateProfileInput{CurrentPassword: "new-password", NewPassword: "another-one"})
+	forbidden(t, err)
+	if after, _ := users.FindByID(ctx, "u-alice"); after.PasswordHash != stored.PasswordHash {
+		t.Fatal("a refused change must leave the password as it was")
+	}
+	if _, err := svc.UpdateProfile(ctx, Actor{ID: "u-alice"}, UpdateProfileInput{Preferences: &model.UserPreferences{Theme: "dark"}}); err != nil {
+		t.Fatalf("preferences stay self-service when local login is off: %v", err)
+	}
+}
+
 func TestUpdateProfileSSOAccountKeepsPreferencesEditable(t *testing.T) {
 	svc, users := newUserFixture(t, []model.User{
 		{ID: "u-alice", Username: "alice", OIDCSubject: "sub-alice"},

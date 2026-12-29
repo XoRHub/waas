@@ -38,7 +38,8 @@ type UserService struct {
 	audit *AuditService
 
 	// localLoginDisabled mirrors WAAS_LOGIN_OIDC_ONLY. It switches the
-	// admin floor OFF for edits — see WithLocalLoginDisabled.
+	// admin floor OFF for edits — see WithLocalLoginDisabled — and the
+	// self-service password change with it (UpdateProfile).
 	localLoginDisabled bool
 
 	// Set by WithOwnedResources; nil kube = Delete checks nothing in the
@@ -326,15 +327,16 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 	if err != nil {
 		return nil, err
 	}
-	// IdP-owned account: identity and credentials are managed by the
-	// identity provider — only preferences are self-service.
-	if user.OIDCSubject != "" {
-		if in.DisplayName != nil || in.Email != nil {
-			return nil, apierror.Forbidden("identity fields are managed by your identity provider")
-		}
-		if in.NewPassword != "" || in.CurrentPassword != "" {
-			return nil, apierror.Forbidden("password sign-in is managed by your identity provider")
-		}
+	// IdP-owned account: identity is managed by the identity provider.
+	if user.OIDCSubject != "" && (in.DisplayName != nil || in.Email != nil) {
+		return nil, apierror.Forbidden("identity fields are managed by your identity provider")
+	}
+	// A password is self-service only where it opens something: an
+	// account provisioned by SSO has none, and under WAAS_LOGIN_OIDC_ONLY
+	// nobody signs in with one. A local account linked to SSO kept its
+	// own and, local login allowed, still uses it.
+	if (in.NewPassword != "" || in.CurrentPassword != "") && (user.PasswordHash == "" || s.localLoginDisabled) {
+		return nil, apierror.Forbidden("password sign-in is managed by your identity provider")
 	}
 	if in.DisplayName != nil {
 		user.DisplayName = *in.DisplayName
