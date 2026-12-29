@@ -740,7 +740,7 @@ func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model
 	}
 	secret.Labels["app.kubernetes.io/managed-by"] = "waas-api-server"
 	secret.Labels["waas.xorhub.io/remote-workspace"] = rw.ID
-	secret.Labels[ownerLabel] = rw.OwnerID
+	secret.Labels[waasv1alpha2.LabelOwner] = rw.OwnerID
 
 	supplied := in.secretKeys()
 	for _, key := range stale {

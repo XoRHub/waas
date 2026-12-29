@@ -114,7 +114,7 @@ func TestEventHubRelaysWorkspaceWatch(t *testing.T) {
 	sentinel := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "watch-sentinel", Namespace: testNS,
-			Labels: map[string]string{ownerLabel: "owner-1"},
+			Labels: map[string]string{waasv1alpha2.LabelOwner: "owner-1"},
 		},
 		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
 	}
@@ -130,7 +130,7 @@ func TestEventHubRelaysWorkspaceWatch(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "w1",
 			Namespace: testNS,
-			Labels:    map[string]string{ownerLabel: "owner-1"},
+			Labels:    map[string]string{waasv1alpha2.LabelOwner: "owner-1"},
 		},
 		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl", Owner: "owner-1"},
 	}
@@ -154,7 +154,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	// to the PVC's owner label.
 	go hub.RunWatch(ctx, kube, &waasv1alpha2.WorkspaceTemplateList{}, "templates", nil)
 	go hub.RunWatch(ctx, kube, &corev1.PersistentVolumeClaimList{}, "volumes",
-		func(obj k8sclient.Object) string { return obj.GetLabels()[ownerLabel] })
+		func(obj k8sclient.Object) string { return obj.GetLabels()[waasv1alpha2.LabelOwner] })
 
 	alice, cancelAlice := hub.Subscribe("alice", false)
 	bob, cancelBob := hub.Subscribe("bob", false)
@@ -196,7 +196,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	pvcSentinel := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "watch-sentinel-home", Namespace: testNS,
-			Labels: map[string]string{ownerLabel: "alice"},
+			Labels: map[string]string{waasv1alpha2.LabelOwner: "alice"},
 		},
 	}
 	if err := kube.Create(ctx, pvcSentinel); err != nil {
@@ -210,7 +210,7 @@ func TestEventHubGenericWatchBroadcastAndOwnerScoping(t *testing.T) {
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "home-1", Namespace: testNS,
-			Labels: map[string]string{ownerLabel: "alice"},
+			Labels: map[string]string{waasv1alpha2.LabelOwner: "alice"},
 		},
 	}
 	if err := kube.Create(ctx, pvc); err != nil {

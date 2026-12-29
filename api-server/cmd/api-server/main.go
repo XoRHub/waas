@@ -178,7 +178,7 @@ func run() error {
 		catalogWorker.OnImageEvent, k8sclient.InNamespace(cfg.WorkspaceNamespace))
 	go events.RunWatch(ctx, kube, &waasv1alpha2.WorkspacePolicyList{}, "policies", nil, k8sclient.InNamespace(cfg.WorkspaceNamespace))
 	go events.RunWatch(ctx, kube, &corev1.PersistentVolumeClaimList{}, "volumes",
-		func(obj k8sclient.Object) string { return obj.GetLabels()["waas.xorhub.io/owner"] },
+		func(obj k8sclient.Object) string { return obj.GetLabels()[waasv1alpha2.LabelOwner] },
 		k8sclient.MatchingLabels{"app.kubernetes.io/managed-by": "waas-operator"})
 
 	router := server.New(cfg, signer, users, server.Handlers{

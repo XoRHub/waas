@@ -235,7 +235,7 @@ func (s *TemplateService) visible(ctx context.Context, actor Actor) ([]waasv1alp
 	}
 	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace),
-		client.MatchingLabels{ownerLabel: actor.ID}); err != nil {
+		client.MatchingLabels{waasv1alpha2.LabelOwner: actor.ID}); err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
 	for i := range workspaces.Items {
