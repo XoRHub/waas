@@ -135,7 +135,7 @@ lint-frontend: $(FRONTEND_DEPS)
 # golangci-lint formatters (gofmt) on the Go modules.
 format: $(FRONTEND_DEPS)
 	cd frontend && npm run format
-	@for m in $(GO_MODULES); do \
+	@for m in $(GO_LINT_MODULES); do \
 		echo "==> fmt $$m"; \
 		(cd $$m && golangci-lint fmt) || exit 1; \
 	done
@@ -215,7 +215,7 @@ coverage-frontend: $(FRONTEND_DEPS)
 		--coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts'
 
 tidy:
-	@for m in $(GO_MODULES); do \
+	@for m in $(GO_LINT_MODULES); do \
 		echo "==> tidy $$m"; \
 		(cd $$m && go mod tidy) || exit 1; \
 	done
