@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
+import { HOME_MOUNT_PATH_PATTERN } from './validate';
 import type { DeploymentRecommendation } from '@/types';
 import { GroupsPicker } from '@/components/GroupsPicker';
 import { CatalogImageField } from './CatalogImageField';
@@ -226,6 +227,8 @@ export function IdentityFields({
             className={`${field} font-mono`}
             value={input.homeVolume?.mountPath ?? ''}
             onChange={(e) => setHome(['mountPath'], e.target.value)}
+            pattern={HOME_MOUNT_PATH_PATTERN}
+            title={t('admin.templatesPage.homeMountPathInvalid')}
             placeholder={defaultHome}
           />
           <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">

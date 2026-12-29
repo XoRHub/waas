@@ -706,6 +706,11 @@ const DefaultHomeSize = "10Gi"
 // does not say otherwise (the waas-core-images convention).
 const DefaultHomeMountPath = "/home/waas_user"
 
+// HomeMountPathPattern is the CRD pattern of homeVolume.mountPath, for the
+// callers refusing a value before the cluster does. The marker cannot name
+// a constant: an envtest holds the two together.
+const HomeMountPathPattern = `^/[^\0]+[^/\0]$`
+
 // EffectiveHomeMountPath returns the template's home mount path, or the
 // default: the home of the images of a protocol it serves that has one
 // (the shared registry's HomeDir: /home/kasm-user for kasmvnc, also next

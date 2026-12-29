@@ -356,6 +356,7 @@
       "homeSize": "Taille du home",
       "homeMountPath": "Point de montage du home",
       "homeMountPathHint": "Vide = /home/kasm-user pour un template kasmvnc, /config pour un template selkies, /home/waas_user sinon. S'applique aux pods déployés après l'enregistrement.",
+      "homeMountPathInvalid": "Chemin absolu d'au moins 3 caractères, sans barre oblique finale",
       "description": "Description",
       "allowedGroupsHint": "Vide = aucune restriction supplémentaire. Sinon l'utilisateur doit appartenir à au moins un de ces groupes IdP, en plus des groupes de l'image (les deux doivent passer). Sensible à la casse.",
       "logo": "Logo",

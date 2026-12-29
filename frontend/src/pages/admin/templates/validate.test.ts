@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { validateClaimSpec } from './validate';
+import { validateClaimSpec, HOME_MOUNT_PATH_PATTERN } from './validate';
 
 describe('validateClaimSpec', () => {
   it('accepts an empty or well-shaped spec', () => {
@@ -47,5 +47,16 @@ describe('validateClaimSpec', () => {
     ] as const) {
       expect(validateClaimSpec(spec)[0]?.message).toContain(field);
     }
+  });
+});
+
+describe('HOME_MOUNT_PATH_PATTERN', () => {
+  // HTML `pattern` is compiled with the `v` flag, like the browser does.
+  const re = new RegExp('^(?:' + HOME_MOUNT_PATH_PATTERN + ')$', 'v');
+  it.each(['/ab', '/data', '//a'])('accepts %s', (p) => {
+    expect(re.test(p)).toBe(true);
+  });
+  it.each(['/', '/a', '/data/', 'data'])('rejects %s', (p) => {
+    expect(re.test(p)).toBe(false);
   });
 });

@@ -2,12 +2,15 @@ package envtest
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -247,6 +250,34 @@ func TestWorkspaceTemplateEnums(t *testing.T) {
 	tpl.Spec.Placement.PodSecurity = &waasv1alpha2.PodSecuritySpec{Enforce: waasv1alpha2.PodSecurityRestricted}
 	if err := adminCli.Create(ctx, tpl); err != nil {
 		t.Fatalf("a partial podSecurity block must be admitted: %v", err)
+	}
+}
+
+// HomeMountPathPattern is what the api-server refuses with: it must admit
+// and refuse exactly what the served schema does.
+func TestWorkspaceTemplateHomeMountPathPattern(t *testing.T) {
+	requireEnv(t)
+	ns := newNS(t, "crd-mount-path")
+	ctx := context.Background()
+	re := regexp.MustCompile(waasv1alpha2.HomeMountPathPattern)
+
+	for i, path := range []string{"/data", "/ab", "//a", "/a b", "/", "/a", "/é", "/data/", "data", "/da\x00ta"} {
+		tpl := &waasv1alpha2.WorkspaceTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("path-%d", i), Namespace: ns},
+			Spec: waasv1alpha2.WorkspaceTemplateSpec{
+				DisplayName: "Test", OS: waasv1alpha2.OSLinux,
+				Image:      "ghcr.io/xorhub/waas/desktop-xfce:1.0.0",
+				Protocols:  []waasv1alpha2.WorkspaceProtocol{{Name: "vnc", Port: 5901}},
+				HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{MountPath: path},
+			},
+		}
+		err := adminCli.Create(ctx, tpl)
+		if err != nil && !apierrors.IsInvalid(err) {
+			t.Fatalf("creating %q: %v", path, err)
+		}
+		if admitted := err == nil; admitted != re.MatchString(path) {
+			t.Errorf("mount path %q: admitted by the schema = %v, pattern disagrees (%v)", path, admitted, err)
+		}
 	}
 }
 

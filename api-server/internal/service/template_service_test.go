@@ -479,6 +479,15 @@ func TestTemplateInputRefusals(t *testing.T) {
 		t.Fatalf("a relative mount path must be a 400 naming the field, got %v", err)
 	}
 
+	// What the CRD pattern refuses: a 400 here, not the cluster's Invalid.
+	for _, path := range []string{"/", "/a", "/data/", "/da\x00ta"} {
+		in := relative
+		in.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{MountPath: path}
+		if _, err := specFromInput(in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "homeVolume.mountPath") {
+			t.Fatalf("mount path %q must be a 400 naming the field, got %v", path, err)
+		}
+	}
+
 	// The input can express a Block claim since it carries the whole
 	// spec: refused on create too, like the webhook.
 	block := corev1.PersistentVolumeBlock

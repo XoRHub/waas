@@ -6,8 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
-	"strings"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -30,6 +30,8 @@ import (
 	"github.com/xorhub/waas/operator/pkg/schedule"
 	"github.com/xorhub/waas/shared/auth"
 )
+
+var homeMountPathRE = regexp.MustCompile(waasv1alpha2.HomeMountPathPattern)
 
 // TemplateService manages WorkspaceTemplate CRs. Templates live in the
 // cluster only (GitOps-first): kubectl-applied and API-created templates are
@@ -456,8 +458,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	// claim field is passed through; what volumeName, selector and
 	// dataSource may point at is the cluster's to control.
 	spec.HomeVolume = restHomeVolume(in.HomeVolume)
-	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !strings.HasPrefix(spec.HomeVolume.MountPath, "/") {
-		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path")
+	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !homeMountPathRE.MatchString(spec.HomeVolume.MountPath) {
+		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path of at least 3 characters, without a trailing slash")
 	}
 	// No previous spec to pass: the REST grandfathers nothing (a stored
 	// empty storage class has just been unset by restHomeVolume).
