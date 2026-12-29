@@ -20,10 +20,13 @@ afterEach(() => {
  * the script runs in the pane's iframe, around a client of its own, and
  * what each end posts is delivered to the other as the browser would.
  */
-const mount = async () => {
+const mount = async (keyRemap?: Record<string, string>) => {
   const on = { onReady: vi.fn(), onFailed: vi.fn(), onActivity: vi.fn(), onClientMessage: vi.fn() };
   const ref = createRef<DesktopFrameHandle>();
-  const { container } = render(<DesktopFrame ref={ref} path="p/kasmvnc/s1" {...on} />);
+  const frame = (table = keyRemap) => (
+    <DesktopFrame ref={ref} path="p/kasmvnc/s1" keyRemap={table} {...on} />
+  );
+  const { container, rerender } = render(frame());
   await act(async () => {});
   const wrapper = container.querySelector('iframe')!.contentWindow!;
   // jsdom does not load the wrapper page: its one element stands here.
@@ -31,6 +34,9 @@ const mount = async () => {
   inner.dataset.ready = '#noVNC_container';
   const client = inner.contentWindow! as Window & typeof globalThis;
   client.document.body.appendChild(client.document.createElement('div')).id = 'noVNC_container';
+  // What the client's socket puts on the wire.
+  const wire = vi.fn();
+  client.WebSocket.prototype.send = wire;
 
   // The page's own listeners (message), called as the browser would.
   const listeners: Record<string, ((e: unknown) => void)[]> = {};
@@ -61,7 +67,24 @@ const mount = async () => {
     client.document.dispatchEvent(ev);
     return ev.defaultPrevented;
   };
-  return { on, ref, client, toClient, fromClient, press };
+  /** A key the client sends: the keysym that leaves for the desktop. */
+  const type = (keysym: number) => {
+    client.WebSocket.prototype.send(Uint8Array.of(4, 1, 0, 0, 0, 0, keysym >> 8, keysym & 255));
+    const sent = wire.mock.lastCall![0] as Uint8Array;
+    client.WebSocket.prototype.send(Uint8Array.of(4, 0, 0, 0, 0, 0, keysym >> 8, keysym & 255));
+    return (sent[6] << 8) | sent[7];
+  };
+  return {
+    on,
+    ref,
+    client,
+    toClient,
+    fromClient,
+    press,
+    wire,
+    type,
+    setRemap: (t: Record<string, string>) => rerender(frame(t)),
+  };
 };
 
 describe('DesktopFrame and the wrapper page script, end to end', () => {
@@ -94,6 +117,22 @@ describe('DesktopFrame and the wrapper page script, end to end', () => {
     expect(toClient.mock.calls).toEqual([
       [{ action: 'clipboardsnd', value: 'to desktop' }, origin],
     ]);
+  });
+
+  it("has the page apply the user's key remap, from the next key after an edit", async () => {
+    const { type, setRemap } = await mount({ '0x61': '0x62' });
+    expect(type(0x61)).toBe(0x62);
+    setRemap({ '0x61': '0x63', '0xffe7': '0xffe3' });
+    expect(type(0x61)).toBe(0x63);
+    // The Windows key: Meta in the rule, Super from the KasmVNC client.
+    expect(type(0xffeb)).toBe(0xffe3);
+    setRemap({});
+    expect(type(0x61)).toBe(0x61);
+  });
+
+  it('leaves the sockets of a client without key remap alone (selkies)', async () => {
+    const { client, wire } = await mount();
+    expect(client.WebSocket.prototype.send).toBe(wire);
   });
 
   it('takes its two shortcuts from the desktop only while it has a use for them, and replays them', async () => {

@@ -66,6 +66,112 @@ describe('KeyRemapEditor', () => {
     expect(add).toBeDisabled();
   });
 
+  it('takes a character typed on a list as that key, not as a search among the names', () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{}} onChange={onChange} />);
+
+    // Left to the browser, "a" would select Alt_L: the event is consumed.
+    expect(fireEvent.keyDown(sourceSelect(), { key: 'a' })).toBe(false);
+    expect(sourceSelect()).toHaveValue('0x61');
+    expect(fireEvent.keyDown(screen.getByLabelText('Send instead'), { key: 'é' })).toBe(false);
+    expect(screen.getByLabelText('Send instead')).toHaveValue('0xe9');
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(onChange).toHaveBeenLastCalledWith({ '0x61': '0xe9' });
+
+    // An existing rule's target, the same way.
+    fireEvent.keyDown(screen.getByLabelText('Send instead of a'), { key: 'b' });
+    expect(onChange).toHaveBeenLastCalledWith({ '0x61': '0x62' });
+  });
+
+  it('takes the character typed in the box next to a list, where an open list never hears a key', () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{}} onChange={onChange} />);
+    const box = (field: string) => screen.getByLabelText(`${field}: type a character`);
+
+    fireEvent.change(box('Source key'), { target: { value: 'a' } });
+    expect(sourceSelect()).toHaveValue('0x61');
+    expect(box('Source key')).toHaveValue('a');
+    // Typed over the last one, wherever the caret was.
+    fireEvent.change(box('Source key'), { target: { value: 'œa' } });
+    expect(sourceSelect()).toHaveValue('0x1000153');
+    fireEvent.change(box('Send instead'), { target: { value: '€' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    expect(onChange).toHaveBeenLastCalledWith({ '0x1000153': '0x10020ac' });
+    // No key chosen: the box is empty again.
+    expect(box('Source key')).toHaveValue('');
+
+    fireEvent.change(box('Send instead of œ'), { target: { value: '€b' } });
+    expect(onChange).toHaveBeenLastCalledWith({ '0x1000153': '0x62' });
+  });
+
+  it('waits for the end of a composition (dead key, IME) to take the character', () => {
+    render(<Harness initial={{}} onChange={vi.fn()} />);
+    const box = screen.getByLabelText('Source key: type a character');
+    fireEvent.compositionStart(box);
+    fireEvent.change(box, { target: { value: '^' } });
+    expect(sourceSelect()).toHaveValue('');
+    expect(box).toHaveValue('^');
+    fireEvent.compositionEnd(box, { target: { value: 'ê' } });
+    expect(sourceSelect()).toHaveValue('0xea');
+    expect(box).toHaveValue('ê');
+  });
+
+  it('does not report a key that is the one already chosen (a held key repeats)', () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{ '0xffeb': '0x62' }} onChange={onChange} />);
+    // Asked again each time: the capture replaces the list for a moment.
+    const target = () => screen.getByLabelText('Send instead of Super_L');
+
+    fireEvent.keyDown(target(), { key: 'b' });
+    fireEvent.change(screen.getByLabelText('Send instead of Super_L: type a character'), {
+      target: { value: 'bb' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send instead of Super_L: press the key itself' }),
+    );
+    act(() => guac.keyboards.at(-1)!.onkeydown!(0x62));
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(target(), { key: 'c' });
+    fireEvent.keyDown(target(), { key: 'c', repeat: true });
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the keys that operate a list, and the shortcuts, to the browser', () => {
+    render(<Harness initial={{}} onChange={vi.fn()} />);
+    for (const init of [
+      { key: 'ArrowDown' },
+      { key: ' ' },
+      { key: 'Enter' },
+      { key: 'r', ctrlKey: true },
+    ]) {
+      expect(fireEvent.keyDown(sourceSelect(), init)).toBe(true);
+    }
+    expect(sourceSelect()).toHaveValue('');
+  });
+
+  it('offers to press the key itself next to each list, the target included', () => {
+    const onChange = vi.fn();
+    render(<Harness initial={{ '0xffeb': '0xffe9' }} onChange={onChange} />);
+    for (const field of ['Source key', 'Send instead', 'Send instead of Super_L']) {
+      expect(
+        screen.getByRole('button', { name: `${field}: press the key itself` }),
+      ).toBeInTheDocument();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send instead: press the key itself' }));
+    expect(screen.getByRole('button', { name: 'Press a key…' })).toHaveFocus();
+    act(() => guac.keyboards.at(-1)!.onkeydown!(0xffbe));
+    expect(screen.getByLabelText('Send instead')).toHaveValue('0xffbe');
+    expect(screen.getByLabelText('Send instead')).toHaveFocus();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send instead of Super_L: press the key itself' }),
+    );
+    act(() => guac.keyboards.at(-1)!.onkeydown!(0x7a));
+    expect(onChange).toHaveBeenLastCalledWith({ '0xffeb': '0x7a' });
+  });
+
   it('captures a key from the same field and shows it as an extra option', () => {
     const onChange = vi.fn();
     render(<Harness initial={{}} onChange={onChange} />);

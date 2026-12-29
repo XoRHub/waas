@@ -70,18 +70,18 @@ describe('menu', () => {
   });
 
   describe('key remap', () => {
-    it.each(['vnc', 'rdp', 'ssh'])('is supported on %s', (protocol) => {
+    it.each(['vnc', 'rdp', 'ssh', 'kasmvnc'])('is supported on %s', (protocol) => {
       expect(section(menu(protocol, caps(), protocolMeta, inCluster), 'keyRemap')).toEqual({
         id: 'keyRemap',
         state: 'supported',
       });
     });
 
-    it('is unavailable on kasmvnc with the server reason, not silently absent', () => {
-      expect(section(menu('kasmvnc', caps(), protocolMeta, inCluster), 'keyRemap')).toEqual({
+    it('is unavailable on selkies with the server reason, not silently absent', () => {
+      expect(section(menu('selkies', caps(), protocolMeta, inCluster), 'keyRemap')).toEqual({
         id: 'keyRemap',
         state: 'unavailable',
-        reason: expect.stringContaining('the KasmVNC viewer has no remap hook'),
+        reason: expect.stringContaining('the Selkies client has no remap hook'),
       });
     });
   });

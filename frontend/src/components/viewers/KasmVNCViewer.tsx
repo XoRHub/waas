@@ -5,8 +5,12 @@ import { useAnnexCookie } from '@/hooks/useAnnexCookie';
 import { DESKTOP_GESTURE } from '@/lib/kasmAudio';
 import { desktopRoute } from '@/lib/desktopRoute';
 import { kasmvncPath } from '@/lib/kasmvncPath';
+import { useAuthStore } from '@/stores/authStore';
 import { DesktopFrame, type DesktopFrameHandle } from '@/components/viewers/DesktopFrame';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
+
+// One object for "no rule": a new one at each render would be sent again.
+const NO_REMAP: Record<string, string> = {};
 
 // KasmVNC client connection_state → pane state. 'disconnected' is final:
 // its auto-reconnect ('reconnecting') is turned off in the URL below.
@@ -25,12 +29,13 @@ const KASM_STATES: Record<string, ConnectionState> = {
  * disconnects cleanly on unload): that is the session's disconnect.
  */
 export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function KasmVNCViewer(
-  { result, workspaceId, clipboard, onStateChange, onEnd, onActivity, autoFocus },
+  { result, workspaceId, clipboard, onStateChange, onEnd, onActivity, autoFocus, sound },
   ref,
 ) {
   const { t } = useTranslation();
   const frameRef = useRef<DesktopFrameHandle>(null);
   const caps = result.capabilities;
+  const keyRemap = useAuthStore((s) => s.user?.preferences?.keyRemap) ?? NO_REMAP;
 
   const path = desktopRoute(kasmvncPath(encodeURIComponent(result.sessionId)), result.desktopsHost);
   // Files and sound ride the waas-agent's routes, which have a cookie of
@@ -61,7 +66,6 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       // actually blocks a denied direction in the container.
       clipboard_up: '1',
       clipboard_down: '1',
-      clipboard_seamless: '1',
       path: `${kasmvncPath(result.sessionId)}/websockify`,
       // Medium, always: the removed quality menu (or the native sidebar)
       // may have stored lossless in localStorage (10-17x the bandwidth).
@@ -71,6 +75,13 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     // parameter is absent. Only the server-resolved template opt-in
     // makes the controls visible; DLP remains enforced server-side.
     if (result.capabilities?.extras?.showSidebar === 'true') q.set('show_control_bar', '1');
+    // Seamless clipboard: the client reads the browser's clipboard at the
+    // first click after each focus. Firefox asks the user to confirm every
+    // such read (a "Paste" popup under the pointer). Without its control
+    // bar the client turns the setting off there by itself, even asked
+    // for; with the bar it obeys the URL, so it is left to its default
+    // for the browser (off in Firefox and Safari).
+    else q.set('clipboard_seamless', '1');
     return q;
   }, [result]);
 
@@ -128,6 +139,9 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       path={path}
       query={query}
       capabilities={caps}
+      keyRemap={keyRemap}
+      // The desktop's bell is a sound of the session: off with it.
+      bell={!!sound}
       // The client's extra displays: it asks where the screens are.
       features={['window-management']}
       // The client reports its own state (connection_state): a loaded

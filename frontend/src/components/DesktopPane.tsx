@@ -71,6 +71,8 @@ export const DesktopPane = forwardRef<
      *  (the preference may name another). */
     onCapabilities?: (caps: SessionCapabilities, protocol: string) => void;
     autoFocus?: boolean;
+    /** The session's sound is on (the session menu's switch). */
+    sound?: boolean;
     /** The page's own buttons, in the pull-down next to the warnings. */
     tabActions?: ReactNode;
   }
@@ -83,6 +85,7 @@ export const DesktopPane = forwardRef<
     onUpstreamUnreachable,
     onCapabilities,
     autoFocus,
+    sound,
     tabActions,
   },
   ref,
@@ -295,6 +298,7 @@ export const DesktopPane = forwardRef<
             onActivity={markActive}
             // eslint-disable-next-line jsx-a11y/no-autofocus -- the caller's opt-in, passed through
             autoFocus={autoFocus}
+            sound={sound}
           />
         )}
         {/* Always mounted: a live region announces changes of its content. */}

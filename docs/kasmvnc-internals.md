@@ -373,6 +373,25 @@ hidden, using these messages, checked against the client served by
   `user_session.idle_timeout` of a template's KasmVNC config is
   untouched: Xvnc closes the connection, and the pane reports a plain
   disconnect.
+- **Seamless clipboard**: with `clipboard_seamless` the client reads
+  the browser's clipboard at the first click in the desktop after each
+  change of focus, and hands it to the desktop. Chromium asks for the
+  permission once; Firefox asks the user to confirm every read, with a
+  "Paste" popup under the pointer that takes the keyboard. Without its
+  control bar the client turns the setting off in Firefox and Safari by
+  itself, whatever the URL says, so the portal asks for it; with the
+  bar (`show_control_bar=1`) the client obeys the URL, so the portal
+  leaves the parameter out and the client's default for the browser
+  applies (on, off in Firefox and Safari, where the session menu's
+  manual exchange and the client's own clipboard panel remain).
+- **Bell**: the client plays an audio element (`#noVNC_bell`) at each
+  bell of the desktop (a terminal's, a GTK error bell), which is no
+  stream of the waas-agent. The wrapper page mutes the element at every
+  load of the client and unmutes it while the portal says the session's
+  sound is on (the session menu's switch), live. A session without the
+  right to sound therefore has a silent bell. Checked against the
+  1.5.1 client; if a release renames the element the bell rings again
+  whatever the switch, and nothing else breaks.
 - **Load fallback**: the client reports its own state, so a loaded page
   does not mean "connected". A page without the client's
   `noVNC_container` element is an error page, and the pane shows the
@@ -406,6 +425,8 @@ served from another origin than the portal's (§ Two hostnames).
 | page → portal | `{waas: 'client', action, value}` | a message of the KasmVNC client, among `connection_state`, `idle_session_timeout`, `fullscreen`, `clipboardrx`, `enable_audio`; `value` is a string or absent |
 | portal → page | `{waas: 'keys', menu, escape}` | the shortcuts the portal takes (`hooks/useEscape.ts`), at `ready` and at every change: `Ctrl+Alt+M` where a session menu exists (not in the split view), `Escape` while a surface it closes is open. The rest of the time, and until the portal has said anything, both keys are the desktop's |
 | portal → page | `{waas: 'clipboard', text}` | posted to the client as `clipboardsnd` |
+| portal → page | `{waas: 'remap', table}` | the user's key remap (`UserPreferences.keyRemap`: hex keysym to hex keysym), for a KasmVNC client only, at `ready` and at every change (§ Key remap) |
+| portal → page | `{waas: 'bell', on}` | whether the client's bell may ring, for a KasmVNC client only, at `ready` and at every change (§ Portal integration, Bell) |
 
 - **Both ends check `event.source` and `event.origin`** and post to the
   other's origin, never `*`: the portal takes the iframe's window and
@@ -448,6 +469,91 @@ served from another origin than the portal's (§ Two hostnames).
   script and style by hash, framing of its own origin, and nothing else
   (`default-src 'none'`), `frame-ancestors 'self'` (the portal's origin
   with two hostnames), `nosniff` and `Referrer-Policy: no-referrer`.
+
+### Key remap
+
+The key remap a user edits in the session menu or their profile
+(`UserPreferences.keyRemap`, the rules the guacd viewer applies) is
+applied to a KasmVNC session by the wrapper page, live: an edit holds
+from the next key, without a reconnect.
+
+- **Where.** The page wraps `WebSocket.prototype.send` of the client's
+  window (`rewriteKey`, `frame.js`) and rewrites the key messages on
+  their way out, after the client has turned the browser's events into
+  keysyms (layout, AltGr, its own macOS handling). No DOM event is
+  forged. Only once the portal has sent a rule: it sends none for
+  Selkies, and a user without rules has none, so their sockets stay
+  untouched (once patched, a socket stays so when the last rule goes).
+  The client's extra displays send their keys through the first
+  window's socket, so one patch covers them.
+- **Every key the client sends.** The keys it generates itself go
+  through the rules like the typed ones: the BackSpace of an IME
+  correction, the Control of a pinch-to-zoom, the keys of its on-screen
+  bar.
+- **On upgrade.** Rules a user saved earlier, for their RDP, VNC or SSH
+  sessions, start applying to their KasmVNC sessions too.
+- **Wire format: a dependency on KasmVNC, to check again at each
+  release of it.** Read in the client of KasmVNC 1.5.1
+  (`kasmweb/*:1.19.0`; upstream `core/rfb.js`, `RFB.messages`): a key is
+  `KeyEvent` (`[4, down, 0, 0, keysym u32]`, 8 bytes) or
+  `QEMUExtendedKeyEvent` (`[255, 0, down u16, keysym u32, scancode u32]`,
+  12 bytes), each flushed alone in one `send`. The page recognises a
+  message by its length and by every fixed byte (type, padding, a
+  `down` of 0 or 1). If a release changes the layout, or batches
+  messages, the remap silently stops applying (the keys go through as
+  typed); nothing else breaks.
+- **Raw data that looks like a key.** The client flushes a large
+  clipboard in pieces as its send buffer fills, the last one raw and of
+  any length. One of exactly 8 or 12 bytes, with those fixed bytes and a
+  remapped keysym in place, would be rewritten: a clipboard of several
+  megabytes whose tail matches by chance. Accepted, and why the fixed
+  bytes are all checked.
+- **A remapped key leaves as a `KeyEvent`**, without scancode: with
+  `keyboard.raw_keyboard: true` Xvnc follows the scancode of an extended
+  event and would ignore the new keysym. A key no rule names keeps its
+  message, scancode included.
+- **No stuck key.** The page remembers what each pressed key was sent
+  as, and releases it as that, whatever the rules have become; an
+  auto-repeat is sent as the first press. On a loss of focus the client
+  releases its keys itself, through the same path.
+- **Windows key.** The editor captures it as `Meta_L`/`Meta_R`
+  (`0xffe7`/`0xffe8`, what guacamole-common-js reports) while the
+  KasmVNC client sends `Super_L`/`Super_R` (`0xffeb`/`0xffec`). A rule
+  on Meta therefore applies to Super as well (a rule on Super itself
+  wins), and a Meta target is sent as Super: one rule works on both
+  data planes. On Super only: a `Meta_L` on this wire is what X11 names
+  Shift+Alt, and it is left alone.
+- **Characters outside Latin-1.** The editor stores such a character
+  as its Unicode keysym (`0x1000000` + code point: `0x10020ac` for the
+  euro sign) while the client sends the keysym X11 gave it before
+  Unicode where there is one (`0x20ac`, `0x13bd` for `œ`). The page
+  carries the client's table (noVNC's `keysymdef.js`, 659 characters,
+  copied from the 1.5.1 client) and applies a rule to both forms; a
+  target is sent in the client's form. A later client that names more
+  characters would send them in a form the page does not know: a rule
+  on one of those would not apply.
+- **macOS.** The client swaps the modifiers before they reach the wire:
+  left Command leaves as `Alt_L`, right Command as `Super_L`, left
+  Option as `Mode_switch`, right Option as `ISO_Level3_Shift`, and with
+  its "translate keyboard shortcuts" setting (on by default) Command+key
+  already leaves as Control+key (`Control_L`). A rule matches what is on
+  the wire: one on `Meta_L` matches the right Command key, one on
+  `Alt_L` the left Command key, one on `Meta_R` nothing, and a
+  Command+key shortcut is remapped by a rule on `Control_L`. The editor's
+  help says so; the portal does not detect macOS.
+- **With the template's `keyboard.remap_keys`.** Xvnc applies the
+  admin's list to what it receives, hence after the user's rule: a user
+  rule `a → b` and an admin rule `b → z` give `z`.
+- **Not a security control.** It runs in the page of the user's own
+  browser, for their comfort: nothing is enforced, and the capability
+  carries no policy decision (`keyRemap`: supported, handler `waas`,
+  enforcement not applicable).
+
+Verified on `kasmweb/terminal:1.19.0` with headless Chrome and `xev` in
+the desktop, `raw_keyboard` off and on: `a → b`; Windows key → Control,
+then C and V arriving with the Control modifier; Caps Lock → Escape
+without the lock; a rule changed or removed while its key is held; a
+remapped modifier held when the client loses the focus.
 
 ### Two hostnames
 

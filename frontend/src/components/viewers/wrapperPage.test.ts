@@ -233,6 +233,195 @@ describe('wrapper page script (wwt frame.js)', () => {
     ]);
   });
 
+  describe("the user's key remap (KasmVNC key messages)", () => {
+    const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    /** A key as the KasmVNC client writes it: with its scancode, or plain. */
+    const qemu = (keysym: number, down: 0 | 1) =>
+      Uint8Array.of(255, 0, 0, down, ...be32(keysym), 0, 0, 0, 30);
+    const plain = (keysym: number, down: 0 | 1) => Uint8Array.of(4, down, 0, 0, ...be32(keysym));
+    /** The client's socket: what reaches the desktop for what the client sends. */
+    const socket = (table?: Record<string, string>) => {
+      const wire = vi.fn();
+      page.client.WebSocket.prototype.send = wire;
+      page.loadClient();
+      if (table) page.message({ waas: 'remap', table }, page.portal);
+      const send = (data: unknown) => {
+        page.client.WebSocket.prototype.send(data as string);
+        return wire.mock.lastCall![0] as unknown;
+      };
+      const bytes = (data: Uint8Array) => [...(send(data) as Uint8Array)];
+      return { wire, send, bytes };
+    };
+
+    it("leaves a client's sockets alone until the portal sends a rule (selkies never gets any)", () => {
+      const { wire, send, bytes } = socket();
+      expect(page.client.WebSocket.prototype.send).toBe(wire);
+      // Not the client's to say.
+      page.message({ waas: 'remap', table: { '0x61': '0x62' } }, page.client);
+      expect(page.client.WebSocket.prototype.send).toBe(wire);
+      // A user without rules.
+      page.message({ waas: 'remap', table: {} }, page.portal);
+      expect(page.client.WebSocket.prototype.send).toBe(wire);
+
+      page.message({ waas: 'remap', table: { '0x61': '0x62' } }, page.portal);
+      expect(bytes(qemu(0x61, 1))).toEqual([...plain(0x62, 1)]);
+      bytes(qemu(0x61, 0));
+      // The last rule removed: the keys as typed again.
+      page.message({ waas: 'remap', table: {} }, page.portal);
+      const a = qemu(0x61, 1);
+      expect(send(a)).toBe(a);
+    });
+
+    it('patches the socket of each document the client loads, once, and forgets the keys held in the last', () => {
+      const rules = (table: Record<string, string>) =>
+        page.message({ waas: 'remap', table }, page.portal);
+      const { bytes } = socket({ '0x61': '0x62', '0x62': '0x63' });
+      // Held when the client reloads itself: its release is never sent.
+      bytes(qemu(0x61, 1));
+
+      const next = newFrame();
+      const win = next.contentWindow! as Window & typeof globalThis;
+      const wire = vi.fn();
+      win.WebSocket.prototype.send = wire;
+      Object.defineProperty(page.frame, 'contentWindow', { get: () => win });
+      Object.defineProperty(page.frame, 'contentDocument', { get: () => next.contentDocument });
+      page.loadClient();
+      const sent = (data: Uint8Array) => {
+        win.WebSocket.prototype.send(data as unknown as string);
+        return [...(wire.mock.lastCall![0] as Uint8Array)];
+      };
+
+      // The rules the page already has, before the portal says them again.
+      expect(sent(qemu(0x62, 1))).toEqual([...plain(0x63, 1)]);
+      rules({ '0x61': '0x64', '0x64': '0x65' });
+      rules({ '0x61': '0x64', '0x64': '0x65' });
+      // One rule applied, once, and not what the key was pressed as before.
+      expect(sent(qemu(0x61, 1))).toEqual([...plain(0x64, 1)]);
+    });
+
+    it('sends a remapped key as a plain key event, press and release, whichever way the client wrote it', () => {
+      const { bytes } = socket({ '0x61': '0x62' });
+      expect(bytes(qemu(0x61, 1))).toEqual([...plain(0x62, 1)]);
+      expect(bytes(qemu(0x61, 0))).toEqual([...plain(0x62, 0)]);
+      expect(bytes(plain(0x61, 1))).toEqual([...plain(0x62, 1)]);
+      expect(bytes(plain(0x61, 0))).toEqual([...plain(0x62, 0)]);
+    });
+
+    it('passes on untouched a key no rule names and everything that is not a key', () => {
+      const { send } = socket({ '0x61': '0x62' });
+      const others = [
+        qemu(0x63, 1), // its scancode goes with it
+        plain(0x63, 0),
+        qemu(0, 1), // a scancode alone
+        Uint8Array.of(5, 0, 0, 0, 0, 0, 0, 0x61), // a pointer event of a key's length
+        Uint8Array.of(255, 1, 0, 1, 0, 0, 0, 0x61, 0, 0, 0, 30), // another 255 message
+        // Raw data of a key's length: a byte a key never has.
+        Uint8Array.of(4, 2, 0, 0, 0, 0, 0, 0x61),
+        Uint8Array.of(4, 1, 1, 0, 0, 0, 0, 0x61),
+        Uint8Array.of(4, 1, 0, 1, 0, 0, 0, 0x61),
+        Uint8Array.of(255, 0, 1, 1, 0, 0, 0, 0x61, 0, 0, 0, 30),
+        Uint8Array.of(255, 0, 0, 2, 0, 0, 0, 0x61, 0, 0, 0, 30),
+        Uint8Array.of(4, 1, 0, 0, 0, 0, 0, 0x61, 0), // two messages in one
+        'text',
+      ];
+      for (const data of others) expect(send(data)).toBe(data);
+    });
+
+    it('reads a key from a view into a larger buffer, as the client sends them', () => {
+      const { bytes } = socket({ '0x61': '0x62' });
+      const queue = new Uint8Array(64);
+      queue.set(plain(0x63, 1), 0);
+      queue.set(plain(0x61, 1), 8);
+      expect(bytes(new Uint8Array(queue.buffer, 8, 8))).toEqual([...plain(0x62, 1)]);
+    });
+
+    // The portal's editor captures the Windows key as Meta (guacd); the
+    // KasmVNC client sends Super for it.
+    it('applies a rule on Meta to the Super key, and sends Super for a Meta target', () => {
+      const { send, bytes } = socket({
+        '0xffe7': '0xffe3',
+        '0xffe8': '0xffe4',
+        '0xff67': '0xffe7',
+      });
+      expect(bytes(qemu(0xffeb, 1))).toEqual([...plain(0xffe3, 1)]);
+      expect(bytes(qemu(0xffec, 1))).toEqual([...plain(0xffe4, 1)]);
+      expect(bytes(qemu(0xff67, 1))).toEqual([...plain(0xffeb, 1)]);
+      // Meta on this wire is Shift+Alt on X11, not the Windows key.
+      const meta = qemu(0xffe7, 1);
+      expect(send(meta)).toBe(meta);
+    });
+
+    it('prefers a rule on Super itself to the one on Meta', () => {
+      const { bytes } = socket({ '0xffe7': '0xffe3', '0xffeb': '0xffe9' });
+      expect(bytes(qemu(0xffeb, 1))).toEqual([...plain(0xffe9, 1)]);
+    });
+
+    it('releases a key as it was pressed when the rules change meanwhile: no key stays down', () => {
+      const { send, bytes } = socket({ '0x61': '0x62' });
+      const rules = (table: Record<string, string>) =>
+        page.message({ waas: 'remap', table }, page.portal);
+      bytes(qemu(0x61, 1));
+      rules({ '0x61': '0x63' });
+      // The auto-repeat of the held key, then its release.
+      expect(bytes(qemu(0x61, 1))).toEqual([...plain(0x62, 1)]);
+      expect(bytes(qemu(0x61, 0))).toEqual([...plain(0x62, 0)]);
+      expect(bytes(qemu(0x61, 1))).toEqual([...plain(0x63, 1)]);
+      rules({});
+      expect(bytes(qemu(0x61, 0))).toEqual([...plain(0x63, 0)]);
+      // Pressed before its rule: released as itself.
+      const down = qemu(0x78, 1);
+      const up = qemu(0x78, 0);
+      expect(send(down)).toBe(down);
+      rules({ '0x78': '0x79' });
+      expect(send(up)).toBe(up);
+      expect(bytes(qemu(0x78, 1))).toEqual([...plain(0x79, 1)]);
+    });
+
+    it('matches a character under the keysym the client sends for it, not only its Unicode one', () => {
+      // The portal stores € and œ as Unicode keysyms; the client sends X11's older ones.
+      const { bytes } = socket({
+        '0x10020ac': '0x62',
+        '0x1000153': '0x1000152',
+        '0x10003c9': '0x10020ac',
+        '0x1002603': '0x63',
+      });
+      expect(bytes(qemu(0x20ac, 1))).toEqual([...plain(0x62, 1)]);
+      expect(bytes(qemu(0x10020ac, 1))).toEqual([...plain(0x62, 1)]);
+      // The target too, as the client would have sent it: œ to Œ, ω to €.
+      expect(bytes(qemu(0x13bd, 1))).toEqual([...plain(0x13bc, 1)]);
+      expect(bytes(qemu(0x7f9, 1))).toEqual([...plain(0x20ac, 1)]);
+      // A character X11 never named has its Unicode keysym only.
+      expect(bytes(qemu(0x1002603, 1))).toEqual([...plain(0x63, 1)]);
+    });
+
+    it('drops a rule that is not a pair of keysyms', () => {
+      const { send, bytes } = socket({ '0x61': 'none', zz: '0x62', '0x63': '0x64' });
+      const a = qemu(0x61, 1);
+      expect(send(a)).toBe(a);
+      expect(bytes(qemu(0x63, 1))).toEqual([...plain(0x64, 1)]);
+    });
+  });
+
+  it("keeps the client's bell silent until the portal says the session's sound is on", () => {
+    const bell = page.client.document.createElement('audio');
+    bell.id = 'noVNC_bell';
+    page.client.document.body.appendChild(bell);
+    page.loadClient();
+    expect(bell.muted).toBe(true);
+
+    // Not the client's to say.
+    page.message({ waas: 'bell', on: true }, page.client);
+    expect(bell.muted).toBe(true);
+    page.message({ waas: 'bell', on: true }, page.portal);
+    expect(bell.muted).toBe(false);
+    // The client reloading itself: what the portal last said holds.
+    bell.muted = true;
+    page.loadClient();
+    expect(bell.muted).toBe(false);
+    page.message({ waas: 'bell', on: false }, page.portal);
+    expect(bell.muted).toBe(true);
+  });
+
   /** The client's canvas, which held the keyboard and lost it. */
   const heldCanvas = () => {
     const canvas = page.client.document.createElement('canvas');

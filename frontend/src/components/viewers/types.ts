@@ -45,4 +45,7 @@ export interface ViewerProps {
    *  pane's idle timer. Stable identity. */
   onActivity: () => void;
   autoFocus?: boolean;
+  /** The user turned the session's sound on: a client's own sounds (the
+   *  KasmVNC bell) follow it. */
+  sound?: boolean;
 }

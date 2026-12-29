@@ -73,6 +73,13 @@ export function bindKeyboardLock(): () => void {
 /** A keysym as stored in the keyRemap preference: lowercase hex ("0xffeb"). */
 export const keysymHex = (keysym: number) => `0x${keysym.toString(16)}`;
 
+/** The keysym of a typed character, as guacamole-common-js derives it:
+ *  Latin-1 is its code point, the rest of Unicode is offset. */
+export function charKeysym(char: string): number {
+  const cp = char.codePointAt(0) ?? 0;
+  return cp <= 0xff ? cp : 0x1000000 + cp;
+}
+
 /** The keysym to send for `keysym` under the user's keyRemap preference. */
 export function remapKeysym(keysym: number, table?: Record<string, string>): number {
   const to = table?.[keysymHex(keysym)];
@@ -106,6 +113,16 @@ export const KEYSYM_PRESETS: { keysym: string; name: string; hint?: string }[] =
   { keysym: '0xff57', name: 'End' },
   { keysym: '0xff61', name: 'Print' },
   { keysym: '0x20', name: 'space' },
+  { keysym: '0xff51', name: 'Left' },
+  { keysym: '0xff52', name: 'Up' },
+  { keysym: '0xff53', name: 'Right' },
+  { keysym: '0xff54', name: 'Down' },
+  { keysym: '0xff55', name: 'Page_Up' },
+  { keysym: '0xff56', name: 'Page_Down' },
+  { keysym: '0xff7f', name: 'Num_Lock' },
+  { keysym: '0xff14', name: 'Scroll_Lock' },
+  { keysym: '0xff13', name: 'Pause' },
+  ...Array.from({ length: 12 }, (_, i) => ({ keysym: keysymHex(0xffbe + i), name: `F${i + 1}` })),
 ];
 
 /** Display name of a stored keysym: preset name, the character it types, else the hex. */
