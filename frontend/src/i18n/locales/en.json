@@ -681,7 +681,7 @@
   "keyRemap": {
     "title": "Keyboard remapping",
     "hint": "Applied from the next keystroke.",
-    "help": "RDP, VNC, SSH and KasmVNC. Windows/Command key: pick Meta_L or Meta_R from the list.",
+    "help": "RDP, VNC, SSH and KasmVNC. Windows/Command key: pick Meta_L or Meta_R from the list. KasmVNC from a Mac: the left Command key is sent as Alt_L, the right one as the Windows key (Meta_L), and Command+key shortcuts as Control+key.",
     "helpLabel": "More information",
     "empty": "No remapped key.",
     "capture": "Capture a key…",

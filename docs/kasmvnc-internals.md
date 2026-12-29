@@ -461,19 +461,33 @@ from the next key, without a reconnect.
   window (`rewriteKey`, `frame.js`) and rewrites the key messages on
   their way out, after the client has turned the browser's events into
   keysyms (layout, AltGr, its own macOS handling). No DOM event is
-  forged. Only once the portal has sent a table: it sends none for
-  Selkies, whose sockets stay untouched. The client's extra displays
-  send their keys through the first window's socket, so one patch
-  covers them.
+  forged. Only once the portal has sent a rule: it sends none for
+  Selkies, and a user without rules has none, so their sockets stay
+  untouched (once patched, a socket stays so when the last rule goes).
+  The client's extra displays send their keys through the first
+  window's socket, so one patch covers them.
+- **Every key the client sends.** The keys it generates itself go
+  through the rules like the typed ones: the BackSpace of an IME
+  correction, the Control of a pinch-to-zoom, the keys of its on-screen
+  bar.
+- **On upgrade.** Rules a user saved earlier, for their RDP, VNC or SSH
+  sessions, start applying to their KasmVNC sessions too.
 - **Wire format: a dependency on KasmVNC, to check again at each
   release of it.** Read in the client of KasmVNC 1.5.1
   (`kasmweb/*:1.19.0`; upstream `core/rfb.js`, `RFB.messages`): a key is
   `KeyEvent` (`[4, down, 0, 0, keysym u32]`, 8 bytes) or
   `QEMUExtendedKeyEvent` (`[255, 0, down u16, keysym u32, scancode u32]`,
   12 bytes), each flushed alone in one `send`. The page recognises a
-  message by its length and its first bytes. If a release changes the
-  layout, or batches messages, the remap silently stops applying (the
-  keys go through as typed); nothing else breaks.
+  message by its length and by every fixed byte (type, padding, a
+  `down` of 0 or 1). If a release changes the layout, or batches
+  messages, the remap silently stops applying (the keys go through as
+  typed); nothing else breaks.
+- **Raw data that looks like a key.** The client flushes a large
+  clipboard in pieces as its send buffer fills, the last one raw and of
+  any length. One of exactly 8 or 12 bytes, with those fixed bytes and a
+  remapped keysym in place, would be rewritten: a clipboard of several
+  megabytes whose tail matches by chance. Accepted, and why the fixed
+  bytes are all checked.
 - **A remapped key leaves as a `KeyEvent`**, without scancode: with
   `keyboard.raw_keyboard: true` Xvnc follows the scancode of an extended
   event and would ignore the new keysym. A key no rule names keeps its
@@ -487,14 +501,17 @@ from the next key, without a reconnect.
   KasmVNC client sends `Super_L`/`Super_R` (`0xffeb`/`0xffec`). A rule
   on Meta therefore applies to Super as well (a rule on Super itself
   wins), and a Meta target is sent as Super: one rule works on both
-  data planes.
+  data planes. On Super only: a `Meta_L` on this wire is what X11 names
+  Shift+Alt, and it is left alone.
 - **macOS.** The client swaps the modifiers before they reach the wire:
   left Command leaves as `Alt_L`, right Command as `Super_L`, left
   Option as `Mode_switch`, right Option as `ISO_Level3_Shift`, and with
   its "translate keyboard shortcuts" setting (on by default) Command+key
-  already leaves
-  as Control+key. A rule matches what is on the wire, so a rule
-  captured on Command (Meta) matches the right Command key only.
+  already leaves as Control+key (`Control_L`). A rule matches what is on
+  the wire: one on `Meta_L` matches the right Command key, one on
+  `Alt_L` the left Command key, one on `Meta_R` nothing, and a
+  Command+key shortcut is remapped by a rule on `Control_L`. The editor's
+  help says so; the portal does not detect macOS.
 - **With the template's `keyboard.remap_keys`.** Xvnc applies the
   admin's list to what it receives, hence after the user's rule: a user
   rule `a → b` and an admin rule `b → z` give `z`.

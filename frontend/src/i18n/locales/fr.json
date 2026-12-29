@@ -681,7 +681,7 @@
   "keyRemap": {
     "title": "Remappage du clavier",
     "hint": "Appliqué dès la frappe suivante.",
-    "help": "RDP, VNC, SSH et KasmVNC. Touche Windows/Commande : choisissez Meta_L ou Meta_R dans la liste.",
+    "help": "RDP, VNC, SSH et KasmVNC. Touche Windows/Commande : choisissez Meta_L ou Meta_R dans la liste. KasmVNC depuis un Mac : la touche Commande gauche est envoyée comme Alt_L, la droite comme la touche Windows (Meta_L), et les raccourcis Commande+touche comme Contrôle+touche.",
     "helpLabel": "Plus d'informations",
     "empty": "Aucune touche remappée.",
     "capture": "Capturer une touche…",

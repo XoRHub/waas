@@ -32,9 +32,10 @@
   let held = null;
 
   // The user's key remap, for a KasmVNC client: keysym to keysym, null
-  // until the portal sends one (it never does for another client, whose
-  // sockets are then left alone). The Windows key is Meta in the portal's
-  // rules (guacd's name for it) and Super on this wire.
+  // until the portal sends a rule (it never does for another client, and
+  // a user without rules has none: their sockets are left alone). The
+  // Windows key is Meta in the portal's rules (guacd's name for it) and
+  // Super on this wire.
   const SUPER = { 0xffe7: 0xffeb, 0xffe8: 0xffec };
   let remap = null;
   // Keysym the client pressed, to the one sent: a key is released as what
@@ -43,17 +44,23 @@
   let patched;
 
   const setRemap = (table) => {
-    remap = new Map();
+    const next = new Map();
     for (const [from, to] of Object.entries(table)) {
       const f = parseInt(from, 16);
       const t = parseInt(to, 16);
-      if (f > 0 && t > 0) remap.set(f, SUPER[t] ?? t);
+      if (f > 0 && t > 0) next.set(f, SUPER[t] ?? t);
     }
-    // A rule on Super itself wins over the Meta one.
+    // A rule on Meta is one on Super, and on Super only: X11 also names
+    // Meta what Shift+Alt sends, which is no Windows key. A rule on Super
+    // itself wins.
     for (const [meta, sup] of Object.entries(SUPER)) {
-      const to = remap.get(Number(meta));
-      if (to && !remap.has(sup)) remap.set(sup, to);
+      const to = next.get(Number(meta));
+      next.delete(Number(meta));
+      if (to && !next.has(sup)) next.set(sup, to);
     }
+    // Once there has been a rule the table is kept, empty too: the
+    // sockets are patched by then, and the rules are gone.
+    if (remap || next.size) remap = next;
   };
 
   // The KasmVNC client writes a key as one message, sent alone (1.5.1):
@@ -61,13 +68,15 @@
   // [255, 0, down u16, keysym u32, scancode u32]. A remapped key leaves
   // as a KeyEvent: with a scancode, a desktop in raw_keyboard mode would
   // follow the physical key and not the keysym. Anything else, and a key
-  // no rule touches, goes as the client wrote it.
+  // no rule touches, goes as the client wrote it. Every fixed byte is
+  // checked: the client also sends raw data (the end of a large clipboard)
+  // in messages of any length.
   const rewriteKey = (data) => {
     if (!ArrayBuffer.isView(data)) return data;
     const b = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
     let down;
-    if (b.length === 8 && b[0] === 4) down = b[1];
-    else if (b.length === 12 && b[0] === 255 && b[1] === 0) down = b[3];
+    if (b.length === 8 && b[0] === 4 && b[1] <= 1 && !b[2] && !b[3]) down = b[1];
+    else if (b.length === 12 && b[0] === 255 && !b[1] && !b[2] && b[3] <= 1) down = b[3];
     else return data;
     const keysym = ((b[4] << 24) | (b[5] << 16) | (b[6] << 8) | b[7]) >>> 0;
     if (!keysym) return data;
