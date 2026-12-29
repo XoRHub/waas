@@ -392,6 +392,47 @@ func TestLogoutExpiresTheSessionCookie(t *testing.T) {
 	}
 }
 
+// The whole browser round trip over https, through the router: the
+// `__Host-` cookie login sets is the one the API reads on Path=/, and the
+// one logout expires and revokes.
+func TestSessionRoundTripOverHTTPS(t *testing.T) {
+	h, _ := newTestServer(t)
+	https := func(method, path string, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	in := https(http.MethodPost, "/api/v1/auth/login", nil, `{"username":"admin","password":"admin-password"}`)
+	c := sessionCookieOf(in)
+	if in.Code != http.StatusOK || c == nil || c.Name != "__Host-waas_session" {
+		t.Fatalf("https login must set __Host-waas_session, got %d %+v", in.Code, c)
+	}
+	if rec := https(http.MethodGet, "/api/v1/auth/me", c, ""); rec.Code != http.StatusOK {
+		t.Fatalf("cookie-only /auth/me over https: expected 200, got %d: %s", rec.Code, rec.Body)
+	}
+	// The plain-http name carries nothing over https.
+	if rec := https(http.MethodGet, "/api/v1/auth/me", &http.Cookie{Name: "waas_session", Value: c.Value}, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("bare-name cookie over https: expected 401, got %d: %s", rec.Code, rec.Body)
+	}
+
+	out := https(http.MethodPost, "/api/v1/auth/logout", c, "")
+	cleared := sessionCookieOf(out)
+	if out.Code != http.StatusNoContent || cleared == nil || cleared.MaxAge >= 0 ||
+		cleared.Name != c.Name || cleared.Path != "/" || !cleared.Secure || cleared.Domain != "" {
+		t.Fatalf("logout must expire the cookie with the attributes it was set with, got %d %+v", out.Code, cleared)
+	}
+	if rec := https(http.MethodGet, "/api/v1/auth/me", c, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked cookie: expected 401, got %d: %s", rec.Code, rec.Body)
+	}
+}
+
 // The acceptance test of the desktops' own hostname: the API serves
 // cookie-borne requests, reads and writes alike, from the portal's own
 // origin only (Fetch Metadata over https, the Origin header over plain

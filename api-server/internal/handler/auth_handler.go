@@ -117,7 +117,14 @@ func (h *AuthHandler) Providers(w http.ResponseWriter, _ *http.Request) {
 	ok(w, payload)
 }
 
-const oidcStateCookie = "waas_oidc_state"
+// newOIDCStateCookie is the state cookie for the scheme of r, bound to
+// the portal's hostname over https like the session cookie. Lax, not
+// Strict: the callback is a top-level navigation back from the IdP.
+func newOIDCStateCookie(r *http.Request) *http.Cookie {
+	c := middleware.HostBoundCookie(r, "waas_oidc_state", "/api/v1/auth/oidc")
+	c.SameSite = http.SameSiteLaxMode
+	return c
+}
 
 // packAuthCookie serializes the authorization request's browser-side
 // secrets (state, PKCE verifier, nonce) into one cookie value. All three
@@ -149,15 +156,9 @@ func (h *AuthHandler) OIDCStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     oidcStateCookie,
-		Value:    packAuthCookie(req),
-		Path:     "/api/v1/auth/oidc",
-		MaxAge:   int((10 * time.Minute).Seconds()),
-		HttpOnly: true,
-		Secure:   auth.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	c := newOIDCStateCookie(r)
+	c.Value, c.MaxAge = packAuthCookie(req), int((10 * time.Minute).Seconds())
+	http.SetCookie(w, c)
 	http.Redirect(w, r, req.URL, http.StatusFound)
 }
 
@@ -170,7 +171,8 @@ func (h *AuthHandler) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, apierror.NotFound("SSO login is not configured"))
 		return
 	}
-	cookie, err := r.Cookie(oidcStateCookie)
+	cleared := newOIDCStateCookie(r)
+	cookie, err := r.Cookie(cleared.Name)
 	if err != nil {
 		fail(w, r, apierror.Unauthorized("SSO state mismatch — restart the login"))
 		return
@@ -181,7 +183,8 @@ func (h *AuthHandler) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One-shot: clear the state cookie whatever happens next.
-	http.SetCookie(w, &http.Cookie{Name: oidcStateCookie, Path: "/api/v1/auth/oidc", MaxAge: -1, HttpOnly: true})
+	cleared.MaxAge = -1
+	http.SetCookie(w, cleared)
 
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
 		h.redirectToFrontend(w, r, url.Values{"error": {errParam}})

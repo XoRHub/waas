@@ -448,6 +448,64 @@ func sessionCookieSet(rec *httptest.ResponseRecorder) bool {
 	return false
 }
 
+// Over https the state cookie is bound to the portal's hostname like the
+// session cookie: a state another hostname of the site planted under the
+// bare name (a sibling can set a cookie for the parent domain) must not
+// complete a login the victim's browser never started, which would sign
+// it into the attacker's account.
+func TestOIDCStateCookieIsHostBoundOverHTTPS(t *testing.T) {
+	idp := newStubIdP(t)
+	idp.claims = map[string]any{"preferred_username": "mallory"}
+	h, _ := newOIDCTestServer(t, idp)
+	https := func(path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Forwarded-Proto", "https")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	stateCookieOf := func(rec *httptest.ResponseRecorder) *http.Cookie {
+		for _, c := range rec.Result().Cookies() {
+			if strings.HasSuffix(c.Name, "waas_oidc_state") {
+				return c
+			}
+		}
+		return nil
+	}
+	hostBound := func(c *http.Cookie) bool {
+		return c != nil && c.Name == "__Host-waas_oidc_state" && c.Path == "/" && c.Domain == "" && c.Secure && c.HttpOnly
+	}
+
+	start := https("/api/v1/auth/oidc/start", nil)
+	loc, _ := url.Parse(start.Header().Get("Location"))
+	state := stateCookieOf(start)
+	// Lax, not Strict: the callback is a top-level navigation coming
+	// back from the IdP's site.
+	if !hostBound(state) || state.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("over https the state cookie must be __Host-, Secure, Path=/, without Domain, Lax; got %+v", state)
+	}
+	idp.nonce = loc.Query().Get("nonce")
+	callback := "/api/v1/auth/oidc/callback?code=c&state=" + url.QueryEscape(loc.Query().Get("state"))
+
+	planted := https(callback, &http.Cookie{Name: "waas_oidc_state", Value: state.Value})
+	if planted.Code != http.StatusUnauthorized || sessionCookieSet(planted) {
+		t.Fatalf("a bare-name state cookie must be refused over https, got %d, session=%v", planted.Code, sessionCookieSet(planted))
+	}
+
+	rec := https(callback, state)
+	if !sessionCookieSet(rec) {
+		t.Fatalf("the browser's own state cookie must complete the login, got %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	// A clear whose attributes differ from the set is a cookie the
+	// browser keeps (and a __Host- one it refuses outright).
+	if cleared := stateCookieOf(rec); !hostBound(cleared) || cleared.MaxAge >= 0 {
+		t.Fatalf("the callback must expire the state cookie with the attributes it was set with, got %+v", cleared)
+	}
+}
+
 // A login the callback refuses ends on the frontend with the reason and
 // without a session: an id_token answering another authorization request
 // than the one this browser started, and an account deactivated since

@@ -26,9 +26,22 @@ import (
 // Browsers refuse the prefix over plain http: there the cookie keeps its
 // bare name, scoped to the API.
 func newSessionCookie(r *http.Request) *http.Cookie {
-	c := &http.Cookie{Name: "waas_session", Path: "/api", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c := HostBoundCookie(r, "waas_session", "/api")
+	c.SameSite = http.SameSiteStrictMode
+	return c
+}
+
+// HostBoundCookie is the name and scope of a cookie only the portal's
+// own hostname may set, for the scheme of r: `__Host-`+name on Path=/,
+// Secure, over https; name on plainPath over plain http. The same
+// request scheme gives the same cookie, so it serves to set, to read
+// (its Name) and to clear alike. The OIDC state cookie shares it: a
+// state another hostname could plant signs a browser into someone
+// else's account.
+func HostBoundCookie(r *http.Request, name, plainPath string) *http.Cookie {
+	c := &http.Cookie{Name: name, Path: plainPath, HttpOnly: true}
 	if auth.IsHTTPS(r) {
-		c.Name, c.Path, c.Secure = "__Host-waas_session", "/", true
+		c.Name, c.Path, c.Secure = "__Host-"+name, "/", true
 	}
 	return c
 }
