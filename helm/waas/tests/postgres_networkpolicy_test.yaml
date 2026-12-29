@@ -30,6 +30,11 @@ tests:
           path: spec.policyTypes
           value: [Ingress]
       - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: waas-postgres
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
           path: spec.ingress
           value:
             - from:
