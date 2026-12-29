@@ -99,7 +99,9 @@ func run() error {
 				"(unreachable while this flag is set) has the admin role")
 		}
 	}
-	userSvc := service.NewUserService(users, audit).WithLocalLoginDisabled(cfg.OIDC.OIDCOnly)
+	userSvc := service.NewUserService(users, audit).
+		WithLocalLoginDisabled(cfg.OIDC.OIDCOnly).
+		WithOwnedResources(kube, cfg.WorkspaceNamespace)
 	// Catalog sync lives here, not in the operator: only the api-server
 	// has both database and k8s access needed to write catalog_entries
 	// (see CatalogSyncWorker doc comment). Shared with the governance

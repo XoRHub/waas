@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
+import { useErrorToastStore } from '@/stores/errorToastStore';
 import type { User } from '@/types';
 import { UsersPage } from './UsersPage';
 
@@ -75,6 +76,17 @@ describe('admin users page', () => {
     await userEvent.click(within(await rowOf('alice')).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(apiMock.api.delete.mock.calls).toEqual([['/api/v1/users/u-alice']]));
+  });
+
+  it('shows why the server refused a deletion', async () => {
+    const refusal = 'this user still owns workspace "desk"';
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    apiMock.api.delete.mockRejectedValueOnce(new Error(refusal));
+    renderAsAdmin();
+
+    await userEvent.click(within(await rowOf('alice')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe(refusal));
   });
 
   it('saves an edit with the complete group list, not a diff', async () => {

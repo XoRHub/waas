@@ -583,7 +583,7 @@
       "maxWorkspaces": "Quota d'espaces",
       "lastLogin": "Dernière connexion",
       "never": "Jamais",
-      "deleteConfirm": "Supprimer cet utilisateur ?",
+      "deleteConfirm": "Supprimer cet utilisateur ?\n\nSon historique de sessions et ses remote workspaces, identifiants stockés compris, sont supprimés aussi. Pour bloquer l'accès ou conserver les données, désactivez plutôt le compte.\n\nUn utilisateur SSO peut se reconnecter et obtient un nouveau compte. Un nouveau compte portant le même nom d'utilisateur peut nécessiter qu'un administrateur réétiquette l'ancien namespace personnel avant de pouvoir créer des espaces de travail.",
       "groups": "Groupes",
       "groupsHint": "Noms de groupes (IdP OIDC), séparés par des virgules. Écrasés à chaque login SSO quand OIDC est activé.",
       "edit": "Modifier {{username}}",

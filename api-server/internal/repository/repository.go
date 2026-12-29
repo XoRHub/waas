@@ -21,6 +21,15 @@ var (
 	ErrLastAdmin = errors.New("last active administrator")
 )
 
+// UserDeletion reports what UserRepository.Delete removed with the account.
+type UserDeletion struct {
+	Username string
+	Sessions int
+	// RemoteSecrets names the credential Secret of each remote workspace
+	// removed, as read by the deleting transaction itself.
+	RemoteSecrets []string
+}
+
 // UserRepository persists platform accounts.
 type UserRepository interface {
 	Create(ctx context.Context, user *model.User) error
@@ -51,7 +60,10 @@ type UserRepository interface {
 	SetRoleUnlessLastAdmin(ctx context.Context, id string, role auth.Role) error
 	SetActiveUnlessLastAdmin(ctx context.Context, id string, active bool) error
 	SetTokensValidAfter(ctx context.Context, id string, at time.Time) error
-	Delete(ctx context.Context, id string) error
+	// Delete removes the account with its sessions and remote workspace
+	// rows, in one transaction and under the same floor (ErrLastAdmin).
+	// The remote workspaces' credential Secrets are the caller's to remove.
+	Delete(ctx context.Context, id string) (UserDeletion, error)
 	Count(ctx context.Context) (int, error)
 	// CountActiveAdmins counts the accounts that can still administer the
 	// platform — deactivated ones excluded, they cannot sign in.
