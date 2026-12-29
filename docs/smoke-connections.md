@@ -57,9 +57,8 @@ holds one entry for each capability that is not `unavailable`, one of:
   session would prove nothing more (the portal's idle disconnect and key
   remap are vitest tests);
 - `pending`: what no test proves yet, alone or next to a `check` that
-  proves a part only (vnc audio, the KasmVNC checks that read a
-  configuration). The run logs it for each protocol under
-  test.
+  proves a part only (the vnc audio and clipboard, the KasmVNC checks that
+  read a configuration). The run logs it for each protocol under test.
 
 `TestEveryCapabilityHasAProof` fails on an offered capability without an
 entry, on an entry for a capability no longer offered or a protocol that
@@ -88,8 +87,9 @@ its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
 The zero-orphan test (`TestZeroOrphansAfterDeletion`, same package)
 needs `WAAS_SMOKE_USER` to be an **admin** account: it reads the admin
-workspace and session lists. So do the `kasmvnc-*` capability subtests,
-which create a user and a policy; they are skipped otherwise.
+workspace and session lists. So do the `vnc-*` and `kasmvnc-*` capability
+subtests, which create a user and a policy; otherwise they are skipped, or
+limited to what needs neither (below).
 
 ## Two hostnames
 
@@ -108,34 +108,56 @@ the log says so for each of these sessions, so a run
 meant to prove the split can be told from one that skipped it. The rest (`/ws`, `/p/agent`) stays on
 the portal's hostname in both modes.
 
-## `vnc-audio` subtest: the PulseAudio port (4713)
+## `vnc-*` subtests: each policy decision, allowed and denied
+
+Like the `kasmvnc-*` subtests below, these run as a user and under a policy
+of their own, deleted at the end, and connect again after each policy
+change: the gateway enforces every one of these decisions. Without an admin
+account, `vnc-fileTransfer` and `vnc-audio` fall back to what the caller's
+own policy allows (the round trip and the port probe, no denial, and the
+log says so); the two others are skipped.
+
+- `vnc-clipboard` (needs `kubectl`): copy alone, then paste alone. A
+  granted copy goes from the desktop's X selection to a `clipboard` stream
+  on the session's WebSocket, a denied one opens no such stream. A granted
+  paste becomes the desktop's selection; a denied one is answered with
+  `771` and leaves the selection as it was. The selection is set and read
+  in the desktop container with `python3` and GTK 3, which the
+  workspace images ship. wwt also tells guacd of the denial
+  (`disable-copy`, `disable-paste`): the test sees the result of both, not
+  which one stopped a copy.
+- `vnc-fileTransfer`: upload alone, download alone, then neither, with the
+  checks of `kasmvnc-fileTransfer`. A vnc template may declare the
+  waas-agent (`protocols[].agent`, seeded in dev by `ubuntu-xfce`): its
+  sessions transfer files through the sidecar, on a path the guacd stream
+  says nothing about (wwt's `/p/agent/` route on the ingress, the Service's
+  `waas-files` port, the namespace NetworkPolicy, the sidecar's
+  credential). Skipped when no vnc template declares the agent.
+- `vnc-uploadLimit`: the checks of `kasmvnc-uploadLimit`, on the same
+  template.
+- `vnc-audio` (needs `kubectl`): the PulseAudio port, then a sound with
+  playback granted and with playback denied. See below.
+
+The browser's side (its clipboard, its speakers) is not tested.
+
+### `vnc-audio`: the PulseAudio port (4713) and the sound
 
 A live VNC session proves nothing about the audio port: guacd
 composes it separately, and a Service missing the port fails
 silently (session OK, no sound). When a template exposes the audio port
-(`protocols[].exposeAudioPort`, seeded in dev by `ubuntu-firefox` — a
+(`protocols[].exposeAudioPort`, seeded in dev by `ubuntu-firefox`, a
 browser also being the natural manual test: play a video), the
 `vnc-audio` subtest establishes the session then verifies that
-`<service>:4713` responds over TCP **from the platform namespace** — the
-exact path guacd takes, default-deny NetworkPolicy included. It proves
-that path only: no sound is played or heard. The probe
-is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
-the smoke test, this subtest needs `kubectl` in the PATH (skipped
-otherwise, same as when no template exposes the port).
+`<service>:4713` responds over TCP **from the platform namespace**: the
+exact path guacd takes, default-deny NetworkPolicy included. The probe
+is an ephemeral `kubectl run` pod (busybox `nc -z`). The subtest is skipped
+without `kubectl` in the PATH or when no template exposes the port.
 
-## `vnc-fileTransfer` subtest: the waas-agent on vnc
-
-A vnc template may declare the waas-agent (`protocols[].agent`, seeded in
-dev by `ubuntu-xfce`): its sessions then transfer files through the
-sidecar, on a path the guacd stream says nothing about (wwt's `/p/agent/`
-route on the ingress, the Service's `waas-files` port, the namespace
-NetworkPolicy, the sidecar's credential). The `vnc-fileTransfer` subtest
-establishes the session, uploads a small file
-(`POST /p/agent/{session}/waas/files/upload`), finds it in the listing of
-`~/Uploads` (`GET …/waas/files`), downloads it (`GET …/waas/files/download`)
-and expects the same bytes. The caller's policy must grant file transfer
-both ways (the dev admin's does);
-skipped when no vnc template declares the agent.
+Then it plays a known sound in the desktop and looks for its samples in
+the audio of the guacd stream. With playback granted they are there; with
+playback denied, on the same desktop, they are not. The template must set
+`enable-audio: "true"`, as `ubuntu-firefox` does: the denial then shows
+that the gateway switches it off whatever the template says.
 
 ## `kasmvnc-*` subtests: each policy decision, allowed and denied
 

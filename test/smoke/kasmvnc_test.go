@@ -1,8 +1,9 @@
 package smoke
 
-// The KasmVNC capability checks. Each runs as a user of its own, governed by
-// a policy of its own (governed), so that a denial is tested without touching
-// an account or a policy of the deployment.
+// The KasmVNC capability checks, and what the vnc ones share with them. Each
+// runs as a user of its own, governed by a policy of its own (governed), so
+// that a denial is tested without touching an account or a policy of the
+// deployment.
 
 import (
 	"bytes"
@@ -77,9 +78,15 @@ func (c *client) governed(t *testing.T, rules map[string]any) (*client, func(map
 	return &sub, setPolicy
 }
 
+func (c *client) admin() bool {
+	c.t.Helper()
+	_, admin := c.openSessions("")
+	return admin
+}
+
 func (c *client) adminOrSkip(t *testing.T) {
 	t.Helper()
-	if _, admin := c.openSessions(""); !admin {
+	if !c.admin() {
 		t.Skip("WAAS_SMOKE_USER is not an admin: no user and policy of the test's own")
 	}
 }
@@ -93,10 +100,17 @@ func kubectlOrSkip(t *testing.T) {
 
 func (c *client) kasmTemplate() string { return c.templatesByProtocol()["kasmvnc"] }
 
-// File transfer: each direction granted alone, then none.
-func checkKasmFiles(c *client, t *testing.T) {
+func checkKasmFiles(c *client, t *testing.T) { c.verifyFileGrants(t, "kasmvnc") }
+
+func checkKasmUploadLimit(c *client, t *testing.T) {
+	c.verifyUploadLimit(t, "kasmvnc")
+}
+
+// verifyFileGrants: each direction granted alone, then none.
+func (c *client) verifyFileGrants(t *testing.T, protocol string) {
+	t.Helper()
 	user, setPolicy := c.governed(t, map[string]any{"fileTransfer": map[string]any{"upload": true}})
-	user.connectOnce(t, user.kasmTemplate(), "kasmvnc", func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	user.connectOnce(t, user.filesTemplateOrSkip(t, protocol), protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 		content := []byte("waas smoke " + conn.SessionID + "\n\x00\xff")
 		name := user.uploadFile(t, conn, content)
 		path := waasagent.DefaultUploadDir + "/" + name
@@ -106,14 +120,14 @@ func checkKasmFiles(c *client, t *testing.T) {
 		user.wantAgent(t, conn, http.StatusForbidden, http.MethodGet, waasagent.PathDownload, path, nil)
 
 		setPolicy(map[string]any{"fileTransfer": map[string]any{"download": true}})
-		conn = user.openSession(t, ws, "kasmvnc")
+		conn = user.reopen(t, ws, conn)
 		if got := user.agentFiles(t, conn, http.MethodGet, waasagent.PathDownload, path, "", nil); !bytes.Equal(got, content) {
 			t.Fatalf("downloaded %q, uploaded %q", got, content)
 		}
 		user.wantAgent(t, conn, http.StatusForbidden, http.MethodPost, waasagent.PathUpload, "", content)
 
 		setPolicy(map[string]any{})
-		conn = user.openSession(t, ws, "kasmvnc")
+		conn = user.reopen(t, ws, conn)
 		user.wantAgent(t, conn, http.StatusForbidden, http.MethodGet, waasagent.PathList, waasagent.DefaultUploadDir, nil)
 		user.wantAgent(t, conn, http.StatusForbidden, http.MethodGet, waasagent.PathDownload, path, nil)
 		user.wantAgent(t, conn, http.StatusForbidden, http.MethodPost, waasagent.PathUpload, "", content)
@@ -121,12 +135,13 @@ func checkKasmFiles(c *client, t *testing.T) {
 	})
 }
 
-// Upload limit: a body over the policy's cap is refused whether or not it
+// verifyUploadLimit: a body over the policy's cap is refused whether or not it
 // declares its length, and the same body goes through without a cap.
-func checkKasmUploadLimit(c *client, t *testing.T) {
+func (c *client) verifyUploadLimit(t *testing.T, protocol string) {
+	t.Helper()
 	grant := map[string]any{"upload": true, "download": true, "maxUploadBytes": 4096}
 	user, setPolicy := c.governed(t, map[string]any{"fileTransfer": grant})
-	user.connectOnce(t, user.kasmTemplate(), "kasmvnc", func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	user.connectOnce(t, user.filesTemplateOrSkip(t, protocol), protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 		under, over := bytes.Repeat([]byte("u"), 1024), bytes.Repeat([]byte("o"), 8192)
 		user.uploadFile(t, conn, under)
 		stored := user.uploads(t, conn)
@@ -148,7 +163,7 @@ func checkKasmUploadLimit(c *client, t *testing.T) {
 
 		delete(grant, "maxUploadBytes")
 		setPolicy(map[string]any{"fileTransfer": grant})
-		conn = user.openSession(t, ws, "kasmvnc")
+		conn = user.reopen(t, ws, conn)
 		user.uploadFile(t, conn, over)
 		t.Log("4096-byte limit: 1 KiB stored, 8 KiB refused (413, declared and chunked); 8 KiB stored without the limit")
 	})
@@ -189,10 +204,25 @@ func checkKasmAudio(c *client, t *testing.T) {
 		user.audioRefused(t, conn, waasagent.PathMic)
 
 		setPolicy(map[string]any{"audio": map[string]any{"microphone": true}})
-		conn = user.openSession(t, ws, "kasmvnc")
+		conn = user.reopen(t, ws, conn)
 		user.verifyMicrophone(t, ws, conn)
 		user.audioRefused(t, conn, waasagent.PathAudio)
 	})
+}
+
+// startMarker starts playing two seconds of pcmMarker in the desktop and
+// returns the command to wait for and its output.
+func startMarker(ctx context.Context, t *testing.T, ws workspaceInfo, rate int, options ...string) (*exec.Cmd, *bytes.Buffer) {
+	t.Helper()
+	play := kubectlExec(ctx, ws, "desktop", append([]string{"pacat", "--raw", "--format=s16le",
+		fmt.Sprintf("--rate=%d", rate), fmt.Sprintf("--channels=%d", waasagent.AudioChannels)}, options...)...)
+	var out bytes.Buffer
+	play.Stdin = bytes.NewReader(bytes.Repeat(pcmMarker, 2*rate*waasagent.AudioChannels))
+	play.Stdout, play.Stderr = &out, &out
+	if err := play.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return play, &out
 }
 
 // verifyPlayback plays a sound in the desktop and reads it on /audio.
@@ -205,14 +235,7 @@ func (c *client) verifyPlayback(t *testing.T, ws workspaceInfo, conn sessionInfo
 	defer sock.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	play := kubectlExec(ctx, ws, "desktop", "pacat", "--raw", "--format=s16le",
-		fmt.Sprintf("--rate=%d", waasagent.AudioRate), fmt.Sprintf("--channels=%d", waasagent.AudioChannels))
-	var out bytes.Buffer
-	play.Stdin = bytes.NewReader(bytes.Repeat(pcmMarker, 2*waasagent.AudioRate*waasagent.AudioChannels)) // 2 s
-	play.Stdout, play.Stderr = &out, &out
-	if err := play.Start(); err != nil {
-		t.Fatal(err)
-	}
+	play, out := startMarker(ctx, t, ws, waasagent.AudioRate)
 	sock.SetReadDeadline(time.Now().Add(20 * time.Second))
 	heard := false
 	for !heard && err == nil {
