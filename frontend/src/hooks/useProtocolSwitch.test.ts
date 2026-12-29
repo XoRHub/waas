@@ -47,10 +47,19 @@ it('without a live session, the stored preference is the active protocol (cards)
   expect(renderSwitch(undefined).current.active).toBe('vnc');
 });
 
+it('runs a saved protocol the target no longer offers as the default', async () => {
+  const result = renderSwitch({ protocol: 'ssh', params: { 'color-depth': '16' } });
+  expect(result.current.active).toBe('vnc');
+
+  act(() => result.current.switchTo('rdp'));
+
+  await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledOnce());
+  expect(patchedSettings().paramsByProtocol).toEqual({ ssh: { 'color-depth': '16' } });
+});
+
 // The preference and the session only part ways on a stale default: no
 // stored choice, a cached workspace still naming vnc as the default, and
-// /connect answering rdp. A NAMED protocol the server does not offer is a
-// 400, never a fallback — so the tests below all start from no choice.
+// /connect answering rdp — so the live-session tests below start from no choice.
 it('follows the live protocol over the default the preference resolves to', () => {
   const result = renderSwitch(undefined, 'rdp');
   expect(result.current.active).toBe('rdp');

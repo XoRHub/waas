@@ -104,8 +104,8 @@ describe('SessionCard experimental pill', () => {
       name: en.admin.templatesPage.experimental,
     });
     expect(pill).toHaveAccessibleDescription(en.portal.experimentalHint);
-    pill.focus();
-    expect(pill).toHaveFocus();
+    // jsdom applies no CSS: assert the variant that reveals the bubble.
+    expect(screen.getByRole('tooltip').className).toContain('group-has-[:focus-visible]:block');
   });
 
   it('ignores the flag of an inactive protocol', async () => {

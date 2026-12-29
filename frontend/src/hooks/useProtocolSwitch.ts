@@ -19,7 +19,9 @@ import type { SessionTarget } from '@/lib/target';
  * `live` is the protocol the open session actually runs (what /connect
  * answered): it is the baseline when given, since the preference may name
  * another. Without a session (cards) the preference stands in.
- * `preferred` is what the preference resolves to, live session or not.
+ * `preferred` is the protocol the preference names (else the default), live
+ * session or not: saved.params are filed under it. A name the target no longer
+ * offers runs as the default, as the server falls back.
  */
 export function useProtocolSwitch(
   target: SessionTarget,
@@ -31,7 +33,9 @@ export function useProtocolSwitch(
 
   const saved = user?.preferences?.workspaceSettings?.[target.id];
   const savedProtocol = saved?.protocol ?? target.defaultProtocol;
-  const active = opts?.live ?? savedProtocol;
+  const offered =
+    target.protocols.length === 0 || target.protocols.some((p) => p.name === savedProtocol);
+  const active = opts?.live ?? (offered ? savedProtocol : target.defaultProtocol);
 
   const allowList = (protocol: string) =>
     user?.role === 'admin' || target.kind === 'remote'

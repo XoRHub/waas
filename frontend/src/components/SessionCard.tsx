@@ -20,20 +20,20 @@ import type { SessionTarget } from '@/lib/target';
  * edit) come in as slots, gated by the target's capabilities where they
  * are rendered.
  */
-// The hover/focus bubble under a card badge; the caller places it horizontally.
+// The hover/focus bubble under a card badge. It spans the nearest relative row, so it
+// never overflows the card; focus-visible only, so a mouse click leaves nothing open.
 const badgeTooltip =
-  'pointer-events-none absolute top-full z-30 mt-1 hidden w-64 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-focus-within:block group-hover:block dark:bg-slate-700';
-const centered = 'left-1/2 -translate-x-1/2';
+  'pointer-events-none absolute inset-x-0 z-30 mt-6 hidden rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-has-[:focus-visible]:block group-hover:block dark:bg-slate-700';
 
 /** An amber pill explaining itself in a bubble; a button so keyboard users reach it. */
-function AmberPill({ label, tip, align }: { label: string; tip: string; align: string }) {
+function AmberPill({ label, tip }: { label: string; tip: string }) {
   const id = useId();
   return (
-    <span className="group relative inline-flex">
+    <span className="group inline-flex">
       <button type="button" aria-describedby={id} className={`cursor-help ${AMBER_PILL_CLASS}`}>
         {label}
       </button>
-      <span id={id} role="tooltip" className={`${badgeTooltip} ${align}`}>
+      <span id={id} role="tooltip" className={badgeTooltip}>
         {tip}
       </span>
     </span>
@@ -114,7 +114,7 @@ export function SessionCard({
       ref={ref}
       className="flex flex-col gap-3 rounded-xl bg-white p-5 shadow-sm dark:bg-slate-800"
     >
-      <div className="flex items-start justify-between">
+      <div className="relative flex items-start justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <AppIcon icon={target.icon} os={target.os} size={32} />
           <div className="min-w-0">
@@ -151,7 +151,7 @@ export function SessionCard({
         </div>
         <div className="flex items-center gap-1">
           {target.templateDrifted && (
-            <span className="group relative inline-flex">
+            <span className="group inline-flex">
               <button
                 type="button"
                 aria-label={t('portal.drift.full')}
@@ -171,7 +171,7 @@ export function SessionCard({
               >
                 {t('portal.drift.badge')}
               </button>
-              <span role="tooltip" className={`${badgeTooltip} ${centered}`}>
+              <span role="tooltip" className={badgeTooltip}>
                 <ul className="list-disc space-y-1 pl-4 text-left">
                   {target.homeDeletionPending && (
                     <li className="font-semibold">{t('portal.drift.homeDeletion')}</li>
@@ -187,7 +187,6 @@ export function SessionCard({
             <AmberPill
               label={t('portal.settingsIgnored.badge')}
               tip={t('portal.settingsIgnored.full')}
-              align={centered}
             />
           )}
           <div className="relative">
@@ -252,7 +251,7 @@ export function SessionCard({
       {/* Targets without protocols shouldn't exist, but the phase badge must
           not vanish with them — hence the OR guard. */}
       {(target.protocols.length > 0 || (target.capabilities.hasPhase && phase)) && (
-        <div className="flex items-center gap-1">
+        <div className="relative flex flex-wrap items-center gap-1">
           {target.protocols.length > 0 && (
             <div className="flex items-center gap-1" title={t('portal.switchProtocolHint')}>
               {target.protocols.map((p) => (
@@ -272,11 +271,9 @@ export function SessionCard({
             </div>
           )}
           {target.protocols.length > 0 && experimental && (
-            // Left-aligned: a centered bubble would overflow the card's left edge.
             <AmberPill
               label={t('admin.templatesPage.experimental')}
               tip={t('portal.experimentalHint')}
-              align="left-0"
             />
           )}
           {target.capabilities.hasPhase && phase && (
