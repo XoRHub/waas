@@ -17,14 +17,11 @@ import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/li
 import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
 import { useErrorToastStore } from '@/stores/errorToastStore';
 import type { DeploymentRecommendation, PersistentVolumeClaimSpec } from '@/types';
-import { AgentFieldset } from './AgentFieldset';
 import { EnvFieldset } from './EnvFieldset';
 import { setHomeVolumeKey } from './homeVolume';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
 import { IdentityFields, IdentityHeader } from './IdentityFields';
 import { ImageProfileFieldset } from './ImageProfileFieldset';
-import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
-import { SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 import { OverridesFieldset } from './OverridesFieldset';
 import { PlacementFieldset } from './PlacementFieldset';
 import {
@@ -36,7 +33,7 @@ import {
   relevantHints,
   workloadMapping,
 } from './prefill';
-import { ProtocolsFieldset } from './ProtocolsFieldset';
+import { ProtocolsTab } from './ProtocolsTab';
 import { ResourcesFieldset } from './ResourcesFieldset';
 import { ScheduleFieldset } from './ScheduleFieldset';
 import { SidecarsFieldset } from './SidecarsFieldset';
@@ -238,7 +235,6 @@ export function TemplateDialog({
   };
   const protocols = input.protocols ?? [];
   const [activeProto, setActiveProto] = useState(protocols[0]?.name ?? '');
-  const activeEntry = protocols.find((p) => p.name === activeProto);
   const patchActive = (patch: Partial<TemplateProtocolInput>) => {
     set({ protocols: protocols.map((p) => (p.name === activeProto ? { ...p, ...patch } : p)) });
   };
@@ -380,66 +376,25 @@ export function TemplateDialog({
             label: t('admin.templatesPage.protocols'),
             group: t('tabs.groups.general'),
             content: (
-              <>
-                <ProtocolsFieldset
-                  protocols={protocols}
-                  meta={metaData}
-                  active={activeProto}
-                  onSelect={setActiveProto}
-                  os={input.os}
-                  osRejected={osRejected}
-                  allowedFields={input.overrides?.allowedFields}
-                  addable={unusedProtocols}
-                  onAdd={addProtocol}
-                  onRemove={removeProtocol}
-                  onPatchActive={patchActive}
-                  onMakeDefault={() =>
-                    set({ protocols: makeDefaultProtocol(protocols, activeProto) })
-                  }
-                />
-                {/* The active entry's viewer options and config file, as
-                    far as its protocol declares them (served optionKeys /
-                    configAllowed; the webhook refuses anything else). A
-                    cached pre-lot-5 body lacks both: nothing is shown. */}
-                {activeEntry &&
-                  (protocolMetaOf(metaData, activeEntry.name)?.optionKeys ?? []).map((key) => (
-                    <label key={key} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={activeEntry.options?.[key] === 'true'}
-                        onChange={(event) =>
-                          patchActive({
-                            options: {
-                              ...activeEntry.options,
-                              [key]: event.target.checked ? 'true' : 'false',
-                            },
-                          })
-                        }
-                      />
-                      {t(`admin.templatesPage.protocolOptions.${activeEntry.name}.${key}`, key)}
-                    </label>
-                  ))}
-                {/* The agent is a sidecar of a linux pod: a windows VM has none. */}
-                {activeEntry && input.os !== 'windows' && (
-                  <AgentFieldset
-                    agent={activeEntry.agent}
-                    meta={protocolMetaOf(metaData, activeEntry.name)}
-                    onChange={(agent) => patchActive({ agent })}
-                  />
-                )}
-                {activeEntry &&
-                  (protocolMetaOf(metaData, activeEntry.name)?.configAllowed ?? false) && (
-                    <KasmVNCConfigFieldset
-                      value={activeEntry.config ?? ''}
-                      onChange={(text) => patchActive({ config: text })}
-                      image={input.image}
-                      protocol={activeEntry.name}
-                    />
-                  )}
-                {activeEntry?.name === 'selkies' && (
-                  <SelkiesSettingsFieldset env={input.env} onChange={(env) => set({ env })} />
-                )}
-              </>
+              <ProtocolsTab
+                protocols={protocols}
+                meta={metaData}
+                active={activeProto}
+                onSelect={setActiveProto}
+                os={input.os}
+                osRejected={osRejected}
+                allowedFields={input.overrides?.allowedFields}
+                addable={unusedProtocols}
+                onAdd={addProtocol}
+                onRemove={removeProtocol}
+                onPatchActive={patchActive}
+                onMakeDefault={() =>
+                  set({ protocols: makeDefaultProtocol(protocols, activeProto) })
+                }
+                image={input.image}
+                env={input.env}
+                onEnv={(env) => set({ env })}
+              />
             ),
           },
           {
