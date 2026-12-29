@@ -25,41 +25,10 @@ jobs:
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install_args: helm helm-docs uv
-      - name: Lint and render
-        run: |
-          helm lint helm/waas
-          helm template waas helm/waas > rendered-default.yaml
-          helm template waas helm/waas -f hack/dev/values-dev.yaml > rendered-dev.yaml
-      - name: helm-docs drift check
-        run: |
-          (cd helm/waas && helm-docs --sort-values-order file)
-          git diff --exit-code helm/waas/README.md \
-            || { echo "FATAL helm/waas/README.md is stale — run 'make helm-docs' and commit the result"; exit 1; }
-      - name: helm unittest
-        run: helm unittest helm/waas
-      - name: CRDs to JSON Schemas
-        # The script declares its own pyyaml pin (PEP 723 inline
-        # metadata); uv resolves it into an ephemeral env.
-        run: uv run hack/ci/crd_to_jsonschema.py helm/waas/crds crd-schemas
-      - name: Operator ClusterRole vs generated RBAC
-        # `make manifests` (operator/Makefile) runs this same check, but
-        # its go-generated-drift caller only fires on operator/**, shared/**
-        # and the generated paths (ci.yml's `generated` filter); an edit to
-        # the hand-maintained roles.yaml mirror alone would otherwise dodge
-        # it. This job's path filter (helm/**, operator/config/**) covers
-        # exactly that gap.
-        run: uv run hack/ci/check_operator_rbac.py helm/waas/templates/operator/roles.yaml operator/config/rbac/role.yaml
-      - name: kubeconform
-        # -skip CustomResourceDefinition: no usable upstream schema for the
-        # CRD kind itself; CRDs are drift-checked and every CR validates
-        # against them here.
-        run: |
-          docker run --rm -v "$PWD:/work" -w /work \
-            ghcr.io/yannh/kubeconform:v0.8.0-alpine \
-            -strict -summary \
-            -skip CustomResourceDefinition \
-            -schema-location default \
-            -schema-location 'crd-schemas/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json' \
-            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json' \
-            rendered-default.yaml rendered-dev.yaml \
-            gitops/governance/images.yaml gitops/governance/policies.yaml
+      # Every gate lives in the Makefile, so local and CI cannot drift. Its
+      # RBAC check is not redundant with `make manifests`, whose drift caller
+      # only fires on operator/**, shared/** and the generated paths (ci.yml's
+      # `generated` filter): this job's filter (helm/**, operator/config/**)
+      # covers an edit to the hand-maintained roles.yaml mirror alone.
+      - name: make helm-check
+        run: make helm-check
