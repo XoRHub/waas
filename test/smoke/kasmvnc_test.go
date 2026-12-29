@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -43,23 +44,21 @@ func (c *client) governed(t *testing.T, rules map[string]any) (*client, func(map
 	c.do("POST", "/api/v1/users", map[string]any{"username": name, "password": password, "role": "user"}, &user)
 	policy := "/api/v1/admin/policies/" + name
 	t.Cleanup(func() {
-		defer func() {
-			if status, raw := c.send("DELETE", policy, nil); status != http.StatusNoContent && status != http.StatusNotFound {
-				t.Errorf("policy %s left behind: status %d: %s", name, status, raw)
+		for _, left := range []struct{ kind, path string }{{"user", "/api/v1/users/" + user.ID}, {"policy", policy}} {
+			deadline := time.Now().Add(readinessTimeout())
+			for {
+				status, raw, err := c.trySend("DELETE", left.path, nil)
+				// 404: a try whose answer was lost deleted it.
+				if status == http.StatusNoContent || status == http.StatusNotFound {
+					break
+				}
+				// A user is refused (409) until the workspace's deletion is over.
+				if (err == nil && status != http.StatusConflict) || time.Now().After(deadline) {
+					t.Errorf("%s %s left behind: status %d: %s (%v)", left.kind, name, status, raw, err)
+					break
+				}
+				time.Sleep(2 * time.Second)
 			}
-		}()
-		// Refused (409) until the workspace's deletion is over.
-		deadline := time.Now().Add(readinessTimeout())
-		for {
-			status, raw := c.send("DELETE", "/api/v1/users/"+user.ID, nil)
-			if status == http.StatusNoContent {
-				return
-			}
-			if status != http.StatusConflict || time.Now().After(deadline) {
-				t.Errorf("user %s left behind: status %d: %s", name, status, raw)
-				return
-			}
-			time.Sleep(2 * time.Second)
 		}
 	})
 	setPolicy := func(rules map[string]any) {
@@ -138,8 +137,13 @@ func checkKasmUploadLimit(c *client, t *testing.T) {
 		if status, raw := user.agentRequest(t, conn, http.MethodPost, waasagent.PathUpload, "", contentType, io.MultiReader(form)); status != http.StatusRequestEntityTooLarge {
 			t.Fatalf("chunked upload over the limit: status %d, want 413: %.200s", status, raw)
 		}
-		if now := user.uploads(t, conn); !slices.Equal(now, stored) {
-			t.Fatalf("a refused upload left a file: %v, was %v", now, stored)
+		// The agent removes the partial file after the refusal is answered.
+		deadline := time.Now().Add(10 * time.Second)
+		for now := user.uploads(t, conn); !slices.Equal(now, stored); now = user.uploads(t, conn) {
+			if time.Now().After(deadline) {
+				t.Fatalf("a refused upload left a file: %v, was %v", now, stored)
+			}
+			time.Sleep(500 * time.Millisecond)
 		}
 
 		delete(grant, "maxUploadBytes")
@@ -150,8 +154,12 @@ func checkKasmUploadLimit(c *client, t *testing.T) {
 	})
 }
 
+// notGranted ends wwt's refusal of a route the policy does not grant: any
+// other 403 proves nothing about the policy.
+const notGranted = "is not enabled for this session"
+
 // wantAgent calls one file route of the waas-agent, uploading content when
-// there is some, and expects the status.
+// there is some, and expects the status, a 403 being the policy's.
 func (c *client) wantAgent(t *testing.T, conn sessionInfo, want int, method, route, path string, content []byte) {
 	t.Helper()
 	var contentType string
@@ -159,7 +167,7 @@ func (c *client) wantAgent(t *testing.T, conn sessionInfo, want int, method, rou
 	if content != nil {
 		contentType, body = filesForm(t, content)
 	}
-	if status, raw := c.agentRequest(t, conn, method, route, path, contentType, body); status != want {
+	if status, raw := c.agentRequest(t, conn, method, route, path, contentType, body); status != want || (want == http.StatusForbidden && !bytes.Contains(raw, []byte(notGranted))) {
 		t.Fatalf("%s %s: status %d, want %d: %.200s", method, route, status, want, raw)
 	}
 }
@@ -190,7 +198,7 @@ func checkKasmAudio(c *client, t *testing.T) {
 // verifyPlayback plays a sound in the desktop and reads it on /audio.
 func (c *client) verifyPlayback(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 	t.Helper()
-	sock, _, err := c.dialAgent(conn, waasagent.PathAudio)
+	sock, _, _, err := c.dialAgent(conn, waasagent.PathAudio)
 	if err != nil {
 		t.Fatalf("playback socket: %v", err)
 	}
@@ -222,7 +230,7 @@ func (c *client) verifyPlayback(t *testing.T, ws workspaceInfo, conn sessionInfo
 // verifyMicrophone sends a sound on /mic and records it in the desktop.
 func (c *client) verifyMicrophone(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 	t.Helper()
-	sock, _, err := c.dialAgent(conn, waasagent.PathMic)
+	sock, _, _, err := c.dialAgent(conn, waasagent.PathMic)
 	if err != nil {
 		t.Fatalf("microphone socket: %v", err)
 	}
@@ -260,27 +268,28 @@ func (c *client) verifyMicrophone(t *testing.T, ws workspaceInfo, conn sessionIn
 
 func (c *client) audioRefused(t *testing.T, conn sessionInfo, route string) {
 	t.Helper()
-	sock, status, err := c.dialAgent(conn, route)
+	sock, status, raw, err := c.dialAgent(conn, route)
 	if err == nil {
 		sock.Close()
 	}
-	if status != http.StatusForbidden {
-		t.Fatalf("%s without its grant: status %d, want 403 (%v)", route, status, err)
+	if status != http.StatusForbidden || !bytes.Contains(raw, []byte(notGranted)) {
+		t.Fatalf("%s without its grant: status %d, want the policy's 403 (%v): %s", route, status, err, raw)
 	}
 	t.Logf("%s refused (403) without its grant", route)
 }
 
 // dialAgent opens one audio WebSocket of the waas-agent through wwt, from the
-// portal's origin as the browser does.
-func (c *client) dialAgent(conn sessionInfo, route string) (*websocket.Conn, int, error) {
+// portal's origin as the browser does. A refusal comes with its status and body.
+func (c *client) dialAgent(conn sessionInfo, route string) (*websocket.Conn, int, []byte, error) {
 	u := fmt.Sprintf("ws%s/p/agent/%s/waas%s?token=%s",
 		strings.TrimPrefix(c.base, "http"), conn.SessionID, route, url.QueryEscape(conn.ConnectionToken))
 	dialer := websocket.Dialer{HandshakeTimeout: 15 * time.Second}
 	sock, resp, err := dialer.Dial(u, http.Header{"Origin": {c.base}})
 	if resp == nil {
-		return nil, 0, errors.Join(err, errors.New("no answer"))
+		return nil, 0, nil, errors.Join(err, errors.New("no answer"))
 	}
-	return sock, resp.StatusCode, err
+	raw, _ := io.ReadAll(resp.Body)
+	return sock, resp.StatusCode, raw, err
 }
 
 // kasmPolicies mirror each other: what one allows, the other denies. So two
@@ -351,8 +360,12 @@ func readKasmDesktop(t *testing.T, ws workspaceInfo) kasmDesktop {
 		}
 		return string(out)
 	}
+	xvnc := strings.Split(read(`pid=$(pgrep -x Xvnc) && cat "/proc/$pid/cmdline"`), "\x00")
+	if filepath.Base(xvnc[0]) != "Xvnc" {
+		t.Fatalf("not Xvnc's command line: %q", xvnc)
+	}
 	return kasmDesktop{
-		xvnc:    strings.Split(read(`cat /proc/$(pgrep -x Xvnc)/cmdline`), "\x00"),
+		xvnc:    xvnc,
 		printer: strings.TrimSpace(read("echo $KASM_SVC_PRINTER")),
 	}
 }

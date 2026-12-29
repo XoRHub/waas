@@ -76,7 +76,7 @@ make smoke
 # against another environment:
 WAAS_SMOKE_URL=https://waas.example.com \
 WAAS_SMOKE_USER=validation WAAS_SMOKE_PASSWORD=... \
-go test -count=1 -v ./test/smoke/
+go test -count=1 -v -timeout 60m ./test/smoke/
 ```
 
 Variables: `WAAS_SMOKE_URL` (without it the test **skips** — `go test

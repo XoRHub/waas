@@ -19,7 +19,7 @@
 // deployment (make dev-up dev-build dev-load dev-deploy dev-load-images,
 // or any validation environment):
 //
-//	WAAS_SMOKE_URL=http://waas.127.0.0.1.nip.io:8080 go test ./test/smoke
+//	WAAS_SMOKE_URL=http://waas.127.0.0.1.nip.io:8080 go test -timeout 60m ./test/smoke
 //
 // or simply `make smoke`. Without WAAS_SMOKE_URL the test skips, so plain
 // `go test ./...` stays usable offline.
@@ -29,6 +29,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -300,7 +301,7 @@ func (c *client) agentRequest(t *testing.T, conn sessionInfo, method, route, pat
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		t.Fatalf("%s %s through the waas-agent: %v", method, route, err)
+		t.Fatalf("%s %s through the waas-agent: %v", method, route, withoutURL(err))
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -308,6 +309,23 @@ func (c *client) agentRequest(t *testing.T, conn sessionInfo, method, route, pat
 		t.Fatalf("%s %s through the waas-agent: status %d: %v", method, route, resp.StatusCode, err)
 	}
 	return resp.StatusCode, raw
+}
+
+// withoutURL strips the URL net/http puts in its errors: it carries the
+// connection token.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}
+
+func TestWithoutURL(t *testing.T) {
+	_, err := http.Get("nowhere://host/?token=secret")
+	if err == nil || strings.Contains(withoutURL(err).Error(), "secret") {
+		t.Errorf("got %v, want an error without the token", err)
+	}
 }
 
 // kubectlExec prepares a command in one container of the workspace's pod.
@@ -606,7 +624,7 @@ func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
 		req.Header = probe.header.Clone()
 		resp, err := c.http.Do(req)
 		if err != nil {
-			t.Fatalf("%s: %v", probe.what, err)
+			t.Fatalf("%s: %v", probe.what, withoutURL(err))
 		}
 		resp.Body.Close()
 		if resp.StatusCode != probe.want {
@@ -785,6 +803,16 @@ func (c *client) do(method, path string, body any, out any) {
 // send performs an authenticated API call and returns its status and body.
 func (c *client) send(method, path string, body any) (int, []byte) {
 	c.t.Helper()
+	status, raw, err := c.trySend(method, path, body)
+	if err != nil {
+		c.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return status, raw
+}
+
+// trySend is send for a caller that retries: it returns the transport's error.
+func (c *client) trySend(method, path string, body any) (int, []byte, error) {
+	c.t.Helper()
 	var payload io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -805,11 +833,11 @@ func (c *client) send(method, path string, body any) (int, []byte) {
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		c.t.Fatalf("%s %s: %v", method, path, err)
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, raw
+	return resp.StatusCode, raw, nil
 }
 
 // establishKasmSession opens wwt's kasm reverse proxy and reads the
@@ -862,7 +890,7 @@ func establishSelkiesSession(base, sessionID, token string) error {
 	query := "?token=" + url.QueryEscape(token)
 	resp, err := http.Get(u.Scheme + "://" + session + query)
 	if err != nil {
-		return fmt.Errorf("selkies client page: %w", err)
+		return fmt.Errorf("selkies client page: %w", withoutURL(err))
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	resp.Body.Close()
