@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -266,6 +267,60 @@ func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alph
 	default:
 		return r.ensureDeployment(ctx, ws, tpl, pvcName, paused, protocols)
 	}
+}
+
+// workloadOutcome is what applying the workload gave.
+type workloadOutcome struct {
+	ready, drifted bool
+	// rejected is the write the API server refused, if any.
+	rejected *workloadRejection
+	// consumeReload: the one-shot reload request is spent.
+	consumeReload bool
+	// down is the state to report: false when the pause was refused, the
+	// desktop still runs.
+	down bool
+}
+
+func (o workloadOutcome) refusal() string {
+	if o.rejected == nil {
+		return ""
+	}
+	return o.rejected.reason
+}
+
+// applyWorkload brings the VM (windows) or the workload (linux) to the
+// wanted down-state. A write the API server refused is part of the
+// outcome, not an error.
+func (r *WorkspaceReconciler) applyWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, down bool, protocols workspaceProtocols) (workloadOutcome, error) {
+	out := workloadOutcome{down: down}
+	var reloaded bool
+	var err error
+	if tpl.Spec.OS == waasv1alpha2.OSWindows {
+		// Windows/KubeVirt path: drift detection deliberately out of
+		// scope (unstructured VM spec, path still untested end to end).
+		out.ready, err = r.ensureVirtualMachine(ctx, ws, tpl, pvcName, !down)
+	} else {
+		out.ready, out.drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down, protocols)
+	}
+	if err != nil && !errors.As(err, &out.rejected) {
+		return out, err
+	}
+	// The reload request is ONE-SHOT: consumed when applied, and cleared
+	// just as well when there is nothing to apply (no drift, workspace
+	// down — the boundary converges anyway, drift out of scope). A stale
+	// request must never fire at some later resume. A refused one is
+	// consumed too: the refusal stays in the status. Consumed with the
+	// status write (reportStatus).
+	out.consumeReload = reloadRequested(ws) && (reloaded || down || !out.drifted || out.refusal() != "")
+	if reloaded {
+		r.recordEvent(ws, corev1.EventTypeNormal, "WorkloadReloaded",
+			"manual reload: the desktop restarts now on the up-to-date configuration")
+	}
+	// The desktop still runs: reported as it is, never as Paused.
+	if out.refusal() == reasonPauseRefused {
+		out.down = false
+	}
+	return out, nil
 }
 
 // reloadRequested reads the api-server's one-shot manual reload signal.

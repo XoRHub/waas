@@ -238,34 +238,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return r.refuse(ctx, ws, string(denial.Reason), denial.Message)
 	}
 
-	// Effective down-state = manual pause OR a scheduled downtime window,
-	// resolved by conflict rule B (see pkg/schedule). Down = scale to 0,
-	// NOT delete: the workload object and config are kept so resume is a
-	// fast scale back to 1. The home volume is retained either way.
-	now := r.now()
-	decision := schedule.Of(ws, tpl).Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
-	down := decision.Down
-	// The schedule is about to start a paused workspace (the pause held
-	// until this uptime edge, or was never stamped). It holds no slot in
-	// the quota, and no admission saw it start: it is admitted here, as a
-	// resume is by the webhook. Refused, the pause keeps holding. Judged
-	// on the workload, not the reported phase: one that already runs is
-	// never stopped by policy.
-	var held *policy.Denial
-	if !down && ws.Spec.Paused && !started {
-		if _, held = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, nil); held != nil {
-			down = true
-		}
-	}
-	nextTransition := transitionStatus(decision.NextEdge)
-	// Requeue when the next scheduled edge fires so the transition is
-	// applied on time.
-	var scheduleRequeue time.Duration
-	if decision.NextEdge != nil {
-		if d := decision.NextEdge.Time.Sub(now); d > 0 {
-			scheduleRequeue = d
-		}
-	}
+	power := r.resolvePower(ctx, ws, tpl, started, catalog.Items)
 
 	// The Service is kept across pause so the in-cluster DNS name stays
 	// stable and resume needs no endpoint churn. Before the workload: a
@@ -274,69 +247,38 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return r.failReconcile(ctx, ws, err)
 	}
 
-	var ready, drifted, reloaded bool
-	if tpl.Spec.OS == waasv1alpha2.OSWindows {
-		// Windows/KubeVirt path: drift detection deliberately out of
-		// scope (unstructured VM spec, path still untested end to end).
-		ready, err = r.ensureVirtualMachine(ctx, ws, tpl, pvcName, !down)
-	} else {
-		ready, drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down, protocols)
-	}
-	var rejected *workloadRejection
-	if err != nil && !errors.As(err, &rejected) {
+	wl, err := r.applyWorkload(ctx, ws, tpl, pvcName, power.down, protocols)
+	if err != nil {
 		return r.failReconcile(ctx, ws, err)
-	}
-	var refusal string
-	if rejected != nil {
-		refusal = rejected.reason
-	}
-	// The reload request is ONE-SHOT: consumed when applied, and cleared
-	// just as well when there is nothing to apply (no drift, workspace
-	// down — the boundary converges anyway, drift out of scope). A stale
-	// request must never fire at some later resume. A refused one is
-	// consumed too: the refusal stays in the status. Consumed with the
-	// status write (reportStatus).
-	consumeReload := reloadRequested(ws) && (reloaded || down || !drifted || refusal != "")
-	if reloaded {
-		r.recordEvent(ws, corev1.EventTypeNormal, "WorkloadReloaded",
-			"manual reload: the desktop restarts now on the up-to-date configuration")
-	}
-	// The desktop still runs: reported as it is, never as Paused.
-	if refusal == reasonPauseRefused {
-		down = false
 	}
 	// Nothing was started or stopped: retried on a slow loop, which covers
 	// a cause fixed elsewhere than in the template (webhook, quota).
-	startRefused := refusal == reasonResumeRefused || refusal == reasonCreateRefused
-	retryRefused := startRefused || refusal == reasonPauseRefused
+	startRefused := wl.refusal() == reasonResumeRefused || wl.refusal() == reasonCreateRefused
+	retryRefused := startRefused || wl.refusal() == reasonPauseRefused
+
 	// After the workload: the claim goes only once nothing mounts it.
-	var homeToDelete string
-	if !tpl.Spec.HomeEnabled() {
-		if homeToDelete, err = r.dropDisabledHome(ctx, ws); err != nil {
-			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
-		}
-		if homeToDelete != "" {
-			// The claim still exists: the status keeps naming it, so the
-			// deletion dialog still offers to keep it.
-			pvcName = homeToDelete
-			if !ws.HomeDeletionPending() {
-				r.recordEvent(ws, corev1.EventTypeWarning, waasv1alpha2.ReasonHomeDeletionPending, homeDeletionMessage(homeToDelete))
-			}
-		}
+	homeToDelete, err := r.reconcileDisabledHome(ctx, ws, tpl)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
-	if down {
+	if homeToDelete != "" {
+		// The claim still exists: the status keeps naming it, so the
+		// deletion dialog still offers to keep it.
+		pvcName = homeToDelete
+	}
+	if wl.down {
 		phase := waasv1alpha2.PhaseStopped
 		condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
-		if decision.Manual || held != nil {
+		if power.manual || power.held != nil {
 			phase = waasv1alpha2.PhasePaused
 			condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
 			if !tpl.Spec.HomeEnabled() {
 				condMsg = "workspace is paused (scaled to 0); workload object retained, no persistent home"
 			}
 		}
-		if held != nil {
-			condReason, condMsg = string(held.Reason), "scheduled start refused, the workspace stays paused: "+held.Message
-			scheduleRequeue = earliestRequeue(scheduleRequeue, requeueMissing)
+		if power.held != nil {
+			condReason, condMsg = string(power.held.Reason), "scheduled start refused, the workspace stays paused: "+power.held.Message
+			power.requeue = earliestRequeue(power.requeue, requeueMissing)
 			// Once per refusal, not per retry.
 			if ready := meta.FindStatusCondition(ws.Status.Conditions, waasv1alpha2.ConditionReady); ready == nil || ready.Reason != condReason {
 				r.recordEvent(ws, corev1.EventTypeWarning, condReason, condMsg)
@@ -346,21 +288,21 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			// frequent, the event stream must not be.
 			r.recordEvent(ws, corev1.EventTypeNormal, string(phase), condMsg)
 		}
-		if err := r.reportStatus(ctx, ws, rejected, consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
+		if err := r.reportStatus(ctx, ws, wl.rejected, wl.consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
 			st.Phase = phase
 			st.OS = tpl.Spec.OS
 			st.PVCName = pvcName
 			st.Address, st.Port, st.Protocol = "", 0, ""
 			st.Protocols = nil
-			st.NextTransition = nextTransition
+			st.NextTransition = power.next
 			setCondition(st, metav1.ConditionFalse, condReason, condMsg)
-			setDriftCondition(st, drifted, homeToDelete)
+			setDriftCondition(st, wl.drifted, homeToDelete)
 			setSettingsCondition(st, protocols.ignoredSettings)
 		}); err != nil {
 			return ctrl.Result{}, err
 		}
 		// Requeue at the next schedule edge, or on the TTL loop.
-		return ctrl.Result{RequeueAfter: earliestRequeue(scheduleRequeue, lifetimeRequeue)}, nil
+		return ctrl.Result{RequeueAfter: earliestRequeue(power.requeue, lifetimeRequeue)}, nil
 	}
 
 	phase := waasv1alpha2.PhaseProvisioning
@@ -368,8 +310,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	var provisioningDetail string
 	if startRefused {
 		phase = waasv1alpha2.PhaseFailed
-		failure = &workloadFailure{Reason: rejected.reason, Message: rejected.Error()}
-	} else if ready {
+		failure = &workloadFailure{Reason: wl.rejected.reason, Message: wl.rejected.Error()}
+	} else if wl.ready {
 		phase = waasv1alpha2.PhaseRunning
 	} else if tpl.Spec.OS != waasv1alpha2.OSWindows {
 		// Not ready: distinguish "still coming up" from a container error
@@ -386,7 +328,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// Drift milestone on the TRANSITION only: the events panel and the
 	// card badge tell the user their workspace will restart with updates
 	// at its next resume (docs/adr/0001).
-	if drifted && !hasDriftCondition(ws) {
+	if wl.drifted && !hasDriftCondition(ws) {
 		r.recordEvent(ws, corev1.EventTypeNormal, "TemplateDrifted",
 			fmt.Sprintf("desired configuration changed (template %q or workspace overrides): the workspace picks the new shape up at its next resume, or on manual reload", tpl.Name))
 	}
@@ -416,7 +358,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	var connReason, connMsg string
 	def := effectiveProtocol(ws, tpl)
 	switch {
-	case !ready:
+	case !wl.ready:
 		connReason, connMsg = "DesktopDown", "workload is not ready"
 	default:
 		addr := fmt.Sprintf("%s.%s.svc.cluster.local:%d", computeName(ws), computeNamespace(ws), def.Port)
@@ -429,7 +371,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 
 	// The status closure below has its own protocols.
 	ignoredSettings := protocols.ignoredSettings
-	if err := r.reportStatus(ctx, ws, rejected, consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
+	if err := r.reportStatus(ctx, ws, wl.rejected, wl.consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
 		st.Phase = phase
 		st.OS = tpl.Spec.OS
 		st.PVCName = pvcName
@@ -444,9 +386,9 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 				Name: p.Name, Port: p.Port, Default: p.Name == def.Name,
 			})
 		}
-		st.NextTransition = nextTransition
+		st.NextTransition = power.next
 		switch {
-		case ready:
+		case wl.ready:
 			setCondition(st, metav1.ConditionTrue, "WorkspaceReady", "desktop is up and reachable")
 		case failure != nil:
 			setCondition(st, metav1.ConditionFalse, failure.Reason, failure.Message)
@@ -460,29 +402,88 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 			connStatus = metav1.ConditionTrue
 		}
 		setTypedCondition(st, waasv1alpha2.ConditionConnectionReady, connStatus, connReason, connMsg)
-		setDriftCondition(st, drifted, homeToDelete)
+		setDriftCondition(st, wl.drifted, homeToDelete)
 		setSettingsCondition(st, ignoredSettings)
 	}); err != nil {
 		return ctrl.Result{}, err
 	}
 
 	if retryRefused {
-		return ctrl.Result{RequeueAfter: earliestRequeue(requeueMissing, scheduleRequeue, lifetimeRequeue)}, nil
+		return ctrl.Result{RequeueAfter: earliestRequeue(requeueMissing, power.requeue, lifetimeRequeue)}, nil
 	}
-	if !ready {
+	if !wl.ready {
 		// Transient state: poll until the pod/VM reports ready.
-		return ctrl.Result{RequeueAfter: earliestRequeue(requeueTransient, scheduleRequeue)}, nil
+		return ctrl.Result{RequeueAfter: earliestRequeue(requeueTransient, power.requeue)}, nil
 	}
 	// Wake up at whichever comes first: the next schedule edge or the TTL.
 	// Ready but the desktop server not accepting yet: bounded retry loop
 	// until ConnectionReady turns true (rare beyond a few seconds).
-	if ready && !connReady {
-		return ctrl.Result{RequeueAfter: earliestRequeue(10*time.Second, earliestRequeue(scheduleRequeue, lifetimeRequeue))}, nil
+	if wl.ready && !connReady {
+		return ctrl.Result{RequeueAfter: earliestRequeue(10*time.Second, earliestRequeue(power.requeue, lifetimeRequeue))}, nil
 	}
-	if rq := earliestRequeue(scheduleRequeue, lifetimeRequeue); rq > 0 {
+	if rq := earliestRequeue(power.requeue, lifetimeRequeue); rq > 0 {
 		return ctrl.Result{RequeueAfter: rq}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+// powerState is whether the workspace is up or down for this reconcile.
+type powerState struct {
+	down bool
+	// manual: down by the user's pause, not by a downtime window.
+	manual bool
+	// held is the denial of the start a schedule asked of a paused
+	// workspace: the pause keeps holding.
+	held *policy.Denial
+	next *waasv1alpha2.ScheduledTransition
+	// requeue is the delay to the next schedule edge, so that the
+	// transition is applied on time; 0 without one.
+	requeue time.Duration
+}
+
+// resolvePower is the effective down-state: manual pause OR a scheduled
+// downtime window, resolved by conflict rule B (see pkg/schedule). Down =
+// scale to 0, NOT delete: the workload object and config are kept so
+// resume is a fast scale back to 1. The home volume is retained either
+// way.
+func (r *WorkspaceReconciler) resolvePower(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, started bool, catalog []waasv1alpha2.WorkspaceImage) powerState {
+	now := r.now()
+	decision := schedule.Of(ws, tpl).Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
+	power := powerState{down: decision.Down, manual: decision.Manual, next: transitionStatus(decision.NextEdge)}
+	// The schedule is about to start a paused workspace (the pause held
+	// until this uptime edge, or was never stamped). It holds no slot in
+	// the quota, and no admission saw it start: it is admitted here, as a
+	// resume is by the webhook. Refused, the pause keeps holding. Judged
+	// on the workload, not the reported phase: one that already runs is
+	// never stopped by policy.
+	if !power.down && ws.Spec.Paused && !started {
+		if _, power.held = r.evaluateGovernance(ctx, ws, tpl, catalog, nil); power.held != nil {
+			power.down = true
+		}
+	}
+	if decision.NextEdge != nil {
+		if d := decision.NextEdge.Time.Sub(now); d > 0 {
+			power.requeue = d
+		}
+	}
+	return power
+}
+
+// reconcileDisabledHome drops the home claim of a template that keeps no
+// persistent home (dropDisabledHome) and returns its name while the
+// deletion waits, announced once.
+func (r *WorkspaceReconciler) reconcileDisabledHome(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate) (string, error) {
+	if tpl.Spec.HomeEnabled() {
+		return "", nil
+	}
+	pending, err := r.dropDisabledHome(ctx, ws)
+	if err != nil {
+		return "", err
+	}
+	if pending != "" && !ws.HomeDeletionPending() {
+		r.recordEvent(ws, corev1.EventTypeWarning, waasv1alpha2.ReasonHomeDeletionPending, homeDeletionMessage(pending))
+	}
+	return pending, nil
 }
 
 // finalize runs the teardown finalizer of a workspace being deleted.
