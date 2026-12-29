@@ -93,13 +93,12 @@ func (p Proxy) serve(w http.ResponseWriter, r *http.Request, claims *auth.Connec
 	// 503 rather than 502: the sidecar is optional (the template's agent
 	// block, or a workspace started before it was enabled).
 	up := gateway.Upstream(annexName, p.Transport, target, info, sid, agentPath, http.StatusServiceUnavailable, "the waas-agent is unavailable for this session")
-	// The answers carry the user's files on the portal's origin: no
-	// cookie may be set from there, and a file opened in the browser
-	// (rather than saved, as the portal's download links do) is neither
-	// sniffed into a type nor allowed to script that origin.
+	// The answers carry the user's files on the portal's origin: a file
+	// opened in the browser (rather than saved, as the portal's download
+	// links do) is neither sniffed into a type nor allowed to script
+	// that origin.
 	modify := up.ModifyResponse
 	up.ModifyResponse = func(resp *http.Response) error {
-		resp.Header.Del("Set-Cookie")
 		resp.Header.Set("X-Content-Type-Options", "nosniff")
 		resp.Header.Set("Content-Security-Policy", "sandbox; default-src 'none'")
 		return modify(resp)

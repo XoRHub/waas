@@ -66,7 +66,7 @@ func TestOIDCCallbackRejectsBadState(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oidc/callback?state=expected&code=x", nil)
 			if cookie != "" {
-				r.AddCookie(&http.Cookie{Name: oidcStateCookie, Value: cookie})
+				r.AddCookie(&http.Cookie{Name: "waas_oidc_state", Value: cookie})
 			}
 			w := httptest.NewRecorder()
 			h.OIDCCallback(w, r)

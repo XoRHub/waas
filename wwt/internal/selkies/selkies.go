@@ -96,14 +96,6 @@ func (h *Annex) ServeHTTP(w http.ResponseWriter, r *http.Request, claims *auth.C
 		// to.
 		pr.Out.Host = pr.In.Host
 	}
-	// A cookie Selkies sets (its own session cookies, Path=/) would land
-	// on the portal's origin, shared by every session, and never comes
-	// back to it anyway: the Cookie header is stripped on the way in.
-	modify := p.ModifyResponse
-	p.ModifyResponse = func(resp *http.Response) error {
-		resp.Header.Del("Set-Cookie")
-		return modify(resp)
-	}
 	if gateway.IsWebSocketUpgrade(r) {
 		gateway.ServeStream(r.Context(), h.API, h.heartbeatEvery, protocolName, metrics.ProtocolSelkies, sid, claims.WorkspaceID, func() { p.ServeHTTP(w, r) })
 		return

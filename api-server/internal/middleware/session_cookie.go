@@ -13,15 +13,44 @@ import (
 // with is a cookie the browser keeps — so both sides go through here
 // rather than each spelling them out.
 
-// SessionCookie is the browser transport for the access token: the same
-// waas-api JWT the Authorization header carries, kept out of JavaScript's
-// reach (security audit 2026-07-20, finding #13).
-const SessionCookie = "waas_session"
+// The session cookie is the browser transport for the access token: the
+// same waas-api JWT the Authorization header carries, kept out of
+// JavaScript's reach (security audit 2026-07-20, finding #13).
+//
+// Over https it is `__Host-waas_session`: with that prefix a browser only
+// stores the cookie when this very host set it, over https, Secure, on
+// Path=/ and without Domain, so no other hostname of the site can set
+// it. And that name is the only one read over https. Path=/ sends it to
+// wwt's routes too: wwt never relays a Cookie header to a desktop.
+//
+// Browsers refuse the prefix over plain http: there the cookie keeps its
+// bare name, scoped to the API.
+func newSessionCookie(r *http.Request) *http.Cookie {
+	c := HostBoundCookie(r, "waas_session", "/api")
+	c.SameSite = http.SameSiteStrictMode
+	return c
+}
 
-// sessionCookiePath scopes the cookie to the API. wwt's /ws and /p/<protocol> sit
-// outside it on purpose: they authenticate with connection tokens, and a
-// platform session has no business being sent there.
-const sessionCookiePath = "/api"
+// HostBoundCookie is the name and scope of a cookie only the portal's
+// own hostname may set, for the scheme of r: `__Host-`+name on Path=/,
+// Secure, over https; name on plainPath over plain http. The same
+// request scheme gives the same cookie, so it serves to set, to read
+// (its Name) and to clear alike. The OIDC state cookie shares it: a
+// state another hostname could plant signs a browser into someone
+// else's account.
+func HostBoundCookie(r *http.Request, name, plainPath string) *http.Cookie {
+	c := &http.Cookie{Name: name, Path: plainPath, HttpOnly: true}
+	if auth.IsHTTPS(r) {
+		c.Name, c.Path, c.Secure = "__Host-"+name, "/", true
+	}
+	return c
+}
+
+// sessionCookies returns the session cookies of a request: the ones that
+// bear the name of its scheme, and no other.
+func sessionCookies(r *http.Request) []*http.Cookie {
+	return r.CookiesNamed(newSessionCookie(r).Name)
+}
 
 // SetSessionCookie writes the session cookie for a freshly authenticated
 // browser. SameSite=Strict is affordable here even though it normally
@@ -29,28 +58,17 @@ const sessionCookiePath = "/api"
 // without auth, and every authenticated call is a same-site XHR that
 // carries the cookie anyway.
 func SetSessionCookie(w http.ResponseWriter, r *http.Request, token string, expiresAt time.Time) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     SessionCookie,
-		Value:    token,
-		Path:     sessionCookiePath,
-		Expires:  expiresAt,
-		HttpOnly: true,
-		Secure:   auth.IsHTTPS(r),
-		SameSite: http.SameSiteStrictMode,
-	})
+	c := newSessionCookie(r)
+	c.Value, c.Expires = token, expiresAt
+	http.SetCookie(w, c)
 }
 
 // ClearSessionCookie expires the cookie. Attributes must match the ones
 // used when setting it, or the browser keeps the original.
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     SessionCookie,
-		Path:     sessionCookiePath,
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   auth.IsHTTPS(r),
-		SameSite: http.SameSiteStrictMode,
-	})
+	c := newSessionCookie(r)
+	c.MaxAge = -1
+	http.SetCookie(w, c)
 }
 
 // SessionEndedHeader tells the SPA that the response it is reading ended

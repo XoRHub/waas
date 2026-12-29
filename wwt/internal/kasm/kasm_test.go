@@ -66,6 +66,7 @@ func newFakeKasmVNC(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		if r.URL.Query().Get("token") != "" {
 			t.Error("token query parameter leaked upstream")
 		}
+		w.Header().Add("Set-Cookie", "kasm_own=abc; Path=/")
 		if r.URL.Path == "/websockify" {
 			// KasmVNC's parse_handshake rejects Origin-less upgrades.
 			if r.Header.Get("Origin") == "" {
@@ -185,6 +186,11 @@ func TestServesPageWithScopedCookieAndInjectedBasic(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("expected the session cookie to be set on the token request")
 	}
+	// A cookie the desktop sets would land on an origin every session
+	// shares: only the gateway's own reaches the browser.
+	if len(resp.Cookies()) != 1 {
+		t.Fatalf("only the gateway's session-scoped cookie may be set, got %+v", resp.Cookies())
+	}
 	if cookie.Path != "/p/kasmvnc/sess-1" {
 		t.Fatalf("cookie must be scoped to the session subtree, got path %q", cookie.Path)
 	}
@@ -192,6 +198,9 @@ func TestServesPageWithScopedCookieAndInjectedBasic(t *testing.T) {
 	// Subresource request: cookie only, no token — must still be proxied.
 	req, _ := http.NewRequest(http.MethodGet, server.URL+"/p/kasmvnc/sess-1/assets/app.js", nil)
 	req.AddCookie(cookie)
+	// The portal's own cookie comes along on one hostname: the fake
+	// KasmVNC fails the test if any cookie reaches it.
+	req.AddCookie(&http.Cookie{Name: "__Host-waas_session", Value: "portal-session"})
 	resp2, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET with cookie: %v", err)

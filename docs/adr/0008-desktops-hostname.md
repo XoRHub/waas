@@ -83,8 +83,11 @@ Refused:
 - Both names must use the same scheme, or they are no longer one site.
 - Limits: the desktops share one origin between themselves, and both
   names share the cookies of a common parent domain. The api-server
-  refuses a request with two session cookies; the `__Host-` prefix on
-  the session cookie is a later change (it signs everyone out once).
+  refuses a request with two session cookies. Amended 2026-12-29: over
+  https the session cookie is `__Host-waas_session`, bound to the
+  portal's hostname by the browser, and the only name the api-server
+  reads; the upgrade signs https users out once. Plain http keeps
+  `waas_session` and the two-cookies refusal.
 - The smoke test covers both modes from what `/connect` answers
   (`docs/smoke-connections.md` § Two hostnames); the dev environment
   takes the name with `make dev-deploy DEV_DESKTOPS_HOST=…`.

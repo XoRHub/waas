@@ -67,7 +67,7 @@ func TestAuthSessionCookieTransport(t *testing.T) {
 				r.Header.Set("Authorization", "Bearer "+tc.header)
 			}
 			if tc.cookie != "" {
-				r.AddCookie(&http.Cookie{Name: SessionCookie, Value: tc.cookie})
+				r.AddCookie(&http.Cookie{Name: "waas_session", Value: tc.cookie})
 			}
 			if tc.fetchSite != "" {
 				r.Header.Set("Sec-Fetch-Site", tc.fetchSite)
@@ -128,7 +128,7 @@ func TestAuthExpiresARejectedSessionCookie(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/api/v1/some-route", nil)
-			r.AddCookie(&http.Cookie{Name: SessionCookie, Value: tc.cookie})
+			r.AddCookie(&http.Cookie{Name: "waas_session", Value: tc.cookie})
 			r.Header.Set("Sec-Fetch-Site", tc.fetchSite)
 			w := httptest.NewRecorder()
 			Auth(signer, issuer, tc.users)(next).ServeHTTP(w, r)
@@ -138,7 +138,7 @@ func TestAuthExpiresARejectedSessionCookie(t *testing.T) {
 			}
 			var cleared bool
 			for _, c := range w.Result().Cookies() {
-				if c.Name == SessionCookie && c.MaxAge < 0 {
+				if c.Name == "waas_session" && c.MaxAge < 0 {
 					cleared = true
 				}
 			}
@@ -207,12 +207,78 @@ func TestAuthSessionCookieEnforcesUserState(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/api/v1/some-route", nil)
-			r.AddCookie(&http.Cookie{Name: SessionCookie, Value: token})
+			r.AddCookie(&http.Cookie{Name: "waas_session", Value: token})
 			r.Header.Set("Sec-Fetch-Site", "same-origin")
 			w := httptest.NewRecorder()
 			Auth(signer, issuer, tc.users)(next).ServeHTTP(w, r)
 			if w.Code != tc.want {
 				t.Fatalf("want %d, got %d: %s", tc.want, w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+// Over https the session cookie is `__Host-waas_session` and no other
+// name is read: the prefix makes the browser guarantee the cookie was set
+// by this very host, over https, for every path. Plain http keeps the
+// bare name, since browsers refuse the prefix there.
+func TestSessionCookieNameFollowsTheScheme(t *testing.T) {
+	signer, err := auth.GenerateSigner()
+	if err != nil {
+		t.Fatalf("GenerateSigner: %v", err)
+	}
+	const issuer = "waas-test"
+	token, err := signer.Sign(auth.NewAccessClaims(issuer, "user-1", auth.RoleUser, time.Minute))
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	expired, err := signer.Sign(auth.NewAccessClaims(issuer, "user-1", auth.RoleUser, -time.Minute))
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	authed := Auth(signer, issuer, activeUser(auth.RoleUser))(next)
+
+	for name, tc := range map[string]struct {
+		proto   string
+		cookies []string
+		value   string
+		want    int
+	}{
+		"https, prefixed":             {"https", []string{"__Host-waas_session"}, token, http.StatusOK},
+		"https, bare name":            {"https", []string{"waas_session"}, token, http.StatusUnauthorized},
+		"https, both names":           {"https", []string{"waas_session", "__Host-waas_session"}, token, http.StatusOK},
+		"https, two prefixed":         {"https", []string{"__Host-waas_session", "__Host-waas_session"}, token, http.StatusUnauthorized},
+		"plain http, bare name":       {"http", []string{"waas_session"}, token, http.StatusOK},
+		"plain http, prefixed":        {"http", []string{"__Host-waas_session"}, token, http.StatusUnauthorized},
+		"https, expired, is cleared":  {"https", []string{"__Host-waas_session"}, expired, http.StatusUnauthorized},
+		"plain http, expired, is too": {"http", []string{"waas_session"}, expired, http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/some-route", nil)
+			r.Header.Set("X-Forwarded-Proto", tc.proto)
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+			for _, n := range tc.cookies {
+				r.AddCookie(&http.Cookie{Name: n, Value: tc.value})
+			}
+			w := httptest.NewRecorder()
+			authed.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("want %d, got %d: %s", tc.want, w.Code, w.Body.String())
+			}
+			if tc.value != expired {
+				return
+			}
+			// The clearing cookie carries the attributes of the one set
+			// for that scheme, or the browser keeps the original.
+			cleared := w.Result().Cookies()
+			wantName, wantPath := "waas_session", "/api"
+			if tc.proto == "https" {
+				wantName, wantPath = "__Host-waas_session", "/"
+			}
+			if len(cleared) != 1 || cleared[0].Name != wantName || cleared[0].Path != wantPath ||
+				cleared[0].Secure != (tc.proto == "https") || cleared[0].Domain != "" || cleared[0].MaxAge >= 0 {
+				t.Fatalf("want %s expired on %s, got %+v", wantName, wantPath, cleared)
 			}
 		})
 	}

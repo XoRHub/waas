@@ -3,7 +3,7 @@ import type { User, UserPreferences } from '@/types';
 
 /**
  * The session credential is NOT here, and must never come back: it lives
- * in the httpOnly `waas_session` cookie the api-server sets, out of
+ * in the httpOnly session cookie the api-server sets, out of
  * JavaScript's reach (security audit 2026-07-20, finding #13). This store
  * holds only the profile — who is signed in, for rendering and route
  * gating — which is why nothing here is persisted either: `user` is

@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// sessionCookieOf returns the waas_session cookie a response set, or nil.
+// sessionCookieOf returns the session cookie a response set, under the
+// name of either scheme, or nil.
 func sessionCookieOf(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "waas_session" {
+		if strings.HasSuffix(c.Name, "waas_session") {
 			return c
 		}
 	}
@@ -68,7 +69,7 @@ func TestLoginSetsTheSessionCookie(t *testing.T) {
 		t.Errorf("cookie must be SameSite=Strict, got %v", c.SameSite)
 	}
 	if c.Path != "/api" {
-		t.Errorf("cookie must be scoped to /api (wwt's /ws and /p/<protocol> use connection tokens), got %q", c.Path)
+		t.Errorf("over plain http the cookie must be scoped to /api, got %q", c.Path)
 	}
 	if c.Value == "" {
 		t.Error("cookie must carry the access token")
@@ -161,6 +162,16 @@ func TestSessionCookieSecureFollowsForwardedProto(t *testing.T) {
 			}
 			if c.Secure != tc.want {
 				t.Fatalf("X-Forwarded-Proto %q: want Secure=%v, got %v", tc.proto, tc.want, c.Secure)
+			}
+			// The name and the path follow the scheme with it: browsers
+			// take a `__Host-` cookie over https only, Secure, on Path=/
+			// and without Domain.
+			wantName, wantPath := "waas_session", "/api"
+			if tc.want {
+				wantName, wantPath = "__Host-waas_session", "/"
+			}
+			if c.Name != wantName || c.Path != wantPath || c.Domain != "" {
+				t.Fatalf("X-Forwarded-Proto %q: want %s on %s without Domain, got %+v", tc.proto, wantName, wantPath, c)
 			}
 		})
 	}
@@ -377,6 +388,47 @@ func TestLogoutExpiresTheSessionCookie(t *testing.T) {
 	// Revocation is what actually matters: the old cookie value is dead
 	// even for a client that ignores Set-Cookie.
 	if rec := withCookie(t, h, http.MethodGet, "/api/v1/auth/me", c); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked cookie: expected 401, got %d: %s", rec.Code, rec.Body)
+	}
+}
+
+// The whole browser round trip over https, through the router: the
+// `__Host-` cookie login sets is the one the API reads on Path=/, and the
+// one logout expires and revokes.
+func TestSessionRoundTripOverHTTPS(t *testing.T) {
+	h, _ := newTestServer(t)
+	https := func(method, path string, cookie *http.Cookie, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	in := https(http.MethodPost, "/api/v1/auth/login", nil, `{"username":"admin","password":"admin-password"}`)
+	c := sessionCookieOf(in)
+	if in.Code != http.StatusOK || c == nil || c.Name != "__Host-waas_session" {
+		t.Fatalf("https login must set __Host-waas_session, got %d %+v", in.Code, c)
+	}
+	if rec := https(http.MethodGet, "/api/v1/auth/me", c, ""); rec.Code != http.StatusOK {
+		t.Fatalf("cookie-only /auth/me over https: expected 200, got %d: %s", rec.Code, rec.Body)
+	}
+	// The plain-http name carries nothing over https.
+	if rec := https(http.MethodGet, "/api/v1/auth/me", &http.Cookie{Name: "waas_session", Value: c.Value}, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("bare-name cookie over https: expected 401, got %d: %s", rec.Code, rec.Body)
+	}
+
+	out := https(http.MethodPost, "/api/v1/auth/logout", c, "")
+	cleared := sessionCookieOf(out)
+	if out.Code != http.StatusNoContent || cleared == nil || cleared.MaxAge >= 0 ||
+		cleared.Name != c.Name || cleared.Path != "/" || !cleared.Secure || cleared.Domain != "" {
+		t.Fatalf("logout must expire the cookie with the attributes it was set with, got %d %+v", out.Code, cleared)
+	}
+	if rec := https(http.MethodGet, "/api/v1/auth/me", c, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked cookie: expected 401, got %d: %s", rec.Code, rec.Body)
 	}
 }

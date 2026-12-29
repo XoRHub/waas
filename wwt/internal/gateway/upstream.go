@@ -47,8 +47,11 @@ func Upstream(name string, transport http.RoundTripper, target *url.URL, info *p
 		},
 		// Annex content is same-origin with the portal: a desktop must not
 		// widen a service worker's scope past its session path, nor raise
-		// the browser's Basic prompt on the portal's origin.
+		// the browser's Basic prompt on the portal's origin, nor set a
+		// cookie there: it would be shared by every session, and never
+		// comes back to the desktop anyway (Cookie is stripped above).
 		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Del("Set-Cookie")
 			resp.Header.Del("Service-Worker-Allowed")
 			resp.Header.Del("WWW-Authenticate")
 			if portal, _ := resp.Request.Context().Value(portalKey{}).(string); portal != "" {
