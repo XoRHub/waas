@@ -223,6 +223,71 @@ func TestAdminFloorIsEnforcedByTheWrite(t *testing.T) {
 	})
 }
 
+// sessions and remote_workspaces reference users without a cascade: an
+// account that ever connected or registered a machine must still be
+// deletable, and its rows must go with it rather than dangle.
+func TestUserDeleteTakesSessionsAndRemoteWorkspaces(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLUserRepository(db)
+		sessions := NewSQLSessionRepository(db)
+		remotes := NewSQLRemoteWorkspaceRepository(db)
+		ctx := context.Background()
+		now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+		for _, u := range []model.User{
+			{ID: "admin-1", Username: "admin-1", Role: auth.RoleAdmin},
+			{ID: "alice", Username: "alice", Role: auth.RoleUser},
+			{ID: "bob", Username: "bob", Role: auth.RoleUser},
+		} {
+			u.Active, u.CreatedAt, u.UpdatedAt = true, now, now
+			if err := repo.Create(ctx, &u); err != nil {
+				t.Fatalf("seeding %s: %v", u.ID, err)
+			}
+			if err := sessions.Create(ctx, &model.Session{
+				ID: "s-" + u.ID, UserID: u.ID, WorkspaceID: "w1", WorkspaceName: "ws", Protocol: "vnc", StartedAt: now,
+			}); err != nil {
+				t.Fatalf("seeding session of %s: %v", u.ID, err)
+			}
+			if err := remotes.Create(ctx, &model.RemoteWorkspace{
+				ID: "r-" + u.ID, OwnerID: u.ID, Name: "lab", Hostname: "10.0.0.5", Port: 22, Protocol: "ssh",
+				SecretName: "waas-remote-r-" + u.ID,
+			}); err != nil {
+				t.Fatalf("seeding remote workspace of %s: %v", u.ID, err)
+			}
+		}
+
+		if err := repo.Delete(ctx, "alice"); err != nil {
+			t.Fatalf("deleting a user with sessions and remote workspaces: %v", err)
+		}
+		if _, err := repo.FindByID(ctx, "alice"); !errors.Is(err, ErrUserNotFound) {
+			t.Fatalf("deleted user must be gone, got %v", err)
+		}
+		if _, err := sessions.FindByID(ctx, "s-alice"); !errors.Is(err, ErrSessionNotFound) {
+			t.Fatalf("the deleted user's session must be gone, got %v", err)
+		}
+		if _, err := remotes.FindByID(ctx, "r-alice"); !errors.Is(err, ErrRemoteWorkspaceNotFound) {
+			t.Fatalf("the deleted user's remote workspace must be gone, got %v", err)
+		}
+		// Someone else's rows are not collateral.
+		if _, err := sessions.FindByID(ctx, "s-bob"); err != nil {
+			t.Fatalf("another user's session must survive: %v", err)
+		}
+		if _, err := remotes.FindByID(ctx, "r-bob"); err != nil {
+			t.Fatalf("another user's remote workspace must survive: %v", err)
+		}
+
+		// The floor holds for deletion too, and a refusal deletes nothing.
+		if err := repo.Delete(ctx, "admin-1"); !errors.Is(err, ErrLastAdmin) {
+			t.Fatalf("deleting the last admin: want ErrLastAdmin, got %v", err)
+		}
+		if _, err := sessions.FindByID(ctx, "s-admin-1"); err != nil {
+			t.Fatalf("a refused deletion must leave the sessions in place: %v", err)
+		}
+		if err := repo.Delete(ctx, "ghost"); !errors.Is(err, ErrUserNotFound) {
+			t.Fatalf("missing account: want ErrUserNotFound, got %v", err)
+		}
+	})
+}
+
 // The property the floor actually has to hold: two admins dropping their
 // rights at the SAME moment write two DIFFERENT rows, so row locks alone
 // would let both pass a count that still sees the other — write skew,
@@ -235,8 +300,12 @@ func TestAdminFloorSurvivesConcurrentDemotions(t *testing.T) {
 		now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
 		for round := 0; round < 20; round++ {
+			// Raw reset: Delete holds the floor too and would keep the
+			// previous round's surviving admin.
+			if _, err := db.ExecContext(ctx, `DELETE FROM users`); err != nil {
+				t.Fatalf("resetting users: %v", err)
+			}
 			for _, id := range []string{"a", "b"} {
-				_ = repo.Delete(ctx, id)
 				u := &model.User{ID: id, Username: id, Role: auth.RoleAdmin, Active: true, CreatedAt: now, UpdatedAt: now}
 				if err := repo.Create(ctx, u); err != nil {
 					t.Fatalf("seeding %s: %v", id, err)

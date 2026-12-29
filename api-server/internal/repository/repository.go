@@ -51,6 +51,9 @@ type UserRepository interface {
 	SetRoleUnlessLastAdmin(ctx context.Context, id string, role auth.Role) error
 	SetActiveUnlessLastAdmin(ctx context.Context, id string, active bool) error
 	SetTokensValidAfter(ctx context.Context, id string, at time.Time) error
+	// Delete removes the account with its sessions and remote workspace
+	// rows, in one transaction and under the same floor (ErrLastAdmin).
+	// The remote workspaces' credential Secrets are the caller's to remove.
 	Delete(ctx context.Context, id string) error
 	Count(ctx context.Context) (int, error)
 	// CountActiveAdmins counts the accounts that can still administer the

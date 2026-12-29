@@ -209,15 +209,23 @@ func (r *SQLUserRepository) SetTokensValidAfter(ctx context.Context, id string, 
 	return nil
 }
 
+// Delete removes the account together with its sessions and remote
+// workspace rows: both reference users without a cascade, so the account
+// row alone cannot go once its owner ever connected. One transaction, so
+// a refusal (ErrLastAdmin, held like the guarded setters) deletes nothing.
 func (r *SQLUserRepository) Delete(ctx context.Context, id string) error {
-	res, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM users WHERE id = ?`), id)
-	if err != nil {
-		return fmt.Errorf("deleting user %s: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrUserNotFound
-	}
-	return nil
+	return r.withAdminFloor(ctx, id, func(tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`DELETE FROM sessions WHERE user_id = ?`,
+			`DELETE FROM remote_workspaces WHERE owner_id = ?`,
+			`DELETE FROM users WHERE id = ?`,
+		} {
+			if _, err := tx.ExecContext(ctx, r.db.Rebind(stmt), id); err != nil {
+				return fmt.Errorf("deleting user %s: %w", id, err)
+			}
+		}
+		return nil
+	})
 }
 
 func (r *SQLUserRepository) Count(ctx context.Context) (int, error) {

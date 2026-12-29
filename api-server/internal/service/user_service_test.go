@@ -9,10 +9,16 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/shared/auth"
 )
@@ -338,4 +344,112 @@ func TestUpdateProfileLocalAccountStillEditable(t *testing.T) {
 	if !errors.As(err, &p) || p.Status != 400 {
 		t.Fatalf("wrong current password: want 400 Problem, got %v", err)
 	}
+}
+
+// Deleting an account never destroys user data: while the user still owns
+// a workspace (terminating included) or a retained volume the deletion is
+// refused, naming what remains. Once clear, the rows that reference the
+// account go with it and the remote workspaces' credential Secrets follow.
+func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+		{ID: "u-bob", Username: "bob"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(f.kube, testNS, f.remotes)
+	admin := Actor{ID: "u-admin", Username: "admin", Role: "admin"}
+
+	secretOf := map[string]string{}
+	for _, owner := range []string{"u-alice", "u-bob"} {
+		rw, err := f.remote.Create(ctx, Actor{ID: owner, Username: owner, Role: "user"},
+			RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 22, Protocol: "ssh"})
+		if err != nil {
+			t.Fatalf("seeding remote workspace of %s: %v", owner, err)
+		}
+		secretOf[owner] = rw.SecretName
+	}
+	if err := f.sessionsDB.Create(ctx, &model.Session{
+		ID: "s1", UserID: "u-alice", WorkspaceID: "w1", WorkspaceName: "ws", Protocol: "vnc", StartedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	secretExists := func(name string) bool {
+		t.Helper()
+		err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: name}, &corev1.Secret{})
+		if err != nil && !apierrors.IsNotFound(err) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	refused := func(want string) {
+		t.Helper()
+		err := svc.Delete(ctx, admin, "u-alice")
+		status(t, err, 409)
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("the refusal must name %s, got %v", want, err)
+		}
+		if _, err := f.users.FindByID(ctx, "u-alice"); err != nil {
+			t.Fatalf("a refused deletion must leave the account: %v", err)
+		}
+		if !secretExists(secretOf["u-alice"]) {
+			t.Fatal("a refused deletion must leave the credentials Secret")
+		}
+	}
+
+	// A workspace whose deletion is still held by its finalizer counts:
+	// the operator may yet retain its volume for this owner.
+	ws := &waasv1alpha2.Workspace{
+		ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "alice-desk", Finalizers: []string{"waas.xorhub.io/test"}},
+		Spec:       waasv1alpha2.WorkspaceSpec{Owner: "u-alice"},
+	}
+	if err := f.kube.Create(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	refused(`workspace "alice-desk"`)
+	if err := f.kube.Delete(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	refused(`workspace "alice-desk"`)
+	if err := f.kube.Get(ctx, client.ObjectKeyFromObject(ws), ws); err != nil {
+		t.Fatal(err)
+	}
+	if ws.DeletionTimestamp.IsZero() {
+		t.Fatal("fixture: the workspace must be terminating")
+	}
+	ws.Finalizers = nil
+	if err := f.kube.Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+
+	// Retained volumes live wherever placement put them, not in testNS.
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
+		Namespace: "waas-alice", Name: "home-alice-desk",
+		Labels: map[string]string{waasv1alpha2.LabelRetained: "true", waasv1alpha2.LabelOwner: "u-alice"},
+	}}
+	if err := f.kube.Create(ctx, pvc); err != nil {
+		t.Fatal(err)
+	}
+	refused(`retained volume "waas-alice/home-alice-desk"`)
+	if err := f.kube.Delete(ctx, pvc); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.Delete(ctx, admin, "u-alice"); err != nil {
+		t.Fatalf("deleting a user with sessions and remote workspaces: %v", err)
+	}
+	if _, err := f.users.FindByID(ctx, "u-alice"); !errors.Is(err, repository.ErrUserNotFound) {
+		t.Fatalf("the account must be gone, got %v", err)
+	}
+	if secretExists(secretOf["u-alice"]) {
+		t.Fatal("the deleted user's credentials Secret must be removed")
+	}
+	if !secretExists(secretOf["u-bob"]) {
+		t.Fatal("another user's credentials Secret must survive")
+	}
+
+	status(t, svc.Delete(ctx, admin, "u-alice"), 404)
+	status(t, svc.Delete(ctx, admin, "u-admin"), 400)
+	// The floor, reached by an actor who is not the account itself.
+	status(t, svc.Delete(ctx, Actor{ID: "u-bob"}, "u-admin"), 400)
 }

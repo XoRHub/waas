@@ -12,10 +12,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
+	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -35,6 +40,21 @@ type UserService struct {
 	// localLoginDisabled mirrors WAAS_LOGIN_OIDC_ONLY. It switches the
 	// admin floor OFF — see WithLocalLoginDisabled.
 	localLoginDisabled bool
+
+	// Set by WithOwnedResources; nil kube = Delete checks nothing in the
+	// cluster.
+	kube      client.Client
+	namespace string
+	remotes   repository.RemoteWorkspaceRepository
+}
+
+// WithOwnedResources gives Delete what it needs beyond the users table:
+// the cluster view of what the account still owns (workspaces, retained
+// volumes) and its remote workspaces, whose credential Secrets live in
+// namespace.
+func (s *UserService) WithOwnedResources(kube client.Client, namespace string, remotes repository.RemoteWorkspaceRepository) *UserService {
+	s.kube, s.namespace, s.remotes = kube, namespace, remotes
+	return s
 }
 
 func NewUserService(users repository.UserRepository, audit *AuditService) *UserService {
@@ -370,14 +390,71 @@ func (s *UserService) Delete(ctx context.Context, actor Actor, id string) error 
 	if actor.ID == id {
 		return apierror.BadRequest("you cannot delete your own account")
 	}
+	var remotes []model.RemoteWorkspace
+	if s.kube != nil {
+		if err := s.refuseWhileOwningData(ctx, id); err != nil {
+			return err
+		}
+		// Listed before the rows go: afterwards nothing names the Secrets.
+		var err error
+		if remotes, err = s.remotes.ListByOwner(ctx, id); err != nil {
+			return fmt.Errorf("listing remote workspaces of %s: %w", id, err)
+		}
+	}
 	if err := s.users.Delete(ctx, id); err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
+		switch {
+		case errors.Is(err, repository.ErrUserNotFound):
 			return apierror.NotFound("user not found")
+		case errors.Is(err, repository.ErrLastAdmin):
+			return errLastAdmin()
 		}
 		return err
 	}
+	// After the commit: a Secret removed first would leave a remote
+	// workspace without credentials had the deletion been refused. A
+	// failure here only orphans the Secret, so it is logged, not returned.
+	for i := range remotes {
+		secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: remotes[i].SecretName}}
+		if err := s.kube.Delete(ctx, secret); err != nil && !apierrors.IsNotFound(err) {
+			slog.Error("deleting credentials secret of a deleted user failed; secret is orphaned",
+				"secret", remotes[i].SecretName, "user", id, "error", err)
+		}
+	}
 	s.audit.Record(ctx, actor, "user.deleted", "user", id, "")
 	return nil
+}
+
+// refuseWhileOwningData answers 409 while the account still owns a
+// workspace (a terminating one included: its volume may yet be retained)
+// or a retained volume. Deleting the account never destroys user data;
+// the admin removes it first, or deactivates the account to keep it.
+func (s *UserService) refuseWhileOwningData(ctx context.Context, id string) error {
+	workspaces := &waasv1alpha2.WorkspaceList{}
+	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
+		return fmt.Errorf("listing workspaces: %w", err)
+	}
+	var owned []string
+	for i := range workspaces.Items {
+		if workspaces.Items[i].Spec.Owner == id {
+			owned = append(owned, fmt.Sprintf("workspace %q", workspaces.Items[i].Name))
+		}
+	}
+	// Cluster-wide by labels, like the retained volume listings.
+	pvcs := &corev1.PersistentVolumeClaimList{}
+	if err := s.kube.List(ctx, pvcs, client.MatchingLabels{
+		waasv1alpha2.LabelRetained: "true", waasv1alpha2.LabelOwner: id,
+	}); err != nil {
+		return fmt.Errorf("listing retained volumes: %w", err)
+	}
+	for i := range pvcs.Items {
+		owned = append(owned, fmt.Sprintf("retained volume %q", pvcs.Items[i].Namespace+"/"+pvcs.Items[i].Name))
+	}
+	if len(owned) == 0 {
+		return nil
+	}
+	return apierror.Conflict(fmt.Sprintf(
+		"this user still owns %s — delete them first, or deactivate the account to keep the data",
+		strings.Join(owned, ", ")))
 }
 
 // EnsureBootstrapAdmin creates the initial admin account on an empty
