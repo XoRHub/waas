@@ -421,6 +421,19 @@ func (s *UserService) Delete(ctx context.Context, actor Actor, id string) error 
 					"secret", name, "user", id, "error", err)
 			}
 		}
+		// Tells the operator to reclaim the account's empty personal
+		// namespaces: left behind, they refuse a later account of the same
+		// name. Only ever written here, after the commit, so it never names
+		// a living account. A failure costs that cleanup, not the deletion.
+		marker := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+			Namespace:    s.namespace,
+			GenerateName: "waas-deleted-user-",
+			Labels:       map[string]string{waasv1alpha2.LabelDeletedOwner: id},
+		}}
+		if err := s.kube.Create(ctx, marker); err != nil {
+			slog.Error("recording the deleted user for namespace cleanup failed; their personal namespaces stay",
+				"user", id, "error", err)
+		}
 	}
 	// The row is gone, so the entry carries what still identifies it.
 	s.audit.Record(ctx, actor, "user.deleted", "user", id, fmt.Sprintf(

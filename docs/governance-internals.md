@@ -50,6 +50,34 @@ live in code.
   nothing IdP-specific; the client secret is always sent, so the
   provider may mark the client public or confidential.
 
+### Account deletion and personal namespaces
+
+A personal namespace (`waas-alice`) carries its owner's account id in
+`waas.xorhub.io/owner`, and the webhook refuses any other id there. Left
+behind after the account is deleted, it would refuse a later account of
+the same username, which gets a new id.
+
+- The api-server refuses to delete an account that still owns a workspace
+  or a retained volume. Once the row is gone, and only then, it leaves a
+  Secret `waas-deleted-user-…` in the workspaces namespace, labelled
+  `waas.xorhub.io/deleted-owner: <id>`. It holds no right on namespaces.
+  A marker the cluster refuses is logged; the deletion stands.
+- The operator's namespace janitor lists those markers every 30 s (Secrets
+  are never watched) and deletes the namespaces that carry the
+  operator's managed-by label **and** that owner id, when they are
+  empty, whatever their cleanup policy: `Retain` keeps a namespace for an
+  owner that no longer exists. Shared namespaces carry no owner label and
+  are never candidates.
+- Empty is stricter than for `DeleteWhenEmpty`: no workspace targets the
+  namespace, and it holds no pod, Deployment, StatefulSet, Service, PVC,
+  Secret, ConfigMap or VirtualMachine, WaaS-made or not. Not counted: the
+  operator's quota, network policy and pull-secret copies,
+  `kube-root-ca.crt` and the `default` service account's token.
+- A namespace that is not empty is kept, with a `DeletedOwnerNamespaceKept`
+  event and a log line, and the marker is removed: no retry, an
+  administrator removes it by hand. The marker only stays while content
+  is still terminating or a listing failed.
+
 ## Session transport and CSRF
 
 The access token has two transports carrying the **same** JWT, one
