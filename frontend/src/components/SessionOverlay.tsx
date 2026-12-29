@@ -94,8 +94,9 @@ export function SessionOverlay({
   const [receivedClip, setReceivedClip] = useState('');
   const [clipDraft, setClipDraft] = useState('');
   // The live session id the Files section and the kasmvnc audio links
-  // address. Re-read on every (re)connect — capabilities is handed over
-  // per connect — so an audio link follows the session it belongs to.
+  // address. Read at mount and at each menu toggle (the effect depends on
+  // `open`). The overlay only exists while connected, so a reconnect
+  // remounts it and the toggles and audio links start over.
   const [sid, setSid] = useState<string | null>(null);
   // A remote machine's files: the transport of the live viewer.
   const [sftp, setSftp] = useState<FilesTransport | null>(null);

@@ -1,6 +1,5 @@
 {
   "app": {
-    "name": "WaaS",
     "loading": "Loading…",
     "error": "Something went wrong",
     "retry": "Retry",
@@ -47,12 +46,10 @@
     "empty": "You have no workspace yet. Ask your administrator to create one for you.",
     "open": "Open desktop",
     "starting": "Starting…",
-    "paused": "Paused",
     "resume": "Resume",
     "pause": "Pause",
     "newWorkspace": "New workspace",
     "template": "Template",
-    "name": "Name (optional)",
     "displayName": "Display name (optional)",
     "phase": {
       "Pending": "Pending",
@@ -101,7 +98,6 @@
     "removeFromFolder": "Remove from folder",
     "protocol": "Protocol",
     "protocolDefault": "default",
-    "protocolParams": "Connection parameters",
     "userSettings": "Your settings",
     "userSettingsHint": "Your own settings for this desktop. Empty = the template's value. They apply at the desktop's next restart.",
     "staleSettings": "No longer open to you and ignored by the desktop: {{list}}. Saving a change to your settings removes them.",
@@ -109,7 +105,6 @@
     "staleSettingsRemove": "Remove them when I save",
     "discardRuntimeConfirm": "Changes in the other sections are not applied and will be lost. Save anyway?",
     "discardConnectionConfirm": "Changes in the Connection section are not saved and will be lost. Apply anyway?",
-    "protocolParamDefault": "template default",
     "noTunableParams": "This protocol has no user-tunable parameters on this template.",
     "kasmvncManagedConfig": "KasmVNC configuration (managed by the administrator)",
     "kasmvncManagedConfigHintTemplate": "Defined by the administrator on this template; your clipboard policy is layered on top when the workspace starts. Informational — not editable here.",
@@ -124,7 +119,6 @@
     "templatePlaceholder": "Select a template…",
     "showAdvancedParams": "Show advanced parameters",
     "advancedModeHint": "Deviations from the template, limited to what your policy and the template allow. Every override is recorded in the audit trail.",
-    "envOverrides": "Environment variables",
     "envName": "NAME",
     "envValue": "value",
     "addEnvVar": "Add variable",
@@ -235,8 +229,7 @@
     "wake": "Wake",
     "wakeHint": "Send a Wake-on-LAN magic packet via the platform relay.",
     "waking": "Waking the machine…",
-    "wakeWaitHint": "Sent a Wake-on-LAN packet; giving the machine time to boot before retrying.",
-    "addProtocol": "Add protocol"
+    "wakeWaitHint": "Sent a Wake-on-LAN packet; giving the machine time to boot before retrying."
   },
   "connect": {
     "connecting": "Connecting to your desktop…",
@@ -302,7 +295,6 @@
     "templates": "Templates",
     "users": "Users",
     "audit": "Audit trail",
-    "sessions": "Sessions",
     "backToPortal": "Back to portal",
     "fleetPage": {
       "workspace": "Workspace",
@@ -578,7 +570,9 @@
           "DISABLE_TERMINALS": "Disable terminals",
           "DISABLE_OPEN_TOOLS": "Disable open tools"
         }
-      }
+      },
+      "workloadMustBeMapping": "workload must be a YAML mapping",
+      "workloadKindInvalid": "kind: must be Deployment, StatefulSet or Pod (got \"{{kind}}\")"
     },
     "usersPage": {
       "new": "New user",
@@ -586,7 +580,6 @@
       "email": "Email",
       "password": "Password",
       "role": "Role",
-      "active": "Active",
       "maxWorkspaces": "Workspace quota",
       "lastLogin": "Last sign-in",
       "never": "Never",
@@ -598,7 +591,8 @@
       "noPolicy": "no policy matches — workspace creation is denied",
       "addGroup": "Add",
       "addGroupPlaceholder": "New group name",
-      "createGroupsHint": "Pick from known groups or add a name. No group = the user matches only the default policy. Overwritten at first SSO login when OIDC is enabled."
+      "createGroupsHint": "Pick from known groups or add a name. No group = the user matches only the default policy. Overwritten at first SSO login when OIDC is enabled.",
+      "shownOfTotal": "{{shown}} of {{total}} shown"
     },
     "auditPage": {
       "when": "When",
@@ -663,7 +657,25 @@
     "syncEntries_other": "{{count}} entries",
     "syncFailed": "Last sync failed",
     "deleteImageConfirm": "Delete this catalog entry? Templates and workspaces built on it lose their approval.",
-    "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches."
+    "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches.",
+    "validation": {
+      "policyMustBeMapping": "the policy must be a YAML mapping",
+      "priorityMustBeNumber": "priority: must be a number",
+      "subjectsMustBeList": "subjects: must be a list of {kind, name}",
+      "subjectKind": "subjects: kind must be User or Group (got \"{{kind}}\")",
+      "allowedFieldsMustBeList": "overrides.allowedFields: must be a list",
+      "unknownField": "overrides.allowedFields: unknown field \"{{name}}\" (known: {{known}})",
+      "mustBeBoolean": "{{field}}: must be true or false",
+      "clipboardBytes": "{{field}}: must be a whole number of bytes, from 1 to 2147483647 (empty = no limit)",
+      "maxUploadBytes": "fileTransfer.maxUploadBytes: must be a whole number of bytes, at least 1024 (empty = no limit)",
+      "sidecarsMustBeMapping": "{{field}}: must be a mapping {cpu, memory}",
+      "sidecarsUnknownKey": "{{field}}: unknown key \"{{key}}\" (cpu, memory)",
+      "mustNotBeNegative": "{{field}}: must not be negative",
+      "mustBeQuantity": "{{field}}: must be a quoted quantity (e.g. {{example}})",
+      "watermarkMustBeText": "watermark: must be a text",
+      "watermarkTooLong": "watermark: at most 200 characters",
+      "watermarkCharacters": "watermark: single quotes, $ and control characters are not allowed"
+    }
   },
   "keyRemap": {
     "title": "Keyboard remapping",
@@ -702,7 +714,6 @@
     "clipboardManual": "Manual exchange",
     "clipboardReceived": "Received from workspace",
     "clipboardReceivedEmpty": "Nothing received yet — copy some text inside the workspace.",
-    "clipboardCopyLocal": "Copy",
     "clipboardSendPlaceholder": "Text to send to the workspace clipboard…",
     "clipboardSend": "Send to workspace",
     "clipboardInsecureHint": "Without HTTPS the browser blocks automatic sync: use Ctrl+V inside the session to paste, and this manual exchange to fetch a copy.",

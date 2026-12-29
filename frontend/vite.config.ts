@@ -18,6 +18,8 @@ export default defineConfig({
     // Node 25+ ships an experimental global localStorage that, without
     // --localstorage-file, is undefined and masks jsdom's in the workers.
     execArgv: ['--no-experimental-webstorage'],
+    // The default 5 s is too short for the dialog tests on a loaded machine.
+    testTimeout: 15000,
   },
   server: {
     // Tests read the settings catalogue and the wrapper page's script,

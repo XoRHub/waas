@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { CaptureRefused, type AudioEnd, type AudioLink } from '@/lib/kasmAudio';
 
 // useAudioLink keeps one audio link (playback or microphone) open while
-// its toggle is on, the policy grants it and a session id is known,
-// restarting it when the session changes (reconnect) and reporting why
-// it ended on its own as an i18n key. Turning the toggle on clears the
-// last error; losing the grant (a reconnect under a stricter policy)
-// turns it off, so a later grant does not silently reopen the link.
+// its toggle is on, the policy grants it and a session id is known, and
+// reports why it ended on its own as an i18n key. A link does not survive
+// a reconnect: the session overlay holding this hook is mounted only while
+// connected, so the link stops and the toggle comes back off. Turning the
+// toggle on clears the last error; losing the grant turns it off, so a
+// later grant does not silently reopen the link.
 export function useAudioLink(
   workspaceId: string,
   sessionId: string | null,
