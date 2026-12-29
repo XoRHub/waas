@@ -9,12 +9,15 @@ export const HOME_MOUNT_PATH_PATTERN = '/[^\\0]+[^\\/\\0]';
 // (when present) must be one the CR accepts.
 export function validateWorkload(value: unknown): YamlIssue[] {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return [{ line: 0, message: 'workload must be a YAML mapping' }];
+    return [{ line: 0, message: i18n.t('admin.templatesPage.workloadMustBeMapping') }];
   }
   const kind = (value as Record<string, unknown>).kind;
   if (kind !== undefined && !['Deployment', 'StatefulSet', 'Pod'].includes(String(kind))) {
     return [
-      { line: 0, message: `kind: must be Deployment, StatefulSet or Pod (got "${String(kind)}")` },
+      {
+        line: 0,
+        message: i18n.t('admin.templatesPage.workloadKindInvalid', { kind: String(kind) }),
+      },
     ];
   }
   return [];

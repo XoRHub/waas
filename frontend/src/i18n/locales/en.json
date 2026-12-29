@@ -578,7 +578,9 @@
           "DISABLE_TERMINALS": "Disable terminals",
           "DISABLE_OPEN_TOOLS": "Disable open tools"
         }
-      }
+      },
+      "workloadMustBeMapping": "workload must be a YAML mapping",
+      "workloadKindInvalid": "kind: must be Deployment, StatefulSet or Pod (got \"{{kind}}\")"
     },
     "usersPage": {
       "new": "New user",
@@ -663,7 +665,25 @@
     "syncEntries_other": "{{count}} entries",
     "syncFailed": "Last sync failed",
     "deleteImageConfirm": "Delete this catalog entry? Templates and workspaces built on it lose their approval.",
-    "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches."
+    "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches.",
+    "validation": {
+      "policyMustBeMapping": "the policy must be a YAML mapping",
+      "priorityMustBeNumber": "priority: must be a number",
+      "subjectsMustBeList": "subjects: must be a list of {kind, name}",
+      "subjectKind": "subjects: kind must be User or Group (got \"{{kind}}\")",
+      "allowedFieldsMustBeList": "overrides.allowedFields: must be a list",
+      "unknownField": "overrides.allowedFields: unknown field \"{{name}}\" (known: {{known}})",
+      "mustBeBoolean": "{{field}}: must be true or false",
+      "clipboardBytes": "{{field}}: must be a whole number of bytes, from 1 to 2147483647 (empty = no limit)",
+      "maxUploadBytes": "fileTransfer.maxUploadBytes: must be a whole number of bytes, at least 1024 (empty = no limit)",
+      "sidecarsMustBeMapping": "{{field}}: must be a mapping {cpu, memory}",
+      "sidecarsUnknownKey": "{{field}}: unknown key \"{{key}}\" (cpu, memory)",
+      "mustNotBeNegative": "{{field}}: must not be negative",
+      "mustBeQuantity": "{{field}}: must be a quoted quantity (e.g. {{example}})",
+      "watermarkMustBeText": "watermark: must be a text",
+      "watermarkTooLong": "watermark: at most 200 characters",
+      "watermarkCharacters": "watermark: single quotes, $ and control characters are not allowed"
+    }
   },
   "keyRemap": {
     "title": "Keyboard remapping",

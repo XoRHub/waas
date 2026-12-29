@@ -578,7 +578,9 @@
           "DISABLE_TERMINALS": "Désactiver les terminaux",
           "DISABLE_OPEN_TOOLS": "Désactiver les outils d'ouverture"
         }
-      }
+      },
+      "workloadMustBeMapping": "workload doit être un mapping YAML",
+      "workloadKindInvalid": "kind : doit être Deployment, StatefulSet ou Pod (reçu « {{kind}} »)"
     },
     "usersPage": {
       "new": "Nouvel utilisateur",
@@ -663,7 +665,25 @@
     "syncEntries_other": "{{count}} entrées",
     "syncFailed": "Échec de la dernière synchronisation",
     "deleteImageConfirm": "Supprimer cette entrée du catalogue ? Les modèles et espaces qui s'appuient dessus perdent leur approbation.",
-    "deletePolicyConfirm": "Supprimer cette politique ? Les utilisateurs concernés retombent sur la politique suivante — ou sont refusés si aucune ne correspond."
+    "deletePolicyConfirm": "Supprimer cette politique ? Les utilisateurs concernés retombent sur la politique suivante — ou sont refusés si aucune ne correspond.",
+    "validation": {
+      "policyMustBeMapping": "la politique doit être un mapping YAML",
+      "priorityMustBeNumber": "priority : doit être un nombre",
+      "subjectsMustBeList": "subjects : doit être une liste de {kind, name}",
+      "subjectKind": "subjects : kind doit être User ou Group (reçu « {{kind}} »)",
+      "allowedFieldsMustBeList": "overrides.allowedFields : doit être une liste",
+      "unknownField": "overrides.allowedFields : champ inconnu « {{name}} » (connus : {{known}})",
+      "mustBeBoolean": "{{field}} : doit valoir true ou false",
+      "clipboardBytes": "{{field}} : doit être un nombre entier d'octets, de 1 à 2147483647 (vide = sans limite)",
+      "maxUploadBytes": "fileTransfer.maxUploadBytes : doit être un nombre entier d'octets, au moins 1024 (vide = sans limite)",
+      "sidecarsMustBeMapping": "{{field}} : doit être un mapping {cpu, memory}",
+      "sidecarsUnknownKey": "{{field}} : clé inconnue « {{key}} » (cpu, memory)",
+      "mustNotBeNegative": "{{field}} : ne doit pas être négatif",
+      "mustBeQuantity": "{{field}} : doit être une quantité entre guillemets (ex. {{example}})",
+      "watermarkMustBeText": "watermark : doit être un texte",
+      "watermarkTooLong": "watermark : 200 caractères au plus",
+      "watermarkCharacters": "watermark : apostrophes, $ et caractères de contrôle interdits"
+    }
   },
   "keyRemap": {
     "title": "Remappage du clavier",

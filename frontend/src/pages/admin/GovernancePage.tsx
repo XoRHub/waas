@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isMap, isSeq, parseDocument, stringify as yamlStringify } from 'yaml';
+import i18n from '@/i18n';
 import {
   useAdminImages,
   useAdminPolicies,
@@ -360,6 +361,9 @@ function policyBody(pol: PolicyModel): Record<string, unknown> {
   return body;
 }
 
+const msg = (key: string, params: Record<string, string> = {}) =>
+  i18n.t(`governance.validation.${key}`, params);
+
 // Semantic checks over the parsed YAML: field-level messages the API
 // would reject anyway, surfaced before submit with readable wording.
 // The known override fields come from GET /meta/override-fields (the
@@ -374,21 +378,21 @@ function makeValidatePolicy(knownFields: string[] | undefined) {
 function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
   const issues: YamlIssue[] = [];
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return [{ line: 0, message: 'the policy must be a YAML mapping' }];
+    return [{ line: 0, message: msg('policyMustBeMapping') }];
   }
   const pol = value as Record<string, unknown>;
   if (pol.priority !== undefined && typeof pol.priority !== 'number') {
-    issues.push({ line: 0, message: 'priority: must be a number' });
+    issues.push({ line: 0, message: msg('priorityMustBeNumber') });
   }
   if (pol.subjects !== undefined) {
     if (!Array.isArray(pol.subjects)) {
-      issues.push({ line: 0, message: 'subjects: must be a list of {kind, name}' });
+      issues.push({ line: 0, message: msg('subjectsMustBeList') });
     } else {
       for (const s of pol.subjects as Record<string, unknown>[]) {
         if (s?.kind !== 'User' && s?.kind !== 'Group') {
           issues.push({
             line: 0,
-            message: `subjects: kind must be User or Group (got "${String(s?.kind)}")`,
+            message: msg('subjectKind', { kind: String(s?.kind) }),
           });
         }
       }
@@ -398,20 +402,20 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
   if (overrides?.allowedFields !== undefined) {
     const fields = overrides.allowedFields;
     if (!Array.isArray(fields)) {
-      issues.push({ line: 0, message: 'overrides.allowedFields: must be a list' });
+      issues.push({ line: 0, message: msg('allowedFieldsMustBeList') });
     } else if (knownFields !== undefined) {
       for (const f of fields) {
         if (!knownFields.includes(String(f))) {
           issues.push({
             line: 0,
-            message: `overrides.allowedFields: unknown field "${String(f)}" (known: ${knownFields.join(', ')})`,
+            message: msg('unknownField', { name: String(f), known: knownFields.join(', ') }),
           });
         }
       }
     }
   }
   if (pol.remoteWorkspaces !== undefined && typeof pol.remoteWorkspaces !== 'boolean') {
-    issues.push({ line: 0, message: 'remoteWorkspaces: must be true or false' });
+    issues.push({ line: 0, message: msg('mustBeBoolean', { field: 'remoteWorkspaces' }) });
   }
   for (const [block, dirs] of [
     ['fileTransfer', ['upload', 'download']],
@@ -420,7 +424,7 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
     const grants = pol[block] as Record<string, unknown> | undefined | null;
     for (const dir of dirs) {
       if (grants?.[dir] !== undefined && typeof grants[dir] !== 'boolean') {
-        issues.push({ line: 0, message: `${block}.${dir}: must be true or false` });
+        issues.push({ line: 0, message: msg('mustBeBoolean', { field: `${block}.${dir}` }) });
       }
     }
   }
@@ -434,7 +438,7 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
     ) {
       issues.push({
         line: 0,
-        message: `clipboard.${field}: must be a whole number of bytes, from 1 to 2147483647 (empty = no limit)`,
+        message: msg('clipboardBytes', { field: `clipboard.${field}` }),
       });
     }
   }
@@ -444,8 +448,7 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
   if (maxUpload != null && !(Number.isInteger(maxUpload) && (maxUpload as number) >= 1024)) {
     issues.push({
       line: 0,
-      message:
-        'fileTransfer.maxUploadBytes: must be a whole number of bytes, at least 1024 (empty = no limit)',
+      message: msg('maxUploadBytes'),
     });
   }
   // limits.perWorkspace.sidecars: {cpu, memory}, each optional. The API
@@ -455,14 +458,14 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
   if (sidecars != null) {
     const field = 'limits.perWorkspace.sidecars';
     if (typeof sidecars !== 'object' || Array.isArray(sidecars)) {
-      issues.push({ line: 0, message: `${field}: must be a mapping {cpu, memory}` });
+      issues.push({ line: 0, message: msg('sidecarsMustBeMapping', { field }) });
     } else {
       for (const [key, qty] of Object.entries(sidecars)) {
         if (key !== 'cpu' && key !== 'memory') {
-          issues.push({ line: 0, message: `${field}: unknown key "${key}" (cpu, memory)` });
+          issues.push({ line: 0, message: msg('sidecarsUnknownKey', { field, key }) });
         } else if (typeof qty === 'string' && qty.trim().startsWith('-')) {
           // A negative bound would deny every template; 0 is the way to forbid sidecars.
-          issues.push({ line: 0, message: `${field}.${key}: must not be negative` });
+          issues.push({ line: 0, message: msg('mustNotBeNegative', { field: `${field}.${key}` }) });
         } else if (
           typeof qty !== 'string' ||
           qty.trim() === '' ||
@@ -470,7 +473,10 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
         ) {
           issues.push({
             line: 0,
-            message: `${field}.${key}: must be a quoted quantity (e.g. ${key === 'cpu' ? '"500m"' : '256Mi'})`,
+            message: msg('mustBeQuantity', {
+              field: `${field}.${key}`,
+              example: key === 'cpu' ? '"500m"' : '256Mi',
+            }),
           });
         }
       }
@@ -478,17 +484,17 @@ function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
   }
   // The scaffold's empty `watermark:` parses as null — that is "none".
   if (pol.watermark != null && typeof pol.watermark !== 'string') {
-    issues.push({ line: 0, message: 'watermark: must be a text' });
+    issues.push({ line: 0, message: msg('watermarkMustBeText') });
   } else if (typeof pol.watermark === 'string') {
     // Mirrors the CRD markers (kasmcfg.ValidateWatermark): KasmVNC's
     // vncserver expands ${NAME} and single-quotes the text unescaped.
     if ([...pol.watermark].length > 200) {
-      issues.push({ line: 0, message: 'watermark: at most 200 characters' });
+      issues.push({ line: 0, message: msg('watermarkTooLong') });
     }
     if (/['$\x00-\x1f\x7f]/.test(pol.watermark)) {
       issues.push({
         line: 0,
-        message: 'watermark: single quotes, $ and control characters are not allowed',
+        message: msg('watermarkCharacters'),
       });
     }
   }
