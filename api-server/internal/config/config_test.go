@@ -126,3 +126,47 @@ func TestLoadWaaSVersion(t *testing.T) {
 		t.Fatalf("cfg.WaaSVersion = %q, want 0.7.0", cfg.WaaSVersion)
 	}
 }
+
+// Outside dev mode every required secret must stop the start; dev mode
+// does without the database URL and the internal token.
+func TestLoadRequiredSecrets(t *testing.T) {
+	full := map[string]string{
+		"WAAS_DATABASE_URL":       "postgres://db/waas",
+		"WAAS_INTERNAL_TOKEN":     "token",
+		"WAAS_OIDC_ISSUER":        "https://idp.example.com/",
+		"WAAS_OIDC_CLIENT_ID":     "waas",
+		"WAAS_OIDC_CLIENT_SECRET": "secret",
+		"WAAS_OIDC_REDIRECT_URL":  "https://waas.example.com/callback",
+	}
+	for _, tc := range []struct {
+		name  string
+		dev   string
+		unset []string
+		want  string // empty: Load succeeds
+	}{
+		{name: "everything set"},
+		{name: "no database URL", unset: []string{"WAAS_DATABASE_URL"}, want: "WAAS_DATABASE_URL"},
+		{name: "no internal token", unset: []string{"WAAS_INTERNAL_TOKEN"}, want: "WAAS_INTERNAL_TOKEN"},
+		{name: "no OIDC client secret", unset: []string{"WAAS_OIDC_CLIENT_SECRET"}, want: "WAAS_OIDC_CLIENT_SECRET"},
+		{name: "no OIDC redirect URL", unset: []string{"WAAS_OIDC_REDIRECT_URL"}, want: "WAAS_OIDC_REDIRECT_URL"},
+		{name: "dev mode", dev: "true", unset: []string{"WAAS_DATABASE_URL", "WAAS_INTERNAL_TOKEN"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setBaseEnv(t)
+			for key, value := range full {
+				t.Setenv(key, value)
+			}
+			t.Setenv("WAAS_DEV", tc.dev)
+			for _, key := range tc.unset {
+				t.Setenv(key, "")
+			}
+			_, err := Load()
+			if tc.want == "" && err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("want an error naming %s, got %v", tc.want, err)
+			}
+		})
+	}
+}
