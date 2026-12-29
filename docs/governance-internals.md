@@ -61,25 +61,64 @@ live in code.
     user (a profile attribute the user can change is a takeover of any
     unlinked local account, the bootstrap admin included). The username
     claim and the email never link, with or without this setting.
+    `config.Load` refuses to start, like the `WAAS_LOGIN_OIDC_ONLY`
+    guard, when the variable names the username claim, the groups claim
+    or a standard profile claim (`sub`, `preferred_username`, `email`,
+    `name`, `given_name`, `family_name`, `middle_name`, `nickname`,
+    `upn`). The list cannot know every IdP: a dedicated claim nobody but
+    the IdP administrator writes stays the operator's duty. A startup
+    log line names the claim in use.
+  - **Where the claim is read.** In the id_token only; the userinfo
+    endpoint is never called. An IdP that ships custom claims only in
+    userinfo needs a mapper that adds this one to the id_token.
+  - **Do not give the claim to the bootstrap admin.** That account is
+    the break-glass when the IdP is down, and the way back from
+    `WAAS_LOGIN_OIDC_ONLY`. Linked, its groups come from the IdP and,
+    with `adminGroups`, so does its role: an IdP mistake then demotes
+    the one account meant to survive IdP mistakes. Give administrators
+    their role through `adminGroups` on their own account instead.
   - **Refusals** fail closed with the generic login message, audited
     `user.sso_link_conflict`: the named account is deactivated, or is
-    already bound to a subject. No spare account is provisioned. A value
-    that names no account, or is not a string, is not a link request:
-    the login goes on as without the setting.
+    already bound to a subject. No spare account is provisioned. Two
+    first logins of the same subject at once are not a refusal: the one
+    that loses the write finds its own subject on the account and signs
+    in.
+  - **A value that names no account**, or is not a string, is not a
+    link request: the login goes on as without the setting, which
+    usually means a new, empty account. The match is exact (no case
+    folding, no trimming), so a typo ends here. The unmatched string is
+    kept in the detail of that account's `user.provisioned_oidc` audit
+    entry. Fixing the value in the IdP afterwards is not enough, since
+    the subject is now bound to the new account and a bound subject
+    never reads the claim. Recovery: fix the value, delete the spare
+    account (`DELETE /api/v1/users/{id}`), have the person sign in
+    again.
   - **Race-safe by the write.** `LinkOIDCSubject` is a single
     `UPDATE … WHERE oidc_subject = '' AND active`, so two subjects
     claiming one account cannot both land and a subject is never
     replaced. `Update` no longer writes `oidc_subject`: a full-row write
     from a copy read before the link would have unbound the account.
+    For the same reason the SSO login itself no longer ends with a
+    full-row `Update`: `SyncOIDCLogin` writes the IdP-owned columns
+    (groups, email, an empty display name) and the login stamp only, so
+    a password reset or a preference save made during the IdP
+    round-trip survives it.
   - **After the link** the account is an SSO account: groups are
     overwritten by the IdP at every login, and the role too when
     `adminGroups` is configured, so a local admin who is not in those
     groups becomes a user at the linking login, the last admin included
     (the OIDC role sync exemption below; undone by adding the group).
+    Every role the IdP changes at a login, this one included, is
+    audited `user.role_synced_oidc` with the new and the previous role.
     Without `adminGroups` the role is untouched. The local password
-    still signs in unless `WAAS_LOGIN_OIDC_ONLY` is set, but `PATCH /me`
-    no longer changes it or the identity fields (rule for every account
-    with a subject); an administrator still can.
+    still signs in unless `WAAS_LOGIN_OIDC_ONLY` is set, and its owner
+    can still change it through `PATCH /me`. That route refuses a
+    password in two cases: the account has none (provisioned by SSO;
+    the user payload reports it as `hasPassword`), or
+    `WAAS_LOGIN_OIDC_ONLY` is set, where no password signs in. The
+    profile page hides the form in the same two cases. The identity
+    fields are refused on every account with a subject; an
+    administrator can still edit them.
   - There is no unlink operation.
 - The authorization flow always sends **PKCE (S256)** and a **nonce**
   and verifies both at the callback (RFC 7636, OIDC Core §3.1.2.1),

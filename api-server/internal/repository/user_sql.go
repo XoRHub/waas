@@ -188,6 +188,26 @@ func (r *SQLUserRepository) RecordLogin(ctx context.Context, id string, at time.
 	return nil
 }
 
+// SyncOIDCLogin refreshes the IdP-owned columns and stamps the login in
+// one targeted UPDATE. The "keep what is stored" rules live in the
+// statement, not in the caller's copy of the row: that copy predates the
+// IdP round-trip, and a full-row write from it would undo a password
+// reset or a preference save made meanwhile.
+func (r *SQLUserRepository) SyncOIDCLogin(ctx context.Context, id string, sync OIDCLoginSync) error {
+	query := r.db.Rebind(`UPDATE users SET email = COALESCE(?, email),
+		display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END,
+		user_groups = ?, last_login_at = ?, updated_at = ? WHERE id = ?`)
+	res, err := r.db.ExecContext(ctx, query, nullable(sync.Email), sync.DisplayName,
+		strings.Join(sync.Groups, ","), timeArg(sync.At), timeArg(sync.At), id)
+	if err != nil {
+		return fmt.Errorf("syncing SSO login for user %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 // SetRole changes the account role with a single targeted UPDATE. Like
 // SetTokensValidAfter it is the ONLY writer of its column: Update leaves
 // role alone so that no read-modify-write on the rest of the row can

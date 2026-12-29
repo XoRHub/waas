@@ -239,41 +239,52 @@ func (s *OIDCService) syncUser(ctx context.Context, subject string, id oidcIdent
 			OIDCSubject:   subject,
 			CreatedAt:     now,
 			UpdatedAt:     now,
+			LastLoginAt:   &now,
 		}
 		if err := s.users.Create(ctx, user); err != nil {
 			return nil, fmt.Errorf("provisioning SSO user %s: %w", id.Username, err)
 		}
+		detail := "username=" + user.Username
+		if id.LinkUsername != "" {
+			// Reaching here with a link value means it named no account
+			// (linkLocalAccount). Kept on the record: a mistyped value
+			// just cost this person their existing account, and once the
+			// subject is bound the claim is never read again.
+			detail += fmt.Sprintf(" link claim %s=%q matched no account", s.cfg.LinkClaim, id.LinkUsername)
+		}
 		s.audit.Record(ctx, Actor{ID: user.ID, Username: user.Username, ClientIP: clientIP},
-			"user.provisioned_oidc", "user", user.ID, "username="+user.Username)
+			"user.provisioned_oidc", "user", user.ID, detail)
 	} else {
 		if !user.Active {
 			s.audit.Record(ctx, Actor{Username: id.Username, ClientIP: clientIP}, "user.login_failed", "user", user.ID, "provider=oidc inactive")
 			return nil, apierror.Unauthorized("account is deactivated")
 		}
-		// IdP-owned fields: the mirror refreshes at every login.
+		if len(s.cfg.AdminGroups) > 0 && user.Role != role {
+			if err := s.users.SetRole(ctx, user.ID, role); err != nil {
+				return nil, fmt.Errorf("syncing role for SSO user %s: %w", id.Username, err)
+			}
+			s.audit.Record(ctx, Actor{ID: user.ID, Username: user.Username, ClientIP: clientIP},
+				"user.role_synced_oidc", "user", user.ID, fmt.Sprintf("role=%s was=%s", role, user.Role))
+			user.Role = role
+		}
+		// IdP-owned fields: the mirror refreshes at every login, through
+		// a write that touches nothing else (see SyncOIDCLogin). The
+		// copy returned to the caller follows the same rules.
+		if err := s.users.SyncOIDCLogin(ctx, user.ID, repository.OIDCLoginSync{
+			Email: id.Email, DisplayName: id.DisplayName, Groups: id.Groups, At: now,
+		}); err != nil {
+			return nil, fmt.Errorf("recording SSO login for %s: %w", id.Username, err)
+		}
 		user.Groups = id.Groups
 		if id.Email != "" {
 			user.Email = id.Email
 		}
-		if user.DisplayName == "" && id.DisplayName != "" {
+		if user.DisplayName == "" {
 			user.DisplayName = id.DisplayName
 		}
-		if len(s.cfg.AdminGroups) > 0 && user.Role != role {
-			// Role is out of the full-row Update (revocation substrate —
-			// see the repository's Update doc), so the IdP-driven change
-			// gets its own targeted write.
-			if err := s.users.SetRole(ctx, user.ID, role); err != nil {
-				return nil, fmt.Errorf("syncing role for SSO user %s: %w", id.Username, err)
-			}
-			user.Role = role
-		}
-		user.UpdatedAt = now
+		user.UpdatedAt, user.LastLoginAt = now, &now
 	}
 
-	user.LastLoginAt = &now
-	if err := s.users.Update(ctx, user); err != nil {
-		return nil, fmt.Errorf("recording SSO login for %s: %w", id.Username, err)
-	}
 	s.audit.Record(ctx, Actor{ID: user.ID, Username: user.Username, ClientIP: clientIP},
 		"user.logged_in", "user", user.ID, "provider=oidc")
 	return user, nil
@@ -368,6 +379,12 @@ func (s *OIDCService) linkLocalAccount(ctx context.Context, subject string, id o
 	// hold against a concurrent link or deactivation.
 	err = s.users.LinkOIDCSubject(ctx, target.ID, subject)
 	if errors.Is(err, repository.ErrNotLinkable) || errors.Is(err, repository.ErrDuplicate) {
+		// The same person signing in twice at once (two tabs) loses this
+		// write to themselves: the subject now sits on the very account
+		// asked for, which is a login and not a conflict.
+		if bound, ferr := s.users.FindByOIDCSubject(ctx, subject); ferr == nil && bound.ID == target.ID {
+			return bound, nil
+		}
 		reason := "the account or the subject was linked during this login"
 		switch {
 		case target.OIDCSubject != "":

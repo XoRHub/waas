@@ -33,6 +33,16 @@ type UserDeletion struct {
 	RemoteSecrets []string
 }
 
+// OIDCLoginSync is what one SSO login writes to an existing account.
+type OIDCLoginSync struct {
+	// Email and DisplayName are optional claims: empty keeps what is
+	// stored. DisplayName only ever fills an empty one.
+	Email, DisplayName string
+	// Groups replaces the mirror wholesale, empty included.
+	Groups []string
+	At     time.Time
+}
+
 // UserRepository persists platform accounts.
 type UserRepository interface {
 	Create(ctx context.Context, user *model.User) error
@@ -59,6 +69,10 @@ type UserRepository interface {
 	// the login paths' only row write, since their copy of the row
 	// predates password verification.
 	RecordLogin(ctx context.Context, id string, at time.Time) error
+	// SyncOIDCLogin is the SSO login's only row write on an existing
+	// account: the IdP-owned columns and the login stamp, nothing else,
+	// for the reason RecordLogin gives.
+	SyncOIDCLogin(ctx context.Context, id string, sync OIDCLoginSync) error
 	SetRole(ctx context.Context, id string, role auth.Role) error
 	SetActive(ctx context.Context, id string, active bool) error
 	// SetRoleUnlessLastAdmin and SetActiveUnlessLastAdmin are the admin

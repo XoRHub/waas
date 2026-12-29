@@ -14,6 +14,7 @@ func setBaseEnv(t *testing.T) {
 	for _, key := range []string{
 		"WAAS_OIDC_ISSUER", "WAAS_OIDC_CLIENT_ID", "WAAS_OIDC_CLIENT_SECRET",
 		"WAAS_OIDC_REDIRECT_URL", "WAAS_LOGIN_OIDC_ONLY",
+		"WAAS_OIDC_LINK_CLAIM", "WAAS_OIDC_USERNAME_CLAIM", "WAAS_OIDC_GROUPS_CLAIM",
 	} {
 		t.Setenv(key, "")
 	}
@@ -168,5 +169,35 @@ func TestLoadRequiredSecrets(t *testing.T) {
 				t.Fatalf("want an error naming %s, got %v", tc.want, err)
 			}
 		})
+	}
+}
+
+// The link claim selects an account, so it must be one only the IdP
+// administrator sets. Pointing it at the username claim, or at a profile
+// claim people commonly edit themselves, would let anyone sign in as any
+// unlinked local account, the bootstrap admin included: refuse to start.
+func TestLoadRefusesUserControlledLinkClaim(t *testing.T) {
+	for _, claim := range []string{
+		"preferred_username", "email", "name", "given_name", "family_name",
+		"nickname", "sub", "upn", "login", "groups",
+	} {
+		t.Run(claim, func(t *testing.T) {
+			setBaseEnv(t)
+			if claim == "login" {
+				t.Setenv("WAAS_OIDC_USERNAME_CLAIM", "login")
+			}
+			t.Setenv("WAAS_OIDC_LINK_CLAIM", claim)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "WAAS_OIDC_LINK_CLAIM") {
+				t.Fatalf("Load() must refuse %q as link claim and name the variable, got %v", claim, err)
+			}
+		})
+	}
+
+	setBaseEnv(t)
+	t.Setenv("WAAS_OIDC_LINK_CLAIM", "waas_account")
+	cfg, err := Load()
+	if err != nil || cfg.OIDC.LinkClaim != "waas_account" {
+		t.Fatalf("a dedicated claim must load, got %q (%v)", cfg.OIDC.LinkClaim, err)
 	}
 }

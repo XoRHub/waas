@@ -87,6 +87,10 @@ func run() error {
 	if cfg.OIDC.Enabled() {
 		oidcSvc = service.NewOIDCService(cfg.OIDC, users, audit, signer, cfg.JWTIssuer, cfg.AccessTokenTTL)
 		slog.Info("OIDC login enabled", "issuer", cfg.OIDC.IssuerURL, "provider", cfg.OIDC.ProviderName)
+		if cfg.OIDC.LinkClaim != "" {
+			slog.Info("local accounts are linked at first SSO login through an id_token claim — "+
+				"it must be set by the IdP administrator only", "claim", cfg.OIDC.LinkClaim)
+		}
 	}
 	if cfg.OIDC.OIDCOnly {
 		slog.Info("local login disabled (WAAS_LOGIN_OIDC_ONLY): every account signs in through the IdP")
