@@ -389,9 +389,7 @@ func (s *WorkspaceService) view(ctx context.Context, ws *waasv1alpha2.Workspace,
 	return m
 }
 
-// Delete removes the Workspace CR. The operator tears down compute; the home
-// volume is intentionally retained.
-// Delete removes a workspace. keepVolume carries the user's home-volume
+// Delete removes the Workspace CR; the operator tears down compute. keepVolume carries the user's home-volume
 // choice: true (the default) detaches it as a retained volume — still
 // owned, still counted against the storage quota; false stamps the
 // explicit opt-in annotation the operator's finalizer requires before

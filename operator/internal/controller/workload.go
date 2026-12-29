@@ -246,18 +246,15 @@ func effectiveProtocol(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTe
 	return tpl.Spec.DefaultProtocol()
 }
 
-// ensureWorkload creates the desktop workload of the kind the template
-// asks for and reports readiness.
-// ensureWorkload reconciles the desktop workload towards the desired
-// replica count (0 when paused, 1 otherwise). It returns whether the
-// desktop is ready to serve — always false while paused.
-// ensureWorkload returns readiness and whether the live workload has
-// DRIFTED from the template (docs/adr/0001: template edits converge at
-// scale-up boundaries only, never mid-session — drifted=true means "a
-// new shape awaits the next resume"). reloaded=true means the user's
-// one-shot reload request (AnnotationReloadRequestedAt) forced that
-// boundary NOW: the pending shape was applied and the workload restarts;
-// the caller consumes the annotation and emits the event.
+// ensureWorkload reconciles the desktop workload, of the kind the template
+// asks for, towards the desired replica count (0 when paused, 1 otherwise).
+// ready is always false while paused. drifted: the live workload differs
+// from the template (docs/adr/0001: template edits converge at scale-up
+// boundaries only, never mid-session — "a new shape awaits the next
+// resume"). reloaded: the user's one-shot reload request
+// (AnnotationReloadRequestedAt) forced that boundary NOW, the pending shape
+// was applied and the workload restarts; the caller consumes the annotation
+// and emits the event.
 func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, paused bool, protocols workspaceProtocols) (ready, drifted, reloaded bool, err error) {
 	switch tpl.Spec.WorkloadKindOrDefault() {
 	case waasv1alpha2.WorkloadPod:

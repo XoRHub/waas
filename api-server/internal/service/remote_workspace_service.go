@@ -689,9 +689,6 @@ func (s *RemoteWorkspaceService) Wake(ctx context.Context, actor Actor, id strin
 	return nil
 }
 
-// WoLEnabled reports whether the platform can emit WoL packets (relay set).
-func (s *RemoteWorkspaceService) WoLEnabled() bool { return s.wol != nil }
-
 // canonicalMAC normalizes a MAC (already validated) to colon form; empty
 // stays empty.
 func canonicalMAC(mac string) string {
