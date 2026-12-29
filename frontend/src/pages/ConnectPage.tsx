@@ -84,7 +84,7 @@ function RemoteConnect({ id }: { id: string }) {
   }
   return (
     <DesktopView
-      key={attempt}
+      key={`${id}/${attempt}`}
       id={id}
       kind="remote"
       workspace={undefined}
@@ -175,7 +175,7 @@ function WorkspaceConnect({ id }: { id: string }) {
   }
 
   if (isRunning) {
-    return <DesktopView id={id} kind="workspace" workspace={workspace} />;
+    return <DesktopView key={id} id={id} kind="workspace" workspace={workspace} />;
   }
 
   if (refused) {
@@ -252,6 +252,14 @@ function DesktopView({
     protocol: string;
   } | null>(null);
   const onStateChange = useCallback((s: ConnectionState) => setState(s), []);
+  // Session sound and microphone asked for, in memory only.
+  const audioWish = useState(false);
+  const micWish = useState(false);
+  // A session that ended unplanned never reopens the microphone by itself.
+  // A planned reconnect goes straight to 'connecting': viewers do not report
+  // their own teardown.
+  const [micWanted, setMicWanted] = micWish;
+  if (micWanted && (state === 'disconnected' || state === 'failed')) setMicWanted(false);
   const onCapabilities = useCallback(
     (capabilities: SessionCapabilities, protocol: string) => setSession({ capabilities, protocol }),
     [],
@@ -300,6 +308,8 @@ function DesktopView({
           capabilities={session?.capabilities ?? null}
           protocol={session?.protocol}
           pane={pane}
+          audioWish={audioWish}
+          micWish={micWish}
         />
       )}
       {(state === 'disconnected' || state === 'failed') && (

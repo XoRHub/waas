@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CaptureRefused,
+  DESKTOP_GESTURE,
   float32ToInt16,
   int16ToFloat32,
   resampleLinear,
@@ -128,9 +129,67 @@ describe('link setup failures', () => {
     await expect(startMicrophone('w1', 's1', vi.fn())).rejects.toBeInstanceOf(CaptureRefused);
   });
 
+  it('releases a microphone granted after the link was given up, opening no socket', async () => {
+    stub(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] }));
+    const socket = vi.fn();
+    vi.stubGlobal('WebSocket', socket);
+    await expect(startMicrophone('w1', 's1', vi.fn(), AbortSignal.abort())).rejects.toBeDefined();
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(socket).not.toHaveBeenCalled();
+  });
+
   it('closes the playback context when the worklet fails', async () => {
     stub(() => Promise.reject(new Error('unused')));
     await expect(startPlayback('w1', 's1', vi.fn())).rejects.toBeInstanceOf(DOMException);
     expect(close).toHaveBeenCalledOnce();
   });
+});
+
+describe('desktop gesture', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([startPlayback, startMicrophone])(
+    'resumes a suspended context until the link stops (%o)',
+    async (start) => {
+      const resume = vi.fn(() => Promise.resolve());
+      vi.stubGlobal(
+        'AudioContext',
+        class {
+          state = 'suspended';
+          sampleRate = 48000;
+          audioWorklet = { addModule: () => Promise.resolve() };
+          resume = resume;
+          close = () => Promise.resolve();
+          createMediaStreamSource = () => ({ connect: () => undefined });
+        },
+      );
+      vi.stubGlobal(
+        'AudioWorkletNode',
+        class {
+          port = {};
+          connect = () => undefined;
+        },
+      );
+      vi.stubGlobal(
+        'WebSocket',
+        class {
+          close = () => undefined;
+        },
+      );
+      vi.stubGlobal('navigator', {
+        mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [] }) },
+      });
+      vi.stubGlobal('location', { protocol: 'https:', host: 'portal.test' });
+      vi.stubGlobal('window', new EventTarget());
+
+      const link = await start('w1', 's1', vi.fn());
+      window.dispatchEvent(new Event(DESKTOP_GESTURE));
+      expect(resume).toHaveBeenCalledOnce();
+
+      link.stop();
+      window.dispatchEvent(new Event(DESKTOP_GESTURE));
+      expect(resume).toHaveBeenCalledOnce();
+    },
+  );
 });

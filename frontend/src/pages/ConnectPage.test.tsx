@@ -9,6 +9,7 @@ import type { ConnectionState } from '@/components/DesktopPane';
 import { PullDownTab } from '@/components/PullDownTab';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 import { ConnectPage } from './ConnectPage';
+import type { AudioEnd } from '@/lib/kasmAudio';
 
 const workspace: Workspace = {
   id: 'w1',
@@ -26,17 +27,25 @@ const apiMock = createApiMock({
   '/api/v1/workspaces': [workspace],
   '/api/v1/meta/protocols': [],
 });
+const audioMock = vi.hoisted(() => ({ startPlayback: vi.fn(), startMicrophone: vi.fn() }));
+vi.mock('@/lib/kasmAudio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/kasmAudio')>()),
+  ...audioMock,
+}));
+
 vi.mock('@/lib/api', () => ({
   get api() {
     return apiMock.api;
   },
 }));
 
+const route = vi.hoisted(() => ({ id: 'w1' }));
+
 // The page reads :id from the route; everything else from react-router
 // (MemoryRouter, useNavigate) stays real.
 vi.mock('react-router', async (importOriginal) => {
   const mod = await importOriginal<typeof import('react-router')>();
-  return { ...mod, useParams: () => ({ id: 'w1' }) };
+  return { ...mod, useParams: () => ({ id: route.id }) };
 });
 
 // Stub the Guacamole canvas: report `pane.initial` (connected by default,
@@ -49,6 +58,9 @@ const pane = vi.hoisted(() => ({
   reconnect: vi.fn(),
   // The protocol /connect answers, independent of the preference.
   protocol: 'vnc',
+  audio: false,
+  // Drives the pane's state from a test, as the real pane would.
+  emit: (() => undefined) as (s: ConnectionState) => void,
 }));
 vi.mock('@/components/DesktopPane', () => ({
   DesktopPane: ({
@@ -71,11 +83,12 @@ vi.mock('@/components/DesktopPane', () => ({
           clipboardPaste: true,
           fileUpload: false,
           fileDownload: false,
-          audioPlayback: false,
-          microphone: false,
+          audioPlayback: pane.audio,
+          microphone: pane.audio,
         },
         pane.protocol,
       );
+      pane.emit = onStateChange;
       if (pane.unreachable) onUpstreamUnreachable?.();
       onStateChange(pane.initial);
     }, [onStateChange, onCapabilities, onUpstreamUnreachable]);
@@ -85,7 +98,7 @@ vi.mock('@/components/DesktopPane', () => ({
         onStateChange('connecting');
       },
       // The overlay reads the session id on every (re)connect.
-      readSessionId: () => null,
+      readSessionId: () => (pane.audio ? 's1' : null),
       readFiles: () => null,
       // Read when the menu opens.
       readRemoteClipboard: () => '',
@@ -336,5 +349,121 @@ describe('session menu protocol', () => {
       pane.protocol = 'vnc';
       apiMock.route('/api/v1/workspaces', [workspace]);
     }
+  });
+});
+
+describe('session audio across reconnects', () => {
+  const stopSound = vi.fn();
+  const stopMic = vi.fn();
+  const sound = () => screen.getByLabelText(/workspace sound/i);
+  const mic = () => screen.getByLabelText(/microphone/i);
+  const openMenu = () => userEvent.click(screen.getByTitle(/session menu/i));
+  const emit = (...states: ConnectionState[]) =>
+    act(async () => {
+      for (const s of states) pane.emit(s);
+    });
+
+  const open = async () => {
+    pane.audio = true;
+    pane.protocol = 'kasmvnc';
+    audioMock.startPlayback.mockResolvedValue({ stop: stopSound });
+    audioMock.startMicrophone.mockResolvedValue({ stop: stopMic });
+    signIn({ username: 'marc' });
+    const view = renderWithProviders(<ConnectPage />);
+    await screen.findByTitle(/session menu/i);
+    await openMenu();
+    return view;
+  };
+  const turnBothOn = async () => {
+    await userEvent.click(sound());
+    await userEvent.click(mic());
+  };
+  afterEach(() => {
+    pane.audio = false;
+    pane.protocol = 'vnc';
+    route.id = 'w1';
+    vi.clearAllMocks();
+    apiMock.route('/api/v1/workspaces', [workspace]);
+  });
+
+  // "Apply and reconnect" and a protocol switch go straight to 'connecting':
+  // viewers do not report their own teardown.
+  it('restarts both links after a planned reconnect', async () => {
+    await open();
+    await turnBothOn();
+
+    await emit('connecting');
+    expect(stopSound).toHaveBeenCalledOnce();
+    expect(stopMic).toHaveBeenCalledOnce();
+    await emit('connected');
+    await openMenu();
+
+    expect(sound()).toBeChecked();
+    expect(mic()).toBeChecked();
+    expect(audioMock.startPlayback).toHaveBeenCalledTimes(2);
+    expect(audioMock.startMicrophone).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['disconnected', 'failed'] as const)(
+    'keeps the sound but not the microphone after a session %s',
+    async (end) => {
+      await open();
+      await turnBothOn();
+
+      await emit(end);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await emit('connected');
+      await openMenu();
+
+      expect(sound()).toBeChecked();
+      expect(mic()).not.toBeChecked();
+      expect(audioMock.startPlayback).toHaveBeenCalledTimes(2);
+      expect(audioMock.startMicrophone).toHaveBeenCalledOnce();
+    },
+  );
+
+  // A server cut closes the audio socket before the viewer's report arrives.
+  it('keeps the sound when its socket closes just before the session disconnects', async () => {
+    await open();
+    await userEvent.click(sound());
+    const onEnd = audioMock.startPlayback.mock.calls[0][2] as (reason: AudioEnd) => void;
+
+    await act(async () => onEnd('closed'));
+    await emit('disconnected');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await emit('connected');
+    await openMenu();
+
+    expect(sound()).toBeChecked();
+    expect(audioMock.startPlayback).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a link that fails after its session was torn down', async () => {
+    await open();
+    let refuse: (e: Error) => void = () => undefined;
+    audioMock.startPlayback.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    await userEvent.click(sound());
+
+    await emit('connecting');
+    await act(async () => refuse(new Error('late')));
+    await emit('connected');
+    await openMenu();
+
+    expect(sound()).toBeChecked();
+  });
+
+  it('never carries the wishes to another workspace', async () => {
+    apiMock.route('/api/v1/workspaces', [workspace, { ...workspace, id: 'w2', name: 'w2' }]);
+    const view = await open();
+    await turnBothOn();
+
+    route.id = 'w2';
+    view.rerender(<ConnectPage />);
+    await openMenu();
+
+    expect(sound()).not.toBeChecked();
+    expect(mic()).not.toBeChecked();
+    expect(audioMock.startPlayback).toHaveBeenCalledOnce();
+    expect(audioMock.startMicrophone).toHaveBeenCalledOnce();
   });
 });
