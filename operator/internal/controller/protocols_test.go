@@ -28,9 +28,9 @@ func (r *WorkspaceReconciler) buildPodTemplate(ctx context.Context, ws *waasv1al
 	return r.podTemplate(ctx, ws, tpl, pvcName, r.resolveProtocols(ctx, ws, tpl))
 }
 
-// policyListCounter counts the WorkspacePolicy lists a reconciler issues;
-// a non-nil listErr fails them.
-func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*WorkspaceReconciler, *int) {
+// listCounter counts the lists of kind L a reconciler issues; a non-nil
+// listErr fails them.
+func listCounter[L client.ObjectList](t *testing.T, listErr error, objs ...client.Object) (*WorkspaceReconciler, *int) {
 	t.Helper()
 	lists := 0
 	c := fake.NewClientBuilder().
@@ -39,7 +39,7 @@ func policyListCounter(t *testing.T, listErr error, objs ...client.Object) (*Wor
 		WithStatusSubresource(&waasv1alpha2.Workspace{}, &appsv1.Deployment{}).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if _, ok := list.(*waasv1alpha2.WorkspacePolicyList); ok {
+				if _, ok := list.(L); ok {
 					lists++
 					if listErr != nil {
 						return listErr
@@ -67,7 +67,7 @@ func TestOwnerPolicyResolvedOnlyWhenADriverNeedsIt(t *testing.T) {
 	} {
 		ws := workspace()
 		ws.Spec.TemplateRef = tc.tpl.Name
-		r, lists := policyListCounter(t, nil, tc.tpl, ws)
+		r, lists := listCounter[*waasv1alpha2.WorkspacePolicyList](t, nil, tc.tpl, ws)
 		protocols := r.resolveProtocols(ctx, ws, tc.tpl)
 		if err := r.ensureProtocolConfig(ctx, ws, protocols); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -94,7 +94,7 @@ func TestOwnerPolicyFailsClosedWhenTheListFails(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "default"},
 		Spec:       waasv1alpha2.WorkspacePolicySpec{FileTransfer: &waasv1alpha2.FileTransferPolicy{Download: true}},
 	}
-	r, _ := policyListCounter(t, errors.New("apiserver unavailable"), tpl, ws, allowAll)
+	r, _ := listCounter[*waasv1alpha2.WorkspacePolicyList](t, errors.New("apiserver unavailable"), tpl, ws, allowAll)
 	protocols := r.resolveProtocols(ctx, ws, tpl)
 	if !reflect.DeepEqual(protocols.policy, protocol.PolicyDecision{}) {
 		t.Fatalf("a failed policy list must give the zero decision, got %+v", protocols.policy)
