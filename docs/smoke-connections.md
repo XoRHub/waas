@@ -200,10 +200,19 @@ when no template has both sidecars and init containers.
 ## Delivery criterion
 
 An iteration is not shippable if `make smoke` doesn't pass on
-the validation environment. `make smoke` is run by hand against the
-k3d dev env (`make dev-bootstrap`); CI only runs the capability table's
-test. It uses exactly the browser's path (same ingress, same WebSocket),
-without a browser or Selenium.
+the validation environment. It uses exactly the browser's path (same
+ingress, same WebSocket), without a browser or Selenium.
+
+Run it by hand against the k3d dev env (`make dev-bootstrap`). Ordinary
+CI only runs the capability table's test;
+`.github/workflows/smoke.yml` runs the suite on a throwaway k3d cluster,
+not on every PR (the desktop images are heavy):
+
+- by manual trigger, optionally naming the protocols:
+  `gh workflow run smoke.yml --ref <branch> -f protocols=vnc,kasmvnc,selkies`;
+- on a release-please PR. GitHub holds that run as `action_required`
+  (the PR is opened with `GITHUB_TOKEN`): a maintainer clicks "Approve
+  and run", and waits for it to pass before merging the release.
 
 The validation environment's catalog must cover every
 protocol (the test fails if a protocol has no template — this is
