@@ -184,6 +184,19 @@
     },
     {
       "customType": "regex",
+      "description": "cert-manager chart installed in the k3d dev env (root Makefile).",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "CERT_MANAGER_VERSION := (?<currentValue>v[0-9.]+)"
+      ],
+      "depNameTemplate": "cert-manager",
+      "registryUrlTemplate": "https://charts.jetstack.io",
+      "datasourceTemplate": "helm"
+    },
+    {
+      "customType": "regex",
       "description": "controller-gen pin in operator/Makefile.",
       "managerFilePatterns": [
         "/^operator/Makefile$/"

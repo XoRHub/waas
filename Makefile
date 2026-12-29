@@ -14,6 +14,7 @@ DEV_CONTEXT      := k3d-$(CLUSTER_NAME)
 DEV_KUBECTL      := kubectl --context $(DEV_CONTEXT)
 DEV_HELM         := helm --kube-context $(DEV_CONTEXT)
 DEV_NAMESPACE    := waas
+CERT_MANAGER_VERSION := v1.22.0
 IMAGE_TAG        := dev
 # The chart's desktops.host in the dev env: empty (default) serves the
 # KasmVNC and Selkies pages on the portal's hostname, as the chart does;
@@ -304,6 +305,7 @@ dev-up:
 	k3d cluster list $(CLUSTER_NAME) >/dev/null 2>&1 || k3d cluster create --config hack/dev/k3d-config.yaml
 	helm repo add jetstack https://charts.jetstack.io --force-update
 	$(DEV_HELM) upgrade --install cert-manager jetstack/cert-manager \
+		--version $(CERT_MANAGER_VERSION) \
 		--namespace cert-manager --create-namespace \
 		--set crds.enabled=true --wait
 	@echo "==> cluster ready. Next: make dev-build dev-load dev-deploy"
