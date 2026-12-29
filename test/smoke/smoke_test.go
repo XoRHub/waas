@@ -481,6 +481,8 @@ type sessionInfo struct {
 	DesktopsHost string `json:"desktopsHost"`
 	// close ends the session, where the smoke test still holds its stream.
 	close func()
+	// stream is that stream, on the guacd protocols.
+	stream *websocket.Conn
 }
 
 // connectOnce runs the full lifecycle for one protocol: create → ready →
@@ -554,13 +556,24 @@ func (c *client) openSession(t *testing.T, ws workspaceInfo, protocol string) se
 		}
 		t.Log("selkies session established through wwt")
 	default:
-		tunnel, err := establishSession(c.base, conn.ConnectionToken)
+		stream, err := establishSession(c.base, conn.ConnectionToken)
 		if err != nil {
 			t.Fatalf("%s session via guacd failed: %v", protocol, err)
 		}
-		conn.close = func() { tunnel.Close() }
+		conn.stream = stream
+		conn.close = func() { stream.Close() }
 		t.Logf("%s session established through guacd", protocol)
 	}
+	return conn
+}
+
+// reopen closes the session and connects again: the gateway applies the
+// policy as it is from there on.
+func (c *client) reopen(t *testing.T, ws workspaceInfo, conn sessionInfo) sessionInfo {
+	t.Helper()
+	conn.close()
+	conn = c.openSession(t, ws, conn.Protocol)
+	t.Cleanup(conn.close)
 	return conn
 }
 
@@ -641,8 +654,8 @@ func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
 // "ready" — so an open socket is not success. Success is the first "sync"
 // (the protocol client completed its own connection and flushed a frame);
 // failure is an "error"/"disconnect" instruction or the stream closing.
-// On success the open tunnel is returned for the caller to close.
-func establishSession(base, token string) (io.Closer, error) {
+// On success the open stream is returned for the caller to close.
+func establishSession(base, token string) (*websocket.Conn, error) {
 	u, err := url.Parse(base)
 	if err != nil {
 		return nil, err

@@ -2,7 +2,6 @@ package smoke
 
 import (
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -38,12 +37,12 @@ var (
 // missing one.
 var proofs = map[string]map[protocol.CapabilityName]proof{
 	"vnc": {
-		protocol.Clipboard:      guacdClipboard,
+		protocol.Clipboard:      {check: checkVNCClipboard, pending: "the browser's side (the check follows the text between the desktop's selection and the browser's WebSocket)"},
 		protocol.FileTransfer:   {check: checkVNCFiles},
-		protocol.Audio:          {check: checkVNCAudio, pending: "sound reaching the browser (the check proves the path to the PulseAudio port only)"},
+		protocol.Audio:          {check: checkVNCAudio, pending: "the browser's side (the check follows the sound from the desktop to the browser's WebSocket)"},
 		protocol.KeyRemap:       portalKeyRemap,
 		protocol.Resize:         {pending: "POST /workspaces/{id}/resize changing a live desktop's size (frontend/src/hooks/useSessionResize.test.ts covers the portal's half)"},
-		protocol.UploadLimit:    {elsewhere: testRef{"wwt/internal/agent/kasmvnc_test.go", "TestUploadCappedByTheGrant"}}, // the /p/agent/ route vnc shares
+		protocol.UploadLimit:    {check: checkVNCUploadLimit},
 		protocol.IdleDisconnect: portalIdleDisconnect,
 	},
 	// The smoke test has neither a windows VM nor a remote machine to serve
@@ -138,33 +137,4 @@ func (c *client) runCapabilityChecks(t *testing.T, name string) {
 			p.check(&sub, t)
 		})
 	}
-}
-
-// Audio port path (exposeAudioPort): "the session is up" proves
-// nothing about the PulseAudio port — guacd dials it separately, and
-// a Service missing the port fails silently (no audio, session fine).
-// So once the VNC session is live, dial <service>:4713 from the
-// platform namespace: exactly guacd's path, NetworkPolicy included. It
-// proves that path only, not that any sound is heard.
-func checkVNCAudio(c *client, t *testing.T) {
-	tpl := c.audioTemplate()
-	if tpl == "" {
-		t.Skip("no template exposes the audio port — seed ubuntu-firefox (hack/dev/templates-dev.yaml) to cover it")
-	}
-	if _, err := exec.LookPath("kubectl"); err != nil {
-		t.Skip("kubectl not in PATH — the audio port is ClusterIP-only and needs an in-cluster probe")
-	}
-	c.connectOnce(t, tpl, "vnc", verifyAudioPort)
-}
-
-// File transfer on vnc (protocols[].agent): the session's files are
-// served by the waas-agent sidecar through wwt's /p/agent/ route, a
-// path the guacd stream proves nothing about (ingress route, Service
-// port, NetworkPolicy, the sidecar's credential).
-func checkVNCFiles(c *client, t *testing.T) {
-	tpl := c.filesTemplate()
-	if tpl == "" {
-		t.Skip("no vnc template declares the waas-agent — seed ubuntu-xfce (hack/dev/templates-dev.yaml) to cover it")
-	}
-	c.connectOnce(t, tpl, "vnc", c.verifyFiles)
 }
