@@ -22,12 +22,9 @@ import (
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
-	"github.com/xorhub/waas/operator/pkg/metakeys"
-	"github.com/xorhub/waas/operator/pkg/naming"
 	"github.com/xorhub/waas/operator/pkg/params"
 	"github.com/xorhub/waas/operator/pkg/policy"
 	"github.com/xorhub/waas/operator/pkg/protocolrules"
-	"github.com/xorhub/waas/operator/pkg/schedule"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -101,7 +98,7 @@ type TemplateInput struct {
 	legacyHomeLabels, legacyHomeAnnotations json.RawMessage
 
 	// ImageProfile is the CR field verbatim (user, uid, gid); judged by
-	// protocolrules.ValidateTemplate like on the CR.
+	// protocolrules.ValidateSpec like on the CR.
 	ImageProfile *waasv1alpha2.ImageProfile `json:"imageProfile,omitempty"`
 }
 
@@ -202,7 +199,7 @@ type TemplateProtocolInput struct {
 	Config  string            `json:"config,omitempty"`
 	Options map[string]string `json:"options,omitempty"`
 	// Agent is the CR field verbatim; judged by
-	// protocolrules.ValidateTemplate like on the CR.
+	// protocolrules.ValidateSpec like on the CR.
 	Agent *waasv1alpha2.ProtocolAgent `json:"agent,omitempty"`
 }
 
@@ -454,24 +451,11 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		Workload:      in.Workload,
 		ImageProfile:  in.ImageProfile,
 	}
-	// The home volume: the admission webhook's refusals, as 400s. Every
-	// claim field is passed through; what volumeName, selector and
+	// Every claim field is passed through; what volumeName, selector and
 	// dataSource may point at is the cluster's to control.
 	spec.HomeVolume = restHomeVolume(in.HomeVolume)
 	if spec.HomeVolume != nil && spec.HomeVolume.MountPath != "" && !homeMountPathRE.MatchString(spec.HomeVolume.MountPath) {
 		return nil, apierror.BadRequest("homeVolume.mountPath must be an absolute path of at least 3 characters, without a trailing slash")
-	}
-	// No previous spec to pass: the REST grandfathers nothing (a stored
-	// empty storage class has just been unset by restHomeVolume).
-	if violation := waasv1alpha2.HomeClaimViolation(nil, spec); violation != "" {
-		return nil, apierror.BadRequest(violation)
-	}
-	claimMeta := spec.HomeClaimTemplate().Meta()
-	if err := metakeys.Check(claimMeta.Labels); err != nil {
-		return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.labels: %v", err))
-	}
-	if err := metakeys.Check(claimMeta.Annotations); err != nil {
-		return nil, apierror.BadRequest(fmt.Sprintf("homeVolume.volumeClaimTemplate.metadata.annotations: %v", err))
 	}
 	requests, err := resourceList(in.Requests)
 	if err != nil {
@@ -500,13 +484,6 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 			Agent:                p.Agent,
 		})
 	}
-	// The admission webhook's own protocol rules, with a clean 400 and the
-	// reason: an admission denial would otherwise reach the admin as a
-	// wrapped 500.
-	if v := protocolrules.ValidateTemplate(spec); v != nil {
-		return nil, apierror.BadRequest(v.Message)
-	}
-
 	if in.Overrides != nil {
 		ov := &waasv1alpha2.TemplateOverrides{Owner: in.Overrides.Owner}
 		for _, f := range in.Overrides.AllowedFields {
@@ -520,42 +497,13 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		spec.Overrides = ov
 	}
 
-	if in.Schedule != nil {
-		if v := schedule.FromAPI(in.Schedule).Validate(); v != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("schedule: %v", v))
-		}
-		spec.Schedule = in.Schedule
-	}
-
-	// Placement + metadata: same gates as the admission webhook, with
-	// 400s instead of a denied apply.
-	if in.Placement != nil {
-		if in.Placement.Namespace != "" {
-			// Static gate, same as the admission webhook: unknown
-			// placeholders (typos) fail here with a 400, never resolve to
-			// an empty string.
-			if err := naming.ValidatePattern(in.Placement.Namespace); err != nil {
-				return nil, apierror.BadRequest(fmt.Sprintf("placement.namespace: %v", err))
-			}
-		}
-		if err := metakeys.Check(in.Placement.NamespaceLabels); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("placement.namespaceLabels: %v", err))
-		}
-		if err := metakeys.Check(in.Placement.NamespaceAnnotations); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("placement.namespaceAnnotations: %v", err))
-		}
-		spec.Placement = in.Placement
-	}
-	if in.Workload != nil {
-		if err := metakeys.Check(in.Workload.Labels); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("workload.labels: %v", err))
-		}
-		if err := metakeys.Check(in.Workload.Annotations); err != nil {
-			return nil, apierror.BadRequest(fmt.Sprintf("workload.annotations: %v", err))
-		}
-		if violation := waasv1alpha2.WorkloadContainersViolation(spec); violation != "" {
-			return nil, apierror.BadRequest(violation)
-		}
+	spec.Schedule, spec.Placement = in.Schedule, in.Placement
+	// The admission webhook's own rules, with a clean 400 and the reason:
+	// an admission denial would otherwise reach the admin as a wrapped 500.
+	// No previous spec: the REST grandfathers nothing (a stored empty
+	// storage class has just been unset by restHomeVolume).
+	if v := protocolrules.ValidateSpec(nil, spec); v != nil {
+		return nil, apierror.BadRequest(v.Message)
 	}
 	return spec, nil
 }

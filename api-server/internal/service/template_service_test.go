@@ -158,7 +158,7 @@ func TestTemplateInputValidatesProtocolCombinations(t *testing.T) {
 }
 
 // A template breaking two rules gets the reason the admission webhook
-// would give first, because both call operator/pkg/protocolrules.
+// would give first, because both call protocolrules.ValidateSpec.
 func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 	base := func(os string, protocols ...TemplateProtocolInput) TemplateInput {
 		return TemplateInput{Name: "t", DisplayName: "T", OS: os, Image: "img:1", Protocols: protocols}
@@ -187,6 +187,16 @@ func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 			"duplicate protocol and a later entry without name or port",
 			base("linux", vnc, vnc, TemplateProtocolInput{}),
 			"Bad Request: each protocol needs a name and a port",
+		},
+		{
+			"reserved claim label and rdp on linux",
+			func() TemplateInput {
+				in := homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: &waasv1alpha2.HomeVolumeMetadata{
+					Labels: map[string]string{"waas.xorhub.io/retained": "true"}}})
+				in.Protocols = []TemplateProtocolInput{{Name: "rdp", Port: 3389}}
+				return in
+			}(),
+			"Bad Request: protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies",
 		},
 	}
 	for _, tc := range cases {
@@ -1282,5 +1292,36 @@ func TestTemplateAllowedGroupsMatrix(t *testing.T) {
 	}
 	if len(catalog) != 1 || !slices.Equal(catalog[0].Templates, []string{"tpl-ops"}) {
 		t.Errorf("ops catalog: got %+v", catalog)
+	}
+}
+
+// Rules the admission webhook states too, as 400s naming the field.
+func TestTemplateInputSharedRefusals(t *testing.T) {
+	reserved := map[string]string{"waas.xorhub.io/retained": "true"}
+	for want, edit := range map[string]func(*TemplateInput){
+		"schedule: ": func(in *TemplateInput) {
+			in.Schedule = &waasv1alpha2.WorkspaceSchedule{Uptime: []string{"0 8 * * *"}}
+		},
+		"placement.namespace: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "ws-{nope}"}
+		},
+		"placement.namespaceLabels: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceLabels: reserved}
+		},
+		"placement.namespaceAnnotations: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceAnnotations: reserved}
+		},
+		"workload.labels: ": func(in *TemplateInput) {
+			in.Workload = &waasv1alpha2.WorkspaceWorkload{Labels: reserved}
+		},
+		"workload.annotations: ": func(in *TemplateInput) {
+			in.Workload = &waasv1alpha2.WorkspaceWorkload{Annotations: reserved}
+		},
+	} {
+		in := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly}
+		edit(&in)
+		if _, err := specFromInput(in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "Bad Request: "+want) {
+			t.Errorf("%s got %v", want, err)
+		}
 	}
 }
