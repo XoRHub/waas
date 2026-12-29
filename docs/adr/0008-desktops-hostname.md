@@ -49,6 +49,7 @@ cost.
    the list of images users can run.
 6. **The option stays an option for now.** Whether kasmvnc and selkies
    should require it is decided after a release with it in the field.
+   Amended 2026-12-29: for kasmvnc it stays optional (ADR 0009); selkies unchanged.
 
 Refused:
 
