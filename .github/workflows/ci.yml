@@ -148,6 +148,11 @@ jobs:
             smoke:
               - *go-global
               - 'test/smoke/**'
+              # The capability table names tests of these files.
+              - 'frontend/src/components/DesktopPane.test.tsx'
+              - 'frontend/src/components/viewers/wrapperPage.test.ts'
+              - 'wwt/internal/agent/kasmvnc_test.go'
+              - 'wwt/internal/guac/files_test.go'
             # Drift-checked output and its sources outside operator/ and
             # shared/: a hand edit of the editor CRD schemas or of the
             # generated TypeScript models, or a change of the API models

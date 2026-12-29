@@ -2,8 +2,8 @@
 
 GO_MODULES := shared operator api-server wwt waas-agent
 # test/smoke builds nothing: linted, and tested for what needs no cluster
-# (the rest skips itself without WAAS_SMOKE_URL) — same split as ci.yml's
-# change-scope plan.
+# (the rest skips itself without WAAS_SMOKE_URL, which test-go clears) —
+# same split as ci.yml's change-scope plan.
 GO_LINT_MODULES := $(GO_MODULES) test/smoke
 
 # --- local k3d dev environment -------------------------------------------
@@ -83,7 +83,7 @@ test: test-go test-frontend test-scripts ## Go, frontend and hack/ script tests
 test-go:
 	@for m in $(GO_LINT_MODULES); do \
 		echo "==> test $$m"; \
-		(cd $$m && go test -race ./...) || exit 1; \
+		(cd $$m && WAAS_SMOKE_URL= go test -race ./...) || exit 1; \
 	done
 
 # The envtest suite skips itself in plain test-go (no KUBEBUILDER_ASSETS);

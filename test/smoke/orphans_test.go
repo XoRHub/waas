@@ -17,9 +17,7 @@ package smoke
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -120,7 +118,9 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 				leftovers = append(leftovers, "Namespace/"+ws.Namespace+" (DeleteWhenEmpty, was empty)")
 			}
 		}
-		if open := c.openSessions(ws.ID); open > 0 {
+		if open, allowed := c.openSessions(ws.ID); !allowed {
+			t.Fatal("listing sessions: WAAS_SMOKE_USER must be an admin")
+		} else if open > 0 {
 			leftovers = append(leftovers, fmt.Sprintf("%d open session row(s) in the database", open))
 		}
 		if len(leftovers) == 0 {
@@ -176,56 +176,48 @@ func (c *client_) aloneInNamespace(namespace, crName string) bool {
 	return true
 }
 
-// openSessions counts still-open session rows for one workspace through
-// the admin sessions endpoint.
-func (c *client_) openSessions(workspaceID string) int {
-	req, err := http.NewRequest("GET", c.base+"/api/v1/sessions?page_size=100", nil)
-	if err != nil {
-		c.t.Fatal(err)
+// podUIDs lists the UIDs of the pods labeled for the workspace.
+func podUIDs(t *testing.T, kube k8sclient.Client, crName string) []types.UID {
+	t.Helper()
+	pods := &unstructured.UnstructuredList{}
+	pods.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Pod"})
+	if err := kube.List(context.Background(), pods, k8sclient.MatchingLabels{waasv1alpha2.LabelWorkspace: crName}); err != nil {
+		t.Fatalf("listing the pods of workspace %s: %v", crName, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		c.t.Fatalf("listing sessions: %v", err)
+	var uids []types.UID
+	for i := range pods.Items {
+		uids = append(uids, pods.Items[i].GetUID())
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var envelope struct {
-		Data []struct {
-			WorkspaceID string  `json:"workspaceId"`
-			EndedAt     *string `json:"endedAt"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		c.t.Fatalf("decoding sessions: %v (%.200s)", err, raw)
-	}
-	open := 0
-	for _, s := range envelope.Data {
-		if s.WorkspaceID == workspaceID && s.EndedAt == nil {
-			open++
-		}
-	}
-	return open
+	return uids
 }
 
-// kubeClientOrSkip builds a controller-runtime client from the ambient
-// kubeconfig; the orphan gate is skipped where the cluster is not
-// reachable (the connection smoke test still runs).
+// kubeClientOrSkip skips the test where the cluster is not reachable (the
+// connection smoke test still runs).
 func kubeClientOrSkip(t *testing.T) k8sclient.Client {
 	t.Helper()
+	kube, err := kubeClient()
+	if err != nil {
+		t.Skip(err)
+	}
+	return kube
+}
+
+// kubeClient builds a controller-runtime client from the ambient
+// kubeconfig, and fails where the cluster is not reachable.
+func kubeClient() (k8sclient.Client, error) {
 	cfg, err := config.GetConfig()
 	if err != nil {
-		t.Skipf("no cluster access (kubeconfig): %v", err)
+		return nil, fmt.Errorf("no cluster access (kubeconfig): %w", err)
 	}
 	kube, err := k8sclient.New(cfg, k8sclient.Options{})
 	if err != nil {
-		t.Skipf("building kubernetes client: %v", err)
+		return nil, fmt.Errorf("building kubernetes client: %w", err)
 	}
-	// Touch the API once so a dead kubeconfig skips instead of failing.
+	// Touch the API once: a dead kubeconfig is no cluster access.
 	ns := &unstructured.UnstructuredList{}
 	ns.SetGroupVersionKind(namespaceGVK)
 	if err := kube.List(context.Background(), ns, k8sclient.Limit(1)); err != nil {
-		t.Skipf("cluster unreachable: %v", err)
+		return nil, fmt.Errorf("cluster unreachable: %w", err)
 	}
-	return kube
+	return kube, nil
 }

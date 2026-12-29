@@ -1,28 +1,35 @@
 package smoke
 
 import (
+	"os"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/xorhub/waas/shared/protocol"
 )
 
-// proof is how a capability of a protocol is proven to work. Exactly one
-// field is set.
+// proof is how a capability of a protocol is proven to work: check or
+// elsewhere, or pending. A check that proves a part only comes with a
+// pending that says what is left.
 type proof struct {
 	// check runs against the deployment, once the protocol's own session
 	// was proven.
 	check func(*client, *testing.T)
-	// elsewhere names the test that proves it, when a live session would
+	// elsewhere is the test that proves it, when a live session would
 	// prove nothing more.
-	elsewhere string
+	elsewhere testRef
 	// pending says what no test proves yet.
 	pending string
 }
 
+// testRef is a test of this repository: its file, from the root, and its
+// name as that file spells it.
+type testRef struct{ file, name string }
+
 var (
-	portalKeyRemap       = proof{elsewhere: "frontend/src/components/DesktopPane.test.tsx, 'DesktopPane key remap'"}
-	portalIdleDisconnect = proof{elsewhere: "frontend/src/components/DesktopPane.test.tsx, 'DesktopPane idle disconnect'"}
+	portalKeyRemap       = proof{elsewhere: testRef{"frontend/src/components/DesktopPane.test.tsx", "DesktopPane key remap"}}
+	portalIdleDisconnect = proof{elsewhere: testRef{"frontend/src/components/DesktopPane.test.tsx", "DesktopPane idle disconnect"}}
 	guacdClipboard       = proof{pending: "a copy and a paste through a live desktop (wwt/internal/guac/clipboard_test.go covers the grant's filter only)"}
 )
 
@@ -33,10 +40,10 @@ var proofs = map[string]map[protocol.CapabilityName]proof{
 	"vnc": {
 		protocol.Clipboard:      guacdClipboard,
 		protocol.FileTransfer:   {check: checkVNCFiles},
-		protocol.Audio:          {check: checkVNCAudio},
+		protocol.Audio:          {check: checkVNCAudio, pending: "sound reaching the browser (the check proves the path to the PulseAudio port only)"},
 		protocol.KeyRemap:       portalKeyRemap,
 		protocol.Resize:         {pending: "POST /workspaces/{id}/resize changing a live desktop's size (frontend/src/hooks/useSessionResize.test.ts covers the portal's half)"},
-		protocol.UploadLimit:    {elsewhere: "wwt/internal/agent/kasmvnc_test.go, TestUploadCappedByTheGrant (the /p/agent/ route vnc shares)"},
+		protocol.UploadLimit:    {elsewhere: testRef{"wwt/internal/agent/kasmvnc_test.go", "TestUploadCappedByTheGrant"}}, // the /p/agent/ route vnc shares
 		protocol.IdleDisconnect: portalIdleDisconnect,
 	},
 	// The smoke test has neither a windows VM nor a remote machine to serve
@@ -51,20 +58,20 @@ var proofs = map[string]map[protocol.CapabilityName]proof{
 		protocol.Clipboard:      guacdClipboard,
 		protocol.FileTransfer:   {pending: "needs a remote machine (wwt/internal/guac/files_test.go covers the grant's filter only)"},
 		protocol.KeyRemap:       portalKeyRemap,
-		protocol.UploadLimit:    {elsewhere: "wwt/internal/guac/files_test.go, TestFilesUploadCap"},
+		protocol.UploadLimit:    {elsewhere: testRef{"wwt/internal/guac/files_test.go", "TestFilesUploadCap"}},
 		protocol.IdleDisconnect: portalIdleDisconnect,
 	},
 	"kasmvnc": {
 		protocol.Clipboard:      {pending: "KasmVNC checks"},
 		protocol.FileTransfer:   {pending: "KasmVNC checks"},
 		protocol.Audio:          {pending: "KasmVNC checks"},
-		protocol.KeyRemap:       {elsewhere: "frontend/src/components/viewers/wrapperPage.test.ts, \"the user's key remap (KasmVNC key messages)\""},
+		protocol.KeyRemap:       {elsewhere: testRef{"frontend/src/components/viewers/wrapperPage.test.ts", "the user's key remap (KasmVNC key messages)"}},
 		protocol.Resize:         {pending: "KasmVNC checks"},
 		protocol.Watermark:      {pending: "KasmVNC checks"},
 		protocol.Printing:       {pending: "KasmVNC checks"},
 		protocol.ClipboardLimit: {pending: "KasmVNC checks"},
 		protocol.UploadLimit:    {pending: "KasmVNC checks"},
-		protocol.IdleDisconnect: portalIdleDisconnect,
+		protocol.IdleDisconnect: {elsewhere: testRef{"frontend/src/components/DesktopPane.test.tsx", "counts the input the wrapper page reports as activity"}},
 	},
 	// The operator's selkies driver_test.go (TestPolicyEnv) covers the env
 	// it stamps, not what the image does with it.
@@ -74,14 +81,19 @@ var proofs = map[string]map[protocol.CapabilityName]proof{
 		protocol.Audio:          {pending: "Selkies checks"},
 		protocol.Resize:         {pending: "Selkies checks"},
 		protocol.Printing:       {pending: "Selkies checks"},
-		protocol.IdleDisconnect: portalIdleDisconnect,
+		protocol.IdleDisconnect: {pending: "Selkies checks"},
 	},
 }
 
 // TestEveryCapabilityHasAProof needs no deployment, so CI runs it: a
 // capability added to a protocol must say how it is proven, and one
-// withdrawn must leave the table.
+// withdrawn must leave the table. A test named as a proof must exist.
 func TestEveryCapabilityHasAProof(t *testing.T) {
+	for name := range proofs {
+		if _, known := protocol.Lookup(name); !known {
+			t.Errorf("proofs lists %q, which is not a protocol", name)
+		}
+	}
 	for _, info := range protocol.All() {
 		for _, c := range info.Capabilities {
 			p, listed := proofs[info.Name][c.Name]
@@ -90,14 +102,19 @@ func TestEveryCapabilityHasAProof(t *testing.T) {
 				t.Errorf("%s %s: offered by the protocol: %v, listed in proofs: %v", info.Name, c.Name, offered, listed)
 				continue
 			}
-			set := 0
-			for _, isSet := range []bool{p.check != nil, p.elsewhere != "", p.pending != ""} {
-				if isSet {
-					set++
-				}
+			if !listed {
+				continue
 			}
-			if listed && set != 1 {
-				t.Errorf("%s %s: set exactly one of check, elsewhere and pending", info.Name, c.Name)
+			if (p.elsewhere != testRef{}) == (p.check != nil || p.pending != "") {
+				t.Errorf("%s %s: set either elsewhere, or check and/or pending", info.Name, c.Name)
+			}
+			if p.elsewhere != (testRef{}) {
+				src, err := os.ReadFile("../../" + p.elsewhere.file)
+				if err != nil {
+					t.Errorf("%s %s: %v", info.Name, c.Name, err)
+				} else if p.elsewhere.name == "" || !strings.Contains(string(src), p.elsewhere.name) {
+					t.Errorf("%s %s: no test named %q in %s", info.Name, c.Name, p.elsewhere.name, p.elsewhere.file)
+				}
 			}
 		}
 	}
@@ -127,7 +144,8 @@ func (c *client) runCapabilityChecks(t *testing.T, name string) {
 // nothing about the PulseAudio port — guacd dials it separately, and
 // a Service missing the port fails silently (no audio, session fine).
 // So once the VNC session is live, dial <service>:4713 from the
-// platform namespace: exactly guacd's path, NetworkPolicy included.
+// platform namespace: exactly guacd's path, NetworkPolicy included. It
+// proves that path only, not that any sound is heard.
 func checkVNCAudio(c *client, t *testing.T) {
 	tpl := c.audioTemplate()
 	if tpl == "" {
