@@ -66,6 +66,7 @@ func newFakeKasmVNC(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		if r.URL.Query().Get("token") != "" {
 			t.Error("token query parameter leaked upstream")
 		}
+		w.Header().Add("Set-Cookie", "kasm_own=abc; Path=/")
 		if r.URL.Path == "/websockify" {
 			// KasmVNC's parse_handshake rejects Origin-less upgrades.
 			if r.Header.Get("Origin") == "" {
@@ -184,6 +185,11 @@ func TestServesPageWithScopedCookieAndInjectedBasic(t *testing.T) {
 	}
 	if cookie == nil {
 		t.Fatal("expected the session cookie to be set on the token request")
+	}
+	// A cookie the desktop sets would land on an origin every session
+	// shares: only the gateway's own reaches the browser.
+	if len(resp.Cookies()) != 1 {
+		t.Fatalf("only the gateway's session-scoped cookie may be set, got %+v", resp.Cookies())
 	}
 	if cookie.Path != "/p/kasmvnc/sess-1" {
 		t.Fatalf("cookie must be scoped to the session subtree, got path %q", cookie.Path)

@@ -130,13 +130,13 @@ token, session match, session-scoped cookie).
   to a template that narrows it: Selkies then compares the `Origin` of
   its WebSocket and uploads with it. Never the platform cookie nor the
   `token` query parameter.
-- **What comes back.** Everything but three headers. `Set-Cookie`: a
-  cookie from Selkies would land on the portal's origin, shared by every
-  session. `Service-Worker-Allowed` and `WWW-Authenticate` (dropped for
-  every annex, kasmvnc included): annex content is same-origin with the
-  portal, so a desktop must neither widen a service worker's scope past
-  its session path nor raise the browser's Basic prompt on the portal's
-  origin. For the same reason the fetch of a service worker's script
+- **What comes back.** Everything but three headers, dropped for every
+  annex (kasmvnc and the waas-agent included) by `gateway.Upstream`.
+  `Set-Cookie`: a cookie from a desktop would land on an origin shared
+  by every session. `Service-Worker-Allowed` and `WWW-Authenticate`:
+  annex content is same-origin with the portal, so a desktop must
+  neither widen a service worker's scope past its session path nor
+  raise the browser's Basic prompt on the portal's origin. For the same reason the fetch of a service worker's script
   (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the answer
   (ADR 0008, `docs/adr/0008-desktops-hostname.md`): the chart's optional
   `desktops.host`
