@@ -57,9 +57,8 @@ holds one entry for each capability that is not `unavailable`, one of:
   session would prove nothing more (the portal's idle disconnect and key
   remap are vitest tests);
 - `pending`: what no test proves yet, alone or next to a `check` that
-  proves a part only (the vnc audio and clipboard, the KasmVNC checks that read a
-  configuration). The run logs it for each protocol under
-  test.
+  proves a part only (the vnc audio and clipboard, the KasmVNC checks that
+  read a configuration). The run logs it for each protocol under test.
 
 `TestEveryCapabilityHasAProof` fails on an offered capability without an
 entry, on an entry for a capability no longer offered or a protocol that

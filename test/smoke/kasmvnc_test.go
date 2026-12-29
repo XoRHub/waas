@@ -1,8 +1,9 @@
 package smoke
 
-// The KasmVNC capability checks, and what the vnc ones share with them. Each runs as a user of its own, governed by
-// a policy of its own (governed), so that a denial is tested without touching
-// an account or a policy of the deployment.
+// The KasmVNC capability checks, and what the vnc ones share with them. Each
+// runs as a user of its own, governed by a policy of its own (governed), so
+// that a denial is tested without touching an account or a policy of the
+// deployment.
 
 import (
 	"bytes"
@@ -99,17 +100,17 @@ func kubectlOrSkip(t *testing.T) {
 
 func (c *client) kasmTemplate() string { return c.templatesByProtocol()["kasmvnc"] }
 
-func checkKasmFiles(c *client, t *testing.T) { c.verifyFileGrants(t, c.kasmTemplate(), "kasmvnc") }
+func checkKasmFiles(c *client, t *testing.T) { c.verifyFileGrants(t, "kasmvnc") }
 
 func checkKasmUploadLimit(c *client, t *testing.T) {
-	c.verifyUploadLimit(t, c.kasmTemplate(), "kasmvnc")
+	c.verifyUploadLimit(t, "kasmvnc")
 }
 
 // verifyFileGrants: each direction granted alone, then none.
-func (c *client) verifyFileGrants(t *testing.T, template, protocol string) {
+func (c *client) verifyFileGrants(t *testing.T, protocol string) {
 	t.Helper()
 	user, setPolicy := c.governed(t, map[string]any{"fileTransfer": map[string]any{"upload": true}})
-	user.connectOnce(t, template, protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	user.connectOnce(t, user.filesTemplateOrSkip(t, protocol), protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 		content := []byte("waas smoke " + conn.SessionID + "\n\x00\xff")
 		name := user.uploadFile(t, conn, content)
 		path := waasagent.DefaultUploadDir + "/" + name
@@ -136,11 +137,11 @@ func (c *client) verifyFileGrants(t *testing.T, template, protocol string) {
 
 // verifyUploadLimit: a body over the policy's cap is refused whether or not it
 // declares its length, and the same body goes through without a cap.
-func (c *client) verifyUploadLimit(t *testing.T, template, protocol string) {
+func (c *client) verifyUploadLimit(t *testing.T, protocol string) {
 	t.Helper()
 	grant := map[string]any{"upload": true, "download": true, "maxUploadBytes": 4096}
 	user, setPolicy := c.governed(t, map[string]any{"fileTransfer": grant})
-	user.connectOnce(t, template, protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	user.connectOnce(t, user.filesTemplateOrSkip(t, protocol), protocol, func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 		under, over := bytes.Repeat([]byte("u"), 1024), bytes.Repeat([]byte("o"), 8192)
 		user.uploadFile(t, conn, under)
 		stored := user.uploads(t, conn)

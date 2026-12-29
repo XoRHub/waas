@@ -482,7 +482,7 @@ type sessionInfo struct {
 	// close ends the session, where the smoke test still holds its stream.
 	close func()
 	// stream is that stream, on the guacd protocols.
-	stream *websocket.Conn
+	stream *guacdStream
 }
 
 // connectOnce runs the full lifecycle for one protocol: create → ready →
@@ -556,12 +556,12 @@ func (c *client) openSession(t *testing.T, ws workspaceInfo, protocol string) se
 		}
 		t.Log("selkies session established through wwt")
 	default:
-		stream, err := establishSession(c.base, conn.ConnectionToken)
+		sock, err := establishSession(c.base, conn.ConnectionToken)
 		if err != nil {
 			t.Fatalf("%s session via guacd failed: %v", protocol, err)
 		}
-		conn.stream = stream
-		conn.close = func() { stream.Close() }
+		conn.stream = newGuacdStream(sock)
+		conn.close = func() { sock.Close() }
 		t.Logf("%s session established through guacd", protocol)
 	}
 	return conn

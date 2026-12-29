@@ -11,13 +11,14 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// showWindow is how long a sound or a copy is given to reach the stream. The
+// showWindow is how long a copy is given to reach the stream. The
 // granted one arriving within it is what makes the denied one's absence count.
 const showWindow = 6 * time.Second
 
@@ -26,21 +27,23 @@ const showWindow = 6 * time.Second
 // path the guacd stream proves nothing about (ingress route, Service
 // port, NetworkPolicy, the sidecar's credential).
 func checkVNCFiles(c *client, t *testing.T) {
-	tpl := c.filesTemplateOrSkip(t)
 	if !c.admin() {
 		t.Log("denials not checked: WAAS_SMOKE_USER is not an admin")
-		c.connectOnce(t, tpl, "vnc", c.verifyFiles)
+		c.connectOnce(t, c.filesTemplateOrSkip(t, "vnc"), "vnc", c.verifyFiles)
 		return
 	}
-	c.verifyFileGrants(t, tpl, "vnc")
+	c.verifyFileGrants(t, "vnc")
 }
 
 func checkVNCUploadLimit(c *client, t *testing.T) {
-	c.verifyUploadLimit(t, c.filesTemplateOrSkip(t), "vnc")
+	c.verifyUploadLimit(t, "vnc")
 }
 
-func (c *client) filesTemplateOrSkip(t *testing.T) string {
+func (c *client) filesTemplateOrSkip(t *testing.T, protocol string) string {
 	t.Helper()
+	if protocol == "kasmvnc" {
+		return c.kasmTemplate()
+	}
 	tpl := c.filesTemplate()
 	if tpl == "" {
 		t.Skip("no vnc template declares the waas-agent — seed ubuntu-xfce (hack/dev/templates-dev.yaml) to cover it")
@@ -72,8 +75,6 @@ func checkVNCAudio(c *client, t *testing.T) {
 	user, setPolicy := c.governed(t, map[string]any{"audio": map[string]any{"playback": true}})
 	user.connectOnce(t, tpl, "vnc", func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
 		verifyAudioPort(t, ws, conn)
-		// The probe outlasts guacd's patience with a client that is silent.
-		conn = user.reopen(t, ws, conn)
 		if !heardOnStream(t, ws, conn.stream) {
 			t.Fatal("playback granted: the desktop's sound did not reach the session's stream")
 		}
@@ -90,20 +91,21 @@ func checkVNCAudio(c *client, t *testing.T) {
 
 // heardOnStream plays a sound in the desktop and looks for it on the guacd
 // stream, where audio/L16 is raw PCM.
-func heardOnStream(t *testing.T, ws workspaceInfo, stream *websocket.Conn) bool {
+func heardOnStream(t *testing.T, ws workspaceInfo, stream *guacdStream) bool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	// guacd's own rate, which is the desktop sink's: resampled, the marker
 	// would not come out as it went in.
 	play, out := startMarker(ctx, t, ws, 44100, "--server=tcp:localhost:4713")
-	heard := await(t, stream, showWindow, func(ins instruction) bool {
-		return ins.opcode == "blob" && hasMarker(blobData(t, ins))
-	})
+	// The stream keeps what it receives meanwhile: the window is the margin
+	// after the sound's end, however late it started.
 	if err := play.Wait(); err != nil {
 		t.Fatalf("pacat: %v: %s", err, out.Bytes())
 	}
-	return heard
+	return await(t, stream, 2*time.Second, func(ins instruction) bool {
+		return ins.opcode == "blob" && hasMarker(blobData(t, ins))
+	})
 }
 
 // Clipboard: copy alone, then paste alone, so a mix-up of the two directions
@@ -113,6 +115,7 @@ func checkVNCClipboard(c *client, t *testing.T) {
 	kubectlOrSkip(t)
 	user, setPolicy := c.governed(t, map[string]any{"clipboard": map[string]any{"copyFromWorkspace": true, "pasteToWorkspace": false}})
 	user.connectOnce(t, user.templatesByProtocol()["vnc"], "vnc", func(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+		selectionToolsOrFail(t, ws)
 		const copied, pasted = "waas smoke copied", "waas smoke pasted"
 		copyInDesktop(t, ws, copied)
 		if !await(t, conn.stream, showWindow, clipboardText(t, copied)) {
@@ -176,14 +179,16 @@ func clipboardText(t *testing.T, want string) func(instruction) bool {
 const pasteStream = "0"
 
 // paste sends a text as the portal does, one instruction per message.
-func paste(t *testing.T, stream *websocket.Conn, text string) {
+func paste(t *testing.T, stream *guacdStream, text string) {
 	t.Helper()
 	for _, ins := range []instruction{
 		{"clipboard", []string{pasteStream, "text/plain"}},
 		{"blob", []string{pasteStream, base64.StdEncoding.EncodeToString([]byte(text))}},
 		{"end", []string{pasteStream}},
 	} {
-		sendInstruction(t, stream, ins)
+		if err := stream.send(ins); err != nil {
+			t.Fatalf("sending %s: %v", ins.opcode, err)
+		}
 	}
 }
 
@@ -205,6 +210,17 @@ if len(sys.argv) > 1:
     gtk.gtk_main()
 sys.stdout.write((gtk.gtk_clipboard_wait_for_text(board) or b"").decode())
 `
+
+// selectionToolsOrFail names what selectionScript misses in the desktop.
+func selectionToolsOrFail(t *testing.T, ws workspaceInfo) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if out, err := kubectlExec(ctx, ws, "desktop", "python3", "-c",
+		`import ctypes; ctypes.CDLL("libgtk-3.so.0")`).CombinedOutput(); err != nil {
+		t.Fatalf("the clipboard check needs python3 and GTK 3 (libgtk-3.so.0) in the desktop image: %v: %s", err, out)
+	}
+}
 
 func selectionCommand(ctx context.Context, ws workspaceInfo, args ...string) *exec.Cmd {
 	return kubectlExec(ctx, ws, "desktop", append([]string{"sh", "-c",
@@ -264,48 +280,97 @@ func blobData(t *testing.T, ins instruction) []byte {
 	return data
 }
 
-func sendInstruction(t *testing.T, stream *websocket.Conn, ins instruction) {
-	t.Helper()
+// guacdStream is a session's stream, read in the background from the start:
+// guacd drops a client that stays silent for 15 s, whatever the test is busy
+// with.
+type guacdStream struct {
+	sock *websocket.Conn
+	// mu guards the writes to sock and the fields below.
+	mu sync.Mutex
+	// received holds what await has not looked at yet.
+	received []instruction
+	last     time.Time
+	err      error
+}
+
+func newGuacdStream(sock *websocket.Conn) *guacdStream {
+	s := &guacdStream{sock: sock}
+	go func() {
+		var err error
+		for err == nil {
+			err = s.receive()
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.err = err
+	}()
+	return s
+}
+
+// receive reads one message, sending guacd's syncs and keep-alives back.
+func (s *guacdStream) receive() error {
+	s.sock.SetReadDeadline(time.Now().Add(20 * time.Second))
+	_, message, err := s.sock.ReadMessage()
+	if err != nil {
+		return err
+	}
+	instructions, err := parseInstructions(string(message))
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.received = append(s.received, instructions...)
+	s.last = time.Now()
+	s.mu.Unlock()
+	for _, ins := range instructions {
+		switch ins.opcode {
+		case "sync", "nop":
+			if err := s.send(ins); err != nil {
+				return err
+			}
+		case "error", "disconnect":
+			return fmt.Errorf("guacd ended the session: %s %v", ins.opcode, ins.args)
+		}
+	}
+	return nil
+}
+
+func (s *guacdStream) send(ins instruction) error {
 	var elements []string
 	for _, e := range slices.Concat([]string{ins.opcode}, ins.args) {
 		elements = append(elements, fmt.Sprintf("%d.%s", len([]rune(e)), e))
 	}
-	if err := stream.WriteMessage(websocket.TextMessage, []byte(strings.Join(elements, ",")+";")); err != nil {
-		t.Fatalf("sending %s: %v", ins.opcode, err)
-	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sock.WriteMessage(websocket.TextMessage, []byte(strings.Join(elements, ",")+";"))
 }
 
-// await reads a guacd stream until an instruction matches, sending guacd's
-// syncs and keep-alives back: it drops a client that stays silent for 15 s.
-// False when none matched within the window: the stream still ran after it,
-// a stream that ends fails the test.
-func await(t *testing.T, stream *websocket.Conn, window time.Duration, match func(instruction) bool) bool {
+// await looks for an instruction that matches in what the stream received
+// since the last match, then in what it receives within the window. False
+// when none did: the stream still ran after the window, a stream that ends
+// fails the test.
+func await(t *testing.T, stream *guacdStream, window time.Duration, match func(instruction) bool) bool {
 	t.Helper()
 	end := time.Now().Add(window)
 	for {
-		stream.SetReadDeadline(end.Add(20 * time.Second))
-		_, message, err := stream.ReadMessage()
-		if err != nil {
-			t.Fatalf("the session's stream ended: %v", err)
-		}
-		over := time.Now().After(end)
-		instructions, err := parseInstructions(string(message))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, ins := range instructions {
-			switch ins.opcode {
-			case "sync", "nop":
-				sendInstruction(t, stream, ins)
-			case "error", "disconnect":
-				t.Fatalf("guacd ended the session: %s %v", ins.opcode, ins.args)
-			}
+		stream.mu.Lock()
+		received, last, err := stream.received, stream.last, stream.err
+		stream.received = nil
+		stream.mu.Unlock()
+		for i, ins := range received {
 			if match(ins) {
+				stream.mu.Lock()
+				stream.received = slices.Concat(received[i+1:], stream.received)
+				stream.mu.Unlock()
 				return true
 			}
 		}
-		if over {
+		if err != nil {
+			t.Fatalf("the session's stream ended: %v", err)
+		}
+		if last.After(end) {
 			return false
 		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
