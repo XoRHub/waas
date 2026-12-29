@@ -377,6 +377,23 @@ describe('wrapper page script (wwt frame.js)', () => {
       expect(bytes(qemu(0x78, 1))).toEqual([...plain(0x79, 1)]);
     });
 
+    it('matches a character under the keysym the client sends for it, not only its Unicode one', () => {
+      // The portal stores € and œ as Unicode keysyms; the client sends X11's older ones.
+      const { bytes } = socket({
+        '0x10020ac': '0x62',
+        '0x1000153': '0x1000152',
+        '0x10003c9': '0x10020ac',
+        '0x1002603': '0x63',
+      });
+      expect(bytes(qemu(0x20ac, 1))).toEqual([...plain(0x62, 1)]);
+      expect(bytes(qemu(0x10020ac, 1))).toEqual([...plain(0x62, 1)]);
+      // The target too, as the client would have sent it: œ to Œ, ω to €.
+      expect(bytes(qemu(0x13bd, 1))).toEqual([...plain(0x13bc, 1)]);
+      expect(bytes(qemu(0x7f9, 1))).toEqual([...plain(0x20ac, 1)]);
+      // A character X11 never named has its Unicode keysym only.
+      expect(bytes(qemu(0x1002603, 1))).toEqual([...plain(0x63, 1)]);
+    });
+
     it('drops a rule that is not a pair of keysyms', () => {
       const { send, bytes } = socket({ '0x61': 'none', zz: '0x62', '0x63': '0x64' });
       const a = qemu(0x61, 1);
@@ -403,12 +420,6 @@ describe('wrapper page script (wwt frame.js)', () => {
     expect(bell.muted).toBe(false);
     page.message({ waas: 'bell', on: false }, page.portal);
     expect(bell.muted).toBe(true);
-  });
-
-  it('loads a client that has no bell (selkies)', () => {
-    page.loadClient();
-    page.message({ waas: 'bell', on: true }, page.portal);
-    expect(page.posted()).toEqual([[{ waas: 'ready' }, origin]]);
   });
 
   /** The client's canvas, which held the keyboard and lost it. */

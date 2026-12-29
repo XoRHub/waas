@@ -388,7 +388,8 @@ hidden, using these messages, checked against the client served by
   bell of the desktop (a terminal's, a GTK error bell), which is no
   stream of the waas-agent. The wrapper page mutes the element at every
   load of the client and unmutes it while the portal says the session's
-  sound is on (the session menu's switch), live. Checked against the
+  sound is on (the session menu's switch), live. A session without the
+  right to sound therefore has a silent bell. Checked against the
   1.5.1 client; if a release renames the element the bell rings again
   whatever the switch, and nothing else breaks.
 - **Load fallback**: the client reports its own state, so a loaded page
@@ -522,6 +523,15 @@ from the next key, without a reconnect.
   wins), and a Meta target is sent as Super: one rule works on both
   data planes. On Super only: a `Meta_L` on this wire is what X11 names
   Shift+Alt, and it is left alone.
+- **Characters outside Latin-1.** The editor stores such a character
+  as its Unicode keysym (`0x1000000` + code point: `0x10020ac` for the
+  euro sign) while the client sends the keysym X11 gave it before
+  Unicode where there is one (`0x20ac`, `0x13bd` for `œ`). The page
+  carries the client's table (noVNC's `keysymdef.js`, 659 characters,
+  copied from the 1.5.1 client) and applies a rule to both forms; a
+  target is sent in the client's form. A later client that names more
+  characters would send them in a form the page does not know: a rule
+  on one of those would not apply.
 - **macOS.** The client swaps the modifiers before they reach the wire:
   left Command leaves as `Alt_L`, right Command as `Super_L`, left
   Option as `Mode_switch`, right Option as `ISO_Level3_Shift`, and with
