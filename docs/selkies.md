@@ -36,6 +36,16 @@ instead of an empty frame. On the dev cluster:
 `https://waas.127.0.0.1.nip.io:8443` (self-signed), not the `:8080`
 HTTP listener.
 
+## Requirement: a hostname for the desktops' pages
+
+The page and its scripts come from the desktop image, so on the portal's
+hostname they would run with the portal's origin. As for every annex
+protocol, the session is refused (`409`) unless the chart's
+`desktops.host` gives these pages a hostname of their own, or
+`desktops.allowSharedOrigin` accepts the shared origin
+(`docs/kasmvnc-internals.md` § Two hostnames). The dev values set the
+latter.
+
 ## Enabling it
 
 1. Approve the image in the catalog: a `WorkspaceImage` whose
@@ -134,11 +144,11 @@ token, session match, session-scoped cookie).
   annex (kasmvnc and the waas-agent included) by `gateway.Upstream`.
   `Set-Cookie`: a cookie from a desktop would land on an origin shared
   by every session. `Service-Worker-Allowed` and `WWW-Authenticate`:
-  annex content is same-origin with the portal, so a desktop must
-  neither widen a service worker's scope past its session path nor
+  with `desktops.allowSharedOrigin` annex content is same-origin with the
+  portal, so a desktop must neither widen a service worker's scope past its session path nor
   raise the browser's Basic prompt on the portal's origin. For the same reason the fetch of a service worker's script
   (`Service-Worker: script`) is refused on every annex route. A separate origin for annex content is the answer
-  (ADR 0008, `docs/adr/0008-desktops-hostname.md`): the chart's optional
+  (ADR 0008, `docs/adr/0008-desktops-hostname.md`): the chart's
   `desktops.host`
   (`docs/kasmvnc-internals.md` § Two hostnames).
 - **Token.** The portal first sets the gateway cookie
@@ -150,8 +160,8 @@ token, session match, session-scoped cookie).
   to the api-server every 10 s; the session ends 30 s after the last
   heartbeat (`SessionSweeper`), as for kasmvnc.
 - **Iframe.** Selkies sends `frame-ancestors 'self'`
-  (`SELKIES_FRAME_ANCESTORS`): the portal and the client share an origin
-  through wwt, so nothing is to set. wwt adds no framing header on one
+  (`SELKIES_FRAME_ANCESTORS`): on one hostname the portal and the client
+  share an origin through wwt, so nothing is to set. wwt adds no framing header on one
   hostname; with `desktops.host` it rewrites that rule to
   `'self' <portal origin>`, the portal being an ancestor on another
   origin (`docs/kasmvnc-internals.md` § Two hostnames).

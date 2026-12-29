@@ -7,13 +7,16 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
@@ -144,6 +147,80 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			body, _ := json.Marshal(res)
 			if res.DesktopsHost != host || strings.Contains(string(body), "desktopsHost") != (host != "") {
 				t.Errorf("host %q: got %s", host, body)
+			}
+		}
+	})
+
+	// An annex protocol's page on the portal's own origin is served only
+	// once the platform accepted it; the guacd protocols never ask.
+	t.Run("shared origin", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "selkies", Port: 3000})
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		annexes := []string{"kasmvnc", "selkies"}
+		open := map[string]string{}
+		for _, protocol := range annexes {
+			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol})
+			if err != nil {
+				t.Fatalf("%s with the origin accepted: %v", protocol, err)
+			}
+			open[protocol] = res.SessionID
+		}
+		before, err := f.sessionsDB.Activity(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		f.workspace.WithSharedOrigin(false)
+		for _, protocol := range annexes {
+			_, connectErr := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol})
+			_, refreshErr := f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", open[protocol])
+			for what, err := range map[string]error{"connect": connectErr, "refresh": refreshErr} {
+				if !apierror.IsConflict(err) || !strings.Contains(err.Error(), protocol) || !strings.Contains(err.Error(), "desktops.host") || !strings.Contains(err.Error(), "desktops.allowSharedOrigin") {
+					t.Errorf("%s %s: want a conflict naming the protocol and both settings, got %v", protocol, what, err)
+				}
+			}
+		}
+		if after, err := f.sessionsDB.Activity(ctx); err != nil || !reflect.DeepEqual(after, before) {
+			t.Errorf("a refused connect must record no session: %+v, then %+v (%v)", before, after, err)
+		}
+		if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "vnc"}); err != nil {
+			t.Errorf("vnc: %v", err)
+		}
+
+		f.workspace.WithDesktopsHost("desktops.example.com")
+		for _, protocol := range annexes {
+			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol}); err != nil {
+				t.Errorf("%s with a desktops host: %v", protocol, err)
+			}
+		}
+	})
+
+	// The origin is checked on the protocol the session ends up with, not
+	// on the one asked: the workspace's default, or the fallback to it.
+	t.Run("shared origin on the default protocol", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = tpl.Spec.Protocols[1:]
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		ws := &waasv1alpha2.Workspace{}
+		if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "w1"}, ws); err != nil {
+			t.Fatal(err)
+		}
+		ws.Status.Protocol, ws.Status.Port = "kasmvnc", 6901
+		ws.Status.Protocols = []waasv1alpha2.WorkspaceProtocolStatus{{Name: "kasmvnc", Port: 6901, Default: true}}
+		if err := f.kube.Status().Update(ctx, ws); err != nil {
+			t.Fatal(err)
+		}
+		for what, asked := range map[string]string{"empty": "", "no longer offered": "vnc"} {
+			f.workspace.WithSharedOrigin(true)
+			if res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: asked}); err != nil || res.Protocol != "kasmvnc" {
+				t.Errorf("%s, origin accepted: want a kasmvnc session, got %+v (%v)", what, res, err)
+			}
+			f.workspace.WithSharedOrigin(false)
+			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: asked}); !apierror.IsConflict(err) || !strings.Contains(err.Error(), "desktops.host") {
+				t.Errorf("%s: want the origin conflict, got %v", what, err)
 			}
 		}
 	})

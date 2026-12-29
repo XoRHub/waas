@@ -66,12 +66,21 @@ type WorkspaceService struct {
 	connectionTTL time.Duration
 	// desktopsHost is config.DesktopsHost, for ConnectResult.
 	desktopsHost string
+	// sharedOrigin is config.DesktopsSharedOrigin.
+	sharedOrigin bool
 }
 
 // WithDesktopsHost wires the desktops' own hostname (same optional-setter
 // style as WithRemoteWorkspaces).
 func (s *WorkspaceService) WithDesktopsHost(host string) *WorkspaceService {
 	s.desktopsHost = host
+	return s
+}
+
+// WithSharedOrigin accepts annex pages on the portal's own origin (same
+// optional-setter style as WithRemoteWorkspaces); refused by default.
+func (s *WorkspaceService) WithSharedOrigin(allowed bool) *WorkspaceService {
+	s.sharedOrigin = allowed
 	return s
 }
 

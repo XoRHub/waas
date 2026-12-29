@@ -85,6 +85,32 @@ those cannot be upgraded in place.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
   envs and silently run without the agent.
 
+### KasmVNC and Selkies need `desktops.host` or an explicit opt-in (breaking)
+
+KasmVNC and Selkies sessions are refused (`409`, with a message naming the
+two settings) while `desktops.host` is empty. Before upgrading a platform
+that serves these desktops on a single hostname, choose one:
+
+- **Recommended**: give the desktops' pages a hostname of their own
+  (`desktops.host`, e.g. `desktops.waas.example.com`), with a DNS record to
+  the same ingress or gateway and a certificate covering it. The next
+  section says what changes for running sessions and open tabs.
+- Keep one hostname and accept that a page served by a desktop shares the
+  portal's origin:
+
+  ```yaml
+  desktops:
+    allowSharedOrigin: true
+  ```
+
+  Then only allow images you trust, and do not administer WaaS from an
+  account that opens these desktops. After withdrawing this opt-in,
+  restart wwt to cut the sessions already running.
+
+A platform that already sets `desktops.host`, or serves neither KasmVNC nor
+Selkies desktops, has nothing to do. VNC, RDP and SSH sessions are not
+concerned.
+
 ### Setting `desktops.host` on a running platform
 
 Portal tabs opened before the upgrade keep the page and the

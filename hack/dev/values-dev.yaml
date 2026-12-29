@@ -22,6 +22,11 @@ ingress:
       kind: Issuer
       name: waas-selfsigned
 
+# One hostname by default in dev: the KasmVNC and Selkies pages then need
+# this opt-in. No effect with `make dev-deploy DEV_DESKTOPS_HOST=...`.
+desktops:
+  allowSharedOrigin: true
+
 apiServer:
   # Fixed for dev convenience instead of grepping the generated one from logs.
   adminPassword: admin123
