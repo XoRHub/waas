@@ -31,15 +31,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/xorhub/waas/shared/protocol"
+	"github.com/xorhub/waas/shared/waasagent"
 )
 
 type client struct {
@@ -79,27 +85,10 @@ func TestProtocolConnections(t *testing.T) {
 			// abort the protocol under test, not the parent.
 			sub := *c
 			sub.t = t
-			sub.connectOnce(t, tpl, protocol)
+			sub.connectOnce(t, tpl, protocol, sub.verifyReconnectAndResume)
 		})
+		c.runCapabilityChecks(t, protocol)
 	}
-
-	// Audio port path (exposeAudioPort): "the session is up" proves
-	// nothing about the PulseAudio port — guacd dials it separately, and
-	// a Service missing the port fails silently (no audio, session fine).
-	// So once the VNC session is live, dial <service>:4713 from the
-	// platform namespace: exactly guacd's path, NetworkPolicy included.
-	t.Run("vnc-audio", func(t *testing.T) {
-		tpl := c.audioTemplate()
-		if tpl == "" {
-			t.Skip("no template exposes the audio port — seed ubuntu-firefox (hack/dev/templates-dev.yaml) to cover it")
-		}
-		if _, err := exec.LookPath("kubectl"); err != nil {
-			t.Skip("kubectl not in PATH — the audio port is ClusterIP-only and needs an in-cluster probe")
-		}
-		sub := *c
-		sub.t = t
-		sub.connectOnce(t, tpl, "vnc", verifyAudioPort)
-	})
 
 	// Sidecars + init containers (workload.sidecars/initContainers): the
 	// pod must still serve a real VNC session, the init container must
@@ -116,36 +105,174 @@ func TestProtocolConnections(t *testing.T) {
 		sub.t = t
 		sub.connectOnce(t, tpl, "vnc", verifySidecars)
 	})
-
-	// File transfer on vnc (protocols[].agent): the session's files are
-	// served by the waas-agent sidecar through wwt's /p/agent/ route, a
-	// path the guacd stream proves nothing about (ingress route, Service
-	// port, NetworkPolicy, the sidecar's credential).
-	t.Run("vnc-files", func(t *testing.T) {
-		tpl := c.filesTemplate()
-		if tpl == "" {
-			t.Skip("no vnc template declares the waas-agent — seed ubuntu-xfce (hack/dev/templates-dev.yaml) to cover it")
-		}
-		sub := *c
-		sub.t = t
-		sub.connectOnce(t, tpl, "vnc", sub.verifyFiles)
-	})
 }
 
-// verifyFiles lists the session's home through wwt and the waas-agent:
-// the caller's policy must grant file transfer (the dev admin's does).
-func (c *client) verifyFiles(t *testing.T, _ workspaceInfo, conn sessionInfo) {
-	resp, err := c.http.Get(fmt.Sprintf("%s/p/agent/%s/waas/files?path=&token=%s", c.base, conn.SessionID, url.QueryEscape(conn.ConnectionToken)))
+// verifyReconnectAndResume closes the session's stream and opens another
+// session on the same workspace, then pauses the workspace and opens one on
+// the desktop that comes back, in a new pod.
+func (c *client) verifyReconnectAndResume(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	c.endSession(t, ws, conn)
+	c.endSession(t, ws, c.openSession(t, ws, conn.Protocol))
+	t.Log("reconnected to the same workspace")
+
+	kube, err := kubeClient()
+	var before []types.UID
 	if err != nil {
-		t.Fatalf("listing the home through the waas-agent: %v", err)
+		t.Logf("pod replacement not checked: %v", err)
+	} else if before = podUIDs(t, kube, ws.Name); len(before) == 0 {
+		t.Fatalf("no pod is labeled for the running workspace %s: is the kubeconfig the deployment's?", ws.Name)
+	}
+
+	c.do("POST", "/api/v1/workspaces/"+ws.ID+"/pause", nil, nil)
+	c.waitPhase(t, &ws, "Paused")
+	if kube != nil {
+		deadline := time.Now().Add(readinessTimeout())
+		for len(podUIDs(t, kube, ws.Name)) > 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("workspace %s is Paused and its pod still there after %s", ws.ID, readinessTimeout())
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	c.waitPhase(t, &ws, "Running") // resumes it
+	if kube != nil {
+		after := podUIDs(t, kube, ws.Name)
+		if len(after) == 0 || slices.ContainsFunc(after, func(uid types.UID) bool { return slices.Contains(before, uid) }) {
+			t.Fatalf("resume did not replace the pod: %v before the pause, %v after", before, after)
+		}
+		t.Logf("pod replaced: %v before the pause, %v after", before, after)
+	}
+	c.endSession(t, ws, c.openSession(t, ws, conn.Protocol))
+	t.Log("reconnected after a pause and a resume")
+}
+
+// endSession closes the session's stream and, on the guacd protocols,
+// waits until the platform recorded the session's end. The kasmvnc and
+// selkies sessions outlive their stream by design (waasagent.ReconnectGrace).
+func (c *client) endSession(t *testing.T, ws workspaceInfo, conn sessionInfo) {
+	t.Helper()
+	conn.close()
+	if info, _ := protocol.Lookup(conn.Protocol); info.Class != protocol.ClassGuacd {
+		return
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		open, allowed := c.openSessions(ws.ID)
+		if !allowed {
+			t.Log("session end not checked: WAAS_SMOKE_USER is not an admin")
+			return
+		}
+		if open == 0 {
+			t.Log("session ended with its tunnel")
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d session(s) of workspace %s still open 30s after the tunnel closed", open, ws.ID)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// openSessions counts still-open session rows for one workspace through
+// the admin sessions endpoint; false when the account is not an admin.
+func (c *client) openSessions(workspaceID string) (int, bool) {
+	c.t.Helper()
+	req, err := http.NewRequest("GET", c.base+"/api/v1/sessions?page_size=100", nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatalf("listing sessions: %v", err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var entries []json.RawMessage
-	if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &entries) != nil {
-		t.Fatalf("listing the home through the waas-agent: status %d: %.200s", resp.StatusCode, body)
+	if resp.StatusCode == http.StatusForbidden {
+		return 0, false
 	}
-	t.Logf("home listed through the waas-agent (%d entries)", len(entries))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var envelope struct {
+		Data []struct {
+			WorkspaceID string  `json:"workspaceId"`
+			EndedAt     *string `json:"endedAt"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil || resp.StatusCode != http.StatusOK {
+		c.t.Fatalf("listing sessions: status %d: %v (%.200s)", resp.StatusCode, err, raw)
+	}
+	open := 0
+	for _, s := range envelope.Data {
+		if s.WorkspaceID == workspaceID && s.EndedAt == nil {
+			open++
+		}
+	}
+	return open, true
+}
+
+// verifyFiles uploads a file to the session's home through wwt and the
+// waas-agent, then finds it in the listing and downloads it back: the
+// caller's policy must grant file transfer both ways (the dev admin's does).
+func (c *client) verifyFiles(t *testing.T, _ workspaceInfo, conn sessionInfo) {
+	content := []byte("waas smoke " + conn.SessionID + "\n\x00\xff")
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	part, err := mw.CreateFormFile("files", "waas-smoke.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	part.Write(content)
+	mw.Close()
+
+	var uploaded struct {
+		Stored []string `json:"stored"`
+	}
+	body := c.agentFiles(t, conn, http.MethodPost, waasagent.PathUpload, "", mw.FormDataContentType(), &form)
+	if err := json.Unmarshal(body, &uploaded); err != nil || len(uploaded.Stored) != 1 {
+		t.Fatalf("upload stored %v, want one file: %v (%.200s)", uploaded.Stored, err, body)
+	}
+	name := uploaded.Stored[0]
+
+	type entry struct {
+		Name string `json:"name"`
+	}
+	var entries []entry
+	body = c.agentFiles(t, conn, http.MethodGet, waasagent.PathList, waasagent.DefaultUploadDir, "", nil)
+	if err := json.Unmarshal(body, &entries); err != nil {
+		t.Fatalf("decoding the listing: %v (%.200s)", err, body)
+	}
+	if !slices.ContainsFunc(entries, func(e entry) bool { return e.Name == name }) {
+		t.Fatalf("%s is not in the listing of %s: %.200s", name, waasagent.DefaultUploadDir, body)
+	}
+
+	got := c.agentFiles(t, conn, http.MethodGet, waasagent.PathDownload, waasagent.DefaultUploadDir+"/"+name, "", nil)
+	if !bytes.Equal(got, content) {
+		t.Fatalf("downloaded %q, uploaded %q", got, content)
+	}
+	t.Logf("%s uploaded, listed and downloaded back through the waas-agent", name)
+}
+
+// agentFiles calls one file route of the session's waas-agent through wwt
+// and returns the body of its 200.
+func (c *client) agentFiles(t *testing.T, conn sessionInfo, method, route, path, contentType string, body io.Reader) []byte {
+	t.Helper()
+	req, err := http.NewRequest(method, fmt.Sprintf("%s/p/agent/%s/waas%s?path=%s&token=%s",
+		c.base, conn.SessionID, route, url.QueryEscape(path), url.QueryEscape(conn.ConnectionToken)), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s through the waas-agent: %v", method, route, err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%s %s through the waas-agent: status %d: %v: %.200s", method, route, resp.StatusCode, err, raw)
+	}
+	return raw
 }
 
 // verifySidecars reads the markers the init container and the sidecar
@@ -193,7 +320,7 @@ func verifyAudioPort(t *testing.T, ws workspaceInfo, _ sessionInfo) {
 	if err != nil {
 		t.Fatalf("audio port %s:4713 not reachable from the platform namespace: %v\n%s", host, err, out)
 	}
-	t.Logf("audio port %s:4713 reachable from the platform namespace", host)
+	t.Logf("audio port %s:4713 reachable from the platform namespace: the port path only, no sound was played or heard", host)
 }
 
 // smokeTemplate is the slice of a workspace template the smoke flow
@@ -281,6 +408,7 @@ func workloadNamespace(ws workspaceInfo) string {
 // audio-port probe dials the Service by its in-cluster DNS name).
 type workspaceInfo struct {
 	ID           string `json:"id"`
+	Name         string `json:"name"`
 	Phase        string `json:"phase"`
 	Namespace    string `json:"namespace"`
 	WorkloadName string `json:"workloadName"`
@@ -294,6 +422,8 @@ type sessionInfo struct {
 	// DesktopsHost is set when the deployment serves the kasmvnc and
 	// selkies pages on a hostname of their own (the chart's desktops.host).
 	DesktopsHost string `json:"desktopsHost"`
+	// close ends the session, where the smoke test still holds its stream.
+	close func()
 }
 
 // connectOnce runs the full lifecycle for one protocol: create → ready →
@@ -310,24 +440,42 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 	// the next protocol in THIS run). Retention has its own coverage.
 	defer c.do("DELETE", "/api/v1/workspaces/"+ws.ID+"?keepVolume=false", nil, nil)
 
+	t.Logf("workspace %s created from template %s", ws.ID, template)
+	c.waitPhase(t, &ws, "Running")
+
+	conn := c.openSession(t, ws, protocol)
+	// Closing the tunnel ends the session: hold it until the checks ran.
+	defer conn.close()
+	for _, check := range checks {
+		check(t, ws, conn)
+	}
+}
+
+// waitPhase polls the workspace until it reports the phase. Waiting for
+// Running, it does what the portal does on open-desktop with a workspace
+// that is down (paused, or created outside its template's office hours):
+// resume once and wait.
+func (c *client) waitPhase(t *testing.T, ws *workspaceInfo, want string) {
+	t.Helper()
 	deadline := time.Now().Add(readinessTimeout())
 	resumed := false
-	for ws.Phase != "Running" {
+	for ws.Phase != want {
 		if time.Now().After(deadline) {
-			t.Fatalf("workspace %s (%s) not Running after %s, last phase %q", ws.ID, template, readinessTimeout(), ws.Phase)
+			t.Fatalf("workspace %s not %s after %s, last phase %q", ws.ID, want, readinessTimeout(), ws.Phase)
 		}
-		// A template with an uptime/downtime schedule may stamp the fresh
-		// workspace straight into Stopped (created outside office hours).
-		// Do what the portal does on open-desktop: resume once and wait.
-		if !resumed && (ws.Phase == "Stopped" || ws.Phase == "Paused") {
+		if want == "Running" && !resumed && (ws.Phase == "Stopped" || ws.Phase == "Paused") {
 			c.do("POST", "/api/v1/workspaces/"+ws.ID+"/resume", nil, nil)
 			resumed = true
 		}
 		time.Sleep(3 * time.Second)
-		c.do("GET", "/api/v1/workspaces/"+ws.ID, nil, &ws)
+		c.do("GET", "/api/v1/workspaces/"+ws.ID, nil, ws)
 	}
+}
 
-	var conn sessionInfo
+// openSession connects to a running workspace and proves the session real.
+func (c *client) openSession(t *testing.T, ws workspaceInfo, protocol string) sessionInfo {
+	t.Helper()
+	conn := sessionInfo{close: func() {}}
 	c.do("POST", "/api/v1/workspaces/"+ws.ID+"/connect", map[string]any{"protocol": protocol}, &conn)
 	if conn.Protocol != protocol {
 		t.Fatalf("connect negotiated %q, wanted %q", conn.Protocol, protocol)
@@ -340,26 +488,23 @@ func (c *client) connectOnce(t *testing.T, template, protocol string, checks ...
 		if err := establishKasmSession(c.desktopsBase(t, conn), conn.SessionID, conn.ConnectionToken); err != nil {
 			t.Fatalf("kasmvnc session via wwt failed: %v", err)
 		}
-		t.Logf("kasmvnc session established through wwt (template %s)", template)
+		t.Log("kasmvnc session established through wwt")
 	case "selkies":
 		// selkies bypasses guacd too: the proof is its client page and
 		// its WebSocket handshake through wwt's reverse proxy.
 		if err := establishSelkiesSession(c.desktopsBase(t, conn), conn.SessionID, conn.ConnectionToken); err != nil {
 			t.Fatalf("selkies session via wwt failed: %v", err)
 		}
-		t.Logf("selkies session established through wwt (template %s)", template)
+		t.Log("selkies session established through wwt")
 	default:
 		tunnel, err := establishSession(c.base, conn.ConnectionToken)
 		if err != nil {
 			t.Fatalf("%s session via guacd failed: %v", protocol, err)
 		}
-		// Closing the tunnel ends the session: hold it until the checks ran.
-		defer tunnel.Close()
-		t.Logf("%s session established through guacd (template %s)", protocol, template)
+		conn.close = func() { tunnel.Close() }
+		t.Logf("%s session established through guacd", protocol)
 	}
-	for _, check := range checks {
-		check(t, ws, conn)
-	}
+	return conn
 }
 
 // desktopsBase is the base URL the session's pages are served at: c.base on

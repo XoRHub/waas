@@ -30,7 +30,41 @@ from July 2026.
    (opt-in) bypasses guacd too: its proof is the Selkies client page
    (`200`, HTML) served through wwt's `/p/selkies/` route, then its
    `/api/websockets` upgrade being accepted;
-6. delete the workspace (always, even on failure).
+6. close the stream, connect again to the same workspace and expect a
+   real session (steps 4 and 5) again. On the guacd protocols, closing the
+   tunnel ends the session: the test first waits until the workspace has
+   no open session (not checked, and logged, when `WAAS_SMOKE_USER` is not
+   an admin). kasmvnc and selkies sessions outlive their stream, so only
+   the stream is closed;
+7. pause the workspace, wait for `Paused` and for its pod to be gone,
+   resume it, wait for `Running`, expect a pod with another UID, then a
+   real session once more. The pod part needs a kubeconfig of the
+   deployment's cluster: without cluster access it is logged as not
+   checked, and a kubeconfig of another cluster fails the test;
+8. delete the workspace (always, even on failure).
+
+Then come the protocol's capability checks, below.
+
+## Capabilities: one proof each
+
+`shared/protocol` lists what each protocol offers (clipboard, file
+transfer, audio…). The `proofs` table (`test/smoke/capabilities_test.go`)
+holds one entry for each capability that is not `unavailable`, one of:
+
+- `check`: a function run against the deployment, as the
+  `<protocol>-<capability>` subtest, when the protocol is under test;
+- `elsewhere`: the file and name of the test that proves it, when a live
+  session would prove nothing more (the portal's idle disconnect and key
+  remap are vitest tests);
+- `pending`: what no test proves yet, alone or next to a `check` that
+  proves a part only (vnc audio). The run logs it for each protocol under
+  test.
+
+`TestEveryCapabilityHasAProof` fails on an offered capability without an
+entry, on an entry for a capability no longer offered or a protocol that
+does not exist, and on an `elsewhere` whose file does not contain the
+test's name. It needs no cluster: `make test-go` (which clears
+`WAAS_SMOKE_URL`, so it never reaches a deployment) and CI run it.
 
 ## Running it
 
@@ -81,21 +115,24 @@ silently (session OK, no sound). When a template exposes the audio port
 browser also being the natural manual test: play a video), the
 `vnc-audio` subtest establishes the session then verifies that
 `<service>:4713` responds over TCP **from the platform namespace** — the
-exact path guacd takes, default-deny NetworkPolicy included. The probe
+exact path guacd takes, default-deny NetworkPolicy included. It proves
+that path only: no sound is played or heard. The probe
 is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
 the smoke test, this subtest needs `kubectl` in the PATH (skipped
 otherwise, same as when no template exposes the port).
 
-## `vnc-files` subtest: the waas-agent on vnc
+## `vnc-fileTransfer` subtest: the waas-agent on vnc
 
 A vnc template may declare the waas-agent (`protocols[].agent`, seeded in
 dev by `ubuntu-xfce`): its sessions then transfer files through the
 sidecar, on a path the guacd stream says nothing about (wwt's `/p/agent/`
 route on the ingress, the Service's `waas-files` port, the namespace
-NetworkPolicy, the sidecar's credential). The `vnc-files` subtest
-establishes the session, then lists the home with
-`GET /p/agent/{session}/waas/files` and expects a `200` and a JSON list.
-The caller's policy must grant file transfer (the dev admin's does);
+NetworkPolicy, the sidecar's credential). The `vnc-fileTransfer` subtest
+establishes the session, uploads a small file
+(`POST /p/agent/{session}/waas/files/upload`), finds it in the listing of
+`~/Uploads` (`GET …/waas/files`), downloads it (`GET …/waas/files/download`)
+and expects the same bytes. The caller's policy must grant file transfer
+both ways (the dev admin's does);
 skipped when no vnc template declares the agent.
 
 ## `vnc-sidecars` subtest: sidecars and init containers
@@ -121,9 +158,9 @@ when no template has both sidecars and init containers.
 
 An iteration is not shippable if `make smoke` doesn't pass on
 the validation environment. `make smoke` is run by hand against the
-k3d dev env (`make dev-bootstrap`); it is not part of CI. It uses
-exactly the browser's path (same ingress, same WebSocket), without a
-browser or Selenium.
+k3d dev env (`make dev-bootstrap`); CI only runs the capability table's
+test. It uses exactly the browser's path (same ingress, same WebSocket),
+without a browser or Selenium.
 
 The validation environment's catalog must cover every
 protocol (the test fails if a protocol has no template — this is
