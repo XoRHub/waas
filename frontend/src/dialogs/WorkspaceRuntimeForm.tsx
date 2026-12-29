@@ -1,17 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
+import { ResourceSlider } from '@/components/ResourceSlider';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
-import {
-  CPU_FLOOR,
-  CPU_STEP,
-  MEM_FLOOR,
-  MEM_STEP,
-  ResourceSlider,
-  clampRange,
-  type SliderBounds,
-} from '@/dialogs/CreateWorkspaceDialog';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { canOverrideField, sameOverride } from '@/lib/overrides';
@@ -23,6 +15,14 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
+import {
+  CPU_FLOOR,
+  CPU_STEP,
+  MEM_FLOOR,
+  MEM_STEP,
+  clampRange,
+  type SliderBounds,
+} from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvVar, Toleration, Workspace, WorkspaceSchedule } from '@/types';
 

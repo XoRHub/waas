@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
 import { ImagePicker } from '@/components/ImagePicker';
+import { ResourceSlider } from '@/components/ResourceSlider';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
 import {
@@ -39,38 +40,8 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
+import { CPU_FLOOR, CPU_STEP, MEM_FLOOR, MEM_STEP, clampRange } from '@/lib/sizing';
 import type { TemplateEnvVar, WorkspaceSchedule } from '@/types';
-
-// Slider steps: 0.25 vCPU and 256Mi. Exported with the floors so the
-// runtime settings tab sizes its sliders identically.
-export const CPU_STEP = 250;
-export const MEM_STEP = 256 * 1024 * 1024;
-// Floors when neither the image nor the policy declares a minimum.
-export const CPU_FLOOR = 250;
-export const MEM_FLOOR = 512 * 1024 * 1024;
-
-export interface SliderBounds {
-  min: number;
-  max: number;
-  initial: number;
-}
-
-// clampRange derives one slider's bounds: min from the image, max from
-// min(image.max, policy.perWorkspace, remaining aggregate), initial from
-// image.defaults ?? policy defaults ?? template requests (then clamped).
-// Never snapped to the slider step: that would resize a 350m workspace to 250m.
-// Exported for its unit tests: this is where quota UX bugs would live.
-export function clampRange(
-  candidates: { min?: number; maxes: (number | undefined)[]; defaults: (number | undefined)[] },
-  floor: number,
-): SliderBounds {
-  const min = candidates.min ?? floor;
-  const maxes = candidates.maxes.filter((v): v is number => v !== undefined && !Number.isNaN(v));
-  const max = maxes.length > 0 ? Math.max(min, Math.min(...maxes)) : min * 16;
-  const preferred = candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
-  const initial = Math.min(Math.max(preferred, min), max);
-  return { min, max, initial };
-}
 
 export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -740,44 +711,5 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         />
       )}
     </>
-  );
-}
-
-export function ResourceSlider({
-  label,
-  value,
-  bounds,
-  step,
-  display,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  bounds: SliderBounds;
-  step: number;
-  display: (v: number) => string;
-  onChange: (v: number) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <label className="block">
-      <span className="flex items-baseline justify-between text-sm">
-        <span className="text-slate-600 dark:text-slate-300">{label}</span>
-        <span className="font-medium text-slate-900 dark:text-white">{display(value)}</span>
-      </span>
-      <input
-        type="range"
-        className="mt-1 w-full accent-blue-600"
-        min={bounds.min}
-        max={bounds.max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      <span className="flex justify-between text-xs text-slate-400 dark:text-slate-500">
-        <span>{display(bounds.min)}</span>
-        <span>{t('portal.max', { value: display(bounds.max) })}</span>
-      </span>
-    </label>
   );
 }
