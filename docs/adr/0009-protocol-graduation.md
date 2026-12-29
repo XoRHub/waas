@@ -26,10 +26,11 @@ A protocol loses the mark when all six hold:
    `1.19.0-rolling-weekly`, a moving tag of the same release line:
    expected to work, not itself tested; pick the fixed `1.19.0` tag to run
    what was tested.
-5. **Security settled.** Threat model written, isolation decided. For
-   KasmVNC the deployment must set `desktops.host` (ADR 0008) unless it
-   explicitly accepts the shared origin. This settles ADR 0008 decision 6
-   for kasmvnc only: the option stays optional. Selkies is unchanged.
+5. **Security settled.** Threat model written, isolation decided. For any
+   annex protocol (kasmvnc, selkies), whose page and scripts come from the
+   desktop image, the deployment must set `desktops.host` unless it
+   explicitly accepts the shared origin (`desktops.allowSharedOrigin`).
+   This settles ADR 0008 decision 6.
 6. **Documentation.** Limits are listed, and each control the session's
    occupant can bypass is stated as such.
 

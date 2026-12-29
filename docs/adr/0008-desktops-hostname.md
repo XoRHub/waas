@@ -49,7 +49,11 @@ cost.
    the list of images users can run.
 6. **The option stays an option for now.** Whether kasmvnc and selkies
    should require it is decided after a release with it in the field.
-   Amended 2026-12-29: for kasmvnc it stays optional (ADR 0009); selkies unchanged.
+   Amended 2026-12-29: **every annex protocol requires it** (kasmvnc and
+   selkies today), since its page and its scripts come from the desktop
+   image. Without `desktops.host` the api-server refuses these sessions,
+   unless the platform accepts the shared origin explicitly
+   (`desktops.allowSharedOrigin`, off by default).
 
 Refused:
 
@@ -72,7 +76,9 @@ Refused:
 
 ## Consequences
 
-- An upgrade changes nothing: the default is one hostname, with the
+- An upgrade changes nothing (until the 2026-12-29 amendment, which is
+  breaking for a platform serving kasmvnc or selkies on one hostname: it
+  sets one of the two values before upgrading): the default is one hostname, with the
   notice in the chart's `NOTES.txt` and the documentation that such an
   installation should not administer the platform from an account that
   opens kasmvnc or selkies desktops.
@@ -97,6 +103,5 @@ Refused:
   `helm/waas/templates/ingress.yaml` and
   `helm/waas/templates/httproute.yaml`.
 
-**Revisit triggers.** A release in the field with the option (make it
-required for kasmvnc and selkies, or keep the notice); a need to isolate
-one user's desktops from each other (hostname per workspace).
+**Revisit triggers.** A need to isolate one user's desktops from each
+other (hostname per workspace).
