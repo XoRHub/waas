@@ -14,6 +14,7 @@ export default defineConfig({
     },
   },
   test: {
+    setupFiles: ['src/test/setup.ts'],
     // Node 25+ ships an experimental global localStorage that, without
     // --localstorage-file, is undefined and masks jsdom's in the workers.
     execArgv: ['--no-experimental-webstorage'],

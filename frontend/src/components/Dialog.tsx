@@ -1,5 +1,6 @@
-import type { FormEvent, ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { useEscape } from '@/hooks/useEscape';
+import { useDialogStore } from '@/stores/dialogStore';
 
 /**
  * Modal shell shared by every dialog: Escape closes it (global behavior),
@@ -30,11 +31,26 @@ export function Dialog({
   tall?: boolean;
 }) {
   useEscape(true, onClose);
+  const titleId = useId();
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    useDialogStore.setState((s) => ({ open: [...s.open, dialog] }));
+    return () => {
+      // Before React removes the node, so the focus goes back to the opener.
+      dialog.close();
+      useDialogStore.setState((s) => ({ open: s.open.filter((d) => d !== dialog) }));
+    };
+  }, []);
 
   const frameClass = `flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col rounded-xl bg-white shadow-lg dark:bg-slate-800`;
   const body = (
     <>
-      <h2 className="px-6 pb-2 pt-6 text-lg font-semibold text-slate-900 dark:text-white">
+      <h2
+        id={titleId}
+        className="px-6 pb-2 pt-6 text-lg font-semibold text-slate-900 dark:text-white"
+      >
         {title}
       </h2>
       <div
@@ -53,7 +69,17 @@ export function Dialog({
   );
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 p-4">
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      // Escape belongs to the useEscape stack: the native request is refused,
+      // and a browser that closes anyway is followed, not contradicted.
+      onCancel={(e) => e.preventDefault()}
+      onClose={(e) => {
+        if (e.target === e.currentTarget && !e.currentTarget.open) onClose();
+      }}
+      className="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center bg-black/40 p-4 text-inherit backdrop:bg-transparent"
+    >
       {onSubmit ? (
         <form onSubmit={onSubmit} className={frameClass}>
           {body}
@@ -61,6 +87,6 @@ export function Dialog({
       ) : (
         <div className={frameClass}>{body}</div>
       )}
-    </div>
+    </dialog>
   );
 }

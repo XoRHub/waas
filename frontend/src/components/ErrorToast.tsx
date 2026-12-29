@@ -1,4 +1,6 @@
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useDialogStore } from '@/stores/dialogStore';
 import { useErrorToastStore } from '@/stores/errorToastStore';
 
 /** Shows the failure held by the error toast store until dismissed or
@@ -7,8 +9,9 @@ export function ErrorToast() {
   const { t } = useTranslation();
   const toast = useErrorToastStore((s) => s.toast);
   const dismiss = useErrorToastStore((s) => s.dismiss);
+  const dialog = useDialogStore((s) => s.open.at(-1));
   if (!toast) return null;
-  return (
+  return createPortal(
     // Top right, below the page header: the bottom and the top centre of a
     // session belong to the idle warning and the pull-down tab. Keyed so a
     // new failure is a new alert, announced again.
@@ -26,6 +29,7 @@ export function ErrorToast() {
       >
         ×
       </button>
-    </div>
+    </div>,
+    dialog ?? document.body,
   );
 }

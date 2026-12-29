@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
+import { DialogActions } from '@/components/DialogActions';
 import { ImagePicker } from '@/components/ImagePicker';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
@@ -593,25 +594,12 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         // frame around three fields is mostly empty.
         tall={sectioned}
         footer={
-          <>
-            {create.isError && (
-              <p className="mr-auto text-sm text-red-600">{create.error.message}</p>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
-            >
-              {t('app.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={create.isPending}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {t('app.create')}
-            </button>
-          </>
+          <DialogActions
+            error={create.error?.message}
+            onCancel={onClose}
+            label={t('app.create')}
+            disabled={create.isPending}
+          />
         }
       >
         {/* The picker below renders empty when these queries fail — say so

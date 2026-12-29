@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
+import { DialogActions } from '@/components/DialogActions';
 import type { Workspace } from '@/types';
 
 // DeleteWorkspaceDialog: deletion always asks what happens to the home
@@ -32,22 +33,7 @@ export function DeleteWorkspaceDialog({
         onConfirm(keepVolume);
       }}
       footer={
-        <>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
-          >
-            {t('app.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={pending}
-            className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-40"
-          >
-            {t('app.delete')}
-          </button>
-        </>
+        <DialogActions onCancel={onClose} label={t('app.delete')} disabled={pending} danger />
       }
     >
       {vol ? (
