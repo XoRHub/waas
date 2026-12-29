@@ -32,6 +32,52 @@ export function clampRange(
 
 type Amounts = { cpu?: string; memory?: string };
 
+// What the server counts for a template's desktop: limits, else requests.
+export const templateSizing = (tpl?: {
+  requests?: Record<string, string>;
+  limits?: Record<string, string>;
+}): Amounts => ({ ...tpl?.requests, ...tpl?.limits });
+
+// What the user did not touch is never resized: that value stays on the
+// slider even outside today's bounds (the server enforces the caps).
+export const keepStored = (
+  bounds: SliderBounds,
+  stored: string | undefined,
+  parse: (q: string) => number,
+): SliderBounds => {
+  const value = stored ? parse(stored) : NaN;
+  return Number.isNaN(value)
+    ? bounds
+    : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
+};
+
+// Whether a template's limits sit within every cap unchanged. The slider
+// floors are a UI default, not a bound: only the image declares a minimum.
+export function limitsFit({
+  image,
+  quota,
+  limits,
+  left,
+}: {
+  image?: CatalogImage;
+  quota?: QuotaStatus;
+  limits?: Record<string, string>;
+  left: { cpu?: number; memory?: number };
+}): boolean {
+  const fits = (kind: 'cpu' | 'memory', parse: (q: string) => number) => {
+    const read = (q: string | undefined) => (q ? parse(q) : NaN);
+    const value = read(limits?.[kind]);
+    const maxes = [read(image?.max?.[kind]), read(quota?.perWorkspace?.[kind]), left[kind] ?? NaN];
+    // An absent bound is NaN: it compares false.
+    return (
+      !Number.isNaN(value) &&
+      !(value < read(image?.min?.[kind])) &&
+      !maxes.some((max) => value > max)
+    );
+  };
+  return fits('cpu', parseCpu) && fits('memory', parseMemory);
+}
+
 // Both sliders' bounds. The initial value is the first defined of current
 // sizing, image default, policy default, template requests. `left` is the
 // room under the aggregate cap, already corrected by the caller.

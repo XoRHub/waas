@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogImage, QuotaStatus } from '@/types';
-import { clampRange, sizingBounds } from './sizing';
+import { clampRange, sizingBounds, templateSizing } from './sizing';
 
 describe('clampRange', () => {
   it('caps the max at the tightest of image/policy/remaining', () => {
@@ -48,5 +48,16 @@ describe('sizingBounds', () => {
       max: 512 * 1024 ** 2,
       initial: 512 * 1024 ** 2,
     });
+  });
+});
+
+describe('templateSizing', () => {
+  it('takes each limit, else the request', () => {
+    expect(templateSizing({ requests: { cpu: '1', memory: '1Gi' }, limits: { cpu: '2' } })).toEqual(
+      {
+        cpu: '2',
+        memory: '1Gi',
+      },
+    );
   });
 });
