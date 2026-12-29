@@ -176,6 +176,10 @@ spec:
             - name: WAAS_OIDC_GROUPS_CLAIM
               value: {{ .groupsClaim | quote }}
             {{- end }}
+            {{- if .linkClaim }}
+            - name: WAAS_OIDC_LINK_CLAIM
+              value: {{ .linkClaim | quote }}
+            {{- end }}
             {{- if .adminGroups }}
             - name: WAAS_OIDC_ADMIN_GROUPS
               value: {{ join "," .adminGroups | quote }}
