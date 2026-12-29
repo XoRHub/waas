@@ -317,6 +317,8 @@ type HomeVolumeInfo struct {
 	Size string `json:"size,omitempty"`
 	// TemplateSize is set by the admin fleet listing only, when the volume
 	// is larger than its template's home size; Size is then the volume's.
+	// Without it, Size is the size the template declares (empty when it
+	// declares none), not read from the volume.
 	TemplateSize string `json:"templateSize,omitempty"`
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -1368,46 +1369,94 @@ func TestOversizedHomeVolumes(t *testing.T) {
 	gov := templateVisibilityFixture(t)
 	ctx := context.Background()
 	admin := Actor{ID: "u-alice", Role: string(auth.RoleAdmin)}
-	ws := &waasv1alpha2.Workspace{}
-	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "ws-alice"}, ws); err != nil {
-		t.Fatal(err)
+	lists := map[string]int{}
+	kube := interceptor.NewClient(gov.kube.(client.WithWatch), interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			lists[fmt.Sprintf("%T", list)]++
+			return c.List(ctx, list, opts...)
+		},
+	})
+	templates := NewTemplateService(kube, testNS, gov.audit, gov)
+	svc := NewWorkspaceService(kube, testNS, gov.users, nil, gov.audit, nil, templates, "waas-test", time.Minute)
+	// attach points a workspace of tpl-old at a new 500Gi volume.
+	attach := func(workspace, owner, volume string) *waasv1alpha2.Workspace {
+		t.Helper()
+		ws := &waasv1alpha2.Workspace{}
+		if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: workspace}, ws); err != nil {
+			t.Fatal(err)
+		}
+		ws.Spec.Owner, ws.Spec.TemplateRef, ws.Spec.HomeVolumeName = owner, "tpl-old", volume
+		if err := gov.kube.Update(ctx, ws); err != nil {
+			t.Fatal(err)
+		}
+		if err := gov.kube.Create(ctx, &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: volume, Labels: map[string]string{waasv1alpha2.LabelOwner: owner}},
+			Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("500Gi")},
+			}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ws
 	}
-	ws.Spec.Owner, ws.Spec.HomeVolumeName = "u-alice", "big"
-	if err := gov.kube.Update(ctx, ws); err != nil {
-		t.Fatal(err)
-	}
-	ws.Status.PVCName = "big"
-	if err := gov.kube.Status().Update(ctx, ws); err != nil {
-		t.Fatal(err)
-	}
-	if err := gov.kube.Create(ctx, &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "big", Labels: map[string]string{waasv1alpha2.LabelOwner: "u-alice"}},
-		Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
-			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("500Gi")},
-		}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	templates := NewTemplateService(gov.kube, testNS, gov.audit, gov)
-	declared := waasv1alpha2.DefaultHomeSize
-
-	want := "1 home volume is larger than " + declared + " and keeps its size"
-	if w := templates.Warnings(ctx, &model.WorkspaceTemplate{Name: "tpl-old"}); !slices.Equal(w, []string{want}) {
-		t.Fatalf("want %q, got %v", want, w)
-	}
-
-	svc := NewWorkspaceService(gov.kube, testNS, gov.users, nil, gov.audit, nil, templates, "waas-test", time.Minute)
-	for all, volume := range map[bool]model.HomeVolumeInfo{
-		true:  {Name: "big", Size: "500Gi", TemplateSize: declared},
-		false: {Name: "big"},
-	} {
+	fleetRow := func(all bool) model.Workspace {
+		t.Helper()
 		list, err := svc.List(ctx, admin, all)
 		if err != nil {
 			t.Fatal(err)
 		}
 		i := slices.IndexFunc(list, func(w model.Workspace) bool { return w.Name == "ws-alice" })
-		if i < 0 || list[i].HomeVolume == nil || *list[i].HomeVolume != volume {
-			t.Fatalf("all=%v: want %+v, got %+v", all, volume, list)
+		if i < 0 {
+			t.Fatalf("all=%v: ws-alice missing from %+v", all, list)
+		}
+		return list[i]
+	}
+	warnings := func(want string) {
+		t.Helper()
+		if w := templates.Warnings(ctx, &model.WorkspaceTemplate{Name: "tpl-old"}); !slices.Equal(w, []string{want}) {
+			t.Fatalf("want %q, got %v", want, w)
 		}
 	}
+	declared := waasv1alpha2.DefaultHomeSize
+
+	ws := attach("ws-alice", "u-alice", "big")
+	// Not provisioned yet: no volume on the row to flag.
+	if v := fleetRow(true).HomeVolume; v != nil {
+		t.Fatalf("no status.pvcName, no home volume, got %+v", v)
+	}
+	ws.Status.PVCName = "big"
+	if err := gov.kube.Status().Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	warnings("1 home volume is larger than " + declared + " and keeps its size")
+
+	for all, volume := range map[bool]model.HomeVolumeInfo{
+		true:  {Name: "big", Size: "500Gi", TemplateSize: declared},
+		false: {Name: "big"},
+	} {
+		clear(lists)
+		if v := fleetRow(all).HomeVolume; v == nil || *v != volume {
+			t.Fatalf("all=%v: want %+v, got %+v", all, volume, v)
+		}
+		for _, kind := range []string{"*v1alpha2.WorkspaceList", "*v1alpha2.WorkspaceTemplateList"} {
+			if lists[kind] != 1 {
+				t.Errorf("all=%v: %s listed %d times, want once", all, kind, lists[kind])
+			}
+		}
+	}
+
+	attach("ws-carol", "u-carol", "big-too")
+	warnings("2 home volumes are larger than " + declared + " and keep their size")
+
+	if _, err := templates.Update(ctx, admin, "tpl-old", TemplateInput{
+		DisplayName: "Old", OS: "linux", Image: "reg/b:1", Protocols: vncOnly,
+		HomeVolume: &waasv1alpha2.WorkspaceHomeVolume{VolumeClaimTemplate: &waasv1alpha2.HomeVolumeClaimTemplate{
+			Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("100Gi")},
+			}},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	warnings("2 home volumes are larger than 100Gi and keep their size")
 }

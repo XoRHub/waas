@@ -20,6 +20,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -143,7 +144,8 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 	// workspace row (best-effort: nil template just means no enrichment).
 	templates := map[string]*waasv1alpha2.WorkspaceTemplate{}
 	tplList := &waasv1alpha2.WorkspaceTemplateList{}
-	if err := s.kube.List(ctx, tplList, client.InNamespace(s.namespace)); err == nil {
+	tplErr := s.kube.List(ctx, tplList, client.InNamespace(s.namespace))
+	if tplErr == nil {
 		for i := range tplList.Items {
 			templates[tplList.Items[i].Name] = &tplList.Items[i]
 		}
@@ -169,8 +171,8 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 		offerUserParams(&ws, templates[list.Items[i].Spec.TemplateRef], paramRightsOf(owner, policies, policiesErr))
 		out = append(out, ws)
 	}
-	if all {
-		s.flagOversizedHomes(ctx, out)
+	if all && tplErr == nil {
+		s.flagOversizedHomes(ctx, list.Items, tplList.Items, out)
 	}
 	return out, nil
 }
@@ -178,17 +180,28 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 // flagOversizedHomes gives the admin fleet the real size of the home
 // volumes larger than their template's. It lists every home PVC: not for
 // user-facing paths. Best-effort, the listing stands without it.
-func (s *WorkspaceService) flagOversizedHomes(ctx context.Context, workspaces []model.Workspace) {
-	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, "")
+func (s *WorkspaceService) flagOversizedHomes(ctx context.Context, items []waasv1alpha2.Workspace,
+	templates []waasv1alpha2.WorkspaceTemplate, rows []model.Workspace) {
+	volumes, err := policy.ListHomeVolumes(ctx, s.kube, "")
 	if err != nil {
 		slog.Warn("checking home volume sizes failed", "error", err)
 		return
 	}
-	for i := range workspaces {
-		ws := &workspaces[i]
-		declared, over := inv.OversizedHomes(ws.TemplateRef)
-		if size, ok := over[ws.Name]; ok && ws.HomeVolume != nil {
-			ws.HomeVolume.Size, ws.HomeVolume.TemplateSize = size.String(), declared.String()
+	inv := policy.NewInventory(items, templates, volumes)
+	type oversized struct {
+		declared resource.Quantity
+		over     map[string]resource.Quantity
+	}
+	byTemplate := map[string]oversized{}
+	for i := range rows {
+		ws := &rows[i]
+		found, ok := byTemplate[ws.TemplateRef]
+		if !ok {
+			found.declared, found.over = inv.OversizedHomes(ws.TemplateRef)
+			byTemplate[ws.TemplateRef] = found
+		}
+		if size, ok := found.over[ws.Name]; ok && ws.HomeVolume != nil {
+			ws.HomeVolume.Size, ws.HomeVolume.TemplateSize = size.String(), found.declared.String()
 		}
 	}
 }
@@ -602,8 +615,9 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 	}
 	m.HomeDeletionPending = ws.HomeDeletionPending()
 	// Home volume: what the deletion dialog announces. The name is the
-	// authoritative status one (adopted volumes included); the size comes
-	// from the template (display-only — enforcement reads the PVC).
+	// authoritative status one (adopted volumes included); the size is the
+	// template's (display-only — enforcement reads the PVC), until the admin
+	// fleet listing replaces it on an oversized volume.
 	if pvcName := ws.Status.PVCName; pvcName != "" {
 		vol := &model.HomeVolumeInfo{Name: pvcName}
 		if tpl != nil {

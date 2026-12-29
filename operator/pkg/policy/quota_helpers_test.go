@@ -386,6 +386,24 @@ func TestInventoryOversizedHomes(t *testing.T) {
 			}},
 		})
 	}
+	// Bigger than the template too, but on their way out.
+	now := metav1.Now()
+	for _, name := range []string{"terminating", "deleted-volume"} {
+		ws := waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "waas"},
+			Spec:       waasv1alpha2.WorkspaceSpec{Owner: "me", TemplateRef: "tpl", HomeVolumeName: name},
+		}
+		pvc := *volumes[0].DeepCopy()
+		pvc.Name = name
+		pvc.Spec.Resources.Requests[corev1.ResourceStorage] = resource.MustParse("20Gi")
+		if name == "terminating" {
+			ws.DeletionTimestamp = &now
+		} else {
+			pvc.DeletionTimestamp = &now
+		}
+		workspaces = append(workspaces, ws)
+		volumes = append(volumes, pvc)
+	}
 	inv := NewInventory(workspaces, []waasv1alpha2.WorkspaceTemplate{tpl}, volumes)
 
 	declared, over := inv.OversizedHomes("tpl")
