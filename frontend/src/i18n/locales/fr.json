@@ -238,6 +238,7 @@
   },
   "connect": {
     "connecting": "Connexion à votre bureau…",
+    "connected": "Connecté à votre bureau.",
     "disconnected": "La connexion a été fermée.",
     "openedElsewhere": "Ce bureau a peut-être été ouvert dans un autre onglet ou sur un autre appareil.",
     "idleTimeout": "Déconnecté pour inactivité.",

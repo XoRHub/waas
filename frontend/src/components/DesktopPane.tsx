@@ -264,7 +264,7 @@ export const DesktopPane = forwardRef<
         ? t(idle ? 'connect.idleTimeout' : 'connect.disconnected')
         : state === 'failed'
           ? t('connect.failed')
-          : '';
+          : t('connect.connected');
 
   return (
     <>
@@ -297,27 +297,20 @@ export const DesktopPane = forwardRef<
             autoFocus={autoFocus}
           />
         )}
-        {state !== 'connected' && (
-          // Read out by the status region below, not from here.
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white"
-          >
-            <p>{statusText}</p>
-            {failDetail && (
-              <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
-            )}
-          </div>
-        )}
-      </div>
-      {/* Always mounted: a live region announces changes of its content. */}
-      <div role="status" className="sr-only">
-        {state !== 'connected' && (
-          <>
-            <p>{statusText}</p>
-            {failDetail && <p>{failDetail}</p>}
-          </>
-        )}
+        {/* Always mounted: a live region announces changes of its content. */}
+        <div
+          role="status"
+          className={
+            state === 'connected'
+              ? 'sr-only'
+              : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white'
+          }
+        >
+          <p>{statusText}</p>
+          {state !== 'connected' && failDetail && (
+            <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
+          )}
+        </div>
       </div>
       {/* Outside the pane: its keys and pointer are not the desktop's (nor
           activity: a press that removed the warning would land its click on

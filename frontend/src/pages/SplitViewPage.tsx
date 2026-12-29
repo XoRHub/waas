@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
@@ -142,6 +142,17 @@ export function SplitViewPage() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const handles = useRef(new Map<number, DesktopPaneHandle>());
+  const [states, setStates] = useState<Record<number, ConnectionState>>({});
+  const onHandle = useCallback((leafId: number, handle: DesktopPaneHandle | null) => {
+    if (handle) handles.current.set(leafId, handle);
+    else handles.current.delete(leafId);
+  }, []);
+  // Stable: DesktopPane reconnects when its onStateChange changes.
+  const onState = useCallback(
+    (leafId: number, state: ConnectionState) => setStates((s) => ({ ...s, [leafId]: state })),
+    [],
+  );
 
   const leaves: { leaf: LeafNode; rect: Rect }[] = [];
   const dividers: { split: SplitNode; rect: Rect }[] = [];
@@ -168,12 +179,19 @@ export function SplitViewPage() {
         {/* The desktops capture Tab: every control comes before every pane
             in the DOM, and is stacked over them by z-index. */}
         {leaves.map(({ leaf, rect }, i) => (
-          <div key={leaf.id} className="pointer-events-none absolute z-40" style={rectStyle(rect)}>
+          // Mouse events, not pointer ones: a tap keeps the toolbar shown.
+          <div
+            key={leaf.id}
+            className="pointer-events-none absolute z-40"
+            style={rectStyle(rect)}
+            onMouseEnter={() => setHovered(leaf.id)}
+            onMouseLeave={() => setHovered(null)}
+          >
             <div
               role="group"
               aria-label={t('splitView.paneControls', { index: i + 1 })}
               data-toolbar={leaf.id}
-              className={`pointer-events-auto absolute right-2 top-2 flex gap-1 rounded-md bg-slate-900/85 p-1 shadow transition-opacity focus-within:opacity-100 hover:opacity-100 ${
+              className={`pointer-events-auto absolute right-2 top-2 z-10 flex gap-1 rounded-md bg-slate-900/85 p-1 shadow transition-opacity focus-within:opacity-100 ${
                 hovered === leaf.id ? 'opacity-100' : 'opacity-0'
               }`}
             >
@@ -205,6 +223,20 @@ export function SplitViewPage() {
                 ✕
               </ToolButton>
             </div>
+            {!leaf.workspaceId && <WorkspacePicker onPick={(id) => onPick(leaf.id, id)} />}
+            {/* A pane does not reconnect by itself (a KasmVNC desktop goes
+                to the last connection): the user asks for it. */}
+            {leaf.workspaceId &&
+              (states[leaf.id] === 'disconnected' || states[leaf.id] === 'failed') && (
+                <div className="absolute inset-x-0 bottom-10 flex justify-center">
+                  <button
+                    onClick={() => handles.current.get(leaf.id)?.reconnect()}
+                    className="pointer-events-auto rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                  >
+                    {t('app.retry')}
+                  </button>
+                </div>
+              )}
           </div>
         ))}
         {dividers.map(({ split, rect }) => (
@@ -216,15 +248,20 @@ export function SplitViewPage() {
             onRatio={onRatio}
           />
         ))}
-        {leaves.map(({ leaf, rect }) => (
-          <Leaf
-            key={leaf.id}
-            leaf={leaf}
-            style={rectStyle(rect)}
-            onPick={onPick}
-            onHover={setHovered}
-          />
-        ))}
+        {leaves.map(
+          ({ leaf, rect }) =>
+            leaf.workspaceId && (
+              <Leaf
+                key={leaf.id}
+                leafId={leaf.id}
+                workspaceId={leaf.workspaceId}
+                style={rectStyle(rect)}
+                onHandle={onHandle}
+                onState={onState}
+                onHover={setHovered}
+              />
+            ),
+        )}
       </div>
     </div>
   );
@@ -309,46 +346,38 @@ function Divider({
 }
 
 function Leaf({
-  leaf,
+  leafId,
+  workspaceId,
   style,
-  onPick,
+  onHandle,
+  onState,
   onHover,
 }: {
-  leaf: LeafNode;
+  leafId: number;
+  workspaceId: string;
   style: React.CSSProperties;
-  onPick: (leafId: number, workspaceId: string | null) => void;
+  onHandle: (leafId: number, handle: DesktopPaneHandle | null) => void;
+  onState: (leafId: number, state: ConnectionState) => void;
   onHover: (leafId: number | null) => void;
 }) {
-  const { t } = useTranslation();
-  const pane = useRef<DesktopPaneHandle>(null);
-  const [state, setState] = useState<ConnectionState>('connecting');
+  const ref = useCallback(
+    (handle: DesktopPaneHandle | null) => onHandle(leafId, handle),
+    [onHandle, leafId],
+  );
+  const onStateChange = useCallback(
+    (state: ConnectionState) => onState(leafId, state),
+    [onState, leafId],
+  );
 
   return (
-    // Mouse events, not pointer ones: a tap keeps the toolbar shown.
     <div
       className="absolute"
       style={style}
-      data-pane={leaf.id}
-      onMouseEnter={() => onHover(leaf.id)}
+      data-pane={leafId}
+      onMouseEnter={() => onHover(leafId)}
       onMouseLeave={() => onHover(null)}
     >
-      {leaf.workspaceId ? (
-        <DesktopPane ref={pane} workspaceId={leaf.workspaceId} onStateChange={setState} />
-      ) : (
-        <WorkspacePicker onPick={(id) => onPick(leaf.id, id)} />
-      )}
-      {/* A pane does not reconnect by itself (a KasmVNC desktop goes to
-          the last connection): the user asks for it. */}
-      {leaf.workspaceId && (state === 'disconnected' || state === 'failed') && (
-        <div className="absolute inset-x-0 bottom-10 flex justify-center">
-          <button
-            onClick={() => pane.current?.reconnect()}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            {t('app.retry')}
-          </button>
-        </div>
-      )}
+      <DesktopPane ref={ref} workspaceId={workspaceId} onStateChange={onStateChange} />
     </div>
   );
 }
@@ -365,6 +394,7 @@ function ToolButton({
   return (
     <button
       title={title}
+      aria-label={title}
       onClick={onClick}
       className="rounded px-1.5 py-0.5 text-sm text-slate-200 hover:bg-slate-700 hover:text-white"
     >
@@ -378,9 +408,17 @@ function WorkspacePicker({ onPick }: { onPick: (id: string) => void }) {
   const { t } = useTranslation();
   const workspaces = useWorkspaces();
   const running = (workspaces.data?.data ?? []).filter((ws: Workspace) => ws.phase === 'Running');
+  // The button that opened the picker is gone: focus would drop to body.
+  const focusOnMount = useCallback((node: HTMLDivElement | null) => node?.focus(), []);
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950 p-4 text-sm text-slate-300">
+    <div
+      ref={focusOnMount}
+      role="group"
+      aria-label={t('splitView.pickWorkspace')}
+      tabIndex={-1}
+      className="pointer-events-auto flex h-full flex-col items-center justify-center gap-3 bg-slate-950 p-4 text-sm text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+    >
       <p className="text-slate-400">{t('splitView.pickWorkspace')}</p>
       {workspaces.isPending && <p>{t('app.loading')}</p>}
       {workspaces.isSuccess && running.length === 0 && <p>{t('splitView.noRunning')}</p>}

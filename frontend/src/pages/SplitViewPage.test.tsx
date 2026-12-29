@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -23,11 +23,19 @@ vi.mock('@/lib/api', () => ({
 
 // Each mount of a pane is a new desktop session.
 const mounts = vi.hoisted(() => [] as string[]);
+const reports = vi.hoisted(() => new Map<string, (state: 'disconnected') => void>());
 vi.mock('@/components/DesktopPane', () => ({
-  DesktopPane: ({ workspaceId }: { workspaceId: string }) => {
+  DesktopPane: ({
+    workspaceId,
+    onStateChange,
+  }: {
+    workspaceId: string;
+    onStateChange: (state: 'disconnected') => void;
+  }) => {
     useEffect(() => {
       mounts.push(workspaceId);
     }, [workspaceId]);
+    reports.set(workspaceId, onStateChange);
     return <div data-testid={workspaceId} />;
   },
 }));
@@ -162,12 +170,29 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     expect(check(survivors)).toEqual([]);
   });
 
-  it('puts every toolbar and divider before the first desktop in tab order', async () => {
+  it('puts every control before the first desktop in tab order', async () => {
     await start();
     await split(null, 'Split right', 'w2');
+    await userEvent.click(within(toolbarOf('w2')).getByTitle('Split down'));
+    act(() => reports.get('w2')!('disconnected'));
     const desktop = screen.getByTestId('w1');
-    for (const control of [toolbarOf('w1'), toolbarOf('w2'), screen.getByRole('separator')]) {
+    for (const control of [
+      toolbarOf('w1'),
+      toolbarOf('w2'),
+      screen.getAllByRole('separator')[0]!,
+      screen.getByRole('button', { name: 'Retry' }),
+      await screen.findByRole('button', { name: /^w3/ }),
+    ]) {
       expect(control.compareDocumentPosition(desktop)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
   });
+
+  it.each(['Split right', 'Change workspace'])(
+    'moves focus into the picker on %s',
+    async (name) => {
+      await start();
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByRole('group', { name: 'Choose a workspace for this pane' })).toHaveFocus();
+    },
+  );
 });

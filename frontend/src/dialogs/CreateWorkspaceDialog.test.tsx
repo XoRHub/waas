@@ -444,6 +444,11 @@ describe('CreateWorkspaceDialog', () => {
       expect(
         within(screen.getByRole('navigation', { name: 'Sections' })).queryByText('Compute'),
       ).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      expect(screen.getByRole('textbox', { name: 'NAME' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'value' })).toBeInTheDocument();
     } finally {
       apiMock.route('/api/v1/workspace-templates', restoreTemplates.data);
       apiMock.route('/api/v1/me/quota', quota);

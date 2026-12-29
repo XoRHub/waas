@@ -38,6 +38,12 @@ describe('KeyValueEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith({ team: 'blue' });
   });
 
+  it('names the inputs, placeholders gone or not', () => {
+    setup({ zone: 'a' });
+    expect(screen.getByRole('textbox', { name: 'key' })).toHaveValue('zone');
+    expect(screen.getByRole('textbox', { name: 'value' })).toHaveValue('a');
+  });
+
   it('removes a row', async () => {
     const onChange = setup({ zone: 'a', team: 'blue' });
     const remove = screen.getAllByRole('button', { name: 'Delete' })[0];

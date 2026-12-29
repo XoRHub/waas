@@ -92,15 +92,16 @@ export function ProtocolTabs({
         </span>
       );
     }
+    const label =
+      block === 'last'
+        ? t('protocolTabs.lastProtocol')
+        : t('protocolTabs.remove', { protocol: p.toUpperCase() });
     return (
       <button
         type="button"
         disabled={Boolean(block)}
-        title={
-          block === 'last'
-            ? t('protocolTabs.lastProtocol')
-            : t('protocolTabs.remove', { protocol: p.toUpperCase() })
-        }
+        title={label}
+        aria-label={label}
         onClick={() => {
           if (block) return;
           if (window.confirm(t('protocolTabs.removeConfirm', { protocol: p.toUpperCase() }))) {

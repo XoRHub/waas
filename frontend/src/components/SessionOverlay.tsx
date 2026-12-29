@@ -349,6 +349,7 @@ export function SessionOverlay({
               {target.protocols.map((p) => (
                 <button
                   key={p.name}
+                  aria-pressed={p.name === protocol}
                   onClick={() => protoSwitch.switchTo(p.name)}
                   disabled={pending}
                   className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${

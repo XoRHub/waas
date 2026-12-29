@@ -413,8 +413,10 @@ describe('policy editor', () => {
     const editor = await openEditor();
     // Chips come from GET /meta/override-fields, not a local list.
     const chip = screen.getByRole('button', { name: 'requests.cpu' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(chip);
     expect(editor.value).toMatch(/allowedFields:\n\s+- requests.cpu/);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('a chip keeps the comments the admin wrote', async () => {
