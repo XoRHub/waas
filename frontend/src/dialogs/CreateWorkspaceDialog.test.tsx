@@ -376,6 +376,37 @@ describe('CreateWorkspaceDialog', () => {
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
   });
 
+  it('drops the label rows of the previous template on a template change', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const template = (name: string, displayName: string) => ({
+      name,
+      displayName,
+      os: 'linux',
+      allowedOverrides: ['metadata'],
+    });
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop'),
+      template('kde', 'KDE Desktop'),
+    ]);
+    apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+      await userEvent.type(screen.getByPlaceholderText('key'), 'team');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /KDE Desktop/ }));
+      expect(screen.queryByDisplayValue('team')).toBeNull();
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
+    }
+  });
+
   it('sends env overrides with names trimmed and blank rows dropped', async () => {
     const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [

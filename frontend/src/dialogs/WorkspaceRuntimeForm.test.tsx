@@ -270,13 +270,13 @@ describe('WorkspaceRuntimeForm', () => {
     // The quota's `used` already counts this workspace.
     apiMock.route('/api/v1/me/quota', {
       policy: 'default',
-      limits: { cpu: '3' },
+      limits: { cpu: '4' },
       used: { cpu: '3' },
     });
     try {
       renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
       const cpu = await screen.findByRole('slider', { name: /CPU/ });
-      await waitFor(() => expect(cpu).toHaveAttribute('max', '1000'));
+      await waitFor(() => expect(cpu).toHaveAttribute('max', '2000'));
     } finally {
       apiMock.route('/api/v1/me/quota', { policy: 'default' });
     }
