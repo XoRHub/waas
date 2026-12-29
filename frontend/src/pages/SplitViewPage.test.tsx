@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -23,11 +23,19 @@ vi.mock('@/lib/api', () => ({
 
 // Each mount of a pane is a new desktop session.
 const mounts = vi.hoisted(() => [] as string[]);
+const reports = vi.hoisted(() => new Map<string, (state: 'disconnected') => void>());
 vi.mock('@/components/DesktopPane', () => ({
-  DesktopPane: ({ workspaceId }: { workspaceId: string }) => {
+  DesktopPane: ({
+    workspaceId,
+    onStateChange,
+  }: {
+    workspaceId: string;
+    onStateChange: (state: 'disconnected') => void;
+  }) => {
     useEffect(() => {
       mounts.push(workspaceId);
     }, [workspaceId]);
+    reports.set(workspaceId, onStateChange);
     return <div data-testid={workspaceId} />;
   },
 }));
@@ -38,6 +46,8 @@ beforeEach(() => {
 });
 
 const paneOf = (ws: string) => screen.getByTestId(ws).parentElement as HTMLElement;
+const toolbarOf = (ws: string) =>
+  document.querySelector<HTMLElement>(`[data-toolbar="${paneOf(ws).dataset.pane}"]`)!;
 
 // A moved node shows up as removed then added: recording removals catches
 // both remounts and DOM reordering (either one reloads an iframe).
@@ -56,7 +66,7 @@ function watchRemovals() {
 
 async function split(from: string | null, dir: 'Split right' | 'Split down', into: string) {
   const user = userEvent.setup();
-  const scope = from ? within(paneOf(from)) : screen;
+  const scope = from ? within(toolbarOf(from)) : screen;
   await user.click(scope.getByTitle(dir));
   await user.click(await screen.findByRole('button', { name: new RegExp(`^${into}`) }));
 }
@@ -67,7 +77,7 @@ async function start() {
 }
 
 async function close(ws: string) {
-  await userEvent.click(within(paneOf(ws)).getByTitle('Close pane'));
+  await userEvent.click(within(toolbarOf(ws)).getByTitle('Close pane'));
 }
 
 describe('SplitViewPage keeps surviving panes mounted and in place', () => {
@@ -135,4 +145,54 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     expect(check(survivors)).toEqual([]);
     expect(mounts).toEqual(['w1', 'w2', 'w3']);
   });
+
+  it('resizes from the keyboard along the divider axis, within bounds', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    const check = watchRemovals();
+    const survivors = ['w1', 'w2'].map((ws) => screen.getByTestId(ws));
+    const divider = screen.getByRole('separator', { name: 'Resize panes' });
+    const press = (key: string, times = 1) => {
+      for (let i = 0; i < times; i++) fireEvent.keyDown(divider, { key });
+    };
+
+    expect(divider.getAttribute('aria-orientation')).toBe('vertical');
+    press('ArrowDown');
+    expect(divider.getAttribute('aria-valuenow')).toBe('50');
+    press('ArrowRight');
+    expect(paneOf('w1').style.width).toBe('calc(55% + 0px)');
+    press('ArrowRight', 20);
+    expect(divider.getAttribute('aria-valuenow')).toBe(divider.getAttribute('aria-valuemax'));
+    expect(paneOf('w1').style.width).toBe('calc(85% + 0px)');
+    press('ArrowLeft', 20);
+    expect(divider.getAttribute('aria-valuenow')).toBe(divider.getAttribute('aria-valuemin'));
+    expect(paneOf('w1').style.width).toBe('calc(15% + 0px)');
+    expect(check(survivors)).toEqual([]);
+  });
+
+  it('puts every control before the first desktop in tab order', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await userEvent.click(within(toolbarOf('w2')).getByTitle('Split down'));
+    act(() => reports.get('w2')!('disconnected'));
+    const desktop = screen.getByTestId('w1');
+    for (const control of [
+      toolbarOf('w1'),
+      toolbarOf('w2'),
+      screen.getAllByRole('separator')[0]!,
+      screen.getByRole('button', { name: 'Retry' }),
+      await screen.findByRole('button', { name: /^w3/ }),
+    ]) {
+      expect(control.compareDocumentPosition(desktop)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
+  it.each(['Split right', 'Change workspace'])(
+    'moves focus into the picker on %s',
+    async (name) => {
+      await start();
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByRole('group', { name: 'Choose a workspace for this pane' })).toHaveFocus();
+    },
+  );
 });

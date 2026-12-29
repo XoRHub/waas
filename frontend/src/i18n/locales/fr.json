@@ -238,6 +238,7 @@
   },
   "connect": {
     "connecting": "Connexion à votre bureau…",
+    "connected": "Connecté à votre bureau.",
     "disconnected": "La connexion a été fermée.",
     "openedElsewhere": "Ce bureau a peut-être été ouvert dans un autre onglet ou sur un autre appareil.",
     "idleTimeout": "Déconnecté pour inactivité.",
@@ -264,7 +265,9 @@
     "changeWorkspace": "Changer d'espace",
     "closePane": "Fermer le panneau",
     "pickWorkspace": "Choisissez un espace pour ce panneau",
-    "noRunning": "Aucun espace en cours d'exécution. Démarrez-en un depuis le portail."
+    "noRunning": "Aucun espace en cours d'exécution. Démarrez-en un depuis le portail.",
+    "paneControls": "Commandes du panneau {{index}}",
+    "resize": "Redimensionner les panneaux"
   },
   "profile": {
     "title": "Mon profil",

@@ -92,17 +92,17 @@ export function ProtocolTabs({
         </span>
       );
     }
+    const label =
+      block === 'last'
+        ? t('protocolTabs.lastProtocol')
+        : t('protocolTabs.remove', { protocol: p.toUpperCase() });
     return (
       <button
         type="button"
         disabled={Boolean(block)}
-        title={
-          block === 'last'
-            ? t('protocolTabs.lastProtocol')
-            : t('protocolTabs.remove', { protocol: p.toUpperCase() })
-        }
-        onClick={(e) => {
-          e.stopPropagation();
+        title={label}
+        aria-label={label}
+        onClick={() => {
           if (block) return;
           if (window.confirm(t('protocolTabs.removeConfirm', { protocol: p.toUpperCase() }))) {
             onRemove(p);
@@ -121,22 +121,32 @@ export function ProtocolTabs({
 
   return (
     <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-700">
-      {protocols.map((p) => (
-        <button
-          key={p}
-          type="button"
-          onClick={() => onSelect(p)}
-          className={`-mb-px flex items-center gap-1.5 rounded-t-md border-x border-t px-3 py-1.5 text-sm font-medium uppercase ${
-            p === active
-              ? 'border-slate-200 bg-white text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          {p}
-          {badge?.(p)}
-          {p === active && removeButton(p)}
-        </button>
-      ))}
+      {protocols.map((p) => {
+        const remove = p === active && removeButton(p);
+        return (
+          <div
+            key={p}
+            className={`-mb-px flex items-center gap-1.5 rounded-t-md border-x border-t text-sm font-medium ${
+              remove ? 'pr-3' : ''
+            } ${
+              p === active
+                ? 'border-slate-200 bg-white text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400'
+                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            <button
+              type="button"
+              aria-current={p === active ? 'true' : undefined}
+              onClick={() => onSelect(p)}
+              className={`flex items-center gap-1.5 py-1.5 pl-3 uppercase ${remove ? '' : 'pr-3'}`}
+            >
+              {p}
+              {badge?.(p)}
+            </button>
+            {remove}
+          </div>
+        );
+      })}
       {onAdd && (addable?.length ?? 0) > 0 && (
         <span className="relative pb-1">
           <button

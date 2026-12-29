@@ -69,6 +69,7 @@ export function KeyValueEditor({
           <input
             className={`w-2/5 ${rowInput}`}
             placeholder={keyPlaceholder}
+            aria-label={keyPlaceholder}
             value={row.key}
             disabled={disabled}
             onChange={(e) =>
@@ -78,6 +79,7 @@ export function KeyValueEditor({
           <input
             className={`flex-1 ${rowInput}`}
             placeholder={valuePlaceholder}
+            aria-label={valuePlaceholder}
             value={row.value}
             disabled={disabled}
             onChange={(e) =>

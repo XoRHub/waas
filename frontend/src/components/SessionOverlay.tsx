@@ -349,6 +349,7 @@ export function SessionOverlay({
               {target.protocols.map((p) => (
                 <button
                   key={p.name}
+                  aria-pressed={p.name === protocol}
                   onClick={() => protoSwitch.switchTo(p.name)}
                   disabled={pending}
                   className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
@@ -581,6 +582,8 @@ export function SessionOverlay({
       <button
         onClick={() => setOpen((o) => !o)}
         title={`${t('overlay.title')} (Ctrl+Alt+M)`}
+        aria-label={t('overlay.title')}
+        aria-expanded={open}
         className="absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/70 text-white opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
       >
         ⚙

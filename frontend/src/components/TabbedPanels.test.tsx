@@ -131,6 +131,16 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
 });
 
 describe('TabbedPanels — inline row', () => {
+  it('marks the active tab with aria-current', async () => {
+    renderWithProviders(<TabbedPanels variant="inline" tabs={twoTabs} />);
+    const alpha = screen.getByRole('button', { name: 'Alpha' });
+    const beta = screen.getByRole('button', { name: 'Beta' });
+    expect(alpha).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(beta);
+    expect(beta).toHaveAttribute('aria-current', 'true');
+    expect(alpha).not.toHaveAttribute('aria-current');
+  });
+
   it('shows clickable overflow indicators when the single-line row scrolls', () => {
     renderWithProviders(<TabbedPanels variant="inline" tabs={twoTabs} />);
     const row = screen.getByRole('button', { name: 'Alpha' }).parentElement as HTMLElement;

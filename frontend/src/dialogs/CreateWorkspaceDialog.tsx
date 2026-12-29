@@ -474,6 +474,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                     <input
                       className="w-2/5 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                       placeholder={t('portal.envName')}
+                      aria-label={t('portal.envName')}
                       value={row.name}
                       onChange={(e) =>
                         setEnvRows((rows) =>
@@ -484,6 +485,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                     <input
                       className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
                       placeholder={t('portal.envValue')}
+                      aria-label={t('portal.envValue')}
                       value={row.value}
                       onChange={(e) =>
                         setEnvRows((rows) =>

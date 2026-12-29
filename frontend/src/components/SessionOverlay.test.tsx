@@ -144,6 +144,23 @@ describe('SessionOverlay clipboard section by protocol', () => {
   });
 });
 
+describe('SessionOverlay menu button', () => {
+  it('is named and says whether the menu is open', async () => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionOverlay
+        workspace={workspace('vnc')}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        pane={createRef<DesktopPaneHandle>()}
+      />,
+    );
+    const menu = screen.getByRole('button', { name: 'Session menu' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
 describe('SessionOverlay activity', () => {
   it('counts input in the menu as activity of its pane', async () => {
     const markActive = vi.fn();
@@ -251,6 +268,7 @@ describe('SessionOverlay protocol quick switch', () => {
     );
     // And the overlay now marks VNC active (bg-blue-600 = selected).
     expect(screen.getByRole('button', { name: /^vnc$/i }).className).toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('a dismissed confirm switches nothing', async () => {
@@ -287,6 +305,8 @@ describe('SessionOverlay protocol quick switch', () => {
     // No preference change — the pane never reconnects.
     expect(apiMock.api.post).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: /^ssh$/i }).className).toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^ssh$/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'false');
   });
 });
 

@@ -226,7 +226,8 @@ describe('WorkspaceRuntimeForm', () => {
     const onApply = renderForm(workspace({ resources: { cpu: '350m', memory: '556Mi' } }));
     await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
     await userEvent.click(await screen.findByRole('button', { name: /Add/ }));
-    await userEvent.type(screen.getByPlaceholderText(/name/i), 'A');
+    await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+    expect(screen.getByRole('textbox', { name: 'value' })).toBeInTheDocument();
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ env: [{ name: 'A', value: '' }] });
   });

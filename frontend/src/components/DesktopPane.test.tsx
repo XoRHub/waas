@@ -167,6 +167,24 @@ describe('DesktopPane', () => {
     expect(display.scale).toHaveBeenCalledWith(Math.min(800 / 1000, 600 / 500));
   });
 
+  it('announces the connection state in one status region that stays mounted', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+
+    render(<DesktopPane workspaceId="w1" />);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('connect.connecting');
+    expect(status.className).toContain('inset-0');
+
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].onstatechange?.(3));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe('connect.connected');
+    expect(status.className).toBe('sr-only');
+
+    act(() => guac.instances[0].onstatechange?.(5));
+    expect(status.textContent).toBe('connect.disconnected');
+  });
+
   it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
     const capabilities: SessionCapabilities = {
       clipboardCopy: true,
@@ -198,9 +216,10 @@ describe('DesktopPane', () => {
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     act(() => guac.instances[0].onstatechange?.(3));
 
-    expect(screen.getByRole('status').textContent).toContain('not applied: enable-audio');
+    // Two status regions: the pane's own state (visually hidden once connected) first.
+    expect(screen.getAllByRole('status')[1].textContent).toContain('not applied: enable-audio');
     fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByRole('application'));
   });
 });

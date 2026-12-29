@@ -242,11 +242,11 @@ export function SessionFiles({
       )}
 
       {canUpload && (
-        <label className="block w-full cursor-pointer rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-40">
+        <label className="relative block w-full cursor-pointer rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-400">
           <input
             type="file"
             multiple
-            className="hidden"
+            className="sr-only"
             disabled={busy !== null}
             onChange={(e) => {
               upload(e.target.files);
