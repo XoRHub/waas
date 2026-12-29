@@ -479,8 +479,8 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 	}
 
 	spec.Schedule, spec.Placement = in.Schedule, in.Placement
-	// The admission webhook's own rules, with a clean 400 and the reason:
-	// an admission denial would otherwise reach the admin as a wrapped 500.
+	// The admission webhook's own rules, checked before the write: the 400
+	// carries the reason alone and needs no webhook round trip.
 	// No previous spec: the REST grandfathers nothing (a stored empty
 	// storage class has just been unset by restHomeVolume).
 	if v := protocolrules.ValidateSpec(nil, spec); v != nil {

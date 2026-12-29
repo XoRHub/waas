@@ -275,11 +275,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("workspace %q already exists", name))
 		}
-		if denial, ok := policyDenial(err); ok {
-			s.audit.Record(ctx, actor, "workspace.denied", "workspace", name, denial)
-			return nil, apierror.Forbidden(denial)
-		}
-		return nil, fmt.Errorf("creating workspace %s: %w", name, err)
+		return nil, s.refused(ctx, actor, name, fmt.Errorf("creating workspace %s: %w", name, err))
 	}
 	detail := "name=" + name
 	if len(in.Resources) > 0 {
@@ -416,6 +412,9 @@ func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, k
 			ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
 			return nil
 		})
+		if err != nil {
+			err = s.refused(ctx, actor, id, err)
+		}
 	}
 	if err != nil {
 		return err
@@ -668,6 +667,17 @@ func workspaceToModel(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTem
 		}
 	}
 	return m
+}
+
+// refused turns the workspace webhook's denial of a write into the
+// caller's 403, audited; any other error comes back untouched.
+func (s *WorkspaceService) refused(ctx context.Context, actor Actor, target string, err error) error {
+	denial, ok := policyDenial(err)
+	if !ok {
+		return err
+	}
+	s.audit.Record(ctx, actor, "workspace.denied", "workspace", target, denial)
+	return apierror.Forbidden(denial)
 }
 
 // policyDenial extracts the governance webhook's message from a

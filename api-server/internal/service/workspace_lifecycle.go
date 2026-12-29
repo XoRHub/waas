@@ -36,12 +36,17 @@ import (
 // the stale object can never succeed — which is why mutate must be safe
 // to re-run against a freshly fetched object. A conflict that outlives
 // every attempt maps to a client-facing 409 ("send it again"), never
-// the opaque 500 the raw error would otherwise become.
+// the opaque 500 the raw error would otherwise become. A webhook denial
+// comes back as an audited 403 (refused).
 func (s *WorkspaceService) updateWithConflictRetry(ctx context.Context, actor Actor, id string,
 	mutate func(*waasv1alpha2.Workspace) error) (*waasv1alpha2.Workspace, error) {
-	return retryUpdate(ctx, s.kube, "workspace", func() (*waasv1alpha2.Workspace, error) {
+	ws, err := retryUpdate(ctx, s.kube, "workspace", func() (*waasv1alpha2.Workspace, error) {
 		return s.fetchByID(ctx, actor, id)
 	}, mutate)
+	if err != nil {
+		return nil, s.refused(ctx, actor, id, err)
+	}
+	return ws, nil
 }
 
 // retryUpdate is that cycle for any object: fetch is its re-fetch, kind
@@ -99,12 +104,6 @@ func (s *WorkspaceService) SetPaused(ctx context.Context, actor Actor, id string
 		return nil
 	})
 	if err != nil {
-		// Resuming re-acquires compute: the webhook may deny it if the
-		// image was disabled or the quota shrank in the meantime.
-		if denial, ok := policyDenial(err); ok {
-			s.audit.Record(ctx, actor, "workspace.denied", "workspace", id, denial)
-			return nil, apierror.Forbidden(denial)
-		}
 		return nil, err
 	}
 	action := "workspace.resumed"
@@ -243,10 +242,6 @@ func (s *WorkspaceService) UpdateOverrides(ctx context.Context, actor Actor, id 
 		return s.checkChangeAsCaller(ctx, actor, stored, ws)
 	})
 	if err != nil {
-		if denial, ok := policyDenial(err); ok {
-			s.audit.Record(ctx, actor, "workspace.denied", "workspace", id, denial)
-			return nil, apierror.Forbidden(denial)
-		}
 		return nil, err
 	}
 	// Same audit contract as workspace.overrides_applied at creation:

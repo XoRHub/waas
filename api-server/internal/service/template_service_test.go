@@ -213,7 +213,7 @@ func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 // The protocol config and options gates are shared with the admission
 // webhook through operator/pkg/protocolrules and surface as 400s (the
 // api-server validates before submitting to k8s so the admin sees the
-// reason, not a wrapped admission 500).
+// reason alone).
 func TestTemplateInputValidatesProtocolConfig(t *testing.T) {
 	sidebar := func(in TemplateInput) TemplateInput {
 		for i := range in.Protocols {
@@ -1344,13 +1344,14 @@ func TestTemplateWebhookRefusalIsBadRequest(t *testing.T) {
 	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
 	in := TemplateInput{Name: "new", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly}
 
-	for message, webhook := range map[string]bool{"[InvalidTemplate] nope": true, "rbac says no": false} {
+	const prefix = `admission webhook "vworkspacetemplate.waas.xorhub.io" denied the request: `
+	for message, webhook := range map[string]bool{prefix + "[InvalidTemplate] nope": true, "rbac says no": false} {
 		refusal = apierrors.NewForbidden(schema.GroupResource{Resource: "workspacetemplates"}, "new", errors.New(message))
 		_, createErr := svc.Create(ctx, admin, in)
 		_, updateErr := svc.Update(ctx, admin, "tpl-a", in)
 		for _, err := range []error{createErr, updateErr} {
 			var p *apierror.Problem
-			if webhook && (!errors.As(err, &p) || p.Status != 400 || p.Detail != message) {
+			if webhook && (!errors.As(err, &p) || p.Status != 400 || p.Detail != "[InvalidTemplate] nope") {
 				t.Fatalf("%q: want a 400 carrying the message, got %v", message, err)
 			}
 			if !webhook && (errors.As(err, &p) || !apierrors.IsForbidden(err)) {

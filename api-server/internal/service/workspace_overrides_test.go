@@ -244,6 +244,37 @@ func TestUpdateOverridesWebhookDenial(t *testing.T) {
 	}
 }
 
+// The other workspace writers answer a webhook denial the same way: an
+// audited 403, never a 500.
+func TestReloadAndDeleteWebhookDenial(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "marc"}}, nil)
+	actor := Actor{ID: "u1", Username: "marc", Role: "user"}
+	ws := seedWorkspace(t, f, "marc-box", "u1")
+	ws.Status.Phase = waasv1alpha2.PhaseRunning
+	if err := f.kube.Status().Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	denial := `admission webhook "vworkspace.waas.xorhub.io" denied the request: [QuotaExceeded] quota reached`
+	svc := NewWorkspaceService(&denyingUpdate{Client: f.kube, denial: denial}, testNS,
+		f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
+
+	_, reloadErr := svc.Reload(ctx, actor, string(ws.UID))
+	deleteErr := svc.Delete(ctx, actor, string(ws.UID), false, false)
+	for name, err := range map[string]error{"reload": reloadErr, "delete": deleteErr} {
+		if !apierror.IsForbidden(err) || !strings.Contains(err.Error(), "[QuotaExceeded] quota reached") {
+			t.Fatalf("%s: want a 403 carrying the webhook's message, got %v", name, err)
+		}
+	}
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "workspace.denied"}, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 2 {
+		t.Fatalf("expected two workspace.denied audit entries, got %d", len(logs))
+	}
+}
+
 // conflictingUpdate simulates the operator's reconciler status-patching
 // the CR between the service's fetch and its Update: the first `fail`
 // Updates come back 409 Conflict, later ones reach the fake cluster.
