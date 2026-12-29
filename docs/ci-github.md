@@ -51,7 +51,7 @@ PR — selective by path (job `changes`, dorny/paths-filter); a change to
 │                            API models and types.gen.ts — `make
 │                            generate-check`: regenerating must be a no-op,
 │                            new files included
-├─ ci-frontend.yml          typecheck + vitest (frontend/**)
+├─ ci-frontend.yml          eslint + format check + typecheck + vitest (frontend/**)
 ├─ ci-helm.yml              `make helm-check`: lint + render + helm-docs drift
 │                            + helm unittest + kubeconform vs CRDs of THIS
 │                            commit + operator ClusterRole vs generated RBAC

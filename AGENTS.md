@@ -77,10 +77,11 @@ refactor!: split waas-images/ out into its own repository
 
 ## Definition of done
 
-Before reporting a task finished, run what CI runs: `make check`
+Before reporting a task finished, run the main local gates: `make check`
 (Go + frontend lint/format/typecheck/tests + generated-code drift;
 granular: `test-go`/`test-frontend`, `lint-go`/`lint-frontend`,
 `format`, `generate-check`); for the chart: `make helm-check`
 (every ci-helm.yml gate — needs docker and network).
+CI blocks on more than these gates (see CONTRIBUTING.md).
 For behavior changes, verify on the k3d dev env (`make dev-bootstrap`,
 then `make dev-reload` as inner loop; `make smoke` gates real sessions).

@@ -21,7 +21,7 @@ import (
 // until the finalizer clears), real optimistic-concurrency conflicts.
 // GC caveat: envtest has no kube-controller-manager, so ownerReference
 // cascades never run here — this test asserts the ownerRefs are SET;
-// the cascade itself is the kind smoke test's job.
+// the cascade itself is the k3d smoke test's job.
 func TestFinalizerLifecycle(t *testing.T) {
 	requireEnv(t)
 	ns := newNS(t, "finalizer")

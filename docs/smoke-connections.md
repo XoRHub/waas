@@ -118,11 +118,10 @@ when no template has both sidecars and init containers.
 ## Delivery criterion
 
 An iteration is not shippable if `make smoke` doesn't pass on
-the validation environment. CI integration (GitLab): a `validate`
-stage job that spins up the ephemeral k3d (`make dev-bootstrap`) then
-runs `make smoke`. This is the lightest setup
-that stays reliable: it uses exactly the browser's path (same
-ingress, same WebSocket), without a browser or Selenium.
+the validation environment. `make smoke` is run by hand against the
+k3d dev env (`make dev-bootstrap`); it is not part of CI. It uses
+exactly the browser's path (same ingress, same WebSocket), without a
+browser or Selenium.
 
 The validation environment's catalog must cover every
 protocol (the test fails if a protocol has no template — this is
