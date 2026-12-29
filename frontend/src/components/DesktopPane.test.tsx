@@ -857,7 +857,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       audioPlayback: false,
       microphone: false,
     });
-    expect(new URL(frame.src).searchParams.get('show_control_bar')).toBe('1');
+    const q = new URL(frame.src).searchParams;
+    expect(q.get('show_control_bar')).toBe('1');
+    // With its control bar the client has a default per browser: off in
+    // Firefox, which asks the user to confirm each read of the clipboard.
+    expect(q.has('clipboard_seamless')).toBe(false);
   });
 
   it("tells the wrapper page whether the session's sound is on, for the client's bell", async () => {

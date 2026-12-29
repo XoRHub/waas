@@ -373,6 +373,17 @@ hidden, using these messages, checked against the client served by
   `user_session.idle_timeout` of a template's KasmVNC config is
   untouched: Xvnc closes the connection, and the pane reports a plain
   disconnect.
+- **Seamless clipboard**: with `clipboard_seamless` the client reads
+  the browser's clipboard at the first click in the desktop after each
+  change of focus, and hands it to the desktop. Chromium asks for the
+  permission once; Firefox asks the user to confirm every read, with a
+  "Paste" popup under the pointer that takes the keyboard. Without its
+  control bar the client turns the setting off in Firefox and Safari by
+  itself, whatever the URL says, so the portal asks for it; with the
+  bar (`show_control_bar=1`) the client obeys the URL, so the portal
+  leaves the parameter out and the client's default for the browser
+  applies (on, off in Firefox and Safari, where the session menu's
+  manual exchange and the client's own clipboard panel remain).
 - **Bell**: the client plays an audio element (`#noVNC_bell`) at each
   bell of the desktop (a terminal's, a GTK error bell), which is no
   stream of the waas-agent. The wrapper page mutes the element at every
