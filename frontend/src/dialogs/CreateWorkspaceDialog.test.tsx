@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
-import { clampRange, CreateWorkspaceDialog } from './CreateWorkspaceDialog';
+import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
 
 const apiMock = createApiMock({
   '/api/v1/workspace-templates': [
@@ -43,27 +43,6 @@ vi.mock('@/lib/api', () => ({
     return apiMock.api;
   },
 }));
-
-describe('clampRange', () => {
-  it('caps the max at the tightest of image/policy/remaining', () => {
-    const b = clampRange({ min: 500, maxes: [4000, 2000, 3000], defaults: [] }, 250);
-    expect(b).toEqual({ min: 500, max: 2000, initial: 500 });
-  });
-
-  it('never lets the max fall below the min (over-consumed quota)', () => {
-    const b = clampRange({ min: 1000, maxes: [500], defaults: [] }, 250);
-    expect(b.max).toBe(1000);
-  });
-
-  it('first defined default wins, clamped but not rounded to the slider step', () => {
-    const b = clampRange({ maxes: [2000], defaults: [undefined, 1100] }, 250);
-    expect(b.initial).toBe(1100);
-  });
-
-  it('falls back to floor*16 when nothing caps the resource', () => {
-    expect(clampRange({ maxes: [], defaults: [] }, 250).max).toBe(4000);
-  });
-});
 
 describe('CreateWorkspaceDialog', () => {
   beforeEach(() => {
@@ -390,9 +369,145 @@ describe('CreateWorkspaceDialog', () => {
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
       string,
-      { overrides?: { labels?: Record<string, string> } },
+      { resources?: unknown; overrides?: { labels?: Record<string, string> } },
     ];
+    // No resources right: the sizing is left to the template.
+    expect(input.resources).toBeUndefined();
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
+  });
+
+  it('drops the label rows of the previous template on a template change', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const template = (name: string, displayName: string) => ({
+      name,
+      displayName,
+      os: 'linux',
+      allowedOverrides: ['metadata'],
+    });
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop'),
+      template('kde', 'KDE Desktop'),
+    ]);
+    apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+      await userEvent.type(screen.getByPlaceholderText('key'), 'team');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /KDE Desktop/ }));
+      expect(screen.queryByDisplayValue('team')).toBeNull();
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
+    }
+  });
+
+  it('sends env overrides with names trimmed and blank rows dropped', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['env'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'NAME' })[0], '  A ');
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[0], '1');
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], 'orphan');
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0]).toMatchObject([
+        '/api/v1/workspaces',
+        { overrides: { env: [{ name: 'A', value: '1' }] } },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
+  it('writes the chosen protocol and its params to the profile after creation', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const meta = await apiMock.api.get('/api/v1/meta/protocols');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'vnc', port: 5901 },
+        ],
+      },
+    ]);
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'vnc',
+        params: [
+          {
+            name: 'color-depth',
+            protocols: ['vnc'],
+            kind: 'int',
+            tier: 'ui',
+            category: 'display',
+            live: false,
+            description: '',
+          },
+        ],
+      },
+    ]);
+    apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
+    apiMock.api.patch.mockClear();
+    try {
+      const kept = { protocol: 'vnc' };
+      signIn({
+        username: 'marc',
+        role: 'admin',
+        preferences: { workspaceSettings: { old: kept } },
+      });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('radio'));
+      await userEvent.type(await screen.findByRole('spinbutton'), '16');
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+      expect(apiMock.api.patch.mock.calls[0]).toEqual([
+        '/api/v1/me',
+        {
+          preferences: {
+            workspaceSettings: {
+              old: kept,
+              w9: {
+                protocol: 'vnc',
+                params: { 'color-depth': '16' },
+                paramsByProtocol: { vnc: { 'color-depth': '16' } },
+              },
+            },
+          },
+        },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/meta/protocols', meta.data);
+    }
   });
 
   it('lists one grouped navigation: sections the policy forbids are absent, their group with them', async () => {

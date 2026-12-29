@@ -170,6 +170,17 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenCalledWith(null);
   });
 
+  it('a valueFrom env entry round-trips untouched beside an edited one', async () => {
+    const ref = { name: 'TOKEN', valueFrom: { secretKeyRef: { name: 's', key: 'k' } } };
+    const onApply = renderForm(workspace({ env: [ref, { name: 'A', value: '1' }] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    await waitFor(() => expect(screen.getByDisplayValue('1')).toBeEnabled());
+    expect(screen.getAllByRole('textbox', { name: 'value' })[0]).toBeDisabled();
+    await userEvent.type(screen.getByDisplayValue('1'), '2');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith({ env: [ref, { name: 'A', value: '12' }] });
+  });
+
   it('metadata edits travel alone — only the changed fields', async () => {
     const onApply = renderForm(workspace({ labels: { team: 'blue' } }));
     await userEvent.click(await screen.findByRole('button', { name: /Metadata/ }));
@@ -250,6 +261,22 @@ describe('WorkspaceRuntimeForm', () => {
       await submit();
       expect(onApply.mock.lastCall?.[0]?.resources?.memory).toBe(resources.memory);
       expect(memory).toHaveValue(String(parseMemory(resources.memory)));
+    } finally {
+      apiMock.route('/api/v1/me/quota', { policy: 'default' });
+    }
+  });
+
+  it('gives the current sizing back to the aggregate slider cap', async () => {
+    // The quota's `used` already counts this workspace.
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { cpu: '4' },
+      used: { cpu: '3' },
+    });
+    try {
+      renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
+      const cpu = await screen.findByRole('slider', { name: /CPU/ });
+      await waitFor(() => expect(cpu).toHaveAttribute('max', '2000'));
     } finally {
       apiMock.route('/api/v1/me/quota', { policy: 'default' });
     }

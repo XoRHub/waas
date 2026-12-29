@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { CatalogImage, QuotaStatus } from '@/types';
+import { clampRange, sizingBounds } from './sizing';
+
+describe('clampRange', () => {
+  it('caps the max at the tightest of image/policy/remaining', () => {
+    const b = clampRange({ min: 500, maxes: [4000, 2000, 3000], defaults: [] }, 250);
+    expect(b).toEqual({ min: 500, max: 2000, initial: 500 });
+  });
+
+  it('never lets the max fall below the min (over-consumed quota)', () => {
+    const b = clampRange({ min: 1000, maxes: [500], defaults: [] }, 250);
+    expect(b.max).toBe(1000);
+  });
+
+  it('first defined default wins, clamped but not rounded to the slider step', () => {
+    const b = clampRange({ maxes: [2000], defaults: [undefined, 1100] }, 250);
+    expect(b.initial).toBe(1100);
+  });
+
+  it('falls back to floor*16 when nothing caps the resource', () => {
+    expect(clampRange({ maxes: [], defaults: [] }, 250).max).toBe(4000);
+  });
+});
+
+describe('sizingBounds', () => {
+  const image = { name: 'i', defaults: { cpu: '2' } } as unknown as CatalogImage;
+  const quota = { policy: 'p', defaults: { cpu: '3', memory: '3Gi' } } as unknown as QuotaStatus;
+  const requests = { cpu: '4', memory: '4Gi' };
+
+  // Without current (creation): image > policy > template.
+  it('seeds from image, then policy, then template requests', () => {
+    const b = sizingBounds({ image, quota, requests, left: {} });
+    expect([b.cpu.initial, b.memory.initial]).toEqual([2000, 3 * 1024 ** 3]);
+    expect(sizingBounds({ requests, left: {} }).cpu.initial).toBe(4000);
+  });
+
+  it('lets the current sizing win over image and policy', () => {
+    const b = sizingBounds({ image, quota, current: { cpu: '1' }, left: {} });
+    expect(b.cpu.initial).toBe(1000);
+  });
+
+  it('caps each resource at its own remaining room, never below the floor', () => {
+    const b = sizingBounds({ left: { cpu: 1500, memory: -1 } });
+    expect(b.cpu.max).toBe(1500);
+    expect(b.memory).toEqual({
+      min: 512 * 1024 ** 2,
+      max: 512 * 1024 ** 2,
+      initial: 512 * 1024 ** 2,
+    });
+  });
+});

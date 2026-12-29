@@ -2,16 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
+import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { ImagePicker } from '@/components/ImagePicker';
-import { KeyValueEditor } from '@/components/KeyValueEditor';
+import { ResourceSlider } from '@/components/ResourceSlider';
+import { MetadataEditor } from '@/components/MetadataEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
-import {
-  delegatedSettings,
-  ProtocolParamsForm,
-  ProtocolTabs,
-  UserSettingsForm,
-} from '@/components/ProtocolTabs';
-import { allowedParams } from '@/lib/userParams';
+import { ProtocolParamsForm, ProtocolTabs, UserSettingsForm } from '@/components/ProtocolTabs';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import {
   useCatalog,
@@ -25,52 +21,17 @@ import {
   useVolumes,
   useWorkspaces,
 } from '@/hooks/useApi';
+import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
 import { useAuthStore } from '@/stores/authStore';
+import type { EnvRow } from '@/lib/envRows';
 import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
-import {
-  displayCpu,
-  displayMemory,
-  formatCpu,
-  formatMemory,
-  parseCpu,
-  parseMemory,
-} from '@/lib/quantity';
-import type { TemplateEnvVar, WorkspaceSchedule } from '@/types';
-
-// Slider steps: 0.25 vCPU and 256Mi. Exported with the floors so the
-// runtime settings tab sizes its sliders identically.
-export const CPU_STEP = 250;
-export const MEM_STEP = 256 * 1024 * 1024;
-// Floors when neither the image nor the policy declares a minimum.
-export const CPU_FLOOR = 250;
-export const MEM_FLOOR = 512 * 1024 * 1024;
-
-export interface SliderBounds {
-  min: number;
-  max: number;
-  initial: number;
-}
-
-// clampRange derives one slider's bounds: min from the image, max from
-// min(image.max, policy.perWorkspace, remaining aggregate), initial from
-// image.defaults ?? policy defaults ?? template requests (then clamped).
-// Never snapped to the slider step: that would resize a 350m workspace to 250m.
-// Exported for its unit tests: this is where quota UX bugs would live.
-export function clampRange(
-  candidates: { min?: number; maxes: (number | undefined)[]; defaults: (number | undefined)[] },
-  floor: number,
-): SliderBounds {
-  const min = candidates.min ?? floor;
-  const maxes = candidates.maxes.filter((v): v is number => v !== undefined && !Number.isNaN(v));
-  const max = maxes.length > 0 ? Math.max(min, Math.min(...maxes)) : min * 16;
-  const preferred = candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
-  const initial = Math.min(Math.max(preferred, min), max);
-  return { min, max, initial };
-}
+import { displayCpu, displayMemory, parseCpu, parseMemory } from '@/lib/quantity';
+import { CPU_STEP, MEM_STEP, sizingBounds } from '@/lib/sizing';
+import type { WorkspaceSchedule } from '@/types';
 
 export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -94,7 +55,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     Record<string, Record<string, string>>
   >({});
   const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
-  const [envRows, setEnvRows] = useState<{ name: string; value: string }[]>([]);
+  const [envRows, setEnvRows] = useState<EnvRow[]>([]);
   const [scheduleOverride, setScheduleOverride] = useState<WorkspaceSchedule | undefined>(
     undefined,
   );
@@ -157,38 +118,12 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     return left === undefined || !sidecar ? left : left - parse(sidecar);
   };
 
-  const cpuBounds = clampRange(
-    {
-      min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
-      maxes: [
-        image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
-        q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
-        room('cpu', parseCpu),
-      ],
-      defaults: [
-        image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
-        q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
-        template?.requests?.cpu ? parseCpu(template.requests.cpu) : undefined,
-      ],
-    },
-    CPU_FLOOR,
-  );
-  const memBounds = clampRange(
-    {
-      min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
-      maxes: [
-        image?.max?.memory ? parseMemory(image.max.memory) : undefined,
-        q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
-        room('memory', parseMemory),
-      ],
-      defaults: [
-        image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
-        q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
-        template?.requests?.memory ? parseMemory(template.requests.memory) : undefined,
-      ],
-    },
-    MEM_FLOOR,
-  );
+  const { cpu: cpuBounds, memory: memBounds } = sizingBounds({
+    image,
+    quota: q,
+    requests: template?.requests,
+    left: { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) },
+  });
 
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
@@ -257,73 +192,46 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   };
 
   const submitCreate = (paused: boolean) => {
-    const chosenProtocol =
-      protocolOverridable && effectiveProtocol !== defaultProtocol ? effectiveProtocol : undefined;
-    const cleanedByProto: Record<string, Record<string, string>> = {};
-    for (const [proto, draft] of Object.entries(protoParamsByProto)) {
-      const cleaned = allowedParams(
-        draft,
-        paramsAllowList(tplProtocols.find((p) => p.name === proto)),
-      );
-      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-    }
-    const env: TemplateEnvVar[] = envRows
-      .filter((row) => row.name.trim() !== '')
-      .map((row) => ({ name: row.name.trim(), value: row.value }));
-    const scheduleOv = canOverride('schedule') ? scheduleOverride : undefined;
-    const labels =
-      canOverride('metadata') && Object.keys(labelsOv).length > 0 ? labelsOv : undefined;
-    const annotations =
-      canOverride('metadata') && Object.keys(annotationsOv).length > 0 ? annotationsOv : undefined;
-    // Unset = not sent: the template's value applies.
-    const settings = tplProtocols
-      .flatMap((p) => delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)))
-      .flatMap((s) => (settingsDraft[s.name] ? [[s.name, settingsDraft[s.name]]] : []));
-    const protocolSettings = settings.length > 0 ? Object.fromEntries(settings) : undefined;
-    const overrides =
-      chosenProtocol || env.length > 0 || scheduleOv || labels || annotations || protocolSettings
-        ? {
+    const { input, chosenProtocol, cleanedByProto } = buildCreateInput({
+      templateRef,
+      displayName,
+      homeVolumeName: homeVolume,
+      paused,
+      protocols: tplProtocols,
+      meta: meta.data?.data,
+      defaultProtocol,
+      effectiveProtocol,
+      protoParamsByProto,
+      settingsDraft,
+      envRows,
+      schedule: scheduleOverride,
+      labels: labelsOv,
+      annotations: annotationsOv,
+      cpu: cpuValue,
+      memory: memValue,
+      canOverride,
+      paramsAllowList,
+      settingsAllowList,
+    });
+    create.mutate(input, {
+      onSuccess: ({ data: workspace }) => {
+        // Connection tuning lives in the profile (as the post-creation
+        // "Connection settings" dialog writes it); server re-validates
+        // at connect time.
+        if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
+          const settings = { ...user?.preferences?.workspaceSettings };
+          settings[workspace.id] = {
             protocol: chosenProtocol,
-            env: env.length > 0 ? env : undefined,
-            schedule: scheduleOv,
-            labels,
-            annotations,
-            protocolSettings,
-          }
-        : undefined;
-    create.mutate(
-      {
-        templateRef,
-        displayName: displayName || undefined,
-        // spec.resources present = override (webhook contract): omit it
-        // entirely when the right is absent, the template sizing applies.
-        resources: canOverride('resources')
-          ? { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) }
-          : undefined,
-        overrides,
-        homeVolumeName: homeVolume || undefined,
-        paused: paused || undefined,
+            params: cleanedByProto[effectiveProtocol],
+            paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
+          };
+          updateProfile.mutate({
+            preferences: { ...user?.preferences, workspaceSettings: settings },
+          });
+        }
+        onClose();
       },
-      {
-        onSuccess: ({ data: workspace }) => {
-          // Connection tuning lives in the profile (as the post-creation
-          // "Connection settings" dialog writes it); server re-validates
-          // at connect time.
-          if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
-            const settings = { ...user?.preferences?.workspaceSettings };
-            settings[workspace.id] = {
-              protocol: chosenProtocol,
-              params: cleanedByProto[effectiveProtocol],
-              paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-            };
-            updateProfile.mutate({
-              preferences: { ...user?.preferences, workspaceSettings: settings },
-            });
-          }
-          onClose();
-        },
-      },
-    );
+    });
   };
 
   // Sections of a selected template, mirroring the connection-settings
@@ -469,47 +377,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             label: t('portal.runtime.environment'),
             content: (
               <div className="space-y-2">
-                {envRows.map((row, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      className="w-2/5 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                      placeholder={t('portal.envName')}
-                      aria-label={t('portal.envName')}
-                      value={row.name}
-                      onChange={(e) =>
-                        setEnvRows((rows) =>
-                          rows.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <input
-                      className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                      placeholder={t('portal.envValue')}
-                      aria-label={t('portal.envValue')}
-                      value={row.value}
-                      onChange={(e) =>
-                        setEnvRows((rows) =>
-                          rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEnvRows((rows) => rows.filter((_, j) => j !== i))}
-                      className="rounded px-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
-                      aria-label={t('app.delete')}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setEnvRows((rows) => [...rows, { name: '', value: '' }])}
-                  className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
-                >
-                  + {t('portal.addEnvVar')}
-                </button>
+                <EnvRowsEditor rows={envRows} onChange={setEnvRows} />
               </div>
             ),
           },
@@ -521,35 +389,15 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             id: 'metadata' as const,
             label: t('portal.runtime.metadata'),
             content: (
-              <div className="space-y-2">
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {t('portal.runtime.labels')}
-                </span>
-                {/* Keyed on the template: switching templates re-seeds
-                    the editors like the other override drafts. */}
-                <KeyValueEditor
-                  key={`labels-${templateRef}`}
-                  value={labelsOv}
-                  onChange={setLabelsOv}
-                  keyPlaceholder={t('portal.runtime.metaKey')}
-                  valuePlaceholder={t('portal.runtime.metaValue')}
-                  addLabel={t('portal.runtime.addLabel')}
-                />
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {t('portal.runtime.annotations')}
-                </span>
-                <KeyValueEditor
-                  key={`annotations-${templateRef}`}
-                  value={annotationsOv}
-                  onChange={setAnnotationsOv}
-                  keyPlaceholder={t('portal.runtime.metaKey')}
-                  valuePlaceholder={t('portal.runtime.metaValue')}
-                  addLabel={t('portal.runtime.addAnnotation')}
-                />
-                <p className="text-xs text-slate-400 dark:text-slate-500">
-                  {t('portal.runtime.metadataHint')}
-                </p>
-              </div>
+              // Keyed on the template: switching templates re-seeds the
+              // editors like the other override drafts.
+              <MetadataEditor
+                key={templateRef}
+                labels={labelsOv}
+                onLabelsChange={setLabelsOv}
+                annotations={annotationsOv}
+                onAnnotationsChange={setAnnotationsOv}
+              />
             ),
           },
         ]
@@ -740,44 +588,5 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         />
       )}
     </>
-  );
-}
-
-export function ResourceSlider({
-  label,
-  value,
-  bounds,
-  step,
-  display,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  bounds: SliderBounds;
-  step: number;
-  display: (v: number) => string;
-  onChange: (v: number) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <label className="block">
-      <span className="flex items-baseline justify-between text-sm">
-        <span className="text-slate-600 dark:text-slate-300">{label}</span>
-        <span className="font-medium text-slate-900 dark:text-white">{display(value)}</span>
-      </span>
-      <input
-        type="range"
-        className="mt-1 w-full accent-blue-600"
-        min={bounds.min}
-        max={bounds.max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      <span className="flex justify-between text-xs text-slate-400 dark:text-slate-500">
-        <span>{display(bounds.min)}</span>
-        <span>{t('portal.max', { value: display(bounds.max) })}</span>
-      </span>
-    </label>
   );
 }

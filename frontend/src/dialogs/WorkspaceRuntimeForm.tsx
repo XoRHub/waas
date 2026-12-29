@@ -1,19 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
+import { MetadataEditor } from '@/components/MetadataEditor';
+import { ResourceSlider } from '@/components/ResourceSlider';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
-import {
-  CPU_FLOOR,
-  CPU_STEP,
-  MEM_FLOOR,
-  MEM_STEP,
-  ResourceSlider,
-  clampRange,
-  type SliderBounds,
-} from '@/dialogs/CreateWorkspaceDialog';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
+import { fromEnvRows, toEnvRows, type EnvRow } from '@/lib/envRows';
 import { canOverrideField, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
@@ -23,31 +18,12 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
+import { CPU_STEP, MEM_STEP, sizingBounds, type SliderBounds } from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
-import type { EnvVar, Toleration, Workspace, WorkspaceSchedule } from '@/types';
+import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
 const TOLERATION_OPERATORS = ['Equal', 'Exists'];
 const TOLERATION_EFFECTS = ['', 'NoSchedule', 'PreferNoSchedule', 'NoExecute'];
-
-interface EnvRow {
-  name: string;
-  value: string;
-  /** Reference entries (secret/configmap) round-trip untouched: the
-   *  editor never sees, edits or drops the referenced value. */
-  valueFrom?: EnvVar['valueFrom'];
-}
-
-const toEnvRows = (env: EnvVar[]): EnvRow[] =>
-  env.map((e) => ({ name: e.name, value: e.value ?? '', valueFrom: e.valueFrom }));
-
-const fromEnvRows = (rows: EnvRow[]): EnvVar[] =>
-  rows
-    .filter((r) => r.name.trim() !== '')
-    .map((r) =>
-      r.valueFrom
-        ? { name: r.name.trim(), valueFrom: r.valueFrom }
-        : { name: r.name.trim(), value: r.value },
-    );
 
 // An absent operator means Equal.
 const defaultedOperators = (tolerations: Toleration[]) =>
@@ -157,46 +133,17 @@ export function WorkspaceRuntimeForm({
     if (!limit) return undefined;
     return parse(limit) - parse(q?.used?.[kind] ?? '0') + (current ? parse(current) : 0);
   };
-  const cpuBounds = keepStored(
-    clampRange(
-      {
-        min: image?.min?.cpu ? parseCpu(image.min.cpu) : undefined,
-        maxes: [
-          image?.max?.cpu ? parseCpu(image.max.cpu) : undefined,
-          q?.perWorkspace?.cpu ? parseCpu(q.perWorkspace.cpu) : undefined,
-          remaining('cpu', parseCpu, currentCpu),
-        ],
-        defaults: [
-          currentCpu ? parseCpu(currentCpu) : undefined,
-          image?.defaults?.cpu ? parseCpu(image.defaults.cpu) : undefined,
-          q?.defaults?.cpu ? parseCpu(q.defaults.cpu) : undefined,
-        ],
-      },
-      CPU_FLOOR,
-    ),
-    workspace.runtime?.resources?.cpu,
-    parseCpu,
-  );
-  const memBounds = keepStored(
-    clampRange(
-      {
-        min: image?.min?.memory ? parseMemory(image.min.memory) : undefined,
-        maxes: [
-          image?.max?.memory ? parseMemory(image.max.memory) : undefined,
-          q?.perWorkspace?.memory ? parseMemory(q.perWorkspace.memory) : undefined,
-          remaining('memory', parseMemory, currentMem),
-        ],
-        defaults: [
-          currentMem ? parseMemory(currentMem) : undefined,
-          image?.defaults?.memory ? parseMemory(image.defaults.memory) : undefined,
-          q?.defaults?.memory ? parseMemory(q.defaults.memory) : undefined,
-        ],
-      },
-      MEM_FLOOR,
-    ),
-    workspace.runtime?.resources?.memory,
-    parseMemory,
-  );
+  const sized = sizingBounds({
+    image,
+    quota: q,
+    current: { cpu: currentCpu, memory: currentMem },
+    left: {
+      cpu: remaining('cpu', parseCpu, currentCpu),
+      memory: remaining('memory', parseMemory, currentMem),
+    },
+  });
+  const cpuBounds = keepStored(sized.cpu, workspace.runtime?.resources?.cpu, parseCpu);
+  const memBounds = keepStored(sized.memory, workspace.runtime?.resources?.memory, parseMemory);
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
 
@@ -288,57 +235,7 @@ export function WorkspaceRuntimeForm({
     resources: Boolean(live?.resources),
   };
 
-  const envContent = (
-    <>
-      {envRows.map((row, i) => (
-        <div key={i} className="flex gap-2">
-          <input
-            className={`w-2/5 ${rowInput}`}
-            placeholder={t('portal.envName')}
-            aria-label={t('portal.envName')}
-            value={row.name}
-            disabled={!envEditable}
-            onChange={(e) =>
-              setEnvRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
-              )
-            }
-          />
-          <input
-            className={`flex-1 ${rowInput}`}
-            placeholder={row.valueFrom ? t('portal.runtime.valueFromRef') : t('portal.envValue')}
-            aria-label={t('portal.envValue')}
-            value={row.valueFrom ? '' : row.value}
-            disabled={!envEditable || Boolean(row.valueFrom)}
-            onChange={(e) =>
-              setEnvRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)),
-              )
-            }
-          />
-          {envEditable && (
-            <button
-              type="button"
-              onClick={() => setEnvRows((rows) => rows.filter((_, j) => j !== i))}
-              className={removeButton}
-              aria-label={t('app.delete')}
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      ))}
-      {envEditable && (
-        <button
-          type="button"
-          onClick={() => setEnvRows((rows) => [...rows, { name: '', value: '' }])}
-          className={addButton}
-        >
-          + {t('portal.addEnvVar')}
-        </button>
-      )}
-    </>
-  );
+  const envContent = <EnvRowsEditor rows={envRows} onChange={setEnvRows} disabled={!envEditable} />;
 
   const placementContent = (
     <div className="space-y-2">
@@ -446,33 +343,13 @@ export function WorkspaceRuntimeForm({
   );
 
   const metadataContent = (
-    <div className="space-y-2">
-      <span className="text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.labels')}
-      </span>
-      <KeyValueEditor
-        value={labels}
-        onChange={setLabels}
-        disabled={!metaEditable}
-        keyPlaceholder={t('portal.runtime.metaKey')}
-        valuePlaceholder={t('portal.runtime.metaValue')}
-        addLabel={t('portal.runtime.addLabel')}
-      />
-      <span className="block pt-1 text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.annotations')}
-      </span>
-      <KeyValueEditor
-        value={annotations}
-        onChange={setAnnotations}
-        disabled={!metaEditable}
-        keyPlaceholder={t('portal.runtime.metaKey')}
-        valuePlaceholder={t('portal.runtime.metaValue')}
-        addLabel={t('portal.runtime.addAnnotation')}
-      />
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('portal.runtime.metadataHint')}
-      </p>
-    </div>
+    <MetadataEditor
+      labels={labels}
+      onLabelsChange={setLabels}
+      annotations={annotations}
+      onAnnotationsChange={setAnnotations}
+      disabled={!metaEditable}
+    />
   );
 
   const resourcesContent = (
