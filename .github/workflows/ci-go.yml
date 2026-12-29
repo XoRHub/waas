@@ -136,7 +136,7 @@ jobs:
       # them as coverage grows, never lower them.
       - name: Coverage ratchet
         if: matrix.module == 'api-server'
-        run: hack/ci/coverage-ratchet.sh api-server/coverage.out internal/handler:55 internal/repository:75 internal/service:78
+        run: hack/ci/coverage-ratchet.sh api-server/coverage.out internal/handler:75 internal/repository:75 internal/service:78
       # pkg/policy is ratcheted because portal and webhook must decide
       # identically: its coverage was the repo's only regression
       # (84% → 78.7%, audit-2 C20).

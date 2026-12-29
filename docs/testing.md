@@ -132,7 +132,7 @@ access.
 ## Guard rails
 
 - **Coverage ratchet**: `hack/ci/coverage-ratchet.sh` fails CI when
-  per-package coverage drops below the floor (api-server: handler ≥ 55 %,
+  per-package coverage drops below the floor (api-server: handler ≥ 75 %,
   repository ≥ 75 %, service ≥ 78 %, measured 77 % / 81 % / 86 % when set;
   operator: `pkg/policy` ≥ 94 %, measured 96 %).
   Raise the floors as coverage grows; never lower them.
