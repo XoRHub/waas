@@ -1,9 +1,12 @@
 // Package protocolrules is the one validation of a WorkspaceTemplate spec
 // (ADR 0005 § 3, "One validation, two callers"). The admission webhook and
 // the api-server's template service both call ValidateSpec, so
-// kubectl/GitOps and the portal get the same refusal, in the same order,
-// with the same words. It is pure: no client, no I/O. ValidateTemplate
-// holds the protocol rules, which ValidateSpec runs first.
+// kubectl/GitOps and the portal get the same refusals from it, in the same
+// order, with the same words. That order covers ValidateSpec's own rules
+// only: each caller has checks of its own around it (on updates the
+// webhook runs HomeClaimUpdateViolation before, the API after). It is
+// pure: no client, no I/O. ValidateTemplate holds the protocol rules,
+// which ValidateSpec runs first.
 //
 // Admission order. The caller denies on the FIRST rule a template breaks,
 // so the order is part of the contract:

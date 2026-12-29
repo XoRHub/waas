@@ -1302,6 +1302,12 @@ func TestTemplateInputSharedRefusals(t *testing.T) {
 		"schedule: ": func(in *TemplateInput) {
 			in.Schedule = &waasv1alpha2.WorkspaceSchedule{Uptime: []string{"0 8 * * *"}}
 		},
+		"placement.namespace: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{Namespace: "ws-{nope}"}
+		},
+		"placement.namespaceLabels: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceLabels: reserved}
+		},
 		"placement.namespaceAnnotations: ": func(in *TemplateInput) {
 			in.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceAnnotations: reserved}
 		},
