@@ -1,6 +1,10 @@
 import i18n from '@/i18n';
 import type { YamlIssue } from '@/components/YamlEditor';
 
+// homeVolume.mountPath's CRD pattern, for the input's `pattern` attribute:
+// implicitly anchored, and `/` escaped as the `v` flag requires in a class.
+export const HOME_MOUNT_PATH_PATTERN = '/[^\\0]+[^\\/\\0]';
+
 // Semantic validation of the workload YAML: must be a mapping, and kind
 // (when present) must be one the CR accepts.
 export function validateWorkload(value: unknown): YamlIssue[] {

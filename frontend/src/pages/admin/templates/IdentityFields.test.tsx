@@ -101,6 +101,14 @@ describe('the Home volume fieldset of the General tab', () => {
     expect(await savedHomeVolume()).toEqual(want);
   });
 
+  it('flags a too-short mount path, and lets an empty one through', () => {
+    const { mountPath } = renderGeneral(stored());
+    fireEvent.change(mountPath, { target: { value: '/a' } });
+    expect(mountPath).toBeInvalid();
+    fireEvent.change(mountPath, { target: { value: '' } });
+    expect(mountPath).toBeValid();
+  });
+
   it('saves an untouched home volume as received', async () => {
     renderGeneral(stored());
     expect(await savedHomeVolume()).toEqual(stored());
