@@ -177,9 +177,9 @@ generate-check: $(FRONTEND_DEPS) ## Fail if generated files are stale
 # (CI only fires them on helm/** changes, so check does not chain this).
 # kubeconform needs docker and network (datreeio CRD catalog fallback).
 # Renders and schemas go under dist/ (gitignored) — NOT the repo-root
-# crd-schemas/ path CI uses: that directory is tracked on purpose (the
-# committed copy feeds yaml-language-server CRD completion in editors)
-# and must never be clobbered or cleaned here.
+# crd-schemas/: that directory is tracked on purpose (the committed copy
+# feeds yaml-language-server CRD completion in editors) and must never
+# be clobbered or cleaned here.
 helm-check: ## Every Helm CI gate (docker, network)
 	helm lint helm/waas
 	mkdir -p dist

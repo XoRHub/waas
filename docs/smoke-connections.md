@@ -51,6 +51,9 @@ Variables: `WAAS_SMOKE_URL` (without it the test **skips** — `go test
 KubeVirt; `selkies` is opt-in, `WAAS_SMOKE_PROTOCOLS=vnc,kasmvnc,selkies`:
 its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY_TIMEOUT` (default 5m),
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
+The zero-orphan test (`TestZeroOrphansAfterDeletion`, same package)
+needs `WAAS_SMOKE_USER` to be an **admin** account: it reads the admin
+workspace and session lists.
 
 ## Two hostnames
 

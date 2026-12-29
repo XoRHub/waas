@@ -153,8 +153,8 @@ consumers.
   `Chart.yaml` + `values.yaml`, using `helm/waas/README.md.gotmpl` as
   the template (badges, requirements and the values table are
   auto-generated; install/upgrade/production notes stay hand-written in
-  the template). `make helm-docs` regenerates it locally; the
-  `helm-docs drift check` step in `ci-helm.yml` re-runs the same
+  the template). `make helm-docs` regenerates it locally;
+  `make helm-check`, which `ci-helm.yml` runs, re-runs the same
   pinned version (`helm-docs`, pinned in `.mise.toml` — one pin for CI
   and local) and fails the build if the committed `README.md` doesn't
   match — same drift-gate pattern as the CRDs and the generated
