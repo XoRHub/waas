@@ -50,13 +50,14 @@ own the whole state (`*/metrics_test.go` in each module,
 
 `operator/test/envtest/` starts a real kube-apiserver + etcd
 (controller-runtime envtest) and runs the exact wiring of
-`cmd/main.go`: both validating webhooks plus the workspace reconciler.
+`cmd/main.go`: both validating webhooks, the workspace reconciler and
+the namespace janitor.
 The manager runs with the generated ClusterRole
 (`operator/config/rbac/role.yaml`, the one the chart's is checked
 against) and nothing more: a call that role does not cover fails here,
 for the paths the suite walks.
 
-It exists for the three things nothing else evaluates:
+It exists for the four things nothing else evaluates:
 
 1. **CRD schema as committed** (`crd_validation_test.go`) — the CEL
    one-of on WorkspaceImage, every enum, required fields, defaults.
@@ -71,6 +72,9 @@ It exists for the three things nothing else evaluates:
    deletionTimestamp semantics with the reconciler running, including
    the data-safety default (home PVC detached and labeled retained,
    never deleted implicitly).
+4. **Deleted-user namespace cleanup** (`deleted_owner_test.go`) — the
+   janitor's marker polling and namespace deletion under the generated
+   role.
 
 **Known limits — do not test these here:**
 

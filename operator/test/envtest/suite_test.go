@@ -50,6 +50,9 @@ import (
 // api-server (may stamp identity annotations on workspaces).
 const trustedWriter = "platform-api"
 
+// markerNamespace is where the janitor reads the deleted-user markers.
+const markerNamespace = "default"
+
 var (
 	envStarted bool
 	adminCli   client.Client // full-privilege client from envtest
@@ -157,6 +160,15 @@ func TestMain(m *testing.M) {
 			Probe:     func(string) error { return nil },
 		}).SetupWithManager(mgr); err != nil {
 			fmt.Fprintf(os.Stderr, "reconciler: %v\n", err)
+			return 1
+		}
+		// As cmd/main.go; the markers are polled fast for the tests.
+		if err := (&controller.NamespaceJanitor{
+			Client:          mgr.GetClient(),
+			MarkerNamespace: markerNamespace,
+			MarkerPoll:      200 * time.Millisecond,
+		}).SetupWithManager(mgr); err != nil {
+			fmt.Fprintf(os.Stderr, "namespace janitor: %v\n", err)
 			return 1
 		}
 

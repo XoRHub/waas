@@ -88,6 +88,13 @@ const (
 	// before letting a workspace target it.
 	LabelOwner = "waas.xorhub.io/owner"
 
+	// LabelDeletedOwner marks, on a Secret of the platform namespace, the
+	// account id of a user the api-server just deleted. The operator reads
+	// it to reclaim that owner's empty personal namespaces (a later account
+	// of the same name gets another id and would be refused there), then
+	// removes the Secret. Written only once the account row is gone.
+	LabelDeletedOwner = "waas.xorhub.io/deleted-owner"
+
 	// ManagerName is the LabelManagedBy value.
 	ManagerName = "waas-operator"
 

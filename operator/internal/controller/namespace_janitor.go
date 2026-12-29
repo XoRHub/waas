@@ -21,6 +21,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -34,6 +35,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -50,6 +52,12 @@ type NamespaceJanitor struct {
 	// probes VMs and tolerates the kind being absent.
 	KubeVirtAvailable bool
 	Recorder          record.EventRecorder
+
+	// MarkerNamespace is where the api-server leaves its deleted-user
+	// markers (the Workspace CR namespace); empty disables that cleanup.
+	// MarkerPoll is how often they are looked for, 30s when zero.
+	MarkerNamespace string
+	MarkerPoll      time.Duration
 }
 
 // Reconcile re-evaluates one namespace. Idempotent and conservative:
@@ -74,11 +82,11 @@ func (j *NamespaceJanitor) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		return ctrl.Result{}, nil
 	}
 
-	empty, err := j.isEmpty(ctx, ns.Name)
+	state, err := j.occupancy(ctx, ns.Name, false)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("evaluating namespace %s: %w", ns.Name, err)
 	}
-	if !empty {
+	if state != namespaceEmpty {
 		// No requeue: the deletion event of whatever is still inside
 		// re-triggers this reconcile.
 		return ctrl.Result{}, nil
@@ -94,47 +102,93 @@ func (j *NamespaceJanitor) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	return ctrl.Result{}, nil
 }
 
-// isEmpty reports whether nothing waas-managed lives in the namespace:
-// no Workspace (live OR terminating — its finalizer still needs the
-// namespace) targets it, and none of the managed content types has an
-// instance left. Retained home PVCs keep the managed-by label on
-// purpose, so a namespace holding user state is never reclaimed.
-func (j *NamespaceJanitor) isEmpty(ctx context.Context, name string) (bool, error) {
+// namespaceOccupancy is what still lives in a namespace.
+type namespaceOccupancy int
+
+const (
+	namespaceEmpty namespaceOccupancy = iota
+	// namespaceDraining: only objects already being deleted are left.
+	namespaceDraining
+	namespaceOccupied
+)
+
+// occupancy reports what still lives in the namespace: a Workspace
+// targeting it (a terminating one's finalizer still needs the namespace)
+// or an instance of one of the managed content types. Retained home PVCs
+// keep the managed-by label on purpose, so a namespace holding user state
+// is never reclaimed.
+//
+// With foreign set, what WaaS did not create counts too: an object of
+// those same kinds without the managed-by label, apart from the two
+// Kubernetes puts in every namespace by itself. The namespace's own
+// bootstrap (quota, network policy, pull-secret copies) never counts.
+func (j *NamespaceJanitor) occupancy(ctx context.Context, name string, foreign bool) (namespaceOccupancy, error) {
+	state := namespaceEmpty
 	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := j.List(ctx, workspaces); err != nil {
-		return false, fmt.Errorf("listing workspaces: %w", err)
+		return namespaceOccupied, fmt.Errorf("listing workspaces: %w", err)
 	}
 	for i := range workspaces.Items {
-		if workspaces.Items[i].EffectiveTargetNamespace() == name {
-			return false, nil
+		if workspaces.Items[i].EffectiveTargetNamespace() != name {
+			continue
 		}
+		if workspaces.Items[i].DeletionTimestamp.IsZero() {
+			return namespaceOccupied, nil
+		}
+		state = namespaceDraining
 	}
 	for _, gvk := range waasv1alpha2.WorkspaceContentGVKs() {
 		list := &unstructured.UnstructuredList{}
 		list.SetGroupVersionKind(gvk)
-		// Secrets need the full list: the shared pull-secret copies are
-		// managed-by us but are NOT workspace content — alone, they must
-		// never pin a DeleteWhenEmpty namespace (the namespace cascade
-		// reclaims them).
-		opts := []client.ListOption{client.InNamespace(name), client.MatchingLabels{labelManagedBy: managerName}}
-		if gvk.Kind != "Secret" {
-			opts = append(opts, client.Limit(1))
+		opts := []client.ListOption{client.InNamespace(name)}
+		if !foreign {
+			opts = append(opts, client.MatchingLabels{labelManagedBy: managerName})
+			// Secrets need the full list: the shared pull-secret copies are
+			// managed-by us but are NOT workspace content — alone, they must
+			// never pin a DeleteWhenEmpty namespace (the namespace cascade
+			// reclaims them).
+			if gvk.Kind != "Secret" {
+				opts = append(opts, client.Limit(1))
+			}
 		}
 		err := j.List(ctx, list, opts...)
 		if meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err) {
 			continue // optional kind (KubeVirt) not installed
 		}
 		if err != nil {
-			return false, fmt.Errorf("listing %s in %s: %w", gvk.Kind, name, err)
+			return namespaceOccupied, fmt.Errorf("listing %s in %s: %w", gvk.Kind, name, err)
 		}
 		for i := range list.Items {
-			if gvk.Kind == "Secret" && list.Items[i].GetLabels()[waasv1alpha2.LabelPullSecret] == "true" {
+			if notContent(gvk.Kind, &list.Items[i]) {
 				continue
 			}
-			return false, nil
+			if list.Items[i].GetDeletionTimestamp() == nil {
+				return namespaceOccupied, nil
+			}
+			state = namespaceDraining
 		}
 	}
-	return true, nil
+	return state, nil
+}
+
+// notContent reports the objects that never hold a namespace open: the
+// operator's pull-secret copies, and what Kubernetes itself creates in
+// every namespace (the cluster CA bundle, the default service account's
+// token on clusters that still mint one).
+func notContent(kind string, obj *unstructured.Unstructured) bool {
+	labels := obj.GetLabels()
+	if labels[labelManagedBy] == managerName {
+		return kind == "Secret" && labels[waasv1alpha2.LabelPullSecret] == "true"
+	}
+	switch kind {
+	case "ConfigMap":
+		return obj.GetName() == "kube-root-ca.crt"
+	case "Secret":
+		secretType, _, _ := unstructured.NestedString(obj.Object, "type")
+		return secretType == string(corev1.SecretTypeServiceAccountToken) &&
+			obj.GetAnnotations()[corev1.ServiceAccountNameKey] == "default"
+	}
+	return false
 }
 
 // SetupWithManager wires the janitor: it watches the managed namespaces
@@ -177,6 +231,12 @@ func (j *NamespaceJanitor) SetupWithManager(mgr ctrl.Manager) error {
 		vm := &unstructured.Unstructured{}
 		vm.SetGroupVersionKind(waasv1alpha2.VirtualMachineGVK)
 		b = b.Watches(vm, mapToNamespace)
+	}
+	if j.MarkerNamespace != "" {
+		// A plain runnable: started with the controllers, on the leader only.
+		if err := mgr.Add(manager.RunnableFunc(j.pollDeletedOwners)); err != nil {
+			return err
+		}
 	}
 	return b.Complete(j)
 }

@@ -16,11 +16,12 @@ import (
 )
 
 var (
-	// NamespaceReclaims counts namespaces deleted by the janitor (cleanup
-	// policy DeleteWhenEmpty, provably empty).
+	// NamespaceReclaims counts namespaces deleted by the janitor: provably
+	// empty, under the DeleteWhenEmpty policy or after their owner's
+	// deletion.
 	NamespaceReclaims = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "waas_operator_namespace_reclaims_total",
-		Help: "Namespaces reclaimed by the janitor (DeleteWhenEmpty policy, empty).",
+		Help: "Empty namespaces reclaimed by the janitor (DeleteWhenEmpty policy, or deleted owner).",
 	})
 
 	// TeardownFailures counts failed finalizer passes (mirror of the

@@ -185,10 +185,18 @@ func main() {
 	// (no extra deployment): it reclaims empty DeleteWhenEmpty namespaces
 	// once their content is ACTUALLY gone — the workspace finalizer cannot
 	// decide that synchronously (pvc-protection, pod grace periods).
+	// It also reclaims the empty personal namespaces of deleted accounts,
+	// from the markers the api-server leaves next to the Workspace CRs.
+	// The chart names that namespace; without it, it is the platform's.
+	workspacesNamespace := os.Getenv("WAAS_WORKSPACES_NAMESPACE")
+	if workspacesNamespace == "" {
+		workspacesNamespace = platformNamespace
+	}
 	if err := (&controller.NamespaceJanitor{
 		Client:            mgr.GetClient(),
 		KubeVirtAvailable: kubeVirtAvailable,
 		Recorder:          mgr.GetEventRecorderFor("waas-operator"), //nolint:staticcheck // SA1019: see above
+		MarkerNamespace:   workspacesNamespace,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "NamespaceJanitor")
 		os.Exit(1)
