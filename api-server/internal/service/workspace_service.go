@@ -3,8 +3,7 @@ package service
 // This file owns creation, listing/fetching and deletion of workspaces. The
 // connect flow lives in workspace_connect.go. Do NOT add new responsibilities
 // here: they live in a dedicated workspace_<feature>.go satellite (see
-// workspace_connect.go, workspace_events.go, workspace_resize.go,
-// workspace_lifecycle.go).
+// workspace_events.go, workspace_resize.go, workspace_lifecycle.go).
 
 import (
 	"context"

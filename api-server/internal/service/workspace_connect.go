@@ -2,8 +2,9 @@ package service
 
 // This file owns the connect flow of WorkspaceService (workspace_service.go):
 // opening a desktop session, its protocol and guacd parameter overrides, the
-// policy grants and the connection info the frontend consumes. Do NOT split
-// new responsibilities off here without a dedicated workspace_<feature>.go.
+// policy grants, and the connection info wwt resolves over the internal API
+// (credentials included: never the frontend). Do NOT add new responsibilities
+// here: they live in a dedicated workspace_<feature>.go satellite.
 
 import (
 	"context"
