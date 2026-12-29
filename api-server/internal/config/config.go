@@ -125,9 +125,6 @@ type WoLConfig struct {
 	AuthToken string
 }
 
-// Enabled reports whether a WoL relay is configured.
-func (w WoLConfig) Enabled() bool { return w.RelayURL != "" }
-
 // OIDCConfig is the SSO provider wiring.
 type OIDCConfig struct {
 	// IssuerURL is the OIDC discovery issuer, e.g.

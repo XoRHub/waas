@@ -832,11 +832,11 @@ func templateVisibilityFixture(t *testing.T) *GovernanceService {
 			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "Old", Image: "reg/b:1", Protocols: vncProtocols},
 		},
 		&waasv1alpha2.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: "ws-alice", Labels: map[string]string{ownerLabel: "u-alice"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-alice", Labels: map[string]string{waasv1alpha2.LabelOwner: "u-alice"}},
 			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-old"},
 		},
 		&waasv1alpha2.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: "ws-carol", Labels: map[string]string{ownerLabel: "u-carol"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-carol", Labels: map[string]string{waasv1alpha2.LabelOwner: "u-carol"}},
 			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-b"},
 		},
 	}
@@ -1248,7 +1248,7 @@ func TestTemplateAllowedGroupsMatrix(t *testing.T) {
 			Spec:       waasv1alpha2.WorkspaceTemplateSpec{DisplayName: "OpsEng", Image: "reg/eng/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"}},
 		},
 		&waasv1alpha2.Workspace{
-			ObjectMeta: metav1.ObjectMeta{Name: "ws-plain", Labels: map[string]string{ownerLabel: "u-plain"}},
+			ObjectMeta: metav1.ObjectMeta{Name: "ws-plain", Labels: map[string]string{waasv1alpha2.LabelOwner: "u-plain"}},
 			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "tpl-ops"},
 		},
 	}

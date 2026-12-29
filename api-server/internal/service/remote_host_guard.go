@@ -128,6 +128,14 @@ func (g *HostGuard) Check(ctx context.Context, host string) error {
 	if !strings.Contains(name, ".") {
 		return denyHost(host)
 	}
+	// A host name never ends in a numeric label: a name that does is an
+	// IPv4 address in a short or hex notation, which only the dotted
+	// decimal form above is accepted for.
+	last := name[strings.LastIndex(name, ".")+1:]
+	if strings.HasPrefix(last, "0x") || (last != "" && strings.Trim(last, "0123456789") == "") {
+		return apierror.BadRequest(fmt.Sprintf(
+			"hostname %q is not a valid host name or IPv4 address; write IPv4 as four decimal numbers without leading zeros", host))
+	}
 	for _, suffix := range []string{".svc", ".svc." + g.clusterDomain, "." + g.clusterDomain} {
 		if strings.HasSuffix(name, suffix) {
 			return denyHost(host)

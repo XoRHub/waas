@@ -318,7 +318,7 @@ func (s *WorkspaceService) checkChangeAsCaller(ctx context.Context, actor Actor,
 		return err
 	}
 	judged.Annotations = identityAnnotations(user)
-	id := userIdentity(user)
+	id := identityFor(user)
 	pol, _, denial := policy.Resolve(policies, id)
 	if denial == nil {
 		denial = policy.CheckOverrides(judged, tpl, pol, id, s.defaultNamespacePattern)

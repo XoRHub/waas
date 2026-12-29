@@ -572,7 +572,7 @@ func TestUpdateOverridesJudgedByCurrentRole(t *testing.T) {
 	twoCPU := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")}
 	ws := &waasv1alpha2.Workspace{
 		ObjectMeta: metav1.ObjectMeta{Name: "marc-box", Namespace: testNS,
-			Labels:      map[string]string{ownerLabel: "u1"},
+			Labels:      map[string]string{waasv1alpha2.LabelOwner: "u1"},
 			Annotations: map[string]string{waasv1alpha2.AnnotationRole: "admin"}},
 		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: "u1",
 			Resources: &corev1.ResourceRequirements{Requests: twoCPU, Limits: twoCPU},

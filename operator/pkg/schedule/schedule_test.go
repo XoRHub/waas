@@ -145,3 +145,23 @@ func TestLastEdgeAcrossSeveralCrons(t *testing.T) {
 		t.Fatal("up since 08:00, must not be down at noon")
 	}
 }
+
+// A schedule with one kind of cron only: that kind alone decides.
+func TestScheduledDownWithOneKindOfCron(t *testing.T) {
+	now := mustTime(t, "2026-07-08T12:00:00Z")
+	for _, tc := range []struct {
+		name string
+		spec Spec
+		down bool
+	}{
+		{"start only", Spec{Timezone: "UTC", Uptime: []string{"0 8 * * *"}}, false},
+		{"stop only", Spec{Timezone: "UTC", Downtime: []string{"0 8 * * *"}}, true},
+	} {
+		if down, ok := tc.spec.ScheduledDown(now); !ok || down != tc.down {
+			t.Errorf("%s: ScheduledDown = %v %v, want %v true", tc.name, down, ok, tc.down)
+		}
+		if edge, ok := tc.spec.NextEdge(now); !ok || !edge.Time.Equal(mustTime(t, "2026-07-09T08:00:00Z")) {
+			t.Errorf("%s: NextEdge = %+v %v, want tomorrow 08:00", tc.name, edge, ok)
+		}
+	}
+}

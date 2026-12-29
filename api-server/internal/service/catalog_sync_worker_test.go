@@ -1186,3 +1186,51 @@ func TestCatalogSyncWorkerRegistryAPILinuxserver(t *testing.T) {
 		t.Errorf("catalog_entries changed on a failed sync: %+v %v", after, err)
 	}
 }
+
+// A manifest read from a ConfigMap or a Secret: a missing key is a sync
+// failure that names it.
+func TestCatalogSyncWorkerConfigMapAndSecretSources(t *testing.T) {
+	cm := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "manifest", Namespace: "default"},
+		Data:       map[string]string{catalogDefaultKey: workerCatalogManifest},
+	}
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "manifest", Namespace: "default"},
+		Data:       map[string][]byte{"catalog": []byte(workerCatalogManifest)},
+	}
+	fromCM := func(key string) waasv1alpha2.ImageCatalogSource {
+		return waasv1alpha2.ImageCatalogSource{ConfigMapKeyRef: &waasv1alpha2.CatalogConfigMapSource{Name: "manifest", Key: key}}
+	}
+	fromSecret := func(key string) waasv1alpha2.ImageCatalogSource {
+		return waasv1alpha2.ImageCatalogSource{SecretKeyRef: &waasv1alpha2.CatalogSecretSource{Name: "manifest", Key: key}}
+	}
+	for _, tc := range []struct {
+		name    string
+		from    waasv1alpha2.ImageCatalogSource
+		wantErr string // empty: the sync succeeds
+	}{
+		{name: "configmap default key", from: fromCM("")},
+		{name: "configmap missing key", from: fromCM("nope"), wantErr: `has no "nope" key`},
+		{name: "secret", from: fromSecret("catalog")},
+		{name: "secret missing key", from: fromSecret("nope"), wantErr: `has no "nope" key`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			img := workerRegistryImage("waas-images", &waasv1alpha2.ImageCatalogSpec{From: tc.from})
+			w, _, catalogRepo := catalogWorkerFixture(t, img, cm.DeepCopy(), secret.DeepCopy())
+			err := w.SyncNow(context.Background(), img)
+			entries, listErr := catalogRepo.ListEntries(context.Background(), "waas-images")
+			if listErr != nil {
+				t.Fatal(listErr)
+			}
+			if tc.wantErr == "" {
+				if err != nil || len(entries) != 2 {
+					t.Fatalf("SyncNow = %v, %d entries, want 2", err, len(entries))
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || len(entries) != 0 {
+				t.Fatalf("SyncNow = %v, %d entries, want %q and none", err, len(entries), tc.wantErr)
+			}
+		})
+	}
+}

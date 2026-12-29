@@ -34,8 +34,6 @@ import (
 	"github.com/xorhub/waas/shared/auth"
 )
 
-const ownerLabel = "waas.xorhub.io/owner"
-
 // WorkspaceService is the business logic around Workspace CRs: quota, RBAC
 // scoping, lifecycle actions and desktop connections. It only ever creates
 // CRs — the operator turns them into pods/VMs.
@@ -135,7 +133,7 @@ type CreateWorkspaceInput struct {
 func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]model.Workspace, error) {
 	opts := []client.ListOption{client.InNamespace(s.namespace)}
 	if !all {
-		opts = append(opts, client.MatchingLabels{ownerLabel: actor.ID})
+		opts = append(opts, client.MatchingLabels{waasv1alpha2.LabelOwner: actor.ID})
 	}
 	list := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, list, opts...); err != nil {
@@ -227,7 +225,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 	// pattern > built-in — so UI display and enforcement cannot diverge).
 	targetNamespace := in.TargetNamespace
 	if targetNamespace == "" {
-		targetNamespace, err = s.resolveDefaultNamespace(tpl, owner.Username, owner.ID, in.DisplayName)
+		targetNamespace, err = s.resolveDefaultNamespace(tpl, owner, in.DisplayName)
 		if err != nil {
 			return nil, apierror.BadRequest(fmt.Sprintf("template placement: %v", err))
 		}
@@ -246,7 +244,7 @@ func (s *WorkspaceService) Create(ctx context.Context, actor Actor, in CreateWor
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
 			Namespace:   s.namespace,
-			Labels:      map[string]string{ownerLabel: owner.ID},
+			Labels:      map[string]string{waasv1alpha2.LabelOwner: owner.ID},
 			Annotations: identityAnnotations(owner),
 		},
 		Spec: waasv1alpha2.WorkspaceSpec{
@@ -391,9 +389,7 @@ func (s *WorkspaceService) view(ctx context.Context, ws *waasv1alpha2.Workspace,
 	return m
 }
 
-// Delete removes the Workspace CR. The operator tears down compute; the home
-// volume is intentionally retained.
-// Delete removes a workspace. keepVolume carries the user's home-volume
+// Delete removes the Workspace CR; the operator tears down compute. keepVolume carries the user's home-volume
 // choice: true (the default) detaches it as a retained volume — still
 // owned, still counted against the storage quota; false stamps the
 // explicit opt-in annotation the operator's finalizer requires before
@@ -462,13 +458,9 @@ func paramRightsOf(user *model.User, policies []waasv1alpha2.WorkspacePolicy, po
 	if user == nil || policiesErr != nil {
 		return nil
 	}
-	id := userIdentity(user)
+	id := identityFor(user)
 	pol, _, _ := policy.Resolve(policies, id)
 	return &paramRights{id: id, pol: pol}
-}
-
-func userIdentity(u *model.User) policy.Identity {
-	return policy.Identity{Owner: u.ID, Username: u.Username, Groups: u.Groups}
 }
 
 // identityAnnotations is a user's identity as a workspace carries it.
@@ -695,15 +687,9 @@ func policyDenial(err error) (string, bool) {
 
 // resolveDefaultNamespace applies the placement precedence chain for one
 // creation: template pattern > global pattern > built-in.
-func (s *WorkspaceService) resolveDefaultNamespace(tpl *waasv1alpha2.WorkspaceTemplate, username, userID, displayName string) (string, error) {
-	pattern := naming.EffectivePattern(tpl.Spec.PlacementNamespacePattern(), s.defaultNamespacePattern)
-	return naming.ResolveNamespace(pattern, naming.PatternValues{
-		User:         username,
-		UserID:       userID,
-		Workspace:    displayName,
-		TemplateName: tpl.Name,
-		OS:           string(tpl.Spec.OS),
-	})
+func (s *WorkspaceService) resolveDefaultNamespace(tpl *waasv1alpha2.WorkspaceTemplate, owner *model.User, displayName string) (string, error) {
+	ws := &waasv1alpha2.Workspace{Spec: waasv1alpha2.WorkspaceSpec{DisplayName: displayName}}
+	return policy.ResolvedDefaultNamespace(ws, tpl, identityFor(owner), s.defaultNamespacePattern)
 }
 
 // NamespacePreview resolves the namespace a workspace WOULD land in for
@@ -720,7 +706,7 @@ func (s *WorkspaceService) NamespacePreview(ctx context.Context, actor Actor, te
 	if err != nil {
 		return "", err
 	}
-	return s.resolveDefaultNamespace(tpl, owner.Username, owner.ID, displayName)
+	return s.resolveDefaultNamespace(tpl, owner, displayName)
 }
 
 // resolveWorkloadName derives the frozen workload name from the display

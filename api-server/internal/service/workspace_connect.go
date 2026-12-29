@@ -357,7 +357,7 @@ func resolvePolicyGrants(ctx context.Context, kube client.Client, namespace stri
 	if err := kube.List(ctx, policies, client.InNamespace(namespace)); err != nil {
 		return driver.Grants{}
 	}
-	pol, _, denial := policy.Resolve(policies.Items, userIdentity(user))
+	pol, _, denial := policy.Resolve(policies.Items, identityFor(user))
 	if denial != nil {
 		return driver.Grants{}
 	}

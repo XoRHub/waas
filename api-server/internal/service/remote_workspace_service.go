@@ -689,9 +689,6 @@ func (s *RemoteWorkspaceService) Wake(ctx context.Context, actor Actor, id strin
 	return nil
 }
 
-// WoLEnabled reports whether the platform can emit WoL packets (relay set).
-func (s *RemoteWorkspaceService) WoLEnabled() bool { return s.wol != nil }
-
 // canonicalMAC normalizes a MAC (already validated) to colon form; empty
 // stays empty.
 func canonicalMAC(mac string) string {
@@ -740,7 +737,7 @@ func (s *RemoteWorkspaceService) writeCredentials(ctx context.Context, rw *model
 	}
 	secret.Labels["app.kubernetes.io/managed-by"] = "waas-api-server"
 	secret.Labels["waas.xorhub.io/remote-workspace"] = rw.ID
-	secret.Labels[ownerLabel] = rw.OwnerID
+	secret.Labels[waasv1alpha2.LabelOwner] = rw.OwnerID
 
 	supplied := in.secretKeys()
 	for _, key := range stale {

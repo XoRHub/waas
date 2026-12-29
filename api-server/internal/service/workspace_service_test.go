@@ -330,7 +330,7 @@ func seedOwnedWorkspace(t *testing.T, f *remoteFixture, name, owner string) {
 			Name:      name,
 			Namespace: testNS,
 			UID:       types.UID("uid-" + name),
-			Labels:    map[string]string{ownerLabel: owner},
+			Labels:    map[string]string{waasv1alpha2.LabelOwner: owner},
 		},
 		Spec: waasv1alpha2.WorkspaceSpec{TemplateRef: "xfce", Owner: owner},
 	}

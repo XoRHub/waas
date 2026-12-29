@@ -79,7 +79,7 @@ func (h *EventHub) Notify(kind, ownerID string) {
 // ctx ends, restarting the watch with a small backoff on failure.
 func (h *EventHub) RunWorkspaceWatch(ctx context.Context, kube client.WithWatch, namespace string) {
 	h.RunWatch(ctx, kube, &waasv1alpha2.WorkspaceList{}, "workspaces",
-		func(obj client.Object) string { return obj.GetLabels()[ownerLabel] },
+		func(obj client.Object) string { return obj.GetLabels()[waasv1alpha2.LabelOwner] },
 		client.InNamespace(namespace))
 }
 

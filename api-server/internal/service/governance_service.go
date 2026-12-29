@@ -209,35 +209,13 @@ func (s *GovernanceService) Quota(ctx context.Context, actor Actor) (*model.Quot
 			status.AllowedOverrides = append(status.AllowedOverrides, string(f))
 		}
 	}
-	if agg := pol.Spec.Limits.Aggregate; agg != nil {
-		status.Limits = map[string]string{}
-		if agg.CPU != nil {
-			status.Limits["cpu"] = agg.CPU.String()
-		}
-		if agg.Memory != nil {
-			status.Limits["memory"] = agg.Memory.String()
-		}
-		if agg.Storage != nil {
-			status.Limits["storage"] = agg.Storage.String()
-		}
-	}
+	status.Limits = aggregateToModel(pol.Spec.Limits.Aggregate)
 	if pw := pol.Spec.Limits.PerWorkspace; pw != nil {
 		desktop := perWorkspaceToModel(pw)
 		status.PerWorkspace = nonEmpty(map[string]string{"cpu": desktop.CPU, "memory": desktop.Memory, "home": desktop.Home})
 	}
 	status.Defaults = sizeToMap(pol.Spec.Limits.Defaults)
-	if lc := pol.Spec.Lifecycle; lc != nil {
-		status.Lifecycle = map[string]string{}
-		if lc.IdleSuspendAfter != nil {
-			status.Lifecycle["idleSuspendAfter"] = lc.IdleSuspendAfter.Duration.String()
-		}
-		if lc.IdleDisconnectAfter != nil {
-			status.Lifecycle["idleDisconnectAfter"] = lc.IdleDisconnectAfter.Duration.String()
-		}
-		if lc.MaxLifetime != nil {
-			status.Lifecycle["maxLifetime"] = lc.MaxLifetime.Duration.String()
-		}
-	}
+	status.Lifecycle = lifecycleToModel(pol.Spec.Lifecycle)
 	return status, nil
 }
 
@@ -1103,18 +1081,7 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	if pw := perWorkspaceToModel(pol.Spec.Limits.PerWorkspace); pw.CPU+pw.Memory+pw.Home != "" || len(pw.Sidecars) > 0 {
 		m.Limits.PerWorkspace = &pw
 	}
-	if agg := pol.Spec.Limits.Aggregate; agg != nil {
-		m.Limits.Aggregate = map[string]string{}
-		if agg.CPU != nil {
-			m.Limits.Aggregate["cpu"] = agg.CPU.String()
-		}
-		if agg.Memory != nil {
-			m.Limits.Aggregate["memory"] = agg.Memory.String()
-		}
-		if agg.Storage != nil {
-			m.Limits.Aggregate["storage"] = agg.Storage.String()
-		}
-	}
+	m.Limits.Aggregate = aggregateToModel(pol.Spec.Limits.Aggregate)
 	m.Limits.Defaults = sizeToMap(pol.Spec.Limits.Defaults)
 	if c := pol.Spec.Clipboard; c != nil {
 		m.Clipboard = &model.ClipboardPolicyModel{
@@ -1131,18 +1098,7 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 		m.Audio = &model.AudioPolicyModel{Playback: a.Playback, Microphone: a.Microphone}
 	}
 	m.Watermark = pol.Spec.Watermark
-	if lc := pol.Spec.Lifecycle; lc != nil {
-		m.Lifecycle = map[string]string{}
-		if lc.IdleSuspendAfter != nil {
-			m.Lifecycle["idleSuspendAfter"] = lc.IdleSuspendAfter.Duration.String()
-		}
-		if lc.IdleDisconnectAfter != nil {
-			m.Lifecycle["idleDisconnectAfter"] = lc.IdleDisconnectAfter.Duration.String()
-		}
-		if lc.MaxLifetime != nil {
-			m.Lifecycle["maxLifetime"] = lc.MaxLifetime.Duration.String()
-		}
-	}
+	m.Lifecycle = lifecycleToModel(pol.Spec.Lifecycle)
 	if ov := pol.Spec.Overrides; ov != nil {
 		m.Overrides = &model.PolicyOverridesModel{AllowedFields: []string{}}
 		for _, f := range ov.AllowedFields {
@@ -1151,6 +1107,43 @@ func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	}
 	m.RemoteWorkspaces = pol.Spec.RemoteWorkspaces
 	return m
+}
+
+// aggregateToModel: nil without an aggregate block, a non-nil (possibly
+// empty) map with one.
+func aggregateToModel(agg *waasv1alpha2.AggregateCaps) map[string]string {
+	if agg == nil {
+		return nil
+	}
+	out := map[string]string{}
+	if agg.CPU != nil {
+		out["cpu"] = agg.CPU.String()
+	}
+	if agg.Memory != nil {
+		out["memory"] = agg.Memory.String()
+	}
+	if agg.Storage != nil {
+		out["storage"] = agg.Storage.String()
+	}
+	return out
+}
+
+// lifecycleToModel keeps the same nil/empty rule as aggregateToModel.
+func lifecycleToModel(lc *waasv1alpha2.PolicyLifecycle) map[string]string {
+	if lc == nil {
+		return nil
+	}
+	out := map[string]string{}
+	if lc.IdleSuspendAfter != nil {
+		out["idleSuspendAfter"] = lc.IdleSuspendAfter.Duration.String()
+	}
+	if lc.IdleDisconnectAfter != nil {
+		out["idleDisconnectAfter"] = lc.IdleDisconnectAfter.Duration.String()
+	}
+	if lc.MaxLifetime != nil {
+		out["maxLifetime"] = lc.MaxLifetime.Duration.String()
+	}
+	return out
 }
 
 // perWorkspaceToModel is the one CR → REST mapping of limits.perWorkspace
