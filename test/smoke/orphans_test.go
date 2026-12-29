@@ -112,7 +112,7 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 		labels := ns.GetLabels()
 		nsMustGo = labels[waasv1alpha2.LabelManagedBy] == waasv1alpha2.ManagerName &&
 			labels[waasv1alpha2.LabelCleanup] == string(waasv1alpha2.CleanupDeleteWhenEmpty) &&
-			c.aloneInNamespace(ctx, kube, ws.Namespace, crName)
+			c.aloneInNamespace(ws.Namespace, crName)
 	}
 
 	// Delete WITH the home volume: the explicit opt-in must leave nothing.
@@ -173,12 +173,12 @@ func clusterLeftovers(ctx context.Context, t *testing.T, kube k8sclient.Client, 
 
 // aloneInNamespace reports whether no OTHER workspace targets the same
 // namespace (admin view: every workspace is visible).
-func (c *client_) aloneInNamespace(_ context.Context, _ k8sclient.Client, namespace, crName string) bool {
+func (c *client_) aloneInNamespace(namespace, crName string) bool {
 	var all []struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
 	}
-	c.do("GET", "/api/v1/workspaces", nil, &all)
+	c.do("GET", "/api/v1/admin/workspaces", nil, &all)
 	for _, w := range all {
 		if w.Namespace == namespace && w.Name != crName {
 			return false
