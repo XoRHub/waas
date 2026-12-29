@@ -555,6 +555,42 @@ func TestDeleteSurvivesAMarkerTheClusterRefuses(t *testing.T) {
 	}
 }
 
+// A cluster that hangs on the marker spends the whole post-commit
+// deadline: the audit entry must already be written by then.
+func TestDeleteAuditsBeforeWritingTheMarker(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	audited := -1
+	kube := createHook{Client: f.kube, hook: func() {
+		logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "user.deleted"}, 1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audited = len(logs)
+	}}
+	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(kube, testNS)
+
+	if err := svc.Delete(ctx, Actor{ID: "u-admin", Role: "admin"}, "u-alice"); err != nil {
+		t.Fatal(err)
+	}
+	if audited != 1 {
+		t.Fatalf("user.deleted must be recorded before the marker is written, found %d entries at that point", audited)
+	}
+}
+
+type createHook struct {
+	client.Client
+	hook func()
+}
+
+func (c createHook) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	c.hook()
+	return c.Client.Create(ctx, obj, opts...)
+}
+
 type refusingCreate struct{ client.Client }
 
 func (refusingCreate) Create(context.Context, client.Object, ...client.CreateOption) error {
