@@ -18,13 +18,10 @@ import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
 import { toggleFullscreen } from '@/lib/fullscreen';
 import { bindKeyboardLock } from '@/lib/keyboard';
-import {
-  CaptureRefused,
-  startMicrophone,
-  startPlayback,
-  type AudioEnd,
-  type AudioLink,
-} from '@/lib/kasmAudio';
+import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
+import { useAudioLink } from '@/hooks/useAudioLink';
+import { ClipboardStatus } from '@/components/sessionOverlay/ClipboardStatus';
+import { OverlayToggle } from '@/components/sessionOverlay/OverlayToggle';
 import { useAuthStore } from '@/stores/authStore';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
@@ -599,133 +596,5 @@ export function SessionOverlay({
         </div>
       )}
     </div>
-  );
-}
-
-// useAudioLink keeps one audio link (playback or microphone) open while
-// its toggle is on, the policy grants it and a session id is known,
-// restarting it when the session changes (reconnect) and reporting why
-// it ended on its own as an i18n key. Turning the toggle on clears the
-// last error; losing the grant (a reconnect under a stricter policy)
-// turns it off, so a later grant does not silently reopen the link.
-function useAudioLink(
-  workspaceId: string,
-  sessionId: string | null,
-  start: (
-    workspaceId: string,
-    sessionId: string,
-    onEnd: (reason: AudioEnd) => void,
-  ) => Promise<AudioLink>,
-  granted: boolean,
-) {
-  const [on, setOn] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Adjusted during render, not in an effect: the link's effect below
-  // never runs with on && !granted.
-  if (on && !granted) setOn(false);
-  useEffect(() => {
-    if (!on || !sessionId) return;
-    let link: AudioLink | undefined;
-    let cancelled = false;
-    const fail = (key: string) => {
-      setOn(false);
-      setError(key);
-    };
-    start(workspaceId, sessionId, (reason) =>
-      fail(reason === 'closed' ? 'overlay.audioClosed' : 'overlay.audioUnavailable'),
-    ).then(
-      (l) => {
-        if (cancelled) l.stop();
-        else link = l;
-      },
-      (e: unknown) =>
-        fail(e instanceof CaptureRefused ? 'overlay.micDenied' : 'overlay.audioUnavailable'),
-    );
-    return () => {
-      cancelled = true;
-      link?.stop();
-    };
-  }, [on, sessionId, workspaceId, start]);
-  return {
-    on,
-    error,
-    toggle: (v: boolean) => {
-      setError(null);
-      setOn(v);
-    },
-  };
-}
-
-// ClipboardStatus renders a read-only allowed/blocked line — for the
-// kasmvnc path, where the container enforces the clipboard and there is no
-// live toggle to flip. Same visual grammar as OverlayToggle (🔒 + dimming)
-// minus the checkbox.
-function ClipboardStatus({
-  label,
-  allowed,
-  allowedText,
-  deniedText,
-}: {
-  label: string;
-  allowed: boolean;
-  allowedText: string;
-  deniedText: string;
-}) {
-  return (
-    <div
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-    >
-      <span className="flex items-center gap-1.5">
-        {label}
-        {!allowed && <span className="text-xs">🔒</span>}
-      </span>
-      <span className={`text-[11px] ${allowed ? 'text-emerald-300' : 'text-slate-400'}`}>
-        {allowed ? allowedText : deniedText}
-      </span>
-    </div>
-  );
-}
-
-function OverlayToggle({
-  label,
-  live,
-  checked,
-  allowed,
-  deniedReason,
-  onChange,
-}: {
-  label: string;
-  live?: boolean;
-  checked: boolean;
-  allowed: boolean;
-  deniedReason: string;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-      title={allowed ? undefined : deniedReason}
-    >
-      <span className="flex items-center gap-1.5">
-        {label}
-        {live && allowed && (
-          <span className="rounded bg-emerald-900/60 px-1 text-[10px] uppercase text-emerald-300">
-            live
-          </span>
-        )}
-        {!allowed && <span className="text-xs">🔒</span>}
-      </span>
-      <input
-        type="checkbox"
-        className="accent-blue-500"
-        checked={checked}
-        disabled={!allowed}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
   );
 }
