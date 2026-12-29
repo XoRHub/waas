@@ -113,7 +113,7 @@ spec:
             - name: WAAS_DESKTOPS_HOST
               value: {{ . | quote }}
             {{- end }}
-            {{- if .Values.desktops.allowSharedOrigin }}
+            {{- if eq (toString .Values.desktops.allowSharedOrigin) "true" }}
             - name: WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN
               value: "true"
             {{- end }}

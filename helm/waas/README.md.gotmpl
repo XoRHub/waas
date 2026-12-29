@@ -104,7 +104,8 @@ serves KasmVNC desktops on a single hostname, choose one:
   ```
 
   Then only allow images you trust, and do not administer WaaS from an
-  account that opens KasmVNC desktops.
+  account that opens KasmVNC desktops. After withdrawing this opt-in,
+  restart wwt to cut the KasmVNC sessions already running.
 
 A platform that already sets `desktops.host`, or serves no KasmVNC desktop,
 has nothing to do. Selkies, VNC, RDP and SSH sessions are not concerned.

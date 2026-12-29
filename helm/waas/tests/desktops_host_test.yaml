@@ -73,6 +73,21 @@ tests:
           pattern: "allowSharedOrigin"
         template: NOTES.txt
 
+  # --set-string, or a quoted value: a non-empty string is truthy.
+  - it: refuses the shared origin on the string "false"
+    set:
+      desktops.allowSharedOrigin: "false"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN")]
+        template: api-server/deployment.yaml
+      - matchRegexRaw:
+          pattern: "WARNING: KasmVNC sessions are refused: desktops.host is not set"
+        template: NOTES.txt
+      - matchRegexRaw:
+          pattern: "--set desktops.allowSharedOrigin=true"
+        template: NOTES.txt
+
   # The desktops' pages leave the portal's rule: none of their routes stays.
   - it: routes the desktops' pages on their own hostname only (Ingress)
     template: ingress.yaml

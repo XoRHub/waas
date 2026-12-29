@@ -561,10 +561,12 @@ A platform that serves KasmVNC sets the chart's `desktops.host`, or
 accepts the shared origin with `desktops.allowSharedOrigin`
 (`WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN`). With neither, the api-server
 refuses the kasmvnc session with a `409` naming both settings, on
-`/connect` and on the token refresh (`checkOrigin`,
-`api-server/internal/service/workspace_connect.go`); wwt serves nothing
-without a token of such a session, so it has no check of its own. Selkies
-is not held to it.
+`/connect`, on the token refresh and on the connection info wwt resolves
+before serving a session (`checkOrigin`,
+`api-server/internal/service/workspace_connect.go`), so wwt has no check
+of its own. A stream already open is not cut: after withdrawing the
+opt-in, restart wwt to cut the running sessions. Selkies is not held to
+it.
 
 With the opt-in and no `desktops.host`, everything above is served on the
 portal's hostname, and the desktops' pages share the portal's origin.

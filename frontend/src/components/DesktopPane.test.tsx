@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
+import { ApiError } from '@/lib/api';
 import { DESKTOP_GESTURE } from '@/lib/kasmAudio';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, User } from '@/types';
@@ -203,6 +204,23 @@ describe('DesktopPane', () => {
     render(<DesktopPane workspaceId="w1" onCapabilities={onCapabilities} />);
 
     await waitFor(() => expect(onCapabilities).toHaveBeenCalledWith(capabilities, 'rdp'));
+  });
+
+  it('shows why /connect refused the session, and does not retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const detail = 'KasmVNC desktops are not enabled on this platform';
+      apiMock.api.post.mockRejectedValue(
+        new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail }),
+      );
+      render(<DesktopPane workspaceId="w1" />);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(screen.getByText(detail)).toBeTruthy();
+      expect(apiMock.api.post.mock.calls).toEqual([['/api/v1/workspaces/w1/connect', undefined]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows the warnings of /connect over the session until dismissed', async () => {

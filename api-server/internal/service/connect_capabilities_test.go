@@ -14,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -186,6 +187,34 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		f.workspace.WithDesktopsHost("desktops.example.com")
 		if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"}); err != nil {
 			t.Errorf("connect with a desktops host: %v", err)
+		}
+	})
+
+	// The origin is checked on the protocol the session ends up with, not
+	// on the one asked: the workspace's default, or the fallback to it.
+	t.Run("shared origin on the default protocol", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = tpl.Spec.Protocols[1:]
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		ws := &waasv1alpha2.Workspace{}
+		if err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "w1"}, ws); err != nil {
+			t.Fatal(err)
+		}
+		ws.Status.Protocol, ws.Status.Port = "kasmvnc", 6901
+		ws.Status.Protocols = []waasv1alpha2.WorkspaceProtocolStatus{{Name: "kasmvnc", Port: 6901, Default: true}}
+		if err := f.kube.Status().Update(ctx, ws); err != nil {
+			t.Fatal(err)
+		}
+		for what, asked := range map[string]string{"empty": "", "no longer offered": "vnc"} {
+			f.workspace.WithSharedOrigin(true)
+			if res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: asked}); err != nil || res.Protocol != "kasmvnc" {
+				t.Errorf("%s, origin accepted: want a kasmvnc session, got %+v (%v)", what, res, err)
+			}
+			f.workspace.WithSharedOrigin(false)
+			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: asked}); !apierror.IsConflict(err) || !strings.Contains(err.Error(), "desktops.host") {
+				t.Errorf("%s: want the origin conflict, got %v", what, err)
+			}
 		}
 	})
 

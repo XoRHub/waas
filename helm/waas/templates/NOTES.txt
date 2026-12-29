@@ -35,7 +35,7 @@ WaaS {{ .Chart.AppVersion }} installed.
      EOF
 
 {{- if not (include "waas.desktopsHost" .) }}
-{{- if .Values.desktops.allowSharedOrigin }}
+{{- if eq (toString .Values.desktops.allowSharedOrigin) "true" }}
 WARNING: KasmVNC and Selkies desktops are served on the portal's own
 hostname (desktops.host is not set) and share its origin. Do not
 administer WaaS from an account that opens these desktops, or give them a
@@ -48,7 +48,7 @@ of their own:
 {{- end }}
 
      --set desktops.host=desktops.{{ $portal | trimPrefix "*." }}
-{{- if not .Values.desktops.allowSharedOrigin }}
+{{- if not (eq (toString .Values.desktops.allowSharedOrigin) "true") }}
 
 or accept that KasmVNC desktops share the portal's origin too:
 

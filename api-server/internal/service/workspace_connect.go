@@ -487,6 +487,10 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 			}
 		}
 	}
+	// The resolved protocol, not the session's: wwt serves the page on it.
+	if err := s.checkOrigin(info.Protocol); err != nil {
+		return nil, err
+	}
 	// Desktop credentials stay server-side: resolved from Secrets only
 	// (credentialsSecretRef or the operator-generated fallback) and handed
 	// to guacd by the proxy, never exposed to the browser. Literal env
