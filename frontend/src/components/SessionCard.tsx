@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
 import { useEscape } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
+import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { useAuthStore } from '@/stores/authStore';
 import type { EffectivePhase } from '@/lib/lifecycle';
 import type { SessionTarget } from '@/lib/target';
@@ -166,7 +167,7 @@ export function SessionCard({
           )}
           {target.protocolSettingsIgnored && (
             <span className="group relative inline-flex">
-              <span className="cursor-help rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+              <span className={`cursor-help ${AMBER_PILL_CLASS}`}>
                 {t('portal.settingsIgnored.badge')}
               </span>
               <span role="tooltip" className={badgeTooltip}>

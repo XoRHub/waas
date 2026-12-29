@@ -86,14 +86,11 @@ describe('ProtocolsFieldset', () => {
   });
 
   it.each([
-    ['kasmvnc', 1],
-    ['vnc', 0],
-  ])('badges %s as experimental from the registry flag (%i)', (name, count) => {
-    renderFieldset({
-      protocols: [{ name, port: 1 }],
-      meta: [servedProtocol(name)],
-      active: name,
-    });
+    [true, 1],
+    [false, 0],
+    [undefined, 0],
+  ])('badges a protocol as experimental from the registry flag (%s)', (experimental, count) => {
+    renderFieldset({ meta: [{ ...servedProtocol('vnc'), experimental }] });
     expect(screen.queryAllByText(en.admin.templatesPage.experimental)).toHaveLength(count);
     expect(screen.queryAllByText(en.admin.templatesPage.experimentalHint)).toHaveLength(count);
   });
