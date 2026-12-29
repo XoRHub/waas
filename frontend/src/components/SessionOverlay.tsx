@@ -6,17 +6,17 @@ import {
   useUpdateProfile,
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
-import { SessionFiles } from '@/components/SessionFiles';
 import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
-import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
 import { useAudioLink } from '@/hooks/useAudioLink';
-import { ClipboardStatus } from '@/components/sessionOverlay/ClipboardStatus';
-import { OverlayToggle } from '@/components/sessionOverlay/OverlayToggle';
+import { ClipboardSection } from '@/components/sessionOverlay/ClipboardSection';
+import { FilesSection } from '@/components/sessionOverlay/FilesSection';
+import { AudioSection } from '@/components/sessionOverlay/AudioSection';
+import { ParamsSection } from '@/components/sessionOverlay/ParamsSection';
 import { ViewSection } from '@/components/sessionOverlay/ViewSection';
 import { KeyRemapSection } from '@/components/sessionOverlay/KeyRemapSection';
 import { ProtocolSwitchSection } from '@/components/sessionOverlay/ProtocolSwitchSection';
@@ -24,10 +24,10 @@ import { ConfigSection } from '@/components/sessionOverlay/ConfigSection';
 import { useAuthStore } from '@/stores/authStore';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
-import { ParamField, paramsFor } from '@/components/ParamField';
+import { paramsFor } from '@/components/ParamField';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
-import { menu, type ClipboardDirection, type MenuSection } from '@/lib/viewers/menu';
+import { menu, type MenuSection } from '@/lib/viewers/menu';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // Placeholder keeping the hook order stable while neither prop is set.
@@ -179,19 +179,6 @@ export function SessionOverlay({
     allowList,
   ).filter((p) => !p.live);
 
-  // A denied direction names its gate: the user's own disable-* connection
-  // setting (undoable: re-enable there, reconnect) reads differently from
-  // an admin policy denial — mislabeling one as the other was a bug.
-  const deniedText = (d: ClipboardDirection) =>
-    t(d.deniedBy === 'settings' ? 'overlay.disabledBySettings' : 'overlay.deniedByPolicy');
-  // § 4.2: a denial nothing applies on this protocol is never shown as protected.
-  const unenforcedWarning = (s: { unenforced?: true }) =>
-    s.unenforced && (
-      <p className="text-[11px] text-amber-300/90">
-        {t('overlay.unenforcedDenial', { protocol: protocol.toUpperCase() })}
-      </p>
-    );
-
   const toggleClipboard = (direction: 'copy' | 'paste', enabled: boolean) => {
     pane.current?.setClipboard(direction, enabled);
     if (direction === 'copy') setCopyOn(enabled);
@@ -302,207 +289,65 @@ export function SessionOverlay({
           />
         );
 
-      case 'clipboard': {
-        const effCopy = copyOn ?? s.copy.allowed;
-        const effPaste = pasteOn ?? s.paste.allowed;
+      case 'clipboard':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.clipboard')}
-            </h4>
-            {s.live ? (
-              <>
-                <OverlayToggle
-                  label={t('overlay.clipboardCopy')}
-                  live
-                  checked={effCopy}
-                  allowed={s.copy.allowed}
-                  deniedReason={deniedText(s.copy)}
-                  onChange={(v) => toggleClipboard('copy', v)}
-                />
-                <OverlayToggle
-                  label={t('overlay.clipboardPaste')}
-                  live
-                  checked={effPaste}
-                  allowed={s.paste.allowed}
-                  deniedReason={deniedText(s.paste)}
-                  onChange={(v) => toggleClipboard('paste', v)}
-                />
-              </>
-            ) : (
-              /* Enforced in the desktop itself (kasmvnc: data_loss_prevention
-                 in kasmvnc.yaml), so wwt cannot flip it live: the enforced
-                 state is shown read-only instead of dead toggles, straight
-                 from the grants so it never drifts from what is enforced. */
-              <div className="space-y-1.5">
-                <ClipboardStatus
-                  label={t('overlay.clipboardCopy')}
-                  allowed={s.copy.allowed}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={deniedText(s.copy)}
-                />
-                <ClipboardStatus
-                  label={t('overlay.clipboardPaste')}
-                  allowed={s.paste.allowed}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={deniedText(s.paste)}
-                />
-                <p className="text-[11px] text-slate-500">
-                  {t('overlay.clipboardNative', { client: s.nativeClient })}
-                </p>
-              </div>
-            )}
-            {unenforcedWarning(s)}
-
-            {/* Manual exchange: the fallback wherever the portal reaches the
-                session's clipboard, kasmvnc included (through the client's
-                clipboardsnd/clipboardrx messages); not on selkies (menu.ts).
-                Remote→local has no other path without the Clipboard API
-                (plain HTTP, or Firefox denying readText); it also makes
-                clipboard flows verifiable regardless of browser
-                permissions. */}
-            {s.manual && (
-              <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
-                <summary className="cursor-pointer text-slate-300">
-                  {t('overlay.clipboardManual')}
-                </summary>
-                <div className="mt-2 space-y-2">
-                  {!hasClipboardApi() && (
-                    <p className="text-[11px] text-amber-300/90">
-                      {t('overlay.clipboardInsecureHint')}
-                    </p>
-                  )}
-                  <div className="space-y-1">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                      {t('overlay.clipboardReceived')}
-                    </p>
-                    {effCopy && receivedClip ? (
-                      <textarea
-                        readOnly
-                        value={receivedClip}
-                        rows={3}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
-                      />
-                    ) : (
-                      <p className="text-[11px] text-slate-500">
-                        {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(s.copy)}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <textarea
-                      value={clipDraft}
-                      onChange={(e) => setClipDraft(e.target.value)}
-                      placeholder={t('overlay.clipboardSendPlaceholder')}
-                      rows={2}
-                      disabled={!effPaste}
-                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
-                    />
-                    <button
-                      onClick={() => {
-                        pane.current?.sendClipboard(clipDraft);
-                        setClipDraft('');
-                      }}
-                      disabled={!effPaste || clipDraft === ''}
-                      className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {t('overlay.clipboardSend')}
-                    </button>
-                  </div>
-                </div>
-              </details>
-            )}
-          </section>
+          <ClipboardSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            copyOn={copyOn}
+            pasteOn={pasteOn}
+            onToggle={toggleClipboard}
+            received={receivedClip}
+            draft={clipDraft}
+            onDraftChange={setClipDraft}
+            onSend={() => {
+              pane.current?.sendClipboard(clipDraft);
+              setClipDraft('');
+            }}
+          />
         );
-      }
 
-      case 'files': {
-        const transport = remote ? sftp : agent;
-        const controls = s.controls && !!transport;
-        if (!controls && !s.unenforced) return null;
+      case 'files':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
-            {controls && (
-              <SessionFiles
-                transport={transport}
-                canUpload={s.upload}
-                canDownload={s.download}
-                maxUploadBytes={capabilities?.fileUploadMaxBytes}
-                onActivity={markActive}
-              />
-            )}
-            {unenforcedWarning(s)}
-          </section>
+          <FilesSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            transport={remote ? sftp : agent}
+            maxUploadBytes={capabilities?.fileUploadMaxBytes}
+            onActivity={markActive}
+          />
         );
-      }
 
-      case 'audio': {
-        const controls = s.controls && !!sid;
-        if (!controls && !s.unenforced) return null;
+      case 'audio':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.audio')}</h4>
-            {controls && (
-              <>
-                {s.playback && (
-                  <OverlayToggle
-                    label={t('overlay.audioPlayback')}
-                    checked={audio.on}
-                    allowed
-                    deniedReason=""
-                    onChange={audio.toggle}
-                  />
-                )}
-                {audio.error && <p className="text-[11px] text-amber-300/90">{t(audio.error)}</p>}
-                {s.microphone && (
-                  <OverlayToggle
-                    label={t('overlay.microphone')}
-                    checked={mic.on}
-                    allowed
-                    deniedReason=""
-                    onChange={mic.toggle}
-                  />
-                )}
-                {mic.error && <p className="text-[11px] text-amber-300/90">{t(mic.error)}</p>}
-                <p className="text-[11px] text-slate-500">{t('overlay.audioHint')}</p>
-              </>
-            )}
-            {unenforcedWarning(s)}
-          </section>
+          <AudioSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            connected={!!sid}
+            audio={audio}
+            mic={mic}
+          />
         );
-      }
 
       case 'config':
         return <ConfigSection key={s.id} config={kasmCfg.data?.data.config ?? ''} />;
 
-      // Reconnect-scoped protocol params.
       case 'params':
-        if (reconnectParams.length === 0) return null;
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
-            </h4>
-            {reconnectParams.map((pm) => (
-              <ParamField
-                key={pm.name}
-                meta={pm}
-                inherited={lockedParams?.[pm.name]}
-                value={paramDraft[pm.name] ?? savedParams[pm.name] ?? ''}
-                onChange={(value) => setParamDraft((d) => ({ ...d, [pm.name]: value }))}
-              />
-            ))}
-            <button
-              onClick={applyAndReconnect}
-              disabled={Object.keys(paramDraft).length === 0 || pending}
-              className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
-            >
-              {t('overlay.applyReconnect')}
-            </button>
-            <p className="text-[11px] text-slate-500">{t('overlay.reconnectHint')}</p>
-          </section>
+          <ParamsSection
+            key={s.id}
+            protocol={protocol}
+            params={reconnectParams}
+            inherited={lockedParams}
+            saved={savedParams}
+            draft={paramDraft}
+            pending={pending}
+            onChange={(name, value) => setParamDraft((d) => ({ ...d, [name]: value }))}
+            onApply={applyAndReconnect}
+          />
         );
     }
   };
