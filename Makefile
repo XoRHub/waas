@@ -47,15 +47,22 @@ CORE_REF        ?=
 	generate-check generate manifests docs-params generate-types frontend-build docker-build \
 	crds-apply dev-up dev-down dev-reset dev-bootstrap dev-build dev-load dev-deploy \
 	dev-reload dev-reload-all dev-build-images dev-load-images \
-	dev-status dev-logs dev-url dev-seed-users tidy helm-docs helm-unittest
+	dev-status dev-logs dev-url dev-seed-users tidy helm-docs helm-unittest \
+	smoke help
+
+# The generators rewrite and read the same files: keep -j from interleaving them.
+.NOTPARALLEL:
 
 all: build
 
-build:
+build: ## Build all Go modules
 	@for m in $(GO_MODULES); do \
 		echo "==> build $$m"; \
 		(cd $$m && go build ./...) || exit 1; \
 	done
+
+help: ## List the main targets
+	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # --- quality gates ---------------------------------------------------------
 # check = run before pushing: the CI gates reproducible locally without
@@ -63,13 +70,13 @@ build:
 # envtest suite + frontend lint/format/typecheck/tests + the hack/ script
 # self-tests + generated-code drift. NOT covered here: the api-server
 # postgres leg (opt-in `make test-go-pg`, needs docker), the Helm gates
-# (`make helm-check`, run when the chart changed) and the image/security
-# scans (CI only).
+# (`make helm-check`, run when the chart changed), the govulncheck scan
+# (`make vulncheck-go`, needs network) and the image/security scans (CI only).
 # See docs/ci-github.md.
-check: lint test test-envtest generate-check
+check: lint test test-envtest generate-check ## Local CI gates, run before pushing
 	@echo "==> all local gates green"
 
-test: test-go test-frontend test-scripts
+test: test-go test-frontend test-scripts ## Go, frontend and hack/ script tests
 
 test-go:
 	@for m in $(GO_MODULES); do \
@@ -80,14 +87,14 @@ test-go:
 # The envtest suite skips itself in plain test-go (no KUBEBUILDER_ASSETS);
 # CI enables it on the operator leg, so check chains it explicitly. First
 # run downloads the control-plane binaries (see operator/Makefile).
-test-envtest:
+test-envtest: ## Operator envtest suite
 	$(MAKE) -C operator test-envtest
 
 # Opt-in postgres leg of the api-server suites (dual-backend repository
 # tests, see docs/testing.md): throwaway container, same pinned image as
 # ci-go.yml's service. Needs docker — deliberately not chained in check.
 PG_TEST_IMAGE := postgres:18-alpine@sha256:e36f9d7e8a6e720033ec2c0e2592d0bcbdd805a9dc76f03345ff107388c4af79
-test-go-pg:
+test-go-pg: ## api-server tests on postgres (docker)
 	@docker rm -f waas-test-pg >/dev/null 2>&1 || true
 	docker run -d --rm --name waas-test-pg -e POSTGRES_PASSWORD=pg -p 5432:5432 $(PG_TEST_IMAGE)
 	@for i in $$(seq 1 30); do \
@@ -116,7 +123,7 @@ test-scripts:
 	sh hack/ci/worktree-tree-test.sh
 	sh hack/dev/context-test.sh
 
-lint: lint-go lint-frontend
+lint: lint-go lint-frontend ## Lint Go and frontend
 
 # golangci-lint includes the gofmt formatter check (same config as CI).
 lint-go:
@@ -133,7 +140,7 @@ lint-frontend: $(FRONTEND_DEPS)
 
 # Rewrites instead of checking: prettier on the frontend, the
 # golangci-lint formatters (gofmt) on the Go modules.
-format: $(FRONTEND_DEPS)
+format: $(FRONTEND_DEPS) ## Rewrite files with prettier and gofmt
 	cd frontend && npm run format
 	@for m in $(GO_LINT_MODULES); do \
 		echo "==> fmt $$m"; \
@@ -145,7 +152,7 @@ format: $(FRONTEND_DEPS)
 # CRDs. Regenerated in place and drift-checked below like the rest.
 # support-matrix.json sits next to them for the same reader: the website
 # syncs this directory and renders its protocol support table from it.
-crd-schemas:
+crd-schemas: manifests
 	uv run hack/ci/crd_to_jsonschema.py helm/waas/crds crd-schemas
 	cd operator && go run ./cmd/supportmatrix ../crd-schemas/support-matrix.json
 
@@ -157,7 +164,7 @@ crd-schemas:
 # up to date, and a generated file git does not track yet still counts.
 # On a clean checkout (CI) "before" is the commit itself.
 GENERATED_PATHS := operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
-generate-check: $(FRONTEND_DEPS)
+generate-check: $(FRONTEND_DEPS) ## Fail if generated files are stale
 	@before=$$(sh hack/ci/worktree-tree.sh $(GENERATED_PATHS)) || exit 1; \
 	$(MAKE) generate manifests docs-params generate-types crd-schemas || exit 1; \
 	after=$$(sh hack/ci/worktree-tree.sh $(GENERATED_PATHS)) || exit 1; \
@@ -172,7 +179,7 @@ generate-check: $(FRONTEND_DEPS)
 # crd-schemas/ path CI uses: that directory is tracked on purpose (the
 # committed copy feeds yaml-language-server CRD completion in editors)
 # and must never be clobbered or cleaned here.
-helm-check:
+helm-check: ## Every Helm CI gate (docker, network)
 	helm lint helm/waas
 	mkdir -p dist
 	helm template waas helm/waas > dist/rendered-default.yaml
@@ -195,10 +202,12 @@ helm-check:
 	rm -rf dist/rendered-default.yaml dist/rendered-dev.yaml dist/crd-schemas
 
 # --- coverage --------------------------------------------------------------
-# Same flags as CI (ci-go.yml / ci-frontend.yml) so the numbers match
-# what Codecov and the ratchet see. Profiles land in <module>/coverage.out
-# (gitignored); the frontend prints a text summary only.
-coverage: coverage-go coverage-frontend
+# Same flags as CI (ci-go.yml / ci-frontend.yml), but not its environment:
+# without envtest assets and postgres, the operator and api-server numbers
+# come out below what Codecov and the ratchet see.
+# Profiles land in <module>/coverage.out (gitignored); the frontend prints
+# a text summary only.
+coverage: coverage-go coverage-frontend ## Local coverage reports
 
 coverage-go:
 	@for m in $(GO_MODULES); do \
@@ -222,7 +231,7 @@ tidy:
 
 # Local mirror of ci-security.yml's govulncheck job (known-vuln reachability
 # scan, needs network for https://vuln.go.dev). Binary pinned in .mise.toml.
-vulncheck-go:
+vulncheck-go: ## govulncheck on all modules (network)
 	@for m in $(GO_MODULES); do \
 		echo "==> govulncheck $$m"; \
 		(cd $$m && govulncheck ./...) || exit 1; \
@@ -264,11 +273,11 @@ frontend-build:
 
 # The Go images build from the repo root (their modules replace ../shared).
 docker-build:
-	docker build -t ghcr.io/xorhub/waas/operator:dev -f operator/Dockerfile .
-	docker build -t ghcr.io/xorhub/waas/api-server:dev -f api-server/Dockerfile .
-	docker build -t ghcr.io/xorhub/waas/wwt:dev -f wwt/Dockerfile .
-	docker build -t ghcr.io/xorhub/waas/waas-agent:dev -f waas-agent/Dockerfile .
-	docker build -t ghcr.io/xorhub/waas/frontend:dev frontend
+	docker build -t ghcr.io/xorhub/waas/operator:$(IMAGE_TAG) -f operator/Dockerfile .
+	docker build -t ghcr.io/xorhub/waas/api-server:$(IMAGE_TAG) -f api-server/Dockerfile .
+	docker build -t ghcr.io/xorhub/waas/wwt:$(IMAGE_TAG) -f wwt/Dockerfile .
+	docker build -t ghcr.io/xorhub/waas/waas-agent:$(IMAGE_TAG) -f waas-agent/Dockerfile .
+	docker build -t ghcr.io/xorhub/waas/frontend:$(IMAGE_TAG) frontend
 
 # --- local k3d dev environment --------------------------------------------
 # Typical flow:
@@ -285,7 +294,7 @@ docker-build:
 # cluster, dev-deploy is `helm upgrade --install`, the seeds re-apply).
 # smoke stays a separate manual step — it takes several
 # minutes and needs the pods to be Ready, which helm here does not wait for.
-dev-bootstrap: dev-up dev-build dev-load dev-deploy dev-load-images
+dev-bootstrap: dev-up dev-build dev-load dev-deploy dev-load-images ## Blank machine to full k3d env
 	@echo "==> dev environment ready. Validate real sessions with: make smoke"
 	@$(MAKE) dev-url
 
@@ -299,7 +308,7 @@ dev-up:
 		--set crds.enabled=true --wait
 	@echo "==> cluster ready. Next: make dev-build dev-load dev-deploy"
 
-dev-down:
+dev-down: ## Delete the k3d cluster
 	k3d cluster delete $(CLUSTER_NAME)
 
 dev-reset: dev-down dev-up
@@ -329,6 +338,7 @@ dev-deploy:
 	$(DEV_HELM) upgrade --install waas helm/waas \
 		--namespace $(DEV_NAMESPACE) --create-namespace \
 		-f hack/dev/values-dev.yaml \
+		--set-string image.tag=$(IMAGE_TAG) \
 		--set-string desktops.host=$(DEV_DESKTOPS_HOST)
 	# Governance seeds live here, not in dev-load-images: the chart's
 	# bootstrap default policy is disabled in dev (values-dev.yaml) so
@@ -353,7 +363,7 @@ dev-seed-users:
 # reuses the manifests of the last helm upgrade, so chart-side changes
 # (env wiring, RBAC) silently never reach the cluster — that drift is how
 # the guacd netpol lockout shipped despite the fix being committed.
-dev-reload: dev-build dev-load dev-deploy
+dev-reload: dev-build dev-load dev-deploy ## Rebuild, reimport and restart the services
 	$(DEV_KUBECTL) -n $(DEV_NAMESPACE) rollout restart \
 		deploy/waas-operator deploy/waas-api-server deploy/waas-wwt deploy/waas-frontend
 
@@ -425,6 +435,6 @@ dev-url:
 # env after every iteration — a
 # change that breaks session establishment must fail here, not at the
 # user's desk. See docs/smoke-connections.md.
-smoke:
+smoke: ## Real session gate against the dev env
 	WAAS_SMOKE_URL=$${WAAS_SMOKE_URL:-http://waas.127.0.0.1.nip.io:8080} \
 		go test -count=1 -v -timeout 30m ./test/smoke/
