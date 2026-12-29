@@ -29,7 +29,7 @@ const KASM_STATES: Record<string, ConnectionState> = {
  * disconnects cleanly on unload): that is the session's disconnect.
  */
 export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function KasmVNCViewer(
-  { result, workspaceId, clipboard, onStateChange, onEnd, onActivity, autoFocus },
+  { result, workspaceId, clipboard, onStateChange, onEnd, onActivity, autoFocus, sound },
   ref,
 ) {
   const { t } = useTranslation();
@@ -134,6 +134,8 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       query={query}
       capabilities={caps}
       keyRemap={keyRemap}
+      // The desktop's bell is a sound of the session: off with it.
+      bell={!!sound}
       // The client's extra displays: it asks where the screens are.
       features={['window-management']}
       // The client reports its own state (connection_state): a loaded

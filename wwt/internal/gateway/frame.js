@@ -43,6 +43,18 @@
   const pressed = new Map();
   let patched;
 
+  // The client's bell (KasmVNC plays an audio element at each bell of the
+  // desktop): silent until the portal says the session's sound is on.
+  let bell = false;
+  const applyBell = () => {
+    try {
+      const el = frame.contentDocument.getElementById('noVNC_bell');
+      if (el) el.muted = !bell;
+    } catch {
+      // not the client's document
+    }
+  };
+
   const setRemap = (table) => {
     const next = new Map();
     for (const [from, to] of Object.entries(table)) {
@@ -182,6 +194,7 @@
     }
     win.addEventListener('focusin', (e) => (held = e.target), true);
     patchSend();
+    applyBell();
     toPortal({ waas: 'ready' });
   });
 
@@ -193,6 +206,9 @@
       } else if (data.waas === 'remap' && data.table && typeof data.table === 'object') {
         setRemap(data.table);
         patchSend();
+      } else if (data.waas === 'bell') {
+        bell = data.on === true;
+        applyBell();
       } else if (data.waas === 'clipboard' && typeof data.text === 'string') {
         frame.contentWindow.postMessage(
           { action: 'clipboardsnd', value: data.text },

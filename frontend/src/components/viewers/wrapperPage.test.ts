@@ -385,6 +385,32 @@ describe('wrapper page script (wwt frame.js)', () => {
     });
   });
 
+  it("keeps the client's bell silent until the portal says the session's sound is on", () => {
+    const bell = page.client.document.createElement('audio');
+    bell.id = 'noVNC_bell';
+    page.client.document.body.appendChild(bell);
+    page.loadClient();
+    expect(bell.muted).toBe(true);
+
+    // Not the client's to say.
+    page.message({ waas: 'bell', on: true }, page.client);
+    expect(bell.muted).toBe(true);
+    page.message({ waas: 'bell', on: true }, page.portal);
+    expect(bell.muted).toBe(false);
+    // The client reloading itself: what the portal last said holds.
+    bell.muted = true;
+    page.loadClient();
+    expect(bell.muted).toBe(false);
+    page.message({ waas: 'bell', on: false }, page.portal);
+    expect(bell.muted).toBe(true);
+  });
+
+  it('loads a client that has no bell (selkies)', () => {
+    page.loadClient();
+    page.message({ waas: 'bell', on: true }, page.portal);
+    expect(page.posted()).toEqual([[{ waas: 'ready' }, origin]]);
+  });
+
   /** The client's canvas, which held the keyboard and lost it. */
   const heldCanvas = () => {
     const canvas = page.client.document.createElement('canvas');

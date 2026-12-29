@@ -373,6 +373,13 @@ hidden, using these messages, checked against the client served by
   `user_session.idle_timeout` of a template's KasmVNC config is
   untouched: Xvnc closes the connection, and the pane reports a plain
   disconnect.
+- **Bell**: the client plays an audio element (`#noVNC_bell`) at each
+  bell of the desktop (a terminal's, a GTK error bell), which is no
+  stream of the waas-agent. The wrapper page mutes the element at every
+  load of the client and unmutes it while the portal says the session's
+  sound is on (the session menu's switch), live. Checked against the
+  1.5.1 client; if a release renames the element the bell rings again
+  whatever the switch, and nothing else breaks.
 - **Load fallback**: the client reports its own state, so a loaded page
   does not mean "connected". A page without the client's
   `noVNC_container` element is an error page, and the pane shows the
@@ -407,6 +414,7 @@ served from another origin than the portal's (§ Two hostnames).
 | portal → page | `{waas: 'keys', menu, escape}` | the shortcuts the portal takes (`hooks/useEscape.ts`), at `ready` and at every change: `Ctrl+Alt+M` where a session menu exists (not in the split view), `Escape` while a surface it closes is open. The rest of the time, and until the portal has said anything, both keys are the desktop's |
 | portal → page | `{waas: 'clipboard', text}` | posted to the client as `clipboardsnd` |
 | portal → page | `{waas: 'remap', table}` | the user's key remap (`UserPreferences.keyRemap`: hex keysym to hex keysym), for a KasmVNC client only, at `ready` and at every change (§ Key remap) |
+| portal → page | `{waas: 'bell', on}` | whether the client's bell may ring, for a KasmVNC client only, at `ready` and at every change (§ Portal integration, Bell) |
 
 - **Both ends check `event.source` and `event.origin`** and post to the
   other's origin, never `*`: the portal takes the iframe's window and

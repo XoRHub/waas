@@ -35,6 +35,9 @@ interface Props {
   /** The user's key remap (hex keysym to hex keysym), for a KasmVNC
    *  client only: the wrapper page rewrites the keys that client sends. */
   keyRemap?: Record<string, string>;
+  /** Whether the client's bell may ring (a KasmVNC client only): the page
+   *  keeps it silent until told so. */
+  bell?: boolean;
   /** Browser features the client needs besides the clipboard. */
   features?: (string | false | undefined)[];
   /** The client's page loaded (not: the desktop is connected). */
@@ -54,7 +57,7 @@ interface Props {
  * more than a desktop may do to its own user.
  */
 export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function DesktopFrame(
-  { path, query, capabilities: caps, keyRemap, features = [], ...callbacks },
+  { path, query, capabilities: caps, keyRemap, bell, features = [], ...callbacks },
   ref,
 ) {
   const { t } = useTranslation();
@@ -93,6 +96,15 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
     [post, remap],
   );
   useEffect(() => tellRemap(keyRemap), [keyRemap, tellRemap]);
+  // The bell, the same way.
+  const bellOn = useLatest(bell);
+  const tellBell = useCallback(
+    (on = bellOn.current) => {
+      if (on !== undefined) post({ waas: 'bell', on });
+    },
+    [post, bellOn],
+  );
+  useEffect(() => tellBell(bell), [bell, tellBell]);
 
   useEffect(() => {
     let taken: TakenKeys = { menu: false, escape: false };
@@ -111,6 +123,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       }
       if (msg.waas === 'ready') {
         tellRemap();
+        tellBell();
         tellKeys();
         latest.current.onReady?.();
       } else if (msg.waas === 'failed') {
@@ -137,7 +150,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       unwatch();
       clearTimeout(silent.current);
     };
-  }, [origin, latest, post, tellRemap]);
+  }, [origin, latest, post, tellRemap, tellBell]);
 
   return (
     // Never hidden: a client sizes the remote desktop from the pane's real

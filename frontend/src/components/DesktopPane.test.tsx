@@ -777,15 +777,18 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     });
     const pane = createRef<DesktopPaneHandle>();
     const onStateChange = vi.fn();
-    const { container } = render(
+    const ui = (sound?: boolean) => (
       <DesktopPane
         ref={pane}
         workspaceId="w1"
         onStateChange={onStateChange}
+        sound={sound}
         // eslint-disable-next-line jsx-a11y/no-autofocus -- the prop under test
         autoFocus={autoFocus}
-      />,
+      />
     );
+    const { container, rerender: again } = render(ui());
+    const rerender = (sound: boolean) => again(ui(sound));
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     // The iframe is in the DOM at commit, before the viewer's passive
     // effect (its message listener, its cookie timer) has run: settle it,
@@ -810,7 +813,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     ) => fromFrame({ waas: 'client', ...data }, opts);
     // The served vnc.html, as the wrapper page reports it.
     const loadClient = () => fromFrame({ waas: 'ready' });
-    return { pane, onStateChange, container, frame, fromFrame, fromClient, loadClient };
+    return { pane, onStateChange, container, frame, fromFrame, fromClient, loadClient, rerender };
   };
 
   it("sets the session cookie, then loads the wrapper page of the session's kasmvnc route with the client's settings and no token", async () => {
@@ -855,6 +858,21 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       microphone: false,
     });
     expect(new URL(frame.src).searchParams.get('show_control_bar')).toBe('1');
+  });
+
+  it("tells the wrapper page whether the session's sound is on, for the client's bell", async () => {
+    const { frame, loadClient, rerender } = await renderKasm();
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const told = (on: boolean) => {
+      expect(post).toHaveBeenCalledWith({ waas: 'bell', on }, window.location.origin);
+      post.mockClear();
+    };
+    loadClient();
+    told(false);
+    rerender(true);
+    told(true);
+    rerender(false);
+    told(false);
   });
 
   it('ignores the native fullscreen message without the template opt-in', async () => {

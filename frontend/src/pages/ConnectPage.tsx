@@ -291,6 +291,7 @@ function DesktopView({
         onStateChange={onStateChange}
         onUpstreamUnreachable={markUnreachable}
         onCapabilities={onCapabilities}
+        sound={audioWish[0]}
         // Grabbing focus IS the feature: a remote desktop that does not
         // receive keystrokes on open is broken, not accessible.
         // eslint-disable-next-line jsx-a11y/no-autofocus
