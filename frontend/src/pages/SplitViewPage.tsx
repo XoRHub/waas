@@ -138,10 +138,10 @@ export function SplitViewPage() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const canSplit = countLeaves(root) < MAX_PANES;
   const leaves: { leaf: LeafNode; rect: Rect }[] = [];
   const dividers: { split: SplitNode; rect: Rect }[] = [];
   layout(root, { x: ZERO, y: ZERO, w: FULL, h: FULL }, leaves, dividers);
+  const canSplit = leaves.length < MAX_PANES;
 
   const onSplit = (leafId: number, dir: 'row' | 'col') =>
     setRoot((r) => (countLeaves(r) < MAX_PANES ? splitLeaf(r, leafId, dir) : r));

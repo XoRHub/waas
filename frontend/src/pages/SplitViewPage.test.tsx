@@ -43,10 +43,13 @@ const paneOf = (ws: string) => screen.getByTestId(ws).parentElement as HTMLEleme
 // both remounts and DOM reordering (either one reloads an iframe).
 function watchRemovals() {
   const removed: Node[] = [];
-  const observer = new MutationObserver(() => {});
+  const collect = (records: MutationRecord[]) => {
+    for (const r of records) removed.push(...r.removedNodes);
+  };
+  const observer = new MutationObserver(collect);
   observer.observe(document.body, { childList: true, subtree: true });
   return (survivors: Element[]) => {
-    for (const record of observer.takeRecords()) removed.push(...record.removedNodes);
+    collect(observer.takeRecords());
     return survivors.filter((el) => removed.some((node) => node.contains(el)));
   };
 }
