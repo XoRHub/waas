@@ -85,6 +85,19 @@ describe('ProtocolsFieldset', () => {
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
   });
 
+  it.each([
+    ['kasmvnc', 1],
+    ['vnc', 0],
+  ])('badges %s as experimental from the registry flag (%i)', (name, count) => {
+    renderFieldset({
+      protocols: [{ name, port: 1 }],
+      meta: [servedProtocol(name)],
+      active: name,
+    });
+    expect(screen.queryAllByText(en.admin.templatesPage.experimental)).toHaveLength(count);
+    expect(screen.queryAllByText(en.admin.templatesPage.experimentalHint)).toHaveLength(count);
+  });
+
   it('patches the active protocol port (state stays in the dialog)', () => {
     const { onPatchActive } = renderFieldset();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5902' } });

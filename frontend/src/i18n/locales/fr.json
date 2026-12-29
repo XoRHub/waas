@@ -412,6 +412,8 @@
       "savedWithWarnings": "Modèle enregistré, avec des avertissements :",
       "edit": "Modifier {{name}}",
       "protocols": "Protocoles",
+      "experimental": "Expérimental",
+      "experimentalHint": "Ce protocole peut changer sans chemin de migration.",
       "protocolsHint": "Chaque protocole correspond à guacd ; les paramètres viennent du registre de la plateforme. Utilisez la bascule verrouillé / utilisateur pour déléguer un paramètre aux utilisateurs, ou autorisez une catégorie entière d'un coup (sélecteur cat: — les futurs paramètres de la catégorie sont délégués automatiquement). Les protocoles dépendent de l'OS : un template Linux sert vnc, kasmvnc ou selkies, un template Windows rdp (le portail ne propose que rdp, mais vnc est aussi accepté sur Windows). rdp est rejeté à l'admission sur un template Linux, et kasmvnc ou selkies sur un template Windows. kasmvnc et selkies sont exclusifs : ils court-circuitent entièrement guacd et ne peuvent être combinés avec un autre protocole (rejeté à l'admission).",
       "protocolsOsMismatch": "{{protocols}} : non pris en charge par le portail sur un template {{os}} — retirez-le, ou revenez à l'OS précédent.",
       "port": "Port",

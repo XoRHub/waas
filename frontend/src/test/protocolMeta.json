@@ -108,7 +108,8 @@
     },
     "defaultUser": "waas_user",
     "readsProfileIdentity": false,
-    "homeDir": ""
+    "homeDir": "",
+    "experimental": false
   },
   {
     "name": "rdp",
@@ -203,7 +204,8 @@
     "agentOptIn": false,
     "defaultUser": "",
     "readsProfileIdentity": false,
-    "homeDir": ""
+    "homeDir": "",
+    "experimental": false
   },
   {
     "name": "ssh",
@@ -296,7 +298,8 @@
     "agentOptIn": false,
     "defaultUser": "",
     "readsProfileIdentity": false,
-    "homeDir": ""
+    "homeDir": "",
+    "experimental": false
   },
   {
     "name": "kasmvnc",
@@ -422,7 +425,8 @@
     },
     "defaultUser": "kasm_user",
     "readsProfileIdentity": true,
-    "homeDir": "/home/kasm-user"
+    "homeDir": "/home/kasm-user",
+    "experimental": true
   },
   {
     "name": "selkies",
@@ -517,6 +521,7 @@
     "agentOptIn": false,
     "defaultUser": "abc",
     "readsProfileIdentity": false,
-    "homeDir": "/config"
+    "homeDir": "/config",
+    "experimental": true
   }
 ]
