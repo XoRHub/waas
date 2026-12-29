@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,6 +79,7 @@ func TestHostGuardMatrix(t *testing.T) {
 		{"192.168.257.", true},               // numeric last label, trailing dot
 		{"10.0.0.0x1", true},                 // hex IPv4 notation
 		{"0x7f.0X1", true},
+		{"192.168.001.005", true}, // zero-padded IPv4
 
 		// Allowed: RFC1918 is DELIBERATELY not blocked — a legitimate
 		// remote machine is very often on a private LAN.
@@ -100,6 +102,13 @@ func TestHostGuardMatrix(t *testing.T) {
 		}
 		if !tc.blocked && err != nil {
 			t.Errorf("%s: want allowed, got %v", tc.host, err)
+		}
+	}
+	// A mistyped address is not reported as a cluster target.
+	for _, host := range []string{"192.168.001.005", "192.168.1.300"} {
+		err := g.Check(context.Background(), host)
+		if !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "not a valid host name or IPv4 address") {
+			t.Errorf("%s: want an invalid-address 400, got %v", host, err)
 		}
 	}
 }
