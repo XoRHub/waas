@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -63,6 +65,27 @@ func TestEphemeralHomeIsAnEmptyDir(t *testing.T) {
 	}
 	if got.Status.PVCName != "" {
 		t.Fatalf("status.pvcName must stay empty, got %q", got.Status.PVCName)
+	}
+}
+
+// The pending deletion is announced when it starts to wait, not at every
+// reconcile that still finds the volume mounted.
+func TestEphemeralPendingDeletionIsAnnouncedOnce(t *testing.T) {
+	tpl := linuxTemplate()
+	ws := workspace()
+	r, c := newFixture(t, tpl, ws)
+	rec := record.NewFakeRecorder(64)
+	r.Recorder = rec
+	reconcile(t, r, ws)
+
+	tpl.Spec.HomeVolume = &waasv1alpha2.WorkspaceHomeVolume{Enabled: ptr.To(false)}
+	if err := c.Update(context.Background(), tpl); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r, ws)
+	reconcile(t, r, ws)
+	if got := drainEvents(rec); strings.Count(got, "Warning "+waasv1alpha2.ReasonHomeDeletionPending+" ") != 1 {
+		t.Fatalf("want one %s event over two reconciles, got:\n%s", waasv1alpha2.ReasonHomeDeletionPending, got)
 	}
 }
 

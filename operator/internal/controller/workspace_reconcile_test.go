@@ -120,7 +120,7 @@ func TestReconcileRequeueAfter(t *testing.T) {
 		"provisioning, lifetime left out":      {ttlLeft: 4 * time.Second, above: requeueTransient - 1, want: requeueTransient},
 		"not listening":                        {ready: true, probe: notListening, above: 10*time.Second - 1, want: 10 * time.Second},
 		"not listening, edge sooner":           {ready: true, probe: notListening, at: downEdge.Add(-2 * time.Second), above: 2*time.Second - 1, want: 2 * time.Second},
-		"not listening, lifetime sooner":       {ready: true, probe: notListening, ttlLeft: 8 * time.Second, above: 6 * time.Second, want: 8 * time.Second},
+		"not listening, lifetime sooner":       {ready: true, probe: notListening, ttlLeft: 8 * time.Second, above: 0, want: 8 * time.Second},
 		"running":                              {ready: true, above: -1, want: 0},
 		"running, edge":                        {ready: true, at: downEdge.Add(-time.Hour), above: time.Hour - 1, want: time.Hour},
 		"running, lifetime sooner":             {ready: true, at: downEdge.Add(-2 * time.Hour), ttlLeft: time.Hour, above: 59 * time.Minute, want: time.Hour},
@@ -169,6 +169,13 @@ func TestRefusedStartRequeuesAtASoonerScheduleEdge(t *testing.T) {
 	f.r.Now = func() time.Time { return paris(t, "2026-07-06 22:00").Add(-2 * time.Second) }
 	if res := f.reconcile(); res.RequeueAfter != 2*time.Second {
 		t.Fatalf("requeue = %s, want the edge in 2s", res.RequeueAfter)
+	}
+}
+
+// Nor does the slow loop of a refusal sleep past the max lifetime's expiry.
+func TestRefusedRequeueKeepsTheLifetime(t *testing.T) {
+	if got := upRequeue(true, false, false, 0, 4*time.Second); got != 4*time.Second {
+		t.Fatalf("requeue = %s, want the expiry in 4s", got)
 	}
 }
 
