@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   useProtocolMeta,
@@ -7,31 +6,29 @@ import {
   useUpdateProfile,
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
-import { KasmVNCConfigView } from '@/components/ProtocolTabs';
-import { InfoTip } from '@/components/InfoTip';
-import { KeyRemapEditor } from '@/components/KeyRemapEditor';
-import { SessionFiles } from '@/components/SessionFiles';
 import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
-import { hasClipboardApi } from '@/lib/clipboard';
 import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
-import { toggleFullscreen } from '@/lib/fullscreen';
+import { profileWithParams, remoteParamsInput } from '@/lib/sessionParams';
 import { bindKeyboardLock } from '@/lib/keyboard';
-import {
-  CaptureRefused,
-  startMicrophone,
-  startPlayback,
-  type AudioEnd,
-  type AudioLink,
-} from '@/lib/kasmAudio';
+import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
+import { useAudioLink } from '@/hooks/useAudioLink';
+import { ClipboardSection } from '@/components/sessionOverlay/ClipboardSection';
+import { FilesSection } from '@/components/sessionOverlay/FilesSection';
+import { AudioSection } from '@/components/sessionOverlay/AudioSection';
+import { ParamsSection } from '@/components/sessionOverlay/ParamsSection';
+import { ViewSection } from '@/components/sessionOverlay/ViewSection';
+import { KeyRemapSection } from '@/components/sessionOverlay/KeyRemapSection';
+import { ProtocolSwitchSection } from '@/components/sessionOverlay/ProtocolSwitchSection';
+import { ConfigSection } from '@/components/sessionOverlay/ConfigSection';
 import { useAuthStore } from '@/stores/authStore';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
-import { ParamField, paramsFor } from '@/components/ParamField';
+import { paramsFor } from '@/components/ParamField';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
-import { menu, type ClipboardDirection, type MenuSection } from '@/lib/viewers/menu';
+import { menu, type MenuSection } from '@/lib/viewers/menu';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // Placeholder keeping the hook order stable while neither prop is set.
@@ -64,8 +61,8 @@ const EMPTY_TARGET: SessionTarget = {
  * Every control only REFLECTS rights: clipboard toggles are clamped by
  * wwt to the policy grant, params are re-validated server-side at
  * connect time. The sections come from the protocol's capability-driven
- * menu (lib/viewers/menu.ts); this component only gates what needs the
- * live session (protocol count, reconnect params, session id).
+ * menu (lib/viewers/menu.ts). They unmount when the menu closes: whatever
+ * must outlive it (drafts, toggles, audio links, mutations) lives here.
  */
 export function SessionOverlay({
   workspace,
@@ -82,7 +79,6 @@ export function SessionOverlay({
   pane: React.RefObject<DesktopPaneHandle | null>;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const meta = useProtocolMeta();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
@@ -184,19 +180,6 @@ export function SessionOverlay({
     allowList,
   ).filter((p) => !p.live);
 
-  // A denied direction names its gate: the user's own disable-* connection
-  // setting (undoable: re-enable there, reconnect) reads differently from
-  // an admin policy denial — mislabeling one as the other was a bug.
-  const deniedText = (d: ClipboardDirection) =>
-    t(d.deniedBy === 'settings' ? 'overlay.disabledBySettings' : 'overlay.deniedByPolicy');
-  // § 4.2: a denial nothing applies on this protocol is never shown as protected.
-  const unenforcedWarning = (s: { unenforced?: true }) =>
-    s.unenforced && (
-      <p className="text-[11px] text-amber-300/90">
-        {t('overlay.unenforcedDenial', { protocol: protocol.toUpperCase() })}
-      </p>
-    );
-
   const toggleClipboard = (direction: 'copy' | 'paste', enabled: boolean) => {
     pane.current?.setClipboard(direction, enabled);
     if (direction === 'copy') setCopyOn(enabled);
@@ -208,31 +191,8 @@ export function SessionOverlay({
     // An absent list is unknown, not "nothing": purge nothing then.
     const cleaned = allowedParams(merged, allowList && entry?.resolvedUserParams);
     if (isRemote) {
-      // Remote params live server-side on the entry itself; omitting the
-      // credentials keeps the stored Secret untouched. The tweaks land on
-      // the endpoint being used — other protocols keep their own params.
       saveRemote.mutate(
-        {
-          id: remote!.id,
-          input: {
-            name: remote!.name,
-            hostname: remote!.hostname,
-            protocols: target.protocols.map((p) => ({
-              name: p.name,
-              port: p.port ?? 0,
-              default: p.default,
-              files: p.files,
-              sftp: p.sftp,
-              params:
-                p.name === protocol
-                  ? Object.keys(cleaned).length > 0
-                    ? cleaned
-                    : undefined
-                  : p.params,
-            })),
-            macAddress: remote!.macAddress,
-          },
-        },
+        { id: remote!.id, input: remoteParamsInput(remote!, target.protocols, protocol, cleaned) },
         {
           onSuccess: () => {
             setParamDraft({});
@@ -243,19 +203,7 @@ export function SessionOverlay({
       return;
     }
     const settings = { ...user?.preferences?.workspaceSettings };
-    settings[workspace!.id] = {
-      ...saved,
-      // The params are tuned for the protocol the session runs: when the
-      // preference resolves to another one, name it, or they would read
-      // as that other protocol's.
-      ...(protocol !== protoSwitch.preferred && { protocol }),
-      params: cleaned,
-      paramsByProtocol: {
-        ...saved?.paramsByProtocol,
-        ...(saved?.params && { [protoSwitch.preferred]: saved.params }),
-        [protocol]: cleaned,
-      },
-    };
+    settings[workspace!.id] = profileWithParams(saved, protocol, protoSwitch.preferred, cleaned);
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
       {
@@ -281,297 +229,91 @@ export function SessionOverlay({
   const renderSection = (s: MenuSection) => {
     switch (s.id) {
       case 'view':
-        return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.view')}</h4>
-            <button
-              onClick={() => target.capabilities.splitView && navigate(`/view?ws=${target.id}`)}
-              disabled={!target.capabilities.splitView}
-              title={!target.capabilities.splitView ? t('overlay.notAvailableRemote') : undefined}
-              className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {t('overlay.openSplitView')}
-              {!target.capabilities.splitView && <span className="ml-1 text-xs">🔒</span>}
-            </button>
-            {/* The whole page, not the pane: the overlay must stay
-                reachable in full screen. */}
-            {document.fullscreenEnabled && (
-              <button
-                onClick={() => void toggleFullscreen()}
-                className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600"
-              >
-                {t('overlay.fullscreen')}
-              </button>
-            )}
-          </section>
-        );
+        return <ViewSection key={s.id} target={target} />;
 
-      // DesktopPane applies the remap per key where the protocol offers it;
-      // elsewhere the server's reason is shown, never a silent absence.
       case 'keyRemap':
         return (
-          <section key={s.id} className="relative space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('keyRemap.title')}{' '}
-              <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
-            </h4>
-            {s.state === 'unavailable' ? (
-              <p className="flex gap-1.5 rounded-md bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-400">
-                <span className="text-xs">🔒</span>
-                <span>{s.reason}</span>
-              </p>
-            ) : (
-              <>
-                <KeyRemapEditor
-                  value={user?.preferences?.keyRemap ?? {}}
-                  onChange={(keyRemap) =>
-                    updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
-                  }
-                />
-                {updateRemap.isError && (
-                  <p className="text-xs text-red-500">{updateRemap.error.message}</p>
-                )}
-                <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
-              </>
-            )}
-          </section>
+          <KeyRemapSection
+            key={s.id}
+            section={s}
+            value={user?.preferences?.keyRemap ?? {}}
+            onChange={(keyRemap) =>
+              updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
+            }
+            error={updateRemap.error}
+          />
         );
 
-      // Quick switch, any kind.
       case 'protocolSwitch':
-        if (target.protocols.length < 2) return null;
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.protocol')}
-            </h4>
-            <div className="flex gap-1">
-              {target.protocols.map((p) => (
-                <button
-                  key={p.name}
-                  aria-pressed={p.name === protocol}
-                  onClick={() => protoSwitch.switchTo(p.name)}
-                  disabled={pending}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
-                    p.name === protocol
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
-                  }`}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-slate-500">{t('overlay.switchHint')}</p>
-          </section>
+          <ProtocolSwitchSection
+            key={s.id}
+            protocols={target.protocols}
+            active={protocol}
+            disabled={pending}
+            onSwitch={protoSwitch.switchTo}
+          />
         );
 
-      case 'clipboard': {
-        const effCopy = copyOn ?? s.copy.allowed;
-        const effPaste = pasteOn ?? s.paste.allowed;
+      case 'clipboard':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.clipboard')}
-            </h4>
-            {s.live ? (
-              <>
-                <OverlayToggle
-                  label={t('overlay.clipboardCopy')}
-                  live
-                  checked={effCopy}
-                  allowed={s.copy.allowed}
-                  deniedReason={deniedText(s.copy)}
-                  onChange={(v) => toggleClipboard('copy', v)}
-                />
-                <OverlayToggle
-                  label={t('overlay.clipboardPaste')}
-                  live
-                  checked={effPaste}
-                  allowed={s.paste.allowed}
-                  deniedReason={deniedText(s.paste)}
-                  onChange={(v) => toggleClipboard('paste', v)}
-                />
-              </>
-            ) : (
-              /* Enforced in the desktop itself (kasmvnc: data_loss_prevention
-                 in kasmvnc.yaml), so wwt cannot flip it live: the enforced
-                 state is shown read-only instead of dead toggles, straight
-                 from the grants so it never drifts from what is enforced. */
-              <div className="space-y-1.5">
-                <ClipboardStatus
-                  label={t('overlay.clipboardCopy')}
-                  allowed={s.copy.allowed}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={deniedText(s.copy)}
-                />
-                <ClipboardStatus
-                  label={t('overlay.clipboardPaste')}
-                  allowed={s.paste.allowed}
-                  allowedText={t('overlay.clipboardAllowed')}
-                  deniedText={deniedText(s.paste)}
-                />
-                <p className="text-[11px] text-slate-500">
-                  {t('overlay.clipboardNative', { client: s.nativeClient })}
-                </p>
-              </div>
-            )}
-            {unenforcedWarning(s)}
-
-            {/* Manual exchange: the fallback wherever the portal reaches the
-                session's clipboard, kasmvnc included (through the client's
-                clipboardsnd/clipboardrx messages); not on selkies (menu.ts).
-                Remote→local has no other path without the Clipboard API
-                (plain HTTP, or Firefox denying readText); it also makes
-                clipboard flows verifiable regardless of browser
-                permissions. */}
-            {s.manual && (
-              <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
-                <summary className="cursor-pointer text-slate-300">
-                  {t('overlay.clipboardManual')}
-                </summary>
-                <div className="mt-2 space-y-2">
-                  {!hasClipboardApi() && (
-                    <p className="text-[11px] text-amber-300/90">
-                      {t('overlay.clipboardInsecureHint')}
-                    </p>
-                  )}
-                  <div className="space-y-1">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-400">
-                      {t('overlay.clipboardReceived')}
-                    </p>
-                    {effCopy && receivedClip ? (
-                      <textarea
-                        readOnly
-                        value={receivedClip}
-                        rows={3}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
-                      />
-                    ) : (
-                      <p className="text-[11px] text-slate-500">
-                        {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(s.copy)}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <textarea
-                      value={clipDraft}
-                      onChange={(e) => setClipDraft(e.target.value)}
-                      placeholder={t('overlay.clipboardSendPlaceholder')}
-                      rows={2}
-                      disabled={!effPaste}
-                      className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
-                    />
-                    <button
-                      onClick={() => {
-                        pane.current?.sendClipboard(clipDraft);
-                        setClipDraft('');
-                      }}
-                      disabled={!effPaste || clipDraft === ''}
-                      className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {t('overlay.clipboardSend')}
-                    </button>
-                  </div>
-                </div>
-              </details>
-            )}
-          </section>
+          <ClipboardSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            copyOn={copyOn}
+            pasteOn={pasteOn}
+            onToggle={toggleClipboard}
+            received={receivedClip}
+            draft={clipDraft}
+            onDraftChange={setClipDraft}
+            onSend={() => {
+              pane.current?.sendClipboard(clipDraft);
+              setClipDraft('');
+            }}
+          />
         );
-      }
 
-      case 'files': {
-        const transport = remote ? sftp : agent;
-        const controls = s.controls && !!transport;
-        if (!controls && !s.unenforced) return null;
+      case 'files':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
-            {controls && (
-              <SessionFiles
-                transport={transport}
-                canUpload={s.upload}
-                canDownload={s.download}
-                maxUploadBytes={capabilities?.fileUploadMaxBytes}
-                onActivity={markActive}
-              />
-            )}
-            {unenforcedWarning(s)}
-          </section>
+          <FilesSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            transport={remote ? sftp : agent}
+            maxUploadBytes={capabilities?.fileUploadMaxBytes}
+            onActivity={markActive}
+          />
         );
-      }
 
-      case 'audio': {
-        const controls = s.controls && !!sid;
-        if (!controls && !s.unenforced) return null;
+      case 'audio':
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.audio')}</h4>
-            {controls && (
-              <>
-                {s.playback && (
-                  <OverlayToggle
-                    label={t('overlay.audioPlayback')}
-                    checked={audio.on}
-                    allowed
-                    deniedReason=""
-                    onChange={audio.toggle}
-                  />
-                )}
-                {audio.error && <p className="text-[11px] text-amber-300/90">{t(audio.error)}</p>}
-                {s.microphone && (
-                  <OverlayToggle
-                    label={t('overlay.microphone')}
-                    checked={mic.on}
-                    allowed
-                    deniedReason=""
-                    onChange={mic.toggle}
-                  />
-                )}
-                {mic.error && <p className="text-[11px] text-amber-300/90">{t(mic.error)}</p>}
-                <p className="text-[11px] text-slate-500">{t('overlay.audioHint')}</p>
-              </>
-            )}
-            {unenforcedWarning(s)}
-          </section>
+          <AudioSection
+            key={s.id}
+            section={s}
+            protocol={protocol}
+            connected={!!sid}
+            audio={audio}
+            mic={mic}
+          />
         );
-      }
 
-      // The effective admin-managed config.
       case 'config':
-        return (
-          <section key={s.id} className="space-y-2">
-            <KasmVNCConfigView config={kasmCfg.data?.data.config ?? ''} variant="effective" />
-          </section>
-        );
+        return <ConfigSection key={s.id} config={kasmCfg.data?.data.config ?? ''} />;
 
-      // Reconnect-scoped protocol params.
       case 'params':
-        if (reconnectParams.length === 0) return null;
         return (
-          <section key={s.id} className="space-y-2">
-            <h4 className="text-xs uppercase tracking-wide text-slate-400">
-              {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
-            </h4>
-            {reconnectParams.map((pm) => (
-              <ParamField
-                key={pm.name}
-                meta={pm}
-                inherited={lockedParams?.[pm.name]}
-                value={paramDraft[pm.name] ?? savedParams[pm.name] ?? ''}
-                onChange={(value) => setParamDraft((d) => ({ ...d, [pm.name]: value }))}
-              />
-            ))}
-            <button
-              onClick={applyAndReconnect}
-              disabled={Object.keys(paramDraft).length === 0 || pending}
-              className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
-            >
-              {t('overlay.applyReconnect')}
-            </button>
-            <p className="text-[11px] text-slate-500">{t('overlay.reconnectHint')}</p>
-          </section>
+          <ParamsSection
+            key={s.id}
+            protocol={protocol}
+            params={reconnectParams}
+            inherited={lockedParams}
+            saved={savedParams}
+            draft={paramDraft}
+            pending={pending}
+            onChange={(name, value) => setParamDraft((d) => ({ ...d, [name]: value }))}
+            onApply={applyAndReconnect}
+          />
         );
     }
   };
@@ -599,133 +341,5 @@ export function SessionOverlay({
         </div>
       )}
     </div>
-  );
-}
-
-// useAudioLink keeps one audio link (playback or microphone) open while
-// its toggle is on, the policy grants it and a session id is known,
-// restarting it when the session changes (reconnect) and reporting why
-// it ended on its own as an i18n key. Turning the toggle on clears the
-// last error; losing the grant (a reconnect under a stricter policy)
-// turns it off, so a later grant does not silently reopen the link.
-function useAudioLink(
-  workspaceId: string,
-  sessionId: string | null,
-  start: (
-    workspaceId: string,
-    sessionId: string,
-    onEnd: (reason: AudioEnd) => void,
-  ) => Promise<AudioLink>,
-  granted: boolean,
-) {
-  const [on, setOn] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Adjusted during render, not in an effect: the link's effect below
-  // never runs with on && !granted.
-  if (on && !granted) setOn(false);
-  useEffect(() => {
-    if (!on || !sessionId) return;
-    let link: AudioLink | undefined;
-    let cancelled = false;
-    const fail = (key: string) => {
-      setOn(false);
-      setError(key);
-    };
-    start(workspaceId, sessionId, (reason) =>
-      fail(reason === 'closed' ? 'overlay.audioClosed' : 'overlay.audioUnavailable'),
-    ).then(
-      (l) => {
-        if (cancelled) l.stop();
-        else link = l;
-      },
-      (e: unknown) =>
-        fail(e instanceof CaptureRefused ? 'overlay.micDenied' : 'overlay.audioUnavailable'),
-    );
-    return () => {
-      cancelled = true;
-      link?.stop();
-    };
-  }, [on, sessionId, workspaceId, start]);
-  return {
-    on,
-    error,
-    toggle: (v: boolean) => {
-      setError(null);
-      setOn(v);
-    },
-  };
-}
-
-// ClipboardStatus renders a read-only allowed/blocked line — for the
-// kasmvnc path, where the container enforces the clipboard and there is no
-// live toggle to flip. Same visual grammar as OverlayToggle (🔒 + dimming)
-// minus the checkbox.
-function ClipboardStatus({
-  label,
-  allowed,
-  allowedText,
-  deniedText,
-}: {
-  label: string;
-  allowed: boolean;
-  allowedText: string;
-  deniedText: string;
-}) {
-  return (
-    <div
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-    >
-      <span className="flex items-center gap-1.5">
-        {label}
-        {!allowed && <span className="text-xs">🔒</span>}
-      </span>
-      <span className={`text-[11px] ${allowed ? 'text-emerald-300' : 'text-slate-400'}`}>
-        {allowed ? allowedText : deniedText}
-      </span>
-    </div>
-  );
-}
-
-function OverlayToggle({
-  label,
-  live,
-  checked,
-  allowed,
-  deniedReason,
-  onChange,
-}: {
-  label: string;
-  live?: boolean;
-  checked: boolean;
-  allowed: boolean;
-  deniedReason: string;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-      title={allowed ? undefined : deniedReason}
-    >
-      <span className="flex items-center gap-1.5">
-        {label}
-        {live && allowed && (
-          <span className="rounded bg-emerald-900/60 px-1 text-[10px] uppercase text-emerald-300">
-            live
-          </span>
-        )}
-        {!allowed && <span className="text-xs">🔒</span>}
-      </span>
-      <input
-        type="checkbox"
-        className="accent-blue-500"
-        checked={checked}
-        disabled={!allowed}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
   );
 }

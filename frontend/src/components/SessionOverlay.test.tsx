@@ -974,3 +974,84 @@ describe('SessionOverlay protocol of the live session', () => {
     expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-blue-600');
   });
 });
+
+// Sections unmount with the menu: what must outlive it is held above them.
+describe('SessionOverlay state across closing the menu', () => {
+  const pane = {
+    current: {
+      readRemoteClipboard: () => '',
+      readSessionId: () => 's1',
+      readFiles: () => null,
+      markActive: () => undefined,
+      setClipboard: () => undefined,
+    },
+  } as unknown as React.RefObject<DesktopPaneHandle>;
+  const open = async (protocol: string, caps: Partial<SessionCapabilities> = {}) => {
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionOverlay
+        workspace={{
+          ...workspace(protocol),
+          protocols: [{ name: protocol, default: true, resolvedUserParams: ['enable-audio'] }],
+        }}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants, ...caps }}
+        protocol={protocol}
+        pane={pane}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+  };
+  const closeAndReopen = async () => {
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('heading', { name: 'Session menu' })).toBeNull();
+    await userEvent.click(screen.getByTitle(/session menu/i));
+  };
+  afterEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+    audioMock.startPlayback.mockReset();
+  });
+
+  it('keeps the clipboard toggle and both drafts', async () => {
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        ...servedProtocol('vnc'),
+        params: [
+          {
+            name: 'enable-audio',
+            protocols: ['vnc'],
+            kind: 'bool',
+            default: 'false',
+            tier: 'ui',
+            category: 'audio',
+            live: false,
+            description: 'Stream audio from the workspace.',
+          },
+        ],
+      },
+    ]);
+    await open('vnc');
+    await userEvent.click(screen.getByRole('checkbox', { name: /Copy from workspace/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await userEvent.type(screen.getByPlaceholderText(/Text to send/), 'draft');
+
+    await closeAndReopen();
+
+    expect(screen.getByRole('checkbox', { name: /Copy from workspace/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByPlaceholderText(/Text to send/)).toHaveValue('draft');
+  });
+
+  it('keeps the audio link open', async () => {
+    const stop = vi.fn();
+    audioMock.startPlayback.mockResolvedValue({ stop });
+    await open('kasmvnc', { audioPlayback: true });
+    await userEvent.click(screen.getByLabelText(/workspace sound/i));
+    await waitFor(() => expect(audioMock.startPlayback).toHaveBeenCalledOnce());
+
+    await closeAndReopen();
+
+    expect(screen.getByLabelText(/workspace sound/i)).toBeChecked();
+    expect(stop).not.toHaveBeenCalled();
+    expect(audioMock.startPlayback).toHaveBeenCalledOnce();
+  });
+});
