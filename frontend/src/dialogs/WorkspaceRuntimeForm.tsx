@@ -14,7 +14,7 @@ import {
 } from '@/dialogs/CreateWorkspaceDialog';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
-import { canOverrideField } from '@/lib/overrides';
+import { canOverrideField, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
   displayMemory,
@@ -48,6 +48,13 @@ const fromEnvRows = (rows: EnvRow[]): EnvVar[] =>
         ? { name: r.name.trim(), valueFrom: r.valueFrom }
         : { name: r.name.trim(), value: r.value },
     );
+
+// An absent operator means Equal.
+const defaultedOperators = (tolerations: Toleration[]) =>
+  tolerations.map((tol) => ({
+    ...tol,
+    operator: tol.operator === 'Equal' ? undefined : tol.operator,
+  }));
 
 // An edit never resizes what the user did not touch: the stored value stays
 // on the slider even outside today's bounds (the server enforces the caps).
@@ -115,7 +122,13 @@ export function WorkspaceRuntimeForm({
       policyAllows: q?.allowedOverrides,
     });
 
-  const runtime = workspace.runtime;
+  // The workspace prop is polled: the fields are seeded from, and compared
+  // with, what was stored when the form opened.
+  const [opened] = useState(() => ({
+    runtime: workspace.runtime,
+    schedule: workspace.runtime?.schedule ?? workspace.schedule,
+  }));
+  const runtime = opened.runtime;
   const [envRows, setEnvRows] = useState<EnvRow[]>(() => toEnvRows(runtime?.env ?? []));
   const [nodeSel, setNodeSel] = useState<Record<string, string>>(() => runtime?.nodeSelector ?? {});
   const [tolRows, setTolRows] = useState<Toleration[]>(() => runtime?.tolerations ?? []);
@@ -126,9 +139,7 @@ export function WorkspaceRuntimeForm({
   // Displayed schedule: the stored override, else the EFFECTIVE schedule
   // the model already resolved (workspace.schedule = override ?? template)
   // — synchronous, unlike the templates query.
-  const [schedule, setSchedule] = useState<WorkspaceSchedule | undefined>(
-    () => runtime?.schedule ?? workspace.schedule,
-  );
+  const [schedule, setSchedule] = useState<WorkspaceSchedule | undefined>(opened.schedule);
   const hadResources = Boolean(runtime?.resources);
   const [customSizing, setCustomSizing] = useState(hadResources);
   const [cpu, setCpu] = useState<number | null>(null);
@@ -139,8 +150,8 @@ export function WorkspaceRuntimeForm({
   // current sizing back (the quota's `used` already counts this
   // workspace — without the correction the slider could not even keep
   // the current value). The webhook re-checks the real limits anyway.
-  const currentCpu = runtime?.resources?.cpu ?? template?.requests?.cpu;
-  const currentMem = runtime?.resources?.memory ?? template?.requests?.memory;
+  const currentCpu = workspace.runtime?.resources?.cpu ?? template?.requests?.cpu;
+  const currentMem = workspace.runtime?.resources?.memory ?? template?.requests?.memory;
   const remaining = (kind: 'cpu' | 'memory', parse: (s: string) => number, current?: string) => {
     const limit = q?.limits?.[kind];
     if (!limit) return undefined;
@@ -163,7 +174,7 @@ export function WorkspaceRuntimeForm({
       },
       CPU_FLOOR,
     ),
-    runtime?.resources?.cpu,
+    workspace.runtime?.resources?.cpu,
     parseCpu,
   );
   const memBounds = keepStored(
@@ -183,7 +194,7 @@ export function WorkspaceRuntimeForm({
       },
       MEM_FLOOR,
     ),
-    runtime?.resources?.memory,
+    workspace.runtime?.resources?.memory,
     parseMemory,
   );
   const cpuValue = cpu ?? cpuBounds.initial;
@@ -196,12 +207,12 @@ export function WorkspaceRuntimeForm({
     const input: UpdateOverridesInput = {};
     if (canOverride('env')) {
       const env = fromEnvRows(envRows);
-      if (JSON.stringify(env) !== JSON.stringify(fromEnvRows(toEnvRows(runtime?.env ?? [])))) {
+      if (!sameOverride(env, fromEnvRows(toEnvRows(runtime?.env ?? [])))) {
         input.env = env;
       }
     }
     if (canOverride('nodeSelector')) {
-      if (JSON.stringify(nodeSel) !== JSON.stringify(runtime?.nodeSelector ?? {})) {
+      if (!sameOverride(nodeSel, runtime?.nodeSelector)) {
         input.nodeSelector = nodeSel;
       }
     }
@@ -209,15 +220,15 @@ export function WorkspaceRuntimeForm({
       const tols = tolRows.filter((tol) =>
         Boolean(tol.key || tol.operator || tol.value || tol.effect),
       );
-      if (JSON.stringify(tols) !== JSON.stringify(runtime?.tolerations ?? [])) {
+      if (!sameOverride(defaultedOperators(tols), defaultedOperators(runtime?.tolerations ?? []))) {
         input.tolerations = tols;
       }
     }
     if (canOverride('metadata')) {
-      if (JSON.stringify(labels) !== JSON.stringify(runtime?.labels ?? {})) {
+      if (!sameOverride(labels, runtime?.labels)) {
         input.labels = labels;
       }
-      if (JSON.stringify(annotations) !== JSON.stringify(runtime?.annotations ?? {})) {
+      if (!sameOverride(annotations, runtime?.annotations)) {
         input.annotations = annotations;
       }
     }
@@ -225,8 +236,7 @@ export function WorkspaceRuntimeForm({
       // Compared against the DISPLAYED initial: untouched sends nothing;
       // edited sends the full schedule; cleared sends {} — back to the
       // template's schedule (presence = override).
-      const initial = runtime?.schedule ?? workspace.schedule;
-      if (JSON.stringify(schedule ?? null) !== JSON.stringify(initial ?? null)) {
+      if (!sameOverride(schedule, opened.schedule)) {
         input.schedule = schedule ?? {};
       }
     }
@@ -235,7 +245,7 @@ export function WorkspaceRuntimeForm({
         // Untouched stored sizing is not resent; newly enabled sizing sends what is shown.
         const moved = !hadResources || cpu !== null || memory !== null;
         const res = { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) };
-        if (moved && JSON.stringify(res) !== JSON.stringify(runtime?.resources ?? null)) {
+        if (moved && !sameOverride(res, runtime?.resources)) {
           input.resources = res;
         }
       } else if (hadResources) {
@@ -266,16 +276,16 @@ export function WorkspaceRuntimeForm({
   // OR a value is already stored — a stored override with the right
   // revoked shows read-only (🔒): hiding it would keep it silently
   // applying with no UI trace. No right and nothing stored = no tab.
+  // Which tabs exist follows the live workspace.
+  const live = workspace.runtime;
   const stored = {
-    env: (runtime?.env?.length ?? 0) > 0,
+    env: (live?.env?.length ?? 0) > 0,
     placement:
-      Object.keys(runtime?.nodeSelector ?? {}).length > 0 ||
-      (runtime?.tolerations?.length ?? 0) > 0,
+      Object.keys(live?.nodeSelector ?? {}).length > 0 || (live?.tolerations?.length ?? 0) > 0,
     metadata:
-      Object.keys(runtime?.labels ?? {}).length > 0 ||
-      Object.keys(runtime?.annotations ?? {}).length > 0,
-    schedule: Boolean(runtime?.schedule),
-    resources: hadResources,
+      Object.keys(live?.labels ?? {}).length > 0 || Object.keys(live?.annotations ?? {}).length > 0,
+    schedule: Boolean(live?.schedule),
+    resources: Boolean(live?.resources),
   };
 
   const envContent = (

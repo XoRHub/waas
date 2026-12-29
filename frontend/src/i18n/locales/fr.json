@@ -107,6 +107,8 @@
     "staleSettings": "Plus ouverts pour vous et ignorés par le bureau : {{list}}. Enregistrer une modification de vos réglages les supprime.",
     "keptSettings": "Définis par un administrateur et toujours appliqués : {{list}}. Vous pouvez les supprimer, pas les modifier.",
     "staleSettingsRemove": "Les supprimer à l'enregistrement",
+    "discardRuntimeConfirm": "Les modifications des autres sections ne sont pas appliquées et seront perdues. Enregistrer quand même ?",
+    "discardConnectionConfirm": "Les modifications de la section Connexion ne sont pas enregistrées et seront perdues. Appliquer quand même ?",
     "protocolParamDefault": "valeur du modèle",
     "noTunableParams": "Ce protocole n'a aucun paramètre modifiable sur ce modèle.",
     "kasmvncManagedConfig": "Configuration KasmVNC (gérée par l'administrateur)",

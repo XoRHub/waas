@@ -53,15 +53,15 @@ export function ConnectionSettingsDialog({
   // A protocol no longer offered must not be saved back; an empty list says nothing.
   const initialChosen =
     names.length === 0 || names.includes(savedProtocol) ? savedProtocol : defaultProtocol;
+  const [openedChosen] = useState(initialChosen);
   const [chosen, setChosen] = useState(initialChosen);
   const [tab, setTab] = useState(initialChosen || (names[0] ?? ''));
   // Params kept per protocol so switching tabs never loses edits.
-  const [paramsByProto, setParamsByProto] = useState<Record<string, Record<string, string>>>(
-    () => ({
-      ...saved?.paramsByProtocol,
-      ...(saved?.params ? { [savedProtocol]: saved.params } : {}),
-    }),
-  );
+  const [openedParams] = useState<Record<string, Record<string, string>>>(() => ({
+    ...saved?.paramsByProtocol,
+    ...(saved?.params ? { [savedProtocol]: saved.params } : {}),
+  }));
+  const [paramsByProto, setParamsByProto] = useState(openedParams);
 
   const selected = protocols.find((p) => p.name === tab);
   const isAdmin = user?.role === 'admin';
@@ -93,12 +93,26 @@ export function ConnectionSettingsDialog({
   const staleNames = Object.keys(storedSettings).filter((n) => !settable.includes(n));
   const [dropStale, setDropStale] = useState(false);
 
+  const settingsChanged =
+    Object.keys(settingsDraft).some((n) => settingsDraft[n] !== (storedSettings[n] ?? '')) ||
+    (dropStale && staleNames.length > 0);
+
+  // The params as a save would file them.
+  const cleanParams = (byProto: Record<string, Record<string, string>>) => {
+    const cleanedByProto: Record<string, Record<string, string>> = {};
+    for (const [proto, params] of Object.entries(byProto)) {
+      const allowList = isAdmin
+        ? undefined
+        : protocols.find((p) => p.name === proto)?.resolvedUserParams;
+      const cleaned = allowedParams(params, allowList);
+      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
+    }
+    return cleanedByProto;
+  };
+
   const onSave = () => {
     updateOverrides.reset();
-    const touched = Object.keys(settingsDraft).some(
-      (n) => settingsDraft[n] !== (storedSettings[n] ?? ''),
-    );
-    if (touched || (dropStale && staleNames.length > 0)) {
+    if (settingsChanged) {
       // PATCH replaces the whole map. Unset = not sent.
       const protocolSettings = Object.fromEntries(
         Object.entries(settingsShown).filter(
@@ -115,14 +129,7 @@ export function ConnectionSettingsDialog({
   };
 
   const saveProfile = () => {
-    const cleanedByProto: Record<string, Record<string, string>> = {};
-    for (const [proto, params] of Object.entries(paramsByProto)) {
-      const allowList = isAdmin
-        ? undefined
-        : protocols.find((p) => p.name === proto)?.resolvedUserParams;
-      const cleaned = allowedParams(params, allowList);
-      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-    }
+    const cleanedByProto = cleanParams(paramsByProto);
     const chosenParams = cleanedByProto[chosen];
     const settings = { ...user?.preferences?.workspaceSettings };
     if (chosen === defaultProtocol && Object.keys(cleanedByProto).length === 0) {
@@ -147,24 +154,15 @@ export function ConnectionSettingsDialog({
       maxWidth="max-w-3xl"
       tall
       footer={
-        onConnection ? (
-          <DialogActions
-            error={(updateOverrides.error ?? updateProfile.error)?.message}
-            onCancel={onClose}
-            label={t('app.save')}
-            onAction={onSave}
-            disabled={updateProfile.isPending || updateOverrides.isPending}
-          />
-        ) : (
-          // Submits the runtime form living in the scrollable body.
-          <DialogActions
-            error={updateOverrides.error?.message}
-            onCancel={onClose}
-            label={t('app.apply')}
-            form={RUNTIME_FORM_ID}
-            disabled={updateOverrides.isPending}
-          />
-        )
+        // Both actions submit the runtime form living in the scrollable
+        // body: each needs its changes to tell what would be lost.
+        <DialogActions
+          error={(updateOverrides.error ?? (onConnection ? updateProfile.error : null))?.message}
+          onCancel={onClose}
+          label={t(onConnection ? 'app.save' : 'app.apply')}
+          form={RUNTIME_FORM_ID}
+          disabled={updateOverrides.isPending || updateProfile.isPending}
+        />
       }
     >
       {/* Controlled: the dialog footer depends on the active section
@@ -177,17 +175,26 @@ export function ConnectionSettingsDialog({
         active={section}
         onSelect={(next) => {
           // The two kinds of sections share the mutation, not its error.
-          updateOverrides.reset();
+          // A reset in flight would drop the callback that saves the profile.
+          if (!updateOverrides.isPending) updateOverrides.reset();
           setSection(next);
         }}
         onApply={(input) => {
-          // Enter in a Connection field submits the hosting form too:
-          // there it means what the visible button says — disabled
-          // while a save is in flight, like the button.
+          // Enter in a field submits the hosting form too: it means what
+          // the visible button says, disabled while a save is in flight.
+          if (updateProfile.isPending || updateOverrides.isPending) return;
+          // In a Connection field, that button is Save.
           if (onConnection) {
-            if (!updateProfile.isPending && !updateOverrides.isPending) onSave();
+            if (input && !window.confirm(t('portal.discardRuntimeConfirm'))) return;
+            onSave();
             return;
           }
+          const connectionChanged =
+            chosen !== openedChosen ||
+            settingsChanged ||
+            JSON.stringify(cleanParams(paramsByProto)) !==
+              JSON.stringify(cleanParams(openedParams));
+          if (connectionChanged && !window.confirm(t('portal.discardConnectionConfirm'))) return;
           if (!input) {
             onClose();
             return;
