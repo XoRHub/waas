@@ -19,7 +19,13 @@ const ws = (over: Partial<Workspace> & { id: string; name: string; ownerId: stri
 const fleet = [
   ws({ id: 'w-mine', name: 'admin-desk', ownerId: 'admin1', ownerUsername: 'boss' }),
   ws({ id: 'w-a1', name: 'alice-one', ownerId: 'u-alice', ownerUsername: 'alice' }),
-  ws({ id: 'w-a2', name: 'alice-two', ownerId: 'u-alice', ownerUsername: 'alice' }),
+  ws({
+    id: 'w-a2',
+    name: 'alice-two',
+    ownerId: 'u-alice',
+    ownerUsername: 'alice',
+    homeVolume: { name: 'home-two', size: '50Gi', templateSize: '10Gi' },
+  }),
   // Owner deleted since: no ownerUsername — the group header falls back
   // to the raw id.
   ws({ id: 'w-ghost', name: 'orphan', ownerId: 'ghost-uuid' }),
@@ -93,6 +99,15 @@ describe('admin fleet grouped by owner', () => {
     // Deleted owner: raw id as the group label.
     const ghostGroup = screen.getByText('ghost-uuid').closest('details')!;
     expect(within(ghostGroup).getByText('orphan')).toBeInTheDocument();
+  });
+
+  it('flags only the volume larger than its template', async () => {
+    signInAdmin();
+    renderWithProviders(<FleetPage />);
+
+    const row = (await screen.findByText('alice-two')).closest('tr')!;
+    expect(within(row).getByText('volume 50Gi > template 10Gi')).toBeInTheDocument();
+    expect(screen.getAllByText(/> template/)).toHaveLength(1);
   });
 
   it('deletes (volume retained) from inside a group', async () => {

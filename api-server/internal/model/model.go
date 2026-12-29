@@ -315,6 +315,9 @@ type WorkspaceRuntime struct {
 type HomeVolumeInfo struct {
 	Name string `json:"name"`
 	Size string `json:"size,omitempty"`
+	// TemplateSize is set by the admin fleet listing only, when the volume
+	// is larger than its template's home size; Size is then the volume's.
+	TemplateSize string `json:"templateSize,omitempty"`
 }
 
 // RetainedVolume is a home volume kept from a deleted workspace: still

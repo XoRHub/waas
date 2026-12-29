@@ -297,6 +297,7 @@
     "audit": "Audit trail",
     "backToPortal": "Back to portal",
     "fleetPage": {
+      "oversizedVolume": "volume {{size}} > template {{templateSize}}",
       "workspace": "Workspace",
       "template": "Template",
       "phase": "Status",

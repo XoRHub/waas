@@ -169,7 +169,28 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 		offerUserParams(&ws, templates[list.Items[i].Spec.TemplateRef], paramRightsOf(owner, policies, policiesErr))
 		out = append(out, ws)
 	}
+	if all {
+		s.flagOversizedHomes(ctx, out)
+	}
 	return out, nil
+}
+
+// flagOversizedHomes gives the admin fleet the real size of the home
+// volumes larger than their template's. It lists every home PVC: not for
+// user-facing paths. Best-effort, the listing stands without it.
+func (s *WorkspaceService) flagOversizedHomes(ctx context.Context, workspaces []model.Workspace) {
+	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, "")
+	if err != nil {
+		slog.Warn("checking home volume sizes failed", "error", err)
+		return
+	}
+	for i := range workspaces {
+		ws := &workspaces[i]
+		declared, over := inv.OversizedHomes(ws.TemplateRef)
+		if size, ok := over[ws.Name]; ok && ws.HomeVolume != nil {
+			ws.HomeVolume.Size, ws.HomeVolume.TemplateSize = size.String(), declared.String()
+		}
+	}
 }
 
 // Create stamps a new Workspace CR after checking quota.

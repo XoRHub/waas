@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
@@ -1357,6 +1358,56 @@ func TestTemplateWebhookRefusalIsBadRequest(t *testing.T) {
 			if !webhook && (errors.As(err, &p) || !apierrors.IsForbidden(err)) {
 				t.Fatalf("%q: want the cluster error untouched, got %v", message, err)
 			}
+		}
+	}
+}
+
+// A home bigger than its template is reported: on save, and on the fleet
+// listing only.
+func TestOversizedHomeVolumes(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	ctx := context.Background()
+	admin := Actor{ID: "u-alice", Role: string(auth.RoleAdmin)}
+	ws := &waasv1alpha2.Workspace{}
+	if err := gov.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: "ws-alice"}, ws); err != nil {
+		t.Fatal(err)
+	}
+	ws.Spec.Owner, ws.Spec.HomeVolumeName = "u-alice", "big"
+	if err := gov.kube.Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	ws.Status.PVCName = "big"
+	if err := gov.kube.Status().Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := gov.kube.Create(ctx, &corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{Namespace: testNS, Name: "big", Labels: map[string]string{waasv1alpha2.LabelOwner: "u-alice"}},
+		Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+			Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("500Gi")},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	templates := NewTemplateService(gov.kube, testNS, gov.audit, gov)
+	declared := waasv1alpha2.DefaultHomeSize
+
+	want := "1 home volume is larger than " + declared + " and keeps its size"
+	if w := templates.Warnings(ctx, &model.WorkspaceTemplate{Name: "tpl-old"}); !slices.Equal(w, []string{want}) {
+		t.Fatalf("want %q, got %v", want, w)
+	}
+
+	svc := NewWorkspaceService(gov.kube, testNS, gov.users, nil, gov.audit, nil, templates, "waas-test", time.Minute)
+	for all, volume := range map[bool]model.HomeVolumeInfo{
+		true:  {Name: "big", Size: "500Gi", TemplateSize: declared},
+		false: {Name: "big"},
+	} {
+		list, err := svc.List(ctx, admin, all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list, func(w model.Workspace) bool { return w.Name == "ws-alice" })
+		if i < 0 || list[i].HomeVolume == nil || *list[i].HomeVolume != volume {
+			t.Fatalf("all=%v: want %+v, got %+v", all, volume, list)
 		}
 	}
 }

@@ -100,6 +100,30 @@ func (inv *Inventory) attached(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Wor
 	return pvc
 }
 
+// OversizedHomes returns the home size templateName declares and, by
+// workspace name, the attached volumes requesting more: the operator only
+// ever grows a claim, so these keep their size.
+func (inv *Inventory) OversizedHomes(templateName string) (resource.Quantity, map[string]resource.Quantity) {
+	tpl := inv.templates[templateName]
+	if tpl == nil {
+		return resource.Quantity{}, nil
+	}
+	declared := tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
+	over := map[string]resource.Quantity{}
+	for i := range inv.workspaces {
+		ws := &inv.workspaces[i]
+		if ws.Spec.TemplateRef != templateName || !ws.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if pvc := inv.attached(ws, tpl); pvc != nil {
+			if size := pvc.Spec.Resources.Requests[corev1.ResourceStorage]; size.Cmp(declared) > 0 {
+				over[ws.Name] = size
+			}
+		}
+	}
+	return declared, over
+}
+
 // weighAttached gives load the real size of the volume ws attached. One
 // named by spec.homeVolumeName was sized by the template it was created
 // under and is never resized: it weighs exactly that. The derived one is

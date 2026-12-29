@@ -367,3 +367,32 @@ func TestNonEmpty(t *testing.T) {
 		t.Fatal("nonEmpty precedence broken")
 	}
 }
+
+// The operator only grows a home: a claim above its template's size stays.
+func TestInventoryOversizedHomes(t *testing.T) {
+	tpl := waasv1alpha2.WorkspaceTemplate{ObjectMeta: metav1.ObjectMeta{Name: "tpl"}}
+	tpl.Spec.EnsureHomeClaimTemplate().Spec.Resources.Requests = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("10Gi")}
+	var workspaces []waasv1alpha2.Workspace
+	var volumes []corev1.PersistentVolumeClaim
+	for name, size := range map[string]string{"big": "20Gi", "same": "10Gi", "small": "5Gi"} {
+		workspaces = append(workspaces, waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "waas"},
+			Spec:       waasv1alpha2.WorkspaceSpec{Owner: "me", TemplateRef: "tpl", HomeVolumeName: name},
+		})
+		volumes = append(volumes, corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "waas", Name: name, Labels: map[string]string{waasv1alpha2.LabelOwner: "me"}},
+			Spec: corev1.PersistentVolumeClaimSpec{Resources: corev1.VolumeResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)},
+			}},
+		})
+	}
+	inv := NewInventory(workspaces, []waasv1alpha2.WorkspaceTemplate{tpl}, volumes)
+
+	declared, over := inv.OversizedHomes("tpl")
+	if got := over["big"]; declared.String() != "10Gi" || len(over) != 1 || got.String() != "20Gi" {
+		t.Fatalf("declared %s, oversized %v", declared.String(), over)
+	}
+	if _, over := inv.OversizedHomes("vanished"); len(over) != 0 {
+		t.Fatalf("no template, nothing to compare: %v", over)
+	}
+}

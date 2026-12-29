@@ -150,7 +150,17 @@ function WorkspaceTable({
               className="border-b border-slate-100 last:border-0 dark:border-slate-700"
             >
               <td className="px-4 py-3 font-medium">{ws.displayName || ws.name}</td>
-              <td className="px-4 py-3">{ws.templateRef}</td>
+              <td className="px-4 py-3">
+                {ws.templateRef}
+                {ws.homeVolume?.templateSize && (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                    {t('admin.fleetPage.oversizedVolume', {
+                      size: ws.homeVolume.size,
+                      templateSize: ws.homeVolume.templateSize,
+                    })}
+                  </span>
+                )}
+              </td>
               {/* Resolved (frozen) workload namespace; empty = platform ns (legacy). */}
               <td className="px-4 py-3 font-mono text-xs">{ws.namespace || '—'}</td>
               <td className="px-4 py-3">
