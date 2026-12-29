@@ -56,9 +56,14 @@ pull request.
 
 ## Scope
 
-The rules apply to promotion only. Stable protocols (vnc, ssh) are not
-demoted: their gaps become backlog. rdp stays unverified, selkies stays
-experimental.
+The rules apply to promotion only. Stable protocols (vnc, ssh, and any
+protocol promoted since) are not demoted: their gaps become backlog. rdp
+stays unverified, selkies stays experimental.
+
+These criteria evolve with the platform, by a dated amendment of this ADR.
+An added criterion applies to later promotions only. A security criterion
+may also be imposed on already stable protocols, even if it breaks
+compatibility.
 
 ## KasmVNC manual checklist
 
