@@ -619,7 +619,16 @@ apiServer:
     # adminGroups becomes a plain user. A deactivated account, or one
     # already linked, is refused. The claim must be set by the IdP
     # administrator and must NOT be editable by users: whoever controls
-    # its value chooses which account they get.
+    # its value chooses which account they get. The api-server refuses
+    # to start when this names the username claim, the groups claim or a
+    # standard profile claim (sub, preferred_username, email, name,
+    # given_name, family_name, middle_name, nickname, upn): use a
+    # dedicated claim. The claim must be in the id_token (the userinfo
+    # endpoint is not read), and its value must equal the local username
+    # exactly: a value that matches no account creates a new one, and the
+    # claim is not read again for that person (fix the value, delete the
+    # new account, sign in again). Do not give the claim to the bootstrap
+    # admin: that account is the way back in when the IdP is down.
     # -- Claim naming the existing local account to link at the first SSO login; empty disables linking. Must be administrator-set in the IdP, never user-editable.
     linkClaim: ""
     # -- IdP groups granted the platform admin role (synced at every login).
