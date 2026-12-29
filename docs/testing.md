@@ -121,6 +121,8 @@ the URL for the api-server leg.
 `test/smoke/` runs against a k3d cluster with the real images: the GC
 cascade, RBAC as deployed, webhook certificates, wwt connectivity. See
 `docs/smoke-connections.md`.
+What a protocol must prove to leave "experimental": ADR 0009
+(`docs/adr/0009-protocol-graduation.md`).
 
 **Zero-orphan gate** (`TestZeroOrphansAfterDeletion`,
 `test/smoke/orphans_test.go`): per protocol under test, creates a real
