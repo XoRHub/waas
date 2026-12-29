@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
+import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { ImagePicker } from '@/components/ImagePicker';
 import { ResourceSlider } from '@/components/ResourceSlider';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
@@ -29,6 +30,7 @@ import {
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
 import { useAuthStore } from '@/stores/authStore';
+import { fromEnvRows, type EnvRow } from '@/lib/envRows';
 import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
@@ -65,7 +67,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     Record<string, Record<string, string>>
   >({});
   const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
-  const [envRows, setEnvRows] = useState<{ name: string; value: string }[]>([]);
+  const [envRows, setEnvRows] = useState<EnvRow[]>([]);
   const [scheduleOverride, setScheduleOverride] = useState<WorkspaceSchedule | undefined>(
     undefined,
   );
@@ -212,9 +214,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       );
       if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
     }
-    const env: TemplateEnvVar[] = envRows
-      .filter((row) => row.name.trim() !== '')
-      .map((row) => ({ name: row.name.trim(), value: row.value }));
+    const env: TemplateEnvVar[] = fromEnvRows(envRows);
     const scheduleOv = canOverride('schedule') ? scheduleOverride : undefined;
     const labels =
       canOverride('metadata') && Object.keys(labelsOv).length > 0 ? labelsOv : undefined;
@@ -414,47 +414,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             label: t('portal.runtime.environment'),
             content: (
               <div className="space-y-2">
-                {envRows.map((row, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      className="w-2/5 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                      placeholder={t('portal.envName')}
-                      aria-label={t('portal.envName')}
-                      value={row.name}
-                      onChange={(e) =>
-                        setEnvRows((rows) =>
-                          rows.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <input
-                      className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-                      placeholder={t('portal.envValue')}
-                      aria-label={t('portal.envValue')}
-                      value={row.value}
-                      onChange={(e) =>
-                        setEnvRows((rows) =>
-                          rows.map((r, j) => (j === i ? { ...r, value: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEnvRows((rows) => rows.filter((_, j) => j !== i))}
-                      className="rounded px-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"
-                      aria-label={t('app.delete')}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setEnvRows((rows) => [...rows, { name: '', value: '' }])}
-                  className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
-                >
-                  + {t('portal.addEnvVar')}
-                </button>
+                <EnvRowsEditor rows={envRows} onChange={setEnvRows} />
               </div>
             ),
           },
