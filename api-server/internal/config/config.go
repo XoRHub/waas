@@ -45,6 +45,10 @@ type Config struct {
 	// value (one Helm values key); empty = everything on one hostname.
 	// The API itself is refused on that name (middleware.NotOnHost).
 	DesktopsHost string
+	// DesktopsSharedOrigin accepts that, without a DesktopsHost,
+	// the pages of the annex protocols (kasmvnc, selkies) run on the
+	// portal's own origin. False refuses these sessions at connect.
+	DesktopsSharedOrigin bool
 
 	// InternalToken authenticates service-to-service calls from the
 	// WebSocket proxy (mounted from the same Secret in both pods).
@@ -195,6 +199,7 @@ func Load() (*Config, error) {
 		StreamTokenTTL:          durationOr("WAAS_STREAM_TOKEN_TTL", 2*time.Minute),
 		InternalToken:           os.Getenv("WAAS_INTERNAL_TOKEN"),
 		DesktopsHost:            os.Getenv("WAAS_DESKTOPS_HOST"),
+		DesktopsSharedOrigin:    os.Getenv("WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN") == "true",
 		ClusterDomain:           envOr("WAAS_CLUSTER_DOMAIN", DiscoverClusterDomain()),
 		RemoteBlockedCIDRs:      splitList(os.Getenv("WAAS_REMOTE_BLOCKED_CIDRS")),
 		AdminUsername:           envOr("WAAS_ADMIN_USERNAME", "admin"),

@@ -36,6 +36,9 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_HOST")]
         template: api-server/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN")]
+        template: api-server/deployment.yaml
       - hasDocuments:
           count: 1
         template: frontend/deployment.yaml
@@ -46,10 +49,43 @@ tests:
           path: spec.template.metadata.annotations
         template: frontend/deployment.yaml
       - matchRegexRaw:
-          pattern: "WARNING: KasmVNC and Selkies desktops are served on the portal's own"
+          pattern: "WARNING: KasmVNC and Selkies sessions are refused: desktops.host is not"
         template: NOTES.txt
       - matchRegexRaw:
           pattern: "--set desktops.host=desktops.waas.example.com"
+        template: NOTES.txt
+      - matchRegexRaw:
+          pattern: "--set desktops.allowSharedOrigin=true"
+        template: NOTES.txt
+
+  - it: tells the api-server that the shared origin is accepted
+    set:
+      desktops.allowSharedOrigin: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN")].value
+          value: "true"
+        template: api-server/deployment.yaml
+      - matchRegexRaw:
+          pattern: "WARNING: KasmVNC and Selkies desktops are served on the portal's own"
+        template: NOTES.txt
+      - notMatchRegexRaw:
+          pattern: "allowSharedOrigin"
+        template: NOTES.txt
+
+  # --set-string, or a quoted value: a non-empty string is truthy.
+  - it: refuses the shared origin on the string "false"
+    set:
+      desktops.allowSharedOrigin: "false"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN")]
+        template: api-server/deployment.yaml
+      - matchRegexRaw:
+          pattern: "WARNING: KasmVNC and Selkies sessions are refused: desktops.host is not"
+        template: NOTES.txt
+      - matchRegexRaw:
+          pattern: "--set desktops.allowSharedOrigin=true"
         template: NOTES.txt
 
   # The desktops' pages leave the portal's rule: none of their routes stays.

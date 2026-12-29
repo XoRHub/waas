@@ -41,7 +41,7 @@ func newConnectionFixture(t *testing.T) (*WorkspaceService, client.WithWatch, re
 		t.Fatalf("seeding user: %v", err)
 	}
 	sessions := repository.NewSQLSessionRepository(db)
-	return &WorkspaceService{kube: kube, namespace: testNS, sessions: sessions}, kube, sessions
+	return &WorkspaceService{kube: kube, namespace: testNS, sessions: sessions, sharedOrigin: true}, kube, sessions
 }
 
 // seedDesktopWorkspace creates a running workspace bound to the given
@@ -334,6 +334,29 @@ func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
 	}
 	if info.Username != "bob" || info.Password != "known-pw" {
 		t.Fatalf("an explicit username must win over the default, got %q/%q", info.Username, info.Password)
+	}
+}
+
+// A session whose protocol the workspace no longer serves resolves to the
+// status' one: an annex page reached that way is held to the origin too.
+func TestConnectionInfoChecksTheResolvedOrigin(t *testing.T) {
+	svc, kube, sessions := newConnectionFixture(t)
+	tpl := desktopServiceTemplate()
+	tpl.Spec.Protocols = []waasv1alpha2.WorkspaceProtocol{{Name: "kasmvnc", Port: 6901, Default: true}}
+	ws := seedDesktopWorkspace(t, kube, sessions, tpl, "vnc")
+	ctx := context.Background()
+	if err := kube.Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "waas-kasm-" + ws.Name, Namespace: testNS},
+		Data:       map[string][]byte{"password": []byte("generated-pw")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := svc.ConnectionInfo(ctx, "s-vnc"); err != nil || info.Protocol != "kasmvnc" {
+		t.Fatalf("with the origin accepted the session must resolve to kasmvnc, got %+v (%v)", info, err)
+	}
+	svc.WithSharedOrigin(false)
+	if info, err := svc.ConnectionInfo(ctx, "s-vnc"); !apierror.IsConflict(err) || !strings.Contains(err.Error(), "desktops.host") {
+		t.Fatalf("want the origin conflict, got %+v (%v)", info, err)
 	}
 }
 

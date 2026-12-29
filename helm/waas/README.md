@@ -85,6 +85,32 @@ those cannot be upgraded in place.
 - This chart needs app version 0.9.0 or later: older operators ignore the new
   envs and silently run without the agent.
 
+### KasmVNC and Selkies need `desktops.host` or an explicit opt-in (breaking)
+
+KasmVNC and Selkies sessions are refused (`409`, with a message naming the
+two settings) while `desktops.host` is empty. Before upgrading a platform
+that serves these desktops on a single hostname, choose one:
+
+- **Recommended**: give the desktops' pages a hostname of their own
+  (`desktops.host`, e.g. `desktops.waas.example.com`), with a DNS record to
+  the same ingress or gateway and a certificate covering it. The next
+  section says what changes for running sessions and open tabs.
+- Keep one hostname and accept that a page served by a desktop shares the
+  portal's origin:
+
+  ```yaml
+  desktops:
+    allowSharedOrigin: true
+  ```
+
+  Then only allow images you trust, and do not administer WaaS from an
+  account that opens these desktops. After withdrawing this opt-in,
+  restart wwt to cut the sessions already running.
+
+A platform that already sets `desktops.host`, or serves neither KasmVNC nor
+Selkies desktops, has nothing to do. VNC, RDP and SSH sessions are not
+concerned.
+
 ### Setting `desktops.host` on a running platform
 
 Portal tabs opened before the upgrade keep the page and the
@@ -199,7 +225,8 @@ table is a quick *what*.
 | ingress.tls.enabled | bool | `true` | Terminate TLS on the Ingress using the issuer below. |
 | ingress.tls.issuerRef.kind | string | `"ClusterIssuer"` | cert-manager issuer kind (`ClusterIssuer` or `Issuer`). |
 | ingress.tls.issuerRef.name | string | `""` | cert-manager issuer name; empty skips the cert-manager annotation. |
-| desktops.host | string | `""` | Second hostname for the KasmVNC and Selkies pages; empty (default) serves them on the portal's. A bare hostname (no scheme, port or path) on the portal's site, e.g. `desktops.waas.example.com` next to `waas.example.com` (same registrable domain, scheme and port), different from `ingress.host` and from every `httpRoute.hostnames` entry, and resolving to the same ingress or gateway. `/p/kasmvnc` and `/p/selkies` are then routed on that name only, wwt and the api-server serve each name its own routes, and the portal must have exactly one hostname (`ingress.host`, or the single `httpRoute.hostnames` entry). The Ingress adds the name to its TLS hosts; with `httpRoute`, the Gateway's listener must accept the name and hold a certificate for it, which is yours to set. Known limit: both names share the cookies of a common parent domain. Over https the portal's session cookie is not shared (`__Host-waas_session`, bound to the portal's hostname): redirect http to https in front of both names, and make sure the first `X-Forwarded-Proto` value the API receives is the browser's scheme (HSTS on the portal's hostname is an optional hardening). Over plain http the API refuses a request carrying two `waas_session` cookies (`more than one session cookie`): clear the site's cookies and sign in again. |
+| desktops.host | string | `""` | Second hostname for the KasmVNC and Selkies pages; empty (default) refuses these sessions, unless `allowSharedOrigin` serves them on the portal's. A bare hostname (no scheme, port or path) on the portal's site, e.g. `desktops.waas.example.com` next to `waas.example.com` (same registrable domain, scheme and port), different from `ingress.host` and from every `httpRoute.hostnames` entry, and resolving to the same ingress or gateway. `/p/kasmvnc` and `/p/selkies` are then routed on that name only, wwt and the api-server serve each name its own routes, and the portal must have exactly one hostname (`ingress.host`, or the single `httpRoute.hostnames` entry). The Ingress adds the name to its TLS hosts; with `httpRoute`, the Gateway's listener must accept the name and hold a certificate for it, which is yours to set. Known limit: both names share the cookies of a common parent domain. Over https the portal's session cookie is not shared (`__Host-waas_session`, bound to the portal's hostname): redirect http to https in front of both names, and make sure the first `X-Forwarded-Proto` value the API receives is the browser's scheme (HSTS on the portal's hostname is an optional hardening). Over plain http the API refuses a request carrying two `waas_session` cookies (`more than one session cookie`): clear the site's cookies and sign in again. |
+| desktops.allowSharedOrigin | bool | `false` | Without `host`, serve the KasmVNC and Selkies pages on the portal's hostname instead of refusing the sessions. A page served by a desktop then runs with the portal's origin and can act as the signed-in user: accept it only with images you trust, and do not administer WaaS from an account that opens these desktops. No effect once `host` is set. |
 | httpRoute.enabled | bool | `false` | Deploy a Gateway API HTTPRoute instead of/alongside the Ingress. |
 | httpRoute.hostnames | list | `[]` | Hostnames to match; empty reuses ingress.host. |
 | httpRoute.parentRefs | list | `[{"name":"","namespace":"","sectionName":""}]` | Gateway(s) this route attaches to. |

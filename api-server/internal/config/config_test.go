@@ -201,3 +201,18 @@ func TestLoadRefusesUserControlledLinkClaim(t *testing.T) {
 		t.Fatalf("a dedicated claim must load, got %q (%v)", cfg.OIDC.LinkClaim, err)
 	}
 }
+
+// The shared origin is an explicit opt-in: anything but "true" refuses it.
+func TestLoadDesktopsSharedOrigin(t *testing.T) {
+	setBaseEnv(t)
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		t.Setenv("WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN", value)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() failed: %v", err)
+		}
+		if cfg.DesktopsSharedOrigin != want {
+			t.Errorf("%q: got %v, want %v", value, cfg.DesktopsSharedOrigin, want)
+		}
+	}
+}

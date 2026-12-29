@@ -184,6 +184,8 @@ straight from the Kasm workspace registry API
 no intermediate file has to be generated and published for it.
 `shared/catalog/kasmregistry.go` converts the listing into the same
 entries a manifest yields, so everything downstream is unchanged.
+Sessions on these images (`kasmvnc`) need the chart's `desktops.host`, or
+`desktops.allowSharedOrigin` (`docs/kasmvnc-internals.md` § Two hostnames).
 
 - **Channel.** The listing only names a moving tag per workspace
   (`develop`, `…-rolling-daily`) and leaves the channel to its client —
@@ -264,7 +266,8 @@ restricts `images` must name `linuxserver` (and `selkies-webtop` for the
 exact entry); a policy with `images: []` sees everything. With the
 chart's default policy (1 CPU / 1Gi per workspace) non-admin users cannot
 run these desktops (a Selkies desktop needs 2Gi): raise the policy
-limits. The dev seed (`hack/dev/images-dev.yaml`) carries the same
+limits. Their sessions (`selkies`) need the chart's `desktops.host`, or
+`desktops.allowSharedOrigin`, as KasmVNC's do. The dev seed (`hack/dev/images-dev.yaml`) carries the same
 registry-wide `linuxserver` entry; never enable the chart's bootstrap
 together with it (same name and same registry prefix). Unlike
 `catalogs.kasm` there is no `catalogURL`: no catalog file is published. To

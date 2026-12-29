@@ -557,9 +557,22 @@ remapped modifier held when the client loses the focus.
 
 ### Two hostnames
 
-Off by default: everything above is served on the portal's hostname, and
-the desktops' pages share the portal's origin. The chart's `desktops.host` gives those pages a hostname
-of their own, on the portal's site: a bare hostname (no scheme, no
+A platform that serves an annex protocol (`ClassAnnex` in
+`shared/protocol`: kasmvnc, selkies) sets the chart's `desktops.host`, or
+accepts the shared origin with `desktops.allowSharedOrigin`
+(`WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN`). With neither, the api-server
+refuses the session with a `409` naming both settings, on
+`/connect`, on the token refresh and on the connection info wwt resolves
+before serving a session (`checkOrigin`,
+`api-server/internal/service/workspace_connect.go`), so wwt has no check
+of its own. A stream already open is not cut: after withdrawing the
+opt-in, restart wwt to cut the running sessions. vnc, rdp and ssh are
+not concerned: the desktop serves no page.
+
+With the opt-in and no `desktops.host`, everything above is served on the
+portal's hostname, and the desktops' pages share the portal's origin.
+`desktops.host` gives those pages a hostname of their own, on the
+portal's site: a bare hostname (no scheme, no
 port), which the chart refuses when it is one of the portal's
 (`ingress.host`, `httpRoute.hostnames`, wildcards included) or when the
 portal has more than one. One value feeds four places:
@@ -611,7 +624,8 @@ that carries two of them, without expiring either, and the user clears
 the site's cookies and signs in again.
 
 Dev env: `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
-(empty, the default, is one hostname); `make smoke` then runs on both
+(empty, the default, is one hostname, with `desktops.allowSharedOrigin`
+set in `hack/dev/values-dev.yaml`); `make smoke` then runs on both
 names (`docs/smoke-connections.md` § Two hostnames). The decision is
 ADR 0008 (`docs/adr/0008-desktops-hostname.md`).
 
