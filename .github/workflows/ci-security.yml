@@ -30,7 +30,7 @@ jobs:
         # The desktop images' Dockerfiles are out of scope here: the
         # waas-images repo (separate since 2026-07-10) lints its own.
         run: |
-          docker run --rm -v "$PWD:/work" -w /work hadolint/hadolint:v2.18.0-alpine@sha256:5c874aeac6e98d5b796a2b77e79252f78cad4fbc4ade7a2a1cb4244f2291e6eb \
+          docker run --rm -v "$PWD:/work" -w /work hadolint/hadolint:v2.19.0-alpine@sha256:6b34edd646702f76fa1d1ba443b158ddd34343d4c7dd155af854d07136cf0fef \
             hadolint --failure-threshold warning \
             operator/Dockerfile api-server/Dockerfile wwt/Dockerfile waas-agent/Dockerfile frontend/Dockerfile
       - name: shellcheck
