@@ -35,6 +35,8 @@ rules:
   # (VNC_PW / WAAS_DESKTOP_PASSWORD secretKeyRef);
   # update keeps the pod copy converged on the resolver copy. Also the
   # per-namespace copies of registry pull secrets (imagePullSecretRef).
+  # list + delete also serve the deleted-account markers the api-server
+  # leaves in the workspaces namespace: polled, then removed.
   # Secret reads bypass the cache (see cmd/main.go) — no watch.
   - apiGroups: [""]
     resources: [secrets]
@@ -46,8 +48,9 @@ rules:
     verbs: [create, delete, get, list, update]
   # Placement: the operator creates the per-user workload namespaces and
   # their bootstrap (quota from the owner's policy, default-deny ingress);
-  # delete only fires from the namespace janitor for the opt-in
-  # DeleteWhenEmpty cleanup policy; update syncs the template's namespace
+  # delete only fires from the namespace janitor, for the opt-in
+  # DeleteWhenEmpty cleanup policy and for the empty personal namespaces
+  # of a deleted account; update syncs the template's namespace
   # labels/annotations and back-fills the frozen cleanup-policy label on
   # namespaces created before it existed.
   # resourcequotas: update re-syncs the quota with the owner's policy and
@@ -74,6 +77,27 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [virtualmachines]
     verbs: [create, delete, get, list, update, watch]
+  # list only: before deleting the personal namespace of a deleted
+  # account, the janitor checks that nobody put anything of these kinds
+  # in it. Never read otherwise, never written.
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [list]
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [list]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [list]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [rolebindings]
+    verbs: [list]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [list]
   - apiGroups: [waas.xorhub.io]
     resources: [workspacetemplates, workspaceimages, workspacepolicies]
     verbs: [get, list, watch]

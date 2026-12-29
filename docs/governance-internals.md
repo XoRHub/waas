@@ -125,6 +125,48 @@ live in code.
   nothing IdP-specific; the client secret is always sent, so the
   provider may mark the client public or confidential.
 
+### Account deletion and personal namespaces
+
+A personal namespace (`waas-alice`) carries its owner's account id in
+`waas.xorhub.io/owner`, and the webhook refuses any other id there. Left
+behind after the account is deleted, it would refuse a later account of
+the same username, which gets a new id.
+
+- The api-server refuses to delete an account that still owns a workspace
+  or a retained volume. Once the row is gone, and only then, it leaves a
+  Secret `waas-deleted-user-…` in the workspaces namespace, labelled
+  `waas.xorhub.io/deleted-owner: <id>`. It holds no right on namespaces.
+  A marker the cluster refuses is logged; the deletion stands.
+- The operator's namespace janitor lists those markers every 30 s (Secrets
+  are never watched) and deletes the namespaces that carry the
+  operator's managed-by label **and** that owner id, when they are
+  empty, whatever their cleanup policy: `Retain` keeps a namespace for an
+  owner that no longer exists. The owner label follows a name rule: the
+  operator stamps it when the namespace it creates is named after the
+  workspace's owner (`waas-alice`, or `waas-alice-<suffix>`). A shared
+  namespace named otherwise carries none and is never a candidate; one
+  whose name has that shape and that this owner used first carries the
+  label and is reclaimed like a personal one, once empty.
+- Empty is stricter than for `DeleteWhenEmpty`: no workspace targets the
+  namespace, and it holds none of the following, WaaS-made or not: pod,
+  Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PVC,
+  VolumeSnapshot, Secret, ConfigMap, VirtualMachine, RoleBinding,
+  ServiceAccount. Not counted: the operator's pull-secret copies, its
+  quota and network policy while they carry the managed-by label (without
+  it an administrator took them over, and they count),
+  `kube-root-ca.crt`, the `default` service account and its token.
+  **Other kinds are not checked**, custom resources above all: a
+  namespace holding only those is deleted with them. The operator may
+  only `list` the kinds it does not manage itself.
+- The deletion carries the UID and resourceVersion the namespace was
+  evaluated at: one recreated or relabelled meanwhile is left for the
+  next pass.
+- A namespace that is not empty is kept, with a `DeletedOwnerNamespaceKept`
+  event and a log line, emitted once, when the marker is removed: no
+  retry, an administrator removes it by hand. The marker only stays while
+  content is still terminating, a listing failed or a namespace changed
+  under its deletion.
+
 ## Session transport and CSRF
 
 The access token has two transports carrying the **same** JWT, one

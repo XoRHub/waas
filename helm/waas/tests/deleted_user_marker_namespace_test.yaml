@@ -1,0 +1,34 @@
+suite: deleted-user marker namespace wiring (shared between operator and api-server)
+templates:
+  - operator/deployment.yaml
+  - api-server/deployment.yaml
+release:
+  name: waas
+  namespace: waas-release-ns
+tests:
+  # The api-server writes the deleted-user markers in its workspaces
+  # namespace and the operator polls the namespace it is told: if the two
+  # disagree, no personal namespace of a deleted account is ever reclaimed.
+  - it: points both components at the release namespace by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_WORKSPACES_NAMESPACE")].value
+          value: waas-release-ns
+        template: operator/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_WORKSPACE_NAMESPACE")].value
+          value: waas-release-ns
+        template: api-server/deployment.yaml
+
+  - it: points both components at workspaces.namespace when set
+    set:
+      workspaces.namespace: waas-workspaces-ns
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_WORKSPACES_NAMESPACE")].value
+          value: waas-workspaces-ns
+        template: operator/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="WAAS_WORKSPACE_NAMESPACE")].value
+          value: waas-workspaces-ns
+        template: api-server/deployment.yaml

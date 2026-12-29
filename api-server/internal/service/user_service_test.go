@@ -485,8 +485,25 @@ func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
 		t.Fatalf("fixture: the volume must be terminating (err=%v)", err)
 	}
 
+	// The marker the operator reclaims the personal namespaces from: one
+	// per committed deletion, never for a refused one.
+	markers := func() []corev1.Secret {
+		t.Helper()
+		list := &corev1.SecretList{}
+		if err := f.kube.List(ctx, list, client.InNamespace(testNS), client.HasLabels{waasv1alpha2.LabelDeletedOwner}); err != nil {
+			t.Fatal(err)
+		}
+		return list.Items
+	}
+	if got := markers(); len(got) != 0 {
+		t.Fatalf("a refused deletion must leave no deleted-owner marker, got %d", len(got))
+	}
+
 	if err := svc.Delete(ctx, admin, "u-alice"); err != nil {
 		t.Fatalf("deleting a user with sessions and remote workspaces: %v", err)
+	}
+	if got := markers(); len(got) != 1 || got[0].Labels[waasv1alpha2.LabelDeletedOwner] != "u-alice" {
+		t.Fatalf("the deletion must leave one marker naming the deleted account, got %+v", got)
 	}
 	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "user.deleted"}, 1, 10)
 	if err != nil {
@@ -508,6 +525,9 @@ func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
 
 	status(t, svc.Delete(ctx, admin, "u-alice"), 404)
 	status(t, svc.Delete(ctx, admin, "u-admin"), 400)
+	if got := markers(); len(got) != 1 {
+		t.Fatalf("only a committed deletion writes a marker, got %d", len(got))
+	}
 	// The floor, reached by an actor who is not the account itself.
 	status(t, svc.Delete(ctx, Actor{ID: "u-bob"}, "u-admin"), 400)
 }
@@ -560,6 +580,66 @@ func TestDeleteRemovesSecretOfRemoteWorkspaceRegisteredMeanwhile(t *testing.T) {
 	if !apierrors.IsNotFound(err) {
 		t.Fatalf("the credentials Secret must be gone with its owner, got %v", err)
 	}
+}
+
+// The marker only serves a later cleanup: the cluster refusing it must not
+// turn a committed deletion into an error.
+func TestDeleteSurvivesAMarkerTheClusterRefuses(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(refusingCreate{f.kube}, testNS)
+
+	if err := svc.Delete(ctx, Actor{ID: "u-admin", Role: "admin"}, "u-alice"); err != nil {
+		t.Fatalf("a refused marker must not fail the deletion: %v", err)
+	}
+	if _, err := f.users.FindByID(ctx, "u-alice"); !errors.Is(err, repository.ErrUserNotFound) {
+		t.Fatalf("the account must be gone, got %v", err)
+	}
+}
+
+// A cluster that hangs on the marker spends the whole post-commit
+// deadline: the audit entry must already be written by then.
+func TestDeleteAuditsBeforeWritingTheMarker(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	audited := -1
+	kube := createHook{Client: f.kube, hook: func() {
+		logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "user.deleted"}, 1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audited = len(logs)
+	}}
+	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(kube, testNS)
+
+	if err := svc.Delete(ctx, Actor{ID: "u-admin", Role: "admin"}, "u-alice"); err != nil {
+		t.Fatal(err)
+	}
+	if audited != 1 {
+		t.Fatalf("user.deleted must be recorded before the marker is written, found %d entries at that point", audited)
+	}
+}
+
+type createHook struct {
+	client.Client
+	hook func()
+}
+
+func (c createHook) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	c.hook()
+	return c.Client.Create(ctx, obj, opts...)
+}
+
+type refusingCreate struct{ client.Client }
+
+func (refusingCreate) Create(context.Context, client.Object, ...client.CreateOption) error {
+	return errors.New("forbidden")
 }
 
 // The admin's request going away once the account is committed gone (a

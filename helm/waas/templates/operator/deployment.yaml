@@ -60,6 +60,11 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # Where the Workspace CRs live: the api-server leaves there the
+            # markers of deleted accounts, whose empty personal namespaces
+            # the operator then reclaims.
+            - name: WAAS_WORKSPACES_NAMESPACE
+              value: {{ include "waas.workspacesNamespace" . | quote }}
             # Default-deny egress stamped on placed workload namespaces
             # (DNS always allowed; internet, blocked and extra-allowed
             # CIDRs per the desktopEgress values). Only effective if the
