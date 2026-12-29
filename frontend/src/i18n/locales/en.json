@@ -600,7 +600,8 @@
       "noPolicy": "no policy matches — workspace creation is denied",
       "addGroup": "Add",
       "addGroupPlaceholder": "New group name",
-      "createGroupsHint": "Pick from known groups or add a name. No group = the user matches only the default policy. Overwritten at first SSO login when OIDC is enabled."
+      "createGroupsHint": "Pick from known groups or add a name. No group = the user matches only the default policy. Overwritten at first SSO login when OIDC is enabled.",
+      "shownOfTotal": "{{shown}} of {{total}} shown"
     },
     "auditPage": {
       "when": "When",

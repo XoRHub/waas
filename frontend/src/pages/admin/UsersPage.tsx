@@ -22,6 +22,9 @@ export function UsersPage() {
   const me = useAuthStore((s) => s.user);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
+  // The list is one page (useUsers): say so when the server holds more.
+  const shown = users.data?.data.length ?? 0;
+  const total = users.data?.meta?.total ?? 0;
 
   return (
     <div className="space-y-4">
@@ -36,6 +39,12 @@ export function UsersPage() {
 
       {users.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
       {users.isError && <p className="text-red-600">{t('app.error')}</p>}
+
+      {total > shown && (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {t('admin.usersPage.shownOfTotal', { shown, total })}
+        </p>
+      )}
 
       {users.isSuccess && (
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">

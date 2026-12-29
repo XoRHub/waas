@@ -60,6 +60,14 @@ describe('admin users page', () => {
     expect(apiMock.api.delete).not.toHaveBeenCalled();
   });
 
+  it('says how many accounts the capped list leaves out', async () => {
+    const data = [account({ id: 'u-alice', username: 'alice' })];
+    apiMock.api.get.mockResolvedValueOnce({ data, meta: { total: 250 } } as never);
+    renderAsAdmin();
+
+    expect(await screen.findByText('1 of 250 shown')).toBeInTheDocument();
+  });
+
   it('deletes the confirmed account', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAsAdmin();
