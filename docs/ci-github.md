@@ -20,6 +20,10 @@ one per domain, so each is reviewable on its own:
 sweeps non-main caches idle for more than 3 days every 6 h. PR image
 builds read but don't write the gha layer cache.
 
+`smoke.yml` (standalone) runs `make smoke` on a throwaway k3d cluster,
+by manual trigger and on release-please PRs (see
+`docs/smoke-connections.md`).
+
 `chart-oci`, `release-please`, `promote` and `promote-chart` stay in
 `ci.yml` rather than being delegated, for two reasons:
 
@@ -365,9 +369,9 @@ datasource).
 
 ## Accepted gaps
 
-- **smoke-connections** (k3d + real guacd sessions): too heavy for a
-  hosted runner, so not run in CI; run `make smoke` against the k3d dev
-  env.
+- **smoke-connections** (k3d + real guacd sessions): too heavy to run on
+  every PR. `smoke.yml` covers releases and manual runs, and nothing
+  makes it a required check.
 - PR images **not pushed** (fork PR tokens cannot write to ghcr); the PR
   scan runs on the locally loaded image (amd64).
 - `merge-manifests` waits for ALL build pairs (GitHub does not do

@@ -1,0 +1,61 @@
+# Real sessions on a throwaway k3d cluster (docs/smoke-connections.md).
+# Not a per-PR gate: the desktop images are heavy. Runs by hand, and on a
+# release-please PR. GitHub holds that PR's run as "action_required" (the
+# PR is opened with GITHUB_TOKEN): "Approve and run" it before merging.
+name: smoke
+
+on:
+  pull_request:
+    # Only a release bumps the manifest; other PRs get no run at all.
+    paths: [.release-please-manifest.json]
+  workflow_dispatch:
+    inputs:
+      protocols:
+        description: "Comma-separated protocols (vnc, kasmvnc, selkies)"
+        type: string
+        default: vnc,kasmvnc
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: go k3d helm # versions pinned in .mise.toml
+      - name: Deploy the dev environment
+        run: make dev-up dev-build dev-load dev-deploy
+      - name: Load the dev catalog
+        # Templates go through the operator's webhook, which helm does not
+        # wait for; its CA injection can lag the rollout, hence the retry.
+        run: |
+          kubectl -n waas wait --for=condition=Available deploy --all --timeout=5m
+          make dev-load-images || { sleep 30; make dev-load-images; }
+      - name: make smoke
+        env:
+          WAAS_SMOKE_PROTOCOLS: ${{ inputs.protocols }} # empty (release PR) = the suite's default
+          WAAS_SMOKE_READY_TIMEOUT: 10m # first pull of each desktop image
+        run: make smoke
+      # Never Secrets or full manifests: these logs are public.
+      - name: Dump cluster state
+        if: failure()
+        run: |
+          df -h /
+          kubectl get pods -A -o wide
+          kubectl get workspaces -A
+          kubectl get events -A --sort-by=.lastTimestamp
+          kubectl describe nodes
+          for w in $(kubectl -n waas get deploy,statefulset -o name); do
+            echo "::group::logs $w"
+            kubectl -n waas logs "$w" --all-containers --tail=200 || true
+            echo "::endgroup::"
+          done
