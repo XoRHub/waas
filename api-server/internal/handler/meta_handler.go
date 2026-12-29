@@ -72,6 +72,8 @@ type protocolMeta struct {
 	// HomeDir is where a template's home volume is mounted by default when
 	// it serves the protocol; empty for the platform default.
 	HomeDir string `json:"homeDir"`
+	// Experimental: may change without a migration path (shared/protocol Info).
+	Experimental bool `json:"experimental"`
 }
 
 // agentDefaults is the waas-agent's configuration when a template sets
@@ -131,6 +133,7 @@ func (h *MetaHandler) Protocols(w http.ResponseWriter, _ *http.Request) {
 			ConfigAllowed: proto.ConfigAllowed, OptionKeys: append([]string{}, proto.OptionKeys...),
 			AgentFeatures: append([]protocol.AgentFeature{}, proto.AgentFeatures...), AgentOptIn: proto.AgentOptIn, AgentDefaults: agentDefaultsOf(proto),
 			DefaultUser: proto.DefaultUser, ReadsProfileIdentity: proto.ReadsProfileIdentity, HomeDir: proto.HomeDir,
+			Experimental: proto.Experimental,
 		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")

@@ -168,6 +168,8 @@ export interface ProtocolMeta {
   /** Where a template's home volume is mounted by default when it serves
    * the protocol; empty for the platform default. */
   homeDir?: string;
+  /** May change without a migration path. Optional for the same reason. */
+  experimental?: boolean;
 }
 
 /** One env var of a template — alias of the k8s EnvVar passthrough

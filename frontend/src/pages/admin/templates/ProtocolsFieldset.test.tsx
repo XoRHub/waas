@@ -85,6 +85,16 @@ describe('ProtocolsFieldset', () => {
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
   });
 
+  it.each([
+    [true, 1],
+    [false, 0],
+    [undefined, 0],
+  ])('badges a protocol as experimental from the registry flag (%s)', (experimental, count) => {
+    renderFieldset({ meta: [{ ...servedProtocol('vnc'), experimental }] });
+    expect(screen.queryAllByText(en.admin.templatesPage.experimental)).toHaveLength(count);
+    expect(screen.queryAllByText(en.admin.templatesPage.experimentalHint)).toHaveLength(count);
+  });
+
   it('patches the active protocol port (state stays in the dialog)', () => {
     const { onPatchActive } = renderFieldset();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5902' } });

@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
 import { delegatedSettings, ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
+import { AMBER_PILL_CLASS } from '@/lib/badges';
+import { protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ProtocolMeta } from '@/types';
 import { fieldSm } from './fields';
@@ -99,6 +101,12 @@ export function ProtocolsFieldset({
       )}
       {currentProto ? (
         <div className="space-y-3">
+          {protocolMetaOf(meta, currentProto.name)?.experimental && (
+            <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className={AMBER_PILL_CLASS}>{t('admin.templatesPage.experimental')}</span>
+              {t('admin.templatesPage.experimentalHint')}
+            </p>
+          )}
           <div className="flex items-end gap-3">
             <label className="block w-24">
               <span className="text-xs text-slate-500 dark:text-slate-400">

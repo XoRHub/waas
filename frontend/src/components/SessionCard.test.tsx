@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { servedProtocol } from '@/test/protocolMeta';
+import en from '@/i18n/locales/en.json';
 import type { SessionTarget } from '@/lib/target';
 import { SessionCard } from './SessionCard';
 
@@ -79,6 +81,40 @@ describe('SessionCard settings notice', () => {
   it('stays silent otherwise', () => {
     renderCard(target({ templateDrifted: false }));
     expect(screen.queryByText('settings not applied')).toBeNull();
+  });
+});
+
+describe('SessionCard experimental pill', () => {
+  const card = () =>
+    target({
+      templateDrifted: false,
+      protocols: [{ name: 'vnc' }, { name: 'rdp' }] as SessionTarget['protocols'],
+    });
+  const serve = (vnc: boolean, rdp: boolean) =>
+    apiMock.route('/api/v1/meta/protocols', [
+      { ...servedProtocol('vnc'), experimental: vnc },
+      { ...servedProtocol('rdp'), experimental: rdp },
+    ]);
+
+  it('flags an experimental active protocol, explained on keyboard focus', async () => {
+    serve(true, false);
+    renderCard(card());
+
+    const pill = await screen.findByRole('button', {
+      name: en.admin.templatesPage.experimental,
+    });
+    expect(pill).toHaveAccessibleDescription(en.portal.experimentalHint);
+    // jsdom applies no CSS: assert the variant that reveals the bubble.
+    expect(screen.getByRole('tooltip').className).toContain('group-has-[:focus-visible]:block');
+  });
+
+  it('ignores the flag of an inactive protocol', async () => {
+    serve(false, true);
+    renderCard(card());
+
+    await vi.waitFor(() => expect(apiMock.api.get).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText(en.admin.templatesPage.experimental)).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { CancelButton } from '@/components/DialogActions';
 import { useWorkspaceEvents } from '@/hooks/useApi';
+import { AMBER_PILL_CLASS } from '@/lib/badges';
 import type { WorkspaceEvent } from '@/types';
 
 /** Compact relative age ("3m", "2h", "5d") for the events table. */
@@ -71,7 +72,7 @@ export function EventsDialog({
                     <span
                       className={
                         ev.type === 'Warning'
-                          ? 'rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
+                          ? AMBER_PILL_CLASS
                           : 'rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                       }
                     >

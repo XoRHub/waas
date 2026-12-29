@@ -87,7 +87,7 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 // defaultUser (empty when the protocol has none),
 // readsProfileIdentity and homeDir (empty for the platform default); then
 // settings, the delegable settings of the catalogue (never null, empty
-// off kasmvnc). class, capabilities, managedConfigKeys
+// off kasmvnc); then experimental, the registry's flag. class, capabilities, managedConfigKeys
 // and inClusterOs are never null; an unavailable capability says why.
 // managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
 // and an empty array on every other protocol.
@@ -122,7 +122,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 			}
 			delete(entry, "agentDefaults")
 		}
-		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "agentOptIn", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "remoteSftp", "remoteSftpLogin", "settings", "templateDefaultPort"}) {
+		if got := slices.Sorted(maps.Keys(entry)); !slices.Equal(got, []string{"agentFeatures", "agentOptIn", "capabilities", "class", "configAllowed", "defaultUser", "exclusive", "experimental", "homeDir", "inClusterOs", "managedConfigKeys", "name", "optionKeys", "params", "readsProfileIdentity", "remoteAllowed", "remoteDefaultPort", "remoteSftp", "remoteSftpLogin", "settings", "templateDefaultPort"}) {
 			t.Fatalf("%s: fields %v", want.Name, got)
 		}
 		// The settings a template may open to its users, described as the
@@ -143,7 +143,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 		var name, class, defaultUser, homeDir string
 		var caps []map[string]string
 		var managed, inClusterOs, optionKeys, agentFeatures []string
-		var exclusive, remoteAllowed, configAllowed, readsProfileIdentity bool
+		var exclusive, remoteAllowed, configAllowed, readsProfileIdentity, experimental bool
 		var templateDefaultPort, remoteDefaultPort int
 		for field, dst := range map[string]any{
 			"name": &name, "class": &class, "capabilities": &caps, "managedConfigKeys": &managed,
@@ -151,6 +151,7 @@ func TestMetaProtocolsShape(t *testing.T) {
 			"templateDefaultPort": &templateDefaultPort, "remoteDefaultPort": &remoteDefaultPort,
 			"configAllowed": &configAllowed, "optionKeys": &optionKeys, "agentFeatures": &agentFeatures,
 			"defaultUser": &defaultUser, "readsProfileIdentity": &readsProfileIdentity, "homeDir": &homeDir,
+			"experimental": &experimental,
 		} {
 			if string(entry[field]) == "null" {
 				t.Fatalf("%s: %s is null", want.Name, field)
@@ -171,6 +172,9 @@ func TestMetaProtocolsShape(t *testing.T) {
 		}
 		if len(agentFeatures) != len(want.AgentFeatures) || want.HasAgent(protocol.AgentFiles) != slices.Contains(agentFeatures, "files") {
 			t.Errorf("%s: agentFeatures=%v, want %v", name, agentFeatures, want.AgentFeatures)
+		}
+		if experimental != want.Experimental {
+			t.Errorf("%s: experimental=%t, want %t", name, experimental, want.Experimental)
 		}
 		if homeDir != want.HomeDir {
 			t.Errorf("%s: homeDir=%q, want %q", name, homeDir, want.HomeDir)
