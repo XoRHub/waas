@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -287,7 +288,7 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q already exists", in.Name))
 		}
-		return nil, fmt.Errorf("creating template %s: %w", in.Name, err)
+		return nil, templateWriteError("creating", in.Name, err)
 	}
 	s.audit.Record(ctx, actor, "workspace_template.created", "workspace_template", in.Name, "")
 	m := templateToModel(tpl)
@@ -310,11 +311,20 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 	}
 	tpl.Spec = *spec
 	if err := s.kube.Update(ctx, tpl); err != nil {
-		return nil, fmt.Errorf("updating template %s: %w", name, err)
+		return nil, templateWriteError("updating", name, err)
 	}
 	s.audit.Record(ctx, actor, "workspace_template.updated", "workspace_template", name, "")
 	m := templateToModel(tpl)
 	return &m, nil
+}
+
+// templateWriteError turns the template webhook's refusal into a 400. Only
+// its tag: any other Forbidden (RBAC) is the server's fault.
+func templateWriteError(verb, name string, err error) error {
+	if denial, ok := policyDenial(err); ok && strings.HasPrefix(denial, "[InvalidTemplate] ") {
+		return apierror.BadRequest(denial)
+	}
+	return fmt.Errorf("%s template %s: %w", verb, name, err)
 }
 
 // restHomeVolume is a template's homeVolume as the REST carries it, in

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -10,9 +11,12 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -1322,6 +1326,36 @@ func TestTemplateInputSharedRefusals(t *testing.T) {
 		edit(&in)
 		if _, err := specFromInput(in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "Bad Request: "+want) {
 			t.Errorf("%s got %v", want, err)
+		}
+	}
+}
+
+// The template webhook's refusal is a Forbidden: only its tag is the
+// caller's 400, any other Forbidden (RBAC) stays a server error.
+func TestTemplateWebhookRefusalIsBadRequest(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	var refusal error
+	kube := interceptor.NewClient(gov.kube.(client.WithWatch), interceptor.Funcs{
+		Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error { return refusal },
+		Update: func(context.Context, client.WithWatch, client.Object, ...client.UpdateOption) error { return refusal },
+	})
+	svc := NewTemplateService(kube, testNS, gov.audit, gov)
+	ctx := context.Background()
+	admin := Actor{ID: "admin1", Role: string(auth.RoleAdmin)}
+	in := TemplateInput{Name: "new", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly}
+
+	for message, webhook := range map[string]bool{"[InvalidTemplate] nope": true, "rbac says no": false} {
+		refusal = apierrors.NewForbidden(schema.GroupResource{Resource: "workspacetemplates"}, "new", errors.New(message))
+		_, createErr := svc.Create(ctx, admin, in)
+		_, updateErr := svc.Update(ctx, admin, "tpl-a", in)
+		for _, err := range []error{createErr, updateErr} {
+			var p *apierror.Problem
+			if webhook && (!errors.As(err, &p) || p.Status != 400 || p.Detail != message) {
+				t.Fatalf("%q: want a 400 carrying the message, got %v", message, err)
+			}
+			if !webhook && (errors.As(err, &p) || !apierrors.IsForbidden(err)) {
+				t.Fatalf("%q: want the cluster error untouched, got %v", message, err)
+			}
 		}
 	}
 }
