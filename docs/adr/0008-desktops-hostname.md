@@ -1,7 +1,8 @@
 # ADR 0008 — An optional hostname of their own for the desktops' pages
 
 **Status**: accepted (2026-12-28). **Decider**: platform owner, on the
-restitution of the desktop-origin study. Supersedes the last sentence of
+restitution of the desktop-origin study. Amended 2026-12-29, see point 6.
+Supersedes the last sentence of
 "Annex content is same-origin with the portal" in ADR 0005 § Lot S-A
 amendment (`docs/adr/0005-protocol-driver-contract.md`): "a separate
 origin for annex content is the long-term answer". The rest of ADR 0005
@@ -76,12 +77,13 @@ Refused:
 
 ## Consequences
 
-- An upgrade changes nothing (until the 2026-12-29 amendment, which is
-  breaking for a platform serving kasmvnc or selkies on one hostname: it
-  sets one of the two values before upgrading): the default is one hostname, with the
-  notice in the chart's `NOTES.txt` and the documentation that such an
-  installation should not administer the platform from an account that
-  opens kasmvnc or selkies desktops.
+- Before the 2026-12-29 amendment an upgrade changed nothing: the default
+  was one hostname, for kasmvnc and selkies too, with the notice in the
+  chart's `NOTES.txt` and the documentation that such an installation
+  should not administer the platform from an account that opens kasmvnc or
+  selkies desktops. The amendment is breaking for a platform serving
+  kasmvnc or selkies on one hostname: it sets `desktops.host` or
+  `desktops.allowSharedOrigin` before upgrading.
 - Turning it on needs one DNS record and the certificate extended to the
   name (the chart does it for an Ingress; a Gateway's listener is the
   operator's). Hand-written routes and WAF rules must learn the name.
@@ -98,10 +100,11 @@ Refused:
 - The smoke test covers both modes from what `/connect` answers
   (`docs/smoke-connections.md` § Two hostnames); the dev environment
   takes the name with `make dev-deploy DEV_DESKTOPS_HOST=…`.
-- A later annex protocol gets the split by declaring itself `Framed` in
-  `wwt`; its prefix is added to three files: `frontend/nginx.conf`,
+- A later annex protocol gets the split by being `Framed` in `wwt`, having
+  its prefix added to three files (`frontend/nginx.conf`,
   `helm/waas/templates/ingress.yaml` and
-  `helm/waas/templates/httproute.yaml`.
+  `helm/waas/templates/httproute.yaml`) and declaring `ClassAnnex` in
+  `shared/protocol`, which is what the origin check reads.
 
 **Revisit triggers.** A need to isolate one user's desktops from each
 other (hostname per workspace).
