@@ -10,7 +10,7 @@ KasmVNC is the first candidate and the reference for these rules.
 
 ## Decision
 
-A protocol loses the mark when all six hold:
+A protocol loses the mark when all seven hold:
 
 1. **Frozen contract.** Its template fields, `config`, options and routes
    no longer change without a migration.
@@ -33,6 +33,10 @@ A protocol loses the mark when all six hold:
    This settles ADR 0008 decision 6.
 6. **Documentation.** Limits are listed, and each control the session's
    occupant can bypass is stated as such.
+7. **Declared governance.** No capability is mandatory (protocols
+   differ). Every policy decision a protocol does not apply is declared in
+   `shared/protocol/capability.go` and visible in the published support
+   matrix (`crd-schemas/support-matrix.json`).
 
 The proof of a capability depends on who enforces it:
 
@@ -89,4 +93,4 @@ connecting user's.
 
 ## Consequences
 
-- KasmVNC stays experimental until the six points hold.
+- KasmVNC stays experimental until the seven points hold.
