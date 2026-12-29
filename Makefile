@@ -1,8 +1,9 @@
 # WaaS — root Makefile. Each component keeps its own Makefile; this one fans out.
 
 GO_MODULES := shared operator api-server wwt waas-agent
-# test/smoke is lint-only (its tests need a live cluster) — same split
-# as ci.yml's change-scope plan.
+# test/smoke builds nothing: linted, and tested for what needs no cluster
+# (the rest skips itself without WAAS_SMOKE_URL, which test-go clears) —
+# same split as ci.yml's change-scope plan.
 GO_LINT_MODULES := $(GO_MODULES) test/smoke
 
 # --- local k3d dev environment -------------------------------------------
@@ -17,8 +18,9 @@ DEV_NAMESPACE    := waas
 CERT_MANAGER_VERSION := v1.22.0
 IMAGE_TAG        := dev
 # The chart's desktops.host in the dev env: empty (default) serves the
-# KasmVNC and Selkies pages on the portal's hostname, as the chart does;
-# a second name runs the two-hostname mode, e.g.
+# KasmVNC and Selkies pages on the portal's hostname (values-dev.yaml sets
+# desktops.allowSharedOrigin, which both need then); a second name
+# runs the two-hostname mode, e.g.
 #   make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io
 # Over HTTPS, open that name once to accept its self-signed certificate:
 # a browser shows no warning to click through inside an iframe.
@@ -80,9 +82,9 @@ check: lint test test-envtest generate-check ## Local CI gates, run before pushi
 test: test-go test-frontend test-scripts ## Go, frontend and hack/ script tests
 
 test-go:
-	@for m in $(GO_MODULES); do \
+	@for m in $(GO_LINT_MODULES); do \
 		echo "==> test $$m"; \
-		(cd $$m && go test -race ./...) || exit 1; \
+		(cd $$m && WAAS_SMOKE_URL= go test -race ./...) || exit 1; \
 	done
 
 # The envtest suite skips itself in plain test-go (no KUBEBUILDER_ASSETS);
@@ -439,4 +441,4 @@ dev-url:
 # user's desk. See docs/smoke-connections.md.
 smoke: ## Real session gate against the dev env
 	WAAS_SMOKE_URL=$${WAAS_SMOKE_URL:-http://waas.127.0.0.1.nip.io:8080} \
-		go test -count=1 -v -timeout 30m ./test/smoke/
+		go test -count=1 -v -timeout 60m ./test/smoke/

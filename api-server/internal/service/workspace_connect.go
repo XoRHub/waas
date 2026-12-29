@@ -96,6 +96,9 @@ func (s *WorkspaceService) Connect(ctx context.Context, actor Actor, id string, 
 			entry = tpl.Spec.ProtocolNamed(protocol) // empty spec when the template is gone
 		}
 	}
+	if err := s.checkOrigin(protocol); err != nil {
+		return nil, err
+	}
 	var applied map[string]string
 	switch {
 	case len(requested) == 0:
@@ -169,8 +172,23 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	if session.EndedAt != nil {
 		return nil, apierror.Conflict("session already ended")
 	}
+	// A session opened before the shared origin was withdrawn is not renewed.
+	if err := s.checkOrigin(session.Protocol); err != nil {
+		return nil, err
+	}
 	tpl, entry, _ := s.templateEntry(ctx, ws, session.Protocol)
 	return s.connectResult(ctx, actor, ws, session, tpl, entry)
+}
+
+// checkOrigin refuses a session of an annex protocol, whose page is served
+// by the desktop, when that page would run on the portal's own origin
+// without the platform having accepted it.
+func (s *WorkspaceService) checkOrigin(name string) error {
+	if p, _ := protocol.Lookup(name); p.Class != protocol.ClassAnnex || s.desktopsHost != "" || s.sharedOrigin {
+		return nil
+	}
+	return apierror.Conflict(name + " desktops are not enabled on this platform: an administrator must give them a hostname of their own " +
+		"(Helm value desktops.host), or accept that they share the portal's origin (desktops.allowSharedOrigin)")
 }
 
 // templateEntry resolves the workspace's template and the protocol entry
@@ -468,6 +486,10 @@ func (s *WorkspaceService) ConnectionInfo(ctx context.Context, sessionID string)
 				break
 			}
 		}
+	}
+	// The resolved protocol, not the session's: wwt serves the page on it.
+	if err := s.checkOrigin(info.Protocol); err != nil {
+		return nil, err
 	}
 	// Desktop credentials stay server-side: resolved from Secrets only
 	// (credentialsSecretRef or the operator-generated fallback) and handed

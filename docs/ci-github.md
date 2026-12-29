@@ -50,7 +50,9 @@ PR — selective by path (job `changes`, dorny/paths-filter); a change to
 │  ├─ go-lint / go-test     DYNAMIC matrix per module, follows the real graph:
 │  │                        api-server ← operator + shared ; wwt ← shared ;
 │  │                        waas-agent ← shared ; operator ← shared ;
-│  │                        test/smoke ← operator (lint only, tests = cluster)
+│  │                        test/smoke ← operator + shared + the test
+│  │                        files its capability table names (its cluster
+│  │                        tests skip themselves)
 │  └─ go-generated-drift    operator/** + shared/** + crd-schemas/** + the
 │                            API models and types.gen.ts — `make
 │                            generate-check`: regenerating must be a no-op,

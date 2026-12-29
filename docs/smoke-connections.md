@@ -30,7 +30,42 @@ from July 2026.
    (opt-in) bypasses guacd too: its proof is the Selkies client page
    (`200`, HTML) served through wwt's `/p/selkies/` route, then its
    `/api/websockets` upgrade being accepted;
-6. delete the workspace (always, even on failure).
+6. close the stream, connect again to the same workspace and expect a
+   real session (steps 4 and 5) again. On the guacd protocols, closing the
+   tunnel ends the session: the test first waits until the workspace has
+   no open session (not checked, and logged, when `WAAS_SMOKE_USER` is not
+   an admin). kasmvnc and selkies sessions outlive their stream, so only
+   the stream is closed;
+7. pause the workspace, wait for `Paused` and for its pod to be gone,
+   resume it, wait for `Running`, expect a pod with another UID, then a
+   real session once more. The pod part needs a kubeconfig of the
+   deployment's cluster: without cluster access it is logged as not
+   checked, and a kubeconfig of another cluster fails the test;
+8. delete the workspace (always, even on failure).
+
+Then come the protocol's capability checks, below.
+
+## Capabilities: one proof each
+
+`shared/protocol` lists what each protocol offers (clipboard, file
+transfer, audio…). The `proofs` table (`test/smoke/capabilities_test.go`)
+holds one entry for each capability that is not `unavailable`, one of:
+
+- `check`: a function run against the deployment, as the
+  `<protocol>-<capability>` subtest, when the protocol is under test;
+- `elsewhere`: the file and name of the test that proves it, when a live
+  session would prove nothing more (the portal's idle disconnect and key
+  remap are vitest tests);
+- `pending`: what no test proves yet, alone or next to a `check` that
+  proves a part only (vnc audio, the KasmVNC checks that read a
+  configuration). The run logs it for each protocol under
+  test.
+
+`TestEveryCapabilityHasAProof` fails on an offered capability without an
+entry, on an entry for a capability no longer offered or a protocol that
+does not exist, and on an `elsewhere` whose file does not contain the
+test's name. It needs no cluster: `make test-go` (which clears
+`WAAS_SMOKE_URL`, so it never reaches a deployment) and CI run it.
 
 ## Running it
 
@@ -41,7 +76,7 @@ make smoke
 # against another environment:
 WAAS_SMOKE_URL=https://waas.example.com \
 WAAS_SMOKE_USER=validation WAAS_SMOKE_PASSWORD=... \
-go test -count=1 -v ./test/smoke/
+go test -count=1 -v -timeout 60m ./test/smoke/
 ```
 
 Variables: `WAAS_SMOKE_URL` (without it the test **skips** — `go test
@@ -53,7 +88,8 @@ its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
 The zero-orphan test (`TestZeroOrphansAfterDeletion`, same package)
 needs `WAAS_SMOKE_USER` to be an **admin** account: it reads the admin
-workspace and session lists.
+workspace and session lists. So do the `kasmvnc-*` capability subtests,
+which create a user and a policy; they are skipped otherwise.
 
 ## Two hostnames
 
@@ -66,7 +102,9 @@ page are a `404` on the portal's hostname (the wrapper page a `200` on
 the desktops'), the API is a `404` on the desktops' hostname, and the API
 answers `401` to a cookie-borne request of the desktops' origin (`200`
 with the portal's, the control). Without `desktopsHost` the run is the
-one-hostname one: the log says so for each of these sessions, so a run
+one-hostname one (the kasmvnc and selkies connects then need the chart's
+`desktops.allowSharedOrigin`, set in the dev values, or they are a `409`):
+the log says so for each of these sessions, so a run
 meant to prove the split can be told from one that skipped it. The rest (`/ws`, `/p/agent`) stays on
 the portal's hostname in both modes.
 
@@ -79,22 +117,66 @@ silently (session OK, no sound). When a template exposes the audio port
 browser also being the natural manual test: play a video), the
 `vnc-audio` subtest establishes the session then verifies that
 `<service>:4713` responds over TCP **from the platform namespace** — the
-exact path guacd takes, default-deny NetworkPolicy included. The probe
+exact path guacd takes, default-deny NetworkPolicy included. It proves
+that path only: no sound is played or heard. The probe
 is an ephemeral `kubectl run` pod (busybox `nc -z`): unlike the rest of
 the smoke test, this subtest needs `kubectl` in the PATH (skipped
 otherwise, same as when no template exposes the port).
 
-## `vnc-files` subtest: the waas-agent on vnc
+## `vnc-fileTransfer` subtest: the waas-agent on vnc
 
 A vnc template may declare the waas-agent (`protocols[].agent`, seeded in
 dev by `ubuntu-xfce`): its sessions then transfer files through the
 sidecar, on a path the guacd stream says nothing about (wwt's `/p/agent/`
 route on the ingress, the Service's `waas-files` port, the namespace
-NetworkPolicy, the sidecar's credential). The `vnc-files` subtest
-establishes the session, then lists the home with
-`GET /p/agent/{session}/waas/files` and expects a `200` and a JSON list.
-The caller's policy must grant file transfer (the dev admin's does);
+NetworkPolicy, the sidecar's credential). The `vnc-fileTransfer` subtest
+establishes the session, uploads a small file
+(`POST /p/agent/{session}/waas/files/upload`), finds it in the listing of
+`~/Uploads` (`GET …/waas/files`), downloads it (`GET …/waas/files/download`)
+and expects the same bytes. The caller's policy must grant file transfer
+both ways (the dev admin's does);
 skipped when no vnc template declares the agent.
+
+## `kasmvnc-*` subtests: each policy decision, allowed and denied
+
+These subtests never use the caller's policy: each creates a user
+(`smoke-<timestamp>`) and a policy of the same name bound to that user
+alone, through the admin API, and deletes the workspace, the user and the
+policy when it ends, failed or not. No existing account or policy is
+modified. A run killed half-way (Ctrl-C, `go test -timeout`) leaves them
+behind: delete the workspace, then the `smoke-*` user and policy. The
+operator removes the user's namespace a little after the user.
+
+Applied by the gateway, from the connecting user's policy at each
+`/connect` (the test edits its policy and connects again, on the same
+desktop):
+
+- `kasmvnc-fileTransfer`: upload alone, download alone, then neither. What
+  is granted works (the file uploaded comes back with the same bytes), the
+  rest is a `403`, the listing included once neither is granted.
+- `kasmvnc-uploadLimit`: under a 4096-byte limit, 1 KiB is stored and
+  8 KiB is a `413`, with a declared length and chunked, and leaves no
+  file; without the limit the same 8 KiB is stored.
+- `kasmvnc-audio` (needs `kubectl`): playback alone, then the microphone
+  alone. A sound played on the desktop's default output is read on the
+  `/audio` WebSocket, one sent on `/mic` is recorded from the desktop's
+  default input, and the direction not granted is a `403`. What the browser
+  plays or captures is not tested.
+
+Applied by the desktop's configuration, from the workspace owner's policy
+when it starts: `kasmvnc-clipboard`, `kasmvnc-clipboardLimit`,
+`kasmvnc-watermark` and `kasmvnc-printing` (need `kubectl` and a
+kubeconfig). They share one workspace, started under a policy then paused
+and resumed under its mirror image, so each decision is read allowed and
+denied, and the change is seen to apply at resume. They read the options
+Xvnc runs with (`/proc/<pid>/cmdline`, where `kasmvnc.yaml` and the image's
+defaults end up) and the container's `KASM_SVC_PRINTER`. That proves the
+decision reached Xvnc, not what Xvnc does with it: no copy, print job or
+watermark is observed, which the table keeps as `pending`.
+
+`resize` has no subtest: the KasmVNC client resizes the desktop from the
+browser and no policy decides it. Check it by hand, by resizing the window
+of a session.
 
 ## `vnc-sidecars` subtest: sidecars and init containers
 
@@ -121,9 +203,10 @@ An iteration is not shippable if `make smoke` doesn't pass on
 the validation environment. It uses exactly the browser's path (same
 ingress, same WebSocket), without a browser or Selenium.
 
-Run it by hand against the k3d dev env (`make dev-bootstrap`). In CI,
-`.github/workflows/smoke.yml` runs it on a throwaway k3d cluster, not
-on every PR (the desktop images are heavy):
+Run it by hand against the k3d dev env (`make dev-bootstrap`). Ordinary
+CI only runs the capability table's test;
+`.github/workflows/smoke.yml` runs the suite on a throwaway k3d cluster,
+not on every PR (the desktop images are heavy):
 
 - by manual trigger, optionally naming the protocols:
   `gh workflow run smoke.yml --ref <branch> -f protocols=vnc,kasmvnc,selkies`;

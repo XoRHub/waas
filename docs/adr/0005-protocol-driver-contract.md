@@ -663,7 +663,7 @@ tests per lot:
 
 ### 10. Out of scope (not prerequisites)
 
-Taking KasmVNC out of "experimental" (separate task); the Selkies
+Taking KasmVNC out of "experimental" (separate task, rules in ADR 0009); the Selkies
 driver (PR #343 is reference only); remote workspaces for annex
 protocols (door left open only); the operator-delivered bundle.
 
@@ -694,7 +694,7 @@ it is neither exercised by CI nor checked in a live session.
 | Clipboard | enforced-by-policy · `waas` · gateway: wwt's `StreamFilter` on every guacd tunnel (`wwt/internal/proxy/proxy.go:144`) | same as vnc | same as vnc | enforced-by-policy · `native` · config: Xvnc DLP in `kasmvnc.yaml` from the **owner's** policy (`operator/internal/protocol/kasmvnc/config.go:81-82`); the connecting user's grant only gates the session menu's manual exchange (`docs/clipboard.md` § Resolution chain — `kasmvnc`) |
 | File transfer | enforced-by-policy · `waas` · gateway: the waas-agent's file routes under `/p/agent/{session}`, gated on the token (`wwt/internal/agent`), for an in-cluster linux desktop whose template declares the agent (§ waas-agent on vnc amendment); on a remote machine, `native`: guacd's SFTP as on ssh, to the same host with the SSH login stored for the endpoint, where it enables Files (SFTP) (§ Remote SFTP amendment); unavailable elsewhere (an undeclared template, an endpoint without Files or without a stored SSH login). `enable-sftp` stays `TierPlatform` | unavailable · param: `enable-sftp` / `enable-drive` are `TierPlatform`; in-cluster rdp is a windows VM, which has no agent | enforced-by-policy · `native` · gateway: guacd's SFTP with the session's host and credentials (a second SSH connection), on a remote endpoint that enables Files (SFTP); wwt sets `enable-sftp` and `sftp-disable-upload` / `sftp-disable-download` in the handshake from the connecting user's grant and its `StreamFilter` drops the file instructions of a denied direction (§ Remote SFTP amendment). `enable-sftp` stays `TierPlatform` | enforced-by-policy · `waas` · gateway: the sidecar routes gated on the token (`routeStatus`, `wwt/internal/agent/agent.go`); KasmVNC's own downloads blocked outright (`wwt/internal/kasm/kasm.go`) |
 | Audio | enforced-by-policy · `native` · gateway: wwt sends `enable-audio=false` in the handshake when `audio.playback` is denied; no microphone | enforced-by-policy · `native` · gateway: `disable-audio=true` when `audio.playback` is denied, `enable-audio-input=false` when `audio.microphone` is | unavailable · n/a: guacd's ssh has no audio | enforced-by-policy · `waas` · gateway: the sidecar's `/audio` and `/mic` gated per direction (same `routeStatus`) |
-| Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | unavailable · n/a: the session menu hides it on kasmvnc (`SessionOverlay.tsx:325-326`); `waas` feasible through the same-origin iframe, unverified (Verified facts (a)) |
+| Key remap | supported · `waas` · n/a: the portal remaps before `sendKeyEvent` (`frontend/src/components/DesktopPane.tsx:399-414`) | same as vnc | same as vnc | supported · `waas` · n/a: the session's wrapper page rewrites the key messages the client sends (`docs/kasmvnc-internals.md` § Key remap) |
 | Resize (Q10: centralizable) | supported · `waas` · n/a: pod-exec `waas-resize`, in-cluster vnc only (`frontend/src/lib/sessionResize.ts:28`) | unavailable · n/a: no pod to exec into; guacd's `resize-method` unverified | unavailable · n/a: the size is sent once, at the handshake (`wwt/internal/guac/handshake.go:73`); the portal never calls `sendSize` | supported · `native` · n/a: the client's `resize=remote` (`DesktopPane.tsx:285`) |
 | Watermark (Q10: obligation, § 4.5) | unavailable · **none**: guacd draws none, so a policy watermark is not applied | same as vnc | same as vnc | enforced-by-policy · `native` · config: rendered by Xvnc from `kasmvnc.yaml` (`config.go:84-85`), owner's policy, soft |
 | Printing (Q10: permission) | unavailable · n/a: guacd's vnc has no printing | unavailable · param: `enable-printing` is not registered and the registry refuses unknown names (`params.go:598-605`) | unavailable · n/a | enforced-by-policy · `native` · config: `KASM_SVC_PRINTER` on when the owner's policy allows `download` (`operator/internal/protocol/kasmvnc/driver.go:146-153`), soft |
@@ -1507,7 +1507,8 @@ matrix: the real cells are in `shared/protocol/capability.go` and
   prompt on the portal's origin). The "separate origin as the long-term
   answer" this entry ended on is superseded by ADR 0008
   (`docs/adr/0008-desktops-hostname.md`): the chart's optional
-  `desktops.host`; the default is still one origin.
+  `desktops.host`; without it annex sessions are refused, unless
+  `desktops.allowSharedOrigin` accepts one origin.
 - **Not done.** The standalone image catalog schema (`shared/catalog`,
   § 1, closed `protocols` enum) still has no `selkies`; the
   `WorkspaceImage` CRD enum does.
