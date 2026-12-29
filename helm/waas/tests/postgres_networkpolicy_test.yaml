@@ -1,0 +1,41 @@
+suite: postgres NetworkPolicy
+templates:
+  - postgres/networkpolicy.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing for an external database
+    set:
+      postgres.enabled: false
+      postgres.networkPolicy.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when the key is absent (reused values)
+    set:
+      postgres.networkPolicy: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: only lets the release's api-server in, on the postgres port
+    set:
+      postgres.networkPolicy.enabled: true
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: waas-api-server
+                      app.kubernetes.io/instance: RELEASE-NAME
+              ports:
+                - port: postgres
