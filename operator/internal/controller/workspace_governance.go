@@ -30,11 +30,8 @@ import (
 
 // evaluateGovernance runs the same decision the webhook runs, from the
 // identity persisted on the CR. catalog is the reconcile's one read of
-// the namespace's catalog, catalogErr what that read failed on.
-func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage, catalogErr error) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
-	if catalogErr != nil {
-		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", catalogErr)}
-	}
+// the namespace's catalog.
+func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing policies: %v", err)}
@@ -103,12 +100,16 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 // get some; an admission under a policy is announced. A paused workspace
 // skips governance, which judges it when it starts, but not the Pod
 // Security check: it still gets its 0-replica workload, grandfathered at
-// resume.
+// resume. catalogErr is what the read of catalog failed on.
 func (r *WorkspaceReconciler) admitCompute(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage, catalogErr error) (*policy.Denial, error) {
 	var pol *waasv1alpha2.WorkspacePolicy
 	if !ws.Spec.Paused {
+		// Without the catalog nothing says the image is allowed.
+		if catalogErr != nil {
+			return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", catalogErr)}, nil
+		}
 		var denial *policy.Denial
-		if pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog, catalogErr); denial != nil {
+		if pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog); denial != nil {
 			return denial, nil
 		}
 	}

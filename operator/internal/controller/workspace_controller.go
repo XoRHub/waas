@@ -154,8 +154,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
-	tpl, stop, res, err := r.loadTemplate(ctx, ws)
-	if stop || err != nil {
+	tpl, res, err := r.loadTemplate(ctx, ws)
+	if tpl == nil {
 		return res, err
 	}
 
@@ -305,7 +305,7 @@ func (r *WorkspaceReconciler) resolvePower(ctx context.Context, ws *waasv1alpha2
 	// on the workload, not the reported phase: one that already runs is
 	// never stopped by policy.
 	if !power.down && ws.Spec.Paused && !started {
-		if _, power.held = r.evaluateGovernance(ctx, ws, tpl, catalog, nil); power.held != nil {
+		if _, power.held = r.evaluateGovernance(ctx, ws, tpl, catalog); power.held != nil {
 			power.down = true
 		}
 	}
@@ -357,10 +357,11 @@ func (r *WorkspaceReconciler) finalize(ctx context.Context, ws *waasv1alpha2.Wor
 	return ctrl.Result{}, client.IgnoreNotFound(r.Update(ctx, ws))
 }
 
-// loadTemplate fetches the workspace's template. stop ends the reconcile
-// with res and err: the template is missing (retried on the slow loop) or
-// nothing can be built from it (reported, and left to the template watch).
-func (r *WorkspaceReconciler) loadTemplate(ctx context.Context, ws *waasv1alpha2.Workspace) (tpl *waasv1alpha2.WorkspaceTemplate, stop bool, res ctrl.Result, err error) {
+// loadTemplate fetches the workspace's template. A nil tpl ends the
+// reconcile with res and err: the template is missing (retried on the slow
+// loop) or nothing can be built from it (reported, and left to the template
+// watch).
+func (r *WorkspaceReconciler) loadTemplate(ctx context.Context, ws *waasv1alpha2.Workspace) (tpl *waasv1alpha2.WorkspaceTemplate, res ctrl.Result, err error) {
 	tpl = &waasv1alpha2.WorkspaceTemplate{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: ws.Namespace, Name: ws.Spec.TemplateRef}, tpl); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -368,15 +369,15 @@ func (r *WorkspaceReconciler) loadTemplate(ctx context.Context, ws *waasv1alpha2
 			// retrying instead of failing terminally.
 			if err := r.setUnready(ctx, ws, waasv1alpha2.PhasePending, "TemplateNotFound",
 				fmt.Sprintf("workspace template %q not found", ws.Spec.TemplateRef)); err != nil {
-				return nil, true, ctrl.Result{}, err
+				return nil, ctrl.Result{}, err
 			}
-			return nil, true, ctrl.Result{RequeueAfter: requeueMissing}, nil
+			return nil, ctrl.Result{RequeueAfter: requeueMissing}, nil
 		}
-		return nil, true, ctrl.Result{}, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, err)
+		return nil, ctrl.Result{}, fmt.Errorf("fetching template %s: %w", ws.Spec.TemplateRef, err)
 	}
 
 	if tpl.Spec.OS == waasv1alpha2.OSWindows && !r.KubeVirtAvailable {
-		return nil, true, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "KubeVirtUnavailable",
+		return nil, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "KubeVirtUnavailable",
 			"windows workspaces require KubeVirt, which is not installed in this cluster")
 	}
 
@@ -385,10 +386,10 @@ func (r *WorkspaceReconciler) loadTemplate(ctx context.Context, ws *waasv1alpha2
 	// probes, a Service without ports), so no object is touched. The
 	// template watch re-queues the workspace once one is declared.
 	if len(tpl.Spec.Protocols) == 0 {
-		return nil, true, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "TemplateInvalid",
+		return nil, ctrl.Result{}, r.setUnready(ctx, ws, waasv1alpha2.PhaseFailed, "TemplateInvalid",
 			fmt.Sprintf("template %q declares no protocol", tpl.Name))
 	}
-	return tpl, false, ctrl.Result{}, nil
+	return tpl, ctrl.Result{}, nil
 }
 
 // clearReloadRequest consumes the one-shot reload annotation. A patch:
