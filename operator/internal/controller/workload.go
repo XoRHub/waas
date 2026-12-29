@@ -288,6 +288,11 @@ func (o workloadOutcome) refusal() string {
 	return o.rejected.reason
 }
 
+// startRefused: the desktop is wanted up and nothing was started.
+func (o workloadOutcome) startRefused() bool {
+	return o.refusal() == reasonResumeRefused || o.refusal() == reasonCreateRefused
+}
+
 // applyWorkload brings the VM (windows) or the workload (linux) to the
 // wanted down-state. A write the API server refused is part of the
 // outcome, not an error.

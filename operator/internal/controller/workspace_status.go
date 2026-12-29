@@ -2,8 +2,8 @@ package controller
 
 // Status: this file owns patching WorkspaceStatus and its conditions
 // (Ready, TemplateDrifted, ProtocolSettingsIgnored,
-// WorkloadUpdateRejected). Reconcile computes WHAT to report — phase
-// transitions stay inline there — and calls these helpers for HOW the
+// WorkloadUpdateRejected). workspace_phase.go computes WHAT to report
+// (the phase and its transitions) and calls these helpers for HOW the
 // status subresource gets written.
 
 import (

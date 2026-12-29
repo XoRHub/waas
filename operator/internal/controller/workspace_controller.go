@@ -15,7 +15,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -251,10 +250,6 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if err != nil {
 		return r.failReconcile(ctx, ws, err)
 	}
-	// Nothing was started or stopped: retried on a slow loop, which covers
-	// a cause fixed elsewhere than in the template (webhook, quota).
-	startRefused := wl.refusal() == reasonResumeRefused || wl.refusal() == reasonCreateRefused
-	retryRefused := startRefused || wl.refusal() == reasonPauseRefused
 
 	// After the workload: the claim goes only once nothing mounts it.
 	homeToDelete, err := r.reconcileDisabledHome(ctx, ws, tpl)
@@ -262,169 +257,22 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
 	}
 	if homeToDelete != "" {
-		// The claim still exists: the status keeps naming it, so the
-		// deletion dialog still offers to keep it.
 		pvcName = homeToDelete
 	}
+
+	outcome := reconcileOutcome{
+		tpl:             tpl,
+		pvcName:         pvcName,
+		homeToDelete:    homeToDelete,
+		power:           power,
+		workload:        wl,
+		ignoredSettings: protocols.ignoredSettings,
+		lifetimeRequeue: lifetimeRequeue,
+	}
 	if wl.down {
-		phase := waasv1alpha2.PhaseStopped
-		condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
-		if power.manual || power.held != nil {
-			phase = waasv1alpha2.PhasePaused
-			condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
-			if !tpl.Spec.HomeEnabled() {
-				condMsg = "workspace is paused (scaled to 0); workload object retained, no persistent home"
-			}
-		}
-		if power.held != nil {
-			condReason, condMsg = string(power.held.Reason), "scheduled start refused, the workspace stays paused: "+power.held.Message
-			power.requeue = earliestRequeue(power.requeue, requeueMissing)
-			// Once per refusal, not per retry.
-			if ready := meta.FindStatusCondition(ws.Status.Conditions, waasv1alpha2.ConditionReady); ready == nil || ready.Reason != condReason {
-				r.recordEvent(ws, corev1.EventTypeWarning, condReason, condMsg)
-			}
-		} else if ws.Status.Phase != phase {
-			// Lifecycle milestone on the TRANSITION only — reconciles are
-			// frequent, the event stream must not be.
-			r.recordEvent(ws, corev1.EventTypeNormal, string(phase), condMsg)
-		}
-		if err := r.reportStatus(ctx, ws, wl.rejected, wl.consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
-			st.Phase = phase
-			st.OS = tpl.Spec.OS
-			st.PVCName = pvcName
-			st.Address, st.Port, st.Protocol = "", 0, ""
-			st.Protocols = nil
-			st.NextTransition = power.next
-			setCondition(st, metav1.ConditionFalse, condReason, condMsg)
-			setDriftCondition(st, wl.drifted, homeToDelete)
-			setSettingsCondition(st, protocols.ignoredSettings)
-		}); err != nil {
-			return ctrl.Result{}, err
-		}
-		// Requeue at the next schedule edge, or on the TTL loop.
-		return ctrl.Result{RequeueAfter: earliestRequeue(power.requeue, lifetimeRequeue)}, nil
+		return r.reportDown(ctx, ws, outcome)
 	}
-
-	phase := waasv1alpha2.PhaseProvisioning
-	var failure *workloadFailure
-	var provisioningDetail string
-	if startRefused {
-		phase = waasv1alpha2.PhaseFailed
-		failure = &workloadFailure{Reason: wl.rejected.reason, Message: wl.rejected.Error()}
-	} else if wl.ready {
-		phase = waasv1alpha2.PhaseRunning
-	} else if tpl.Spec.OS != waasv1alpha2.OSWindows {
-		// Not ready: distinguish "still coming up" from a container error
-		// state the user must see (crash loop, bad image, eviction). The
-		// KubeVirt path stays binary — virt-launcher pod states don't map.
-		failure, provisioningDetail, err = r.detectWorkloadFailure(ctx, ws)
-		if err != nil {
-			return ctrl.Result{}, fmt.Errorf("reconciling workspace %s: %w", ws.Name, err)
-		}
-		if failure != nil {
-			phase = waasv1alpha2.PhaseFailed
-		}
-	}
-	// Drift milestone on the TRANSITION only: the events panel and the
-	// card badge tell the user their workspace will restart with updates
-	// at its next resume (docs/adr/0001).
-	if wl.drifted && !hasDriftCondition(ws) {
-		r.recordEvent(ws, corev1.EventTypeNormal, "TemplateDrifted",
-			fmt.Sprintf("desired configuration changed (template %q or workspace overrides): the workspace picks the new shape up at its next resume, or on manual reload", tpl.Name))
-	}
-
-	// Lifecycle milestones on transitions: with the events panel these
-	// two lines make the CR tell its own story (provisioning started,
-	// desktop up), between the admission events and the pods' own.
-	if ws.Status.Phase != phase {
-		switch phase {
-		case waasv1alpha2.PhaseProvisioning:
-			r.recordEvent(ws, corev1.EventTypeNormal, "Provisioning",
-				fmt.Sprintf("provisioning desktop workload %s/%s", computeNamespace(ws), computeName(ws)))
-		case waasv1alpha2.PhaseRunning:
-			r.recordEvent(ws, corev1.EventTypeNormal, "Ready",
-				fmt.Sprintf("desktop is up (%s protocol on port %d)", effectiveProtocol(ws, tpl).Name, effectiveProtocol(ws, tpl).Port))
-		case waasv1alpha2.PhaseFailed:
-			if startRefused {
-				break // announced with the refusal itself
-			}
-			r.recordEvent(ws, corev1.EventTypeWarning, failure.Reason, failure.Message)
-		}
-	}
-	// ConnectionReady: pod readiness proves the container runs, not that
-	// the desktop server LISTENS. Probe the service endpoint once the
-	// workload reports ready; while it lags, requeue on a short loop.
-	connReady := false
-	var connReason, connMsg string
-	def := effectiveProtocol(ws, tpl)
-	switch {
-	case !wl.ready:
-		connReason, connMsg = "DesktopDown", "workload is not ready"
-	default:
-		addr := fmt.Sprintf("%s.%s.svc.cluster.local:%d", computeName(ws), computeNamespace(ws), def.Port)
-		if err := r.probe(addr); err != nil {
-			connReason, connMsg = "DesktopNotListening", fmt.Sprintf("%s did not accept a TCP connection: %v", addr, err)
-		} else {
-			connReady, connReason, connMsg = true, "DesktopListening", fmt.Sprintf("desktop accepts connections on port %d (%s)", def.Port, def.Name)
-		}
-	}
-
-	// The status closure below has its own protocols.
-	ignoredSettings := protocols.ignoredSettings
-	if err := r.reportStatus(ctx, ws, wl.rejected, wl.consumeReload, func(st *waasv1alpha2.WorkspaceStatus) {
-		st.Phase = phase
-		st.OS = tpl.Spec.OS
-		st.PVCName = pvcName
-		st.Address = fmt.Sprintf("%s.%s.svc.cluster.local", computeName(ws), computeNamespace(ws))
-		def := effectiveProtocol(ws, tpl)
-		st.Port = def.Port
-		st.Protocol = def.Name
-		protocols := tpl.Spec.Protocols
-		st.Protocols = make([]waasv1alpha2.WorkspaceProtocolStatus, 0, len(protocols))
-		for _, p := range protocols {
-			st.Protocols = append(st.Protocols, waasv1alpha2.WorkspaceProtocolStatus{
-				Name: p.Name, Port: p.Port, Default: p.Name == def.Name,
-			})
-		}
-		st.NextTransition = power.next
-		switch {
-		case wl.ready:
-			setCondition(st, metav1.ConditionTrue, "WorkspaceReady", "desktop is up and reachable")
-		case failure != nil:
-			setCondition(st, metav1.ConditionFalse, failure.Reason, failure.Message)
-		case provisioningDetail != "":
-			setCondition(st, metav1.ConditionFalse, "Provisioning", "waiting for desktop to become ready: "+provisioningDetail)
-		default:
-			setCondition(st, metav1.ConditionFalse, "Provisioning", "waiting for desktop to become ready")
-		}
-		connStatus := metav1.ConditionFalse
-		if connReady {
-			connStatus = metav1.ConditionTrue
-		}
-		setTypedCondition(st, waasv1alpha2.ConditionConnectionReady, connStatus, connReason, connMsg)
-		setDriftCondition(st, wl.drifted, homeToDelete)
-		setSettingsCondition(st, ignoredSettings)
-	}); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	if retryRefused {
-		return ctrl.Result{RequeueAfter: earliestRequeue(requeueMissing, power.requeue, lifetimeRequeue)}, nil
-	}
-	if !wl.ready {
-		// Transient state: poll until the pod/VM reports ready.
-		return ctrl.Result{RequeueAfter: earliestRequeue(requeueTransient, power.requeue)}, nil
-	}
-	// Wake up at whichever comes first: the next schedule edge or the TTL.
-	// Ready but the desktop server not accepting yet: bounded retry loop
-	// until ConnectionReady turns true (rare beyond a few seconds).
-	if wl.ready && !connReady {
-		return ctrl.Result{RequeueAfter: earliestRequeue(10*time.Second, earliestRequeue(power.requeue, lifetimeRequeue))}, nil
-	}
-	if rq := earliestRequeue(power.requeue, lifetimeRequeue); rq > 0 {
-		return ctrl.Result{RequeueAfter: rq}, nil
-	}
-	return ctrl.Result{}, nil
+	return r.reportUp(ctx, ws, outcome)
 }
 
 // powerState is whether the workspace is up or down for this reconcile.
