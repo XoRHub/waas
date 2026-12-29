@@ -1284,3 +1284,28 @@ func TestTemplateAllowedGroupsMatrix(t *testing.T) {
 		t.Errorf("ops catalog: got %+v", catalog)
 	}
 }
+
+// Rules the admission webhook states too, as 400s naming the field.
+func TestTemplateInputSharedRefusals(t *testing.T) {
+	reserved := map[string]string{"waas.xorhub.io/retained": "true"}
+	for want, edit := range map[string]func(*TemplateInput){
+		"schedule: ": func(in *TemplateInput) {
+			in.Schedule = &waasv1alpha2.WorkspaceSchedule{Uptime: []string{"0 8 * * *"}}
+		},
+		"placement.namespaceAnnotations: ": func(in *TemplateInput) {
+			in.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceAnnotations: reserved}
+		},
+		"workload.labels: ": func(in *TemplateInput) {
+			in.Workload = &waasv1alpha2.WorkspaceWorkload{Labels: reserved}
+		},
+		"workload.annotations: ": func(in *TemplateInput) {
+			in.Workload = &waasv1alpha2.WorkspaceWorkload{Annotations: reserved}
+		},
+	} {
+		in := TemplateInput{Name: "t", DisplayName: "T", OS: "linux", Image: "img:1", Protocols: vncOnly}
+		edit(&in)
+		if _, err := specFromInput(in); !apierror.IsBadRequest(err) || !strings.Contains(err.Error(), "Bad Request: "+want) {
+			t.Errorf("%s got %v", want, err)
+		}
+	}
+}

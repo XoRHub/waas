@@ -955,3 +955,29 @@ func TestStoredReservedTemplateMetadata(t *testing.T) {
 		t.Fatalf("spec edit keeping a reserved key must be denied: %v", err)
 	}
 }
+
+// Rules the api-server template service states too, each naming its field.
+func TestTemplateWebhookSharedRefusals(t *testing.T) {
+	v := &WorkspaceTemplateValidator{}
+	reserved := map[string]string{"waas.xorhub.io/retained": "true"}
+	for want, edit := range map[string]func(*waasv1alpha2.WorkspaceTemplateSpec){
+		"schedule: ": func(s *waasv1alpha2.WorkspaceTemplateSpec) {
+			s.Schedule = &waasv1alpha2.WorkspaceSchedule{Uptime: []string{"0 8 * * *"}}
+		},
+		"placement.namespaceAnnotations: ": func(s *waasv1alpha2.WorkspaceTemplateSpec) {
+			s.Placement = &waasv1alpha2.WorkspacePlacement{NamespaceAnnotations: reserved}
+		},
+		"workload.labels: ": func(s *waasv1alpha2.WorkspaceTemplateSpec) {
+			s.Workload = &waasv1alpha2.WorkspaceWorkload{Labels: reserved}
+		},
+		"workload.annotations: ": func(s *waasv1alpha2.WorkspaceTemplateSpec) {
+			s.Workload = &waasv1alpha2.WorkspaceWorkload{Annotations: reserved}
+		},
+	} {
+		tpl := plainTpl()
+		edit(&tpl.Spec)
+		if _, err := v.ValidateCreate(context.Background(), tpl); err == nil || !strings.Contains(err.Error(), "[InvalidTemplate] "+want) {
+			t.Errorf("%s got %v", want, err)
+		}
+	}
+}
