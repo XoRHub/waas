@@ -130,16 +130,26 @@ func (inv *Inventory) LoadOf(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Works
 // its own load, not here. A workspace whose template is gone still holds
 // its home volume, so it weighs DefaultHomeSize of storage and zero
 // compute. A retained volume that a workspace attaches weighs on that
-// workspace only: the operator has not relabeled it yet.
+// workspace only: the operator has not relabeled it yet. The home a
+// terminating workspace keeps is retained before the operator labels it.
 func (inv *Inventory) OwnerLoads(owner string, under *waasv1alpha2.Workspace, underTpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) []Load {
 	var loads []Load
 	taken := map[*corev1.PersistentVolumeClaim]bool{}
 	if under != nil {
 		taken[inv.attached(under, underTpl)] = true
 	}
+	kept := map[*corev1.PersistentVolumeClaim]bool{}
 	for i := range inv.workspaces {
 		ws := &inv.workspaces[i]
-		if (under != nil && ws.Name == under.Name) || ws.Spec.Owner != owner || !ws.DeletionTimestamp.IsZero() {
+		if (under != nil && ws.Name == under.Name) || ws.Spec.Owner != owner {
+			continue
+		}
+		if !ws.DeletionTimestamp.IsZero() {
+			if ws.Annotations[waasv1alpha2.AnnotationDeleteHome] != "true" {
+				// nil template: the finalizer retains a claim the
+				// workspace owns whatever the template says.
+				kept[inv.attached(ws, nil)] = true
+			}
 			continue
 		}
 		tpl := inv.templates[ws.Spec.TemplateRef]
@@ -152,7 +162,7 @@ func (inv *Inventory) OwnerLoads(owner string, under *waasv1alpha2.Workspace, un
 	}
 	for i := range inv.volumes {
 		pvc := &inv.volumes[i]
-		if pvc.Labels[waasv1alpha2.LabelRetained] != "true" || pvc.Labels[waasv1alpha2.LabelOwner] != owner ||
+		if (pvc.Labels[waasv1alpha2.LabelRetained] != "true" && !kept[pvc]) || pvc.Labels[waasv1alpha2.LabelOwner] != owner ||
 			!pvc.DeletionTimestamp.IsZero() || taken[pvc] {
 			continue
 		}
