@@ -74,6 +74,10 @@ func TestHostGuardMatrix(t *testing.T) {
 		{"DB.WAAS.SVC.CLUSTER.LOCAL.", true}, // case and trailing dot do not evade
 		{"10.42.9.9", true},                  // configured blocked CIDR (pod/service range)
 		{"evil.example.com", true},           // resolves into a blocked CIDR
+		{"10.1", true},                       // short IPv4 notation
+		{"192.168.257.", true},               // numeric last label, trailing dot
+		{"10.0.0.0x1", true},                 // hex IPv4 notation
+		{"0x7f.0X1", true},
 
 		// Allowed: RFC1918 is DELIBERATELY not blocked — a legitimate
 		// remote machine is very often on a private LAN.
@@ -81,6 +85,10 @@ func TestHostGuardMatrix(t *testing.T) {
 		{"10.0.0.5", false}, // private but outside every blocked CIDR
 		{"nas.corp.lan", false},
 		{"203.0.113.10", false},
+		{"host-1.example.com", false},
+		{"10.example.com", false},
+		{"nas.lan2", false},
+		{"box.0a", false},
 		// Fail-open by design: a machine that is off or behind DNS the
 		// api-server cannot see must stay registrable.
 		{"unresolvable.corp.example", false},
