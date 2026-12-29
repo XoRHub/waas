@@ -7,6 +7,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 	"github.com/xorhub/waas/shared/auth"
@@ -145,6 +147,45 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 			if res.DesktopsHost != host || strings.Contains(string(body), "desktopsHost") != (host != "") {
 				t.Errorf("host %q: got %s", host, body)
 			}
+		}
+	})
+
+	// A kasmvnc page on the portal's own origin is served only once the
+	// platform accepted it; the other protocols never ask.
+	t.Run("shared origin", func(t *testing.T) {
+		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
+		tpl := grandfatheredTemplate()
+		tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "selkies", Port: 3000})
+		seedRunningWorkspace(t, f, "uid-1", tpl)
+		open, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		if err != nil {
+			t.Fatalf("connect with the origin accepted: %v", err)
+		}
+		before, err := f.sessionsDB.Activity(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		f.workspace.WithSharedOrigin(false)
+		_, connectErr := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
+		_, refreshErr := f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", open.SessionID)
+		for what, err := range map[string]error{"connect": connectErr, "refresh": refreshErr} {
+			if !apierror.IsConflict(err) || !strings.Contains(err.Error(), "desktops.host") || !strings.Contains(err.Error(), "desktops.allowSharedOrigin") {
+				t.Errorf("%s: want a conflict naming both settings, got %v", what, err)
+			}
+		}
+		if after, err := f.sessionsDB.Activity(ctx); err != nil || !reflect.DeepEqual(after, before) {
+			t.Errorf("a refused connect must record no session: %+v, then %+v (%v)", before, after, err)
+		}
+		for _, protocol := range []string{"vnc", "selkies"} {
+			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol}); err != nil {
+				t.Errorf("%s: %v", protocol, err)
+			}
+		}
+
+		f.workspace.WithDesktopsHost("desktops.example.com")
+		if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"}); err != nil {
+			t.Errorf("connect with a desktops host: %v", err)
 		}
 	})
 

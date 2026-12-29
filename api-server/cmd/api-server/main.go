@@ -119,7 +119,8 @@ func run() error {
 		templateSvc, cfg.JWTIssuer, cfg.ConnectionTokenTTL).
 		WithRemoteWorkspaces(remotes).
 		WithDefaultNamespacePattern(cfg.DefaultNamespacePattern).
-		WithDesktopsHost(cfg.DesktopsHost)
+		WithDesktopsHost(cfg.DesktopsHost).
+		WithSharedOrigin(cfg.DesktopsSharedOrigin)
 	if !cfg.DevMode {
 		// pods/exec needs a plain client-go clientset (SPDY streaming);
 		// dev mode has no cluster and the resize endpoint answers 503.
