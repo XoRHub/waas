@@ -1,43 +1,132 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Guacamole from 'guacamole-common-js';
-import { removeButton, rowInput } from '@/components/KeyValueEditor';
-import { KEYSYM_PRESETS, keysymHex, keysymName } from '@/lib/keyboard';
+import { useLatest } from '@/hooks/useLatest';
+import { addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
+import { charKeysym, KEYSYM_PRESETS, keysymHex, keysymName } from '@/lib/keyboard';
 
 const CAPTURE = '__capture__';
+const KEYBOARD = '⌨';
 
-function KeysymSelect({
+/**
+ * One key of a rule (hex keysym, '' for none yet). Three ways to say
+ * which, none needing a keysym name: type its character in the list, pick
+ * a named key there, or press the key itself (the ⌨ button, also the
+ * list's last entry).
+ */
+function KeyPicker({
   label,
   value,
   onChange,
   placeholder,
-  children,
-  ref,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  /** Options after the presets: a native select fires change on ArrowDown, so the capture sentinel must come last. */
-  children?: ReactNode;
-  ref?: Ref<HTMLSelectElement>;
 }) {
+  const { t } = useTranslation();
+  const captureRef = useRef<HTMLButtonElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const returnFocus = useRef(false);
+  const [capturing, setCapturing] = useState(false);
+  // Read when the key comes: a new identity must not restart the capture.
+  const latest = useLatest(onChange);
+
+  useEffect(() => {
+    const button = captureRef.current;
+    if (!capturing || !button) return;
+    // Safari does not focus a clicked control: the keys must land on the button.
+    button.focus();
+    // The same keysym translation the session's Guacamole.Keyboard applies.
+    // Only bound while capturing: an armed Keyboard swallows Enter/Space.
+    const kb = new Guacamole.Keyboard(button);
+    kb.onkeydown = (keysym) => {
+      returnFocus.current = true; // not on blur-cancel: focus moved on purpose
+      latest.current(keysymHex(keysym));
+      setCapturing(false);
+    };
+    // The captured key must not reach window: Escape would close the session menu.
+    const stop = (e: KeyboardEvent) => e.stopPropagation();
+    button.addEventListener('keydown', stop);
+    return () => {
+      button.removeEventListener('keydown', stop);
+      kb.onkeydown = null;
+      // Releases the held key, clearing its auto-repeat timer (it would call the null handlers).
+      kb.reset();
+    };
+  }, [capturing, latest]);
+
+  // The capture button unmounts: give the focus back to the list.
+  useEffect(() => {
+    if (!capturing && returnFocus.current) {
+      returnFocus.current = false;
+      selectRef.current?.focus();
+    }
+  }, [capturing]);
+
+  if (capturing) {
+    return (
+      <button
+        ref={captureRef}
+        type="button"
+        aria-label={t('keyRemap.pressKeyLabel')}
+        onBlur={() => setCapturing(false)}
+        className={`min-w-36 flex-1 truncate text-left ${rowInput}`}
+      >
+        {t('keyRemap.pressKey')}
+      </button>
+    );
+  }
   return (
-    <select
-      ref={ref}
-      aria-label={label}
-      className={`min-w-0 flex-1 ${rowInput}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {placeholder && <option value="">{placeholder}</option>}
-      {KEYSYM_PRESETS.map((p) => (
-        <option key={p.keysym} value={p.keysym}>
-          {p.hint ? `${p.name} (${p.hint})` : p.name}
-        </option>
-      ))}
-      {children}
-    </select>
+    // Wide enough to read a key's name: in the session menu the two keys of a new rule wrap.
+    <div className="flex min-w-36 flex-1 items-center gap-1">
+      <select
+        ref={selectRef}
+        aria-label={label}
+        className={`min-w-0 flex-1 ${rowInput}`}
+        value={value}
+        onChange={(e) =>
+          e.target.value === CAPTURE ? setCapturing(true) : onChange(e.target.value)
+        }
+        onKeyDown={(e) => {
+          // A character typed on the list is the key wanted, not a search
+          // among the names: the browser's type-ahead turns "a" into Alt_L.
+          // Space opens the list, and a shortcut stays the browser's.
+          const shortcut = (e.ctrlKey || e.metaKey || e.altKey) && !e.getModifierState('AltGraph');
+          if (e.key.length !== 1 || e.key === ' ' || shortcut) return;
+          e.preventDefault();
+          onChange(keysymHex(charKeysym(e.key)));
+        }}
+      >
+        {placeholder && <option value="">{placeholder}</option>}
+        {value && !KEYSYM_PRESETS.some((p) => p.keysym === value) && (
+          <option value={value}>{keysymName(value)}</option>
+        )}
+        <optgroup label={t('keyRemap.named')}>
+          {KEYSYM_PRESETS.map((p) => (
+            <option key={p.keysym} value={p.keysym}>
+              {p.hint ? `${p.name} (${p.hint})` : p.name}
+            </option>
+          ))}
+        </optgroup>
+        {/* Last: a closed native select fires change on ArrowDown, which must not start a capture. */}
+        <optgroup label={t('keyRemap.other')}>
+          <option value={CAPTURE}>
+            {KEYBOARD} {t('keyRemap.capture')}
+          </option>
+        </optgroup>
+      </select>
+      <button
+        type="button"
+        onClick={() => setCapturing(true)}
+        className={`shrink-0 ${addButton}`}
+        aria-label={t('keyRemap.captureFor', { field: label })}
+        title={t('keyRemap.captureFor', { field: label })}
+      >
+        {KEYBOARD}
+      </button>
+    </div>
   );
 }
 
@@ -53,44 +142,8 @@ export function KeyRemapEditor({
   onChange: (value: Record<string, string>) => void;
 }) {
   const { t } = useTranslation();
-  const captureRef = useRef<HTMLButtonElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
-  const returnFocus = useRef(false);
-  const [source, setSource] = useState<string | null>(null);
-  const [capturing, setCapturing] = useState(false);
+  const [source, setSource] = useState('');
   const [target, setTarget] = useState(KEYSYM_PRESETS[0].keysym);
-
-  useEffect(() => {
-    const button = captureRef.current;
-    if (!capturing || !button) return;
-    // Safari does not focus a clicked control: the keys must land on the button.
-    button.focus();
-    // The same keysym translation the session's Guacamole.Keyboard applies.
-    // Only bound while capturing: an armed Keyboard swallows Enter/Space.
-    const kb = new Guacamole.Keyboard(button);
-    kb.onkeydown = (keysym) => {
-      returnFocus.current = true; // not on blur-cancel: focus moved on purpose
-      setSource(keysymHex(keysym));
-      setCapturing(false);
-    };
-    // The captured key must not reach window: Escape would close the session menu.
-    const stop = (e: KeyboardEvent) => e.stopPropagation();
-    button.addEventListener('keydown', stop);
-    return () => {
-      button.removeEventListener('keydown', stop);
-      kb.onkeydown = null;
-      // Releases the held key, clearing its auto-repeat timer (it would call the null handlers).
-      kb.reset();
-    };
-  }, [capturing]);
-
-  // The captured button unmounts: give the focus back to the source select.
-  useEffect(() => {
-    if (!capturing && returnFocus.current) {
-      returnFocus.current = false;
-      selectRef.current?.focus();
-    }
-  }, [capturing]);
 
   const rules = Object.entries(value);
 
@@ -101,7 +154,7 @@ export function KeyRemapEditor({
         <div key={from} className="flex items-center gap-2">
           <span className={`min-w-0 flex-1 truncate ${rowInput}`}>{keysymName(from)}</span>
           <span aria-hidden>→</span>
-          <KeysymSelect
+          <KeyPicker
             label={t('keyRemap.targetFor', { key: keysymName(from) })}
             value={to}
             onChange={(v) => onChange({ ...value, [from]: v })}
@@ -116,40 +169,22 @@ export function KeyRemapEditor({
           </button>
         </div>
       ))}
-      <div className="flex items-center gap-2">
-        {capturing ? (
-          <button
-            ref={captureRef}
-            type="button"
-            aria-label={t('keyRemap.pressKeyLabel')}
-            onBlur={() => setCapturing(false)}
-            className={`min-w-0 flex-1 truncate text-left ${rowInput}`}
-          >
-            {t('keyRemap.pressKey')}
-          </button>
-        ) : (
-          // Keys the browser never receives (Super…) cannot be captured: pick them in the list.
-          <KeysymSelect
-            label={t('keyRemap.source')}
-            placeholder={t('keyRemap.pickKey')}
-            ref={selectRef}
-            value={source ?? ''}
-            onChange={(v) => (v === CAPTURE ? setCapturing(true) : setSource(v || null))}
-          >
-            {source && !KEYSYM_PRESETS.some((p) => p.keysym === source) && (
-              <option value={source}>{keysymName(source)}</option>
-            )}
-            <option value={CAPTURE}>⌨ {t('keyRemap.capture')}</option>
-          </KeysymSelect>
-        )}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Keys the browser never receives (Super…) cannot be pressed: they are in the list. */}
+        <KeyPicker
+          label={t('keyRemap.source')}
+          placeholder={t('keyRemap.pickKey')}
+          value={source}
+          onChange={setSource}
+        />
         <span aria-hidden>→</span>
-        <KeysymSelect label={t('keyRemap.target')} value={target} onChange={setTarget} />
+        <KeyPicker label={t('keyRemap.target')} value={target} onChange={setTarget} />
         <button
           type="button"
           disabled={!source}
           onClick={() => {
-            onChange({ ...value, [source!]: target });
-            setSource(null);
+            onChange({ ...value, [source]: target });
+            setSource('');
           }}
           className={`${removeButton} disabled:opacity-50`}
           aria-label={t('keyRemap.add')}
@@ -158,6 +193,7 @@ export function KeyRemapEditor({
           +
         </button>
       </div>
+      <p className="text-[11px] text-slate-500">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>
     </div>
   );
 }

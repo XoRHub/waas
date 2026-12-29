@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bindKeyboardLock,
   detectServerLayout,
+  charKeysym,
   keysymName,
   remapKeysym,
   syncKeyboardLock,
@@ -102,6 +103,16 @@ describe('keysymName', () => {
     expect(keysymName('0xffeb')).toBe('Super_L');
     expect(keysymName('0x61')).toBe('a');
     expect(keysymName('0x10020ac')).toBe('€');
-    expect(keysymName('0xffbe')).toBe('0xffbe');
+    expect(keysymName('0xffbe')).toBe('F1');
+    expect(keysymName('0xffc9')).toBe('F12');
+    expect(keysymName('0xff0b')).toBe('0xff0b');
+  });
+});
+
+describe('charKeysym', () => {
+  it('gives a typed character the keysym a session sends for it', () => {
+    expect(charKeysym('a')).toBe(0x61);
+    expect(charKeysym('é')).toBe(0xe9);
+    expect(charKeysym('€')).toBe(0x10020ac);
   });
 });
