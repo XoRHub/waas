@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
-import { CancelButton, DialogActions } from '@/components/DialogActions';
+import { DialogActions } from '@/components/DialogActions';
 import {
   delegatedSettings,
   ProtocolParamsForm,
@@ -156,21 +156,14 @@ export function ConnectionSettingsDialog({
             disabled={updateProfile.isPending || updateOverrides.isPending}
           />
         ) : (
-          <>
-            {updateOverrides.isError && (
-              <p className="mr-auto text-sm text-red-600">{updateOverrides.error.message}</p>
-            )}
-            <CancelButton onClick={onClose} />
-            {/* Submits the runtime form living in the scrollable body. */}
-            <button
-              type="submit"
-              form={RUNTIME_FORM_ID}
-              disabled={updateOverrides.isPending}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {t('app.apply')}
-            </button>
-          </>
+          // Submits the runtime form living in the scrollable body.
+          <DialogActions
+            error={updateOverrides.error?.message}
+            onCancel={onClose}
+            label={t('app.apply')}
+            form={RUNTIME_FORM_ID}
+            disabled={updateOverrides.isPending}
+          />
         )
       }
     >

@@ -83,6 +83,16 @@ describe('Dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('follows a browser that closes it anyway, calling onClose once', async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<Page onClose={onClose} />);
+    await open();
+    screen.getByRole<HTMLDialogElement>('dialog').close();
+    await act(() => new Promise<void>((done) => setTimeout(done)));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('keeps the error toast usable: inside the dialog while one is open', async () => {
     renderWithProviders(<Page />);
     await open();

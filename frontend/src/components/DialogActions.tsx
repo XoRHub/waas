@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-export function CancelButton({ onClick }: { onClick: () => void }) {
+export function CancelButton({ onClick, label }: { onClick: () => void; label?: string }) {
   const { t } = useTranslation();
   return (
     <button
@@ -8,7 +8,7 @@ export function CancelButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
     >
-      {t('app.cancel')}
+      {label ?? t('app.cancel')}
     </button>
   );
 }
@@ -19,6 +19,7 @@ export function DialogActions({
   onCancel,
   label,
   onAction,
+  form,
   disabled,
   danger,
 }: {
@@ -27,6 +28,8 @@ export function DialogActions({
   label: string;
   /** Absent: the button submits the dialog's form. */
   onAction?: () => void;
+  /** Id of a form living outside the footer, for the button to submit. */
+  form?: string;
   disabled?: boolean;
   danger?: boolean;
 }) {
@@ -36,6 +39,7 @@ export function DialogActions({
       <CancelButton onClick={onCancel} />
       <button
         type={onAction ? 'button' : 'submit'}
+        form={form}
         onClick={onAction}
         disabled={disabled}
         className={`rounded-md px-4 py-2 text-sm font-medium text-white ${
