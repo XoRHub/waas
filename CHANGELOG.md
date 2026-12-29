@@ -1,5 +1,87 @@
 # Changelog
 
+## [0.9.0](https://github.com/XoRHub/waas/compare/v0.8.0...v0.9.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **helm:** a single-hostname install serving KasmVNC or Selkies must set desktops.host or desktops.allowSharedOrigin: true when upgrading.
+* optional second hostname for KasmVNC and Selkies desktops ([#473](https://github.com/XoRHub/waas/issues/473))
+* POST /workspaces refuses an ownerId other than the caller's own.
+* a WorkspacePolicy without an audio block now mutes vnc and rdp sessions. Grant audio.playback in the policies whose users need sound; the chart's default policy already grants playback.
+* without this policy field nothing disconnects for idleness, so KasmVNC sessions no longer drop after 20 minutes.
+* a kasmvnc WorkspaceTemplate setting the clipboard size, session type or connection prompt keys is rejected at its next spec change. A second connection now closes the first one, and every KasmVNC workspace reports TemplateDrifted after the upgrade.
+* a kasmvnc WorkspaceTemplate using a refused key, value or env var is rejected at its next spec change. Every KasmVNC workspace reports TemplateDrifted after the upgrade and is protected once resumed or reloaded.
+* operator.agent.enabled and operator.agent.maxUploadSize are gone from the chart, set them per template. The Ingress no longer computes nginx proxy-body-size: with ingress-nginx, uploads above 1m fail until you set it in ingress.annotations (e.g. nginx.ingress.kubernetes.io/proxy-body-size: "1g").
+* Helm operator.kasmvncSidecar.* is replaced, WAAS_KASMVNC_SIDECAR_* env is now WAAS_AGENT_*, the image and container are named waas-agent (a reserved container name in templates), and the chart requires app version 0.9.0 or later.
+
+### Features
+
+* add the registryAPI catalog source (Kasm registry adapter) ([#432](https://github.com/XoRHub/waas/issues/432)) ([6e0db80](https://github.com/XoRHub/waas/commit/6e0db805ebf07a14dfed1a246a9ef7f9bb2237a3))
+* apply the user's key remap to KasmVNC sessions ([#510](https://github.com/XoRHub/waas/issues/510)) ([22f722b](https://github.com/XoRHub/waas/commit/22f722b12c86efa93e45b7b567c8925e6c9557b1))
+* cap the upload size per WorkspacePolicy ([#454](https://github.com/XoRHub/waas/issues/454)) ([ae8f02c](https://github.com/XoRHub/waas/commit/ae8f02c071d6a69a9a487e81e5578a3a223ce042)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* configure waas-agent per template ([#443](https://github.com/XoRHub/waas/issues/443)) ([71879b5](https://github.com/XoRHub/waas/commit/71879b538bf4c3001f58f7c3806f6a4a84a68e26)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* disconnect idle sessions when the WorkspacePolicy asks for it ([#455](https://github.com/XoRHub/waas/issues/455)) ([55d0a30](https://github.com/XoRHub/waas/commit/55d0a30451ba6d4853d3f1004c7d9129ca08eca2))
+* enforce the WorkspacePolicy audio grant on guacd vnc and rdp ([#457](https://github.com/XoRHub/waas/issues/457)) ([275bf48](https://github.com/XoRHub/waas/commit/275bf482464c0756c6c8f7210ebed8beba4fc81f))
+* export a protocol support matrix for the website ([#456](https://github.com/XoRHub/waas/issues/456)) ([57ebef4](https://github.com/XoRHub/waas/commit/57ebef41a75872b2962d9e36803b6b263e60ff43))
+* file transfer on in-cluster vnc desktops through the waas-agent ([#459](https://github.com/XoRHub/waas/issues/459)) ([703ac6f](https://github.com/XoRHub/waas/commit/703ac6f087a79470c437af679329113537bda359))
+* file transfer on remote ssh workspaces over guacd's SFTP ([#460](https://github.com/XoRHub/waas/issues/460)) ([010579b](https://github.com/XoRHub/waas/commit/010579b394fba069cf9050e6fa45a2ae3b7feb41))
+* file transfer on remote vnc workspaces over SFTP ([#461](https://github.com/XoRHub/waas/issues/461)) ([b32cf45](https://github.com/XoRHub/waas/commit/b32cf459a3803e0d5553124ff3bf4440e9d79889))
+* flag experimental protocols in the template editor and on the portal card ([#519](https://github.com/XoRHub/waas/issues/519)) ([5990ff4](https://github.com/XoRHub/waas/commit/5990ff4c9071a4c07febd0bba329d65e0c558999))
+* **frontend:** edit the home PVC spec as YAML in the template editor ([#441](https://github.com/XoRHub/waas/issues/441)) ([a4aa767](https://github.com/XoRHub/waas/commit/a4aa767ebe1ac23d4891532d804ee44220b2203d))
+* **helm:** add an opt-in NetworkPolicy for the bundled PostgreSQL ([#495](https://github.com/XoRHub/waas/issues/495)) ([ebaf7cc](https://github.com/XoRHub/waas/commit/ebaf7ccd8fbe466552a650b8b691a50bc83476d0))
+* **helm:** read the WaaS images catalog from the unified registry ([#435](https://github.com/XoRHub/waas/issues/435)) ([7546cd2](https://github.com/XoRHub/waas/commit/7546cd2098a5f8a5400d0c52abcc850f8df2d14f))
+* **helm:** require desktops.host for annex protocols unless the shared origin is accepted ([#514](https://github.com/XoRHub/waas/issues/514)) ([140fa0f](https://github.com/XoRHub/waas/commit/140fa0f7c234870543531041e060efca4806d07e))
+* let users set a bounded list of KasmVNC settings on their workspace ([#449](https://github.com/XoRHub/waas/issues/449)) ([15158c7](https://github.com/XoRHub/waas/commit/15158c70dc5127503959d19205a30395b8d913c0))
+* limit the KasmVNC clipboard size per policy, one live session per desktop ([#445](https://github.com/XoRHub/waas/issues/445)) ([907eee3](https://github.com/XoRHub/waas/commit/907eee3ddcc37751f54b3e143c6d843f94bce108)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* link an SSO login to an existing local account through a claim ([#507](https://github.com/XoRHub/waas/issues/507)) ([9218e54](https://github.com/XoRHub/waas/commit/9218e54f9dcabf39067ee0fbc96f2f8da7589cd0))
+* lock down the KasmVNC options that get around the WorkspacePolicy ([#444](https://github.com/XoRHub/waas/issues/444)) ([da21c80](https://github.com/XoRHub/waas/commit/da21c80f8c0a545ebf831ccbc7cfdc623d11524f)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* **operator:** make the metadata key denylist configurable ([#464](https://github.com/XoRHub/waas/issues/464)) ([7d1c10c](https://github.com/XoRHub/waas/commit/7d1c10cc94989f818ec7571bcb80c55611229640))
+* **operator:** sync template namespace metadata on existing namespaces ([#462](https://github.com/XoRHub/waas/issues/462)) ([ac3e731](https://github.com/XoRHub/waas/commit/ac3e731785e856af3ba4243e9f24b44ea9cab753)), refs [#403](https://github.com/XoRHub/waas/issues/403)
+* **operator:** sync workload metadata and report refused workload writes ([#463](https://github.com/XoRHub/waas/issues/463)) ([90bdc02](https://github.com/XoRHub/waas/commit/90bdc0231f1243302c7d4ffc85a3d0b350798351)), refs [#404](https://github.com/XoRHub/waas/issues/404)
+* optional persistent home for workspace templates ([#440](https://github.com/XoRHub/waas/issues/440)) ([60fb27b](https://github.com/XoRHub/waas/commit/60fb27b2eca11998cb64151edb4533ba4e507249)), refs [#436](https://github.com/XoRHub/waas/issues/436)
+* optional second hostname for KasmVNC and Selkies desktops ([#473](https://github.com/XoRHub/waas/issues/473)) ([3e20e64](https://github.com/XoRHub/waas/commit/3e20e64ed44d2f3379db7a5e86d59b5179ecfa90))
+* per-version catalog entries (versions[], waas ranges, admin picker) ([#430](https://github.com/XoRHub/waas/issues/430)) ([f62494c](https://github.com/XoRHub/waas/commit/f62494c5b864a473d180ab78316c15c0bb901dcc))
+* remove the empty personal namespace of a deleted user ([#508](https://github.com/XoRHub/waas/issues/508)) ([f74ba49](https://github.com/XoRHub/waas/commit/f74ba49ef788eb189b2df8f9d4993ff22ecb1277))
+* Selkies protocol driver, linuxserver.io catalog source and template settings ([#426](https://github.com/XoRHub/waas/issues/426)) ([b3d58c0](https://github.com/XoRHub/waas/commit/b3d58c0e1fba4219635ddb255fb17badd30eae04))
+* set the delegated KasmVNC settings from the portal ([#453](https://github.com/XoRHub/waas/issues/453)) ([fea460a](https://github.com/XoRHub/waas/commit/fea460a0536837074053721758146c7e4119eeee))
+* tell the admin when a home volume is bigger than its template ([#506](https://github.com/XoRHub/waas/issues/506)) ([c94572c](https://github.com/XoRHub/waas/commit/c94572cd97fd51fd14822b306c7f55c66bafa21c))
+* tick the KasmVNC settings users may set in the template editor ([#452](https://github.com/XoRHub/waas/issues/452)) ([8fa7755](https://github.com/XoRHub/waas/commit/8fa7755cd86ad72ac738c481b7048e8634dee260)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+
+
+### Bug Fixes
+
+* a pause wins over the schedule until the next planned start ([#471](https://github.com/XoRHub/waas/issues/471)) ([4a9df6b](https://github.com/XoRHub/waas/commit/4a9df6b684eed731afd1f56f32720508b3f668b9))
+* **api-server:** bind the portal's session cookies to its hostname ([#509](https://github.com/XoRHub/waas/issues/509)) ([177b7c7](https://github.com/XoRHub/waas/commit/177b7c72041b9f748286f33de3644e43265d6ceb))
+* **api-server:** delete a user who has sessions or remote workspaces ([#505](https://github.com/XoRHub/waas/issues/505)) ([105684a](https://github.com/XoRHub/waas/commit/105684a3edf7d79ed17fa2f7b2baf79384c79af3))
+* **api-server:** refuse the home mount paths the cluster refuses ([#492](https://github.com/XoRHub/waas/issues/492)) ([297bbe9](https://github.com/XoRHub/waas/commit/297bbe90b36727b323f4257fdef79b14a25537a2))
+* **api-server:** report cluster refusals instead of a 500 ([#504](https://github.com/XoRHub/waas/issues/504)) ([eeb154a](https://github.com/XoRHub/waas/commit/eeb154a773dcca0c015aad036dd7d121747684c3))
+* conflict retries, creation audit, name length, volume mounts and namespace ownership ([#479](https://github.com/XoRHub/waas/issues/479)) ([12a2b09](https://github.com/XoRHub/waas/commit/12a2b09a30da2fa83dc956663fabd1cacbd0d2f3))
+* count an adopted home volume at its real size in the storage quota ([#470](https://github.com/XoRHub/waas/issues/470)) ([363d046](https://github.com/XoRHub/waas/commit/363d046f3643f920415c632c425558cb7542bbcb))
+* **deps:** update go-non-major ([#477](https://github.com/XoRHub/waas/issues/477)) ([20e2c1b](https://github.com/XoRHub/waas/commit/20e2c1b7ed6cee08aba05029b55c36a6f1587ba4))
+* do not re-pause a workspace that was just resumed ([#468](https://github.com/XoRHub/waas/issues/468)) ([33368dc](https://github.com/XoRHub/waas/commit/33368dc6dc9d9e4c053b01bcd1c4302833572cdb))
+* drop forbidden connection params instead of refusing the connect ([#458](https://github.com/XoRHub/waas/issues/458)) ([bf4c782](https://github.com/XoRHub/waas/commit/bf4c7829fe67b93d2defbd656ab70805fe76fdec))
+* **frontend:** accessible modal dialogs and shared dialog actions ([#485](https://github.com/XoRHub/waas/issues/485)) ([ac4fc71](https://github.com/XoRHub/waas/commit/ac4fc716409b01714d309cf02bdea8f9988afc04))
+* **frontend:** close keyboard and screen reader gaps ([#486](https://github.com/XoRHub/waas/issues/486)) ([9a1bbce](https://github.com/XoRHub/waas/commit/9a1bbce575313fd26385a5a3463f731ad32542e6))
+* **frontend:** confirm before dropping the other half of connection settings edits ([#487](https://github.com/XoRHub/waas/issues/487)) ([a9e117f](https://github.com/XoRHub/waas/commit/a9e117f11863363348149ec707802d5f1c071712))
+* **frontend:** keep session sound and microphone across a reconnect ([#501](https://github.com/XoRHub/waas/issues/501)) ([91d2768](https://github.com/XoRHub/waas/commit/91d27681a1a3c0aa63f1f2ee38e6f38ed43b8308))
+* **frontend:** keep split view sessions connected on split and close ([#484](https://github.com/XoRHub/waas/issues/484)) ([6149a9d](https://github.com/XoRHub/waas/commit/6149a9d428916646c408eb924b054fc42675168f))
+* **frontend:** leave an untouched sizing to the template ([#503](https://github.com/XoRHub/waas/issues/503)) ([74c5f5d](https://github.com/XoRHub/waas/commit/74c5f5da1395514271dabf56d1c800194bb53f32))
+* **frontend:** never resize a workspace the user did not resize ([#469](https://github.com/XoRHub/waas/issues/469)) ([db72b0e](https://github.com/XoRHub/waas/commit/db72b0e70e449bf4b7ce9298280490ab7d0f9dda))
+* **frontend:** serve index.html with Cache-Control: no-cache ([#428](https://github.com/XoRHub/waas/issues/428)) ([2a23aeb](https://github.com/XoRHub/waas/commit/2a23aebc7106478b6106fd86e8454b30f8c4eaf7))
+* **frontend:** surface silent errors and stop losing input ([#480](https://github.com/XoRHub/waas/issues/480)) ([882d902](https://github.com/XoRHub/waas/commit/882d9024136421a4ddd5d9c5f25dc15e0bebdfc5))
+* harden ownership checks, request limits, orphan cleanup and dev targets ([#465](https://github.com/XoRHub/waas/issues/465)) ([eecda5b](https://github.com/XoRHub/waas/commit/eecda5b631e79efe0abbc7e58b41f7eab3bd1bd7))
+* judge override changes by the caller's current rights, refuse creating for another user ([#467](https://github.com/XoRHub/waas/issues/467)) ([69ce955](https://github.com/XoRHub/waas/commit/69ce955cb08d7539e253100c31f39b5008254fab))
+* **operator:** count and protect kept home volumes ([#502](https://github.com/XoRHub/waas/issues/502)) ([a1be0c1](https://github.com/XoRHub/waas/commit/a1be0c119c19165668b420c9455b54b1df65ad76))
+* remove the KasmVNC session quality menu ([#448](https://github.com/XoRHub/waas/issues/448)) ([8f32d69](https://github.com/XoRHub/waas/commit/8f32d698da3e5c7fca747e64a75044346d83f6b2)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+* show icons for Kasm registryAPI catalog entries ([#439](https://github.com/XoRHub/waas/issues/439)) ([0e327af](https://github.com/XoRHub/waas/commit/0e327af8edea20df9f75d7bc165f0697fe9ec478))
+* **wwt:** throttle JWKS refetches and never block cached keys behind a fetch ([#466](https://github.com/XoRHub/waas/issues/466)) ([08a6634](https://github.com/XoRHub/waas/commit/08a6634f8ba4d783e52f61e0d3006c956c2cb6a5))
+
+
+### Code Refactoring
+
+* rename kasmvnc-sidecar to waas-agent ([#442](https://github.com/XoRHub/waas/issues/442)) ([eec51fb](https://github.com/XoRHub/waas/commit/eec51fbfb021a792f4fbf7580362282a09fe5917)), refs [#382](https://github.com/XoRHub/waas/issues/382)
+
 ## [0.8.0](https://github.com/XoRHub/waas/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 
