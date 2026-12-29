@@ -13,7 +13,7 @@ import { allowedParams } from '@/lib/userParams';
 import { profileWithParams, remoteParamsInput } from '@/lib/sessionParams';
 import { bindKeyboardLock } from '@/lib/keyboard';
 import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
-import { useAudioLink } from '@/hooks/useAudioLink';
+import { useAudioLink, type AudioWish } from '@/hooks/useAudioLink';
 import { ClipboardSection } from '@/components/sessionOverlay/ClipboardSection';
 import { FilesSection } from '@/components/sessionOverlay/FilesSection';
 import { AudioSection } from '@/components/sessionOverlay/AudioSection';
@@ -70,6 +70,8 @@ export function SessionOverlay({
   capabilities,
   protocol: sessionProtocol,
   pane,
+  audioWish,
+  micWish,
 }: {
   workspace?: Workspace;
   remote?: RemoteWorkspace;
@@ -77,6 +79,9 @@ export function SessionOverlay({
   /** The protocol /connect answered; the preference stands in until then. */
   protocol?: string;
   pane: React.RefObject<DesktopPaneHandle | null>;
+  /** Sound and microphone asked for: kept by the page across reconnects. */
+  audioWish: AudioWish;
+  micWish: AudioWish;
 }) {
   const { t } = useTranslation();
   const meta = useProtocolMeta();
@@ -96,7 +101,7 @@ export function SessionOverlay({
   // The live session id the Files section and the kasmvnc audio links
   // address. Read at mount and at each menu toggle (the effect depends on
   // `open`). The overlay only exists while connected, so a reconnect
-  // remounts it and the toggles and audio links start over.
+  // remounts it and the audio links start over.
   const [sid, setSid] = useState<string | null>(null);
   // A remote machine's files: the transport of the live viewer.
   const [sftp, setSftp] = useState<FilesTransport | null>(null);
@@ -110,11 +115,7 @@ export function SessionOverlay({
     if (!open) return;
     setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
   }, [open, pane, capabilities]);
-  // kasmvnc: audio links, each alive while its toggle is on and the
-  // session is up (lib/kasmAudio.ts).
   const workspaceId = workspace?.id ?? '';
-  const audio = useAudioLink(workspaceId, sid, startPlayback, !!capabilities?.audioPlayback);
-  const mic = useAudioLink(workspaceId, sid, startMicrophone, !!capabilities?.microphone);
 
   useMenuShortcut(() => setOpen((o) => !o));
   useEscape(open, () => setOpen(false));
@@ -141,6 +142,23 @@ export function SessionOverlay({
   const agent = useMemo(() => (sid ? agentFiles(workspaceId, sid) : null), [workspaceId, sid]);
   const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
+  // kasmvnc: audio links, each alive while wanted, offered by the menu and
+  // the session is up (lib/kasmAudio.ts).
+  const offered = sections.find((s) => s.id === 'audio');
+  const audio = useAudioLink(
+    workspaceId,
+    sid,
+    startPlayback,
+    !!offered?.controls && offered.playback,
+    audioWish,
+  );
+  const mic = useAudioLink(
+    workspaceId,
+    sid,
+    startMicrophone,
+    !!offered?.controls && offered.microphone,
+    micWish,
+  );
   // In-cluster kasmvnc sessions: the EFFECTIVE config the operator
   // materialized for this workspace (template + policy clipboard layer),
   // shown read-only below. Only fetched while the panel is open on a

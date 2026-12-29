@@ -72,6 +72,16 @@ export const wsUrl = (sessionId: string, route: 'audio' | 'mic') =>
 
 const closeQuietly = (ctx: AudioContext) => void ctx.close().catch(() => undefined);
 
+// A click in the desktop is a user gesture, which lets a context the
+// browser kept suspended (autoplay policy) start. Returns the removal.
+function resumeOnGesture(ctx: AudioContext): () => void {
+  const onGesture = () => {
+    if (ctx.state === 'suspended') void ctx.resume();
+  };
+  window.addEventListener(DESKTOP_GESTURE, onGesture);
+  return () => window.removeEventListener(DESKTOP_GESTURE, onGesture);
+}
+
 // One context per link: independent lifecycles, nothing shared to tear
 // down in the right order. A context whose worklet failed to load is
 // closed, not leaked.
@@ -122,15 +132,10 @@ export async function startPlayback(
     closeQuietly(ctx);
     onEnd(opened ? 'closed' : 'unavailable');
   };
-  // A click in the desktop is a user gesture, which lets a context the
-  // browser kept suspended (autoplay policy) start.
-  const onGesture = () => {
-    if (ctx.state === 'suspended') void ctx.resume();
-  };
-  window.addEventListener(DESKTOP_GESTURE, onGesture);
+  const stopResuming = resumeOnGesture(ctx);
   return {
     stop() {
-      window.removeEventListener(DESKTOP_GESTURE, onGesture);
+      stopResuming();
       ws.onclose = null;
       ws.close();
       closeQuietly(ctx);
@@ -185,8 +190,10 @@ export async function startMicrophone(
     closeQuietly(ctx);
     onEnd(opened ? 'closed' : 'unavailable');
   };
+  const stopResuming = resumeOnGesture(ctx);
   return {
     stop() {
+      stopResuming();
       ws.onclose = null;
       ws.close();
       stopTracks();

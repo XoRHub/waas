@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { CaptureRefused, type AudioEnd, type AudioLink } from '@/lib/kasmAudio';
 
-// useAudioLink keeps one audio link (playback or microphone) open while
-// its toggle is on, the policy grants it and a session id is known, and
-// reports why it ended on its own as an i18n key. A link does not survive
-// a reconnect: the session overlay holding this hook is mounted only while
-// connected, so the link stops and the toggle comes back off. Turning the
-// toggle on clears the last error; losing the grant turns it off, so a
+// The user asking for a link. Held above the session overlay (ConnectPage),
+// so it outlives the links, which end with their session.
+export type AudioWish = [wanted: boolean, setWanted: (v: boolean) => void];
+
+// useAudioLink keeps one audio link (playback or microphone) open while it
+// is wanted, the session offers it and its id is known, and reports why it
+// ended on its own as an i18n key. A link does not survive a reconnect:
+// the session overlay holding this hook is mounted only while connected.
+// Asking again clears the last error; losing the grant drops the wish, so a
 // later grant does not silently reopen the link.
 export function useAudioLink(
   workspaceId: string,
@@ -17,18 +20,22 @@ export function useAudioLink(
     onEnd: (reason: AudioEnd) => void,
   ) => Promise<AudioLink>,
   granted: boolean,
+  [wanted, setWanted]: AudioWish,
 ) {
-  const [on, setOn] = useState(false);
+  const on = wanted && granted;
   const [error, setError] = useState<string | null>(null);
-  // Adjusted during render, not in an effect: the link's effect below
-  // never runs with on && !granted.
-  if (on && !granted) setOn(false);
+  // An effect: the wish is the parent's state, not settable during render.
+  useEffect(() => {
+    if (!granted) setWanted(false);
+  }, [granted, setWanted]);
   useEffect(() => {
     if (!on || !sessionId) return;
     let link: AudioLink | undefined;
     let cancelled = false;
     const fail = (key: string) => {
-      setOn(false);
+      // A torn-down link says nothing of the wish, which outlives it.
+      if (cancelled) return;
+      setWanted(false);
       setError(key);
     };
     start(workspaceId, sessionId, (reason) =>
@@ -45,13 +52,13 @@ export function useAudioLink(
       cancelled = true;
       link?.stop();
     };
-  }, [on, sessionId, workspaceId, start]);
+  }, [on, sessionId, workspaceId, start, setWanted]);
   return {
     on,
     error,
     toggle: (v: boolean) => {
       setError(null);
-      setOn(v);
+      setWanted(v);
     },
   };
 }

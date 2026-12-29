@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef } from 'react';
+import { createRef, useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -59,6 +59,13 @@ const noGrants = {
   microphone: false,
 };
 
+// The audio wishes live above the overlay (ConnectPage).
+function Overlay(props: Omit<ComponentProps<typeof SessionOverlay>, 'audioWish' | 'micWish'>) {
+  const audioWish = useState(false);
+  const micWish = useState(false);
+  return <SessionOverlay {...props} audioWish={audioWish} micWish={micWish} />;
+}
+
 const renderOverlay = async (
   protocol: string,
   capabilities: SessionCapabilities = {
@@ -69,7 +76,7 @@ const renderOverlay = async (
 ) => {
   signIn({ username: 'marc' });
   renderWithProviders(
-    <SessionOverlay
+    <Overlay
       workspace={workspace(protocol)}
       capabilities={capabilities}
       protocol={protocol}
@@ -148,7 +155,7 @@ describe('SessionOverlay menu button', () => {
   it('is named and says whether the menu is open', async () => {
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('vnc')}
         capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
         pane={createRef<DesktopPaneHandle>()}
@@ -174,7 +181,7 @@ describe('SessionOverlay activity', () => {
     } as unknown as React.RefObject<DesktopPaneHandle>;
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('vnc')}
         capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
         protocol="vnc"
@@ -230,7 +237,7 @@ describe('SessionOverlay protocol quick switch', () => {
     renderWithProviders(
       <>
         <DesktopPane ref={pane} workspaceId="w1" />
-        <SessionOverlay
+        <Overlay
           workspace={ws}
           capabilities={{
             clipboardCopy: true,
@@ -284,7 +291,7 @@ describe('SessionOverlay protocol quick switch', () => {
     renderWithProviders(
       <>
         <DesktopPane ref={pane} workspaceId="w1" />
-        <SessionOverlay
+        <Overlay
           workspace={ws}
           capabilities={{
             clipboardCopy: true,
@@ -352,7 +359,7 @@ describe('SessionOverlay reconnect params', () => {
       ],
     };
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={ws}
         capabilities={{
           clipboardCopy: true,
@@ -434,7 +441,7 @@ describe('SessionOverlay apply & reconnect', () => {
     renderWithProviders(
       <>
         <DesktopPane ref={pane} workspaceId="w1" />
-        <SessionOverlay
+        <Overlay
           workspace={ws}
           capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
           protocol={live}
@@ -461,7 +468,7 @@ describe('SessionOverlay apply & reconnect', () => {
     signIn({ username: 'marc' });
     const sftp = { port: 2222, hostKey: '203.0.113.10 ssh-ed25519 AAAA' };
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         remote={{
           id: 'r1',
           ownerId: 'u1',
@@ -653,7 +660,7 @@ describe('SessionOverlay kasmvnc files', () => {
     );
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('kasmvnc')}
         capabilities={{
           clipboardCopy: true,
@@ -676,7 +683,7 @@ describe('SessionOverlay kasmvnc files', () => {
     vi.stubGlobal('fetch', fetchMock);
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('kasmvnc')}
         capabilities={{
           clipboardCopy: true,
@@ -698,7 +705,7 @@ describe('SessionOverlay kasmvnc files', () => {
     vi.stubGlobal('fetch', vi.fn());
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('kasmvnc')}
         capabilities={{
           clipboardCopy: true,
@@ -725,7 +732,7 @@ describe('SessionOverlay kasmvnc files', () => {
     );
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={workspace('vnc')}
         capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants, fileUpload: true }}
         pane={kasmPane}
@@ -759,7 +766,7 @@ describe('SessionOverlay kasmvnc files', () => {
     };
     signIn({ username: 'marc' });
     const { container } = renderWithProviders(
-      <SessionOverlay
+      <Overlay
         remote={{
           id: 'r1',
           ownerId: 'u1',
@@ -831,7 +838,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
   const overlay = (caps: Partial<SessionCapabilities>) => (
-    <SessionOverlay
+    <Overlay
       workspace={workspace('kasmvnc')}
       capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants, ...caps }}
       pane={kasmPane}
@@ -918,6 +925,31 @@ describe('SessionOverlay kasmvnc audio', () => {
     expect(audioMock.startPlayback).toHaveBeenCalledOnce();
   });
 
+  it('forgets the wish on a protocol without audio', async () => {
+    audioMock.startPlayback.mockResolvedValue({ stop: vi.fn() });
+    signIn({ username: 'marc' });
+    const on = (protocol: string) => (
+      <Overlay
+        workspace={workspace('kasmvnc')}
+        capabilities={{
+          clipboardCopy: true,
+          clipboardPaste: true,
+          ...noGrants,
+          audioPlayback: true,
+        }}
+        protocol={protocol}
+        pane={kasmPane}
+      />
+    );
+    const { rerender } = renderWithProviders(on('kasmvnc'));
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    await userEvent.click(screen.getByLabelText(/workspace sound/i));
+    rerender(on('vnc'));
+    rerender(on('kasmvnc'));
+
+    expect(screen.getByLabelText(/workspace sound/i)).not.toBeChecked();
+  });
+
   it('never shows audio on guacd protocols, grant or not', async () => {
     await renderOverlay('vnc', {
       clipboardCopy: true,
@@ -958,7 +990,7 @@ describe('SessionOverlay protocol of the live session', () => {
       protocols: [{ name: 'vnc', default: true }, { name: 'kasmvnc' }],
     };
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={ws}
         capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
         protocol="kasmvnc"
@@ -989,7 +1021,7 @@ describe('SessionOverlay state across closing the menu', () => {
   const open = async (protocol: string, caps: Partial<SessionCapabilities> = {}) => {
     signIn({ username: 'marc' });
     renderWithProviders(
-      <SessionOverlay
+      <Overlay
         workspace={{
           ...workspace(protocol),
           protocols: [{ name: protocol, default: true, resolvedUserParams: ['enable-audio'] }],
