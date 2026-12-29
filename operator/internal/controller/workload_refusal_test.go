@@ -350,6 +350,37 @@ func TestRefusedCreationIsReported(t *testing.T) {
 	}
 }
 
+// The refusal's own event tells why the workspace is Failed: the phase
+// transition adds no second one.
+func TestRefusedStartIsAnnouncedOnce(t *testing.T) {
+	f := newRefusalFixture(t, waasv1alpha2.WorkloadDeployment)
+	f.image(refusedImage)
+	f.reconcile()
+	if got := drainEvents(f.rec); strings.Count(got, "Warning ") != 1 {
+		t.Fatalf("want the refusal as the only warning, got:\n%s", got)
+	}
+}
+
+// Down, the boundary converges by itself: a reload asked of a workspace
+// that is down and drifted must not wait for its resume.
+func TestReloadRequestIsConsumedOnADriftedDownWorkspace(t *testing.T) {
+	forEachWorkloadKind(t, func(t *testing.T, f *refusalFixture) {
+		f.pause(true)
+		f.reconcile()
+		f.image(refusedImage)
+		f.requestReload("t1")
+		f.reconcile()
+		_, ws, cond := f.state()
+		if drift := findCondition(ws, waasv1alpha2.ConditionTemplateDrifted); cond == nil || cond.Reason != reasonTemplateRefused ||
+			drift == nil || drift.Status != metav1.ConditionTrue {
+			t.Fatalf("expected a down workspace left drifted, got cond=%+v drift=%+v", cond, drift)
+		}
+		if reloadRequested(ws) {
+			t.Fatal("a reload asked while down must not restart the desktop later")
+		}
+	})
+}
+
 // A label value the API server refuses, on the object as in the pod
 // template: reported once, and no obstacle to a pause.
 func TestRefusedMetadataIsReportedOnceAndDoesNotBlockPause(t *testing.T) {

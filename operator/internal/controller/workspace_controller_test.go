@@ -459,6 +459,9 @@ func TestReconcileMissingTemplateStaysPending(t *testing.T) {
 	if got.Status.Phase != waasv1alpha2.PhasePending {
 		t.Fatalf("expected Pending, got %s", got.Status.Phase)
 	}
+	if cond := findCondition(got, waasv1alpha2.ConditionReady); cond == nil || cond.Reason != "TemplateNotFound" {
+		t.Fatalf("expected the TemplateNotFound reason, got %+v", cond)
+	}
 }
 
 // errorPod builds a labeled desktop pod stuck in the given waiting reason,

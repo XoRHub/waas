@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -21,7 +22,6 @@ import (
 	"github.com/xorhub/waas/operator/internal/protocol"
 	"github.com/xorhub/waas/operator/pkg/metakeys"
 	"github.com/xorhub/waas/operator/pkg/params"
-	"github.com/xorhub/waas/operator/pkg/policy"
 )
 
 // annotationPodTemplateHash fingerprints the desired pod template so
@@ -43,7 +43,7 @@ func podTemplateFingerprint(tpl corev1.PodTemplateSpec) string {
 // workload passthrough, the workspace's admitted overrides and what the
 // template's protocol drivers contribute. The home mount and the
 // protocol ports are platform-managed and always present.
-func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
+func (r *WorkspaceReconciler) podTemplate(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, protocols workspaceProtocols) corev1.PodTemplateSpec {
 	wl := tpl.Spec.Workload
 	if wl == nil {
 		wl = &waasv1alpha2.WorkspaceWorkload{}
@@ -63,16 +63,13 @@ func (r *WorkspaceReconciler) podTemplate(ctx context.Context, ws *waasv1alpha2.
 	// constraint (pre-governance).
 	var affinity *corev1.Affinity
 	var pullSecrets []corev1.LocalObjectReference
-	catalog := &waasv1alpha2.WorkspaceImageList{}
-	if err := r.List(ctx, catalog, client.InNamespace(ws.Namespace)); err == nil {
-		if img := policy.FindImage(catalog.Items, tpl.Spec.Image); img != nil {
-			affinity = archAffinity(img.Spec.Architectures)
-			// Private registry: the namespace-local copy (or the source
-			// itself when unplaced) ensured by ensurePullSecret.
-			if img.Spec.ImagePullSecretRef != "" {
-				pullSecrets = append(pullSecrets,
-					corev1.LocalObjectReference{Name: pullSecretPodName(ws, img.Spec.ImagePullSecretRef)})
-			}
+	if img := protocols.catalogImage; img != nil {
+		affinity = archAffinity(img.Spec.Architectures)
+		// Private registry: the namespace-local copy (or the source
+		// itself when unplaced) ensured by ensurePullSecret.
+		if img.Spec.ImagePullSecretRef != "" {
+			pullSecrets = append(pullSecrets,
+				corev1.LocalObjectReference{Name: pullSecretPodName(ws, img.Spec.ImagePullSecretRef)})
 		}
 	}
 
@@ -272,6 +269,65 @@ func (r *WorkspaceReconciler) ensureWorkload(ctx context.Context, ws *waasv1alph
 	}
 }
 
+// workloadOutcome is what applying the workload gave.
+type workloadOutcome struct {
+	ready, drifted bool
+	// rejected is the write the API server refused, if any.
+	rejected *workloadRejection
+	// consumeReload: the one-shot reload request is spent.
+	consumeReload bool
+	// down is the state to report: false when the pause was refused, the
+	// desktop still runs.
+	down bool
+}
+
+func (o workloadOutcome) refusal() string {
+	if o.rejected == nil {
+		return ""
+	}
+	return o.rejected.reason
+}
+
+// startRefused: the desktop is wanted up and nothing was started.
+func (o workloadOutcome) startRefused() bool {
+	return o.refusal() == reasonResumeRefused || o.refusal() == reasonCreateRefused
+}
+
+// applyWorkload brings the VM (windows) or the workload (linux) to the
+// wanted down-state. A write the API server refused is part of the
+// outcome, not an error.
+func (r *WorkspaceReconciler) applyWorkload(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, pvcName string, down bool, protocols workspaceProtocols) (workloadOutcome, error) {
+	out := workloadOutcome{down: down}
+	var reloaded bool
+	var err error
+	if tpl.Spec.OS == waasv1alpha2.OSWindows {
+		// Windows/KubeVirt path: drift detection deliberately out of
+		// scope (unstructured VM spec, path still untested end to end).
+		out.ready, err = r.ensureVirtualMachine(ctx, ws, tpl, pvcName, !down)
+	} else {
+		out.ready, out.drifted, reloaded, err = r.ensureWorkload(ctx, ws, tpl, pvcName, down, protocols)
+	}
+	if err != nil && !errors.As(err, &out.rejected) {
+		return out, err
+	}
+	// The reload request is ONE-SHOT: consumed when applied, and cleared
+	// just as well when there is nothing to apply (no drift, workspace
+	// down — the boundary converges anyway, drift out of scope). A stale
+	// request must never fire at some later resume. A refused one is
+	// consumed too: the refusal stays in the status. Consumed with the
+	// status write (reportStatus).
+	out.consumeReload = reloadRequested(ws) && (reloaded || down || !out.drifted || out.refusal() != "")
+	if reloaded {
+		r.recordEvent(ws, corev1.EventTypeNormal, "WorkloadReloaded",
+			"manual reload: the desktop restarts now on the up-to-date configuration")
+	}
+	// The desktop still runs: reported as it is, never as Paused.
+	if out.refusal() == reasonPauseRefused {
+		out.down = false
+	}
+	return out, nil
+}
+
 // reloadRequested reads the api-server's one-shot manual reload signal.
 func reloadRequested(ws *waasv1alpha2.Workspace) bool {
 	return ws.Annotations[waasv1alpha2.AnnotationReloadRequestedAt] != ""
@@ -359,7 +415,7 @@ func (r *WorkspaceReconciler) convergeWorkload(ctx context.Context, ws *waasv1al
 	// is the owner asking for one immediate boundary; Recreate (or the
 	// single-replica StatefulSet rolling update) stops the old pod before
 	// the new one starts, so no two pods share the RWO home volume.
-	desired := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	desired := r.podTemplate(ws, tpl, pvcName, protocols)
 	hash := desired.Annotations[annotationPodTemplateHash]
 	applied := template.Annotations[annotationPodTemplateHash] != hash && (wasDown || want == 0 || reloadRequested(ws))
 	if applied {
@@ -434,7 +490,7 @@ func (r *WorkspaceReconciler) ensureDeployment(ctx context.Context, ws *waasv1al
 		return false, false, false, fmt.Errorf("fetching deployment %s: %w", name, err)
 	}
 
-	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	template := r.podTemplate(ws, tpl, pvcName, protocols)
 	dep := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
@@ -473,7 +529,7 @@ func (r *WorkspaceReconciler) ensureStatefulSet(ctx context.Context, ws *waasv1a
 		return false, false, false, fmt.Errorf("fetching statefulset %s: %w", name, err)
 	}
 
-	template := r.podTemplate(ctx, ws, tpl, pvcName, protocols)
+	template := r.podTemplate(ws, tpl, pvcName, protocols)
 	sts := &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:        name,
