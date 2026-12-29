@@ -3,10 +3,12 @@
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS builder
 ARG TARGETOS TARGETARCH
 WORKDIR /src
-COPY shared/ shared/
-COPY waas-agent/ waas-agent/
+COPY shared/go.mod shared/go.sum shared/
+COPY waas-agent/go.mod waas-agent/go.sum waas-agent/
 WORKDIR /src/waas-agent
 RUN go mod download
+COPY shared/ /src/shared/
+COPY waas-agent/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/waas-agent ./cmd
 
 # PulseAudio for the audio routes (ADR 0004): the daemon, the three

@@ -5,10 +5,11 @@
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS builder
 ARG TARGETOS TARGETARCH
 WORKDIR /src
-COPY shared/ shared/
+COPY shared/go.mod shared/go.sum shared/
 COPY operator/go.mod operator/go.sum operator/
 WORKDIR /src/operator
 RUN go mod download
+COPY shared/ /src/shared/
 COPY operator/api/ api/
 COPY operator/cmd/ cmd/
 COPY operator/internal/ internal/
