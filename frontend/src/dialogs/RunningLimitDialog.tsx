@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
+import { DialogActions } from '@/components/DialogActions';
 import type { Workspace } from '@/types';
 
 // RunningLimitDialog: the running-workspace quota is full but creating
@@ -39,23 +40,12 @@ export function RunningLimitDialog({
         onConfirm(mode === 'paused' ? { paused: true } : { paused: false, pauseId });
       }}
       footer={
-        <>
-          {error && <p className="mr-auto text-sm text-red-600">{error}</p>}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
-          >
-            {t('app.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={pending || (mode === 'pauseFirst' && !pauseId)}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {t(pending ? 'portal.runningLimit.pausing' : 'portal.runningLimit.confirm')}
-          </button>
-        </>
+        <DialogActions
+          error={error}
+          onCancel={onClose}
+          label={t(pending ? 'portal.runningLimit.pausing' : 'portal.runningLimit.confirm')}
+          disabled={pending || (mode === 'pauseFirst' && !pauseId)}
+        />
       }
     >
       <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">

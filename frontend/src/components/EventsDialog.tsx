@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
+import { CancelButton } from '@/components/DialogActions';
 import { useWorkspaceEvents } from '@/hooks/useApi';
 import type { WorkspaceEvent } from '@/types';
 
@@ -37,15 +38,7 @@ export function EventsDialog({
       title={t('portal.events.title', { name: title })}
       onClose={onClose}
       maxWidth="max-w-3xl"
-      footer={
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
-        >
-          {t('app.close')}
-        </button>
-      }
+      footer={<CancelButton onClick={onClose} label={t('app.close')} />}
     >
       {query.isLoading && (
         <p className="py-6 text-center text-sm text-slate-400">{t('app.loading')}</p>
