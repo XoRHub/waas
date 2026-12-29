@@ -180,14 +180,14 @@ func (s *WorkspaceService) RefreshConnectionToken(ctx context.Context, actor Act
 	return s.connectResult(ctx, actor, ws, session, tpl, entry)
 }
 
-// checkOrigin refuses a kasmvnc session whose page, served by the desktop,
-// would run on the portal's own origin without the platform having
-// accepted it.
-func (s *WorkspaceService) checkOrigin(protocol string) error {
-	if protocol != string(waasv1alpha2.ProtocolKasmVNC) || s.desktopsHost != "" || s.sharedOrigin {
+// checkOrigin refuses a session of an annex protocol, whose page is served
+// by the desktop, when that page would run on the portal's own origin
+// without the platform having accepted it.
+func (s *WorkspaceService) checkOrigin(name string) error {
+	if p, _ := protocol.Lookup(name); p.Class != protocol.ClassAnnex || s.desktopsHost != "" || s.sharedOrigin {
 		return nil
 	}
-	return apierror.Conflict("KasmVNC desktops are not enabled on this platform: an administrator must give them a hostname of their own " +
+	return apierror.Conflict(name + " desktops are not enabled on this platform: an administrator must give them a hostname of their own " +
 		"(Helm value desktops.host), or accept that they share the portal's origin (desktops.allowSharedOrigin)")
 }
 

@@ -66,8 +66,8 @@ page are a `404` on the portal's hostname (the wrapper page a `200` on
 the desktops'), the API is a `404` on the desktops' hostname, and the API
 answers `401` to a cookie-borne request of the desktops' origin (`200`
 with the portal's, the control). Without `desktopsHost` the run is the
-one-hostname one (the kasmvnc connect then needs the chart's
-`desktops.allowSharedOrigin`, set in the dev values, or it is a `409`):
+one-hostname one (the kasmvnc and selkies connects then need the chart's
+`desktops.allowSharedOrigin`, set in the dev values, or they are a `409`):
 the log says so for each of these sessions, so a run
 meant to prove the split can be told from one that skipped it. The rest (`/ws`, `/p/agent`) stays on
 the portal's hostname in both modes.

@@ -49,7 +49,7 @@ tests:
           path: spec.template.metadata.annotations
         template: frontend/deployment.yaml
       - matchRegexRaw:
-          pattern: "WARNING: KasmVNC sessions are refused: desktops.host is not set"
+          pattern: "WARNING: KasmVNC and Selkies sessions are refused: desktops.host is not"
         template: NOTES.txt
       - matchRegexRaw:
           pattern: "--set desktops.host=desktops.waas.example.com"
@@ -82,7 +82,7 @@ tests:
           path: spec.template.spec.containers[0].env[?(@.name=="WAAS_DESKTOPS_ALLOW_SHARED_ORIGIN")]
         template: api-server/deployment.yaml
       - matchRegexRaw:
-          pattern: "WARNING: KasmVNC sessions are refused: desktops.host is not set"
+          pattern: "WARNING: KasmVNC and Selkies sessions are refused: desktops.host is not"
         template: NOTES.txt
       - matchRegexRaw:
           pattern: "--set desktops.allowSharedOrigin=true"

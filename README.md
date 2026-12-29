@@ -87,7 +87,7 @@ needed — only `LOCAL_IMAGES="<variant>…"` iteration needs one as a sibling
 `LOCAL_IMAGES`). `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
 serves the KasmVNC and Selkies pages on a second hostname (the chart's
 `desktops.host`; the default, empty, keeps one hostname, which
-`hack/dev/values-dev.yaml` accepts for KasmVNC with
+`hack/dev/values-dev.yaml` accepts for these pages with
 `desktops.allowSharedOrigin`; over HTTPS open that name once to accept its certificate). `make dev-down` tears it down, `make smoke` validates real
 per-protocol sessions. A cluster created before the `v1alpha1` → `v1alpha2`
 API change needs `make dev-reset dev-bootstrap`: its CRDs record

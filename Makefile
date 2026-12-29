@@ -18,7 +18,7 @@ CERT_MANAGER_VERSION := v1.22.0
 IMAGE_TAG        := dev
 # The chart's desktops.host in the dev env: empty (default) serves the
 # KasmVNC and Selkies pages on the portal's hostname (values-dev.yaml sets
-# desktops.allowSharedOrigin, which KasmVNC needs then); a second name
+# desktops.allowSharedOrigin, which both need then); a second name
 # runs the two-hostname mode, e.g.
 #   make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io
 # Over HTTPS, open that name once to accept its self-signed certificate:

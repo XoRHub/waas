@@ -151,16 +151,21 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		}
 	})
 
-	// A kasmvnc page on the portal's own origin is served only once the
-	// platform accepted it; the other protocols never ask.
+	// An annex protocol's page on the portal's own origin is served only
+	// once the platform accepted it; the guacd protocols never ask.
 	t.Run("shared origin", func(t *testing.T) {
 		f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, []waasv1alpha2.WorkspacePolicy{mixedPolicy()})
 		tpl := grandfatheredTemplate()
 		tpl.Spec.Protocols = append(tpl.Spec.Protocols, waasv1alpha2.WorkspaceProtocol{Name: "selkies", Port: 3000})
 		seedRunningWorkspace(t, f, "uid-1", tpl)
-		open, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
-		if err != nil {
-			t.Fatalf("connect with the origin accepted: %v", err)
+		annexes := []string{"kasmvnc", "selkies"}
+		open := map[string]string{}
+		for _, protocol := range annexes {
+			res, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol})
+			if err != nil {
+				t.Fatalf("%s with the origin accepted: %v", protocol, err)
+			}
+			open[protocol] = res.SessionID
 		}
 		before, err := f.sessionsDB.Activity(ctx)
 		if err != nil {
@@ -168,25 +173,27 @@ func TestConnectCapabilitiesByProtocol(t *testing.T) {
 		}
 
 		f.workspace.WithSharedOrigin(false)
-		_, connectErr := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"})
-		_, refreshErr := f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", open.SessionID)
-		for what, err := range map[string]error{"connect": connectErr, "refresh": refreshErr} {
-			if !apierror.IsConflict(err) || !strings.Contains(err.Error(), "desktops.host") || !strings.Contains(err.Error(), "desktops.allowSharedOrigin") {
-				t.Errorf("%s: want a conflict naming both settings, got %v", what, err)
+		for _, protocol := range annexes {
+			_, connectErr := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol})
+			_, refreshErr := f.workspace.RefreshConnectionToken(ctx, actor, "uid-1", open[protocol])
+			for what, err := range map[string]error{"connect": connectErr, "refresh": refreshErr} {
+				if !apierror.IsConflict(err) || !strings.Contains(err.Error(), protocol) || !strings.Contains(err.Error(), "desktops.host") || !strings.Contains(err.Error(), "desktops.allowSharedOrigin") {
+					t.Errorf("%s %s: want a conflict naming the protocol and both settings, got %v", protocol, what, err)
+				}
 			}
 		}
 		if after, err := f.sessionsDB.Activity(ctx); err != nil || !reflect.DeepEqual(after, before) {
 			t.Errorf("a refused connect must record no session: %+v, then %+v (%v)", before, after, err)
 		}
-		for _, protocol := range []string{"vnc", "selkies"} {
-			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol}); err != nil {
-				t.Errorf("%s: %v", protocol, err)
-			}
+		if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "vnc"}); err != nil {
+			t.Errorf("vnc: %v", err)
 		}
 
 		f.workspace.WithDesktopsHost("desktops.example.com")
-		if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: "kasmvnc"}); err != nil {
-			t.Errorf("connect with a desktops host: %v", err)
+		for _, protocol := range annexes {
+			if _, err := f.workspace.Connect(ctx, actor, "uid-1", ConnectInput{Protocol: protocol}); err != nil {
+				t.Errorf("%s with a desktops host: %v", protocol, err)
+			}
 		}
 	})
 

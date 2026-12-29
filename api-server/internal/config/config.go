@@ -46,8 +46,8 @@ type Config struct {
 	// The API itself is refused on that name (middleware.NotOnHost).
 	DesktopsHost string
 	// DesktopsSharedOrigin accepts that, without a DesktopsHost,
-	// KasmVNC pages run on the portal's own origin. False refuses these
-	// sessions at connect.
+	// the pages of the annex protocols (kasmvnc, selkies) run on the
+	// portal's own origin. False refuses these sessions at connect.
 	DesktopsSharedOrigin bool
 
 	// InternalToken authenticates service-to-service calls from the

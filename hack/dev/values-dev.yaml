@@ -22,8 +22,8 @@ ingress:
       kind: Issuer
       name: waas-selfsigned
 
-# One hostname by default in dev: KasmVNC pages then need this opt-in. No
-# effect with `make dev-deploy DEV_DESKTOPS_HOST=...`.
+# One hostname by default in dev: the KasmVNC and Selkies pages then need
+# this opt-in. No effect with `make dev-deploy DEV_DESKTOPS_HOST=...`.
 desktops:
   allowSharedOrigin: true
 

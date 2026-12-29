@@ -1507,7 +1507,8 @@ matrix: the real cells are in `shared/protocol/capability.go` and
   prompt on the portal's origin). The "separate origin as the long-term
   answer" this entry ended on is superseded by ADR 0008
   (`docs/adr/0008-desktops-hostname.md`): the chart's optional
-  `desktops.host`; the default is still one origin.
+  `desktops.host`; without it annex sessions are refused, unless
+  `desktops.allowSharedOrigin` accepts one origin.
 - **Not done.** The standalone image catalog schema (`shared/catalog`,
   § 1, closed `protocols` enum) still has no `selkies`; the
   `WorkspaceImage` CRD enum does.

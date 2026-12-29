@@ -41,16 +41,15 @@ hostname (desktops.host is not set) and share its origin. Do not
 administer WaaS from an account that opens these desktops, or give them a
 hostname of their own:
 {{- else }}
-WARNING: KasmVNC sessions are refused: desktops.host is not set. Selkies
-desktops are served on the portal's own hostname and share its origin: do
-not administer WaaS from an account that opens them. Give both a hostname
-of their own:
+WARNING: KasmVNC and Selkies sessions are refused: desktops.host is not
+set. Give these desktops a hostname of their own:
 {{- end }}
 
      --set desktops.host=desktops.{{ $portal | trimPrefix "*." }}
 {{- if not (eq (toString .Values.desktops.allowSharedOrigin) "true") }}
 
-or accept that KasmVNC desktops share the portal's origin too:
+or accept that they share the portal's origin, and then do not administer
+WaaS from an account that opens them:
 
      --set desktops.allowSharedOrigin=true
 {{- end }}

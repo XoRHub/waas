@@ -338,7 +338,7 @@ func TestConnectionInfoKasmVNCDefaultsUsername(t *testing.T) {
 }
 
 // A session whose protocol the workspace no longer serves resolves to the
-// status' one: a kasmvnc page reached that way is held to the origin too.
+// status' one: an annex page reached that way is held to the origin too.
 func TestConnectionInfoChecksTheResolvedOrigin(t *testing.T) {
 	svc, kube, sessions := newConnectionFixture(t)
 	tpl := desktopServiceTemplate()

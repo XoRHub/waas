@@ -77,7 +77,7 @@ func (s *WorkspaceService) WithDesktopsHost(host string) *WorkspaceService {
 	return s
 }
 
-// WithSharedOrigin accepts KasmVNC pages on the portal's own origin (same
+// WithSharedOrigin accepts annex pages on the portal's own origin (same
 // optional-setter style as WithRemoteWorkspaces); refused by default.
 func (s *WorkspaceService) WithSharedOrigin(allowed bool) *WorkspaceService {
 	s.sharedOrigin = allowed

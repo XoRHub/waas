@@ -209,7 +209,7 @@ describe('DesktopPane', () => {
   it('shows why /connect refused the session, and does not retry', async () => {
     vi.useFakeTimers();
     try {
-      const detail = 'KasmVNC desktops are not enabled on this platform';
+      const detail = 'kasmvnc desktops are not enabled on this platform';
       apiMock.api.post.mockRejectedValue(
         new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail }),
       );
