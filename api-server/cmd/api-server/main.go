@@ -101,7 +101,7 @@ func run() error {
 	}
 	userSvc := service.NewUserService(users, audit).
 		WithLocalLoginDisabled(cfg.OIDC.OIDCOnly).
-		WithOwnedResources(kube, cfg.WorkspaceNamespace, remotes)
+		WithOwnedResources(kube, cfg.WorkspaceNamespace)
 	// Catalog sync lives here, not in the operator: only the api-server
 	// has both database and k8s access needed to write catalog_entries
 	// (see CatalogSyncWorker doc comment). Shared with the governance

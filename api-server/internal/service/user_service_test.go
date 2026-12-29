@@ -357,7 +357,7 @@ func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
 		{ID: "u-alice", Username: "alice"},
 		{ID: "u-bob", Username: "bob"},
 	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
-	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(f.kube, testNS, f.remotes)
+	svc := NewUserService(f.users, f.auditSvc).WithOwnedResources(f.kube, testNS)
 	admin := Actor{ID: "u-admin", Username: "admin", Role: "admin"}
 
 	secretOf := map[string]string{}
@@ -424,19 +424,32 @@ func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
 
 	// Retained volumes live wherever placement put them, not in testNS.
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
-		Namespace: "waas-alice", Name: "home-alice-desk",
+		Namespace: "waas-alice", Name: "home-alice-desk", Finalizers: []string{"kubernetes.io/pvc-protection"},
 		Labels: map[string]string{waasv1alpha2.LabelRetained: "true", waasv1alpha2.LabelOwner: "u-alice"},
 	}}
 	if err := f.kube.Create(ctx, pvc); err != nil {
 		t.Fatal(err)
 	}
 	refused(`retained volume "waas-alice/home-alice-desk"`)
+	// A volume already being deleted is hidden from the volume listings:
+	// refusing over it would name something the admin cannot see or act on.
 	if err := f.kube.Delete(ctx, pvc); err != nil {
 		t.Fatal(err)
+	}
+	if err := f.kube.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil || pvc.DeletionTimestamp.IsZero() {
+		t.Fatalf("fixture: the volume must be terminating (err=%v)", err)
 	}
 
 	if err := svc.Delete(ctx, admin, "u-alice"); err != nil {
 		t.Fatalf("deleting a user with sessions and remote workspaces: %v", err)
+	}
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "user.deleted"}, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The account row is gone: the entry is all that still names it.
+	if len(logs) != 1 || logs[0].ResourceID != "u-alice" || logs[0].Detail != "username=alice sessions=1 remoteWorkspaces=1" {
+		t.Fatalf("audit of the deletion: %+v", logs)
 	}
 	if _, err := f.users.FindByID(ctx, "u-alice"); !errors.Is(err, repository.ErrUserNotFound) {
 		t.Fatalf("the account must be gone, got %v", err)
@@ -452,4 +465,98 @@ func TestDeleteRefusesWhileOwningDataThenCleansUp(t *testing.T) {
 	status(t, svc.Delete(ctx, admin, "u-admin"), 400)
 	// The floor, reached by an actor who is not the account itself.
 	status(t, svc.Delete(ctx, Actor{ID: "u-bob"}, "u-admin"), 400)
+}
+
+// hookedUsers runs a hook around the repository's Delete, standing in for
+// what happens concurrently with it.
+type hookedUsers struct {
+	repository.UserRepository
+	before, after func()
+}
+
+func (h hookedUsers) Delete(ctx context.Context, id string) (repository.UserDeletion, error) {
+	if h.before != nil {
+		h.before()
+	}
+	deleted, err := h.UserRepository.Delete(ctx, id)
+	if h.after != nil {
+		h.after()
+	}
+	return deleted, err
+}
+
+// A remote workspace registered while the deletion is on its way to the
+// database: its credential Secret must not outlive the account, so the
+// Secret names come from the deleting transaction, not from an earlier read.
+func TestDeleteRemovesSecretOfRemoteWorkspaceRegisteredMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	var secretName string
+	password := "s3cret"
+	users := hookedUsers{UserRepository: f.users, before: func() {
+		rw, err := f.remote.Create(ctx, Actor{ID: "u-alice", Role: "user"}, RemoteWorkspaceInput{
+			Name: "lab", Hostname: "10.0.0.5", Port: 22, Protocol: "ssh",
+			Credentials: &RemoteCredentialsInput{Password: &password},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		secretName = rw.SecretName
+	}}
+	svc := NewUserService(users, f.auditSvc).WithOwnedResources(f.kube, testNS)
+
+	if err := svc.Delete(ctx, Actor{ID: "u-admin", Role: "admin"}, "u-alice"); err != nil {
+		t.Fatal(err)
+	}
+	err := f.kube.Get(ctx, client.ObjectKey{Namespace: testNS, Name: secretName}, &corev1.Secret{})
+	if !apierrors.IsNotFound(err) {
+		t.Fatalf("the credentials Secret must be gone with its owner, got %v", err)
+	}
+}
+
+// The admin's request going away once the account is committed gone (a
+// closed tab, a proxy timeout) must not skip what follows the commit: the
+// audit entry would be lost and the credential Secrets orphaned.
+func TestDeleteFinishesAfterTheRequestIsCancelled(t *testing.T) {
+	f := newRemoteFixture(t, []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin},
+		{ID: "u-alice", Username: "alice"},
+	}, []waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	svc := NewUserService(hookedUsers{UserRepository: f.users, after: cancel}, f.auditSvc).
+		WithOwnedResources(f.kube, testNS)
+
+	if err := svc.Delete(ctx, Actor{ID: "u-admin", Role: "admin"}, "u-alice"); err != nil {
+		t.Fatal(err)
+	}
+	logs, _, err := f.auditSvc.List(context.Background(), repository.AuditFilter{Action: "user.deleted"}, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 1 {
+		t.Fatalf("the deletion must be audited despite the cancelled request, got %d entries", len(logs))
+	}
+}
+
+// The floor holds for deletion in every mode, OIDC-only included: unlike a
+// demotion, no IdP group brings a deleted account back.
+func TestDeleteRefusesTheLastAdmin(t *testing.T) {
+	seed := []model.User{
+		{ID: "u-admin", Username: "admin", Role: auth.RoleAdmin, Active: true},
+		{ID: "u-bob", Username: "bob", Role: auth.RoleUser, Active: true},
+	}
+	for name, oidcOnly := range map[string]bool{"local login": false, "OIDC-only": true} {
+		t.Run(name, func(t *testing.T) {
+			svc, users := newUserFixture(t, seed)
+			svc.WithLocalLoginDisabled(oidcOnly)
+			status(t, svc.Delete(context.Background(), Actor{ID: "u-bob"}, "u-admin"), 400)
+			if _, err := users.FindByID(context.Background(), "u-admin"); err != nil {
+				t.Fatalf("the last admin must survive: %v", err)
+			}
+		})
+	}
 }

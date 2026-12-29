@@ -38,22 +38,21 @@ type UserService struct {
 	audit *AuditService
 
 	// localLoginDisabled mirrors WAAS_LOGIN_OIDC_ONLY. It switches the
-	// admin floor OFF — see WithLocalLoginDisabled.
+	// admin floor OFF for edits — see WithLocalLoginDisabled.
 	localLoginDisabled bool
 
 	// Set by WithOwnedResources; nil kube = Delete checks nothing in the
 	// cluster.
 	kube      client.Client
 	namespace string
-	remotes   repository.RemoteWorkspaceRepository
 }
 
 // WithOwnedResources gives Delete what it needs beyond the users table:
 // the cluster view of what the account still owns (workspaces, retained
-// volumes) and its remote workspaces, whose credential Secrets live in
-// namespace.
-func (s *UserService) WithOwnedResources(kube client.Client, namespace string, remotes repository.RemoteWorkspaceRepository) *UserService {
-	s.kube, s.namespace, s.remotes = kube, namespace, remotes
+// volumes) and namespace, where its remote workspaces' credential Secrets
+// live.
+func (s *UserService) WithOwnedResources(kube client.Client, namespace string) *UserService {
+	s.kube, s.namespace = kube, namespace
 	return s
 }
 
@@ -62,15 +61,16 @@ func NewUserService(users repository.UserRepository, audit *AuditService) *UserS
 }
 
 // WithLocalLoginDisabled reports WAAS_LOGIN_OIDC_ONLY, which turns the
-// last-admin floor OFF.
+// last-admin floor OFF for edits (role, activation). Delete keeps it in
+// every mode: a deleted account is not brought back by an IdP group.
 //
 // The floor exists because losing the last administrator has no way back.
 // That premise does not hold here: local sign-in is disabled, so admin
 // rights come from the IdP's group mapping, and the deployment keeps a
 // documented break-glass — redeploy without the flag and sign in as the
 // bootstrap admin (main.go says so at startup). What the floor WOULD do
-// in this mode is refuse to clean up a local admin account that cannot
-// log in any more, which is the opposite of helping.
+// in this mode is refuse to demote or deactivate a local admin account
+// that cannot log in any more, which is the opposite of helping.
 func (s *UserService) WithLocalLoginDisabled(disabled bool) *UserService {
 	s.localLoginDisabled = disabled
 	return s
@@ -390,18 +390,13 @@ func (s *UserService) Delete(ctx context.Context, actor Actor, id string) error 
 	if actor.ID == id {
 		return apierror.BadRequest("you cannot delete your own account")
 	}
-	var remotes []model.RemoteWorkspace
 	if s.kube != nil {
 		if err := s.refuseWhileOwningData(ctx, id); err != nil {
 			return err
 		}
-		// Listed before the rows go: afterwards nothing names the Secrets.
-		var err error
-		if remotes, err = s.remotes.ListByOwner(ctx, id); err != nil {
-			return fmt.Errorf("listing remote workspaces of %s: %w", id, err)
-		}
 	}
-	if err := s.users.Delete(ctx, id); err != nil {
+	deleted, err := s.users.Delete(ctx, id)
+	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrUserNotFound):
 			return apierror.NotFound("user not found")
@@ -410,17 +405,26 @@ func (s *UserService) Delete(ctx context.Context, actor Actor, id string) error 
 		}
 		return err
 	}
+	// The account is committed gone: what follows must not stop because
+	// the admin's request did, or the audit entry is lost and the
+	// credential Secrets orphaned.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
 	// After the commit: a Secret removed first would leave a remote
 	// workspace without credentials had the deletion been refused. A
 	// failure here only orphans the Secret, so it is logged, not returned.
-	for i := range remotes {
-		secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: remotes[i].SecretName}}
-		if err := s.kube.Delete(ctx, secret); err != nil && !apierrors.IsNotFound(err) {
-			slog.Error("deleting credentials secret of a deleted user failed; secret is orphaned",
-				"secret", remotes[i].SecretName, "user", id, "error", err)
+	if s.kube != nil {
+		for _, name := range deleted.RemoteSecrets {
+			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: s.namespace, Name: name}}
+			if err := s.kube.Delete(ctx, secret); err != nil && !apierrors.IsNotFound(err) {
+				slog.Error("deleting credentials secret of a deleted user failed; secret is orphaned",
+					"secret", name, "user", id, "error", err)
+			}
 		}
 	}
-	s.audit.Record(ctx, actor, "user.deleted", "user", id, "")
+	// The row is gone, so the entry carries what still identifies it.
+	s.audit.Record(ctx, actor, "user.deleted", "user", id, fmt.Sprintf(
+		"username=%s sessions=%d remoteWorkspaces=%d", deleted.Username, deleted.Sessions, len(deleted.RemoteSecrets)))
 	return nil
 }
 
@@ -428,6 +432,13 @@ func (s *UserService) Delete(ctx context.Context, actor Actor, id string) error 
 // workspace (a terminating one included: its volume may yet be retained)
 // or a retained volume. Deleting the account never destroys user data;
 // the admin removes it first, or deactivates the account to keep it.
+//
+// Accepted gap: this is a check, then a delete, with no lock across the
+// cluster and the database. A workspace created in between is admitted
+// (its owner's token is only refused once the account row is gone) and
+// stays behind, owned by an id that no longer exists; an admin still sees
+// and deletes it. Closing the gap would take the operator's webhook
+// reading the database, which it must never do.
 func (s *UserService) refuseWhileOwningData(ctx context.Context, id string) error {
 	workspaces := &waasv1alpha2.WorkspaceList{}
 	if err := s.kube.List(ctx, workspaces, client.InNamespace(s.namespace)); err != nil {
@@ -447,6 +458,11 @@ func (s *UserService) refuseWhileOwningData(ctx context.Context, id string) erro
 		return fmt.Errorf("listing retained volumes: %w", err)
 	}
 	for i := range pvcs.Items {
+		// Already being deleted: hidden from the volume listings, so
+		// naming it would block on something the admin cannot act on.
+		if !pvcs.Items[i].DeletionTimestamp.IsZero() {
+			continue
+		}
 		owned = append(owned, fmt.Sprintf("retained volume %q", pvcs.Items[i].Namespace+"/"+pvcs.Items[i].Name))
 	}
 	if len(owned) == 0 {

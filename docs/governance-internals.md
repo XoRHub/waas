@@ -146,8 +146,11 @@ effect at the next request, not at token expiry.
   owns the role when `adminGroups` is configured, and an IdP-driven
   demotion is undone by re-adding the group), and **OIDC-only login**
   (`WAAS_LOGIN_OIDC_ONLY`), where the break-glass is a redeploy without
-  the flag and the floor would only block cleaning up a local admin
-  nobody can sign into.
+  the flag and the floor would only block demoting or deactivating a
+  local admin nobody can sign into. Both exemptions cover edits only:
+  **`DELETE /users/{id}` holds the floor in every mode**, OIDC-only
+  included, through the same locked transaction (a deleted account is
+  not brought back by an IdP group).
 - **Already-open connections survive revocation.** A desktop tunnel is
   authorized by a `waas-connection` token that wwt verifies once, at the
   WebSocket open; an open SSE stream stays up (it only carries change

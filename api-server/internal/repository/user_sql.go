@@ -213,19 +213,65 @@ func (r *SQLUserRepository) SetTokensValidAfter(ctx context.Context, id string, 
 // workspace rows: both reference users without a cascade, so the account
 // row alone cannot go once its owner ever connected. One transaction, so
 // a refusal (ErrLastAdmin, held like the guarded setters) deletes nothing.
-func (r *SQLUserRepository) Delete(ctx context.Context, id string) error {
-	return r.withAdminFloor(ctx, id, func(tx *sql.Tx) error {
+func (r *SQLUserRepository) Delete(ctx context.Context, id string) (UserDeletion, error) {
+	var deleted UserDeletion
+	err := r.withAdminFloor(ctx, id, func(tx *sql.Tx) error {
+		fail := func(err error) error { return fmt.Errorf("deleting user %s: %w", id, err) }
+		// Lock the account row against its owner's own inserts. A session
+		// or a remote workspace created between the deletes below and the
+		// account's would fail the transaction on its foreign key, or
+		// leave a credential Secret nobody was told about. FOR UPDATE
+		// conflicts with the key-share lock those inserts take, so they
+		// wait for the commit and then fail on a missing user. SQLite
+		// needs none of it (single connection, see withAdminFloor).
+		lock := `SELECT username FROM users WHERE id = ?`
+		if r.db.Dialect == database.DialectPostgres {
+			lock += ` FOR UPDATE`
+		}
+		if err := tx.QueryRowContext(ctx, r.db.Rebind(lock), id).Scan(&deleted.Username); err != nil {
+			return fail(err)
+		}
+		// Read here, under the lock: the caller removes these Secrets, and
+		// a list taken before the transaction misses a late registration.
+		rows, err := tx.QueryContext(ctx, r.db.Rebind(`SELECT secret_name FROM remote_workspaces WHERE owner_id = ?`), id)
+		if err != nil {
+			return fail(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return fail(err)
+			}
+			deleted.RemoteSecrets = append(deleted.RemoteSecrets, name)
+		}
+		if err := rows.Err(); err != nil {
+			return fail(err)
+		}
+		// Closed before the next statement: the connection is the transaction's.
+		if err := rows.Close(); err != nil {
+			return fail(err)
+		}
+		res, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM sessions WHERE user_id = ?`), id)
+		if err != nil {
+			return fail(err)
+		}
+		sessions, _ := res.RowsAffected()
+		deleted.Sessions = int(sessions)
 		for _, stmt := range []string{
-			`DELETE FROM sessions WHERE user_id = ?`,
 			`DELETE FROM remote_workspaces WHERE owner_id = ?`,
 			`DELETE FROM users WHERE id = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, r.db.Rebind(stmt), id); err != nil {
-				return fmt.Errorf("deleting user %s: %w", id, err)
+				return fail(err)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return UserDeletion{}, err
+	}
+	return deleted, nil
 }
 
 func (r *SQLUserRepository) Count(ctx context.Context) (int, error) {

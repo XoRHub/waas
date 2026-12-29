@@ -155,7 +155,7 @@ func TestUserRepositorySuite(t *testing.T) {
 		if n, err := repo.Count(ctx); err != nil || n != 1 {
 			t.Fatalf("count: %d %v", n, err)
 		}
-		if err := repo.Delete(ctx, "u1"); err != nil {
+		if _, err := repo.Delete(ctx, "u1"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := repo.FindByID(ctx, "u1"); !errors.Is(err, ErrUserNotFound) {
@@ -255,8 +255,14 @@ func TestUserDeleteTakesSessionsAndRemoteWorkspaces(t *testing.T) {
 			}
 		}
 
-		if err := repo.Delete(ctx, "alice"); err != nil {
+		deleted, err := repo.Delete(ctx, "alice")
+		if err != nil {
 			t.Fatalf("deleting a user with sessions and remote workspaces: %v", err)
+		}
+		// What the caller audits and cleans up afterwards.
+		if deleted.Username != "alice" || deleted.Sessions != 1 ||
+			len(deleted.RemoteSecrets) != 1 || deleted.RemoteSecrets[0] != "waas-remote-r-alice" {
+			t.Fatalf("deletion report: %+v", deleted)
 		}
 		if _, err := repo.FindByID(ctx, "alice"); !errors.Is(err, ErrUserNotFound) {
 			t.Fatalf("deleted user must be gone, got %v", err)
@@ -276,14 +282,96 @@ func TestUserDeleteTakesSessionsAndRemoteWorkspaces(t *testing.T) {
 		}
 
 		// The floor holds for deletion too, and a refusal deletes nothing.
-		if err := repo.Delete(ctx, "admin-1"); !errors.Is(err, ErrLastAdmin) {
+		if _, err := repo.Delete(ctx, "admin-1"); !errors.Is(err, ErrLastAdmin) {
 			t.Fatalf("deleting the last admin: want ErrLastAdmin, got %v", err)
 		}
 		if _, err := sessions.FindByID(ctx, "s-admin-1"); err != nil {
 			t.Fatalf("a refused deletion must leave the sessions in place: %v", err)
 		}
-		if err := repo.Delete(ctx, "ghost"); !errors.Is(err, ErrUserNotFound) {
+		if _, err := repo.Delete(ctx, "ghost"); !errors.Is(err, ErrUserNotFound) {
 			t.Fatalf("missing account: want ErrUserNotFound, got %v", err)
+		}
+	})
+}
+
+// A user who keeps connecting while an admin deletes the account: an
+// insert landing between the child deletes and the account's would fail
+// the deletion on the foreign key (PostgreSQL; sqlite serializes writers).
+// The deletion must win every time, and nothing of the user may remain.
+func TestUserDeleteSurvivesConcurrentInserts(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo, sessions := NewSQLUserRepository(db), NewSQLSessionRepository(db)
+		ctx := context.Background()
+		now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+
+		for round := 0; round < 30; round++ {
+			u := &model.User{ID: "u", Username: "u", Role: auth.RoleUser, Active: true, CreatedAt: now, UpdatedAt: now}
+			if err := repo.Create(ctx, u); err != nil {
+				t.Fatalf("seeding: %v", err)
+			}
+			done := make(chan struct{})
+			for w := 0; w < 4; w++ {
+				go func() {
+					// Errors are expected once the account is gone.
+					for i := 0; i < 20; i++ {
+						_ = sessions.Create(ctx, &model.Session{
+							ID: fmt.Sprintf("%d-%d-%d", round, w, i), UserID: "u",
+							WorkspaceID: "w", WorkspaceName: "w", Protocol: "vnc", StartedAt: now,
+						})
+					}
+					done <- struct{}{}
+				}()
+			}
+			time.Sleep(2 * time.Millisecond)
+			if _, err := repo.Delete(ctx, "u"); err != nil {
+				t.Fatalf("round %d: deleting a user who is connecting: %v", round, err)
+			}
+			for w := 0; w < 4; w++ {
+				<-done
+			}
+			var left int
+			if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id = 'u'`).Scan(&left); err != nil {
+				t.Fatal(err)
+			}
+			if left != 0 {
+				t.Fatalf("round %d: %d sessions outlived their user", round, left)
+			}
+		}
+	})
+}
+
+// Two admins deleting each other at the same moment: exactly one goes.
+func TestAdminFloorSurvivesMutualDeletion(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLUserRepository(db)
+		ctx := context.Background()
+		now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+
+		for round := 0; round < 30; round++ {
+			if _, err := db.ExecContext(ctx, `DELETE FROM users`); err != nil {
+				t.Fatalf("resetting users: %v", err)
+			}
+			for _, id := range []string{"a", "b"} {
+				u := &model.User{ID: id, Username: id, Role: auth.RoleAdmin, Active: true, CreatedAt: now, UpdatedAt: now}
+				if err := repo.Create(ctx, u); err != nil {
+					t.Fatalf("seeding %s: %v", id, err)
+				}
+			}
+			errs := make(chan error, 2)
+			for _, id := range []string{"a", "b"} {
+				go func() {
+					_, err := repo.Delete(ctx, id)
+					errs <- err
+				}()
+			}
+			e1, e2 := <-errs, <-errs
+			admins, err := repo.CountActiveAdmins(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if admins != 1 || (e1 == nil) == (e2 == nil) || !errors.Is(errors.Join(e1, e2), ErrLastAdmin) {
+				t.Fatalf("round %d: %d admins left, results %v / %v", round, admins, e1, e2)
+			}
 		}
 	})
 }
