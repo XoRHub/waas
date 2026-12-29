@@ -38,3 +38,8 @@ defaultPolicy:
 # (kasmvnc session end is heartbeat-driven, docs/kasmvnc-internals.md).
 wwt:
   replicas: 2
+
+# Nothing but the api-server connects to the dev database.
+postgres:
+  networkPolicy:
+    enabled: true

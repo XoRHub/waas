@@ -1,0 +1,25 @@
+{{- /* Parenthesised: the key is absent after --reuse-values from an older release. */}}
+{{- if and .Values.postgres.enabled (.Values.postgres.networkPolicy).enabled }}
+# Only the api-server holds the database: every other client must be
+# allowed by a NetworkPolicy of its own (policies are additive).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-postgres
+  labels:
+    {{- include "waas.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: waas-postgres
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: waas-api-server
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - port: postgres
+{{- end }}

@@ -341,6 +341,7 @@ table is a quick *what*.
 | postgres.deploymentAnnotations | object | `{}` | Extra annotations on the StatefulSet object itself. |
 | postgres.podLabels | object | `{}` | Extra labels on the Pod template. |
 | postgres.podAnnotations | object | `{}` | Extra annotations on the Pod template. |
+| postgres.networkPolicy.enabled | bool | `false` | Only let this release's api-server pods reach the bundled PostgreSQL (TCP 5432). Off by default so an upgrade never cuts off existing clients (backup jobs, dashboards, admin tools): set to `true` once the api-server is the only one, or after adding your own NetworkPolicy allowing each other client. Needs a CNI that enforces NetworkPolicy. Only used when postgres.enabled is true. |
 
 ## Production note
 
