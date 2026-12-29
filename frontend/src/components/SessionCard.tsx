@@ -1,11 +1,12 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { StatusBadge } from '@/components/StatusBadge';
-import { useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
+import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
 import { useEscape } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
+import { protocolMetaOf } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { EffectivePhase } from '@/lib/lifecycle';
 import type { SessionTarget } from '@/lib/target';
@@ -19,9 +20,25 @@ import type { SessionTarget } from '@/lib/target';
  * edit) come in as slots, gated by the target's capabilities where they
  * are rendered.
  */
-// The hover bubble under a card badge.
+// The hover/focus bubble under a card badge; the caller places it horizontally.
 const badgeTooltip =
-  'pointer-events-none absolute left-1/2 top-full z-30 mt-1 hidden w-64 -translate-x-1/2 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-hover:block dark:bg-slate-700';
+  'pointer-events-none absolute top-full z-30 mt-1 hidden w-64 rounded-md bg-slate-800 px-3 py-2 text-xs text-white shadow-lg group-focus-within:block group-hover:block dark:bg-slate-700';
+const centered = 'left-1/2 -translate-x-1/2';
+
+/** An amber pill explaining itself in a bubble; a button so keyboard users reach it. */
+function AmberPill({ label, tip, align }: { label: string; tip: string; align: string }) {
+  const id = useId();
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" aria-describedby={id} className={`cursor-help ${AMBER_PILL_CLASS}`}>
+        {label}
+      </button>
+      <span id={id} role="tooltip" className={`${badgeTooltip} ${align}`}>
+        {tip}
+      </span>
+    </span>
+  );
+}
 
 export function SessionCard({
   target,
@@ -61,6 +78,7 @@ export function SessionCard({
   useEscape(menuOpen, () => setMenuOpen(false));
   const menuButton = useRef<HTMLButtonElement>(null);
   const { active, switchTo, pending: switching } = useProtocolSwitch(target);
+  const experimental = protocolMetaOf(useProtocolMeta().data?.data, active)?.experimental;
   // The drift badge triggers the manual reload only where it can work:
   // reload-capable targets (operator-managed compute) that are Running —
   // a down workspace converges at its next start anyway.
@@ -153,7 +171,7 @@ export function SessionCard({
               >
                 {t('portal.drift.badge')}
               </button>
-              <span role="tooltip" className={badgeTooltip}>
+              <span role="tooltip" className={`${badgeTooltip} ${centered}`}>
                 <ul className="list-disc space-y-1 pl-4 text-left">
                   {target.homeDeletionPending && (
                     <li className="font-semibold">{t('portal.drift.homeDeletion')}</li>
@@ -166,14 +184,11 @@ export function SessionCard({
             </span>
           )}
           {target.protocolSettingsIgnored && (
-            <span className="group relative inline-flex">
-              <span className={`cursor-help ${AMBER_PILL_CLASS}`}>
-                {t('portal.settingsIgnored.badge')}
-              </span>
-              <span role="tooltip" className={badgeTooltip}>
-                {t('portal.settingsIgnored.full')}
-              </span>
-            </span>
+            <AmberPill
+              label={t('portal.settingsIgnored.badge')}
+              tip={t('portal.settingsIgnored.full')}
+              align={centered}
+            />
           )}
           <div className="relative">
             <button
@@ -255,6 +270,14 @@ export function SessionCard({
                 </button>
               ))}
             </div>
+          )}
+          {target.protocols.length > 0 && experimental && (
+            // Left-aligned: a centered bubble would overflow the card's left edge.
+            <AmberPill
+              label={t('admin.templatesPage.experimental')}
+              tip={t('portal.experimentalHint')}
+              align="left-0"
+            />
           )}
           {target.capabilities.hasPhase && phase && (
             <span className="ml-auto">

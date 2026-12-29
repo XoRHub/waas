@@ -151,6 +151,7 @@
       "homeDeletionConfirm": "Restart the desktop now? Your home volume and ALL its data will be PERMANENTLY DELETED. This cannot be undone.",
       "reloadConfirm": "Restart the desktop now to apply the pending changes? Unsaved work in the current session will be lost."
     },
+    "experimentalHint": "This kind of desktop is still experimental: how it works may change.",
     "settingsIgnored": {
       "badge": "settings not applied",
       "full": "Some of your own display settings are not applied to this desktop: the right to set them was withdrawn, the template no longer opens them, or a value is out of its bounds. The desktop runs with the template's values instead."
