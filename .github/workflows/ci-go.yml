@@ -131,18 +131,18 @@ jobs:
           files: ${{ matrix.module }}/coverage.out
           flags: ${{ matrix.module }}
           fail_ci_if_error: false
-      # Floors sit under today's measured coverage (handler 56%,
-      # repository 78% as of T9): they catch regressions only — raise
+      # Floors sit under measured coverage (handler 77%, repository 81%,
+      # service 86% when last raised): they catch regressions only — raise
       # them as coverage grows, never lower them.
       - name: Coverage ratchet
         if: matrix.module == 'api-server'
-        run: hack/ci/coverage-ratchet.sh api-server/coverage.out internal/handler:40 internal/repository:50
+        run: hack/ci/coverage-ratchet.sh api-server/coverage.out internal/handler:75 internal/repository:75 internal/service:78
       # pkg/policy is ratcheted because portal and webhook must decide
       # identically: its coverage was the repo's only regression
       # (84% → 78.7%, audit-2 C20).
       - name: Coverage ratchet (operator)
         if: matrix.module == 'operator'
-        run: hack/ci/coverage-ratchet.sh operator/coverage.out pkg/policy:84
+        run: hack/ci/coverage-ratchet.sh operator/coverage.out pkg/policy:94
 
   # zz_generated.deepcopy.go, CRDs, operator/docs/guacd-parameters.md,
   # frontend/src/types.gen.ts, the editor CRD schemas (crd-schemas/,

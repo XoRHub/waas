@@ -220,7 +220,7 @@ coverage-go:
 coverage-frontend: $(FRONTEND_DEPS)
 	cd frontend && npx vitest run --coverage.enabled --coverage.provider=v8 \
 		--coverage.reporter=text-summary \
-		--coverage.all --coverage.include='src/**/*.{ts,tsx}' \
+		--coverage.include='src/**/*.{ts,tsx}' \
 		--coverage.exclude='src/**/*.test.{ts,tsx}' \
 		--coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts'
 

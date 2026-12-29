@@ -132,9 +132,9 @@ access.
 ## Guard rails
 
 - **Coverage ratchet**: `hack/ci/coverage-ratchet.sh` fails CI when
-  per-package coverage drops below the floor (api-server: handler ≥ 40 %,
-  repository ≥ 50 %, measured 56 % / 78 % when set; operator:
-  `pkg/policy` ≥ 84 %).
+  per-package coverage drops below the floor (api-server: handler ≥ 75 %,
+  repository ≥ 75 %, service ≥ 78 %, measured 77 % / 81 % / 86 % when set;
+  operator: `pkg/policy` ≥ 94 %, measured 96 %).
   Raise the floors as coverage grows; never lower them.
 - **Registry + exhaustiveness tests**: enumerations that exist in two
   representations (Go registry vs CRD enum, API model vs generated TS)
