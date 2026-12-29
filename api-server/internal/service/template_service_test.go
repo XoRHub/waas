@@ -158,7 +158,7 @@ func TestTemplateInputValidatesProtocolCombinations(t *testing.T) {
 }
 
 // A template breaking two rules gets the reason the admission webhook
-// would give first, because both call operator/pkg/protocolrules.
+// would give first, because both call protocolrules.ValidateSpec.
 func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 	base := func(os string, protocols ...TemplateProtocolInput) TemplateInput {
 		return TemplateInput{Name: "t", DisplayName: "T", OS: os, Image: "img:1", Protocols: protocols}
@@ -187,6 +187,16 @@ func TestTemplateInputReportsTheWebhooksFirstRule(t *testing.T) {
 			"duplicate protocol and a later entry without name or port",
 			base("linux", vnc, vnc, TemplateProtocolInput{}),
 			"Bad Request: each protocol needs a name and a port",
+		},
+		{
+			"reserved claim label and rdp on linux",
+			func() TemplateInput {
+				in := homeClaimInput(waasv1alpha2.HomeVolumeClaimTemplate{Metadata: &waasv1alpha2.HomeVolumeMetadata{
+					Labels: map[string]string{"waas.xorhub.io/retained": "true"}}})
+				in.Protocols = []TemplateProtocolInput{{Name: "rdp", Port: 3389}}
+				return in
+			}(),
+			"Bad Request: protocol rdp is only available on windows templates: in-cluster RDP is served by KubeVirt Windows VMs, linux templates use vnc, kasmvnc or selkies",
 		},
 	}
 	for _, tc := range cases {
