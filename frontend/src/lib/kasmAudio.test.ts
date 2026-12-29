@@ -129,6 +129,16 @@ describe('link setup failures', () => {
     await expect(startMicrophone('w1', 's1', vi.fn())).rejects.toBeInstanceOf(CaptureRefused);
   });
 
+  it('releases a microphone granted after the link was given up, opening no socket', async () => {
+    stub(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] }));
+    const socket = vi.fn();
+    vi.stubGlobal('WebSocket', socket);
+    await expect(startMicrophone('w1', 's1', vi.fn(), AbortSignal.abort())).rejects.toBeDefined();
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(socket).not.toHaveBeenCalled();
+  });
+
   it('closes the playback context when the worklet fails', async () => {
     stub(() => Promise.reject(new Error('unused')));
     await expect(startPlayback('w1', 's1', vi.fn())).rejects.toBeInstanceOf(DOMException);

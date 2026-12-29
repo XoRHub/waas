@@ -148,12 +148,14 @@ export async function startPlayback(
  * CaptureRefused (wrapping getUserMedia's error) when the capture is
  * refused — permission, no device, insecure context — and with the setup
  * error otherwise; either way before any socket is opened, and with the
- * capture released: a failed link never leaves the microphone live.
+ * capture released: a failed link never leaves the microphone live. An
+ * aborted `signal` gives the link up while the permission prompt is open.
  */
 export async function startMicrophone(
   workspaceId: string,
   sessionId: string,
   onEnd: (reason: AudioEnd) => void,
+  signal?: AbortSignal,
 ): Promise<AudioLink> {
   const stream = await navigator.mediaDevices
     .getUserMedia({ audio: { channelCount: 1, echoCancellation: true } })
@@ -164,6 +166,7 @@ export async function startMicrophone(
   let ctx: AudioContext | undefined;
   let node: AudioWorkletNode;
   try {
+    signal?.throwIfAborted();
     await refreshAgentCookie(workspaceId, sessionId).catch(() => undefined);
     ctx = await newContext();
     node = new AudioWorkletNode(ctx, 'waas-pcm-capture', { outputChannelCount: [1] });

@@ -9,6 +9,7 @@ import type { ConnectionState } from '@/components/DesktopPane';
 import { PullDownTab } from '@/components/PullDownTab';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 import { ConnectPage } from './ConnectPage';
+import type { AudioEnd } from '@/lib/kasmAudio';
 
 const workspace: Workspace = {
   id: 'w1',
@@ -385,13 +386,13 @@ describe('session audio across reconnects', () => {
     apiMock.route('/api/v1/workspaces', [workspace]);
   });
 
-  // "Apply and reconnect" and a protocol switch: the torn-down viewer may
-  // report 'disconnected' in the very batch that starts the new attempt.
+  // "Apply and reconnect" and a protocol switch go straight to 'connecting':
+  // viewers do not report their own teardown.
   it('restarts both links after a planned reconnect', async () => {
     await open();
     await turnBothOn();
 
-    await emit('disconnected', 'connecting');
+    await emit('connecting');
     expect(stopSound).toHaveBeenCalledOnce();
     expect(stopMic).toHaveBeenCalledOnce();
     await emit('connected');
@@ -420,6 +421,22 @@ describe('session audio across reconnects', () => {
       expect(audioMock.startMicrophone).toHaveBeenCalledOnce();
     },
   );
+
+  // A server cut closes the audio socket before the viewer's report arrives.
+  it('keeps the sound when its socket closes just before the session disconnects', async () => {
+    await open();
+    await userEvent.click(sound());
+    const onEnd = audioMock.startPlayback.mock.calls[0][2] as (reason: AudioEnd) => void;
+
+    await act(async () => onEnd('closed'));
+    await emit('disconnected');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await emit('connected');
+    await openMenu();
+
+    expect(sound()).toBeChecked();
+    expect(audioMock.startPlayback).toHaveBeenCalledTimes(2);
+  });
 
   it('ignores a link that fails after its session was torn down', async () => {
     await open();

@@ -414,6 +414,8 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     render(<DesktopPane ref={pane} workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     const first = guac.instances[0];
+    act(() => first.onstatechange?.(3));
+    onStateChange.mockClear();
 
     act(() => pane.current!.reconnect());
 
@@ -422,6 +424,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(first.onclipboard).toBeNull();
     await waitFor(() => expect(guac.instances).toHaveLength(2));
     expect(events).toEqual(['post', 'reset', 'disconnect', 'post']);
+    expect(onStateChange.mock.calls).toEqual([['connecting']]);
   });
 
   it('never reports its own teardown under StrictMode, so the pane keeps connecting', async () => {
@@ -1295,7 +1298,9 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   });
 
   it('tears the iframe session down before the reconnect opens a new one', async () => {
-    const { pane, onStateChange, container, frame } = await renderKasm();
+    const { pane, onStateChange, container, frame, fromClient } = await renderKasm();
+    fromClient({ action: 'connection_state', value: 'connected' });
+    onStateChange.mockClear();
     const events: string[] = [];
     const remove = window.removeEventListener.bind(window);
     vi.spyOn(window, 'removeEventListener').mockImplementation((...args) => {
@@ -1312,6 +1317,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(onStateChange).toHaveBeenLastCalledWith('connecting');
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     expect(events).toEqual(['unlisten', 'post']);
+    expect(onStateChange.mock.calls).toEqual([['connecting']]);
     expect(pane.current!.readSessionId()).toBe('s2');
   });
 

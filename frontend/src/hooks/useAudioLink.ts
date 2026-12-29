@@ -18,9 +18,13 @@ export function useAudioLink(
     workspaceId: string,
     sessionId: string,
     onEnd: (reason: AudioEnd) => void,
+    signal?: AbortSignal,
   ) => Promise<AudioLink>,
   granted: boolean,
   [wanted, setWanted]: AudioWish,
+  // How long a closed stream waits for the session to report its own end,
+  // which unmounts this hook and so keeps the wish.
+  closeGraceMs = 0,
 ) {
   const on = wanted && granted;
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +35,8 @@ export function useAudioLink(
   useEffect(() => {
     if (!on || !sessionId) return;
     let link: AudioLink | undefined;
+    let grace: number | undefined;
+    const abort = new AbortController();
     let cancelled = false;
     const fail = (key: string) => {
       // A torn-down link says nothing of the wish, which outlives it.
@@ -38,9 +44,13 @@ export function useAudioLink(
       setWanted(false);
       setError(key);
     };
-    start(workspaceId, sessionId, (reason) =>
-      fail(reason === 'closed' ? 'overlay.audioClosed' : 'overlay.audioUnavailable'),
-    ).then(
+    const onEnd = (reason: AudioEnd) => {
+      if (reason !== 'closed') fail('overlay.audioUnavailable');
+      else if (!closeGraceMs) fail('overlay.audioClosed');
+      else if (!cancelled)
+        grace = window.setTimeout(() => fail('overlay.audioClosed'), closeGraceMs);
+    };
+    start(workspaceId, sessionId, onEnd, abort.signal).then(
       (l) => {
         if (cancelled) l.stop();
         else link = l;
@@ -50,9 +60,11 @@ export function useAudioLink(
     );
     return () => {
       cancelled = true;
+      window.clearTimeout(grace);
+      abort.abort();
       link?.stop();
     };
-  }, [on, sessionId, workspaceId, start, setWanted]);
+  }, [on, sessionId, workspaceId, start, setWanted, closeGraceMs]);
   return {
     on,
     error,

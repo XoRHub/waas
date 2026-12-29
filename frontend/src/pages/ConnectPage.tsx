@@ -256,8 +256,8 @@ function DesktopView({
   const audioWish = useState(false);
   const micWish = useState(false);
   // A session that ended unplanned never reopens the microphone by itself.
-  // A planned reconnect never renders that state: its teardown's report is
-  // batched with the next attempt's 'connecting'.
+  // A planned reconnect goes straight to 'connecting': viewers do not report
+  // their own teardown.
   const [micWanted, setMicWanted] = micWish;
   if (micWanted && (state === 'disconnected' || state === 'failed')) setMicWanted(false);
   const onCapabilities = useCallback(

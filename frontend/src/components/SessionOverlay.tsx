@@ -151,6 +151,9 @@ export function SessionOverlay({
     startPlayback,
     !!offered?.controls && offered.playback,
     audioWish,
+    // A server cut closes the socket before the viewer reports it. The
+    // microphone gets no grace: it never reopens by itself after a cut.
+    2000,
   );
   const mic = useAudioLink(
     workspaceId,

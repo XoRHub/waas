@@ -872,7 +872,12 @@ describe('SessionOverlay kasmvnc audio', () => {
     const toggle = screen.getByLabelText(/workspace sound/i);
     await userEvent.click(toggle);
     await waitFor(() =>
-      expect(audioMock.startPlayback).toHaveBeenCalledWith('w1', 's1', expect.any(Function)),
+      expect(audioMock.startPlayback).toHaveBeenCalledWith(
+        'w1',
+        's1',
+        expect.any(Function),
+        expect.any(AbortSignal),
+      ),
     );
     expect(toggle).toBeChecked();
     await userEvent.click(toggle);
@@ -889,7 +894,10 @@ describe('SessionOverlay kasmvnc audio', () => {
     );
     await renderAudio({ audioPlayback: true });
     await userEvent.click(screen.getByLabelText(/workspace sound/i));
-    expect(await screen.findByText(/audio stream stopped/i)).toBeInTheDocument();
+    // Playback waits out a short grace before giving up.
+    expect(
+      await screen.findByText(/audio stream stopped/i, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/workspace sound/i)).not.toBeChecked();
   });
 
