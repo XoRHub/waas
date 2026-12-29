@@ -289,6 +289,36 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '250m', memory: '512Mi' } });
   });
 
+  it('seeds from the template limits, and sends them only once sizing is ticked', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        ...template(['resources']),
+        requests: { cpu: '500m', memory: '1Gi' },
+        limits: { cpu: '2', memory: '4Gi' },
+      },
+    ]);
+    // The 2 vCPU this workspace counts in `used` go back to its cap.
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { cpu: '4' },
+      used: { cpu: '3' },
+    });
+    try {
+      const onApply = renderForm(workspace(undefined));
+      const tick = await screen.findByRole('checkbox');
+      await submit();
+      expect(onApply).toHaveBeenLastCalledWith(null);
+      await userEvent.click(tick);
+      await waitFor(() =>
+        expect(screen.getByRole('slider', { name: /CPU/ })).toHaveAttribute('max', '3000'),
+      );
+      await submit();
+      expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '2', memory: '4Gi' } });
+    } finally {
+      apiMock.route('/api/v1/me/quota', { policy: 'default' });
+    }
+  });
+
   it('a workspace polled while open neither counts as an edit nor gets overwritten', async () => {
     const onApply = vi.fn();
     const form = (ws: Workspace) => (

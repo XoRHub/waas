@@ -27,6 +27,7 @@ export function buildCreateInput({
   annotations,
   cpu,
   memory,
+  keepTemplateSizing,
   canOverride,
   paramsAllowList,
   settingsAllowList,
@@ -47,6 +48,7 @@ export function buildCreateInput({
   annotations: Record<string, string>;
   cpu: number;
   memory: number;
+  keepTemplateSizing: boolean;
   canOverride: (field: string) => boolean;
   paramsAllowList: (protocol: Protocol | undefined) => string[] | undefined;
   settingsAllowList: (protocol: Protocol) => string[] | undefined;
@@ -83,10 +85,12 @@ export function buildCreateInput({
     templateRef,
     displayName: displayName || undefined,
     // spec.resources present = override (webhook contract): omit it
-    // entirely when the right is absent, the template sizing applies.
-    resources: canOverride('resources')
-      ? { cpu: formatCpu(cpu), memory: formatMemory(memory) }
-      : undefined,
+    // entirely when the right is absent or the sizing was left to the
+    // template, which then applies.
+    resources:
+      canOverride('resources') && !keepTemplateSizing
+        ? { cpu: formatCpu(cpu), memory: formatMemory(memory) }
+        : undefined,
     overrides,
     homeVolumeName: homeVolumeName || undefined,
     paused: paused || undefined,

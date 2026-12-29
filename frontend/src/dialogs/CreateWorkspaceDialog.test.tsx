@@ -119,6 +119,90 @@ describe('CreateWorkspaceDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  // A sizing override sets requests = limits: resending the template's own
+  // sizing would lower its limits.
+  describe('a template with its own sizing', () => {
+    const open = async (sizing: object, quota: object = {}) => {
+      const restore = await Promise.all(
+        ['/api/v1/workspace-templates', '/api/v1/me/quota'].map((p) => apiMock.api.get(p)),
+      );
+      apiMock.route('/api/v1/workspace-templates', [
+        {
+          name: 'xfce',
+          displayName: 'XFCE Desktop',
+          os: 'linux',
+          allowedOverrides: ['resources'],
+          protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+          ...sizing,
+        },
+      ]);
+      apiMock.route('/api/v1/me/quota', {
+        policy: 'default',
+        defaults: { cpu: '1', memory: '2Gi' },
+        ...quota,
+      });
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+      const [cpu, memory] = await screen.findAllByRole('slider');
+      return {
+        cpu,
+        memory,
+        create: async () => {
+          fireEvent.submit(screen.getByRole('button', { name: 'Create' }).closest('form')!);
+          await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+          return (apiMock.api.post.mock.calls[0] as unknown as [string, { resources?: object }])[1]
+            .resources;
+        },
+        restore: () => {
+          apiMock.route('/api/v1/workspace-templates', restore[0].data);
+          apiMock.route('/api/v1/me/quota', restore[1].data);
+        },
+      };
+    };
+    const sized = {
+      requests: { cpu: '500m', memory: '1Gi' },
+      limits: { cpu: '2', memory: '4Gi' },
+    };
+
+    it.each([
+      ['its limits', sized, {}],
+      ['its requests without limits', { requests: { cpu: '2', memory: '4Gi' } }, {}],
+      // The slider still shows what the server will judge.
+      ['a sizing above the cap', sized, { limits: { cpu: '3' }, used: { cpu: '2' } }],
+    ])('shows %s and sends nothing untouched', async (_what, sizing, quota) => {
+      const form = await open(sizing, quota);
+      try {
+        expect(form.cpu).toHaveValue('2000');
+        expect(form.memory).toHaveValue(String(4 * 1024 ** 3));
+        expect(await form.create()).toBeUndefined();
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('sends both once a slider moved', async () => {
+      const form = await open(sized);
+      try {
+        fireEvent.change(form.cpu, { target: { value: '1000' } });
+        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('still sends a sizing when the template lacks a resource', async () => {
+      const form = await open({ limits: { memory: '4Gi' } });
+      try {
+        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
+      } finally {
+        form.restore();
+      }
+    });
+  });
+
   it('posts an off-step default as is, not snapped to the slider step', async () => {
     const quota = await apiMock.api.get('/api/v1/me/quota');
     apiMock.route('/api/v1/me/quota', {

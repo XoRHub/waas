@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogImage, QuotaStatus } from '@/types';
-import { clampRange, sizingBounds } from './sizing';
+import { clampRange, sizingBounds, templateSizing } from './sizing';
 
 describe('clampRange', () => {
   it('caps the max at the tightest of image/policy/remaining', () => {
@@ -26,13 +26,11 @@ describe('clampRange', () => {
 describe('sizingBounds', () => {
   const image = { name: 'i', defaults: { cpu: '2' } } as unknown as CatalogImage;
   const quota = { policy: 'p', defaults: { cpu: '3', memory: '3Gi' } } as unknown as QuotaStatus;
-  const requests = { cpu: '4', memory: '4Gi' };
 
-  // Without current (creation): image > policy > template.
-  it('seeds from image, then policy, then template requests', () => {
-    const b = sizingBounds({ image, quota, requests, left: {} });
+  // Without a current or template sizing: image > policy.
+  it('seeds from image, then policy', () => {
+    const b = sizingBounds({ image, quota, left: {} });
     expect([b.cpu.initial, b.memory.initial]).toEqual([2000, 3 * 1024 ** 3]);
-    expect(sizingBounds({ requests, left: {} }).cpu.initial).toBe(4000);
   });
 
   it('lets the current sizing win over image and policy', () => {
@@ -48,5 +46,16 @@ describe('sizingBounds', () => {
       max: 512 * 1024 ** 2,
       initial: 512 * 1024 ** 2,
     });
+  });
+});
+
+describe('templateSizing', () => {
+  it('takes each limit, else the request', () => {
+    expect(templateSizing({ requests: { cpu: '1', memory: '1Gi' }, limits: { cpu: '2' } })).toEqual(
+      {
+        cpu: '2',
+        memory: '1Gi',
+      },
+    );
   });
 });

@@ -32,20 +32,37 @@ export function clampRange(
 
 type Amounts = { cpu?: string; memory?: string };
 
+// What the server counts for a template's desktop: limits, else requests.
+export const templateSizing = (tpl?: {
+  requests?: Record<string, string>;
+  limits?: Record<string, string>;
+}): Amounts => ({ ...tpl?.requests, ...tpl?.limits });
+
+// What the user did not touch is never resized: that value stays on the
+// slider even outside today's bounds (the server enforces the caps).
+export const keepStored = (
+  bounds: SliderBounds,
+  stored: string | undefined,
+  parse: (q: string) => number,
+): SliderBounds => {
+  const value = stored ? parse(stored) : NaN;
+  return Number.isNaN(value)
+    ? bounds
+    : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
+};
+
 // Both sliders' bounds. The initial value is the first defined of current
-// sizing, image default, policy default, template requests. `left` is the
-// room under the aggregate cap, already corrected by the caller.
+// (or template) sizing, image default, policy default. `left` is the room
+// under the aggregate cap, already corrected by the caller.
 export function sizingBounds({
   image,
   quota,
   current,
-  requests,
   left,
 }: {
   image?: CatalogImage;
   quota?: QuotaStatus;
   current?: Amounts;
-  requests?: Record<string, string>;
   left: { cpu?: number; memory?: number };
 }): { cpu: SliderBounds; memory: SliderBounds } {
   const bounds = (kind: 'cpu' | 'memory', parse: (q: string) => number, floor: number) => {
@@ -58,7 +75,6 @@ export function sizingBounds({
           read(current?.[kind]),
           read(image?.defaults?.[kind]),
           read(quota?.defaults?.[kind]),
-          read(requests?.[kind]),
         ],
       },
       floor,

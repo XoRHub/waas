@@ -18,7 +18,7 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
-import { CPU_STEP, MEM_STEP, sizingBounds, type SliderBounds } from '@/lib/sizing';
+import { CPU_STEP, MEM_STEP, keepStored, sizingBounds, templateSizing } from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
 import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
@@ -31,19 +31,6 @@ const defaultedOperators = (tolerations: Toleration[]) =>
     ...tol,
     operator: tol.operator === 'Equal' ? undefined : tol.operator,
   }));
-
-// An edit never resizes what the user did not touch: the stored value stays
-// on the slider even outside today's bounds (the server enforces the caps).
-const keepStored = (
-  bounds: SliderBounds,
-  stored: string | undefined,
-  parse: (q: string) => number,
-): SliderBounds => {
-  const value = stored ? parse(stored) : NaN;
-  return Number.isNaN(value)
-    ? bounds
-    : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
-};
 
 /**
  * The runtime sections of the connection-settings dialog: runtime
@@ -126,8 +113,9 @@ export function WorkspaceRuntimeForm({
   // current sizing back (the quota's `used` already counts this
   // workspace — without the correction the slider could not even keep
   // the current value). The webhook re-checks the real limits anyway.
-  const currentCpu = workspace.runtime?.resources?.cpu ?? template?.requests?.cpu;
-  const currentMem = workspace.runtime?.resources?.memory ?? template?.requests?.memory;
+  const tplSizing = templateSizing(template);
+  const currentCpu = workspace.runtime?.resources?.cpu ?? tplSizing.cpu;
+  const currentMem = workspace.runtime?.resources?.memory ?? tplSizing.memory;
   const remaining = (kind: 'cpu' | 'memory', parse: (s: string) => number, current?: string) => {
     const limit = q?.limits?.[kind];
     if (!limit) return undefined;

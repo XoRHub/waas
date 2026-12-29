@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCreateInput } from './buildCreateInput';
 
-const build = (rights: string[]) =>
+const build = (rights: string[], keepTemplateSizing = false) =>
   buildCreateInput({
     templateRef: 'xfce',
     displayName: '',
@@ -19,6 +19,7 @@ const build = (rights: string[]) =>
     annotations: { note: 'x' },
     cpu: 1000,
     memory: 1024 ** 3,
+    keepTemplateSizing,
     canOverride: (field) => rights.includes(field),
     paramsAllowList: () => ['color-depth'],
     settingsAllowList: () => [],
@@ -35,6 +36,11 @@ describe('buildCreateInput', () => {
       labels: { team: 'blue' },
       annotations: { note: 'x' },
     });
+  });
+
+  it('sends the sizing with the right, unless the template sizing is kept', () => {
+    expect(build(['resources']).input.resources).toEqual({ cpu: '1', memory: '1Gi' });
+    expect(build(['resources'], true).input.resources).toBeUndefined();
   });
 
   it('keeps only the allowed connection params', () => {
