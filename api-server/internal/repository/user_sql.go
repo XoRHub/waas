@@ -127,19 +127,47 @@ func (r *SQLUserRepository) List(ctx context.Context, page, pageSize int) ([]mod
 // call (middleware.vetBearer) — would silently undo a concurrent
 // demotion or deactivation. SetTokensValidAfter, SetRole and SetActive
 // are their only writers.
+//
+// oidc_subject stays out for the same reason: a copy read before an SSO
+// link would write the empty subject back and unbind the account. Create
+// and LinkOIDCSubject are its only writers.
 func (r *SQLUserRepository) Update(ctx context.Context, user *model.User) error {
 	query := r.db.Rebind(`UPDATE users SET email = ?, password_hash = ?,
-		max_workspaces = ?, updated_at = ?, last_login_at = ?, user_groups = ?, display_name = ?, preferences = ?, oidc_subject = ? WHERE id = ?`)
+		max_workspaces = ?, updated_at = ?, last_login_at = ?, user_groups = ?, display_name = ?, preferences = ? WHERE id = ?`)
 	res, err := r.db.ExecContext(ctx, query,
 		nullable(user.Email), user.PasswordHash,
 		user.MaxWorkspaces, timeArg(user.UpdatedAt), timePtrArg(user.LastLoginAt),
-		strings.Join(user.Groups, ","), user.DisplayName, marshalPreferences(user.Preferences), user.OIDCSubject,
+		strings.Join(user.Groups, ","), user.DisplayName, marshalPreferences(user.Preferences),
 		user.ID)
 	if err != nil {
 		return fmt.Errorf("updating user %s: %w", user.ID, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrUserNotFound
+	}
+	return nil
+}
+
+// LinkOIDCSubject binds an SSO subject to an account that has none. The
+// conditions sit in the WHERE clause, so the decision and the write are
+// one statement: of two subjects claiming the same account at once, the
+// second waits on the row, re-reads it and matches nothing. No transaction
+// and no dialect branch needed.
+func (r *SQLUserRepository) LinkOIDCSubject(ctx context.Context, id, subject string) error {
+	if subject == "" {
+		// Binding "" would report a link that changed nothing.
+		return ErrNotLinkable
+	}
+	query := r.db.Rebind(`UPDATE users SET oidc_subject = ? WHERE id = ? AND oidc_subject = '' AND active = ?`)
+	res, err := r.db.ExecContext(ctx, query, subject, id, true)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("linking user %s: %w", id, ErrDuplicate)
+		}
+		return fmt.Errorf("linking user %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotLinkable
 	}
 	return nil
 }
@@ -153,6 +181,26 @@ func (r *SQLUserRepository) RecordLogin(ctx context.Context, id string, at time.
 	res, err := r.db.ExecContext(ctx, query, timeArg(at), timeArg(at), id)
 	if err != nil {
 		return fmt.Errorf("recording login for user %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+// SyncOIDCLogin refreshes the IdP-owned columns and stamps the login in
+// one targeted UPDATE. The "keep what is stored" rules live in the
+// statement, not in the caller's copy of the row: that copy predates the
+// IdP round-trip, and a full-row write from it would undo a password
+// reset or a preference save made meanwhile.
+func (r *SQLUserRepository) SyncOIDCLogin(ctx context.Context, id string, sync OIDCLoginSync) error {
+	query := r.db.Rebind(`UPDATE users SET email = COALESCE(?, email),
+		display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END,
+		user_groups = ?, last_login_at = ?, updated_at = ? WHERE id = ?`)
+	res, err := r.db.ExecContext(ctx, query, nullable(sync.Email), sync.DisplayName,
+		strings.Join(sync.Groups, ","), timeArg(sync.At), timeArg(sync.At), id)
+	if err != nil {
+		return fmt.Errorf("syncing SSO login for user %s: %w", id, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrUserNotFound

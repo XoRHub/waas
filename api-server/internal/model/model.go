@@ -74,18 +74,24 @@ type User struct {
 	// SSO login. It is the durable SSO identity — username is only a
 	// display/provisioning hint. Empty = local-only account.
 	OIDCSubject string `json:"-"`
-	// SSO reports whether the account is IdP-owned (OIDC-provisioned).
+	// SSO reports whether the account is IdP-owned (OIDC-provisioned, or
+	// a local account linked to its subject afterwards).
 	// Output-only: derived from OIDCSubject at serialization time,
 	// ignored on input and never persisted.
 	SSO bool `json:"sso"`
+	// HasPassword reports whether the account holds a local password: a
+	// local account, linked to SSO or not. An account provisioned by SSO
+	// has none. Output-only, derived like SSO.
+	HasPassword bool `json:"hasPassword"`
 }
 
-// MarshalJSON derives SSO so every endpoint returning a User carries it,
+// MarshalJSON derives SSO and HasPassword so every endpoint returning a User carries it,
 // however the struct was populated.
 func (u User) MarshalJSON() ([]byte, error) {
 	type alias User // sheds the method, avoids recursion
 	a := alias(u)
 	a.SSO = u.OIDCSubject != ""
+	a.HasPassword = u.PasswordHash != ""
 	return json.Marshal(a)
 }
 

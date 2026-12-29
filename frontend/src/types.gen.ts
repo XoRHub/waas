@@ -96,11 +96,18 @@ export interface User {
    */
   preferences: UserPreferences;
   /**
-   * SSO reports whether the account is IdP-owned (OIDC-provisioned).
+   * SSO reports whether the account is IdP-owned (OIDC-provisioned, or
+   * a local account linked to its subject afterwards).
    * Output-only: derived from OIDCSubject at serialization time,
    * ignored on input and never persisted.
    */
   sso: boolean;
+  /**
+   * HasPassword reports whether the account holds a local password: a
+   * local account, linked to SSO or not. An account provisioned by SSO
+   * has none. Output-only, derived like SSO.
+   */
+  hasPassword: boolean;
 }
 /**
  * SessionKind says what a session's WorkspaceID points at.

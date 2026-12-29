@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
-import { useUpdateProfile } from '@/hooks/useApi';
+import { useAuthProviders, useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
 import type { Theme } from '@/types';
@@ -242,7 +242,11 @@ function PreferencesCard() {
 function PasswordCard() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user)!;
-  const sso = user.sso;
+  // A password is offered only where it signs in: an account provisioned
+  // by SSO has none, and with local login off nobody uses one. A local
+  // account linked to SSO kept its own. The API refuses the same cases.
+  const localLogin = useAuthProviders().data?.data.local ?? true;
+  const noPassword = !user.hasPassword || !localLogin;
   const update = useUpdateProfile({ inlineError: true });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -252,7 +256,7 @@ function PasswordCard() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (sso || mismatch || !next) return;
+    if (noPassword || mismatch || !next) return;
     setSaved(false);
     update.mutate(
       { currentPassword: current, newPassword: next },
@@ -269,14 +273,14 @@ function PasswordCard() {
 
   return (
     <Card title={t('profile.security')}>
-      {sso && (
+      {noPassword && (
         <p className="text-sm text-slate-500 dark:text-slate-400">{t('profile.ssoPassword')}</p>
       )}
       <form onSubmit={onSubmit} className="space-y-4">
         <fieldset
-          disabled={sso}
-          className={sso ? 'space-y-4 opacity-50' : 'space-y-4'}
-          title={sso ? t('profile.ssoPassword') : undefined}
+          disabled={noPassword}
+          className={noPassword ? 'space-y-4 opacity-50' : 'space-y-4'}
+          title={noPassword ? t('profile.ssoPassword') : undefined}
         >
           <Field label={t('profile.currentPassword')}>
             <input

@@ -433,6 +433,156 @@ func TestAdminFloorSurvivesConcurrentDemotions(t *testing.T) {
 	})
 }
 
+// SyncOIDCLogin writes what the IdP owns and nothing else: the SSO login
+// holds a copy read before the IdP round-trip, so anything saved since
+// (password reset, preferences, quota) must survive it.
+func TestSyncOIDCLogin(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLUserRepository(db)
+		ctx := context.Background()
+		created := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		u := &model.User{
+			ID: "u1", Username: "alice", Email: "old@example.com", PasswordHash: "argon2:x", Role: auth.RoleUser, Active: true,
+			MaxWorkspaces: 4, Groups: []string{"old"}, Preferences: model.UserPreferences{Theme: "dark"},
+			OIDCSubject: "sub-1", CreatedAt: created, UpdatedAt: created,
+		}
+		if err := repo.Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+		if err := repo.SyncOIDCLogin(ctx, "u1", OIDCLoginSync{Email: "new@example.com", DisplayName: "Alice", Groups: []string{"dev", "ops"}, At: at}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.FindByID(ctx, "u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Email != "new@example.com" || got.DisplayName != "Alice" || len(got.Groups) != 2 || got.Groups[1] != "ops" {
+			t.Fatalf("IdP-owned fields not written: %+v", got)
+		}
+		if got.LastLoginAt == nil || !got.LastLoginAt.Equal(at) || !got.UpdatedAt.Equal(at) {
+			t.Fatalf("login not stamped: last=%v updated=%v", got.LastLoginAt, got.UpdatedAt)
+		}
+		if got.PasswordHash != "argon2:x" || got.Preferences.Theme != "dark" || got.MaxWorkspaces != 4 || got.OIDCSubject != "sub-1" {
+			t.Fatalf("columns the IdP does not own were touched: %+v", got)
+		}
+
+		// A token without email or name keeps what is stored, an existing
+		// display name is never replaced, and no group means no group.
+		if err := repo.SyncOIDCLogin(ctx, "u1", OIDCLoginSync{DisplayName: "Other", At: at}); err != nil {
+			t.Fatal(err)
+		}
+		got, _ = repo.FindByID(ctx, "u1")
+		if got.Email != "new@example.com" || got.DisplayName != "Alice" || len(got.Groups) != 0 {
+			t.Fatalf("want email and display name kept, groups emptied, got %+v", got)
+		}
+
+		if err := repo.SyncOIDCLogin(ctx, "ghost", OIDCLoginSync{At: at}); !errors.Is(err, ErrUserNotFound) {
+			t.Fatalf("missing account: want ErrUserNotFound, got %v", err)
+		}
+	})
+}
+
+// LinkOIDCSubject binds a subject to an account that has none, and is the
+// only writer of the column after Create: neither a second link nor a
+// full-row Update from a copy read before the link may change it.
+func TestLinkOIDCSubject(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLUserRepository(db)
+		ctx := context.Background()
+		now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+		seed := func(id, subject string, active bool) {
+			t.Helper()
+			u := &model.User{ID: id, Username: id, Role: auth.RoleUser, Active: active, OIDCSubject: subject, CreatedAt: now, UpdatedAt: now}
+			if err := repo.Create(ctx, u); err != nil {
+				t.Fatalf("seeding %s: %v", id, err)
+			}
+		}
+		subjectOf := func(id string) string {
+			t.Helper()
+			u, err := repo.FindByID(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return u.OIDCSubject
+		}
+		seed("local", "", true)
+		seed("other-local", "", true)
+		seed("sso", "sub-sso", true)
+		seed("disabled", "", false)
+
+		stale, err := repo.FindByID(ctx, "local")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.LinkOIDCSubject(ctx, "local", "sub-local"); err != nil {
+			t.Fatalf("linking a local account: %v", err)
+		}
+		if got, err := repo.FindByOIDCSubject(ctx, "sub-local"); err != nil || got.ID != "local" {
+			t.Fatalf("the linked account must resolve by subject: %v", err)
+		}
+
+		// Refusals leave the row as it was.
+		if err := repo.LinkOIDCSubject(ctx, "local", "sub-thief"); !errors.Is(err, ErrNotLinkable) {
+			t.Fatalf("relinking a linked account: want ErrNotLinkable, got %v", err)
+		}
+		if err := repo.LinkOIDCSubject(ctx, "sso", "sub-thief"); !errors.Is(err, ErrNotLinkable) {
+			t.Fatalf("linking an SSO-provisioned account: want ErrNotLinkable, got %v", err)
+		}
+		if err := repo.LinkOIDCSubject(ctx, "disabled", "sub-thief"); !errors.Is(err, ErrNotLinkable) {
+			t.Fatalf("linking a deactivated account: want ErrNotLinkable, got %v", err)
+		}
+		if err := repo.LinkOIDCSubject(ctx, "ghost", "sub-thief"); !errors.Is(err, ErrNotLinkable) {
+			t.Fatalf("linking a missing account: want ErrNotLinkable, got %v", err)
+		}
+		if err := repo.LinkOIDCSubject(ctx, "other-local", ""); !errors.Is(err, ErrNotLinkable) {
+			t.Fatalf("linking the empty subject: want ErrNotLinkable, got %v", err)
+		}
+		// One subject, one account: the unique index speaks on both backends.
+		if err := repo.LinkOIDCSubject(ctx, "other-local", "sub-sso"); !errors.Is(err, ErrDuplicate) {
+			t.Fatalf("linking a subject already bound elsewhere: want ErrDuplicate, got %v", err)
+		}
+		for id, want := range map[string]string{"local": "sub-local", "sso": "sub-sso", "disabled": "", "other-local": ""} {
+			if got := subjectOf(id); got != want {
+				t.Fatalf("%s: subject = %q, want %q", id, got, want)
+			}
+		}
+
+		// A full-row Update from a copy read before the link (an admin
+		// edit or a profile save in flight) must not unbind the account.
+		stale.DisplayName = "edited meanwhile"
+		if err := repo.Update(ctx, stale); err != nil {
+			t.Fatal(err)
+		}
+		if got := subjectOf("local"); got != "sub-local" {
+			t.Fatalf("a stale full-row Update must not clear the subject, got %q", got)
+		}
+
+		// Two unknown subjects claiming the same account at the same
+		// moment: exactly one wins, the other is told so.
+		for round := 0; round < 20; round++ {
+			id := fmt.Sprintf("race-%d", round)
+			seed(id, "", true)
+			start := make(chan struct{})
+			errs := make(chan error, 2)
+			for _, subject := range []string{id + "-a", id + "-b"} {
+				go func() {
+					<-start
+					errs <- repo.LinkOIDCSubject(ctx, id, subject)
+				}()
+			}
+			close(start)
+			first, second := <-errs, <-errs
+			if (first == nil) == (second == nil) || !errors.Is(errors.Join(first, second), ErrNotLinkable) {
+				t.Fatalf("round %d: want one link and one ErrNotLinkable, got %v / %v", round, first, second)
+			}
+			if got := subjectOf(id); got != id+"-a" && got != id+"-b" {
+				t.Fatalf("round %d: subject = %q", round, got)
+			}
+		}
+	})
+}
+
 func TestSessionRepositorySuite(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, db *database.DB) {
 		repo := NewSQLSessionRepository(db)

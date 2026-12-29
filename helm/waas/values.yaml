@@ -609,6 +609,28 @@ apiServer:
     scopes: [openid, profile, email]
     # -- Claim name carrying the IdP's groups.
     groupsClaim: groups
+    # For a platform that gets SSO after local accounts exist: name a
+    # claim that carries, for each person, the username of the local
+    # account they already have. Their first SSO login then takes that
+    # account over (same workspaces, volumes and namespace) instead of
+    # creating an empty one. The local password keeps working unless
+    # disableLocalLogin is set; groups, and the role when adminGroups is
+    # set, come from the IdP from then on — a local admin who is not in
+    # adminGroups becomes a plain user. A deactivated account, or one
+    # already linked, is refused. The claim must be set by the IdP
+    # administrator and must NOT be editable by users: whoever controls
+    # its value chooses which account they get. The api-server refuses
+    # to start when this names the username claim, the groups claim or a
+    # standard profile claim (sub, preferred_username, email, name,
+    # given_name, family_name, middle_name, nickname, upn): use a
+    # dedicated claim. The claim must be in the id_token (the userinfo
+    # endpoint is not read), and its value must equal the local username
+    # exactly: a value that matches no account creates a new one, and the
+    # claim is not read again for that person (fix the value, delete the
+    # new account, sign in again). Do not give the claim to the bootstrap
+    # admin: that account is the way back in when the IdP is down.
+    # -- Claim naming the existing local account to link at the first SSO login; empty disables linking. Must be administrator-set in the IdP, never user-editable.
+    linkClaim: ""
     # -- IdP groups granted the platform admin role (synced at every login).
     adminGroups: []
     # -- Display name of the SSO provider/button.

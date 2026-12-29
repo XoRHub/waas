@@ -23,6 +23,7 @@ vi.mock('@/lib/theme', () => ({
 describe('ProfilePage SSO account lockdown', () => {
   beforeEach(() => {
     apiMock.api.patch.mockClear();
+    apiMock.route('/api/v1/auth/providers', { local: true, oidc: { enabled: true } });
     // The hook writes the PATCH response back into the auth store — echo
     // the signed-in user so downstream renders keep a real one.
     apiMock.api.patch.mockImplementation(() =>
@@ -49,9 +50,50 @@ describe('ProfilePage SSO account lockdown', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'You sign in through your identity provider — this account has no local password.',
+        'You sign in through your identity provider — there is no local password to change here.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('lets a linked account change the local password it kept', async () => {
+    signIn({ username: 'alice', sso: true, hasPassword: true, preferences: {} });
+    renderWithProviders(<ProfilePage />);
+
+    expect(screen.getByLabelText('Display name')).toBeDisabled();
+    const current = screen.getByLabelText('Current password');
+    expect(current).toBeEnabled();
+    expect(
+      screen.queryByText(
+        'You sign in through your identity provider — there is no local password to change here.',
+      ),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(current, { target: { value: 'old-password' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-password' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'new-password' },
+    });
+    fireEvent.submit(current.closest('form')!);
+    await waitFor(() =>
+      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
+        currentPassword: 'old-password',
+        newPassword: 'new-password',
+      }),
+    );
+  });
+
+  it('offers no password change when SSO is the only way in', async () => {
+    apiMock.route('/api/v1/auth/providers', { local: false, oidc: { enabled: true } });
+    signIn({ username: 'alice', sso: true, hasPassword: true, preferences: {} });
+    renderWithProviders(<ProfilePage />);
+
+    expect(
+      await screen.findByText(
+        'You sign in through your identity provider — there is no local password to change here.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Current password')).toBeDisabled();
+    expect(screen.getByLabelText('New password')).toBeDisabled();
   });
 
   it('keeps preferences editable for an SSO account', async () => {
@@ -69,7 +111,7 @@ describe('ProfilePage SSO account lockdown', () => {
   });
 
   it('keeps everything editable for a local account', async () => {
-    signIn({ username: 'bob', sso: false, preferences: {} });
+    signIn({ username: 'bob', sso: false, hasPassword: true, preferences: {} });
     renderWithProviders(<ProfilePage />);
 
     const displayName = screen.getByLabelText('Display name');

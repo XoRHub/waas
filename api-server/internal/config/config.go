@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -143,6 +144,13 @@ type OIDCConfig struct {
 	// GroupsClaim carries the IdP group names mirrored into
 	// users.user_groups at every login (drives WorkspacePolicy matching).
 	GroupsClaim string
+	// LinkClaim names an optional claim carrying the username of the
+	// LOCAL account the person already has: the first SSO login then
+	// takes that account over instead of provisioning a new one — for a
+	// platform that gets SSO after local accounts exist. Empty = no
+	// linking. The claim must be set by the IdP administrator and never
+	// be editable by the user: whoever controls it picks the account.
+	LinkClaim string
 	// AdminGroups grant the platform admin role; when set, role is synced
 	// at every login (membership lost = demoted). Empty = roles stay
 	// admin-managed.
@@ -159,6 +167,14 @@ type OIDCConfig struct {
 	// but cannot log in locally while this is set; the break-glass is
 	// redeploying without the flag.
 	OIDCOnly bool
+}
+
+// userEditableClaims are refused as link claim (see Load): standard
+// identity claims that people can usually change in their own profile, or
+// that already identify them. "sub" is in because linking on it would bind
+// a subject to whichever local account happens to bear it as username.
+var userEditableClaims = []string{
+	"sub", "preferred_username", "email", "name", "given_name", "family_name", "middle_name", "nickname", "upn",
 }
 
 // Enabled reports whether SSO login is configured.
@@ -204,6 +220,7 @@ func Load() (*Config, error) {
 		Scopes:        splitList(envOr("WAAS_OIDC_SCOPES", "openid,profile,email")),
 		UsernameClaim: envOr("WAAS_OIDC_USERNAME_CLAIM", "preferred_username"),
 		GroupsClaim:   envOr("WAAS_OIDC_GROUPS_CLAIM", "groups"),
+		LinkClaim:     os.Getenv("WAAS_OIDC_LINK_CLAIM"),
 		AdminGroups:   splitList(os.Getenv("WAAS_OIDC_ADMIN_GROUPS")),
 		ProviderName:  envOr("WAAS_OIDC_PROVIDER_NAME", "OIDC"),
 		FrontendURL:   envOr("WAAS_OIDC_FRONTEND_URL", "/"),
@@ -228,6 +245,19 @@ func Load() (*Config, error) {
 	// lock every account out silently.
 	if cfg.OIDC.OIDCOnly && !cfg.OIDC.Enabled() {
 		return nil, fmt.Errorf("WAAS_LOGIN_OIDC_ONLY requires OIDC to be configured (WAAS_OIDC_ISSUER/WAAS_OIDC_CLIENT_ID)")
+	}
+
+	// Fail closed like the guard above: this claim selects an account, so
+	// one the person can set themselves hands them any unlinked local
+	// account, the bootstrap admin included. The list holds the claims a
+	// directory commonly lets people edit, plus the two this platform
+	// already reads for something else; it cannot know every IdP, so a
+	// dedicated administrator-set claim stays the operator's duty.
+	if c := cfg.OIDC.LinkClaim; c != "" {
+		if c == cfg.OIDC.UsernameClaim || c == cfg.OIDC.GroupsClaim || slices.Contains(userEditableClaims, c) {
+			return nil, fmt.Errorf("WAAS_OIDC_LINK_CLAIM=%q is not a safe link claim: it must be a dedicated claim "+
+				"set by the IdP administrator, not the username claim, the groups claim or a standard profile claim", c)
+		}
 	}
 
 	if cfg.DatabaseURL == "" {
