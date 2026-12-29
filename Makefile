@@ -441,4 +441,4 @@ dev-url:
 # user's desk. See docs/smoke-connections.md.
 smoke: ## Real session gate against the dev env
 	WAAS_SMOKE_URL=$${WAAS_SMOKE_URL:-http://waas.127.0.0.1.nip.io:8080} \
-		go test -count=1 -v -timeout 30m ./test/smoke/
+		go test -count=1 -v -timeout 60m ./test/smoke/

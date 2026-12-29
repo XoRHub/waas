@@ -57,7 +57,8 @@ holds one entry for each capability that is not `unavailable`, one of:
   session would prove nothing more (the portal's idle disconnect and key
   remap are vitest tests);
 - `pending`: what no test proves yet, alone or next to a `check` that
-  proves a part only (vnc audio). The run logs it for each protocol under
+  proves a part only (vnc audio, the KasmVNC checks that read a
+  configuration). The run logs it for each protocol under
   test.
 
 `TestEveryCapabilityHasAProof` fails on an offered capability without an
@@ -75,7 +76,7 @@ make smoke
 # against another environment:
 WAAS_SMOKE_URL=https://waas.example.com \
 WAAS_SMOKE_USER=validation WAAS_SMOKE_PASSWORD=... \
-go test -count=1 -v ./test/smoke/
+go test -count=1 -v -timeout 60m ./test/smoke/
 ```
 
 Variables: `WAAS_SMOKE_URL` (without it the test **skips** — `go test
@@ -87,7 +88,8 @@ its dev template pulls the large linuxserver.io webtop image), `WAAS_SMOKE_READY
 `WAAS_SMOKE_PLATFORM_NAMESPACE` (default `waas` — see below).
 The zero-orphan test (`TestZeroOrphansAfterDeletion`, same package)
 needs `WAAS_SMOKE_USER` to be an **admin** account: it reads the admin
-workspace and session lists.
+workspace and session lists. So do the `kasmvnc-*` capability subtests,
+which create a user and a policy; they are skipped otherwise.
 
 ## Two hostnames
 
@@ -134,6 +136,47 @@ establishes the session, uploads a small file
 and expects the same bytes. The caller's policy must grant file transfer
 both ways (the dev admin's does);
 skipped when no vnc template declares the agent.
+
+## `kasmvnc-*` subtests: each policy decision, allowed and denied
+
+These subtests never use the caller's policy: each creates a user
+(`smoke-<timestamp>`) and a policy of the same name bound to that user
+alone, through the admin API, and deletes the workspace, the user and the
+policy when it ends, failed or not. No existing account or policy is
+modified. A run killed half-way (Ctrl-C, `go test -timeout`) leaves them
+behind: delete the workspace, then the `smoke-*` user and policy. The
+operator removes the user's namespace a little after the user.
+
+Applied by the gateway, from the connecting user's policy at each
+`/connect` (the test edits its policy and connects again, on the same
+desktop):
+
+- `kasmvnc-fileTransfer`: upload alone, download alone, then neither. What
+  is granted works (the file uploaded comes back with the same bytes), the
+  rest is a `403`, the listing included once neither is granted.
+- `kasmvnc-uploadLimit`: under a 4096-byte limit, 1 KiB is stored and
+  8 KiB is a `413`, with a declared length and chunked, and leaves no
+  file; without the limit the same 8 KiB is stored.
+- `kasmvnc-audio` (needs `kubectl`): playback alone, then the microphone
+  alone. A sound played on the desktop's default output is read on the
+  `/audio` WebSocket, one sent on `/mic` is recorded from the desktop's
+  default input, and the direction not granted is a `403`. What the browser
+  plays or captures is not tested.
+
+Applied by the desktop's configuration, from the workspace owner's policy
+when it starts: `kasmvnc-clipboard`, `kasmvnc-clipboardLimit`,
+`kasmvnc-watermark` and `kasmvnc-printing` (need `kubectl` and a
+kubeconfig). They share one workspace, started under a policy then paused
+and resumed under its mirror image, so each decision is read allowed and
+denied, and the change is seen to apply at resume. They read the options
+Xvnc runs with (`/proc/<pid>/cmdline`, where `kasmvnc.yaml` and the image's
+defaults end up) and the container's `KASM_SVC_PRINTER`. That proves the
+decision reached Xvnc, not what Xvnc does with it: no copy, print job or
+watermark is observed, which the table keeps as `pending`.
+
+`resize` has no subtest: the KasmVNC client resizes the desktop from the
+browser and no policy decides it. Check it by hand, by resizing the window
+of a session.
 
 ## `vnc-sidecars` subtest: sidecars and init containers
 
