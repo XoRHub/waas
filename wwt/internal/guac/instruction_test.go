@@ -2,7 +2,9 @@ package guac
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -58,4 +60,51 @@ func TestReadInstructionAcceptsLegalLengths(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReadInstructionRejectsBrokenInput(t *testing.T) {
+	for name, wire := range map[string]string{
+		"empty stream":          "",
+		"no dot":                "4",
+		"empty length":          ".sync;",
+		"non numeric length":    "x.sync;",
+		"length overflow":       "99999999999999999999.x;",
+		"truncated value":       "4.sy",
+		"length past the value": "9.sync;",
+		"missing separator":     "4.sync",
+		"wrong separator":       "4.sync!",
+		"length short of value": "3.sync;",
+		"truncated second arg":  "4.sync,1.",
+		"trailing comma":        "4.sync,",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if inst, err := ReadInstruction(bufio.NewReader(strings.NewReader(wire))); err == nil {
+				t.Fatalf("%q: want an error, got %+v", wire, inst)
+			}
+		})
+	}
+}
+
+// Whatever the bytes, the parser never panics, and what it accepts survives
+// a re-encode unchanged.
+func FuzzReadInstruction(f *testing.F) {
+	for _, seed := range []string{
+		"4.sync,8.12345678;", "0.,4.ping,1.1;", "4.name,8.pöstgrés;", "1.\xff;",
+		"-1.x,", "+4.sync;", "2000000000.x,", "4.sync,", "3.sync;",
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, wire []byte) {
+		inst, err := ReadInstruction(bufio.NewReader(bytes.NewReader(wire)))
+		if err != nil {
+			return
+		}
+		again, err := ReadInstruction(bufio.NewReader(strings.NewReader(inst.Encode())))
+		if err != nil {
+			t.Fatalf("re-parsing %q: %v", inst.Encode(), err)
+		}
+		if again.Opcode != inst.Opcode || !slices.Equal(again.Args, inst.Args) {
+			t.Fatalf("round trip of %q: got %+v, want %+v", wire, again, inst)
+		}
+	})
 }
