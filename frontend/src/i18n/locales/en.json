@@ -583,7 +583,7 @@
       "maxWorkspaces": "Workspace quota",
       "lastLogin": "Last sign-in",
       "never": "Never",
-      "deleteConfirm": "Delete this user?",
+      "deleteConfirm": "Delete this user? Their session history and remote workspaces, stored credentials included, are deleted with the account. A user who still owns workspaces or retained volumes cannot be deleted: deactivate the account to keep them.",
       "groups": "Groups",
       "groupsHint": "Comma-separated IdP (OIDC) group names. Overwritten at each SSO login when OIDC is enabled.",
       "edit": "Edit {{username}}",
