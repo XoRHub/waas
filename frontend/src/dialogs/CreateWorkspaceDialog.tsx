@@ -5,7 +5,7 @@ import { DialogActions } from '@/components/DialogActions';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { ImagePicker } from '@/components/ImagePicker';
 import { ResourceSlider } from '@/components/ResourceSlider';
-import { KeyValueEditor } from '@/components/KeyValueEditor';
+import { MetadataEditor } from '@/components/MetadataEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
 import {
   delegatedSettings,
@@ -426,35 +426,15 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             id: 'metadata' as const,
             label: t('portal.runtime.metadata'),
             content: (
-              <div className="space-y-2">
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {t('portal.runtime.labels')}
-                </span>
-                {/* Keyed on the template: switching templates re-seeds
-                    the editors like the other override drafts. */}
-                <KeyValueEditor
-                  key={`labels-${templateRef}`}
-                  value={labelsOv}
-                  onChange={setLabelsOv}
-                  keyPlaceholder={t('portal.runtime.metaKey')}
-                  valuePlaceholder={t('portal.runtime.metaValue')}
-                  addLabel={t('portal.runtime.addLabel')}
-                />
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {t('portal.runtime.annotations')}
-                </span>
-                <KeyValueEditor
-                  key={`annotations-${templateRef}`}
-                  value={annotationsOv}
-                  onChange={setAnnotationsOv}
-                  keyPlaceholder={t('portal.runtime.metaKey')}
-                  valuePlaceholder={t('portal.runtime.metaValue')}
-                  addLabel={t('portal.runtime.addAnnotation')}
-                />
-                <p className="text-xs text-slate-400 dark:text-slate-500">
-                  {t('portal.runtime.metadataHint')}
-                </p>
-              </div>
+              // Keyed on the template: switching templates re-seeds the
+              // editors like the other override drafts.
+              <MetadataEditor
+                key={templateRef}
+                labels={labelsOv}
+                onLabelsChange={setLabelsOv}
+                annotations={annotationsOv}
+                onAnnotationsChange={setAnnotationsOv}
+              />
             ),
           },
         ]

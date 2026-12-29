@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
+import { MetadataEditor } from '@/components/MetadataEditor';
 import { ResourceSlider } from '@/components/ResourceSlider';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
@@ -342,33 +343,13 @@ export function WorkspaceRuntimeForm({
   );
 
   const metadataContent = (
-    <div className="space-y-2">
-      <span className="text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.labels')}
-      </span>
-      <KeyValueEditor
-        value={labels}
-        onChange={setLabels}
-        disabled={!metaEditable}
-        keyPlaceholder={t('portal.runtime.metaKey')}
-        valuePlaceholder={t('portal.runtime.metaValue')}
-        addLabel={t('portal.runtime.addLabel')}
-      />
-      <span className="block pt-1 text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.annotations')}
-      </span>
-      <KeyValueEditor
-        value={annotations}
-        onChange={setAnnotations}
-        disabled={!metaEditable}
-        keyPlaceholder={t('portal.runtime.metaKey')}
-        valuePlaceholder={t('portal.runtime.metaValue')}
-        addLabel={t('portal.runtime.addAnnotation')}
-      />
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('portal.runtime.metadataHint')}
-      </p>
-    </div>
+    <MetadataEditor
+      labels={labels}
+      onLabelsChange={setLabels}
+      annotations={annotations}
+      onAnnotationsChange={setAnnotations}
+      disabled={!metaEditable}
+    />
   );
 
   const resourcesContent = (
