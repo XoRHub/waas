@@ -5,8 +5,12 @@ import { useAnnexCookie } from '@/hooks/useAnnexCookie';
 import { DESKTOP_GESTURE } from '@/lib/kasmAudio';
 import { desktopRoute } from '@/lib/desktopRoute';
 import { kasmvncPath } from '@/lib/kasmvncPath';
+import { useAuthStore } from '@/stores/authStore';
 import { DesktopFrame, type DesktopFrameHandle } from '@/components/viewers/DesktopFrame';
 import type { ConnectionState, ViewerHandle, ViewerProps } from '@/components/viewers/types';
+
+// One object for "no rule": a new one at each render would be sent again.
+const NO_REMAP: Record<string, string> = {};
 
 // KasmVNC client connection_state → pane state. 'disconnected' is final:
 // its auto-reconnect ('reconnecting') is turned off in the URL below.
@@ -31,6 +35,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
   const { t } = useTranslation();
   const frameRef = useRef<DesktopFrameHandle>(null);
   const caps = result.capabilities;
+  const keyRemap = useAuthStore((s) => s.user?.preferences?.keyRemap) ?? NO_REMAP;
 
   const path = desktopRoute(kasmvncPath(encodeURIComponent(result.sessionId)), result.desktopsHost);
   // Files and sound ride the waas-agent's routes, which have a cookie of
@@ -128,6 +133,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       path={path}
       query={query}
       capabilities={caps}
+      keyRemap={keyRemap}
       // The client's extra displays: it asks where the screens are.
       features={['window-management']}
       // The client reports its own state (connection_state): a loaded

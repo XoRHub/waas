@@ -681,7 +681,7 @@
   "keyRemap": {
     "title": "Remappage du clavier",
     "hint": "Appliqué dès la frappe suivante.",
-    "help": "RDP, VNC et SSH. Touche Windows/Commande : choisissez Meta_L ou Meta_R dans la liste.",
+    "help": "RDP, VNC, SSH et KasmVNC. Touche Windows/Commande : choisissez Meta_L ou Meta_R dans la liste.",
     "helpLabel": "Plus d'informations",
     "empty": "Aucune touche remappée.",
     "capture": "Capturer une touche…",

@@ -406,6 +406,7 @@ served from another origin than the portal's (§ Two hostnames).
 | page → portal | `{waas: 'client', action, value}` | a message of the KasmVNC client, among `connection_state`, `idle_session_timeout`, `fullscreen`, `clipboardrx`, `enable_audio`; `value` is a string or absent |
 | portal → page | `{waas: 'keys', menu, escape}` | the shortcuts the portal takes (`hooks/useEscape.ts`), at `ready` and at every change: `Ctrl+Alt+M` where a session menu exists (not in the split view), `Escape` while a surface it closes is open. The rest of the time, and until the portal has said anything, both keys are the desktop's |
 | portal → page | `{waas: 'clipboard', text}` | posted to the client as `clipboardsnd` |
+| portal → page | `{waas: 'remap', table}` | the user's key remap (`UserPreferences.keyRemap`: hex keysym to hex keysym), for a KasmVNC client only, at `ready` and at every change (§ Key remap) |
 
 - **Both ends check `event.source` and `event.origin`** and post to the
   other's origin, never `*`: the portal takes the iframe's window and
@@ -448,6 +449,65 @@ served from another origin than the portal's (§ Two hostnames).
   script and style by hash, framing of its own origin, and nothing else
   (`default-src 'none'`), `frame-ancestors 'self'` (the portal's origin
   with two hostnames), `nosniff` and `Referrer-Policy: no-referrer`.
+
+### Key remap
+
+The key remap a user edits in the session menu or their profile
+(`UserPreferences.keyRemap`, the rules the guacd viewer applies) is
+applied to a KasmVNC session by the wrapper page, live: an edit holds
+from the next key, without a reconnect.
+
+- **Where.** The page wraps `WebSocket.prototype.send` of the client's
+  window (`rewriteKey`, `frame.js`) and rewrites the key messages on
+  their way out, after the client has turned the browser's events into
+  keysyms (layout, AltGr, its own macOS handling). No DOM event is
+  forged. Only once the portal has sent a table: it sends none for
+  Selkies, whose sockets stay untouched. The client's extra displays
+  send their keys through the first window's socket, so one patch
+  covers them.
+- **Wire format: a dependency on KasmVNC, to check again at each
+  release of it.** Read in the client of KasmVNC 1.5.1
+  (`kasmweb/*:1.19.0`; upstream `core/rfb.js`, `RFB.messages`): a key is
+  `KeyEvent` (`[4, down, 0, 0, keysym u32]`, 8 bytes) or
+  `QEMUExtendedKeyEvent` (`[255, 0, down u16, keysym u32, scancode u32]`,
+  12 bytes), each flushed alone in one `send`. The page recognises a
+  message by its length and its first bytes. If a release changes the
+  layout, or batches messages, the remap silently stops applying (the
+  keys go through as typed); nothing else breaks.
+- **A remapped key leaves as a `KeyEvent`**, without scancode: with
+  `keyboard.raw_keyboard: true` Xvnc follows the scancode of an extended
+  event and would ignore the new keysym. A key no rule names keeps its
+  message, scancode included.
+- **No stuck key.** The page remembers what each pressed key was sent
+  as, and releases it as that, whatever the rules have become; an
+  auto-repeat is sent as the first press. On a loss of focus the client
+  releases its keys itself, through the same path.
+- **Windows key.** The editor captures it as `Meta_L`/`Meta_R`
+  (`0xffe7`/`0xffe8`, what guacamole-common-js reports) while the
+  KasmVNC client sends `Super_L`/`Super_R` (`0xffeb`/`0xffec`). A rule
+  on Meta therefore applies to Super as well (a rule on Super itself
+  wins), and a Meta target is sent as Super: one rule works on both
+  data planes.
+- **macOS.** The client swaps the modifiers before they reach the wire:
+  left Command leaves as `Alt_L`, right Command as `Super_L`, left
+  Option as `Mode_switch`, right Option as `ISO_Level3_Shift`, and with
+  its "translate keyboard shortcuts" setting (on by default) Command+key
+  already leaves
+  as Control+key. A rule matches what is on the wire, so a rule
+  captured on Command (Meta) matches the right Command key only.
+- **With the template's `keyboard.remap_keys`.** Xvnc applies the
+  admin's list to what it receives, hence after the user's rule: a user
+  rule `a → b` and an admin rule `b → z` give `z`.
+- **Not a security control.** It runs in the page of the user's own
+  browser, for their comfort: nothing is enforced, and the capability
+  carries no policy decision (`keyRemap`: supported, handler `waas`,
+  enforcement not applicable).
+
+Verified on `kasmweb/terminal:1.19.0` with headless Chrome and `xev` in
+the desktop, `raw_keyboard` off and on: `a → b`; Windows key → Control,
+then C and V arriving with the Control modifier; Caps Lock → Escape
+without the lock; a rule changed or removed while its key is held; a
+remapped modifier held when the client loses the focus.
 
 ### Two hostnames
 

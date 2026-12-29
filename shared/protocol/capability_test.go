@@ -120,3 +120,22 @@ func TestCapabilitiesAreCopies(t *testing.T) {
 		t.Fatal("a caller mutated the registry's capabilities")
 	}
 }
+
+// The portal remaps keys where it sits on the keys' way out: in the guacd
+// client, and in the wrapper page of a KasmVNC session. Selkies has no
+// such place, and says so.
+func TestKeyRemapIsThePortalsWhereItCanBe(t *testing.T) {
+	for _, p := range All() {
+		i := slices.IndexFunc(p.Capabilities, func(c Capability) bool { return c.Name == KeyRemap })
+		c := p.Capabilities[i]
+		if p.Name == "selkies" {
+			if c.State != StateUnavailable {
+				t.Errorf("selkies: key remap = %+v, want unavailable", c)
+			}
+			continue
+		}
+		if c != guacdKeyRemap {
+			t.Errorf("%s: key remap = %+v, want %+v", p.Name, c, guacdKeyRemap)
+		}
+	}
+}

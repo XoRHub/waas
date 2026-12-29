@@ -681,7 +681,7 @@
   "keyRemap": {
     "title": "Keyboard remapping",
     "hint": "Applied from the next keystroke.",
-    "help": "RDP, VNC and SSH. Windows/Command key: pick Meta_L or Meta_R from the list.",
+    "help": "RDP, VNC, SSH and KasmVNC. Windows/Command key: pick Meta_L or Meta_R from the list.",
     "helpLabel": "More information",
     "empty": "No remapped key.",
     "capture": "Capture a key…",

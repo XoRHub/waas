@@ -928,9 +928,9 @@
         },
         {
           "name": "keyRemap",
-          "state": "unavailable",
-          "handler": "",
-          "reason": "the portal's key remap runs in the guacd client only; the KasmVNC viewer has no remap hook yet (an admin can set keyboard.remap_keys in the template's kasmvnc YAML meanwhile)",
+          "state": "supported",
+          "handler": "waas",
+          "reason": "",
           "enforcement": "not-applicable",
           "note": ""
         },
@@ -1321,7 +1321,7 @@
           "name": "keyRemap",
           "state": "unavailable",
           "handler": "",
-          "reason": "the portal's key remap runs in the guacd client only; the Selkies client has no remap hook",
+          "reason": "the portal's key remap covers the guacd and KasmVNC clients; the Selkies client has no remap hook",
           "enforcement": "not-applicable",
           "note": ""
         },

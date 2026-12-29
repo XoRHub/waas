@@ -1202,6 +1202,28 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(pane.current!.readRemoteClipboard()).toBe(allowed ? 'from desktop' : '');
   });
 
+  it("hands the user's key remap to the wrapper page, at each load of the client and at each edit", async () => {
+    const remap = (keyRemap: Record<string, string>) =>
+      act(() => useAuthStore.setState({ user: { id: 'u1', preferences: { keyRemap } } as User }));
+    remap({ '0xffe7': '0xffe3' });
+    try {
+      const { frame, loadClient } = await renderKasm();
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+      const told = (table: Record<string, string>) => {
+        expect(post).toHaveBeenCalledWith({ waas: 'remap', table }, window.location.origin);
+        post.mockClear();
+      };
+      loadClient();
+      told({ '0xffe7': '0xffe3' });
+      remap({ '0x61': '0x62' });
+      told({ '0x61': '0x62' });
+      remap({});
+      told({});
+    } finally {
+      useAuthStore.setState({ user: null });
+    }
+  });
+
   it.each([true, false])('sends clipboardsnd only when paste is allowed (%s)', async (allowed) => {
     const { pane, frame } = await renderKasm({
       clipboardCopy: true,

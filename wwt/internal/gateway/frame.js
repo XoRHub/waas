@@ -31,6 +31,72 @@
   // takes the focus away.
   let held = null;
 
+  // The user's key remap, for a KasmVNC client: keysym to keysym, null
+  // until the portal sends one (it never does for another client, whose
+  // sockets are then left alone). The Windows key is Meta in the portal's
+  // rules (guacd's name for it) and Super on this wire.
+  const SUPER = { 0xffe7: 0xffeb, 0xffe8: 0xffec };
+  let remap = null;
+  // Keysym the client pressed, to the one sent: a key is released as what
+  // it was pressed as, whatever the rules became meanwhile.
+  const pressed = new Map();
+  let patched;
+
+  const setRemap = (table) => {
+    remap = new Map();
+    for (const [from, to] of Object.entries(table)) {
+      const f = parseInt(from, 16);
+      const t = parseInt(to, 16);
+      if (f > 0 && t > 0) remap.set(f, SUPER[t] ?? t);
+    }
+    // A rule on Super itself wins over the Meta one.
+    for (const [meta, sup] of Object.entries(SUPER)) {
+      const to = remap.get(Number(meta));
+      if (to && !remap.has(sup)) remap.set(sup, to);
+    }
+  };
+
+  // The KasmVNC client writes a key as one message, sent alone (1.5.1):
+  // KeyEvent [4, down, 0, 0, keysym u32], or QEMUExtendedKeyEvent
+  // [255, 0, down u16, keysym u32, scancode u32]. A remapped key leaves
+  // as a KeyEvent: with a scancode, a desktop in raw_keyboard mode would
+  // follow the physical key and not the keysym. Anything else, and a key
+  // no rule touches, goes as the client wrote it.
+  const rewriteKey = (data) => {
+    if (!ArrayBuffer.isView(data)) return data;
+    const b = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    let down;
+    if (b.length === 8 && b[0] === 4) down = b[1];
+    else if (b.length === 12 && b[0] === 255 && b[1] === 0) down = b[3];
+    else return data;
+    const keysym = ((b[4] << 24) | (b[5] << 16) | (b[6] << 8) | b[7]) >>> 0;
+    if (!keysym) return data;
+    // An auto-repeat is a press of a key already down: as first pressed.
+    const sent = pressed.get(keysym) ?? (down ? (remap.get(keysym) ?? keysym) : keysym);
+    if (down) pressed.set(keysym, sent);
+    else pressed.delete(keysym);
+    if (sent === keysym) return data;
+    return Uint8Array.of(4, down ? 1 : 0, 0, 0, sent >>> 24, sent >>> 16, sent >>> 8, sent);
+  };
+
+  // Outgoing messages only, where the client has already turned the
+  // browser's events into keysyms: no event is forged. Once per document;
+  // the client's secondary displays send through this one's socket.
+  const patchSend = () => {
+    if (!remap) return;
+    try {
+      const proto = frame.contentWindow.WebSocket.prototype;
+      if (proto === patched) return;
+      const send = proto.send;
+      proto.send = function (data) {
+        return send.call(this, rewriteKey(data));
+      };
+      patched = proto;
+    } catch {
+      // not the client's window
+    }
+  };
+
   // The portal's two shortcuts, and nothing else: they are kept from the
   // desktop, its listeners on the window included, and named to the
   // portal. No other key ever leaves this page.
@@ -85,6 +151,7 @@
     const win = frame.contentWindow;
     const doc = frame.contentDocument;
     held = null;
+    pressed.clear();
     clearInterval(binding);
     // A page that is not the client is an error page: wwt refusing the
     // request in plain text, an ingress 502/503.
@@ -105,6 +172,7 @@
       win.addEventListener(type, onActivity, { capture: true, passive: true });
     }
     win.addEventListener('focusin', (e) => (held = e.target), true);
+    patchSend();
     toPortal({ waas: 'ready' });
   });
 
@@ -113,6 +181,9 @@
     if (e.source === parent && e.origin === portal) {
       if (data.waas === 'keys') {
         taken = { menu: data.menu === true, escape: data.escape === true };
+      } else if (data.waas === 'remap' && data.table && typeof data.table === 'object') {
+        setRemap(data.table);
+        patchSend();
       } else if (data.waas === 'clipboard' && typeof data.text === 'string') {
         frame.contentWindow.postMessage(
           { action: 'clipboardsnd', value: data.text },

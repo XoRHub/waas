@@ -615,12 +615,15 @@ describe('SessionOverlay kasmvnc effective config', () => {
 });
 
 describe('SessionOverlay keyboard remap', () => {
-  it.each(['vnc', 'rdp', 'ssh'])('shows the key remap editor on %s', async (protocol) => {
-    await renderOverlay(protocol);
+  it.each(['vnc', 'rdp', 'ssh', 'kasmvnc'])(
+    'shows the key remap editor on %s',
+    async (protocol) => {
+      await renderOverlay(protocol);
 
-    expect(screen.getByText('Keyboard remapping')).toBeInTheDocument();
-    expect(screen.getByLabelText('Source key')).toBeInTheDocument();
-  });
+      expect(screen.getByText('Keyboard remapping')).toBeInTheDocument();
+      expect(screen.getByLabelText('Source key')).toBeInTheDocument();
+    },
+  );
 
   it('shows the server message when the PATCH is rejected', async () => {
     apiMock.api.patch.mockRejectedValue(new Error('at most 64 rules'));
@@ -632,10 +635,10 @@ describe('SessionOverlay keyboard remap', () => {
     expect(await screen.findByText('at most 64 rules')).toBeInTheDocument();
   });
 
-  it('shows it disabled on kasmvnc with the server reason, never silently absent', async () => {
-    await renderOverlay('kasmvnc');
+  it('shows it disabled on selkies with the server reason, never silently absent', async () => {
+    await renderOverlay('selkies');
 
-    expect(await screen.findByText(/the KasmVNC viewer has no remap hook/)).toBeInTheDocument();
+    expect(await screen.findByText(/the Selkies client has no remap hook/)).toBeInTheDocument();
     expect(screen.getByText('Keyboard remapping')).toBeInTheDocument();
     expect(screen.queryByLabelText('Source key')).toBeNull();
   });

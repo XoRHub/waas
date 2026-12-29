@@ -291,7 +291,9 @@ var kasmvncCapabilities = []Capability{
 	enforced(FileTransfer, HandlerWaaS, EnforcedByGateway),
 	// The sidecar's PulseAudio, its /audio and /mic routes gated by wwt.
 	enforced(Audio, HandlerWaaS, EnforcedByGateway),
-	unavailable(KeyRemap, EnforcementNotApplicable, "the portal's key remap runs in the guacd client only; the KasmVNC viewer has no remap hook yet (an admin can set keyboard.remap_keys in the template's kasmvnc YAML meanwhile)"),
+	// The session's wrapper page rewrites the key messages the client
+	// sends, from the user's own rules: a preference, not a policy decision.
+	supported(KeyRemap, HandlerWaaS, EnforcementNotApplicable),
 	// The client's resize=remote.
 	supported(Resize, HandlerNative, EnforcementNotApplicable),
 	// Rendered by Xvnc from kasmvnc.yaml (owner's policy).
@@ -316,7 +318,7 @@ var selkiesCapabilities = []Capability{
 	enforced(FileTransfer, HandlerNative, EnforcedByConfig),
 	// SELKIES_AUDIO_ENABLED, SELKIES_MICROPHONE_ENABLED.
 	enforced(Audio, HandlerNative, EnforcedByConfig),
-	unavailable(KeyRemap, EnforcementNotApplicable, "the portal's key remap runs in the guacd client only; the Selkies client has no remap hook"),
+	unavailable(KeyRemap, EnforcementNotApplicable, "the portal's key remap covers the guacd and KasmVNC clients; the Selkies client has no remap hook"),
 	// The client resizes the remote display to its window.
 	supported(Resize, HandlerNative, EnforcementNotApplicable),
 	unavailable(Watermark, EnforcementNone, "WaaS does not drive the Selkies watermark (an image file, not a text): a policy watermark is not applied to this protocol"),

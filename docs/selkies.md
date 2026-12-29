@@ -173,7 +173,7 @@ kasmvnc.
 | Audio | enforced by policy (config) | `SELKIES_AUDIO_ENABLED` (playback), `SELKIES_MICROPHONE_ENABLED` (microphone, off without playback: Selkies drops it with the audio) |
 | Printing | enforced by policy (config) | `SELKIES_PRINTING_ENABLED`, on with the `download` right: a print job reaches the browser as a PDF |
 | Resize | supported (native) | the client resizes the remote display |
-| Key remap | unavailable | the portal's remap runs in the guacd client only |
+| Key remap | unavailable | the portal's remap covers the guacd and KasmVNC clients only |
 | Watermark | unavailable, **not enforced** | a policy watermark is not applied (Selkies takes an image file, `WATERMARK_PNG`, not a text) |
 | Clipboard size limit | unavailable, **not enforced** | the policy's `clipboard.maxCopyBytes` / `maxPasteBytes` are not applied |
 | Upload size limit | unavailable, **not enforced** | the policy's `fileTransfer.maxUploadBytes` is not applied: an allowed upload has no WaaS size cap |
