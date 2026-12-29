@@ -297,6 +297,7 @@
     "audit": "Journal d'audit",
     "backToPortal": "Retour au portail",
     "fleetPage": {
+      "oversizedVolume": "volume {{size}} > modèle {{templateSize}}",
       "workspace": "Espace de travail",
       "template": "Modèle",
       "phase": "État",

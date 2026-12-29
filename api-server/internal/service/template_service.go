@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -506,7 +507,8 @@ func resourceList(in map[string]string) (corev1.ResourceList, error) {
 
 // Warnings is what a saved template's author should know although the
 // save succeeded: the admission webhook's own warnings, for the REST
-// caller who never sees those.
+// caller who never sees those, and the home volumes left larger than the
+// template, which only the REST says.
 func (s *TemplateService) Warnings(ctx context.Context, tpl *model.WorkspaceTemplate) []string {
 	var warnings []string
 	if warning := tpl.WorkloadSpec.UnboundedContainersWarning(); warning != "" {
@@ -518,6 +520,17 @@ func (s *TemplateService) Warnings(ctx context.Context, tpl *model.WorkspaceTemp
 		return list.Items, err
 	}); warning != "" {
 		warnings = append(warnings, warning)
+	}
+	// State-based, and best-effort like the one above: the save went through.
+	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, "")
+	if err != nil {
+		slog.Warn("checking home volume sizes failed", "template", tpl.Name, "error", err)
+		return warnings
+	}
+	if declared, over := inv.OversizedHomes(tpl.Name); len(over) == 1 {
+		warnings = append(warnings, fmt.Sprintf("1 home volume is larger than %s and keeps its size", declared.String()))
+	} else if len(over) > 1 {
+		warnings = append(warnings, fmt.Sprintf("%d home volumes are larger than %s and keep their size", len(over), declared.String()))
 	}
 	return warnings
 }

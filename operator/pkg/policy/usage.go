@@ -57,6 +57,16 @@ func ListInventory(ctx context.Context, c client.Reader, namespace, owner string
 	if err := c.List(ctx, templates, client.InNamespace(namespace)); err != nil {
 		return nil, fmt.Errorf("listing templates: %w", err)
 	}
+	volumes, err := ListHomeVolumes(ctx, c, owner)
+	if err != nil {
+		return nil, err
+	}
+	return NewInventory(workspaces.Items, templates.Items, volumes), nil
+}
+
+// ListHomeVolumes is the volume LIST of ListInventory, for a caller that
+// already holds the workspaces and templates.
+func ListHomeVolumes(ctx context.Context, c client.Reader, owner string) ([]corev1.PersistentVolumeClaim, error) {
 	var owned client.ListOption = client.HasLabels{waasv1alpha2.LabelOwner}
 	if owner != "" {
 		owned = client.MatchingLabels{waasv1alpha2.LabelOwner: owner}
@@ -65,7 +75,7 @@ func ListInventory(ctx context.Context, c client.Reader, namespace, owner string
 	if err := c.List(ctx, volumes, owned); err != nil {
 		return nil, fmt.Errorf("listing home volumes: %w", err)
 	}
-	return NewInventory(workspaces.Items, templates.Items, volumes.Items), nil
+	return volumes.Items, nil
 }
 
 // Owners lists, sorted, the users owning at least one workspace.
@@ -98,6 +108,31 @@ func (inv *Inventory) attached(ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.Wor
 		return nil
 	}
 	return pvc
+}
+
+// OversizedHomes returns the home size templateName declares and, by
+// workspace name, the attached volumes requesting more: the operator only
+// ever grows a claim, so these keep their size. Terminating workspaces and
+// volumes are left out.
+func (inv *Inventory) OversizedHomes(templateName string) (resource.Quantity, map[string]resource.Quantity) {
+	tpl := inv.templates[templateName]
+	if tpl == nil {
+		return resource.Quantity{}, nil
+	}
+	declared := tpl.Spec.HomeClaimSpec().Resources.Requests[corev1.ResourceStorage]
+	over := map[string]resource.Quantity{}
+	for i := range inv.workspaces {
+		ws := &inv.workspaces[i]
+		if ws.Spec.TemplateRef != templateName || !ws.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if pvc := inv.attached(ws, tpl); pvc != nil && pvc.DeletionTimestamp.IsZero() {
+			if size := pvc.Spec.Resources.Requests[corev1.ResourceStorage]; size.Cmp(declared) > 0 {
+				over[ws.Name] = size
+			}
+		}
+	}
+	return declared, over
 }
 
 // weighAttached gives load the real size of the volume ws attached. One

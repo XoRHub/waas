@@ -359,6 +359,13 @@ export interface WorkspaceRuntime {
 export interface HomeVolumeInfo {
   name: string;
   size?: string;
+  /**
+   * TemplateSize is set by the admin fleet listing only, when the volume
+   * is larger than its template's home size; Size is then the volume's.
+   * Without it, Size is the size the template declares (empty when it
+   * declares none), not read from the volume.
+   */
+  templateSize?: string;
 }
 /**
  * RetainedVolume is a home volume kept from a deleted workspace: still
