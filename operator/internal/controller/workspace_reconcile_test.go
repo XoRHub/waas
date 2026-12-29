@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -241,5 +242,33 @@ func TestReconcileCatalogListErrorDeniesNewCompute(t *testing.T) {
 	}
 	if cond := findCondition(got, waasv1alpha2.ConditionReady); got.Status.Phase != waasv1alpha2.PhaseFailed || cond == nil || cond.Reason != string(policy.ReasonInternalError) {
 		t.Fatalf("expected Failed with the internal error, got %s %+v", got.Status.Phase, cond)
+	}
+}
+
+// Where governance does not run, a catalog that cannot be read still stops
+// the reconcile: a pod template built without its entry would drop the
+// pull secret and the arch affinity.
+func TestReconcileCatalogListErrorFailsTheReconcile(t *testing.T) {
+	listErr := errors.New("apiserver unavailable")
+	for name, seed := range map[string]func(*waasv1alpha2.Workspace) []client.Object{
+		"existing compute": func(ws *waasv1alpha2.Workspace) []client.Object { return []client.Object{readyDeployment(ws)} },
+		"created paused":   func(ws *waasv1alpha2.Workspace) []client.Object { ws.Spec.Paused = true; return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			ws := workspace()
+			objs := append(seed(ws), linuxTemplate(), ws, catalogEntry(true, "amd64"), openPolicy(nil))
+			r, _ := listCounter[*waasv1alpha2.WorkspaceImageList](t, listErr, objs...)
+			if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(ws)}); !errors.Is(err, listErr) {
+				t.Fatalf("Reconcile error = %v, want the list error", err)
+			}
+			dep := &appsv1.Deployment{}
+			if err := r.Get(ctx, computeKey(ws), dep); client.IgnoreNotFound(err) != nil {
+				t.Fatal(err)
+			}
+			if len(dep.Spec.Template.Spec.Containers) != 0 {
+				t.Fatalf("no workload may be written without the catalog, got %+v", dep.Spec.Template.Spec)
+			}
+		})
 	}
 }

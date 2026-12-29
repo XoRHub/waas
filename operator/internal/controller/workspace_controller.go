@@ -256,6 +256,12 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		}
 	}
 
+	// Past admission nothing is built from a catalog that could not be
+	// read: the pod template would lose its pull secret and arch affinity.
+	if catalogErr != nil {
+		return r.failReconcile(ctx, ws, fmt.Errorf("listing catalog: %w", catalogErr))
+	}
+
 	// Placement first: the target namespace (and its bootstrap: Pod
 	// Security labels, ResourceQuota, default NetworkPolicy) must exist
 	// before anything lands in it.
@@ -271,9 +277,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// What the template's protocols need, resolved once for the whole
 	// reconcile (workspaceProtocols).
 	protocols := r.resolveProtocols(ctx, ws, tpl)
-	if catalogErr == nil {
-		protocols.catalogImage = policy.FindImage(catalog.Items, tpl.Spec.Image)
-	}
+	protocols.catalogImage = policy.FindImage(catalog.Items, tpl.Spec.Image)
 
 	// The generated credential must exist before the workload: its
 	// password secretKeyRef references the pod-namespace copy.
@@ -312,7 +316,7 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	// never stopped by policy.
 	var held *policy.Denial
 	if !down && ws.Spec.Paused && !started {
-		if _, held = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, catalogErr); held != nil {
+		if _, held = r.evaluateGovernance(ctx, ws, tpl, catalog.Items, nil); held != nil {
 			down = true
 		}
 	}
