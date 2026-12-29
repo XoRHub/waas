@@ -1,4 +1,4 @@
-# WaaS operator — codegen and build.
+# WaaS operator — codegen and envtest.
 # Never edit zz_generated.deepcopy.go or config/ manifests by hand:
 # run `make generate manifests` after any change under api/v1alpha2/.
 
@@ -10,16 +10,10 @@ CONTROLLER_GEN := go run sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTR
 # downloader tool; ENVTEST_K8S_VERSION picks the control-plane binaries
 # and should track the k8s.io/* minor in go.mod.
 SETUP_ENVTEST_VERSION ?= v0.25.3
-ENVTEST_K8S_VERSION ?= 1.35.x
+ENVTEST_K8S_VERSION ?= 1.37.x
 SETUP_ENVTEST := go run sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION)
 
-.PHONY: build test test-envtest envtest-assets generate manifests docker-build
-
-build: generate
-	go build ./...
-
-test: generate
-	go test ./...
+.PHONY: test-envtest envtest-assets generate manifests
 
 # Prints the local path of the envtest control-plane binaries,
 # downloading them on first use. CI consumes this to set
@@ -29,7 +23,7 @@ envtest-assets:
 
 test-envtest:
 	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path)" \
-		WAAS_REQUIRE_ENVTEST=1 go test ./test/envtest/ -count=1
+		WAAS_REQUIRE_ENVTEST=1 go test -race ./test/envtest/ -count=1
 
 generate:
 	$(CONTROLLER_GEN) object:headerFile="hack/boilerplate.go.txt" paths="./..."
@@ -49,7 +43,3 @@ manifests:
 	# instead of copied, catching drift like a removed code path leaving
 	# a grant behind.
 	uv run ../hack/ci/check_operator_rbac.py ../helm/waas/templates/operator/roles.yaml config/rbac/role.yaml
-
-# From the repo root: the module replaces ../shared.
-docker-build:
-	docker build -t ghcr.io/xorhub/waas/operator:dev -f Dockerfile ..

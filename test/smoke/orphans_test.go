@@ -10,7 +10,8 @@ package smoke
 // left open).
 //
 // Needs the same running deployment as the connection smoke test PLUS
-// cluster access (kubeconfig or in-cluster):
+// cluster access (kubeconfig or in-cluster) and an admin account in
+// WAAS_SMOKE_USER (it reads the admin workspace and session lists):
 //
 //	WAAS_SMOKE_URL=http://waas.127.0.0.1.nip.io:8080 go test ./test/smoke -run TestZeroOrphans
 
@@ -79,6 +80,12 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 		"displayName": name,
 	}, &ws)
 	crName := ws.Name
+	id, deleted := ws.ID, false
+	t.Cleanup(func() {
+		if !deleted {
+			c.do("DELETE", "/api/v1/workspaces/"+id+"?keepVolume=false", nil, nil)
+		}
+	})
 
 	// Wait until the workspace actually acquired compute: deleting a
 	// Pending shell would not exercise the teardown at all.
@@ -86,7 +93,6 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 	resumed := false
 	for ws.Phase != "Running" {
 		if time.Now().After(deadline) {
-			c.do("DELETE", "/api/v1/workspaces/"+ws.ID, nil, nil)
 			t.Fatalf("workspace %s (%s) not Running after %s, last phase %q", ws.ID, template, readinessTimeout(), ws.Phase)
 		}
 		if !resumed && (ws.Phase == "Stopped" || ws.Phase == "Paused") {
@@ -112,11 +118,12 @@ func (c *client_) zeroOrphanLifecycle(t *testing.T, kube k8sclient.Client, templ
 		labels := ns.GetLabels()
 		nsMustGo = labels[waasv1alpha2.LabelManagedBy] == waasv1alpha2.ManagerName &&
 			labels[waasv1alpha2.LabelCleanup] == string(waasv1alpha2.CleanupDeleteWhenEmpty) &&
-			c.aloneInNamespace(ctx, kube, ws.Namespace, crName)
+			c.aloneInNamespace(ws.Namespace, crName)
 	}
 
 	// Delete WITH the home volume: the explicit opt-in must leave nothing.
 	c.do("DELETE", "/api/v1/workspaces/"+ws.ID+"?keepVolume=false", nil, nil)
+	deleted = true
 
 	// The sweep runs against asynchronous deletions (pod grace period,
 	// pvc-protection, janitor pass): poll until clean or fail with the
@@ -173,12 +180,12 @@ func clusterLeftovers(ctx context.Context, t *testing.T, kube k8sclient.Client, 
 
 // aloneInNamespace reports whether no OTHER workspace targets the same
 // namespace (admin view: every workspace is visible).
-func (c *client_) aloneInNamespace(_ context.Context, _ k8sclient.Client, namespace, crName string) bool {
+func (c *client_) aloneInNamespace(namespace, crName string) bool {
 	var all []struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
 	}
-	c.do("GET", "/api/v1/workspaces", nil, &all)
+	c.do("GET", "/api/v1/admin/workspaces", nil, &all)
 	for _, w := range all {
 		if w.Namespace == namespace && w.Name != crName {
 			return false
