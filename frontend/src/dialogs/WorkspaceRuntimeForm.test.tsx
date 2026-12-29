@@ -170,6 +170,17 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenCalledWith(null);
   });
 
+  it('a valueFrom env entry round-trips untouched beside an edited one', async () => {
+    const ref = { name: 'TOKEN', valueFrom: { secretKeyRef: { name: 's', key: 'k' } } };
+    const onApply = renderForm(workspace({ env: [ref, { name: 'A', value: '1' }] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    await waitFor(() => expect(screen.getByDisplayValue('1')).toBeEnabled());
+    expect(screen.getAllByRole('textbox', { name: 'value' })[0]).toBeDisabled();
+    await userEvent.type(screen.getByDisplayValue('1'), '2');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith({ env: [ref, { name: 'A', value: '12' }] });
+  });
+
   it('metadata edits travel alone — only the changed fields', async () => {
     const onApply = renderForm(workspace({ labels: { team: 'blue' } }));
     await userEvent.click(await screen.findByRole('button', { name: /Metadata/ }));

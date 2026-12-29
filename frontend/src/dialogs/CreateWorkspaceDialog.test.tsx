@@ -395,6 +395,109 @@ describe('CreateWorkspaceDialog', () => {
     expect(input.overrides).toEqual({ labels: { team: 'blue' } });
   });
 
+  it('sends env overrides with names trimmed and blank rows dropped', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['env'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'NAME' })[0], '  A ');
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[0], '1');
+      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], 'orphan');
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0]).toMatchObject([
+        '/api/v1/workspaces',
+        { overrides: { env: [{ name: 'A', value: '1' }] } },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
+  it('writes the chosen protocol and its params to the profile after creation', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const meta = await apiMock.api.get('/api/v1/meta/protocols');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'vnc', port: 5901 },
+        ],
+      },
+    ]);
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'vnc',
+        params: [
+          {
+            name: 'color-depth',
+            protocols: ['vnc'],
+            kind: 'int',
+            tier: 'ui',
+            category: 'display',
+            live: false,
+            description: '',
+          },
+        ],
+      },
+    ]);
+    apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
+    apiMock.api.patch.mockClear();
+    try {
+      const kept = { protocol: 'vnc' };
+      signIn({
+        username: 'marc',
+        role: 'admin',
+        preferences: { workspaceSettings: { old: kept } },
+      });
+      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('radio'));
+      await userEvent.type(await screen.findByRole('spinbutton'), '16');
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+      expect(apiMock.api.patch.mock.calls[0]).toEqual([
+        '/api/v1/me',
+        {
+          preferences: {
+            workspaceSettings: {
+              old: kept,
+              w9: {
+                protocol: 'vnc',
+                params: { 'color-depth': '16' },
+                paramsByProtocol: { vnc: { 'color-depth': '16' } },
+              },
+            },
+          },
+        },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/meta/protocols', meta.data);
+    }
+  });
+
   it('lists one grouped navigation: sections the policy forbids are absent, their group with them', async () => {
     const restoreTemplates = await apiMock.api.get('/api/v1/workspace-templates');
     const quota = {
