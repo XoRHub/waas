@@ -182,26 +182,8 @@ func quantityError(path string, raw json.RawMessage) error {
 	return nil
 }
 
-// TemplateProtocolInput mirrors WorkspaceProtocol.
-type TemplateProtocolInput struct {
-	Name    string            `json:"name"`
-	Port    int32             `json:"port"`
-	Default bool              `json:"default"`
-	Params  map[string]string `json:"params,omitempty"`
-	// UserParams entries are exact parameter names or cat: category
-	// selectors — stored on the CR verbatim (the raw list is the
-	// configuration being edited).
-	UserParams           []string `json:"userParams,omitempty"`
-	CredentialsSecretRef string   `json:"credentialsSecretRef,omitempty"`
-	ExposeAudioPort      bool     `json:"exposeAudioPort,omitempty"`
-	// Config and Options are the CR fields verbatim (the protocol's own
-	// config file; its viewer options).
-	Config  string            `json:"config,omitempty"`
-	Options map[string]string `json:"options,omitempty"`
-	// Agent is the CR field verbatim; judged by
-	// protocolrules.ValidateSpec like on the CR.
-	Agent *waasv1alpha2.ProtocolAgent `json:"agent,omitempty"`
-}
+// TemplateProtocolInput is the CR's protocol entry, taken as is.
+type TemplateProtocolInput = waasv1alpha2.WorkspaceProtocol
 
 // TemplateOverridesInput mirrors TemplateOverrides.
 type TemplateOverridesInput struct {
@@ -471,18 +453,7 @@ func specFromInput(in TemplateInput) (*waasv1alpha2.WorkspaceTemplateSpec, error
 		if p.Name == "" || p.Port <= 0 {
 			return nil, apierror.BadRequest("each protocol needs a name and a port")
 		}
-		spec.Protocols = append(spec.Protocols, waasv1alpha2.WorkspaceProtocol{
-			Name:                 p.Name,
-			Port:                 p.Port,
-			Default:              p.Default,
-			Params:               p.Params,
-			UserParams:           p.UserParams,
-			CredentialsSecretRef: p.CredentialsSecretRef,
-			ExposeAudioPort:      p.ExposeAudioPort,
-			Config:               p.Config,
-			Options:              p.Options,
-			Agent:                p.Agent,
-		})
+		spec.Protocols = append(spec.Protocols, p)
 	}
 	if in.Overrides != nil {
 		ov := &waasv1alpha2.TemplateOverrides{Owner: in.Overrides.Owner}
