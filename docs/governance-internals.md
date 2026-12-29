@@ -173,13 +173,23 @@ The access token has two transports carrying the **same** JWT, one
 credential:
 
 - **`Authorization: Bearer`**: every non-browser client.
-- **`waas_session` cookie**: browsers. `HttpOnly` (an XSS cannot
-  exfiltrate a usable bearer), `Secure` when the request arrived over
-  https (the **first** element of `X-Forwarded-Proto`,
+- **Session cookie**: browsers. `HttpOnly` (an XSS cannot exfiltrate a
+  usable bearer) and `SameSite=Strict`. Its name and scope follow the
+  request's scheme (the **first** element of `X-Forwarded-Proto`,
   case-insensitively: the ingress terminates TLS, and the header is a
-  list as soon as a second proxy is in the path), `SameSite=Strict`,
-  `Path=/api`. wwt's `/ws` and `/p/<protocol>` sit outside that scope on
-  purpose: they authenticate with connection tokens.
+  list as soon as a second proxy is in the path):
+  - over https, `__Host-waas_session`, `Secure`, `Path=/`, no `Domain`.
+    A browser stores a `__Host-` cookie on those terms only, so the
+    cookie the API reads was set by the portal's own hostname. No other
+    name is read over https. `Path=/` also sends it to wwt's `/ws` and
+    `/p/<protocol>`: they authenticate with connection tokens, and wwt
+    removes the `Cookie` header from what it relays to a desktop or to
+    the waas-agent;
+  - over plain http, where browsers refuse the prefix, `waas_session`,
+    `Path=/api`.
+
+  Upgrade: a browser signed in over https before this cookie was
+  renamed is signed out once, and signs in again.
 
 Name and attributes have a single owner,
 `api-server/internal/middleware/session_cookie.go`: the handler sets the

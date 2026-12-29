@@ -441,7 +441,7 @@ func oidcCallback(h http.Handler, loc *url.URL, stateCookie *http.Cookie) *httpt
 
 func sessionCookieSet(rec *httptest.ResponseRecorder) bool {
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "waas_session" && c.Value != "" {
+		if strings.HasSuffix(c.Name, "waas_session") && c.Value != "" {
 			return true
 		}
 	}
@@ -543,7 +543,7 @@ func TestOIDCCallbackMirrorsGroupsAndSyncsAdminRole(t *testing.T) {
 	}
 	var session *http.Cookie
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "waas_session" {
+		if strings.HasSuffix(c.Name, "waas_session") {
 			session = c
 		}
 	}

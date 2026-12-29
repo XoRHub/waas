@@ -56,7 +56,7 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 			// browser attaches a cookie by itself, never the header.
 			// A request carries one session cookie: two are refused, and
 			// neither is expired.
-			if fromCookie && len(r.CookiesNamed(SessionCookie)) > 1 {
+			if fromCookie && len(sessionCookies(r)) > 1 {
 				apierror.Write(w, apierror.Unauthorized("more than one session cookie"))
 				return
 			}
@@ -86,8 +86,8 @@ func accessToken(r *http.Request) (token string, fromCookie bool) {
 	if header, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && header != "" {
 		return header, false
 	}
-	if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {
-		return c.Value, true
+	if cs := sessionCookies(r); len(cs) > 0 && cs[0].Value != "" {
+		return cs[0].Value, true
 	}
 	return "", false
 }

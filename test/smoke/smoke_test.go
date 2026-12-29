@@ -391,10 +391,11 @@ func (c *client) desktopsBase(t *testing.T, conn sessionInfo) string {
 	bearer := http.Header{"Authorization": {"Bearer " + c.token}}
 	// A cookie-borne request of that origin, with Fetch Metadata over
 	// https only, as browsers do.
+	// The session cookie bears the `__Host-` prefix over https.
 	fromPage := func(origin, site string) http.Header {
 		h := http.Header{"Cookie": {"waas_session=" + c.token}, "Origin": {origin}}
 		if u.Scheme == "https" {
-			h.Set("Sec-Fetch-Site", site)
+			h = http.Header{"Cookie": {"__Host-waas_session=" + c.token}, "Origin": {origin}, "Sec-Fetch-Site": {site}}
 		}
 		return h
 	}

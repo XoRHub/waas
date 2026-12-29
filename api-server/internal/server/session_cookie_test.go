@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// sessionCookieOf returns the waas_session cookie a response set, or nil.
+// sessionCookieOf returns the session cookie a response set, under the
+// name of either scheme, or nil.
 func sessionCookieOf(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "waas_session" {
+		if strings.HasSuffix(c.Name, "waas_session") {
 			return c
 		}
 	}
@@ -68,7 +69,7 @@ func TestLoginSetsTheSessionCookie(t *testing.T) {
 		t.Errorf("cookie must be SameSite=Strict, got %v", c.SameSite)
 	}
 	if c.Path != "/api" {
-		t.Errorf("cookie must be scoped to /api (wwt's /ws and /p/<protocol> use connection tokens), got %q", c.Path)
+		t.Errorf("over plain http the cookie must be scoped to /api, got %q", c.Path)
 	}
 	if c.Value == "" {
 		t.Error("cookie must carry the access token")
@@ -161,6 +162,16 @@ func TestSessionCookieSecureFollowsForwardedProto(t *testing.T) {
 			}
 			if c.Secure != tc.want {
 				t.Fatalf("X-Forwarded-Proto %q: want Secure=%v, got %v", tc.proto, tc.want, c.Secure)
+			}
+			// The name and the path follow the scheme with it: browsers
+			// take a `__Host-` cookie over https only, Secure, on Path=/
+			// and without Domain.
+			wantName, wantPath := "waas_session", "/api"
+			if tc.want {
+				wantName, wantPath = "__Host-waas_session", "/"
+			}
+			if c.Name != wantName || c.Path != wantPath || c.Domain != "" {
+				t.Fatalf("X-Forwarded-Proto %q: want %s on %s without Domain, got %+v", tc.proto, wantName, wantPath, c)
 			}
 		})
 	}

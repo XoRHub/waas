@@ -52,7 +52,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<Envelope<T>
   const headers = new Headers(init?.headers);
   headers.set('Content-Type', 'application/json');
 
-  // The session travels in the httpOnly `waas_session` cookie, which this
+  // The session travels in the httpOnly session cookie, which this
   // code cannot read and does not need to: `same-origin` is what attaches
   // it. No Authorization header — that transport is for clients that are
   // not this browser.

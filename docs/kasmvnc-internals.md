@@ -496,10 +496,13 @@ What wwt then does on the desktops' hostname:
   detection, Ctrl remap) and `screen-wake-lock` included.
 
 Limits: the desktops share one origin between themselves, and the two
-hostnames share the cookies of a common parent domain. The API refuses a
-request that carries two `waas_session` cookies, without expiring
-either: the user clears the site's cookies and signs in again. The
-`__Host-` prefix on that cookie is a later change.
+hostnames share the cookies of a common parent domain. Over https the
+portal's session cookie is out of that sharing: `__Host-waas_session` is
+bound to the portal's hostname by the browser, and the API reads no
+other name (`docs/governance-internals.md` § Session transport and
+CSRF). Over plain http it is `waas_session`: the API refuses a request
+that carries two of them, without expiring either, and the user clears
+the site's cookies and signs in again.
 
 Dev env: `make dev-deploy DEV_DESKTOPS_HOST=desktops.waas.127.0.0.1.nip.io`
 (empty, the default, is one hostname); `make smoke` then runs on both
