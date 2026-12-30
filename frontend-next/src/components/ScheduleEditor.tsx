@@ -3,9 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { nextOccurrence, validateCron, validateTimezone } from '@/lib/cron';
 import type { WorkspaceSchedule } from '@/types';
 
-const fieldSm =
-  'mt-0.5 w-full rounded-md border border-line-strong px-2 py-1.5 text-sm bg-surface text-ink';
-
 /** One cron per line ↔ string[]; blank lines are dropped. */
 function linesToCrons(text: string): string[] {
   return text
@@ -46,7 +43,7 @@ function CronLinesField({
     <label className="block">
       <span className="text-sm text-muted">{label}</span>
       <textarea
-        className={`${fieldSm} font-mono`}
+        className="field-sm mt-0.5 font-mono"
         rows={3}
         spellCheck={false}
         disabled={disabled}
@@ -126,7 +123,7 @@ export function ScheduleEditor({
       <label className="block">
         <span className="text-sm text-muted">{t('schedule.timezone')}</span>
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           placeholder="Europe/Paris"
           value={tz}
           disabled={disabled}

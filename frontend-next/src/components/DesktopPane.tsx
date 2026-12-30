@@ -334,7 +334,7 @@ export const DesktopPane = forwardRef<
               focusDesktop();
               markActive();
             }}
-            className="rounded bg-primary px-2 py-1 text-xs font-medium text-on-primary hover:bg-primary/90"
+            className="btn-primary px-2 py-1 text-xs"
           >
             {t('connect.idleStay')}
           </button>

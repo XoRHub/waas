@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
 import type { ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
 
 type ImageProfile = NonNullable<TemplateInput['imageProfile']>;
 
@@ -53,7 +52,7 @@ export function ImageProfileFieldset({
       <span className="text-xs text-muted">{label}</span>
       <input
         type="number"
-        className={`${fieldSm} font-mono`}
+        className="field-sm mt-0.5 font-mono"
         aria-describedby={idHintId}
         min={1}
         max={MAX_ID}
@@ -76,7 +75,7 @@ export function ImageProfileFieldset({
         <label className="block">
           <span className="text-xs text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
           <input
-            className={`${fieldSm} font-mono`}
+            className="field-sm mt-0.5 font-mono"
             pattern="[^\s:]{1,64}"
             maxLength={64}
             aria-describedby={withDefaultUser.length > 1 ? `${hintId} ${defaultsId}` : hintId}

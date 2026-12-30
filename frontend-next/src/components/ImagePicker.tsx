@@ -50,7 +50,7 @@ export function ImagePicker({
         title={
           selected ? [selected.title, selected.subtitle].filter(Boolean).join('\n') : undefined
         }
-        className="flex w-full items-center gap-2.5 rounded-md border border-line-strong px-2.5 py-1.5 text-left bg-surface"
+        className="field flex items-center gap-2.5 px-2.5 py-1.5 text-left"
       >
         {selected ? (
           <>
@@ -87,7 +87,7 @@ export function ImagePicker({
           <div
             role="listbox"
             aria-label={label}
-            className="relative z-20 mt-1 max-h-60 overflow-y-auto rounded-lg bg-surface py-1 shadow-lg ring-1 ring-line"
+            className="menu relative z-20 mt-1 max-h-60 overflow-y-auto"
           >
             {options.map((o) => (
               <ImageOptionCard

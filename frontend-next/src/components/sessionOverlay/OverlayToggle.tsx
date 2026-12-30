@@ -23,7 +23,7 @@ export function OverlayToggle({
       <span className="flex items-center gap-1.5">
         {label}
         {live && allowed && (
-          <span className="rounded bg-ok-bg px-1 text-[10px] uppercase text-ok-fg">live</span>
+          <span className="chip bg-ok-bg px-1 py-0 text-[10px] uppercase text-ok-fg">live</span>
         )}
         {!allowed && <span className="text-xs">🔒</span>}
       </span>

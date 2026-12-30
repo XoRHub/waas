@@ -41,7 +41,7 @@ export function ParamsSection({
       <button
         onClick={onApply}
         disabled={Object.keys(draft).length === 0 || pending}
-        className="w-full rounded-md bg-primary px-3 py-1.5 font-medium text-on-primary hover:bg-primary/90 disabled:opacity-40"
+        className="btn-primary w-full"
       >
         {t('overlay.applyReconnect')}
       </button>

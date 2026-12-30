@@ -11,12 +11,12 @@ function SessionUnavailable() {
   const { t } = useTranslation();
   return (
     <div className="flex min-h-screen items-center justify-center app-background">
-      <div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 text-center shadow">
+      <div className="panel w-full max-w-sm space-y-4 p-8 text-center">
         <p className="text-sm text-muted">{t('app.unreachable')}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="w-full rounded-md border border-line-strong px-4 py-2 font-medium text-ink hover:bg-soft"
+          className="btn-outline w-full px-4 py-2 text-base"
         >
           {t('app.retry')}
         </button>

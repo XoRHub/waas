@@ -77,13 +77,13 @@ export function LoginPage() {
   if (providers.isError) {
     return (
       <div className="flex min-h-screen items-center justify-center app-background">
-        <div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow">
+        <div className="panel w-full max-w-sm space-y-4 p-8">
           <LoginHeading />
           <p className="text-sm text-danger">{t('app.error')}</p>
           <button
             type="button"
             onClick={() => providers.refetch()}
-            className="w-full rounded-md border border-line-strong px-4 py-2 font-medium text-ink hover:bg-soft"
+            className="btn-outline w-full px-4 py-2 text-base"
           >
             {t('app.retry')}
           </button>
@@ -98,7 +98,7 @@ export function LoginPage() {
       onClick={() => {
         window.location.href = oidc.startUrl!;
       }}
-      className="w-full rounded-md border border-line-strong px-4 py-2 font-medium text-ink hover:bg-soft"
+      className="btn-outline w-full px-4 py-2 text-base"
     >
       {t('login.sso', { provider: oidc.name ?? 'SSO' })}
     </button>
@@ -107,7 +107,7 @@ export function LoginPage() {
   if (!localEnabled) {
     return (
       <div className="flex min-h-screen items-center justify-center app-background">
-        <div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow">
+        <div className="panel w-full max-w-sm space-y-4 p-8">
           <LoginHeading />
           {notice}
           {ssoError && (
@@ -123,15 +123,12 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center app-background">
-      <form
-        onSubmit={onSubmit}
-        className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow"
-      >
+      <form onSubmit={onSubmit} className="panel w-full max-w-sm space-y-4 p-8">
         <LoginHeading />
         <label className="block">
           <span className="text-sm text-muted">{t('login.username')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+            className="field mt-1"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username"
@@ -142,7 +139,7 @@ export function LoginPage() {
           <span className="text-sm text-muted">{t('login.password')}</span>
           <input
             type="password"
-            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+            className="field mt-1"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
@@ -159,7 +156,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={mutation.isPending}
-          className="w-full rounded-md bg-primary px-4 py-2 font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
+          className="btn-primary w-full px-4 py-2 text-base"
         >
           {t('login.submit')}
         </button>

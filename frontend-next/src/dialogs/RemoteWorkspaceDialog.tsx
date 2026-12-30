@@ -135,7 +135,7 @@ export function RemoteWorkspaceDialog({
         rows={3}
         autoComplete="off"
         spellCheck={false}
-        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 font-mono text-xs bg-surface text-ink"
+        className="field-sm mt-0.5 font-mono text-xs"
         placeholder={keeps(key) ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
@@ -148,7 +148,7 @@ export function RemoteWorkspaceDialog({
       <input
         type={type}
         autoComplete="off"
-        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
+        className="field-sm mt-0.5"
         placeholder={keeps(key) ? t('remote.keepStored') : ''}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
@@ -174,7 +174,7 @@ export function RemoteWorkspaceDialog({
         <span className="text-sm text-muted">{t('remote.name')}</span>
         <input
           required
-          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+          className="field mt-1"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -183,7 +183,7 @@ export function RemoteWorkspaceDialog({
         <span className="text-sm text-muted">{t('remote.hostname')}</span>
         <input
           required
-          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 font-mono text-sm bg-surface text-ink"
+          className="field mt-1 font-mono text-sm"
           placeholder="203.0.113.10"
           value={hostname}
           onChange={(e) => setHostname(e.target.value)}
@@ -192,7 +192,7 @@ export function RemoteWorkspaceDialog({
       <label className="block">
         <span className="text-sm text-muted">{t('remote.mac')}</span>
         <input
-          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 font-mono text-sm bg-surface text-ink"
+          className="field mt-1 font-mono text-sm"
           placeholder="aa:bb:cc:dd:ee:ff"
           value={macAddress}
           onChange={(e) => setMacAddress(e.target.value)}
@@ -230,7 +230,7 @@ export function RemoteWorkspaceDialog({
                   min={1}
                   max={65535}
                   required
-                  className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
+                  className="field-sm mt-0.5"
                   value={current.port || ''}
                   onChange={(e) => patchCurrent({ port: Number(e.target.value) })}
                 />
@@ -271,7 +271,7 @@ export function RemoteWorkspaceDialog({
                         min={1}
                         max={65535}
                         placeholder="22"
-                        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
+                        className="field-sm mt-0.5"
                         value={current.sftp?.port || ''}
                         onChange={(e) =>
                           patchCurrent({
@@ -286,7 +286,7 @@ export function RemoteWorkspaceDialog({
                         autoComplete="off"
                         spellCheck={false}
                         placeholder="203.0.113.10 ssh-ed25519 AAAA…"
-                        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 font-mono text-xs bg-surface text-ink"
+                        className="field-sm mt-0.5 font-mono text-xs"
                         value={current.sftp?.hostKey ?? ''}
                         onChange={(e) =>
                           patchCurrent({

@@ -35,10 +35,7 @@ export function TemplatesPage() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <button
-          onClick={() => setEditing({ isNew: true, input: EMPTY })}
-          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={() => setEditing({ isNew: true, input: EMPTY })} className="btn-primary">
           {t('admin.templatesPage.new')}
         </button>
       </div>
@@ -58,7 +55,7 @@ export function TemplatesPage() {
       )}
 
       {templates.isSuccess && templates.data.data.length > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+        <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
@@ -88,7 +85,7 @@ export function TemplatesPage() {
                       {(tpl.protocols ?? []).map((p) => (
                         <span
                           key={p.name}
-                          className={`rounded px-1.5 py-0.5 text-xs uppercase ${
+                          className={`chip uppercase ${
                             p.default ? 'bg-tint text-on-tint' : 'bg-soft text-muted'
                           }`}
                         >
@@ -152,7 +149,7 @@ function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverh
   return (
     <span
       title={t('admin.templatesPage.sidecarsFootprint')}
-      className="whitespace-nowrap rounded border border-line-strong px-1.5 py-0.5 font-mono text-xs font-normal text-muted"
+      className="chip whitespace-nowrap border border-line-strong font-mono font-normal text-muted"
     >
       {t('admin.templatesPage.sidecarsFootprintBadge', { value: parts.join(' · ') })}
     </span>

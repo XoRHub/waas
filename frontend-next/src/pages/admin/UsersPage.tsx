@@ -29,10 +29,7 @@ export function UsersPage() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <button
-          onClick={() => setCreating(true)}
-          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={() => setCreating(true)} className="btn-primary">
           {t('admin.usersPage.new')}
         </button>
       </div>
@@ -47,7 +44,7 @@ export function UsersPage() {
       )}
 
       {users.isSuccess && (
-        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+        <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
@@ -68,10 +65,7 @@ export function UsersPage() {
                     {user.groups && user.groups.length > 0 ? (
                       <span className="flex flex-wrap gap-1">
                         {user.groups.map((g) => (
-                          <span
-                            key={g}
-                            className="rounded bg-soft px-1.5 py-0.5 text-xs text-muted"
-                          >
+                          <span key={g} className="chip bg-soft text-muted">
                             {g}
                           </span>
                         ))}
@@ -140,7 +134,6 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
     update.mutate({ id: user.id, input: { role, maxWorkspaces, groups } }, { onSuccess: onClose });
   };
 
-  const field = 'mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink';
   const report = effective.data?.data;
 
   return (
@@ -160,7 +153,7 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
     >
       <label className="block">
         <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
-        <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
+        <select className="field mt-1" value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="user">user</option>
           <option value="admin">admin</option>
         </select>
@@ -170,7 +163,7 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
         <input
           type="number"
           min={0}
-          className={field}
+          className="field mt-1"
           value={maxWorkspaces}
           onChange={(e) => setMaxWorkspaces(Number(e.target.value))}
         />
@@ -230,8 +223,6 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const field = 'mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink';
-
   return (
     <Dialog
       title={t('admin.usersPage.new')}
@@ -249,7 +240,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
       <label className="block">
         <span className="text-sm text-muted">{t('admin.usersPage.username')}</span>
         <input
-          className={field}
+          className="field mt-1"
           value={input.username}
           onChange={(e) => set({ username: e.target.value })}
           required
@@ -259,7 +250,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         <span className="text-sm text-muted">{t('admin.usersPage.email')}</span>
         <input
           type="email"
-          className={field}
+          className="field mt-1"
           value={input.email}
           onChange={(e) => set({ email: e.target.value })}
         />
@@ -268,7 +259,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         <span className="text-sm text-muted">{t('admin.usersPage.password')}</span>
         <input
           type="password"
-          className={field}
+          className="field mt-1"
           value={input.password}
           onChange={(e) => set({ password: e.target.value })}
           required
@@ -277,7 +268,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
       <label className="block">
         <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
         <select
-          className={field}
+          className="field mt-1"
           value={input.role}
           onChange={(e) => set({ role: e.target.value })}
         >

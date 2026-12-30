@@ -5,7 +5,6 @@ import { HOME_MOUNT_PATH_PATTERN } from './validate';
 import type { DeploymentRecommendation } from '@/types';
 import { GroupsPicker } from '@/components/GroupsPicker';
 import { CatalogImageField } from './CatalogImageField';
-import { field } from './fields';
 import { setHomeVolumeKey } from './homeVolume';
 
 /**
@@ -29,7 +28,7 @@ export function IdentityHeader({
       <label className="block">
         <span className="text-sm text-muted">{t('admin.templatesPage.name')}</span>
         <input
-          className={field}
+          className="field mt-1"
           value={input.name}
           onChange={(e) => onPatch({ name: e.target.value })}
           disabled={!isNew}
@@ -40,7 +39,7 @@ export function IdentityHeader({
       <label className="block">
         <span className="text-sm text-muted">{t('admin.templatesPage.displayName')}</span>
         <input
-          className={field}
+          className="field mt-1"
           value={input.displayName}
           onChange={(e) => onPatch({ displayName: e.target.value })}
           required
@@ -112,7 +111,7 @@ export function IdentityFields({
         <label className="block">
           <span className="text-sm text-muted">{t('admin.templatesPage.os')}</span>
           <select
-            className={field}
+            className="field mt-1"
             value={input.os}
             onChange={(e) =>
               onPatch({
@@ -148,7 +147,7 @@ export function IdentityFields({
             <label className="block">
               <span className="text-sm text-muted">{t('admin.templatesPage.homeSize')}</span>
               <input
-                className={field}
+                className="field mt-1"
                 value={claim?.resources?.requests?.storage ?? ''}
                 disabled={claimLocked}
                 onChange={(e) =>
@@ -162,7 +161,7 @@ export function IdentityFields({
             <label className="block">
               <span className="text-sm text-muted">{t('admin.templatesPage.storageClass')}</span>
               <input
-                className={field}
+                className="field mt-1"
                 value={claim?.storageClassName ?? ''}
                 disabled={claimLocked}
                 onChange={(e) =>
@@ -185,7 +184,7 @@ export function IdentityFields({
             <label className="block">
               <span className="text-sm text-muted">{t('admin.templatesPage.homeSizeLimit')}</span>
               <input
-                className={field}
+                className="field mt-1"
                 value={input.homeVolume?.emptyDir?.sizeLimit ?? ''}
                 onChange={(e) => setHome(['emptyDir', 'sizeLimit'], e.target.value)}
               />
@@ -193,7 +192,7 @@ export function IdentityFields({
             <label className="block">
               <span className="text-sm text-muted">{t('admin.templatesPage.homeMedium')}</span>
               <select
-                className={field}
+                className="field mt-1"
                 value={input.homeVolume?.emptyDir?.medium ?? ''}
                 onChange={(e) => setHome(['emptyDir', 'medium'], e.target.value)}
               >
@@ -206,7 +205,7 @@ export function IdentityFields({
         <label className="block">
           <span className="text-sm text-muted">{t('admin.templatesPage.homeMountPath')}</span>
           <input
-            className={`${field} font-mono`}
+            className="field mt-1 font-mono"
             value={input.homeVolume?.mountPath ?? ''}
             onChange={(e) => setHome(['mountPath'], e.target.value)}
             pattern={HOME_MOUNT_PATH_PATTERN}
@@ -231,7 +230,7 @@ export function IdentityFields({
       <label className="block">
         <span className="text-sm text-muted">{t('admin.templatesPage.logo')}</span>
         <input
-          className={field}
+          className="field mt-1"
           value={input.logo ?? ''}
           onChange={(e) => onPatch({ logo: e.target.value })}
           placeholder={t('admin.templatesPage.logoHint')}
@@ -248,7 +247,7 @@ export function IdentityFields({
       <label className="block">
         <span className="text-sm text-muted">{t('admin.templatesPage.description')}</span>
         <textarea
-          className={field}
+          className="field mt-1"
           value={input.description}
           onChange={(e) => onPatch({ description: e.target.value })}
           rows={2}

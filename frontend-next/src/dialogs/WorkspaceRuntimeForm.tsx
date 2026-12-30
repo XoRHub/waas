@@ -192,8 +192,6 @@ export function WorkspaceRuntimeForm({
   };
 
   const locked = <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>;
-  const rowSelect =
-    'rounded-md border border-line-strong px-1 py-1.5 text-xs disabled:opacity-50 bg-surface text-ink';
 
   const envEditable = canOverride('env');
   const selEditable = canOverride('nodeSelector');
@@ -254,7 +252,7 @@ export function WorkspaceRuntimeForm({
             }
           />
           <select
-            className={rowSelect}
+            className="field-sm w-auto px-1 text-xs"
             aria-label={t('portal.runtime.tolOperator')}
             value={tol.operator ?? 'Equal'}
             disabled={!tolEditable}
@@ -282,7 +280,7 @@ export function WorkspaceRuntimeForm({
             }
           />
           <select
-            className={rowSelect}
+            className="field-sm w-auto px-1 text-xs"
             aria-label={t('portal.runtime.tolEffect')}
             value={tol.effect ?? ''}
             disabled={!tolEditable}

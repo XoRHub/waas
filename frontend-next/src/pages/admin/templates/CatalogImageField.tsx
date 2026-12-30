@@ -7,7 +7,6 @@ import { useAdminImages } from '@/hooks/useApi';
 import { groupDiscovered } from '@/lib/catalogVersions';
 import { fuzzyFilter } from '@/lib/fuzzy';
 import type { CatalogImage, DeploymentRecommendation, DiscoveredImage } from '@/types';
-import { field } from './fields';
 
 /** Sentinel picker id for "no catalog — free input": resets the local
  * selection without touching the image value. Cannot collide with a
@@ -208,7 +207,7 @@ export function CatalogImageField({
                 )
               }
               title={t('admin.templatesPage.applyRecommendationHint')}
-              className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-on-primary hover:bg-primary/90"
+              className="btn-primary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
               <span aria-hidden="true">✨</span>
               {t('admin.templatesPage.applyRecommendation')}
@@ -217,7 +216,7 @@ export function CatalogImageField({
         </div>
         <input
           aria-label={t('admin.templatesPage.image')}
-          className={field}
+          className="field mt-1"
           value={image}
           onChange={(e) => {
             onChange(e.target.value);
@@ -236,7 +235,7 @@ export function CatalogImageField({
           <div
             role="listbox"
             aria-label={t('admin.templatesPage.image')}
-            className="mt-1 max-h-60 overflow-y-auto rounded-lg bg-surface py-1 shadow-lg ring-1 ring-line"
+            className="menu mt-1 max-h-60 overflow-y-auto"
           >
             {results.map(({ defaultRow: d, rows }) => (
               <ImageOptionCard
@@ -268,7 +267,7 @@ export function CatalogImageField({
           <select
             aria-label={t('admin.templatesPage.imageVersion')}
             aria-describedby={warning ? warningId : undefined}
-            className={field}
+            className="field mt-1"
             value={image}
             onChange={(e) => {
               const row = selectedGroup.rows.find((r) => r.image === e.target.value)!;

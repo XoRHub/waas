@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import type { OverrideFieldMeta, TemplateInput } from '@/hooks/useApi';
-import { fieldSm } from './fields';
 
 /**
  * User-override delegation: which fields workspace owners may override,
@@ -49,7 +48,7 @@ export function OverridesFieldset({
       <label className="mt-2 block">
         <span className="text-xs text-muted">{t('admin.templatesPage.overridesOwner')}</span>
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           value={overrides?.owner ?? ''}
           onChange={(e) => onChange({ ...overrides, owner: e.target.value })}
         />

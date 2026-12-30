@@ -39,21 +39,17 @@ export function AuditPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = Boolean(filters.actor || filters.action || filters.from || filters.to);
 
-  const inputClass =
-    'rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink ' +
-    'focus:outline-none focus:ring-2 focus:ring-focus';
-
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-3">
+      <div className="panel flex flex-wrap items-center gap-2 p-3">
         <input
-          className={inputClass}
+          className="field-sm w-auto"
           placeholder={t('admin.auditPage.filterActor')}
           value={filters.actor}
           onChange={(e) => setFilter({ actor: e.target.value })}
         />
         <input
-          className={inputClass}
+          className="field-sm w-auto"
           placeholder={t('admin.auditPage.filterAction')}
           value={filters.action}
           onChange={(e) => setFilter({ action: e.target.value })}
@@ -62,7 +58,7 @@ export function AuditPage() {
           {t('admin.auditPage.filterFrom')}
           <input
             type="date"
-            className={inputClass}
+            className="field-sm w-auto"
             value={filters.from}
             onChange={(e) => setFilter({ from: e.target.value })}
           />
@@ -71,7 +67,7 @@ export function AuditPage() {
           {t('admin.auditPage.filterTo')}
           <input
             type="date"
-            className={inputClass}
+            className="field-sm w-auto"
             value={filters.to}
             onChange={(e) => setFilter({ to: e.target.value })}
           />
@@ -92,7 +88,7 @@ export function AuditPage() {
           {hasFilters ? t('admin.auditPage.noMatch') : t('admin.auditPage.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+        <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
@@ -123,13 +119,13 @@ export function AuditPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-xl bg-surface p-3 text-sm text-muted">
+      <div className="panel flex items-center justify-between p-3 text-sm text-muted">
         <span>{t('admin.auditPage.pageOf', { page, pages, total })}</span>
         <div className="flex gap-2">
           <button
             type="button"
             disabled={page <= 1}
-            className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40"
+            className="btn-outline"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             {t('admin.auditPage.prev')}
@@ -137,7 +133,7 @@ export function AuditPage() {
           <button
             type="button"
             disabled={page >= pages}
-            className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40"
+            className="btn-outline"
             onClick={() => setPage((p) => Math.min(pages, p + 1))}
           >
             {t('admin.auditPage.next')}

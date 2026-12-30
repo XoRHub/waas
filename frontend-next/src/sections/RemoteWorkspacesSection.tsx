@@ -30,12 +30,9 @@ export function RemoteWorkspacesSection({
   if (remotes.isPending) return <SkeletonGrid count={3} />;
   if (remotes.isError) {
     return (
-      <div className="rounded-xl border border-error bg-error-bg p-6 text-center">
+      <div className="rounded-card border border-error bg-error-bg p-6 text-center">
         <p className="text-sm text-error-fg">{t('remote.loadError')}</p>
-        <button
-          onClick={() => void remotes.refetch()}
-          className="mt-3 rounded-md border border-error px-4 py-1.5 text-sm text-error-fg hover:bg-surface"
-        >
+        <button onClick={() => void remotes.refetch()} className="btn-danger mt-3 px-4">
           {t('app.retry')}
         </button>
       </div>
@@ -48,12 +45,9 @@ export function RemoteWorkspacesSection({
     <div className="space-y-4">
       <p className="wallpaper-note text-sm">{t('remote.hint')}</p>
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
+        <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
           <p className="mb-4 text-muted">{t('remote.empty')}</p>
-          <button
-            onClick={() => setEditing('new')}
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
-          >
+          <button onClick={() => setEditing('new')} className="btn-primary px-4 py-2">
             {t('remote.add')}
           </button>
         </div>
@@ -110,10 +104,7 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
       menuItems={[{ label: t('app.edit'), onClick: onEdit }]}
       buttons={
         <>
-          <button
-            onClick={connect}
-            className="flex-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
-          >
+          <button onClick={connect} className="btn-primary flex-1">
             {t('remote.connect')}
           </button>
           {target.capabilities.wake && (
@@ -121,7 +112,7 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
               onClick={() => wake.mutate(remote.id)}
               disabled={wake.isPending}
               title={t('remote.wakeHint')}
-              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft disabled:opacity-40"
+              className="btn-outline"
             >
               {t('remote.wake')}
             </button>

@@ -233,7 +233,7 @@ export function KeyRemapEditor({
             onChange({ ...value, [source]: target });
             setSource('');
           }}
-          className="w-full rounded-md bg-primary px-2 py-1.5 text-xs font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
+          className="btn-primary w-full px-2 text-xs"
           title={source ? undefined : t('keyRemap.addFirst')}
         >
           <span aria-hidden>+</span> {t('keyRemap.add')}

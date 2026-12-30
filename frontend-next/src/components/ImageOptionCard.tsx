@@ -114,7 +114,7 @@ export function ImageOptionCard({
               confidently wrong label. */}
           {(profile === 'hardened' || profile === 'normal') && (
             <span
-              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+              className={`chip shrink-0 px-1.5 text-[10px] ${
                 profile === 'hardened' ? 'bg-wait-bg text-wait-fg' : 'bg-line text-ink'
               }`}
             >

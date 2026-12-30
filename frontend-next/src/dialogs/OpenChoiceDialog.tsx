@@ -27,16 +27,10 @@ export function OpenChoiceDialog({
     >
       <p className="text-sm text-muted">{t('portal.openWhereHint')}</p>
       <div className="grid grid-cols-2 gap-2">
-        <button
-          onClick={() => onChoice(false, remember)}
-          className="rounded-md border border-line-strong px-3 py-2 text-sm text-ink hover:bg-soft"
-        >
+        <button onClick={() => onChoice(false, remember)} className="btn-outline py-2">
           {t('portal.openSameTab')}
         </button>
-        <button
-          onClick={() => onChoice(true, remember)}
-          className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={() => onChoice(true, remember)} className="btn-primary py-2">
           {t('portal.openNewTab')}
         </button>
       </div>

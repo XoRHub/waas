@@ -69,9 +69,7 @@ export function EventsDialog({
                   <td className="py-2 pr-3">
                     <span
                       className={
-                        ev.type === 'Warning'
-                          ? AMBER_PILL_CLASS
-                          : 'rounded-full bg-soft px-2 py-0.5 text-xs text-muted'
+                        ev.type === 'Warning' ? AMBER_PILL_CLASS : 'chip bg-soft text-muted'
                       }
                     >
                       {ev.type}

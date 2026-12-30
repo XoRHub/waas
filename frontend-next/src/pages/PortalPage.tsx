@@ -68,16 +68,13 @@ export function PortalPage() {
           </nav>
         </div>
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate('/view')}
-            className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft"
-          >
+          <button onClick={() => navigate('/view')} className="btn-outline">
             {t('portal.splitView')}
           </button>
           {/* Single primary action, same slot on every tab. */}
           <button
             onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : setCreating(true))}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
+            className="btn-primary"
           >
             {activeTab === 'remote' ? t('remote.add') : t('portal.newWorkspace')}
           </button>

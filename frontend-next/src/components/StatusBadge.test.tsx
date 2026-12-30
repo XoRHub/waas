@@ -9,7 +9,9 @@ import { StatusBadge } from './StatusBadge';
 describe('StatusBadge', () => {
   it('renders the translated phase with its traffic-light color', () => {
     renderWithProviders(<StatusBadge phase="Running" />);
-    expect(screen.getByText(en.portal.phase.Running)).toHaveClass('bg-ok-bg');
+    const chip = screen.getByText(en.portal.phase.Running);
+    expect(chip).toHaveClass('bg-ok-bg');
+    expect(chip.firstElementChild).toHaveClass('bg-ok');
   });
 
   it('derived transitional phases go amber', () => {
