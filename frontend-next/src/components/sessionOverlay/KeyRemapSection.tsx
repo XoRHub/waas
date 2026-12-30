@@ -19,20 +19,20 @@ export function KeyRemapSection({
   const { t } = useTranslation();
   return (
     <section className="relative space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">
+      <h4 className="text-xs uppercase tracking-wide text-muted">
         {t('keyRemap.title')}{' '}
         <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
       </h4>
       {section.state === 'unavailable' ? (
-        <p className="flex gap-1.5 rounded-md bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-400">
+        <p className="flex gap-1.5 rounded-md bg-surface/60 px-3 py-1.5 text-[11px] text-muted">
           <span className="text-xs">🔒</span>
           <span>{section.reason}</span>
         </p>
       ) : (
         <>
           <KeyRemapEditor value={value} onChange={onChange} />
-          {error && <p className="text-xs text-red-500">{error.message}</p>}
-          <p className="text-[11px] text-slate-500">{t('keyRemap.hint')}</p>
+          {error && <p className="text-xs text-danger">{error.message}</p>}
+          <p className="text-[11px] text-muted">{t('keyRemap.hint')}</p>
         </>
       )}
     </section>

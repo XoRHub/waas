@@ -17,7 +17,7 @@ export function ProtocolSwitchSection({
   if (protocols.length < 2) return null;
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.protocol')}</h4>
+      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.protocol')}</h4>
       <div className="flex gap-1">
         {protocols.map((p) => (
           <button
@@ -27,15 +27,15 @@ export function ProtocolSwitchSection({
             disabled={disabled}
             className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium uppercase ${
               p.name === active
-                ? 'bg-blue-600 text-white'
-                : 'bg-slate-700/70 text-slate-300 hover:bg-slate-600'
+                ? 'bg-primary text-on-primary'
+                : 'bg-soft text-muted hover:bg-line-strong/40'
             }`}
           >
             {p.name}
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-slate-500">{t('overlay.switchHint')}</p>
+      <p className="text-[11px] text-muted">{t('overlay.switchHint')}</p>
     </section>
   );
 }

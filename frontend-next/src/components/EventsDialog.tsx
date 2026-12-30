@@ -41,19 +41,17 @@ export function EventsDialog({
       maxWidth="max-w-3xl"
       footer={<CancelButton onClick={onClose} label={t('app.close')} />}
     >
-      {query.isLoading && (
-        <p className="py-6 text-center text-sm text-slate-400">{t('app.loading')}</p>
-      )}
+      {query.isLoading && <p className="py-6 text-center text-sm text-muted">{t('app.loading')}</p>}
       {query.isError && (
-        <p className="py-6 text-center text-sm text-red-600">{query.error.message}</p>
+        <p className="py-6 text-center text-sm text-danger">{query.error.message}</p>
       )}
       {!query.isLoading && !query.isError && events.length === 0 && (
-        <p className="py-6 text-center text-sm text-slate-400">{t('portal.events.empty')}</p>
+        <p className="py-6 text-center text-sm text-muted">{t('portal.events.empty')}</p>
       )}
       {events.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-400">
+            <thead className="text-xs uppercase text-muted">
               <tr>
                 <th className="py-2 pr-3">{t('portal.events.type')}</th>
                 <th className="py-2 pr-3">{t('portal.events.reason')}</th>
@@ -62,7 +60,7 @@ export function EventsDialog({
                 <th className="py-2 pr-3 text-right">{t('portal.events.age')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+            <tbody className="divide-y divide-line">
               {events.map((ev, i) => (
                 <tr
                   key={`${ev.objectKind}-${ev.objectName}-${ev.reason}-${i}`}
@@ -73,20 +71,18 @@ export function EventsDialog({
                       className={
                         ev.type === 'Warning'
                           ? AMBER_PILL_CLASS
-                          : 'rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                          : 'rounded-full bg-soft px-2 py-0.5 text-xs text-muted'
                       }
                     >
                       {ev.type}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
-                    {ev.reason}
-                  </td>
-                  <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{ev.message}</td>
-                  <td className="whitespace-nowrap py-2 pr-3 text-xs text-slate-400">
+                  <td className="whitespace-nowrap py-2 pr-3 font-medium text-ink">{ev.reason}</td>
+                  <td className="py-2 pr-3 text-muted">{ev.message}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-xs text-muted">
                     {ev.objectKind}/{ev.objectName}
                   </td>
-                  <td className="whitespace-nowrap py-2 pr-3 text-right text-xs text-slate-400">
+                  <td className="whitespace-nowrap py-2 pr-3 text-right text-xs text-muted">
                     {eventAge(ev.lastSeen)}
                     {ev.count > 1 && ` ×${ev.count}`}
                   </td>

@@ -43,7 +43,7 @@ export function UserMenu() {
         aria-expanded={open}
       >
         <Avatar user={user} size="sm" />
-        <span className="hidden text-sm text-slate-700 sm:inline dark:text-slate-200">
+        <span className="hidden text-sm text-ink sm:inline">
           {user.displayName || user.username}
         </span>
       </button>
@@ -53,7 +53,7 @@ export function UserMenu() {
           <div role="presentation" className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <div
             role="menu"
-            className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"
+            className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-lg bg-surface py-1 shadow-lg ring-1 ring-line"
           >
             <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
             <MenuItem onClick={toggleTheme}>
@@ -82,7 +82,7 @@ function MenuItem({ onClick, children }: { onClick: () => void; children: React.
     <button
       role="menuitem"
       onClick={onClick}
-      className="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+      className="block w-full px-4 py-2 text-left text-sm text-ink hover:bg-soft"
     >
       {children}
     </button>

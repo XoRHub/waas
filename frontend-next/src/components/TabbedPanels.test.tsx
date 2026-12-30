@@ -276,7 +276,7 @@ describe('TabbedPanels — sidebar', () => {
     const alpha = screen.getByRole('button', { name: 'Alpha' });
     const beta = screen.getByRole('button', { name: 'Beta' });
     expect(alpha).toHaveAttribute('aria-current', 'true');
-    expect(alpha.className).toContain('bg-blue-50');
+    expect(alpha).toHaveClass('bg-soft');
     expect(beta).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('heading', { name: 'Alpha' }).parentElement?.textContent).toBe(
       'One/Alpha',
@@ -285,7 +285,7 @@ describe('TabbedPanels — sidebar', () => {
     await userEvent.click(beta);
     expect(beta).toHaveAttribute('aria-current', 'true');
     expect(alpha).not.toHaveAttribute('aria-current');
-    expect(alpha.className).not.toContain('bg-blue-50');
+    expect(alpha).not.toHaveClass('bg-soft');
     expect(screen.getByRole('heading', { name: 'Beta' }).parentElement?.textContent).toBe(
       'Two/Beta',
     );
@@ -302,8 +302,8 @@ describe('TabbedPanels — sidebar', () => {
     );
     const locked = screen.getByRole('button', { name: /^Gamma/ });
     expect(locked).toHaveAccessibleName('Gamma not allowed by this template or your policy');
-    expect(locked.className).toContain('text-slate-400');
-    expect(screen.getByRole('button', { name: 'Alpha' }).className).not.toContain('text-slate-400');
+    expect(locked.className).toContain('text-muted');
+    expect(screen.getByRole('button', { name: 'Alpha' }).className).not.toContain('text-muted');
 
     // Still navigable: its content is shown as the consumer passed it.
     await userEvent.click(locked);

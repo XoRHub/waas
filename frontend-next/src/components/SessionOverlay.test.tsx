@@ -273,8 +273,8 @@ describe('SessionOverlay protocol quick switch', () => {
         protocol: 'vnc',
       }),
     );
-    // And the overlay now marks VNC active (bg-blue-600 = selected).
-    expect(screen.getByRole('button', { name: /^vnc$/i }).className).toContain('bg-blue-600');
+    // And the overlay now marks VNC active (bg-primary = selected).
+    expect(screen.getByRole('button', { name: /^vnc$/i }).className).toContain('bg-primary');
     expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -311,7 +311,7 @@ describe('SessionOverlay protocol quick switch', () => {
     expect(apiMock.api.patch).not.toHaveBeenCalled();
     // No preference change — the pane never reconnects.
     expect(apiMock.api.post).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: /^ssh$/i }).className).toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^ssh$/i }).className).toContain('bg-primary');
     expect(screen.getByRole('button', { name: /^ssh$/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'false');
   });
@@ -1013,8 +1013,8 @@ describe('SessionOverlay protocol of the live session', () => {
     expect(
       screen.getByText('KasmVNC configuration (managed by the administrator)'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-blue-600');
-    expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-primary');
+    expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-primary');
   });
 });
 

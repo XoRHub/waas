@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ParamMeta } from '@/types';
 
 const fieldClass =
-  'mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  'mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink';
 
 /**
  * Usual values offered by the hybrid dropdown of non-enum parameters that
@@ -32,7 +32,7 @@ export function Segmented({
   disabled?: boolean;
 }) {
   return (
-    <span className="mt-0.5 flex w-full divide-x divide-slate-300 overflow-hidden rounded-md border border-slate-300 dark:divide-slate-600 dark:border-slate-600">
+    <span className="mt-0.5 flex w-full divide-x divide-line-strong overflow-hidden rounded-md border border-line-strong">
       {segments.map((s) => (
         <button
           key={s.value}
@@ -42,8 +42,8 @@ export function Segmented({
           onClick={() => onChange(s.value)}
           className={`flex-1 px-2 py-1.5 text-xs ${
             value === s.value
-              ? 'bg-blue-600 font-medium text-white'
-              : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
+              ? 'bg-primary font-medium text-on-primary'
+              : 'bg-surface text-muted hover:bg-soft'
           } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
         >
           {s.label}
@@ -280,28 +280,24 @@ export function ParamField({
     <Wrapper className="block">
       <span className="flex items-baseline justify-between">
         {label ? (
-          <span className="text-xs text-slate-600 dark:text-slate-300" title={meta.name}>
+          <span className="text-xs text-muted" title={meta.name}>
             {label}
           </span>
         ) : (
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{meta.name}</span>
+          <span className="font-mono text-xs text-muted">{meta.name}</span>
         )}
         {meta.live && (
-          <span className="rounded bg-emerald-100 px-1 text-[10px] uppercase text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-            live
-          </span>
+          <span className="rounded bg-ok-bg px-1 text-[10px] uppercase text-ok-fg">live</span>
         )}
       </span>
       {onChange
         ? input(onChange)
         : meta.min !== undefined && (
-            <span className="block text-xs text-slate-600 dark:text-slate-300">
+            <span className="block text-xs text-muted">
               {meta.min}–{meta.max}
             </span>
           )}
-      <span className="mt-0.5 block text-[11px] leading-tight text-slate-400 dark:text-slate-500">
-        {meta.description}
-      </span>
+      <span className="mt-0.5 block text-[11px] leading-tight text-muted">{meta.description}</span>
     </Wrapper>
   );
 }

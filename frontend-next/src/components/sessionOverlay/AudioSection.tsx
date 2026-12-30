@@ -23,7 +23,7 @@ export function AudioSection({
   if (!controls && !section.unenforced) return null;
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.audio')}</h4>
+      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.audio')}</h4>
       {controls && (
         <>
           {section.playback && (
@@ -35,7 +35,7 @@ export function AudioSection({
               onChange={audio.toggle}
             />
           )}
-          {audio.error && <p className="text-[11px] text-amber-300/90">{t(audio.error)}</p>}
+          {audio.error && <p className="text-[11px] text-wait-fg">{t(audio.error)}</p>}
           {section.microphone && (
             <OverlayToggle
               label={t('overlay.microphone')}
@@ -45,8 +45,8 @@ export function AudioSection({
               onChange={mic.toggle}
             />
           )}
-          {mic.error && <p className="text-[11px] text-amber-300/90">{t(mic.error)}</p>}
-          <p className="text-[11px] text-slate-500">{t('overlay.audioHint')}</p>
+          {mic.error && <p className="text-[11px] text-wait-fg">{t(mic.error)}</p>}
+          <p className="text-[11px] text-muted">{t('overlay.audioHint')}</p>
         </>
       )}
       {section.unenforced && <UnenforcedWarning protocol={protocol} />}

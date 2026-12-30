@@ -5,17 +5,17 @@ import type { EffectivePhase } from '@/lib/lifecycle';
 // Pausing/Resuming are DERIVED transitional states (spec intent vs CR
 // status, see lib/lifecycle) — amber like the other converging phases.
 const PHASE_STYLES: Record<EffectivePhase, string> = {
-  Running: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-  Provisioning: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-  Pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-  Pausing: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-  Resuming: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
+  Running: 'bg-ok-bg text-ok-fg',
+  Provisioning: 'bg-wait-bg text-wait-fg',
+  Pending: 'bg-wait-bg text-wait-fg',
+  Pausing: 'bg-wait-bg text-wait-fg',
+  Resuming: 'bg-wait-bg text-wait-fg',
   // Paused = manual scale-to-0 (blue, user-driven); Stopped = scheduled
   // downtime (grey, system-driven).
-  Paused: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-  Stopped: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-  Failed: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-  Terminating: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+  Paused: 'bg-pause-bg text-pause-fg',
+  Stopped: 'bg-stop-bg text-stop-fg',
+  Failed: 'bg-error-bg text-error-fg',
+  Terminating: 'bg-stop-bg text-stop-fg',
 };
 
 export function StatusBadge({ phase }: { phase: EffectivePhase }) {

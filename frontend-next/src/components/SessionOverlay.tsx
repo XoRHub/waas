@@ -348,16 +348,16 @@ export function SessionOverlay({
         title={`${t('overlay.title')} (Ctrl+Alt+M)`}
         aria-label={t('overlay.title')}
         aria-expanded={open}
-        className="absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/70 text-white opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
+        className="dark absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-canvas/70 text-ink opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
       >
         ⚙
       </button>
 
       {open && (
-        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-slate-900/95 p-4 text-sm text-slate-100 shadow-2xl backdrop-blur">
+        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-canvas/95 p-4 text-sm text-ink shadow-2xl backdrop-blur">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">{t('overlay.title')}</h3>
-            <span className="text-xs text-slate-400">Ctrl+Alt+M · Esc</span>
+            <span className="text-xs text-muted">Ctrl+Alt+M · Esc</span>
           </div>
           {sections.map(renderSection)}
         </div>

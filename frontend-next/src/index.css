@@ -19,6 +19,13 @@ body {
   background-color: var(--waas-canvas);
 }
 
+/* Tailwind's default, half the text color, is too faint to read. */
+@layer base {
+  ::placeholder {
+    color: var(--waas-muted);
+  }
+}
+
 /* Brand wallpaper behind every page except open sessions (their auth-probe
    placeholder does show it). Opaque surfaces
    (cards, headers, the admin sidebar) sit above it. Fixed: it fills the

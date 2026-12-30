@@ -19,9 +19,7 @@ export function MetadataEditor({
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <span className="text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.labels')}
-      </span>
+      <span className="text-xs text-muted">{t('portal.runtime.labels')}</span>
       <KeyValueEditor
         value={labels}
         onChange={onLabelsChange}
@@ -30,9 +28,7 @@ export function MetadataEditor({
         valuePlaceholder={t('portal.runtime.metaValue')}
         addLabel={t('portal.runtime.addLabel')}
       />
-      <span className="block pt-1 text-xs text-slate-500 dark:text-slate-400">
-        {t('portal.runtime.annotations')}
-      </span>
+      <span className="block pt-1 text-xs text-muted">{t('portal.runtime.annotations')}</span>
       <KeyValueEditor
         value={annotations}
         onChange={onAnnotationsChange}
@@ -41,9 +37,7 @@ export function MetadataEditor({
         valuePlaceholder={t('portal.runtime.metaValue')}
         addLabel={t('portal.runtime.addAnnotation')}
       />
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('portal.runtime.metadataHint')}
-      </p>
+      <p className="text-xs text-muted">{t('portal.runtime.metadataHint')}</p>
     </div>
   );
 }

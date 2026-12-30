@@ -22,7 +22,7 @@ export function FilesSection({
   if (!controls && !section.unenforced) return null;
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.files')}</h4>
+      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.files')}</h4>
       {controls && (
         <SessionFiles
           transport={transport}
