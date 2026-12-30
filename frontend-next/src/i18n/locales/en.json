@@ -315,7 +315,13 @@
     "newPassword": "New password",
     "confirmPassword": "Confirm new password",
     "passwordMismatch": "Passwords do not match.",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "sessionMenu": "Session menu",
+    "sessionMenuHint": "Where it sits when a desktop is open. The choice applies to all your workspaces and remote machines.",
+    "sessionMenuRight": "On the right",
+    "sessionMenuRightHint": "A tall panel, everything in one column.",
+    "sessionMenuTop": "At the top",
+    "sessionMenuTopHint": "A wide menu, side by side in columns."
   },
   "admin": {
     "title": "Administration",
@@ -729,13 +735,14 @@
     "charHint": "a…",
     "newRule": "New rule",
     "addFirst": "Choose the source key first",
-    "howTo": "To choose a key: pick a named key in the list, type its character in the box next to it, or use {{sign}} and press the key itself (F5, arrows…). A rule applies once added."
+    "howTo": "To choose a key: pick a named key in the list, type its character in the box next to it, or use {{sign}} and press the key itself (F5, arrows…). A rule applies once added.",
+    "rules_one": "{{count}} rule",
+    "rules_other": "{{count}} rules"
   },
   "overlay": {
     "title": "Session menu",
-    "view": "View",
-    "openSplitView": "Open in split view",
-    "fullscreen": "Toggle full screen",
+    "openSplitView": "Split view",
+    "fullscreen": "Full screen",
     "clipboard": "Clipboard",
     "clipboardCopy": "Copy from workspace",
     "clipboardPaste": "Paste to workspace",
@@ -750,11 +757,10 @@
     "switchConfirm": "Switch to {{protocol}}? The current session will reconnect.",
     "switchHint": "Switching reconnects the session with the selected protocol.",
     "notAvailableRemote": "Not available for remote machines",
-    "clipboardManual": "Manual exchange",
     "clipboardReceived": "Received from workspace",
     "clipboardReceivedEmpty": "Nothing received yet — copy some text inside the workspace.",
-    "clipboardSendPlaceholder": "Text to send to the workspace clipboard…",
-    "clipboardSend": "Send to workspace",
+    "clipboardSendPlaceholder": "Text to send…",
+    "clipboardSend": "Send",
     "clipboardInsecureHint": "Without HTTPS the browser blocks automatic sync: use Ctrl+V inside the session to paste, and this manual exchange to fetch a copy.",
     "clipboardNative": "Native {{client}} clipboard, enforced inside the container from your policy — it cannot be toggled live during the session.",
     "files": "Files",
@@ -787,7 +793,17 @@
     "audioUnavailable": "Audio is not available on this workspace yet — restart it to enable it",
     "audioClosed": "The audio stream stopped — turn it on again",
     "micDenied": "The browser refused microphone access (permission, or no HTTPS)",
-    "audioHint": "Raw audio over the session connection: ≈1.5 Mbit/s for sound, ≈0.8 Mbit/s for the microphone."
+    "audioHint": "Raw audio over the session connection: ≈1.5 Mbit/s for sound, ≈0.8 Mbit/s for the microphone.",
+    "leave": "Leave",
+    "pin": "Keep the menu open",
+    "nativeMenu": "The other settings of this desktop are in the {{client}} menu, on the left edge of the screen.",
+    "clipboardOn": "On",
+    "clipboardOff": "Off",
+    "clipboardCopyOnly": "Copy only",
+    "clipboardPasteOnly": "Paste only",
+    "clipboardSendLabel": "Send text",
+    "clipboardCopyReceived": "Copy",
+    "clipboardCopied": "Copied"
   },
   "schedule": {
     "title": "Schedule (uptime / downtime)",

@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useProtocolMeta,
   useSaveRemoteWorkspace,
   useUpdateProfile,
+  useWorkspaceAction,
   useWorkspaceKasmVNCConfig,
 } from '@/hooks/useApi';
+import { Icon } from '@/components/Icon';
+import { TargetLogo } from '@/components/SessionCard';
 import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { connectionKey } from '@/lib/connectionKey';
@@ -26,37 +29,20 @@ import { useAuthStore } from '@/stores/authStore';
 import { useEscape, useMenuShortcut } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { paramsFor } from '@/components/ParamField';
-import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
+import type { SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
-import { menu, type MenuSection } from '@/lib/viewers/menu';
-import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
-
-// Placeholder keeping the hook order stable while neither prop is set.
-const EMPTY_TARGET: SessionTarget = {
-  id: '',
-  kind: 'workspace',
-  displayName: '',
-  subtitle: '',
-  connectUrl: '',
-  protocols: [],
-  defaultProtocol: '',
-  capabilities: {
-    pause: false,
-    wake: false,
-    splitView: false,
-    connectionSettings: false,
-    editEndpoint: false,
-    hasPhase: false,
-    reload: false,
-  },
-};
+import { menu, nativeMenu, type MenuSection } from '@/lib/viewers/menu';
+import { viewerFor } from '@/lib/viewers/registry';
+import type { RemoteWorkspace, SessionCapabilities } from '@/types';
 
 /**
  * In-session overlay: the SINGLE session menu for every desktop kind —
  * in-cluster workspaces and remote machines share this exact component,
  * parameterized by the session's capabilities. Options that do not apply
  * to a kind are disabled with the reason, never silently different.
- * Toggle with the floating button or Ctrl+Alt+M; Escape closes it.
+ * Toggle with the handle or Ctrl+Alt+M; Escape closes it, and so does going
+ * back to the desktop unless the menu is pinned. It sits on the right edge or
+ * at the top (the user's preference), never over a desktop client's own menu.
  *
  * Every control only REFLECTS rights: clipboard toggles are clamped by
  * wwt to the policy grant, params are re-validated server-side at
@@ -65,15 +51,17 @@ const EMPTY_TARGET: SessionTarget = {
  * must outlive it (drafts, toggles, audio links, mutations) lives here.
  */
 export function SessionOverlay({
-  workspace,
+  target,
   remote,
   capabilities,
   protocol: sessionProtocol,
   pane,
   audioWish,
   micWish,
+  onLeave,
 }: {
-  workspace?: Workspace;
+  target: SessionTarget;
+  /** The machine behind a remote target. */
   remote?: RemoteWorkspace;
   capabilities: SessionCapabilities | null;
   /** The protocol /connect answered; the preference stands in until then. */
@@ -82,6 +70,7 @@ export function SessionOverlay({
   /** Sound and microphone asked for: kept by the page across reconnects. */
   audioWish: AudioWish;
   micWish: AudioWish;
+  onLeave: () => void;
 }) {
   const { t } = useTranslation();
   const meta = useProtocolMeta();
@@ -89,7 +78,9 @@ export function SessionOverlay({
   const updateProfile = useUpdateProfile();
   const updateRemap = useUpdateProfile({ inlineError: true }); // own instance: its error is the remap editor's alone
   const saveRemote = useSaveRemoteWorkspace();
+  const pause = useWorkspaceAction();
   const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
   // Live clipboard state starts at the grant (wwt starts there too).
   const [copyOn, setCopyOn] = useState<boolean | null>(null);
   const [pasteOn, setPasteOn] = useState<boolean | null>(null);
@@ -115,10 +106,32 @@ export function SessionOverlay({
     if (!open) return;
     setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
   }, [open, pane, capabilities]);
-  const workspaceId = workspace?.id ?? '';
+  const isRemote = target.kind === 'remote';
+  const workspaceId = isRemote ? '' : target.id;
 
-  useMenuShortcut(() => setOpen((o) => !o));
-  useEscape(open, () => setOpen(false));
+  const close = () => {
+    setOpen(false);
+    pane.current?.focusDesktop();
+  };
+  useMenuShortcut(() => (open ? close() : setOpen(true)));
+  useEscape(open, close);
+  // The menu takes the keyboard, or Tab would stay the desktop's.
+  const focusOnMount = useCallback((node: HTMLDivElement | null) => node?.focus(), []);
+  useEffect(() => {
+    if (!open || pinned) return;
+    const closeOnDesktop = () => {
+      if (document.activeElement?.closest('[role=application]')) setOpen(false);
+    };
+    // A press in a client's iframe only tells this page that it lost the
+    // focus, before naming the iframe.
+    const onBlur = () => setTimeout(closeOnDesktop);
+    document.addEventListener('focusin', closeOnDesktop);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('focusin', closeOnDesktop);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [open, pinned]);
   // The menu is a sibling of the pane, which cannot see input here: it
   // is the user's presence all the same, for this pane's session only.
   const markActive = () => pane.current?.markActive();
@@ -126,21 +139,10 @@ export function SessionOverlay({
   // The lock lets OS-reserved shortcuts (Alt+Tab, Cmd+Tab…) reach the remote desktop.
   useEffect(bindKeyboardLock, []);
 
-  // ---- unified session descriptor: ONE shape for both kinds -----------
-  // (built before the early return: hooks below must run unconditionally)
-  const maybeTarget = workspace
-    ? targetFromWorkspace(workspace)
-    : remote
-      ? targetFromRemote(remote)
-      : null;
-  const protoSwitch = useProtocolSwitch(maybeTarget ?? EMPTY_TARGET, {
-    confirm: true,
-    live: sessionProtocol,
-  });
+  const protoSwitch = useProtocolSwitch(target, { confirm: true, live: sessionProtocol });
   const protocol = protoSwitch.active;
   // In-cluster: the waas-agent's routes, addressed by the live session id.
   const agent = useMemo(() => (sid ? agentFiles(workspaceId, sid) : null), [workspaceId, sid]);
-  const isRemote = !!remote;
   const sections = menu(protocol, capabilities, meta.data?.data, { remote: isRemote });
   // kasmvnc: audio links, each alive while wanted, offered by the menu and
   // the session is up (lib/kasmAudio.ts).
@@ -171,8 +173,6 @@ export function SessionOverlay({
     open && sections.some((s) => s.id === 'config'),
   );
 
-  if (!maybeTarget) return null;
-  const target = maybeTarget;
   const saved = user?.preferences?.workspaceSettings?.[target.id];
   const entry = target.protocols.find((p) => p.name === protocol);
   const isAdmin = user?.role === 'admin';
@@ -225,7 +225,7 @@ export function SessionOverlay({
       return;
     }
     const settings = { ...user?.preferences?.workspaceSettings };
-    settings[workspace!.id] = profileWithParams(saved, protocol, protoSwitch.preferred, cleaned);
+    settings[target.id] = profileWithParams(saved, protocol, protoSwitch.preferred, cleaned);
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
       {
@@ -235,9 +235,7 @@ export function SessionOverlay({
           // the pane's connection effect: that IS the reconnect, a second
           // one would mint a second session.
           const now = useAuthStore.getState().user?.preferences?.workspaceSettings;
-          if (
-            connectionKey(now?.[workspace!.id], 'workspace') === connectionKey(saved, 'workspace')
-          ) {
+          if (connectionKey(now?.[target.id], 'workspace') === connectionKey(saved, 'workspace')) {
             pane.current?.reconnect();
           }
         },
@@ -302,7 +300,7 @@ export function SessionOverlay({
             key={s.id}
             section={s}
             protocol={protocol}
-            transport={remote ? sftp : agent}
+            transport={isRemote ? sftp : agent}
             maxUploadBytes={capabilities?.fileUploadMaxBytes}
             onActivity={markActive}
           />
@@ -340,26 +338,138 @@ export function SessionOverlay({
     }
   };
 
+  const top = user?.preferences?.sessionMenuSide === 'top';
+  // The client's own menu comes out of the left edge: 405 px at most with a
+  // panel open (KasmVNC), its handle alone on a phone.
+  const native = nativeMenu(protocol, capabilities);
+  const place = top
+    ? `top-2.5 right-2.5 mx-auto max-h-[calc(100%-1.25rem)] max-w-[70rem] starting:-translate-y-6 ${
+        native ? 'left-12 md:left-[26rem]' : 'left-2.5'
+      }`
+    : `inset-y-2.5 right-2.5 starting:translate-x-6 ${
+        native
+          ? 'w-[min(27.5rem,calc(100%-3.625rem))] md:w-[min(27.5rem,calc(100%-26.625rem))]'
+          : 'w-[min(27.5rem,calc(100%-1.25rem))]'
+      }`;
+
+  const actions = (
+    <>
+      {target.capabilities.pause && (
+        <button
+          type="button"
+          onClick={() => {
+            // Pausing is a boundary: it deletes a home awaiting deletion.
+            if (
+              target.homeDeletionPending &&
+              !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
+            )
+              return;
+            pause.mutate({ id: target.id, action: 'pause' });
+          }}
+          // The page follows once the workspace is down.
+          disabled={pause.isPending || pause.isSuccess}
+          className="btn-outline flex-1 px-4 py-2 text-base whitespace-nowrap"
+        >
+          {t('portal.pause')}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onLeave}
+        className="btn-primary flex-1 px-4 py-2 text-base whitespace-nowrap"
+      >
+        {t('overlay.leave')}
+      </button>
+    </>
+  );
+
   return (
     <div ref={watchMenu} className="contents">
-      {/* Floating toggle: discreet until hovered. */}
+      {/* Out of the way of the native menus: their handles are on the left
+          edge, the figures of Selkies and the pull-down at the top center. */}
       <button
-        onClick={() => setOpen((o) => !o)}
+        type="button"
+        onClick={() => (open ? close() : setOpen(true))}
         title={`${t('overlay.title')} (Ctrl+Alt+M)`}
         aria-label={t('overlay.title')}
         aria-expanded={open}
-        className="dark absolute bottom-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-canvas/70 text-ink opacity-40 shadow-lg backdrop-blur transition hover:opacity-100"
+        className={`group absolute z-20 flex outline-none ${
+          top
+            ? 'top-0 right-1/4 h-2.5 w-32 translate-x-1/2 items-start pointer-coarse:h-7'
+            : 'top-1/2 right-0 h-32 w-2.5 -translate-y-1/2 justify-end pointer-coarse:w-7'
+        }`}
       >
-        ⚙
+        <span
+          className={`border border-glass bg-frame opacity-80 transition-[width,height] group-hover:bg-accent group-hover:opacity-100 group-focus-visible:bg-accent group-focus-visible:opacity-100 group-focus-visible:outline-2 group-focus-visible:outline-frame motion-reduce:transition-none ${
+            top
+              ? 'h-1.5 w-full rounded-b-control border-t-0 group-hover:h-2.5 group-focus-visible:h-2.5 pointer-coarse:h-2'
+              : 'h-full w-1.5 rounded-l-control border-r-0 group-hover:w-2.5 group-focus-visible:w-2.5 pointer-coarse:w-2'
+          }`}
+        />
       </button>
 
       {open && (
-        <div className="absolute bottom-16 right-4 z-20 max-h-[80vh] w-80 space-y-4 overflow-y-auto rounded-xl dark scheme-dark bg-canvas/95 p-4 text-sm text-ink shadow-2xl backdrop-blur">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">{t('overlay.title')}</h3>
-            <span className="text-xs text-muted">Ctrl+Alt+M · Esc</span>
+        <div
+          ref={focusOnMount}
+          role="dialog"
+          aria-label={t('overlay.title')}
+          tabIndex={-1}
+          className={`absolute z-20 flex flex-col rounded-menu border border-line-strong bg-surface text-sm text-ink shadow-card outline-none transition duration-200 starting:opacity-0 motion-reduce:transition-none ${place}`}
+        >
+          <div className="flex flex-wrap items-center gap-2 px-4.5 pt-3.5 pb-3">
+            <TargetLogo target={target} protocol={protocol} size={34} />
+            <div className="min-w-0 flex-1 pl-1">
+              <h2 title={target.displayName} className="truncate text-lg leading-snug font-bold">
+                {target.displayName}
+              </h2>
+              <p className="truncate text-muted">
+                {target.subtitle}, {viewerFor(protocol).nativeClient ?? protocol.toUpperCase()}
+              </p>
+            </div>
+            {top && <div className="flex gap-2 max-md:order-1 max-md:w-full">{actions}</div>}
+            <button
+              type="button"
+              aria-pressed={pinned}
+              aria-label={t('overlay.pin')}
+              title={t('overlay.pin')}
+              onClick={() => setPinned(!pinned)}
+              className={`focus-ring rounded-control p-2.5 ${
+                pinned ? 'bg-tint text-on-tint' : 'hover:bg-soft'
+              }`}
+            >
+              <Icon name="pin" className="size-4.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={t('app.close')}
+              title={`${t('app.close')} (Esc)`}
+              onClick={close}
+              className="focus-ring rounded-control p-2.5 hover:bg-soft"
+            >
+              <Icon name="close" className="size-4.5" />
+            </button>
           </div>
-          {sections.map(renderSection)}
+          <div
+            className={`min-h-0 flex-1 overflow-y-auto px-4.5 ${
+              top
+                ? 'grid grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] items-start gap-x-8'
+                : ''
+            }`}
+          >
+            {native && (
+              <p className="col-span-full mb-3 flex gap-2 rounded-control bg-soft px-3 py-2">
+                <Icon name="info" className="size-4.5" />
+                {t('overlay.nativeMenu', { client: native })}
+              </p>
+            )}
+            {sections.map(renderSection)}
+          </div>
+          {pause.isError && (
+            <p role="alert" className="px-4.5 py-2 break-words text-danger">
+              {pause.error.message}
+            </p>
+          )}
+          {!top && <div className="flex gap-2 border-t border-line p-4.5 pt-3">{actions}</div>}
         </div>
       )}
     </div>

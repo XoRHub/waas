@@ -124,6 +124,7 @@ vi.mock('@/components/DesktopPane', () => ({
       readRemoteClipboard: () => '',
       // Fed by input in the session menu.
       markActive: () => undefined,
+      focusDesktop: () => undefined,
     }));
     return (
       <>

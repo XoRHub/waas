@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { SessionFiles } from '@/components/SessionFiles';
+import { Section } from '@/components/sessionOverlay/Section';
 import { UnenforcedWarning } from '@/components/sessionOverlay/UnenforcedWarning';
 import type { FilesTransport } from '@/lib/sessionFiles';
 import type { MenuSection } from '@/lib/viewers/menu';
@@ -21,8 +22,7 @@ export function FilesSection({
   const controls = section.controls && !!transport;
   if (!controls && !section.unenforced) return null;
   return (
-    <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.files')}</h4>
+    <Section icon="folder" title={t('overlay.files')}>
       {controls && (
         <SessionFiles
           transport={transport}
@@ -33,6 +33,6 @@ export function FilesSection({
         />
       )}
       {section.unenforced && <UnenforcedWarning protocol={protocol} />}
-    </section>
+    </Section>
   );
 }

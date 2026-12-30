@@ -146,6 +146,21 @@ describe('ProfilePage SSO account lockdown', () => {
     );
   });
 
+  it('saves the side of the session menu with the other preferences', async () => {
+    signIn({ username: 'bob', preferences: { theme: 'dark' } });
+    renderWithProviders(<ProfilePage />);
+
+    expect(screen.getByRole('radio', { name: 'On the right' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'At the top' }));
+    await waitFor(() =>
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        { preferences: { theme: 'dark', sessionMenuSide: 'top' } },
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
   it('saves the key remap with the other preferences', async () => {
     signIn({ username: 'bob', preferences: { theme: 'dark', keyRemap: { '0xffeb': '0xffe9' } } });
     renderWithProviders(<ProfilePage />);

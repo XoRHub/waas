@@ -427,6 +427,17 @@ describe('DesktopPane key remap', () => {
       [0, 0xffe9],
     ]);
   });
+
+  it('releases held keys when the keyboard goes elsewhere', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const reset = vi.spyOn(guac.keyboards[0], 'reset');
+
+    fireEvent.blur(screen.getByRole('application'));
+
+    expect(reset).toHaveBeenCalledOnce();
+  });
 });
 
 describe('DesktopPane guacamole viewer lifecycle', () => {

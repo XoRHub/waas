@@ -211,6 +211,11 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       client.sendKeyEvent(0, sent);
     };
 
+    // The key-ups go elsewhere once the pane loses the keyboard (Ctrl+Alt+M
+    // moves it to the session menu): a held key would repeat on the desktop.
+    const releaseKeys = () => keyboard.reset();
+    container.addEventListener('blur', releaseKeys);
+
     // CSS rescale on every event; the SERVER-side resize (exec of
     // waas-resize in the pod) is debounced and self-gated to
     // in-cluster vnc — rdp/kasmvnc/remote never call the endpoint.
@@ -225,6 +230,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       over = true;
       sessionResize.detach();
       clipboard.detach();
+      container.removeEventListener('blur', releaseKeys);
       // Release held keys on the desktop (and stop their auto-repeat) while the handlers are still bound.
       keyboard.reset();
       keyboard.onkeydown = null;

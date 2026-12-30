@@ -209,16 +209,21 @@ export function audioEnabled(
 export function KasmVNCConfigView({
   config,
   variant,
+  heading = true,
 }: {
   config: string;
   variant: 'template' | 'effective';
+  /** Off where the caller already titles it. */
+  heading?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1">
-      <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
-        {t('portal.kasmvncManagedConfig')}
-      </h4>
+      {heading && (
+        <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
+          {t('portal.kasmvncManagedConfig')}
+        </h4>
+      )}
       <p className="text-xs opacity-60">
         {variant === 'effective'
           ? t('portal.kasmvncManagedConfigHintEffective')

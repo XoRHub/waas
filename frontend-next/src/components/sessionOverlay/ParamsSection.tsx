@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ParamField } from '@/components/ParamField';
+import { Section } from '@/components/sessionOverlay/Section';
 import type { ParamMeta } from '@/types';
 
 // Reconnect-scoped protocol params.
@@ -24,28 +25,35 @@ export function ParamsSection({
 }) {
   const { t } = useTranslation();
   if (params.length === 0) return null;
+  const changed = Object.keys(draft).length > 0;
   return (
-    <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-muted">
-        {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
-      </h4>
-      {params.map((pm) => (
-        <ParamField
-          key={pm.name}
-          meta={pm}
-          inherited={inherited?.[pm.name]}
-          value={draft[pm.name] ?? saved[pm.name] ?? ''}
-          onChange={(value) => onChange(pm.name, value)}
-        />
-      ))}
+    <Section
+      icon="sliders"
+      title={t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
+      // Unfolded over a change that is not applied yet.
+      open={changed}
+      wide
+    >
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-x-6 gap-y-3">
+        {params.map((pm) => (
+          <ParamField
+            key={pm.name}
+            meta={pm}
+            inherited={inherited?.[pm.name]}
+            value={draft[pm.name] ?? saved[pm.name] ?? ''}
+            onChange={(value) => onChange(pm.name, value)}
+          />
+        ))}
+      </div>
       <button
+        type="button"
         onClick={onApply}
-        disabled={Object.keys(draft).length === 0 || pending}
-        className="btn-primary w-full"
+        disabled={!changed || pending}
+        className="btn-primary w-full py-2 text-base"
       >
         {t('overlay.applyReconnect')}
       </button>
-      <p className="text-[11px] text-muted">{t('overlay.reconnectHint')}</p>
-    </section>
+      <p className="text-muted">{t('overlay.reconnectHint')}</p>
+    </Section>
   );
 }

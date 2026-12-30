@@ -53,6 +53,8 @@ export interface DesktopPaneHandle {
   /** Input outside the pane that belongs to its session (the session
    *  menu, an upload in progress): feeds the pane's idle timer. */
   markActive: () => void;
+  /** Hands the keyboard to the desktop. */
+  focusDesktop: () => void;
 }
 
 /**
@@ -165,7 +167,7 @@ export const DesktopPane = forwardRef<
     [setBoth],
   );
 
-  // A banner button unmounts focused: hand the keyboard back to the desktop
+  // A banner button or the session menu unmounts focused: hand the keyboard back to the desktop
   // (the viewer's iframe, whose page passes it on to what held it in the
   // client, else the pane guacd reads).
   const focusDesktop = () => {
@@ -183,6 +185,7 @@ export const DesktopPane = forwardRef<
     readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
     readFiles: () => viewerRef.current?.files ?? null,
     markActive,
+    focusDesktop,
   }));
 
   useEffect(() => {

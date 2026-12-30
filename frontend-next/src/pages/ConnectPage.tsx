@@ -22,7 +22,7 @@ import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { canMorph } from '@/lib/openWorkspace';
 import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
 import { templateIcon } from '@/lib/templates';
-import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
+import type { RemoteWorkspace, SessionCapabilities } from '@/types';
 
 // How long we wait for a woken workspace to become Running before giving
 // up with a clear error (no infinite spinner).
@@ -102,11 +102,11 @@ function RemoteConnect({ id }: { id: string }) {
   if (!remote) {
     return <BootScreen phase="error" text={t('connect.notFound')} onBack={back} />;
   }
-  const look = lookOf(targetFromRemote(remote));
+  const target = targetFromRemote(remote);
   if (waking) {
     return (
       <BootScreen
-        {...look}
+        {...lookOf(target)}
         phase="busy"
         text={t('remote.waking')}
         detail={t('remote.wakeWaitHint')}
@@ -117,11 +117,8 @@ function RemoteConnect({ id }: { id: string }) {
   return (
     <DesktopView
       key={`${id}/${attempt}`}
-      id={id}
-      kind="remote"
-      workspace={undefined}
+      target={target}
       remote={remote}
-      look={look}
       onUpstreamUnreachable={onUpstreamUnreachable}
     />
   );
@@ -226,16 +223,7 @@ function WorkspaceConnect({ id }: { id: string }) {
   const name = target.displayName;
 
   if (isRunning) {
-    return (
-      <DesktopView
-        key={id}
-        id={id}
-        kind="workspace"
-        workspace={workspace}
-        look={look}
-        since={startedAt}
-      />
-    );
+    return <DesktopView key={id} target={target} since={startedAt} />;
   }
 
   if (refused) {
@@ -289,26 +277,19 @@ function WorkspaceConnect({ id }: { id: string }) {
 
 // DesktopView is the actual desktop stream + overlay + leave bar.
 function DesktopView({
-  id,
-  kind,
-  workspace,
+  target,
   remote,
-  look,
   since,
   onUpstreamUnreachable,
 }: {
-  id: string;
-  kind: 'workspace' | 'remote';
-  workspace: Workspace | undefined;
+  target: SessionTarget;
   remote?: RemoteWorkspace;
-  /** The name and logo of the loader. */
-  look: SessionLoaderLook;
   /** When the page began to wait for this desktop. */
   since?: number;
   onUpstreamUnreachable?: () => void;
 }) {
   const { t } = useTranslation();
-  const back = useBack(kind);
+  const back = useBack(target.kind);
   const pane = useRef<DesktopPaneHandle>(null);
   const [state, setState] = useState<ConnectionState>('connecting');
   // What the live session allows, and its protocol (from /connect).
@@ -359,8 +340,8 @@ function DesktopView({
     >
       <DesktopPane
         ref={pane}
-        workspaceId={id}
-        kind={kind}
+        workspaceId={target.id}
+        kind={target.kind}
         onStateChange={onStateChange}
         onUpstreamUnreachable={markUnreachable}
         onCapabilities={onCapabilities}
@@ -377,7 +358,7 @@ function DesktopView({
         // Retry is a fresh /connect: new session and token (a KasmVNC iframe
         // cannot outlive its token's expiry on its own).
         loader={{
-          ...look,
+          ...lookOf(target),
           morph: true,
           since: opening ? since : undefined,
           onBack: back,
@@ -386,13 +367,14 @@ function DesktopView({
       />
       {state === 'connected' && (
         <SessionOverlay
-          workspace={workspace}
+          target={target}
           remote={remote}
           capabilities={session?.capabilities ?? null}
           protocol={session?.protocol}
           pane={pane}
           audioWish={audioWish}
           micWish={micWish}
+          onLeave={leave}
         />
       )}
     </div>

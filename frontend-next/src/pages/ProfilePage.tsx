@@ -129,6 +129,26 @@ function IdentityCard() {
   );
 }
 
+/** What the session menu covers on each side, drawn. */
+const MENU_SIDES = [
+  {
+    side: 'right',
+    label: 'profile.sessionMenuRight',
+    hint: 'profile.sessionMenuRightHint',
+    panel: { x: 156, y: 8, width: 76, height: 120 },
+    lines: 'M166 22h34M166 42h56M166 54h56M166 74h56M166 86h40',
+    button: { x: 166, y: 106, width: 56, height: 13 },
+  },
+  {
+    side: 'top',
+    label: 'profile.sessionMenuTop',
+    hint: 'profile.sessionMenuTopHint',
+    panel: { x: 24, y: 8, width: 192, height: 60 },
+    lines: 'M34 20h40M34 38h46M34 50h34M98 38h46M98 50h34M162 38h44M162 50h30',
+    button: { x: 172, y: 14, width: 34, height: 12 },
+  },
+] as const;
+
 function PreferencesCard() {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user)!;
@@ -171,6 +191,49 @@ function PreferencesCard() {
           {openInNewTab == null && (
             <p className="text-xs text-muted">{t('profile.openTargetUnset')}</p>
           )}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-sm text-muted">{t('profile.sessionMenu')}</legend>
+        <p className="text-xs text-muted">{t('profile.sessionMenuHint')}</p>
+        <div className="mt-2 grid gap-4 sm:grid-cols-2">
+          {MENU_SIDES.map(({ side, label, hint, panel, lines, button }) => (
+            <label
+              key={side}
+              className="cursor-pointer space-y-3 rounded-card border border-line-strong p-3 has-checked:border-ink has-checked:ring-1 has-checked:ring-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+            >
+              <svg viewBox="0 0 240 136" aria-hidden="true" className="w-full">
+                <rect
+                  x="1"
+                  y="1"
+                  width="238"
+                  height="134"
+                  rx="7"
+                  className="fill-tint stroke-line-strong"
+                />
+                <rect {...panel} rx="5" className="fill-surface stroke-ink stroke-[1.5]" />
+                <path d={lines} className="stroke-muted stroke-3" />
+                <rect {...button} rx="3" className="fill-primary" />
+              </svg>
+              <span className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  name="sessionMenuSide"
+                  className="mt-1"
+                  aria-describedby={`session-menu-${side}`}
+                  aria-label={t(label)}
+                  checked={(user.preferences?.sessionMenuSide || 'right') === side}
+                  onChange={() => save({ sessionMenuSide: side })}
+                />
+                <span className="text-sm text-ink">
+                  <strong>{t(label)}</strong>
+                  <span id={`session-menu-${side}`} className="block text-muted">
+                    {t(hint)}
+                  </span>
+                </span>
+              </span>
+            </label>
+          ))}
         </div>
       </fieldset>
       <Field label={t('profile.theme')}>

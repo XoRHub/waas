@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
 import type { FileEntry, FilesTransport } from '@/lib/sessionFiles';
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -171,7 +172,7 @@ export function SessionFiles({
   return (
     <div className="space-y-2">
       {/* Breadcrumb: Home / a / b, each a jump. */}
-      <div className="flex flex-wrap items-center gap-1 text-xs">
+      <div className="flex flex-wrap items-center gap-1">
         <button
           onClick={() => setDir('')}
           className={segments.length ? 'hover:underline' : 'font-medium text-ink'}
@@ -192,21 +193,22 @@ export function SessionFiles({
       </div>
 
       {error !== null ? (
-        <p className="text-[11px] text-wait-fg">{errorText(t, error)}</p>
+        <p className="text-wait-fg">{errorText(t, error)}</p>
       ) : entries === null ? (
-        <p className="text-[11px] text-muted">…</p>
+        <p className="text-muted">…</p>
       ) : entries.length === 0 ? (
-        <p className="text-[11px] text-muted">{t('overlay.filesEmpty')}</p>
+        <p className="text-muted">{t('overlay.filesEmpty')}</p>
       ) : (
-        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-md bg-surface/60 text-xs">
+        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-control border border-line">
           {entries.map((e) => (
-            <li key={e.name} className="flex items-center justify-between gap-2 px-3 py-1">
+            <li key={e.name} className="flex items-center justify-between gap-2 px-3 py-1.5">
               {e.dir ? (
                 <button
                   onClick={() => setDir(join(dir, e.name))}
                   className="truncate text-left hover:underline"
                 >
-                  📁 {e.name}
+                  <Icon name="folder" className="mr-1.5 inline size-4.5" />
+                  {e.name}
                 </button>
               ) : canDownload && transport.href ? (
                 <a
@@ -224,13 +226,13 @@ export function SessionFiles({
                       transport.download?.(join(dir, e.name), e.name),
                     )
                   }
-                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {e.name}
                 </button>
               ) : (
                 <span className="truncate text-muted" title={t('overlay.deniedByPolicy')}>
-                  {e.name} 🔒
+                  {e.name} <Icon name="lock" className="inline size-4" />
                 </span>
               )}
               {!e.dir && e.size !== undefined && (
@@ -242,7 +244,7 @@ export function SessionFiles({
       )}
 
       {canUpload && (
-        <label className="relative block w-full cursor-pointer rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus">
+        <label className="relative block w-full cursor-pointer rounded-control border border-dashed border-line-strong px-3 py-3 text-center text-base font-semibold hover:bg-soft has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus">
           <input
             type="file"
             multiple
@@ -256,20 +258,16 @@ export function SessionFiles({
           {busy === 'upload' ? t('overlay.filesUploading') : t('overlay.filesUpload')}
         </label>
       )}
-      {busy === 'download' && (
-        <p className="text-[11px] text-muted">{t('overlay.filesDownloading')}</p>
-      )}
+      {busy === 'download' && <p className="text-muted">{t('overlay.filesDownloading')}</p>}
       {uploaded !== null && (
-        <p className="text-[11px] text-muted">
+        <p className="text-muted">
           {t(transport.sftp ? 'overlay.filesUploadedHere' : 'overlay.filesUploaded', {
             count: uploaded,
           })}
         </p>
       )}
-      {uploadError !== null && (
-        <p className="text-[11px] text-muted">{errorText(t, uploadError)}</p>
-      )}
-      <p className="text-[11px] text-muted">
+      {uploadError !== null && <p className="text-muted">{errorText(t, uploadError)}</p>}
+      <p className="text-muted">
         {t(
           `overlay.filesHint${transport.sftp ? 'Remote' : ''}${
             canUpload && canDownload ? '' : canUpload ? 'UploadOnly' : 'DownloadOnly'

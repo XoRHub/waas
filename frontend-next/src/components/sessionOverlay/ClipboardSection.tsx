@@ -1,6 +1,8 @@
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClipboardStatus } from '@/components/sessionOverlay/ClipboardStatus';
 import { OverlayToggle } from '@/components/sessionOverlay/OverlayToggle';
+import { Section } from '@/components/sessionOverlay/Section';
 import { UnenforcedWarning } from '@/components/sessionOverlay/UnenforcedWarning';
 import { hasClipboardApi } from '@/lib/clipboard';
 import type { ClipboardDirection, MenuSection } from '@/lib/viewers/menu';
@@ -28,6 +30,8 @@ export function ClipboardSection({
   onSend: () => void;
 }) {
   const { t } = useTranslation();
+  const receivedId = useId();
+  const [copied, setCopied] = useState(false);
   // A denied direction names its gate: the user's own disable-* connection
   // setting (undoable: re-enable there, reconnect) reads differently from
   // an admin policy denial — mislabeling one as the other was a bug.
@@ -35,9 +39,15 @@ export function ClipboardSection({
     t(d.deniedBy === 'settings' ? 'overlay.disabledBySettings' : 'overlay.deniedByPolicy');
   const effCopy = copyOn ?? section.copy.allowed;
   const effPaste = pasteOn ?? section.paste.allowed;
+  const state = effCopy
+    ? effPaste
+      ? 'overlay.clipboardOn'
+      : 'overlay.clipboardCopyOnly'
+    : effPaste
+      ? 'overlay.clipboardPasteOnly'
+      : 'overlay.clipboardOff';
   return (
-    <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.clipboard')}</h4>
+    <Section icon="clipboard" title={t('overlay.clipboard')} value={t(state)}>
       {section.live ? (
         <>
           <OverlayToggle
@@ -62,7 +72,7 @@ export function ClipboardSection({
            in kasmvnc.yaml), so wwt cannot flip it live: the enforced
            state is shown read-only instead of dead toggles, straight
            from the grants so it never drifts from what is enforced. */
-        <div className="space-y-1.5">
+        <div>
           <ClipboardStatus
             label={t('overlay.clipboardCopy')}
             allowed={section.copy.allowed}
@@ -75,7 +85,7 @@ export function ClipboardSection({
             allowedText={t('overlay.clipboardAllowed')}
             deniedText={deniedText(section.paste)}
           />
-          <p className="text-[11px] text-muted">
+          <p className="text-muted">
             {t('overlay.clipboardNative', { client: section.nativeClient })}
           </p>
         </div>
@@ -90,50 +100,72 @@ export function ClipboardSection({
           clipboard flows verifiable regardless of browser
           permissions. */}
       {section.manual && (
-        <details className="rounded-md bg-surface/60 px-3 py-1.5">
-          <summary className="cursor-pointer text-muted">{t('overlay.clipboardManual')}</summary>
-          <div className="mt-2 space-y-2">
-            {!hasClipboardApi() && (
-              <p className="text-[11px] text-wait-fg">{t('overlay.clipboardInsecureHint')}</p>
-            )}
-            <div className="space-y-1">
-              <p className="text-[11px] uppercase tracking-wide text-muted">
-                {t('overlay.clipboardReceived')}
-              </p>
-              {effCopy && received ? (
+        <>
+          {!hasClipboardApi() && (
+            <p className="text-wait-fg">{t('overlay.clipboardInsecureHint')}</p>
+          )}
+          <div className="space-y-1.5">
+            <p id={receivedId} className="font-semibold">
+              {t('overlay.clipboardReceived')}
+            </p>
+            {effCopy && received ? (
+              <div className="flex items-start gap-1 rounded-control bg-soft p-1">
                 <textarea
                   readOnly
+                  aria-labelledby={receivedId}
                   value={received}
-                  rows={3}
+                  rows={2}
                   onFocus={(e) => e.target.select()}
-                  className="w-full rounded-md bg-canvas p-2 text-xs text-ink"
+                  className="focus-ring field-sizing-content max-h-24 min-w-0 flex-1 resize-none rounded-control bg-soft px-2 py-1.5 font-mono text-ink"
                 />
-              ) : (
-                <p className="text-[11px] text-muted">
-                  {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(section.copy)}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
+                {hasClipboardApi() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void navigator.clipboard.writeText(received).then(
+                        () => setCopied(true),
+                        () => undefined, // refused: the text is there to select
+                      )
+                    }
+                    className="btn font-semibold hover:bg-tint hover:text-on-tint"
+                  >
+                    {t(copied ? 'overlay.clipboardCopied' : 'overlay.clipboardCopyReceived')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="text-muted">
+                {effCopy
+                  ? t('overlay.clipboardReceivedEmpty')
+                  : section.copy.allowed
+                    ? t('overlay.clipboardOff')
+                    : deniedText(section.copy)}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <label className="block space-y-1.5">
+              <span className="font-semibold">{t('overlay.clipboardSendLabel')}</span>
               <textarea
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
                 placeholder={t('overlay.clipboardSendPlaceholder')}
                 rows={2}
                 disabled={!effPaste}
-                className="w-full rounded-md bg-canvas p-2 text-xs text-ink disabled:opacity-40"
+                className="field"
               />
-              <button
-                onClick={onSend}
-                disabled={!effPaste || draft === ''}
-                className="w-full rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {t('overlay.clipboardSend')}
-              </button>
-            </div>
+            </label>
+            <button
+              type="button"
+              onClick={onSend}
+              disabled={!effPaste || draft === ''}
+              className="btn-outline w-full py-2 text-base"
+            >
+              {t('overlay.clipboardSend')}
+            </button>
           </div>
-        </details>
+        </>
       )}
-    </section>
+    </Section>
   );
 }
