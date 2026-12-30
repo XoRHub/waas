@@ -372,6 +372,10 @@ ingress:
   # told otherwise:
   #   annotations:
   #     nginx.ingress.kubernetes.io/proxy-body-size: "1g"
+  # The images an administrator uploads in the appearance settings go
+  # through it as well, 5 MiB at most (a wallpaper): the API server
+  # enforces that limit itself, and the chart sets none. Whatever your
+  # controller is, its own request body limit must let 5 MiB through.
   # -- Extra annotations on the Ingress; they win over the chart's own (proxy timeouts, request buffering off). Set your controller's body limit here, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: "1g"` (ingress-nginx defaults to 1m, which cuts session file uploads).
   annotations: {}
   tls:

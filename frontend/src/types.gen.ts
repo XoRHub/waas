@@ -1205,3 +1205,96 @@ export interface WorkspaceEvent {
   firstSeen: string /* RFC3339 */;
   lastSeen: string /* RFC3339 */;
 }
+/**
+ * BrandingVisibility says who is sent a footer link or the announcement.
+ * The server filters on it: an anonymous read never carries an entry
+ * reserved to signed-in users.
+ */
+export type BrandingVisibility = string;
+export const BrandingEverywhere: BrandingVisibility = 'everywhere';
+export const BrandingBeforeSignIn: BrandingVisibility = 'before-sign-in';
+export const BrandingAfterSignIn: BrandingVisibility = 'after-sign-in';
+/**
+ * Branding is the instance appearance: what the read endpoints answer,
+ * with defaults filled in and without what the caller may not see, and
+ * what an administrator sends to replace it (PUT /admin/branding). Every
+ * text is plain text, never markup.
+ */
+export interface Branding {
+  /**
+   * ProductName replaces "WaaS" in the page title and next to the logo.
+   */
+  productName: string;
+  /**
+   * LogoHeight is in pixels; 0 keeps the portal's own.
+   */
+  logoHeight: number /* int */;
+  /**
+   * Colors overrides the portal's --waas-* variables, per theme.
+   */
+  colors: BrandingColors;
+  /**
+   * CornerStyle is "default", "square" or "round".
+   */
+  cornerStyle: string;
+  login: BrandingLogin;
+  /**
+   * Announcement is absent when there is none, or none for the caller.
+   */
+  announcement?: BrandingAnnouncement;
+  footerLinks?: BrandingLink[];
+  /**
+   * Images maps a slot (logo-light, logo-dark, favicon, wallpaper-light,
+   * wallpaper-dark) to the URL of its uploaded image. The URL changes
+   * with the image. A slot left out has no upload: the portal's own.
+   * Read-only: images have their own upload and delete.
+   */
+  images?: { [key: string]: string };
+}
+/**
+ * BrandingColors maps a token name without its --waas- prefix
+ * ("primary", "on-primary"...) to a "#rrggbb" value. A token left out
+ * keeps the portal's own color.
+ */
+export interface BrandingColors {
+  light?: { [key: string]: string };
+  dark?: { [key: string]: string };
+}
+/**
+ * BrandingLogin is the sign-in page. Empty texts keep the portal's own.
+ */
+export interface BrandingLogin {
+  /**
+   * Layout is "split" (the form beside an illustration) or "centered".
+   */
+  layout: string;
+  title: string;
+  subtitle: string;
+}
+/**
+ * BrandingAnnouncement is a short message shown to the visitors its
+ * visibility names.
+ */
+export interface BrandingAnnouncement {
+  text: string;
+  /**
+   * Level is "info" or "warning".
+   */
+  level: string;
+  visibility: BrandingVisibility;
+}
+/**
+ * BrandingLink is one footer entry. Without a URL the label shows alone.
+ */
+export interface BrandingLink {
+  label: string;
+  /**
+   * URL is http or https only.
+   */
+  url: string;
+  visibility: BrandingVisibility;
+  /**
+   * Position is "center" or "right".
+   */
+  position: string;
+}

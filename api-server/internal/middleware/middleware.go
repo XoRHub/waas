@@ -290,16 +290,25 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// MaxBodyBytes caps a request body. No route takes more: the largest
-// legitimate payload is a template or policy document, itself bounded by
-// what the Kubernetes API stores, and file transfers go through wwt.
+// MaxBodyBytes caps a request body. One route takes more, the upload of a
+// branding image: otherwise the largest legitimate payload is a template
+// or policy document, itself bounded by what the Kubernetes API stores,
+// and file transfers go through wwt.
 const MaxBodyBytes = 1 << 20
 
+// brandingImageUpload is the route MaxBody lets a larger body through on.
+const brandingImageUpload = "/api/v1/admin" + service.BrandingImagePath
+
 // MaxBody bounds every request body, authenticated or not. The handler's
-// decode turns the resulting read error into a 413.
+// decode turns the resulting read error into a 413. An image upload gets
+// the largest slot's limit here, and its own slot's in the service.
 func MaxBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		limit := int64(MaxBodyBytes)
+		if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, brandingImageUpload) {
+			limit = service.BrandingImageMaxBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
