@@ -51,10 +51,10 @@ export function TemplatesPage() {
         />
       )}
 
-      {templates.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
-      {templates.isError && <p className="text-red-600">{t('app.error')}</p>}
+      {templates.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
+      {templates.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
       {templates.isSuccess && templates.data.data.length === 0 && (
-        <p className="text-slate-500 dark:text-slate-400">{t('admin.templatesPage.empty')}</p>
+        <p className="wallpaper-note">{t('admin.templatesPage.empty')}</p>
       )}
 
       {templates.isSuccess && templates.data.data.length > 0 && (

@@ -1,0 +1,127 @@
+/* WaaS design tokens for Tailwind v4.
+   Imported by index.css, right after Tailwind.
+
+   Components use the semantic utilities generated here (bg-surface,
+   text-muted, border-line, bg-primary...), never a raw palette class such as
+   slate-400 or blue-600: an admin can change the brand at runtime by
+   overriding the --waas-* variables, and raw classes would not follow. */
+
+@theme inline {
+  --color-primary: var(--waas-primary);
+  --color-on-primary: var(--waas-on-primary);
+  --color-tint: var(--waas-tint);
+  --color-on-tint: var(--waas-on-tint);
+  --color-accent: var(--waas-accent);
+  --color-canvas: var(--waas-canvas);
+  --color-surface: var(--waas-surface);
+  --color-soft: var(--waas-soft);
+  --color-ink: var(--waas-ink);
+  --color-muted: var(--waas-muted);
+  --color-line: var(--waas-line);
+  --color-line-strong: var(--waas-line-strong);
+  --color-danger: var(--waas-danger);
+  --color-focus: var(--waas-focus);
+
+  /* Workspace states: background, text, dot. */
+  --color-ok-bg: var(--waas-ok-bg);
+  --color-ok-fg: var(--waas-ok-fg);
+  --color-ok: var(--waas-ok);
+  --color-wait-bg: var(--waas-wait-bg);
+  --color-wait-fg: var(--waas-wait-fg);
+  --color-wait: var(--waas-wait);
+  --color-pause-bg: var(--waas-pause-bg);
+  --color-pause-fg: var(--waas-pause-fg);
+  --color-pause: var(--waas-pause);
+  --color-stop-bg: var(--waas-stop-bg);
+  --color-stop-fg: var(--waas-stop-fg);
+  --color-stop: var(--waas-stop);
+  --color-error-bg: var(--waas-error-bg);
+  --color-error-fg: var(--waas-error-fg);
+  --color-error: var(--waas-error);
+
+  /* Quota gauges, by fill level: below 60 %, 60 %, 85 %, full. */
+  --color-quota-1: var(--waas-ok);
+  --color-quota-2: #e9b000;
+  --color-quota-3: #e8720c;
+  --color-quota-4: var(--waas-quota-full);
+
+  --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+
+  --shadow-card: var(--waas-shadow-card);
+  --shadow-card-hover: var(--waas-shadow-card-hover);
+  --shadow-card-idle: var(--waas-shadow-card-idle);
+
+  --radius-chip: 5px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-menu: 12px;
+}
+
+:root {
+  --waas-primary: #1d6b4a;
+  --waas-on-primary: #ffffff;
+  --waas-tint: #d6f0dd;
+  --waas-on-tint: #25212e;
+  --waas-accent: #f7b500;
+  --waas-canvas: #ffffff;
+  --waas-surface: #ffffff;
+  --waas-soft: #f2f6f3;
+  --waas-ink: #12301f;
+  --waas-muted: #55645b;
+  --waas-line: #e0e7e2;
+  --waas-line-strong: #84938a;
+  --waas-danger: #b3261e;
+  --waas-focus: #12301f;
+  --waas-quota-full: #c5291c;
+
+  --waas-shadow-card: 0 1px 2px rgb(9 28 18 / 0.12), 0 12px 26px -10px rgb(9 28 18 / 0.34);
+  --waas-shadow-card-hover: 0 1px 2px rgb(9 28 18 / 0.14), 0 18px 34px -10px rgb(9 28 18 / 0.42);
+  --waas-shadow-card-idle: 0 1px 2px rgb(9 28 18 / 0.1), 0 5px 12px -6px rgb(9 28 18 / 0.2);
+
+  --waas-ok-bg: #ddf3e5;
+  --waas-ok-fg: #14572f;
+  --waas-ok: #2fae63;
+  --waas-wait-bg: #ffedbb;
+  --waas-wait-fg: #6b4a00;
+  --waas-wait: #e09a00;
+  --waas-pause-bg: #dce9fb;
+  --waas-pause-fg: #1f4a86;
+  --waas-pause: #4c8de0;
+  --waas-stop-bg: #e8e5ed;
+  --waas-stop-fg: #4a4556;
+  --waas-stop: #8a8496;
+  --waas-error-bg: #fbddd8;
+  --waas-error-fg: #8e1f17;
+  --waas-error: #d3392b;
+}
+
+.dark {
+  --waas-primary: #8fe3b8;
+  --waas-on-primary: #25212e;
+  --waas-canvas: #1e1b26;
+  --waas-surface: #2a2633;
+  --waas-soft: #373242;
+  --waas-ink: #f7f5fa;
+  --waas-muted: #b8b2c6;
+  --waas-line: #3d3849;
+  --waas-line-strong: #857f93;
+  --waas-danger: #ff9d8f;
+  --waas-focus: #f7f5fa;
+  --waas-quota-full: #f0695c;
+
+  --waas-shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 24px -10px rgb(0 0 0 / 0.7);
+  --waas-shadow-card-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 14px 30px -10px rgb(0 0 0 / 0.85);
+  --waas-shadow-card-idle: var(--waas-shadow-card);
+
+  --waas-ok-bg: #1f4231;
+  --waas-ok-fg: #9be8bb;
+  --waas-wait-bg: #4a3a14;
+  --waas-wait-fg: #ffd978;
+  --waas-pause-bg: #22395c;
+  --waas-pause-fg: #a9ccfb;
+  --waas-stop-bg: #403b4d;
+  --waas-stop-fg: #cfc9da;
+  --waas-error-bg: #55251f;
+  --waas-error-fg: #ffb4a8;
+}

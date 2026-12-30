@@ -28,10 +28,10 @@ export function AuditPage() {
   };
 
   if (audit.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
+    return <p className="wallpaper-note">{t('app.loading')}</p>;
   }
   if (audit.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
+    return <p className="wallpaper-note text-danger">{t('app.error')}</p>;
   }
 
   const entries = audit.data.data;
@@ -46,7 +46,7 @@ export function AuditPage() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface p-3">
         <input
           className={inputClass}
           placeholder={t('admin.auditPage.filterActor')}
@@ -89,7 +89,7 @@ export function AuditPage() {
       </div>
 
       {entries.length === 0 ? (
-        <p className="text-slate-500 dark:text-slate-400">
+        <p className="wallpaper-note">
           {hasFilters ? t('admin.auditPage.noMatch') : t('admin.auditPage.empty')}
         </p>
       ) : (
@@ -127,7 +127,7 @@ export function AuditPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between rounded-xl bg-surface p-3 text-sm text-muted">
         <span>{t('admin.auditPage.pageOf', { page, pages, total })}</span>
         <div className="flex gap-2">
           <button

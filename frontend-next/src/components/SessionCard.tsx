@@ -348,11 +348,11 @@ export function FolderedGrid<T extends { id: string }>({
         <section key={folder}>
           <button
             onClick={() => setCollapsed((c) => ({ ...c, [folder]: !c[folder] }))}
-            className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200"
+            className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink"
           >
             <span className="text-xs">{collapsed[folder] ? '▶' : '▼'}</span>
             <span>📁 {folder}</span>
-            <span className="font-normal text-slate-400">({groups.get(folder)!.length})</span>
+            <span className="font-normal">({groups.get(folder)!.length})</span>
           </button>
           {!collapsed[folder] && grid(groups.get(folder)!)}
         </section>
@@ -360,9 +360,7 @@ export function FolderedGrid<T extends { id: string }>({
       {groups.has('') && (
         <section>
           {folderNames.length > 0 && (
-            <h2 className="mb-3 text-sm font-semibold text-slate-500 dark:text-slate-400">
-              {t('portal.unfiled')}
-            </h2>
+            <h2 className="mb-3 text-sm font-semibold text-ink">{t('portal.unfiled')}</h2>
           )}
           {grid(groups.get('')!)}
         </section>

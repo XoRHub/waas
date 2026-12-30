@@ -12,12 +12,12 @@ export function VolumesSection() {
 
   if (volumes.isPending) return <SkeletonGrid count={3} />;
   if (volumes.isError) {
-    return <p className="text-sm text-red-600">{t('portal.loadError')}</p>;
+    return <p className="wallpaper-note text-sm text-danger">{t('portal.loadError')}</p>;
   }
   const items = volumes.data.data;
   if (items.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
+      <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
         <p className="text-slate-500 dark:text-slate-400">{t('volumes.empty')}</p>
       </div>
     );

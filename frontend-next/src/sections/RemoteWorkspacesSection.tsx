@@ -30,11 +30,11 @@ export function RemoteWorkspacesSection({
   if (remotes.isPending) return <SkeletonGrid count={3} />;
   if (remotes.isError) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center dark:border-red-900/50 dark:bg-red-950/30">
+      <div className="rounded-xl border border-red-200 bg-error-bg p-6 text-center dark:border-red-900/50">
         <p className="text-sm text-red-700 dark:text-red-300">{t('remote.loadError')}</p>
         <button
           onClick={() => void remotes.refetch()}
-          className="mt-3 rounded-md border border-red-300 px-4 py-1.5 text-sm text-red-700 hover:bg-red-100 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/40"
+          className="mt-3 rounded-md border border-red-300 px-4 py-1.5 text-sm text-red-700 hover:bg-surface dark:border-red-800 dark:text-red-300"
         >
           {t('app.retry')}
         </button>
@@ -46,9 +46,9 @@ export function RemoteWorkspacesSection({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500 dark:text-slate-400">{t('remote.hint')}</p>
+      <p className="wallpaper-note text-sm">{t('remote.hint')}</p>
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
+        <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
           <p className="mb-4 text-slate-500 dark:text-slate-400">{t('remote.empty')}</p>
           <button
             onClick={() => setEditing('new')}
