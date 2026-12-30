@@ -1,0 +1,43 @@
+import type { ReactElement } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { expect } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes, useLocation, useNavigate } from 'react-router';
+import { renderWithProviders } from './render';
+
+const Browser = () => {
+  const { pathname, search, state } = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return (
+    <>
+      <span data-testid="path">{pathname + search}</span>
+      <span data-testid="tab">{state?.tab}</span>
+      <button onClick={() => navigate(-1)}>browser back</button>
+      <button onClick={() => void queryClient.invalidateQueries()}>poll</button>
+    </>
+  );
+};
+
+/** Renders a page on its route, as the app does: leaving it unmounts it. */
+export const renderPage = (route: string, page: ReactElement, path: string | string[]) =>
+  renderWithProviders(
+    <>
+      <Routes>
+        <Route path={route} element={page} />
+        <Route path="*" element={null} />
+      </Routes>
+      <Browser />
+    </>,
+    path,
+  );
+
+export const address = () => screen.getByTestId('path').textContent;
+/** The portal tab the current history entry opens. */
+export const portalTab = () => screen.getByTestId('tab').textContent;
+export const browserBack = () =>
+  userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+/** Reads everything again, as an event of the server would. */
+export const poll = () => userEvent.click(screen.getByRole('button', { name: 'poll' }));
+export const leftTo = (path: string) => waitFor(() => expect(address()).toBe(path));

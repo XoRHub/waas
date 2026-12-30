@@ -1,36 +1,28 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalHeader, type PortalTab } from '@/components/PortalHeader';
 import { ViewSwitch } from '@/components/ViewSwitch';
-import { useQuota } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
-import { canMorph } from '@/lib/openWorkspace';
+import { useRemoteEnabled } from '@/hooks/usePortalTabs';
+import { openWorkspace } from '@/lib/openWorkspace';
 import { QuotaGauges } from '@/sections/QuotaGauges';
 import { RemoteWorkspacesSection } from '@/sections/RemoteWorkspacesSection';
 import { VolumesSection } from '@/sections/VolumesSection';
 import { WorkspacesSection } from '@/sections/WorkspacesSection';
-import type { RemoteWorkspace } from '@/types';
 
 export function PortalPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const quota = useQuota();
   useEvents(); // live card updates (SSE), polling as fallback
-  // Remote create/edit state lives here so the primary action button
-  // stays in the same slot whatever the active tab.
-  const [remoteEditing, setRemoteEditing] = useState<RemoteWorkspace | 'new' | null>(null);
   // In the history entry: coming back from another page finds its tab again.
   const tab: PortalTab = useLocation().state?.tab ?? 'workspaces';
   const selectTab = (id: PortalTab) => navigate('/', { replace: true, state: { tab: id } });
-  const create = (search = '') =>
-    navigate(`/workspaces/new${search}`, { viewTransition: canMorph() });
+  const create = (search = '') => openWorkspace(`/workspaces/new${search}`, false, navigate);
+  const addMachine = () => openWorkspace('/remote/new', false, navigate);
 
-  // Remote Workspaces is policy-gated: the tab only exists when the
-  // resolved policy (or the admin role) opts the user in. Coming back from
-  // a machine shows it before the quota answers: the morph needs its card.
-  const remoteEnabled =
-    quota.data?.data.features?.remoteWorkspaces ?? (tab === 'remote' && quota.isPending);
+  // Coming back from a machine shows its tab before the quota answers: the
+  // morph needs its card.
+  const remoteEnabled = useRemoteEnabled(tab);
   const activeTab = tab === 'remote' && !remoteEnabled ? 'workspaces' : tab;
 
   const title = {
@@ -55,7 +47,7 @@ export function PortalPage() {
             {/* Single create action, same slot on every tab. */}
             <button
               type="button"
-              onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : create())}
+              onClick={() => (activeTab === 'remote' ? addMachine() : create())}
               className="btn-outline py-2"
             >
               <span aria-hidden="true">+ </span>
@@ -66,9 +58,7 @@ export function PortalPage() {
         </div>
 
         {activeTab === 'workspaces' && <WorkspacesSection onCreate={() => create()} />}
-        {activeTab === 'remote' && (
-          <RemoteWorkspacesSection editing={remoteEditing} setEditing={setRemoteEditing} />
-        )}
+        {activeTab === 'remote' && <RemoteWorkspacesSection onCreate={addMachine} />}
         {activeTab === 'volumes' && (
           <VolumesSection
             onReuse={(v) =>

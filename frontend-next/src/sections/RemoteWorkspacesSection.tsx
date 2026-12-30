@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { FolderedGrid, SessionCard } from '@/components/SessionCard';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
-import { RemoteWorkspaceDialog } from '@/dialogs/RemoteWorkspaceDialog';
 import {
   useDeleteRemoteWorkspace,
   useRemoteWorkspaces,
@@ -18,13 +17,7 @@ import type { RemoteWorkspace } from '@/types';
 // RemoteWorkspacesSection: machines OUTSIDE the cluster reachable through
 // guacd. A separate entity with its own lifecycle — nothing here
 // provisions or deletes cluster resources.
-export function RemoteWorkspacesSection({
-  editing,
-  setEditing,
-}: {
-  editing: RemoteWorkspace | 'new' | null;
-  setEditing: (v: RemoteWorkspace | 'new' | null) => void;
-}) {
+export function RemoteWorkspacesSection({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
   const remotes = useRemoteWorkspaces(true);
   const list = useListView();
@@ -49,21 +42,12 @@ export function RemoteWorkspacesSection({
       {items.length === 0 ? (
         <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
           <p className="mb-4 text-muted">{t('remote.empty')}</p>
-          <button onClick={() => setEditing('new')} className="btn-primary px-4 py-2">
+          <button onClick={onCreate} className="btn-primary px-4 py-2">
             {t('remote.add')}
           </button>
         </div>
       ) : (
-        <FolderedGrid
-          items={items}
-          renderCard={(rw) => <RemoteCard key={rw.id} remote={rw} onEdit={() => setEditing(rw)} />}
-        />
-      )}
-      {editing && (
-        <RemoteWorkspaceDialog
-          remote={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-        />
+        <FolderedGrid items={items} renderCard={(rw) => <RemoteCard key={rw.id} remote={rw} />} />
       )}
     </div>
   );
@@ -73,7 +57,7 @@ export function RemoteWorkspacesSection({
 // contributes what is specific to registered machines (connect, WoL,
 // endpoint/credentials editing). Chips, folders, menu and delete come
 // from the shared card.
-function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () => void }) {
+function RemoteCard({ remote }: { remote: RemoteWorkspace }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const remove = useDeleteRemoteWorkspace();
@@ -99,7 +83,12 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
           </span>
         </p>
       }
-      menuItems={[{ label: t('app.edit'), onClick: onEdit }]}
+      menuItems={[
+        {
+          label: t('app.edit'),
+          onClick: () => openWorkspace(`/remote/${remote.id}/edit`, false, navigate),
+        },
+      ]}
       buttons={
         <>
           <button type="button" onClick={connect} className="btn-primary flex-1 py-2">

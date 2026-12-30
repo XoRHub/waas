@@ -6,7 +6,6 @@ import { Icon } from '@/components/Icon';
 import { useNextTransitionLabel } from '@/components/ScheduleEditor';
 import { FolderedGrid, SessionCard } from '@/components/SessionCard';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
-import { ConnectionSettingsDialog } from '@/dialogs/ConnectionSettingsDialog';
 import { DeleteWorkspaceDialog } from '@/dialogs/DeleteWorkspaceDialog';
 import { OpenChoiceDialog } from '@/dialogs/OpenChoiceDialog';
 import {
@@ -102,7 +101,6 @@ function WorkspaceCard({
   const updateProfile = useUpdateProfile();
   const nextTransitionLabel = useNextTransitionLabel();
   const [asking, setAsking] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
 
   const target = targetFromWorkspace(workspace, template, icon);
@@ -183,7 +181,10 @@ function WorkspaceCard({
             label: t('portal.openInSplitView'),
             onClick: () => navigate(`/view?ws=${workspace.id}`),
           },
-          { label: t('portal.connectionSettings'), onClick: () => setSettingsOpen(true) },
+          {
+            label: t('portal.settings.menu'),
+            onClick: () => openWorkspace(`/workspaces/${workspace.id}/settings`, false, navigate),
+          },
           { label: t('portal.events.menu'), onClick: () => setEventsOpen(true) },
         ]}
         buttons={
@@ -235,9 +236,6 @@ function WorkspaceCard({
           title={workspace.displayName ?? workspace.name}
           onClose={() => setEventsOpen(false)}
         />
-      )}
-      {settingsOpen && (
-        <ConnectionSettingsDialog workspace={workspace} onClose={() => setSettingsOpen(false)} />
       )}
     </>
   );

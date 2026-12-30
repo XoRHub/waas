@@ -51,10 +51,15 @@ it('shows the footer on the profile page', async () => {
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
 });
 
-it('opens the new workspace page', async () => {
+it.each([
+  ['/workspaces/new', 'New workspace'],
+  ['/workspaces/w1/settings', 'Settings'],
+  ['/remote/new', 'Add a machine'],
+  ['/remote/r1/edit', 'Edit the machine'],
+])('opens the page %s', async (path, name) => {
   signIn({ username: 'alice' });
-  open('/workspaces/new');
-  expect(await screen.findByRole('heading', { name: 'New workspace' })).toBeInTheDocument();
+  open(path);
+  expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
 });
 

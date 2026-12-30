@@ -358,7 +358,7 @@ describe('SessionOverlay reconnect params', () => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
 
-  // The overlay and the connection-settings dialog read the same profile
+  // The overlay and the workspace settings page read the same profile
   // values, but the dialog also surfaces the template-locked value as the
   // "Default (X)" segment (ProtocolParamsForm placeholders). The overlay
   // used to render the raw registry default instead, so a template with

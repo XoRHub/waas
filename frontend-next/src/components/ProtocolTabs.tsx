@@ -314,7 +314,7 @@ export function UserSettingsForm({
  * registry's thematic sections (display, audio, …): within a section the
  * simple params are always visible and the advanced ones sit behind a
  * per-section disclosure. Values are re-validated server-side. Shared
- * between the connection-settings dialog (instance context: the
+ * between the workspace settings page (instance context: the
  * template's resolved allow-list applies, admins bypass) and the
  * template editor (admin context: no allow-list, plus per-param and
  * per-section extra slots for the delegation controls).
@@ -416,7 +416,7 @@ export function ProtocolParamsForm({
       {renderParamExtra?.(pm)}
     </div>
   );
-  const gridClass = columns === 2 ? 'grid grid-cols-2 gap-3' : 'space-y-3';
+  const gridClass = columns === 2 ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3';
 
   return (
     <div className="space-y-4">

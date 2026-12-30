@@ -2,7 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithProviders, signIn } from '@/test/render';
+import { leftTo, renderPage } from '@/test/page';
+import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { RemoteWorkspacesSection } from './RemoteWorkspacesSection';
 
@@ -17,10 +18,8 @@ vi.mock('@/lib/api', () => ({
 const show = async (over: object = {}) => {
   apiMock.route('/api/v1/remote-workspaces', [{ ...machine, ...over }]);
   signIn({ username: 'marc' });
-  const setEditing = vi.fn();
-  renderWithProviders(<RemoteWorkspacesSection editing={null} setEditing={setEditing} />);
+  renderPage('/', <RemoteWorkspacesSection onCreate={() => {}} />, '/');
   await screen.findByRole('heading', { name: 'NAS' });
-  return setEditing;
 };
 
 it('shows the host, the stored credentials and the address it wakes', async () => {
@@ -33,9 +32,9 @@ it('shows the host, the stored credentials and the address it wakes', async () =
 });
 
 it('offers no wake without an address, and edits from the menu', async () => {
-  const setEditing = await show();
+  await show();
   expect(screen.queryByRole('button', { name: 'Wake' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Actions for NAS' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
-  expect(setEditing).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }));
+  await leftTo('/remote/r1/edit');
 });

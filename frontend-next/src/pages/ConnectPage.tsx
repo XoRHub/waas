@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   DesktopPane,
@@ -11,9 +11,9 @@ import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoade
 import { SessionOverlay } from '@/components/SessionOverlay';
 import { useRemoteWorkspaces, useWakeRemoteWorkspace } from '@/hooks/useApi';
 import { useLatest } from '@/hooks/useLatest';
+import { useToPortal } from '@/hooks/usePortalTabs';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { useWorkspaceBoot } from '@/hooks/useWorkspaceBoot';
-import { canMorph } from '@/lib/openWorkspace';
 import { targetFromRemote, type SessionTarget } from '@/lib/target';
 import type { RemoteWorkspace, SessionCapabilities } from '@/types';
 
@@ -36,12 +36,8 @@ export function ConnectPage({ kind = 'workspace' }: { kind?: 'workspace' | 'remo
 // Back to the portal, on the tab of what was opened: the opening morph,
 // backwards.
 function useBack(kind: SessionTarget['kind']) {
-  const navigate = useNavigate();
-  return () =>
-    void navigate('/', {
-      viewTransition: canMorph(),
-      state: kind === 'remote' ? { tab: 'remote' } : undefined,
-    });
+  const toPortal = useToPortal();
+  return () => toPortal(kind === 'remote' ? 'remote' : undefined);
 }
 
 function OpenedLogo({ target }: { target: SessionTarget }) {

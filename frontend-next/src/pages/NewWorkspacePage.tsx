@@ -6,14 +6,13 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import { useNavigate, useSearchParams, type NavigateOptions } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CancelButton } from '@/components/DialogActions';
+import { CancelButton, ignoreDoubleClick } from '@/components/DialogActions';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
-import { Icon } from '@/components/Icon';
+import { FormPage } from '@/components/FormPage';
 import { MetadataEditor } from '@/components/MetadataEditor';
 import { sectionedParams } from '@/components/ParamField';
-import { PortalHeader } from '@/components/PortalHeader';
 import {
   ProtocolParamsForm,
   ProtocolTabs,
@@ -38,16 +37,16 @@ import {
 } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
+import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
-import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
+import { runtimeSections } from '@/dialogs/runtimeSections';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaWith } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
-import { canMorph } from '@/lib/openWorkspace';
 import { canOverrideField, sameOverride } from '@/lib/overrides';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
@@ -114,7 +113,7 @@ const DEFAULT_HOME_SIZE = '10Gi';
  */
 export function NewWorkspacePage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const toPortal = useToPortal();
   const [params, setParams] = useSearchParams();
   useEvents(); // quota, templates and volumes move while the form is open
   const templates = useTemplates();
@@ -147,8 +146,6 @@ export function NewWorkspacePage() {
       next.set('step', step);
       return next;
     });
-  const leave = (options?: NavigateOptions) =>
-    navigate('/', { viewTransition: canMorph(), ...options });
 
   const [displayName, setDisplayName] = useState('');
   const [drafts, setDrafts] = useState(() => emptyDraft(templateRef));
@@ -392,13 +389,18 @@ export function NewWorkspacePage() {
     title: t('portal.create.leaveTitle'),
   });
 
-  const submitCreate = (paused: boolean) =>
+  // Taken by a save, given back only by its failure: isPending comes a render
+  // late, and a saved page is still there for the length of the transition.
+  const sent = useRef(false);
+  const submitCreate = (paused: boolean) => {
+    if (sent.current) return;
+    sent.current = true;
     create.mutate(
       { ...input, paused: paused || undefined },
       {
         onSuccess: ({ data: workspace }) => {
           // Connection tuning lives in the profile (as the post-creation
-          // "Connection settings" dialog writes it); server re-validates
+          // settings page writes it); server re-validates
           // at connect time.
           if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
             const settings = { ...user?.preferences?.workspaceSettings };
@@ -413,13 +415,15 @@ export function NewWorkspacePage() {
           }
           guard.release();
           // Back must not reopen a form ready to create it again.
-          leave({ replace: true });
+          toPortal('workspaces', { replace: true });
         },
+        onError: () => (sent.current = false),
       },
     );
+  };
 
-  // Sections of a selected template, as in the connection-settings
-  // dialog. At creation nothing is stored yet, so the tabs are purely
+  // Sections of a selected template, as in the workspace settings
+  // page. At creation nothing is stored yet, so the tabs are purely
   // right-filtered — never locked. Plain JSX constants, NOT a nested
   // component: a component recreated each render would remount and lose
   // the editors' internal drafts on every keystroke.
@@ -559,11 +563,11 @@ export function NewWorkspacePage() {
     </div>
   );
 
-  const optionTabs: RuntimeSection[] = [
+  const optionTabs: PanelTab[] = [
     ...(canOverride('schedule')
       ? [
           {
-            id: 'schedule' as const,
+            id: 'schedule',
             label: t('portal.runtime.schedule'),
             content: (
               <ScheduleEditor
@@ -577,7 +581,7 @@ export function NewWorkspacePage() {
     ...(canOverride('env')
       ? [
           {
-            id: 'env' as const,
+            id: 'env',
             label: t('portal.runtime.environment'),
             content: (
               <div className="space-y-2">
@@ -595,7 +599,7 @@ export function NewWorkspacePage() {
     ...(canOverride('metadata')
       ? [
           {
-            id: 'metadata' as const,
+            id: 'metadata',
             label: t('portal.runtime.metadata'),
             content: (
               <MetadataEditor
@@ -616,12 +620,11 @@ export function NewWorkspacePage() {
           {
             id: 'connection',
             label: t('portal.settingsTabConnection'),
-            group: t('tabs.groups.general'),
             content: connectionContent,
           },
         ]
       : []),
-    ...runtimeSections(optionTabs, t('portal.advancedModeHint'), t),
+    ...runtimeSections(optionTabs, t('portal.advancedModeHint')),
   ];
 
   // Something to choose about the connection, not only to read.
@@ -872,126 +875,108 @@ export function NewWorkspacePage() {
   ].flatMap(([label, allowed]) => (allowed ? [label as string] : []));
 
   return (
-    <div className="flex-1">
-      <PortalHeader
-        active="workspaces"
-        remoteEnabled={q?.features?.remoteWorkspaces ?? false}
-        onSelect={(tab) => navigate('/', { state: { tab } })}
-      />
-      <main className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
-        <form onSubmit={onSubmit} onInvalidCapture={onInvalidCapture} className="panel">
-          <div className="px-4 pt-6 sm:px-9 sm:pt-9">
-            <button
-              type="button"
-              onClick={() => leave()}
-              className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
-            >
-              <Icon name="chevron" className="size-5 rotate-90" />
-              {t('portal.tabWorkspaces')}
-            </button>
-            <h1 className="mt-2 mb-4 text-[26px] font-bold text-ink">{t('portal.newWorkspace')}</h1>
-            <div className="border-b border-line pb-5">
-              <Stepper
-                steps={steps.map((id) => ({ id, label: t(`portal.create.steps.${id}`) }))}
-                current={step}
-                label={t('portal.create.progress', { step: position + 1, total: steps.length })}
-                onSelect={goTo}
-              />
-            </div>
-
-            {waiting && (
-              <p role="status" className="py-8 text-sm text-muted">
-                {t('app.loading')}
+    <>
+      <FormPage
+        tab="workspaces"
+        title={t('portal.newWorkspace')}
+        onSubmit={onSubmit}
+        onInvalidCapture={onInvalidCapture}
+        footer={
+          <>
+            <p className="mr-auto text-sm text-muted max-sm:sr-only">
+              {t('portal.create.progress', { step: position + 1, total: steps.length })}
+            </p>
+            {step === 'check' && create.error && (
+              <p role="alert" className="order-first w-full text-sm text-danger">
+                {create.error.message}
               </p>
             )}
-            <div
-              hidden={waiting}
-              className="grid gap-x-9 gap-y-8 py-5 lg:grid-cols-[minmax(0,1fr)_236px]"
-            >
-              <div className="min-w-0">
-                <h2 ref={title} tabIndex={-1} className="text-lg font-bold text-ink outline-none">
-                  {t(`portal.create.title.${step}`)}
-                </h2>
-                <p className="mb-5 text-[15px] text-muted">{t(`portal.create.intro.${step}`)}</p>
-                <div role="status" className="space-y-2 not-empty:mb-5">
-                  {/* Never a silent new home for someone who picked a volume to reuse. */}
-                  {[
-                    ...refusals,
-                    ...(chosenVolume && template && !loading && !homeVolume
-                      ? [t('volumes.reuseRefused', { name: chosenVolume.name })]
-                      : []),
-                  ].map((text) => (
-                    <p
-                      key={text}
-                      className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg"
-                    >
-                      {text}
-                    </p>
-                  ))}
-                </div>
-                {section('desktop', desktopContent)}
-                {template && (
-                  <>
-                    {section('files', filesContent)}
-                    {section('size', sizeContent)}
-                    {section(
-                      'options',
-                      // Keyed: the editors hold drafts of their own.
-                      <TabbedPanels key={templateRef} tabs={sections} variant="inline" />,
-                    )}
-                    {section('check', checkContent)}
-                  </>
-                )}
-              </div>
-              {template && (
-                <SidePanel
-                  template={template}
-                  icon={templateIcon(template, catalog.data?.data)}
-                  name={displayName || template.displayName}
-                  size={sizeText}
-                  protocol={effectiveProtocol}
-                  rights={rights}
-                  isAdmin={isAdmin}
-                />
-              )}
-            </div>
-          </div>
-          <div className="sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9">
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3">
-              <p className="mr-auto text-sm text-muted max-sm:sr-only">
-                {t('portal.create.progress', { step: position + 1, total: steps.length })}
-              </p>
-              {step === 'check' && create.error && (
-                <p role="alert" className="order-first w-full text-sm text-danger">
-                  {create.error.message}
-                </p>
-              )}
-              {/* Opened with a volume to reuse: from the volumes. */}
-              <CancelButton
-                onClick={() => leave(opened.volume ? { state: { tab: 'volumes' } } : undefined)}
-              />
-              {position > 0 && (
-                <button
-                  type="button"
-                  onClick={() => goTo(steps[position - 1])}
-                  className="btn-outline px-4 py-2"
-                >
-                  {t('portal.create.back')}
-                </button>
-              )}
+            {/* Opened with a volume to reuse: from the volumes. */}
+            <CancelButton onClick={() => toPortal(opened.volume ? 'volumes' : undefined)} />
+            {position > 0 && (
               <button
-                type="submit"
-                disabled={blocked}
-                // Create takes the place of Continue: a double click must not reach it.
-                onClick={(event) => event.detail > 1 && event.preventDefault()}
-                className="btn-primary px-4 py-2"
+                type="button"
+                onClick={() => goTo(steps[position - 1])}
+                className="btn-outline px-4 py-2"
               >
-                {step === 'check' ? t('app.create') : t('portal.create.continue')}
+                {t('portal.create.back')}
               </button>
+            )}
+            <button
+              type="submit"
+              disabled={blocked}
+              // Create takes the place of Continue: a double click must not reach it.
+              onClick={ignoreDoubleClick}
+              className="btn-primary px-4 py-2"
+            >
+              {step === 'check' ? t('app.create') : t('portal.create.continue')}
+            </button>
+          </>
+        }
+      >
+        <div className="border-b border-line pb-5">
+          <Stepper
+            steps={steps.map((id) => ({ id, label: t(`portal.create.steps.${id}`) }))}
+            current={step}
+            label={t('portal.create.progress', { step: position + 1, total: steps.length })}
+            onSelect={goTo}
+          />
+        </div>
+
+        {waiting && (
+          <p role="status" className="py-8 text-sm text-muted">
+            {t('app.loading')}
+          </p>
+        )}
+        <div
+          hidden={waiting}
+          className="grid gap-x-9 gap-y-8 py-5 lg:grid-cols-[minmax(0,1fr)_236px]"
+        >
+          <div className="min-w-0">
+            <h2 ref={title} tabIndex={-1} className="text-lg font-bold text-ink outline-none">
+              {t(`portal.create.title.${step}`)}
+            </h2>
+            <p className="mb-5 text-[15px] text-muted">{t(`portal.create.intro.${step}`)}</p>
+            <div role="status" className="space-y-2 not-empty:mb-5">
+              {/* Never a silent new home for someone who picked a volume to reuse. */}
+              {[
+                ...refusals,
+                ...(chosenVolume && template && !loading && !homeVolume
+                  ? [t('volumes.reuseRefused', { name: chosenVolume.name })]
+                  : []),
+              ].map((text) => (
+                <p key={text} className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg">
+                  {text}
+                </p>
+              ))}
             </div>
+            {section('desktop', desktopContent)}
+            {template && (
+              <>
+                {section('files', filesContent)}
+                {section('size', sizeContent)}
+                {section(
+                  'options',
+                  // Keyed: the editors hold drafts of their own.
+                  <TabbedPanels key={templateRef} tabs={sections} variant="inline" />,
+                )}
+                {section('check', checkContent)}
+              </>
+            )}
           </div>
-        </form>
-      </main>
+          {template && (
+            <SidePanel
+              template={template}
+              icon={templateIcon(template, catalog.data?.data)}
+              name={displayName || template.displayName}
+              size={sizeText}
+              protocol={effectiveProtocol}
+              rights={rights}
+              isAdmin={isAdmin}
+            />
+          )}
+        </div>
+      </FormPage>
       {guard.dialog}
       {/* Outside the form: it has one of its own, and forms cannot nest. */}
       {slotDialogOpen && q?.maxRunningWorkspaces != null && (
@@ -1025,6 +1010,6 @@ export function NewWorkspacePage() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
