@@ -64,6 +64,21 @@ describe('nextOccurrence', () => {
     expect(next?.toISOString()).toBe('2026-07-06T10:00:00.000Z'); // 12:00 Paris
   });
 
+  it('looks past the elapsed hours of a later expression', () => {
+    const next = nextOccurrence(['0 22 * * *', '0 8,12 * * *'], 'Europe/Paris', monday10Paris);
+    expect(next?.toISOString()).toBe('2026-07-06T10:00:00.000Z'); // 12:00 Paris
+  });
+
+  it('finds a monthly edge past the short months', () => {
+    // The 31st, asked right after August's: September has none.
+    const next = nextOccurrence(['0 20 31 * *'], 'Europe/Paris', new Date('2026-08-31T18:00:00Z'));
+    expect(next?.toISOString()).toBe('2026-10-31T19:00:00.000Z'); // 20:00 Paris, CET
+  });
+
+  it('returns null for an expression that never fires', () => {
+    expect(nextOccurrence(['0 8 30 2 *'], 'Europe/Paris', monday10Paris)).toBeNull();
+  });
+
   it('returns null on invalid input', () => {
     expect(nextOccurrence(['not a cron'], 'Europe/Paris', monday10Paris)).toBeNull();
     expect(nextOccurrence(['0 8 * * *'], 'Mars/Olympus', monday10Paris)).toBeNull();

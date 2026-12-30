@@ -248,8 +248,9 @@ type WorkspaceStatus struct {
 	// +optional
 	PVCName string `json:"pvcName,omitempty"`
 
-	// NextTransition is the next scheduled up/down transition, when the
-	// workspace has a schedule. Shown on the portal card and detail view.
+	// NextTransition is the next scheduled start of a workspace that is
+	// down, or the next scheduled stop of one that is up. Absent when its
+	// schedule plans none. Shown on the portal card and detail view.
 	// +optional
 	NextTransition *ScheduledTransition `json:"nextTransition,omitempty"`
 

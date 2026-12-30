@@ -269,6 +269,13 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		ignoredSettings: protocols.ignoredSettings,
 		lifetimeRequeue: lifetimeRequeue,
 	}
+	// From the state the desktop is in, not the one wanted: a refused start
+	// leaves it down (by policy, or by the API server, which is retried
+	// meanwhile), a refused pause leaves it up.
+	down := wl.down || wl.startRefused()
+	if next, ok := schedule.Of(ws, tpl).NextTransition(r.now(), down, ws.ManualStateAt()); ok {
+		outcome.next = &waasv1alpha2.ScheduledTransition{Time: metav1.NewTime(next.Time), Up: next.Up}
+	}
 	if wl.down {
 		return r.reportDown(ctx, ws, outcome)
 	}
@@ -283,7 +290,6 @@ type powerState struct {
 	// held is the denial of the start a schedule asked of a paused
 	// workspace: the pause keeps holding.
 	held *policy.Denial
-	next *waasv1alpha2.ScheduledTransition
 	// requeue is the delay to the next schedule edge, so that the
 	// transition is applied on time; 0 without one.
 	requeue time.Duration
@@ -297,7 +303,7 @@ type powerState struct {
 func (r *WorkspaceReconciler) resolvePower(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, started bool, catalog []waasv1alpha2.WorkspaceImage) powerState {
 	now := r.now()
 	decision := schedule.Of(ws, tpl).Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
-	power := powerState{down: decision.Down, manual: decision.Manual, next: transitionStatus(decision.NextEdge)}
+	power := powerState{down: decision.Down, manual: decision.Manual}
 	// The schedule is about to start a paused workspace (the pause held
 	// until this uptime edge, or was never stamped). It holds no slot in
 	// the quota, and no admission saw it start: it is admitted here, as a
@@ -402,13 +408,6 @@ func (r *WorkspaceReconciler) clearReloadRequest(ctx context.Context, ws *waasv1
 		return fmt.Errorf("clearing reload annotation on %s: %w", ws.Name, err)
 	}
 	return nil
-}
-
-func transitionStatus(e *schedule.Edge) *waasv1alpha2.ScheduledTransition {
-	if e == nil {
-		return nil
-	}
-	return &waasv1alpha2.ScheduledTransition{Time: metav1.NewTime(e.Time), Up: e.Up}
 }
 
 // earliestRequeue returns the smallest strictly-positive duration, or 0

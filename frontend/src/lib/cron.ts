@@ -158,7 +158,7 @@ function utcFromZoned(p: ZonedParts, tz: string): Date {
   return new Date(guess);
 }
 
-const SCAN_DAYS = 8; // mirrors the operator's scan horizon
+const SCAN_DAYS = 62; // mirrors the operator's scanHorizon
 
 /**
  * nextOccurrence returns the earliest activation of any expression
@@ -188,14 +188,15 @@ export function nextOccurrence(exprs: string[], tz: string, from = new Date()): 
       const dowOK = cron!.dow.has(dow);
       const dayOK = cron!.domRestricted && cron!.dowRestricted ? domOK || dowOK : domOK && dowOK;
       if (!dayOK) continue;
+      let hit = false;
       for (const h of [...cron!.hour].sort((a, b) => a - b)) {
         for (const mi of [...cron!.minute].sort((a, b) => a - b)) {
           const at = utcFromZoned({ y, mo, d, h, mi }, tz);
-          if (at.getTime() > from.getTime() && (!best || at < best)) {
-            best = at;
-          }
+          if (at.getTime() <= from.getTime()) continue;
+          hit = true;
+          if (!best || at < best) best = at;
         }
-        if (best && dayOffset === 0) break; // hours are sorted: first hit of the day wins
+        if (hit) break; // hours are sorted: this cron's first hit of the day wins
       }
     }
     if (best) return best;
