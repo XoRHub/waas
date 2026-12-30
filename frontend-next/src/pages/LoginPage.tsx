@@ -13,8 +13,8 @@ function LoginHeading() {
     <div className="flex flex-col items-center gap-3 text-center">
       <BrandLogo className="h-12" />
       <div>
-        <h1 className="text-xl font-semibold text-slate-900 dark:text-white">{t('login.title')}</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{t('login.description')}</p>
+        <h1 className="text-xl font-semibold text-ink">{t('login.title')}</h1>
+        <p className="text-sm text-muted">{t('login.description')}</p>
       </div>
     </div>
   );
@@ -63,9 +63,7 @@ export function LoginPage() {
     'rights-changed': 'login.rightsChanged',
   };
   const noticeKey = signedOutReason ? NOTICE_BY_REASON[signedOutReason] : undefined;
-  const notice = !ssoError && noticeKey && (
-    <p className="text-sm text-amber-600 dark:text-amber-400">{t(noticeKey)}</p>
-  );
+  const notice = !ssoError && noticeKey && <p className="text-sm text-wait-fg">{t(noticeKey)}</p>;
 
   // Don't flash the local form while the providers request is in flight:
   // if the answer is local: false it would pop in and vanish.
@@ -79,13 +77,13 @@ export function LoginPage() {
   if (providers.isError) {
     return (
       <div className="flex min-h-screen items-center justify-center app-background">
-        <div className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow dark:bg-slate-800">
+        <div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow">
           <LoginHeading />
-          <p className="text-sm text-red-600 dark:text-red-400">{t('app.error')}</p>
+          <p className="text-sm text-danger">{t('app.error')}</p>
           <button
             type="button"
             onClick={() => providers.refetch()}
-            className="w-full rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="w-full rounded-md border border-line-strong px-4 py-2 font-medium text-ink hover:bg-soft"
           >
             {t('app.retry')}
           </button>
@@ -100,7 +98,7 @@ export function LoginPage() {
       onClick={() => {
         window.location.href = oidc.startUrl!;
       }}
-      className="w-full rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+      className="w-full rounded-md border border-line-strong px-4 py-2 font-medium text-ink hover:bg-soft"
     >
       {t('login.sso', { provider: oidc.name ?? 'SSO' })}
     </button>
@@ -109,11 +107,11 @@ export function LoginPage() {
   if (!localEnabled) {
     return (
       <div className="flex min-h-screen items-center justify-center app-background">
-        <div className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow dark:bg-slate-800">
+        <div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow">
           <LoginHeading />
           {notice}
           {ssoError && (
-            <p className="text-sm text-red-600 dark:text-red-400">
+            <p className="text-sm text-danger">
               {t('login.ssoFailed')}: {ssoError}
             </p>
           )}
@@ -127,13 +125,13 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center app-background">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow dark:bg-slate-800"
+        className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow"
       >
         <LoginHeading />
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">{t('login.username')}</span>
+          <span className="text-sm text-muted">{t('login.username')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username"
@@ -141,10 +139,10 @@ export function LoginPage() {
           />
         </label>
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">{t('login.password')}</span>
+          <span className="text-sm text-muted">{t('login.password')}</span>
           <input
             type="password"
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
@@ -152,27 +150,25 @@ export function LoginPage() {
           />
         </label>
         {notice}
-        {mutation.isError && (
-          <p className="text-sm text-red-600 dark:text-red-400">{t('login.failed')}</p>
-        )}
+        {mutation.isError && <p className="text-sm text-danger">{t('login.failed')}</p>}
         {ssoError && (
-          <p className="text-sm text-red-600 dark:text-red-400">
+          <p className="text-sm text-danger">
             {t('login.ssoFailed')}: {ssoError}
           </p>
         )}
         <button
           type="submit"
           disabled={mutation.isPending}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="w-full rounded-md bg-primary px-4 py-2 font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
         >
           {t('login.submit')}
         </button>
         {ssoButton && (
           <>
             <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-slate-200 dark:bg-slate-600" />
-              <span className="text-xs uppercase text-slate-400">{t('login.or')}</span>
-              <span className="h-px flex-1 bg-slate-200 dark:bg-slate-600" />
+              <span className="h-px flex-1 bg-line" />
+              <span className="text-xs uppercase text-muted">{t('login.or')}</span>
+              <span className="h-px flex-1 bg-line" />
             </div>
             {ssoButton}
           </>
