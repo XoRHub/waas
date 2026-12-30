@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { useAuthStore } from '@/stores/authStore';
@@ -20,10 +20,11 @@ vi.mock('@/lib/theme', () => ({
   watchSystemTheme: vi.fn(() => () => {}),
 }));
 
-describe('ProfilePage SSO account lockdown', () => {
+describe('ProfilePage', () => {
   beforeEach(() => {
     apiMock.api.patch.mockClear();
     apiMock.route('/api/v1/auth/providers', { local: true, oidc: { enabled: true } });
+    apiMock.route('/api/v1/me/quota', { features: {} });
     // The hook writes the PATCH response back into the auth store — echo
     // the signed-in user so downstream renders keep a real one.
     apiMock.api.patch.mockImplementation(() =>
@@ -31,26 +32,31 @@ describe('ProfilePage SSO account lockdown', () => {
     );
   });
 
-  it('disables identity and password editing for an SSO account', () => {
-    signIn({ username: 'alice', sso: true, preferences: {} });
+  it('shows an SSO account its identity, with nothing to edit nor password', () => {
+    signIn({
+      username: 'alice',
+      displayName: 'Alice Martin',
+      email: 'alice@example.com',
+      role: 'admin',
+      groups: ['dev', 'ops'],
+      sso: true,
+      preferences: {},
+    });
     renderWithProviders(<ProfilePage />);
 
-    expect(screen.getByLabelText('Display name')).toBeDisabled();
-    expect(screen.getByLabelText('Email')).toBeDisabled();
-    expect(screen.getByLabelText('Current password')).toBeDisabled();
-    expect(screen.getByLabelText('New password')).toBeDisabled();
-    expect(screen.getByLabelText('Confirm new password')).toBeDisabled();
-    for (const save of screen.getAllByRole('button', { name: 'Save' })) {
-      expect(save).toBeDisabled();
-    }
+    expect(screen.getByText('Alice Martin', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Administrator, groups dev, ops')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Your identity is managed by your identity provider and cannot be edited here.',
-      ),
+      screen.getByText('Managed by your identity provider. It cannot be edited here.'),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'You sign in through your identity provider — there is no local password to change here.',
+        'You sign in with your identity provider. There is no WaaS password to change here.',
       ),
     ).toBeInTheDocument();
   });
@@ -59,12 +65,12 @@ describe('ProfilePage SSO account lockdown', () => {
     signIn({ username: 'alice', sso: true, hasPassword: true, preferences: {} });
     renderWithProviders(<ProfilePage />);
 
-    expect(screen.getByLabelText('Display name')).toBeDisabled();
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument();
     const current = screen.getByLabelText('Current password');
     expect(current).toBeEnabled();
     expect(
       screen.queryByText(
-        'You sign in through your identity provider — there is no local password to change here.',
+        'You sign in with your identity provider. There is no WaaS password to change here.',
       ),
     ).not.toBeInTheDocument();
 
@@ -93,11 +99,10 @@ describe('ProfilePage SSO account lockdown', () => {
 
     expect(
       await screen.findByText(
-        'You sign in through your identity provider — there is no local password to change here.',
+        'You sign in with your identity provider. There is no WaaS password to change here.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Current password')).toBeDisabled();
-    expect(screen.getByLabelText('New password')).toBeDisabled();
+    expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
   });
 
   it('keeps preferences editable for an SSO account', async () => {
@@ -176,5 +181,53 @@ describe('ProfilePage SSO account lockdown', () => {
         expect.any(AbortSignal),
       ),
     );
+  });
+
+  it('holds back a password that is not confirmed', () => {
+    signIn({ username: 'bob', hasPassword: true, preferences: {} });
+    renderWithProviders(<ProfilePage />);
+
+    const confirm = screen.getByLabelText('Confirm new password');
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-password' } });
+    fireEvent.change(confirm, { target: { value: 'other' } });
+    expect(confirm).toHaveAccessibleDescription('Passwords do not match.');
+    fireEvent.submit(confirm.closest('form')!);
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
+
+  it('answers next to the preference that could not be saved', async () => {
+    apiMock.api.patch.mockRejectedValue(new Error('refused'));
+    signIn({ username: 'bob', preferences: {} });
+    renderWithProviders(<ProfilePage />);
+
+    expect(
+      screen.getByText('Not chosen yet. You will be asked the first time you open one.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'New tab' }));
+    const group = screen.getByRole('radiogroup', { name: 'Workspace opening' });
+    expect(await within(group).findByRole('alert')).toHaveTextContent('refused');
+  });
+
+  it('asks before leaving what is typed and not saved', async () => {
+    signIn({ username: 'bob', displayName: 'Bob', hasPassword: true, preferences: {} });
+    renderWithProviders(<ProfilePage />, '/profile');
+    const back = screen.getByRole('button', { name: 'Back to portal' });
+
+    for (const [label, value, saved] of [
+      ['Display name', 'Bobby', 'Bob'],
+      ['New password', 'new-password', ''],
+      ['Source key', '0xffeb', ''],
+    ]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fireEvent.click(back);
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Leave without saving your profile?',
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+      fireEvent.change(screen.getByLabelText(label), { target: { value: saved } });
+    }
+    fireEvent.click(back);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
