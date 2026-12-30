@@ -80,7 +80,9 @@ export function useWorkspaceBoot(
       if (Date.now() - startedAt > WAKE_TIMEOUT_MS) {
         setTimedOut(true);
       } else {
-        void workspaces.refetch();
+        // Not cancelling: several panes may be polling the same list, and
+        // would keep cancelling each other's request.
+        void workspaces.refetch({ cancelRefetch: false });
       }
     }, 2500);
     return () => clearInterval(timer);

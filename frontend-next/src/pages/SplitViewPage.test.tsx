@@ -57,6 +57,9 @@ beforeEach(() => {
   mounts.length = 0;
   reconnects.length = 0;
   window.history.replaceState(null, '', '/');
+  // Wide enough for the ratio bounds to come before the pixel ones.
+  window.innerWidth = 4006;
+  window.innerHeight = 3006;
 });
 
 const paneOf = (ws: string) => screen.getByTestId(ws).parentElement as HTMLElement;
@@ -134,7 +137,7 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     HTMLElement.prototype.releasePointerCapture = () => {};
     HTMLElement.prototype.hasPointerCapture = () => true;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(0, 0, 1006, 806),
+      new DOMRect(0, 0, 4006, 3006),
     );
     await start();
     await split(null, 'Split right', 'w2');
@@ -150,10 +153,10 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
 
     drag(outer!, 0); // clamped to 0.15
     expect(paneOf('w1').style.width).toBe('calc(15% + 0px)');
-    // The inner split now spans 0.15 * 1006 + 6 = 156.9px to 1006px.
-    drag(inner!, 1006); // clamped to 0.85
+    // The inner split now spans 0.15 * 4006 + 6 = 606.9px to 4006px.
+    drag(inner!, 4006); // clamped to 0.85
     expect(paneOf('w2').style.width).toBe('calc(72.25% - 5.1px)');
-    drag(inner!, 156.9 + (1006 - 156.9) / 4);
+    drag(inner!, 606.9 + (4006 - 606.9) / 4);
     expect(paneOf('w2').style.width).toBe('calc(21.25% - 1.5px)');
 
     expect(check(survivors)).toEqual([]);
@@ -182,6 +185,44 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     expect(divider.getAttribute('aria-valuenow')).toBe(divider.getAttribute('aria-valuemin'));
     expect(paneOf('w1').style.width).toBe('calc(15% + 0px)');
     expect(check(survivors)).toEqual([]);
+  });
+
+  it('keeps every pane wide enough for its bar, whatever the window and the split', async () => {
+    window.innerWidth = 1006;
+    await start();
+    await split(null, 'Split right', 'w2');
+    const outer = screen.getByRole('separator');
+    const left = (n = 20) => {
+      for (let i = 0; i < n; i++) fireEvent.keyDown(outer, { key: 'ArrowLeft' });
+    };
+    // The panes and the dividers in pixels, left to right.
+    const widths = () =>
+      ['w1', 'w2', 'w3'].flatMap((ws) => {
+        const pane = screen.queryByTestId(ws)?.parentElement;
+        const [, f, sign, px] = /calc\((.*)% ([+-]) (.*)px\)/.exec(pane?.style.width ?? '') ?? [];
+        return pane
+          ? [Math.round((Number(f) / 100) * window.innerWidth + Number(`${sign}${px}`))]
+          : [];
+      });
+    left();
+    expect(widths()).toEqual([224, 776]);
+    expect(outer).toHaveAttribute('aria-valuenow', outer.getAttribute('aria-valuemin')!);
+
+    // The pane on the left makes room for its two halves, then for its one.
+    await split('w1', 'Split right', 'w3');
+    expect(widths()).toEqual([224, 546, 224]);
+    await close('w3');
+    expect(widths()).toEqual([224, 776]);
+
+    window.innerWidth = 700;
+    fireEvent(window, new Event('resize'));
+    await split('w2', 'Split right', 'w3');
+    expect(Math.min(...widths())).toBeGreaterThanOrEqual(224);
+
+    // No room for three: equal shares.
+    window.innerWidth = 642;
+    fireEvent(window, new Event('resize'));
+    expect(Math.max(...widths()) - Math.min(...widths())).toBeLessThanOrEqual(4);
   });
 
   it('puts every control before the first desktop in tab order', async () => {
@@ -287,17 +328,99 @@ describe('SplitViewPage panes', () => {
     expect(paneOf('w2').style.top).toBe('calc(50% + 42px)');
   });
 
-  it('gives the keyboard to a desktop that connects only if nothing has it', async () => {
+  it('gives the keyboard to the pane last asked for, not to the first that connects', async () => {
     await start();
     await split(null, 'Split right', 'w2');
     report('w1', 'connected');
-    expect(screen.getByTestId('w1')).toHaveFocus();
+    expect(document.body).toHaveFocus();
+    report('w2', 'connected');
+    expect(screen.getByTestId('w2')).toHaveFocus();
     // Its bar says so.
-    await waitFor(() => expect(within(toolbarOf('w1')).getByText('w1')).toHaveClass('font-bold'));
-    expect(within(toolbarOf('w2')).getByText('w2')).not.toHaveClass('font-bold');
+    await waitFor(() => expect(within(toolbarOf('w2')).getByText('w2')).toHaveClass('font-bold'));
+    expect(within(toolbarOf('w1')).getByText('w1')).not.toHaveClass('font-bold');
 
+    report('w1', 'disconnected');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    report('w1', 'connecting');
+    report('w2', 'connected');
+    expect(document.body).toHaveFocus();
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('leaves the keyboard where the user put it since', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    act(() => screen.getByTestId('w1').focus());
     report('w2', 'connected');
     expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('does not reconnect by itself to a workspace resumed elsewhere', async () => {
+    await start();
+    report('w1', 'connected');
+    refresh({ w1: 'Paused' });
+    expect(await screen.findByText('“w1” has been suspended.')).toBeInTheDocument();
+
+    refresh({});
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.queryByTestId('w1')).toBeNull();
+    expect(mounts).toEqual(['w1']);
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+
+    await userEvent.click(retry);
+    expect(screen.getByTestId('w1')).toBeInTheDocument();
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('reconnects to a workspace resumed here', async () => {
+    await start();
+    refresh({ w1: 'Paused' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+    refresh({});
+    expect(await screen.findByTestId('w1')).toBeInTheDocument();
+    expect(mounts).toEqual(['w1', 'w1']);
+  });
+
+  it('opens the workspace of ?ws= once: a reload does not', async () => {
+    apiMock.route('/api/v1/workspaces', workspaces({ w1: 'Paused' }));
+    let search: string | undefined;
+    const Spy = () => {
+      search = useLocation().search;
+      return null;
+    };
+    renderWithProviders(
+      <>
+        <SplitViewPage />
+        <Spy />
+      </>,
+      '/view?ws=w1&lang=en',
+    );
+    expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledExactlyOnceWith('/api/v1/workspaces/w1/resume');
+    expect(search).toBe('?lang=en');
+
+    refresh({});
+    expect(await screen.findByTestId('w1')).toBeInTheDocument();
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('lets a slow list request finish while a workspace starts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      apiMock.route('/api/v1/workspaces', workspaces({ w1: 'Pending' }));
+      renderWithProviders(<SplitViewPage />, '/view?ws=w1');
+      await screen.findByText('Starting your desktop…');
+      apiMock.api.get.mockClear();
+      apiMock.api.get.mockImplementation(() => new Promise(() => undefined));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(apiMock.api.get).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      apiMock.api.get.mockReset();
+    }
   });
 
   it('retries the pane that lost its desktop', async () => {
@@ -311,7 +434,7 @@ describe('SplitViewPage panes', () => {
   it('asks before resuming a suspended workspace, without taking the keyboard', async () => {
     await start();
     await split(null, 'Split right', 'w2');
-    report('w1', 'connected');
+    act(() => screen.getByTestId('w1').focus());
     report('w2', 'disconnected');
 
     refresh({ w2: 'Paused' });

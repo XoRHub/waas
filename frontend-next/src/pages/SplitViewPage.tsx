@@ -94,8 +94,12 @@ const DIVIDER_PX = 6;
 const BAR_PX = 36;
 const MIN_RATIO = 0.15;
 const MAX_RATIO = 0.85;
+// The least of a pane: the width of its bar with every button, the height of
+// the bar and of what its loader says.
+const MIN_PANE_PX = { w: 224, h: 120 };
 const KEY_STEP = 0.05;
-const clampRatio = (ratio: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+type Bounds = { min: number; max: number };
+const clampRatio = (ratio: number, { min, max }: Bounds) => Math.min(max, Math.max(min, ratio));
 const ZERO: Len = { f: 0, px: 0 };
 const FULL: Len = { f: 1, px: 0 };
 const add = (a: Len, b: Len, px = 0): Len => ({ f: a.f + b.f, px: a.px + b.px + px });
@@ -117,25 +121,53 @@ const underBar = (r: Rect): Rect => ({
   h: add(r.h, ZERO, -BAR_PX),
 });
 
+// The least length of a subtree along an axis.
+function minLength(node: PaneNode, size: 'w' | 'h', stacked: boolean): number {
+  if (node.type === 'leaf') return MIN_PANE_PX[size];
+  const a = minLength(node.a, size, stacked);
+  const b = minLength(node.b, size, stacked);
+  return axis(stacked ? 'col' : node.dir)[1] === size ? a + DIVIDER_PX + b : Math.max(a, b);
+}
+
+function ratioBounds(split: SplitNode, length: number, stacked: boolean): Bounds {
+  const [, size] = axis(split.dir);
+  const a = minLength(split.a, size, stacked);
+  const b = minLength(split.b, size, stacked);
+  const min = Math.max(MIN_RATIO, a / length);
+  const max = Math.min(MAX_RATIO, 1 - (b + DIVIDER_PX) / length);
+  if (min <= max) return { min, max };
+  // No room for both: each gets its share.
+  const share = ((a / (a + b)) * (length - DIVIDER_PX)) / length;
+  return { min: share, max: share };
+}
+
+type PlacedDivider = { split: SplitNode; rect: Rect; bounds: Bounds };
+
 // layout walks the tree in order, so surviving leaves keep their relative
 // order across splits and closes: React never has to move them in the DOM.
 // `stacked` puts every pane under the previous one, whatever its split.
+// The ratios are bounded here, not only when dragged: a pane also shrinks with
+// the window, with the split around it, and when it is split.
 function layout(
   node: PaneNode,
   rect: Rect,
   stacked: boolean,
+  view: { w: number; h: number },
   leaves: { leaf: LeafNode; rect: Rect }[],
-  dividers: { split: SplitNode; rect: Rect }[],
+  dividers: PlacedDivider[],
 ) {
   if (node.type === 'leaf') {
     leaves.push({ leaf: node, rect });
     return;
   }
   const dir = stacked ? 'col' : node.dir;
-  dividers.push({ split: { ...node, dir }, rect });
   const [pos, size] = axis(dir);
-  const a = scale(rect[size], node.ratio);
-  layout(node.a, { ...rect, [size]: a }, stacked, leaves, dividers);
+  const length = rect[size].f * view[size] + rect[size].px;
+  const bounds = ratioBounds({ ...node, dir }, length, stacked);
+  const ratio = clampRatio(node.ratio, bounds);
+  dividers.push({ split: { ...node, dir, ratio }, rect, bounds });
+  const a = scale(rect[size], ratio);
+  layout(node.a, { ...rect, [size]: a }, stacked, view, leaves, dividers);
   layout(
     node.b,
     {
@@ -144,10 +176,16 @@ function layout(
       [size]: add(rect[size], scale(a, -1), -DIVIDER_PX),
     },
     stacked,
+    view,
     leaves,
     dividers,
   );
 }
+
+const watchSize = (onChange: () => void) => {
+  window.addEventListener('resize', onChange);
+  return () => window.removeEventListener('resize', onChange);
+};
 
 // Too narrow for two desktops side by side.
 const phone = () => window.matchMedia('(max-width: 40rem)');
@@ -165,9 +203,25 @@ const watchPhone = (onChange: () => void) => {
 export function SplitViewPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const [root, setRoot] = useState<PaneNode>(() => newLeaf(search.get('ws')));
+  // Read once: a reload must not start again a workspace whose pane was closed.
+  useEffect(() => {
+    if (!search.has('ws')) return;
+    setSearch(
+      (params) => {
+        params.delete('ws');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [search, setSearch]);
   const stacked = useSyncExternalStore(watchPhone, () => phone().matches);
+  // The page fills the window.
+  const view = {
+    w: useSyncExternalStore(watchSize, () => window.innerWidth),
+    h: useSyncExternalStore(watchSize, () => window.innerHeight),
+  };
   const workspaces = useWorkspaces();
   const targetOf = useWorkspaceTarget();
 
@@ -178,12 +232,29 @@ export function SplitViewPage() {
     if (handle) handles.current.set(leafId, handle);
     else handles.current.delete(leafId);
   }, []);
+  // The panes that may connect: 'asked' by a pick, a retry or a resume here,
+  // 'open' once the workspace runs. Going down ends it: a KasmVNC desktop goes
+  // to the last connection, and whoever resumes it elsewhere wants it there.
+  const [access, setAccess] = useState<Record<number, 'asked' | 'open' | undefined>>({
+    [root.id]: 'asked',
+  });
+  // The last pane asked for: the one the keyboard is meant for.
+  const lastAsked = useRef(root.id);
+  const ask = (leafId: number) => {
+    lastAsked.current = leafId;
+    setAccess((a) => ({ ...a, [leafId]: 'asked' }));
+    handles.current.get(leafId)?.reconnect();
+  };
   // Stable: DesktopPane reconnects when its onStateChange changes.
   const onState = useCallback((leafId: number, state: ConnectionState) => {
     setStates((s) => ({ ...s, [leafId]: state }));
-    // What the user picked or retried takes the keyboard, unless they have
+    // What the user last asked for takes the keyboard, unless they have
     // since put it elsewhere.
-    if (state === 'connected' && document.activeElement === document.body) {
+    if (
+      state === 'connected' &&
+      leafId === lastAsked.current &&
+      document.activeElement === document.body
+    ) {
       handles.current.get(leafId)?.focusDesktop();
     }
   }, []);
@@ -200,18 +271,26 @@ export function SplitViewPage() {
   }, []);
 
   const leaves: { leaf: LeafNode; rect: Rect }[] = [];
-  const dividers: { split: SplitNode; rect: Rect }[] = [];
-  layout(root, { x: ZERO, y: ZERO, w: FULL, h: FULL }, stacked, leaves, dividers);
+  const dividers: PlacedDivider[] = [];
+  layout(root, { x: ZERO, y: ZERO, w: FULL, h: FULL }, stacked, view, leaves, dividers);
   const full = leaves.length >= MAX_PANES;
   const shown = leaves.map(({ leaf }) => leaf.workspaceId);
   const workspaceOf = (leaf: LeafNode) =>
     workspaces.data?.data.find((ws) => ws.id === leaf.workspaceId);
+  for (const { leaf } of leaves) {
+    const running = workspaceOf(leaf)?.phase === 'Running';
+    if (access[leaf.id] === (running ? 'asked' : 'open')) {
+      setAccess((a) => ({ ...a, [leaf.id]: running ? 'open' : undefined }));
+    }
+  }
 
   const onSplit = (leafId: number, dir: 'row' | 'col') =>
     setRoot((r) => (countLeaves(r) < MAX_PANES ? splitLeaf(r, leafId, dir) : r));
   const onClose = (leafId: number) => setRoot((r) => closeLeaf(r, leafId) ?? newLeaf());
-  const onPick = (leafId: number, workspaceId: string | null) =>
+  const onPick = (leafId: number, workspaceId: string) => {
     setRoot((r) => setLeafWorkspace(r, leafId, workspaceId));
+    ask(leafId);
+  };
   const onRatio = (splitId: number, ratio: number) =>
     setRoot((r) => setSplitRatio(r, splitId, ratio));
 
@@ -280,7 +359,7 @@ export function SplitViewPage() {
               {leaf.workspaceId && (
                 <ToolButton
                   label={t('splitView.changeWorkspace')}
-                  onClick={() => onPick(leaf.id, null)}
+                  onClick={() => setRoot((r) => setLeafWorkspace(r, leaf.id, null))}
                 >
                   <Icon name="swap" className="size-4.5" />
                 </ToolButton>
@@ -294,8 +373,8 @@ export function SplitViewPage() {
                 <PaneStatus
                   key={leaf.workspaceId}
                   workspaceId={leaf.workspaceId}
-                  state={states[leaf.id]}
-                  onRetry={() => handles.current.get(leaf.id)?.reconnect()}
+                  state={access[leaf.id] ? states[leaf.id] : 'closed'}
+                  onAsk={() => ask(leaf.id)}
                 />
               ) : (
                 <WorkspacePicker shown={shown} onPick={(id) => onPick(leaf.id, id)} />
@@ -304,11 +383,12 @@ export function SplitViewPage() {
           </div>
         );
       })}
-      {dividers.map(({ split, rect }) => (
+      {dividers.map(({ split, rect, bounds }) => (
         <Divider
           key={split.id}
           split={split}
           rect={rect}
+          bounds={bounds}
           containerRef={containerRef}
           onRatio={onRatio}
         />
@@ -316,7 +396,8 @@ export function SplitViewPage() {
       {leaves.map(({ leaf, rect }) => {
         const workspace = workspaceOf(leaf);
         return (
-          workspace?.phase === 'Running' && (
+          workspace?.phase === 'Running' &&
+          access[leaf.id] && (
             <Leaf
               key={leaf.id}
               leafId={leaf.id}
@@ -336,18 +417,34 @@ export function SplitViewPage() {
 function PaneStatus({
   workspaceId,
   state,
-  onRetry,
+  onAsk,
 }: {
   workspaceId: string;
-  state?: ConnectionState;
-  onRetry: () => void;
+  /** 'closed': the pane may not connect until the user asks. */
+  state?: ConnectionState | 'closed';
+  onAsk: () => void;
 }) {
   const { t } = useTranslation();
-  const { step, target } = useWorkspaceBoot(workspaceId);
+  const boot = useWorkspaceBoot(workspaceId);
+  let { step } = boot;
+  if (step?.action) {
+    const { label, onClick } = step.action;
+    const onAction = () => {
+      onAsk();
+      onClick();
+    };
+    step = { ...step, action: { label, onClick: onAction } };
+  } else if (!step && state === 'closed') {
+    step = {
+      phase: 'off',
+      text: t('connect.disconnected'),
+      action: { label: t('app.retry'), onClick: onAsk },
+    };
+  }
   if (step) {
     return (
       <div className="pointer-events-auto absolute inset-0">
-        <SessionLoader {...step} logo={target && <PaneLogo target={target} />} />
+        <SessionLoader {...step} logo={boot.target && <PaneLogo target={boot.target} />} />
       </div>
     );
   }
@@ -356,11 +453,7 @@ function PaneStatus({
   return (
     (state === 'disconnected' || state === 'failed') && (
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="btn-primary pointer-events-auto px-4 py-2"
-        >
+        <button type="button" onClick={onAsk} className="btn-primary pointer-events-auto px-4 py-2">
           {t('app.retry')}
         </button>
       </div>
@@ -376,11 +469,13 @@ function PaneLogo({ target, size }: { target: SessionTarget; size?: number }) {
 function Divider({
   split,
   rect,
+  bounds,
   containerRef,
   onRatio,
 }: {
   split: SplitNode;
   rect: Rect;
+  bounds: Bounds;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onRatio: (splitId: number, ratio: number) => void;
 }) {
@@ -408,7 +503,7 @@ function Divider({
     const drag = dragRef.current;
     if (!drag || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const ratio = ((horizontal ? e.clientX : e.clientY) - drag.start) / drag.length;
-    onRatio(split.id, clampRatio(ratio));
+    onRatio(split.id, clampRatio(ratio, bounds));
   };
   const onDividerUp = (e: React.PointerEvent) => {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -420,7 +515,8 @@ function Divider({
     const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     if (e.key !== back && e.key !== forward) return;
     e.preventDefault();
-    onRatio(split.id, clampRatio(split.ratio + (e.key === back ? -KEY_STEP : KEY_STEP)));
+    const step = e.key === back ? -KEY_STEP : KEY_STEP;
+    onRatio(split.id, clampRatio(split.ratio + step, bounds));
   };
 
   return (
@@ -434,8 +530,8 @@ function Divider({
       title={t('splitView.resizeHint')}
       aria-orientation={horizontal ? 'vertical' : 'horizontal'}
       aria-valuenow={Math.round(split.ratio * 100)}
-      aria-valuemin={MIN_RATIO * 100}
-      aria-valuemax={MAX_RATIO * 100}
+      aria-valuemin={Math.round(bounds.min * 100)}
+      aria-valuemax={Math.round(bounds.max * 100)}
       onKeyDown={onDividerKey}
       onDoubleClick={() => onRatio(split.id, 0.5)}
       onPointerDown={onDividerDown}
