@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
+import { ProductVersion } from '@/components/ProductVersion';
 import { UserMenu } from '@/components/UserMenu';
 import { CreateWorkspaceDialog } from '@/dialogs/CreateWorkspaceDialog';
 import { useQuota } from '@/hooks/useApi';
@@ -34,20 +35,23 @@ export function PortalPage() {
     }`;
 
   return (
-    <div className="app-background min-h-screen">
+    <div className="flex-1">
       <header className="flex items-center justify-between bg-surface px-6 py-4 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('workspaces');
-                navigate('/');
-              }}
-              aria-label={t('portal.title')}
-            >
-              <BrandLogo className="h-8" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('workspaces');
+                  navigate('/');
+                }}
+                aria-label={t('portal.title')}
+              >
+                <BrandLogo className="h-8" />
+              </button>
+              <ProductVersion />
+            </div>
             <h1 className="text-lg font-semibold text-ink">{t('portal.title')}</h1>
           </div>
           <nav className="flex gap-1">

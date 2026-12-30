@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
+import { ProductVersion } from '@/components/ProductVersion';
 import { useAuthStore } from '@/stores/authStore';
 import { useEvents } from '@/hooks/useEvents';
 
@@ -16,18 +17,16 @@ export function AdminLayout() {
   useEvents(); // live fleet updates (SSE), polling as fallback
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex flex-1 bg-canvas">
       <aside className="flex w-56 flex-col gap-1 border-r border-line bg-surface p-4">
         {/* Logo centered above the title: the w-56 sidebar is too
             narrow for logo + title on one row without cropping. */}
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="mb-2 self-center"
-          aria-label={t('admin.backToPortal')}
-        >
-          <BrandLogo className="h-8" />
-        </button>
+        <div className="relative mb-4 self-center">
+          <button type="button" onClick={() => navigate('/')} aria-label={t('admin.backToPortal')}>
+            <BrandLogo className="h-8" />
+          </button>
+          <ProductVersion />
+        </div>
         <h1 className="mb-4 px-3 text-center text-lg font-semibold text-ink">{t('admin.title')}</h1>
         <NavLink to="/admin" end className={NAV_CLASS}>
           {t('admin.fleet')}

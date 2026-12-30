@@ -23,14 +23,39 @@ export function Menu({
   );
 }
 
+// The focus ring sits inside the item: the menu clips what sticks out.
+const ITEM_CLASS =
+  'focus-ring w-full px-4 py-2 text-left text-sm font-medium text-ink hover:bg-soft focus-visible:-outline-offset-2';
+
 export function MenuItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      role="menuitem"
-      onClick={onClick}
-      className="block w-full px-4 py-2 text-left text-sm font-medium text-ink hover:bg-soft"
-    >
+    <button role="menuitem" onClick={onClick} className={`block ${ITEM_CLASS}`}>
       {children}
     </button>
+  );
+}
+
+/** A menu entry to another site, in a new tab. */
+export function MenuLink({
+  href,
+  onClick,
+  children,
+}: {
+  href: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      role="menuitem"
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={onClick}
+      className={`flex justify-between gap-2 ${ITEM_CLASS}`}
+    >
+      {children}
+      <span aria-hidden="true">↗</span>
+    </a>
   );
 }

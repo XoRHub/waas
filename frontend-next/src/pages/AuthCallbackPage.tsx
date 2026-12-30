@@ -59,7 +59,7 @@ export function AuthCallbackPage() {
   }, [navigate, t]);
 
   return (
-    <div className="app-background flex min-h-screen items-center justify-center">
+    <div className="flex flex-1 items-center justify-center">
       <p className="wallpaper-note">{t('login.ssoCompleting')}</p>
     </div>
   );

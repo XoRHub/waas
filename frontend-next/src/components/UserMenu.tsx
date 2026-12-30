@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
-import { Menu, MenuItem } from '@/components/Menu';
+import { Menu, MenuItem, MenuLink } from '@/components/Menu';
 import { useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
 
-// Header avatar dropdown: profile, admin console (if admin), logout.
+const DOCS_URL = 'https://xorhub.github.io/website/';
+const ISSUES_URL = 'https://github.com/XoRHub/waas/issues';
+
+// Header avatar dropdown: profile, admin console (if admin), help, logout.
 export function UserMenu() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -47,7 +50,7 @@ export function UserMenu() {
         </span>
       </button>
       {open && (
-        <Menu onClose={() => setOpen(false)} className="mt-2 w-48">
+        <Menu onClose={() => setOpen(false)} className="mt-2 w-56">
           <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
           <MenuItem onClick={toggleTheme}>
             {isDark ? t('profile.themeLight') : t('profile.themeDark')}
@@ -55,6 +58,14 @@ export function UserMenu() {
           {user.role === 'admin' && (
             <MenuItem onClick={() => go('/admin')}>{t('admin.title')}</MenuItem>
           )}
+          <hr className="my-1 border-line" />
+          <MenuLink href={DOCS_URL} onClick={() => setOpen(false)}>
+            {t('app.documentation')}
+          </MenuLink>
+          <MenuLink href={ISSUES_URL} onClick={() => setOpen(false)}>
+            {t('app.reportIssue')}
+          </MenuLink>
+          <hr className="my-1 border-line" />
           <MenuItem
             onClick={() => {
               logout();

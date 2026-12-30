@@ -19,7 +19,7 @@ export function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="app-background min-h-screen">
+    <div className="flex-1">
       <header className="flex items-center gap-4 bg-surface px-6 py-4 shadow-sm">
         <button onClick={() => navigate('/')} className="text-sm text-primary hover:underline">
           ← {t('profile.backToPortal')}
