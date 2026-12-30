@@ -85,6 +85,10 @@ body {
 @utility card-grid {
   @apply grid grid-cols-[repeat(auto-fill,minmax(min(16.25rem,100%),1fr))] gap-5;
 }
+/* The same in the list: columns on wide screens, stacked below. */
+@utility session-row {
+  @apply grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 lg:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_10.5rem_15rem_2.25rem];
+}
 @utility card-stage {
   background: linear-gradient(160deg, rgb(255 255 255 / 0.55), transparent 70%), var(--stage);
   @variant dark {

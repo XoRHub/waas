@@ -6,6 +6,7 @@ import { Hint } from '@/components/InfoTip';
 import { Menu, MenuItem } from '@/components/Menu';
 import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
+import { useListView } from '@/hooks/useListView';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { protocolMetaOf, viewerFor } from '@/lib/viewers/registry';
@@ -22,11 +23,23 @@ const STAGES: Record<Tone | 'remote', string> = {
   remote: '[--stage:var(--waas-stage-remote)]',
 };
 
-/** The notice across the foot of the stage: why, when, what to do. The
- * deletion of the home volume outranks the update that causes it. */
-function PendingUpdate({ target, running }: { target: SessionTarget; running: boolean }) {
+// A cell of a row is too narrow for a bubble: it may stick out of it.
+const ROW_BUBBLE = 'inset-x-0 top-full mt-1 lg:right-auto lg:w-80';
+
+/** The notice across the foot of the stage, or a chip in a row: why, when,
+ * what to do. The deletion of the home volume outranks the update that
+ * causes it. */
+function PendingUpdate({
+  target,
+  running,
+  reload,
+}: {
+  target: SessionTarget;
+  running: boolean;
+  reload: ReturnType<typeof useReloadWorkspace>;
+}) {
   const { t } = useTranslation();
-  const reload = useReloadWorkspace();
+  const list = useListView();
   // Only where a reload can work: a down workspace converges at its next
   // start anyway.
   const canReload = target.capabilities.reload && running;
@@ -49,12 +62,15 @@ function PendingUpdate({ target, running }: { target: SessionTarget; running: bo
           : t('portal.drift.reloadConfirm');
         if (window.confirm(message)) reload.mutate(target.id);
       }}
-      className={`focus-ring flex min-h-8 w-full items-center justify-center gap-2 px-2.5 py-1 text-sm font-bold focus-visible:-outline-offset-4 disabled:opacity-50 ${
-        canReload ? 'cursor-pointer' : 'cursor-help'
-      } ${
-        files
-          ? 'bg-alert text-glass focus-visible:outline-glass'
-          : 'bg-notice text-frame focus-visible:outline-frame'
+      bubbleClassName={list ? ROW_BUBBLE : undefined}
+      className={`focus-ring flex items-center gap-2 px-2.5 disabled:opacity-50 ${
+        list
+          ? 'min-h-7 rounded-chip text-left text-[13px] font-semibold'
+          : `min-h-8 w-full justify-center py-1 text-sm font-bold focus-visible:-outline-offset-4 ${
+              files ? 'focus-visible:outline-glass' : 'focus-visible:outline-frame'
+            }`
+      } ${canReload ? 'cursor-pointer' : 'cursor-help'} ${
+        files ? 'bg-alert text-glass' : 'bg-notice text-frame'
       }`}
       tip={[
         [t('portal.drift.whyLabel'), why],
@@ -75,10 +91,16 @@ function PendingUpdate({ target, running }: { target: SessionTarget; running: bo
 
 /** The protocol in use as a solid badge, next to the others the target
  * serves: a click switches to one. */
-function Protocols({ target }: { target: SessionTarget }) {
+function Protocols({
+  target,
+  protocolSwitch: { active, switchTo, pending },
+}: {
+  target: SessionTarget;
+  protocolSwitch: ReturnType<typeof useProtocolSwitch>;
+}) {
   const { t } = useTranslation();
+  const list = useListView();
   const meta = useProtocolMeta().data?.data;
-  const { active, switchTo, pending } = useProtocolSwitch(target);
   if (target.protocols.length === 0) return null;
   const several = target.protocols.length > 1;
   const badge = 'chip inline-flex items-center gap-1 bg-ink text-[13px] text-surface';
@@ -87,7 +109,9 @@ function Protocols({ target }: { target: SessionTarget }) {
     <div
       role="group"
       aria-label={t('portal.protocol')}
-      className="ml-auto flex flex-wrap items-center justify-end gap-1"
+      className={`ml-auto flex flex-wrap items-center justify-end gap-1 ${
+        list ? 'lg:ml-0 lg:justify-start' : ''
+      }`}
     >
       {target.protocols.map(({ name }) => {
         const label = viewerFor(name).nativeClient ?? name.toUpperCase();
@@ -96,6 +120,7 @@ function Protocols({ target }: { target: SessionTarget }) {
             <Hint
               key={name}
               aria-pressed={several || undefined}
+              bubbleClassName={list ? ROW_BUBBLE : undefined}
               className={`${badge} focus-ring cursor-help`}
               tip={t('portal.experimentalHint')}
             >
@@ -135,12 +160,13 @@ function Protocols({ target }: { target: SessionTarget }) {
 }
 
 /**
- * THE portal card, for in-cluster and remote targets alike. Everything a
- * card can do lives here once: stage, title, state, protocol switch, the
- * "..." menu with the folder section (folders apply to every kind) and
- * delete with confirmation. Kind-specific facts and actions (open/pause vs
- * connect/wake/edit) come in as slots, gated by the target's capabilities
- * where they are rendered.
+ * THE portal card, for in-cluster and remote targets alike; a row when the
+ * user picked the list. Both lay out the same pieces, so neither can do
+ * more than the other. Everything a card can do lives here once: title,
+ * state, protocol switch, the "..." menu with the folder section (folders
+ * apply to every kind) and delete with confirmation. Kind-specific facts
+ * and actions (open/pause vs connect/wake/edit) come in as slots, gated by
+ * the target's capabilities where they are rendered.
  */
 export function SessionCard({
   target,
@@ -179,15 +205,21 @@ export function SessionCard({
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  const list = useListView();
   const updateProfile = useUpdateProfile();
-  const { active } = useProtocolSwitch(target);
+  // Held here: the pieces below remount when the view changes, and would
+  // forget what is under way.
+  const reload = useReloadWorkspace();
+  const protocolSwitch = useProtocolSwitch(target);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const shownPhase = target.capabilities.hasPhase ? phase : undefined;
   const tone = shownPhase ? phaseTone(shownPhase) : 'remote';
   // The desktop is down: a gray screen and a lighter shadow.
   const off = tone === 'pause' || tone === 'stop' || tone === 'error';
-  const notice = target.templateDrifted || target.homeDeletionPending;
+  const notice = (target.templateDrifted || target.homeDeletionPending) && (
+    <PendingUpdate target={target} running={phase === 'Running'} reload={reload} />
+  );
 
   // Folders are a per-target preference keyed by id — they apply to
   // remote machines exactly like in-cluster workspaces.
@@ -220,6 +252,150 @@ export function SessionCard({
     else closeMenu();
   };
 
+  // Nothing says what runs on a registered machine: its protocol picks the
+  // drawing, not an OS logo.
+  const logo = target.capabilities.hasPhase ? (
+    <AppIcon
+      icon={target.icon}
+      os={target.os}
+      size={list ? 28 : notice ? 32 : 48}
+      className={off ? 'opacity-50 grayscale' : ''}
+    />
+  ) : (
+    <Icon
+      name={protocolSwitch.active === 'ssh' ? 'terminal' : 'screen'}
+      className={list ? 'size-6' : 'size-12'}
+    />
+  );
+
+  const menu = (
+    <div className="relative">
+      <button
+        ref={menuButton}
+        type="button"
+        onClick={() => setMenuOpen((v) => !v)}
+        className="focus-ring flex size-9 items-center justify-center rounded-control text-ink hover:bg-soft"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-label={t('portal.cardMenu', { name: target.displayName })}
+      >
+        <Icon name="more" strokeWidth={3.4} />
+      </button>
+      {menuOpen && (
+        <Menu onClose={closeMenu} className="mt-1 w-60">
+          {menuItems.map((item) => (
+            <MenuItem
+              key={item.label}
+              disabled={item.disabled}
+              onClick={() => {
+                closeMenu();
+                item.onClick();
+              }}
+            >
+              {item.label}
+            </MenuItem>
+          ))}
+          {menuItems.length > 0 && <div className="my-1 border-t border-line" />}
+          <p className="px-4 py-1 text-xs text-muted">{t('portal.moveToFolder')}</p>
+          {existingFolders
+            .filter((f) => f !== currentFolder)
+            .map((f) => (
+              <MenuItem key={f} onClick={() => moveToFolder(f)}>
+                <span className="flex items-center gap-2">
+                  <Icon name="folder" className="size-4.5" />
+                  <span className="min-w-0 truncate">{f}</span>
+                </span>
+              </MenuItem>
+            ))}
+          <MenuItem onClick={onNewFolder}>{t('portal.newFolder')}</MenuItem>
+          {currentFolder && (
+            <MenuItem onClick={() => moveToFolder(null)}>{t('portal.removeFromFolder')}</MenuItem>
+          )}
+          <div className="my-1 border-t border-line" />
+          <MenuItem
+            danger
+            disabled={deletePending}
+            onClick={() => {
+              closeMenu();
+              if (!deleteConfirm || window.confirm(deleteConfirm)) onDelete();
+            }}
+          >
+            {t('app.delete')}
+          </MenuItem>
+        </Menu>
+      )}
+    </div>
+  );
+
+  const state = (shownPhase || target.protocolSettingsIgnored) && (
+    <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      {shownPhase && <StatusBadge phase={shownPhase} />}
+      {stateNote && <span>{stateNote}</span>}
+      {target.protocolSettingsIgnored && (
+        <Hint
+          className={`focus-ring cursor-help ${AMBER_PILL_CLASS}`}
+          bubbleClassName={list ? ROW_BUBBLE : undefined}
+          tip={t('portal.settingsIgnored.full')}
+        >
+          {t('portal.settingsIgnored.badge')}
+        </Hint>
+      )}
+    </div>
+  );
+
+  const technical = (
+    <div
+      className={`relative flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 ${
+        list ? 'lg:flex-col lg:items-start' : ''
+      }`}
+    >
+      {specs && <span className="font-mono text-[13px]">{specs}</span>}
+      <Protocols target={target} protocolSwitch={protocolSwitch} />
+    </div>
+  );
+
+  if (list) {
+    return (
+      <div ref={ref} className="session-row px-3.5 py-3 text-sm text-muted">
+        <div
+          className={`flex size-10 items-center justify-center rounded-control border border-line text-frame ${
+            off ? 'bg-glass-idle' : 'bg-glass'
+          }`}
+        >
+          {logo}
+        </div>
+        <div className="min-w-0">
+          <h2 title={target.displayName} className="truncate text-[17px] font-bold text-ink">
+            {target.displayName}
+          </h2>
+          <p className="truncate">
+            <span
+              title={target.subtitle}
+              className={target.capabilities.hasPhase ? 'font-semibold' : 'font-mono'}
+            >
+              {target.subtitle}
+            </span>
+            {target.description && (
+              <span title={target.description} className="ml-2.5">
+                {target.description}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="relative min-w-0 space-y-1.5 max-lg:col-span-full">
+          {state}
+          {/* Boxed: a Hint has no box of its own for the spacing to apply to. */}
+          {notice && <div>{notice}</div>}
+          {details}
+        </div>
+        <div className="min-w-0 max-lg:col-span-full">{technical}</div>
+        <div className="flex gap-2 max-lg:col-span-full">{buttons}</div>
+        {/* Last to reach from the keyboard, but next to the title when stacked. */}
+        <div className="max-lg:col-start-3 max-lg:row-start-1">{menu}</div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={ref}
@@ -242,21 +418,10 @@ export function SessionCard({
               off ? 'border-frame-idle bg-glass-idle' : 'border-frame bg-glass'
             }`}
           >
-            {/* Nothing says what runs on a registered machine: its protocol
-                picks the drawing, not an OS logo. */}
-            {target.capabilities.hasPhase ? (
-              <AppIcon
-                icon={target.icon}
-                os={target.os}
-                size={notice ? 32 : 48}
-                className={off ? 'opacity-50 grayscale' : ''}
-              />
-            ) : (
-              <Icon name={active === 'ssh' ? 'terminal' : 'screen'} className="size-12" />
-            )}
+            {logo}
           </div>
         </div>
-        {notice && <PendingUpdate target={target} running={phase === 'Running'} />}
+        {notice}
       </div>
 
       <div className="card-body flex flex-1 flex-col rounded-b-card pt-2 pr-3.5 pb-3.5 pl-4.5">
@@ -264,64 +429,7 @@ export function SessionCard({
           <h2 title={target.displayName} className="truncate text-[19px] font-bold text-ink">
             {target.displayName}
           </h2>
-          <div className="relative">
-            <button
-              ref={menuButton}
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              className="focus-ring flex size-9 items-center justify-center rounded-control text-ink hover:bg-soft"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label={t('portal.cardMenu', { name: target.displayName })}
-            >
-              <Icon name="more" strokeWidth={3.4} />
-            </button>
-            {menuOpen && (
-              <Menu onClose={closeMenu} className="mt-1 w-60">
-                {menuItems.map((item) => (
-                  <MenuItem
-                    key={item.label}
-                    disabled={item.disabled}
-                    onClick={() => {
-                      closeMenu();
-                      item.onClick();
-                    }}
-                  >
-                    {item.label}
-                  </MenuItem>
-                ))}
-                {menuItems.length > 0 && <div className="my-1 border-t border-line" />}
-                <p className="px-4 py-1 text-xs text-muted">{t('portal.moveToFolder')}</p>
-                {existingFolders
-                  .filter((f) => f !== currentFolder)
-                  .map((f) => (
-                    <MenuItem key={f} onClick={() => moveToFolder(f)}>
-                      <span className="flex items-center gap-2">
-                        <Icon name="folder" className="size-4.5" />
-                        <span className="min-w-0 truncate">{f}</span>
-                      </span>
-                    </MenuItem>
-                  ))}
-                <MenuItem onClick={onNewFolder}>{t('portal.newFolder')}</MenuItem>
-                {currentFolder && (
-                  <MenuItem onClick={() => moveToFolder(null)}>
-                    {t('portal.removeFromFolder')}
-                  </MenuItem>
-                )}
-                <div className="my-1 border-t border-line" />
-                <MenuItem
-                  danger
-                  disabled={deletePending}
-                  onClick={() => {
-                    closeMenu();
-                    if (!deleteConfirm || window.confirm(deleteConfirm)) onDelete();
-                  }}
-                >
-                  {t('app.delete')}
-                </MenuItem>
-              </Menu>
-            )}
-          </div>
+          {menu}
         </div>
 
         {target.description && (
@@ -331,25 +439,9 @@ export function SessionCard({
         )}
 
         <div className="mt-1.5 mb-4 space-y-1.5 text-sm text-muted">
-          {(shownPhase || target.protocolSettingsIgnored) && (
-            <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              {shownPhase && <StatusBadge phase={shownPhase} />}
-              {stateNote && <span>{stateNote}</span>}
-              {target.protocolSettingsIgnored && (
-                <Hint
-                  className={`focus-ring cursor-help ${AMBER_PILL_CLASS}`}
-                  tip={t('portal.settingsIgnored.full')}
-                >
-                  {t('portal.settingsIgnored.badge')}
-                </Hint>
-              )}
-            </div>
-          )}
+          {state}
           {details}
-          <div className="relative flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
-            {specs && <span className="font-mono text-[13px]">{specs}</span>}
-            <Protocols target={target} />
-          </div>
+          {technical}
         </div>
 
         <div className="mt-auto flex gap-2">{buttons}</div>
@@ -359,8 +451,9 @@ export function SessionCard({
 }
 
 /**
- * FolderedGrid groups any card list by the user's folders — shared by the
- * workspaces and remote tabs so grouping behaves identically everywhere.
+ * FolderedGrid groups cards, or the rows of the list, by the user's folders
+ * — shared by the workspaces and remote tabs so grouping behaves
+ * identically everywhere.
  */
 export function FolderedGrid<T extends { id: string }>({
   items,
@@ -371,6 +464,7 @@ export function FolderedGrid<T extends { id: string }>({
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
+  const layout = useListView() ? 'panel divide-y divide-line' : 'card-grid';
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const folderOf = user?.preferences?.workspaceFolders ?? {};
@@ -381,12 +475,12 @@ export function FolderedGrid<T extends { id: string }>({
   }
   const folderNames = [...groups.keys()].filter((f) => f !== '').sort();
   // Without a folder in use, the cards need no heading.
-  if (folderNames.length === 0) return <div className="card-grid">{items.map(renderCard)}</div>;
+  if (folderNames.length === 0) return <div className={layout}>{items.map(renderCard)}</div>;
 
   return (
     <div className="space-y-6">
       {(groups.has('') ? [...folderNames, ''] : folderNames).map((folder) => {
-        const list = groups.get(folder)!;
+        const group = groups.get(folder)!;
         const name = folder || t('portal.unfiled');
         const open = !collapsed[folder];
         return (
@@ -405,9 +499,9 @@ export function FolderedGrid<T extends { id: string }>({
               />
               {folder && <Icon name="folder" />}
               <span>{name}</span>
-              <span>{list.length}</span>
+              <span>{group.length}</span>
             </button>
-            {open && <div className="card-grid">{list.map(renderCard)}</div>}
+            {open && <div className={layout}>{group.map(renderCard)}</div>}
           </section>
         );
       })}

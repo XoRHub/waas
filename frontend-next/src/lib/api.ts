@@ -117,7 +117,7 @@ export const api = {
     }),
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown, signal?: AbortSignal) =>
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body), signal }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };

@@ -14,7 +14,7 @@ void i18n.changeLanguage('en');
 
 afterEach(() => {
   cleanup();
-  useAuthStore.setState({ user: null, ready: false });
+  useAuthStore.setState({ user: null, saves: [], ready: false });
 });
 
 /**

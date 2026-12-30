@@ -102,6 +102,11 @@
     "rememberChoice": "Remember my choice",
     "deleteConfirm": "Delete this workspace? This cannot be undone from the portal.",
     "splitView": "Split view",
+    "view": {
+      "label": "Display",
+      "cards": "Cards",
+      "list": "List"
+    },
     "unfiled": "Unfiled",
     "connectionSettings": "Connection settings",
     "openInSplitView": "Open in split view",

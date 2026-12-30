@@ -75,10 +75,14 @@ describe('ProfilePage SSO account lockdown', () => {
     });
     fireEvent.submit(current.closest('form')!);
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        currentPassword: 'old-password',
-        newPassword: 'new-password',
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          currentPassword: 'old-password',
+          newPassword: 'new-password',
+        },
+        expect.any(AbortSignal),
+      ),
     );
   });
 
@@ -104,9 +108,13 @@ describe('ProfilePage SSO account lockdown', () => {
     expect(theme).toBeEnabled();
     fireEvent.change(theme, { target: { value: 'dark' } });
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        preferences: { theme: 'dark' },
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          preferences: { theme: 'dark' },
+        },
+        expect.any(AbortSignal),
+      ),
     );
   });
 
@@ -127,10 +135,14 @@ describe('ProfilePage SSO account lockdown', () => {
     fireEvent.change(displayName, { target: { value: 'Bob' } });
     fireEvent.submit(displayName.closest('form')!);
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        displayName: 'Bob',
-        email: '',
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          displayName: 'Bob',
+          email: '',
+        },
+        expect.any(AbortSignal),
+      ),
     );
   });
 
@@ -141,9 +153,13 @@ describe('ProfilePage SSO account lockdown', () => {
     expect(screen.getByLabelText('Send instead of Super_L')).toHaveValue('0xffe9');
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        preferences: { theme: 'dark', keyRemap: {} },
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          preferences: { theme: 'dark', keyRemap: {} },
+        },
+        expect.any(AbortSignal),
+      ),
     );
   });
 });
