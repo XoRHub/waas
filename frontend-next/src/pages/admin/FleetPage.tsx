@@ -24,7 +24,7 @@ export function FleetPage() {
 
   return (
     <div className="space-y-4">
-      <nav className="flex gap-1">
+      <nav className="flex w-fit gap-1 rounded-md bg-surface">
         <button className={tabClass(tab === 'workspaces')} onClick={() => setTab('workspaces')}>
           {t('admin.fleetPage.tabWorkspaces')}
         </button>
@@ -97,13 +97,13 @@ function WorkspacesFleet() {
   const remove = useAdminDeleteWorkspace();
 
   if (workspaces.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
+    return <p className="wallpaper-note">{t('app.loading')}</p>;
   }
   if (workspaces.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
+    return <p className="wallpaper-note text-danger">{t('app.error')}</p>;
   }
   if (workspaces.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('admin.fleetPage.empty')}</p>;
+    return <p className="wallpaper-note">{t('admin.fleetPage.empty')}</p>;
   }
 
   return (
@@ -191,13 +191,13 @@ function RemoteFleet() {
   const remotes = useAdminRemoteWorkspaces();
 
   if (remotes.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
+    return <p className="wallpaper-note">{t('app.loading')}</p>;
   }
   if (remotes.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
+    return <p className="wallpaper-note text-danger">{t('app.error')}</p>;
   }
   if (remotes.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('admin.fleetPage.remoteEmpty')}</p>;
+    return <p className="wallpaper-note">{t('admin.fleetPage.remoteEmpty')}</p>;
   }
 
   return (
@@ -272,13 +272,13 @@ function VolumesFleet() {
   const remove = useAdminDeleteVolume();
 
   if (volumes.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
+    return <p className="wallpaper-note">{t('app.loading')}</p>;
   }
   if (volumes.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
+    return <p className="wallpaper-note text-danger">{t('app.error')}</p>;
   }
   if (volumes.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('volumes.empty')}</p>;
+    return <p className="wallpaper-note">{t('volumes.empty')}</p>;
   }
   return (
     <div className="space-y-3">

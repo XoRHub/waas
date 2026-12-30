@@ -37,11 +37,11 @@ export function UsersPage() {
         </button>
       </div>
 
-      {users.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
-      {users.isError && <p className="text-red-600">{t('app.error')}</p>}
+      {users.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
+      {users.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
 
       {total > shown && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="wallpaper-note text-sm">
           {t('admin.usersPage.shownOfTotal', { shown, total })}
         </p>
       )}

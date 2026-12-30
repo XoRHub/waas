@@ -63,7 +63,7 @@ export function GovernancePage() {
       <CatalogSection />
       <PoliciesSection />
       <UsageSection />
-      <p className="text-xs text-slate-400 dark:text-slate-500">{t('governance.gitopsNote')}</p>
+      <p className="wallpaper-note text-xs">{t('governance.gitopsNote')}</p>
     </div>
   );
 }
@@ -91,8 +91,8 @@ function CatalogSection() {
           {t('governance.newImage')}
         </button>
       </div>
-      {images.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
-      {images.isError && <p className="text-red-600">{t('app.error')}</p>}
+      {images.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
+      {images.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
       {images.isSuccess && (
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
           <table className="w-full text-left text-sm">
@@ -258,8 +258,8 @@ function PoliciesSection() {
           {t('governance.newPolicy')}
         </button>
       </div>
-      {policies.isPending && <p className="text-slate-500">{t('app.loading')}</p>}
-      {policies.isError && <p className="text-red-600">{t('app.error')}</p>}
+      {policies.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
+      {policies.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         {policies.isSuccess &&
           policies.data.data

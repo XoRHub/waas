@@ -14,7 +14,7 @@ export function WarningList({
   return (
     <div
       role="status"
-      className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+      className="rounded-md border border-amber-300 bg-wait-bg p-3 text-sm text-amber-800 dark:border-amber-700 dark:text-amber-200"
     >
       <div className="flex items-start justify-between gap-3">
         <p className="font-medium">{title}</p>

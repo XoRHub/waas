@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import './tokens.css';
+@import './fonts.css';
 
 /* Manual theme switching: dark: variants follow the .dark class set by
    applyTheme() (user preference), not the OS media query alone. */
@@ -8,14 +10,30 @@
   color-scheme: light dark;
 }
 
-/* Brand background (public/images/background.svg — black canvas with a
-   centered illustration) behind the login, portal and admin content.
-   Opaque surfaces (cards, headers, the admin sidebar) sit above it. */
+body {
+  color: var(--waas-ink);
+}
+/* Dark only: a light default would flash white for OS-dark users before JS
+   sets .dark; until then color-scheme lets the browser pick. */
+.dark body {
+  background-color: var(--waas-canvas);
+}
+
+/* Brand wallpaper behind every page except open sessions (their auth-probe
+   placeholder does show it). Opaque surfaces
+   (cards, headers, the admin sidebar) sit above it. Fixed: it fills the
+   screen whatever the length of the page. */
 .app-background {
-  background-color: #000;
-  background-image: url('/images/background.svg');
-  background-size: cover;
-  background-position: center;
+  background: var(--waas-canvas) url('/images/wallpaper-light.svg') center / cover fixed;
+}
+.dark .app-background {
+  background-image: url('/images/wallpaper-dark.svg');
+}
+
+/* A line of text (loading, empty, error, hint) that no card holds: the
+   wallpaper is too contrasted to carry it. */
+@utility wallpaper-note {
+  @apply w-fit rounded-control bg-surface px-3 py-2 text-muted;
 }
 
 /* Card → fullscreen morph when opening a workspace in the same tab.
