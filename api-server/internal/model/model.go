@@ -29,6 +29,10 @@ type UserPreferences struct {
 	// KeyRemap maps a source keysym to the keysym sent instead, both as
 	// lowercase hex ("0xffeb"); applied client-side to guac sessions.
 	KeyRemap map[string]string `json:"keyRemap,omitempty"`
+	// PortalView is "cards" or "list"; empty is the portal's default.
+	PortalView string `json:"portalView,omitempty"`
+	// SessionMenuSide is "right" or "top"; empty is the portal's default.
+	SessionMenuSide string `json:"sessionMenuSide,omitempty"`
 }
 
 // WorkspaceConnectionPrefs is the user's saved connection tuning for one

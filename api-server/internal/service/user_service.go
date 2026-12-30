@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -352,6 +353,12 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 			if !keysymHex.MatchString(from) || !keysymHex.MatchString(to) {
 				return nil, apierror.BadRequest("keyRemap: keysyms must be lowercase hex like 0xffeb")
 			}
+		}
+		if !slices.Contains([]string{"", "cards", "list"}, in.Preferences.PortalView) {
+			return nil, apierror.BadRequest(`portalView: must be "cards" or "list"`)
+		}
+		if !slices.Contains([]string{"", "right", "top"}, in.Preferences.SessionMenuSide) {
+			return nil, apierror.BadRequest(`sessionMenuSide: must be "right" or "top"`)
 		}
 		user.Preferences = *in.Preferences
 	}
