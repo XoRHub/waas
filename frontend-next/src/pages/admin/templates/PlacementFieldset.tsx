@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import type { NamespacePlaceholder, TemplateInput } from '@/hooks/useApi';
-import { fieldSm } from './fields';
 
 /** Workload placement: namespace pattern, namespace metadata + cleanup
  * policy. */
@@ -24,7 +23,7 @@ export function PlacementFieldset({
       <label className="block">
         <span className="text-xs text-muted">{t('admin.templatesPage.placementPattern')}</span>
         <input
-          className={`${fieldSm} font-mono`}
+          className="field-sm mt-0.5 font-mono"
           placeholder="waas-{user}"
           value={placement?.namespace ?? ''}
           onChange={(e) => onChange({ ...placement, namespace: e.target.value || undefined })}
@@ -88,7 +87,7 @@ export function PlacementFieldset({
       <label className="block">
         <span className="text-xs text-muted">{t('admin.templatesPage.placementCleanup')}</span>
         <select
-          className={fieldSm}
+          className="field-sm mt-0.5"
           value={placement?.cleanup ?? ''}
           onChange={(e) => onChange({ ...placement, cleanup: e.target.value || undefined })}
         >

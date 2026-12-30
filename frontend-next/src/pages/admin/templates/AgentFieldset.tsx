@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '@/components/InfoTip';
 import type { ProtocolAgent, ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
 import { ResourcesFieldset } from './ResourcesFieldset';
 
 /** Only what differs from the defaults reaches the CR: an emptied field
@@ -82,7 +81,7 @@ export function AgentFieldset({
           <label className="block sm:w-1/4">
             <span className="text-xs text-muted">{t('admin.templatesPage.agentMaxUpload')}</span>
             <input
-              className={`${fieldSm} font-mono`}
+              className="field-sm mt-0.5 font-mono"
               aria-describedby={uploadHintId}
               placeholder={defaults?.maxUploadSize}
               value={agent?.files?.maxUploadSize ?? ''}

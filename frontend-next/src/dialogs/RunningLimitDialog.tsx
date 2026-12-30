@@ -81,7 +81,7 @@ export function RunningLimitDialog({
               <select
                 value={pauseId}
                 onChange={(e) => setPauseId(e.target.value)}
-                className="mt-2 block w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm text-ink"
+                className="field-sm mt-2 block"
               >
                 {workspaces.map((ws) => (
                   <option key={ws.id} value={ws.id}>

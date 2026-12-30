@@ -2,9 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ParamMeta } from '@/types';
 
-const fieldClass =
-  'mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink';
-
 /**
  * Usual values offered by the hybrid dropdown of non-enum parameters that
  * document a guacd default (see DefaultingField). Display-side sugar only:
@@ -126,7 +123,7 @@ function DefaultingField({
   return (
     <>
       <select
-        className={fieldClass}
+        className="field-sm mt-0.5"
         value={isCustom ? CUSTOM : value}
         disabled={disabled}
         onChange={(e) => {
@@ -149,7 +146,7 @@ function DefaultingField({
       {isCustom && (
         <input
           type={meta.kind === 'int' ? 'number' : 'text'}
-          className={fieldClass}
+          className="field-sm mt-0.5"
           value={value}
           min={meta.min}
           max={meta.max}
@@ -161,6 +158,11 @@ function DefaultingField({
       )}
     </>
   );
+}
+
+/** Marks a setting that applies to the running session. */
+export function LiveChip() {
+  return <span className="chip bg-ok-bg px-1 py-0 text-[10px] uppercase text-ok-fg">live</span>;
 }
 
 /**
@@ -213,7 +215,7 @@ export function ParamField({
       case 'enum':
         return (
           <select
-            className={fieldClass}
+            className="field-sm mt-0.5"
             value={value}
             onChange={(e) => onChange(e.target.value)}
             disabled={disabled}
@@ -245,7 +247,7 @@ export function ParamField({
         return (
           <input
             type="number"
-            className={fieldClass}
+            className="field-sm mt-0.5"
             value={value}
             min={meta.min}
             max={meta.max}
@@ -262,7 +264,7 @@ export function ParamField({
         }
         return (
           <input
-            className={fieldClass}
+            className="field-sm mt-0.5"
             value={value}
             placeholder={meta.default}
             onChange={(e) => onChange(e.target.value)}
@@ -286,9 +288,7 @@ export function ParamField({
         ) : (
           <span className="font-mono text-xs text-muted">{meta.name}</span>
         )}
-        {meta.live && (
-          <span className="rounded bg-ok-bg px-1 text-[10px] uppercase text-ok-fg">live</span>
-        )}
+        {meta.live && <LiveChip />}
       </span>
       {onChange
         ? input(onChange)

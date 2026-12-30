@@ -39,7 +39,7 @@ export function EventsDialog({
       title={t('portal.events.title', { name: title })}
       onClose={onClose}
       maxWidth="max-w-3xl"
-      footer={<CancelButton onClick={onClose} label={t('app.close')} />}
+      footer={<CancelButton onClick={onClose} label={t('app.close')} outline />}
     >
       {query.isLoading && <p className="py-6 text-center text-sm text-muted">{t('app.loading')}</p>}
       {query.isError && (
@@ -69,9 +69,7 @@ export function EventsDialog({
                   <td className="py-2 pr-3">
                     <span
                       className={
-                        ev.type === 'Warning'
-                          ? AMBER_PILL_CLASS
-                          : 'rounded-full bg-soft px-2 py-0.5 text-xs text-muted'
+                        ev.type === 'Warning' ? AMBER_PILL_CLASS : 'chip bg-soft text-muted'
                       }
                     >
                       {ev.type}

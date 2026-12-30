@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateEnvVar } from '@/types';
-import { fieldSm } from './fields';
 
 /** Env vars of the template (literal or Secret-backed, CR passthrough). */
 export function EnvFieldset({
@@ -104,7 +103,7 @@ function EnvRow({
       <label className="block flex-1">
         <span className="text-xs text-muted">name</span>
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           value={env.name}
           onChange={(e) => onChange({ ...env, name: e.target.value })}
           required
@@ -129,7 +128,7 @@ function EnvRow({
           <label className="block flex-1">
             <span className="text-xs text-muted">secret</span>
             <input
-              className={fieldSm}
+              className="field-sm mt-0.5"
               value={env.valueFrom?.secretKeyRef?.name ?? ''}
               onChange={(e) =>
                 onChange({
@@ -148,7 +147,7 @@ function EnvRow({
           <label className="block flex-1">
             <span className="text-xs text-muted">key</span>
             <input
-              className={fieldSm}
+              className="field-sm mt-0.5"
               value={env.valueFrom?.secretKeyRef?.key ?? ''}
               onChange={(e) =>
                 onChange({
@@ -169,7 +168,7 @@ function EnvRow({
         <label className="block flex-1">
           <span className="text-xs text-muted">value</span>
           <input
-            className={fieldSm}
+            className="field-sm mt-0.5"
             value={env.value ?? ''}
             placeholder={valuePlaceholder}
             onChange={(e) => onChange({ ...env, value: e.target.value })}

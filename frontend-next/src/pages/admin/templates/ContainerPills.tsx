@@ -14,7 +14,7 @@ import {
 // the colour; the title and the sr-only text carry kind, image, limits.
 
 const MAX_PILLS = 3;
-const PILL = 'whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-xs';
+const PILL = 'chip whitespace-nowrap font-mono font-normal';
 const KIND_STYLE: Record<ContainerKind, string> = {
   sidecar: 'bg-tint text-on-tint',
   init: 'bg-soft text-muted',

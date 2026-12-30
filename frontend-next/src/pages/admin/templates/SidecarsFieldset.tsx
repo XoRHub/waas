@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import { EnvFieldset } from './EnvFieldset';
 import { ResourcesFieldset } from './ResourcesFieldset';
-import { fieldSm } from './fields';
 import {
   HOME_VOLUME,
   KIND_LABEL,
@@ -160,10 +159,7 @@ function ContainerFields({
         <span id={`${id}-name`} title={name} className="min-w-0 truncate font-mono">
           {name}
         </span>{' '}
-        <span
-          id={`${id}-kind`}
-          className="shrink-0 whitespace-nowrap rounded bg-soft px-1.5 py-0.5 text-xs font-normal text-muted"
-        >
+        <span id={`${id}-kind`} className="chip shrink-0 whitespace-nowrap bg-soft text-muted">
           {t(KIND_LABEL[row.kind])}
         </span>{' '}
         <button
@@ -198,7 +194,7 @@ function ContainerFields({
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.sidecarKind')}</span>
             <select
-              className={fieldSm}
+              className="field-sm mt-0.5"
               value={row.kind}
               onChange={(e) => onKind(e.target.value as ContainerKind)}
             >
@@ -212,7 +208,7 @@ function ContainerFields({
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.name')}</span>
             <input
-              className={`${fieldSm} font-mono`}
+              className="field-sm mt-0.5 font-mono"
               value={c.name ?? ''}
               onChange={(e) => set(['name'], e.target.value)}
               pattern={K8S_NAME_PATTERN}
@@ -232,7 +228,7 @@ function ContainerFields({
         <label className="block">
           <span className={caption}>{t('admin.templatesPage.image')}</span>
           <input
-            className={`${fieldSm} font-mono`}
+            className="field-sm mt-0.5 font-mono"
             value={c.image ?? ''}
             onChange={(e) => set(['image'], e.target.value)}
             required
@@ -252,7 +248,7 @@ function ContainerFields({
                     )}
                   </span>
                   <textarea
-                    className={`${fieldSm} font-mono`}
+                    className="field-sm mt-0.5 font-mono"
                     rows={2}
                     readOnly={!editable}
                     aria-describedby={editable ? undefined : `${id}-${key}`}
@@ -301,7 +297,7 @@ function ContainerFields({
               <label className="block flex-1">
                 <span className={caption}>{t('admin.templatesPage.sidecarMountVolume')}</span>
                 <select
-                  className={fieldSm}
+                  className="field-sm mt-0.5"
                   value={mount.name ?? ''}
                   onChange={(e) =>
                     setMounts(mounts.map((m, k) => (k === j ? { ...m, name: e.target.value } : m)))
@@ -324,7 +320,7 @@ function ContainerFields({
               <label className="block flex-1">
                 <span className={caption}>{t('admin.templatesPage.sidecarMountPath')}</span>
                 <input
-                  className={`${fieldSm} font-mono`}
+                  className="field-sm mt-0.5 font-mono"
                   value={mount.mountPath ?? ''}
                   onChange={(e) =>
                     setMounts(

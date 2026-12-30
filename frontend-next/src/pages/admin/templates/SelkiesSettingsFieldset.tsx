@@ -3,7 +3,7 @@ import { BoolField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { formatSetting, parseSetting, type SettingKind, type SettingValue } from '@/lib/selkiesEnv';
 import type { TemplateEnvVar } from '@/types';
-import { fieldSm, Row } from './fields';
+import { Row } from './fields';
 
 interface Setting {
   name: string;
@@ -155,7 +155,7 @@ export function SelkiesSettingsFieldset({
     } else if (!parsed) {
       input = (
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           value={text}
           aria-label={label}
           onChange={(e) => write(s.name, e.target.value)}
@@ -183,7 +183,7 @@ export function SelkiesSettingsFieldset({
     } else if (s.kind === 'enum') {
       input = (
         <select
-          className={fieldSm}
+          className="field-sm mt-0.5"
           aria-label={label}
           value={parsed.value}
           onChange={(e) => edit({ value: e.target.value })}
@@ -199,7 +199,7 @@ export function SelkiesSettingsFieldset({
     } else {
       input = (
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           aria-label={label}
           type={s.kind === 'range' || s.numeric ? 'number' : 'text'}
           min={s.min}

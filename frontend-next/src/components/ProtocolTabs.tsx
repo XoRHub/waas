@@ -155,7 +155,7 @@ export function ProtocolTabs({
             + {t('protocolTabs.add')}
           </button>
           {menuOpen && (
-            <span className="absolute left-0 top-full z-10 mt-1 flex min-w-28 flex-col rounded-md border border-line bg-surface py-1 shadow-lg">
+            <span className="menu absolute left-0 top-full z-10 mt-1 flex min-w-28 flex-col overflow-hidden">
               {addable!.map((p) => (
                 <button
                   key={p}

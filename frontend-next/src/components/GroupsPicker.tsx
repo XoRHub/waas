@@ -51,7 +51,7 @@ export function GroupsPicker({
               key={g}
               type="button"
               onClick={() => onChange(toggleGroup(value, g))}
-              className="rounded-full bg-tint px-2 py-0.5 text-xs text-on-tint hover:bg-tint/80"
+              className="chip bg-tint text-on-tint hover:bg-tint/80"
             >
               {g} ✕
             </button>
@@ -65,7 +65,7 @@ export function GroupsPicker({
               key={g}
               type="button"
               onClick={() => onChange(toggleGroup(value, g))}
-              className="rounded-full border border-line-strong px-2 py-0.5 text-xs text-muted hover:bg-soft"
+              className="chip border border-line-strong text-muted hover:bg-soft"
             >
               + {g}
             </button>
@@ -74,7 +74,7 @@ export function GroupsPicker({
       )}
       <div className="mt-1 flex gap-2">
         <input
-          className="flex-1 rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
+          className="field-sm flex-1"
           placeholder={t('admin.usersPage.addGroupPlaceholder')}
           value={newGroup}
           onChange={(e) => setNewGroup(e.target.value)}
@@ -85,11 +85,7 @@ export function GroupsPicker({
             }
           }}
         />
-        <button
-          type="button"
-          onClick={submitNew}
-          className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft"
-        >
+        <button type="button" onClick={submitNew} className="btn-outline">
           {t('admin.usersPage.addGroup')}
         </button>
       </div>

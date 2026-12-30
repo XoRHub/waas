@@ -507,7 +507,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         <label className="block">
           <span className="text-sm text-muted">{t('portal.displayName')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+            className="field mt-1"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
           />
@@ -526,7 +526,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           <label className="block">
             <span className="text-sm text-muted">{t('volumes.attachExisting')}</span>
             <select
-              className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+              className="field mt-1"
               value={homeVolume}
               onChange={(e) => setHomeVolumeName(e.target.value)}
             >

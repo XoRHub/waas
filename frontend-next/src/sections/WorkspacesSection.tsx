@@ -39,12 +39,9 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   }
   if (workspaces.isError) {
     return (
-      <div className="rounded-xl border border-error bg-error-bg p-6 text-center">
+      <div className="rounded-card border border-error bg-error-bg p-6 text-center">
         <p className="text-sm text-error-fg">{t('portal.loadError')}</p>
-        <button
-          onClick={() => void workspaces.refetch()}
-          className="mt-3 rounded-md border border-error px-4 py-1.5 text-sm text-error-fg hover:bg-surface"
-        >
+        <button onClick={() => void workspaces.refetch()} className="btn-danger mt-3 px-4">
           {t('app.retry')}
         </button>
       </div>
@@ -52,12 +49,9 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   }
   if (workspaces.data.data.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
+      <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
         <p className="text-muted">{t('portal.empty')}</p>
-        <button
-          onClick={onCreate}
-          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={onCreate} className="btn-primary mt-4 px-4 py-2">
           {t('portal.newWorkspace')}
         </button>
       </div>
@@ -176,7 +170,7 @@ function WorkspaceCard({
             <button
               onClick={onOpen}
               disabled={phase === 'Failed' || phase === 'Terminating'}
-              className="flex-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90 disabled:opacity-40"
+              className="btn-primary flex-1"
             >
               {phase === 'Running'
                 ? t('portal.open')
@@ -196,7 +190,7 @@ function WorkspaceCard({
                 action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
               }}
               disabled={action.isPending || settling}
-              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft disabled:opacity-40"
+              className="btn-outline"
             >
               {workspace.paused ? t('portal.resume') : t('portal.pause')}
             </button>

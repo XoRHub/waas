@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
+import { Menu, MenuItem } from '@/components/Menu';
 import { useUpdateProfile } from '@/hooks/useApi';
-import { useEscape } from '@/hooks/useEscape';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -15,7 +15,6 @@ export function UserMenu() {
   const logout = useAuthStore((s) => s.logout);
   const updateProfile = useUpdateProfile();
   const [open, setOpen] = useState(false);
-  useEscape(open, () => setOpen(false));
 
   if (!user) return null;
 
@@ -48,43 +47,24 @@ export function UserMenu() {
         </span>
       </button>
       {open && (
-        <>
-          {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-          <div role="presentation" className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div
-            role="menu"
-            className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-lg bg-surface py-1 shadow-lg ring-1 ring-line"
+        <Menu onClose={() => setOpen(false)} className="mt-2 w-48">
+          <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
+          <MenuItem onClick={toggleTheme}>
+            {isDark ? t('profile.themeLight') : t('profile.themeDark')}
+          </MenuItem>
+          {user.role === 'admin' && (
+            <MenuItem onClick={() => go('/admin')}>{t('admin.title')}</MenuItem>
+          )}
+          <MenuItem
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
           >
-            <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
-            <MenuItem onClick={toggleTheme}>
-              {isDark ? t('profile.themeLight') : t('profile.themeDark')}
-            </MenuItem>
-            {user.role === 'admin' && (
-              <MenuItem onClick={() => go('/admin')}>{t('admin.title')}</MenuItem>
-            )}
-            <MenuItem
-              onClick={() => {
-                logout();
-                navigate('/login');
-              }}
-            >
-              {t('app.logout')}
-            </MenuItem>
-          </div>
-        </>
+            {t('app.logout')}
+          </MenuItem>
+        </Menu>
       )}
     </div>
-  );
-}
-
-function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      role="menuitem"
-      onClick={onClick}
-      className="block w-full px-4 py-2 text-left text-sm text-ink hover:bg-soft"
-    >
-      {children}
-    </button>
   );
 }

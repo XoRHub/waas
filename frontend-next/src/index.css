@@ -19,8 +19,12 @@ body {
   background-color: var(--waas-canvas);
 }
 
-/* Tailwind's default, half the text color, is too faint to read. */
 @layer base {
+  /* Native checkboxes, radios and sliders follow the brand. */
+  :root {
+    accent-color: var(--waas-primary);
+  }
+  /* Tailwind's default, half the text color, is too faint to read. */
   ::placeholder {
     color: var(--waas-muted);
   }
@@ -41,6 +45,40 @@ body {
    wallpaper is too contrasted to carry it. */
 @utility wallpaper-note {
   @apply w-fit rounded-control bg-surface px-3 py-2 text-muted;
+}
+
+/* Shared pieces. Utilities, not constants: a size or spacing class next to
+   one wins over it (px-4, text-xs...). */
+@utility focus-ring {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
+}
+/* The transparent border keeps every button the same height in a row. */
+@utility btn {
+  @apply focus-ring rounded-control border border-transparent px-3 py-1.5 text-sm disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-primary text-on-primary hover:bg-primary/90;
+}
+@utility btn-outline {
+  @apply btn border-line-strong bg-surface text-ink hover:bg-soft;
+}
+@utility btn-danger {
+  @apply btn border-danger bg-surface text-danger hover:bg-error-bg;
+}
+@utility field {
+  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility field-sm {
+  @apply field py-1.5 text-sm;
+}
+@utility chip {
+  @apply inline-block rounded-chip px-2 py-0.5 text-xs font-semibold;
+}
+@utility menu {
+  @apply rounded-menu border border-line-strong bg-surface py-1 shadow-card;
+}
+@utility panel {
+  @apply rounded-card bg-surface shadow-card;
 }
 
 /* Card → fullscreen morph when opening a workspace in the same tab.

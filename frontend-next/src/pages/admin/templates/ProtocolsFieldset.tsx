@@ -5,7 +5,6 @@ import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
 
 /**
  * The protocols section of the template editor: one tab per configured
@@ -108,7 +107,7 @@ export function ProtocolsFieldset({
               <span className="text-xs text-muted">{t('admin.templatesPage.port')}</span>
               <input
                 type="number"
-                className={fieldSm}
+                className="field-sm mt-0.5"
                 value={currentProto.port || ''}
                 min={1}
                 max={65535}
@@ -130,7 +129,7 @@ export function ProtocolsFieldset({
           <label className="block">
             <span className="text-xs text-muted">{t('admin.templatesPage.credentialsSecret')}</span>
             <input
-              className={fieldSm}
+              className="field-sm mt-0.5"
               value={currentProto.credentialsSecretRef ?? ''}
               onChange={(e) => onPatchActive({ credentialsSecretRef: e.target.value })}
               placeholder={t('admin.templatesPage.credentialsSecretHint')}
@@ -253,7 +252,7 @@ export function ProtocolsFieldset({
                     ))}
                   </span>
                   {pm.tier === 'advanced' && (
-                    <span className="rounded bg-wait-bg px-1 text-[10px] uppercase text-wait-fg">
+                    <span className="chip bg-wait-bg px-1 py-0 text-[10px] uppercase text-wait-fg">
                       {t('admin.templatesPage.advanced')}
                     </span>
                   )}

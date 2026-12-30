@@ -18,6 +18,7 @@ import {
 } from '@/hooks/useApi';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
+import { StateChip } from '@/components/StatusBadge';
 import { YamlEditor, parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { formatDateTime } from '@/lib/datetime';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
@@ -82,17 +83,14 @@ function CatalogSection() {
     <section>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-ink">{t('governance.catalog')}</h2>
-        <button
-          onClick={() => setEditing('new')}
-          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={() => setEditing('new')} className="btn-primary">
           {t('governance.newImage')}
         </button>
       </div>
       {images.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
       {images.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
       {images.isSuccess && (
-        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+        <div className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-muted">
               <tr>
@@ -116,13 +114,9 @@ function CatalogSection() {
                       {img.allowedGroups?.join(', ') || t('governance.everyone')}
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          img.enabled ? 'bg-ok-bg text-ok-fg' : 'bg-error-bg text-error-fg'
-                        }`}
-                      >
+                      <StateChip tone={img.enabled ? 'ok' : 'error'}>
                         {img.enabled ? t('governance.enabled') : t('governance.disabled')}
-                      </span>
+                      </StateChip>
                     </td>
                     <td className="px-4 py-3 text-xs">
                       {img.catalog ? (
@@ -153,7 +147,7 @@ function CatalogSection() {
                         <button
                           onClick={() => sync.mutate(img.name)}
                           disabled={sync.isPending}
-                          className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
+                          className="btn-outline mr-2 py-1 text-xs"
                         >
                           {sync.isPending && sync.variables === img.name
                             ? t('governance.syncing')
@@ -162,14 +156,14 @@ function CatalogSection() {
                       )}
                       <button
                         onClick={() => setEditing(img)}
-                        className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
+                        className="btn-outline mr-2 py-1 text-xs"
                       >
                         {t('app.edit')}
                       </button>
                       <button
                         onClick={() => toggle.mutate({ name: img.name, enabled: !img.enabled })}
                         disabled={toggle.isPending}
-                        className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
+                        className="btn-outline mr-2 py-1 text-xs"
                       >
                         {img.enabled ? t('governance.disable') : t('governance.enable')}
                       </button>
@@ -180,7 +174,7 @@ function CatalogSection() {
                           }
                         }}
                         disabled={remove.isPending}
-                        className="rounded-md border border-error px-3 py-1 text-xs text-danger hover:bg-error-bg"
+                        className="btn-danger py-1 text-xs"
                       >
                         {t('app.delete')}
                       </button>
@@ -243,10 +237,7 @@ function PoliciesSection() {
     <section>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-ink">{t('governance.policies')}</h2>
-        <button
-          onClick={() => setEditing('new')}
-          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
-        >
+        <button onClick={() => setEditing('new')} className="btn-primary">
           {t('governance.newPolicy')}
         </button>
       </div>
@@ -258,7 +249,7 @@ function PoliciesSection() {
             .slice()
             .sort((a, b) => b.priority - a.priority)
             .map((pol) => (
-              <div key={pol.name} className="rounded-xl bg-surface p-4 shadow-sm">
+              <div key={pol.name} className="panel p-4">
                 <div className="flex items-center justify-between">
                   <h3 className="font-medium text-ink">{pol.name}</h3>
                   <span className="text-xs text-muted">
@@ -305,10 +296,7 @@ function PoliciesSection() {
                   )}
                 </dl>
                 <div className="mt-3 flex gap-2">
-                  <button
-                    onClick={() => setEditing(pol)}
-                    className="rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
-                  >
+                  <button onClick={() => setEditing(pol)} className="btn-outline py-1 text-xs">
                     {t('app.edit')}
                   </button>
                   <button
@@ -318,7 +306,7 @@ function PoliciesSection() {
                       }
                     }}
                     disabled={remove.isPending}
-                    className="rounded-md border border-error px-3 py-1 text-xs text-danger hover:bg-error-bg"
+                    className="btn-danger py-1 text-xs"
                   >
                     {t('app.delete')}
                   </button>
@@ -623,7 +611,7 @@ function GovernanceEditor({
         <label className="block">
           <span className="text-sm text-muted">{t('governance.name')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
+            className="field mt-1"
             value={name}
             onChange={(e) => setName(e.target.value)}
             pattern={K8S_NAME_PATTERN}
@@ -648,7 +636,7 @@ function GovernanceEditor({
                       title={f.description}
                       aria-pressed={active}
                       onClick={() => toggleField(f.name)}
-                      className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                      className={`chip border transition-colors ${
                         active
                           ? 'border-primary bg-primary text-on-primary'
                           : 'border-line-strong text-muted hover:bg-soft'
@@ -683,7 +671,7 @@ function UsageSection() {
   return (
     <section>
       <h2 className="mb-3 text-lg font-semibold text-ink">{t('governance.usage')}</h2>
-      <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+      <div className="panel overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line text-muted">
             <tr>

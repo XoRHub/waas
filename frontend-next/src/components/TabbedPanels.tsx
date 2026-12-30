@@ -291,7 +291,7 @@ export function TabbedPanels({
           aria-label={t('tabs.section')}
           value={effective}
           onChange={(event) => select(event.target.value)}
-          className="w-full rounded-md border border-line-strong px-2 py-1.5 text-sm bg-surface text-ink"
+          className="field-sm"
         >
           {groups.map((group) =>
             group.name ? (

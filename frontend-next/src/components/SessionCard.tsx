@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon } from '@/components/ImageOptionCard';
+import { Menu, MenuItem } from '@/components/Menu';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
-import { useEscape } from '@/hooks/useEscape';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { protocolMetaOf } from '@/lib/viewers/registry';
@@ -75,7 +75,6 @@ export function SessionCard({
   const updateProfile = useUpdateProfile();
   const reload = useReloadWorkspace();
   const [menuOpen, setMenuOpen] = useState(false);
-  useEscape(menuOpen, () => setMenuOpen(false));
   const menuButton = useRef<HTMLButtonElement>(null);
   const { active, switchTo, pending: switching } = useProtocolSwitch(target);
   const experimental = protocolMetaOf(useProtocolMeta().data?.data, active)?.experimental;
@@ -110,7 +109,7 @@ export function SessionCard({
   };
 
   return (
-    <div ref={ref} className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-sm">
+    <div ref={ref} className="panel flex flex-col gap-3 p-5">
       <div className="relative flex items-start justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <AppIcon icon={target.icon} os={target.os} size={32} />
@@ -158,7 +157,7 @@ export function SessionCard({
                     : t('portal.drift.reloadConfirm');
                   if (window.confirm(message)) reload.mutate(target.id);
                 }}
-                className={`rounded-full bg-wait-bg px-2 py-0.5 text-xs font-medium text-wait-fg disabled:opacity-40 ${
+                className={`${AMBER_PILL_CLASS} disabled:opacity-40 ${
                   canReload ? 'cursor-pointer hover:bg-wait/30' : 'cursor-help'
                 }`}
               >
@@ -193,47 +192,36 @@ export function SessionCard({
               ⋯
             </button>
             {menuOpen && (
-              <>
-                {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-                <div
-                  role="presentation"
-                  className="fixed inset-0 z-10"
-                  onClick={() => setMenuOpen(false)}
-                />
-                <div
-                  role="menu"
-                  className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg bg-surface py-1 text-sm shadow-lg ring-1 ring-line"
-                >
-                  {(menuItems ?? []).map((item) => (
-                    <CardMenuItem
-                      key={item.label}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        // The item unmounts: a dialog it opens returns the focus here.
-                        menuButton.current?.focus();
-                        item.onClick();
-                      }}
-                    >
-                      {item.label}
-                    </CardMenuItem>
+              <Menu onClose={() => setMenuOpen(false)} className="mt-1 w-52">
+                {(menuItems ?? []).map((item) => (
+                  <MenuItem
+                    key={item.label}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      // The item unmounts: a dialog it opens returns the focus here.
+                      menuButton.current?.focus();
+                      item.onClick();
+                    }}
+                  >
+                    {item.label}
+                  </MenuItem>
+                ))}
+                {(menuItems?.length ?? 0) > 0 && <div className="my-1 border-t border-line" />}
+                <p className="px-4 py-1 text-xs text-muted">{t('portal.moveToFolder')}</p>
+                {existingFolders
+                  .filter((f) => f !== currentFolder)
+                  .map((f) => (
+                    <MenuItem key={f} onClick={() => moveToFolder(f)}>
+                      📁 {f}
+                    </MenuItem>
                   ))}
-                  {(menuItems?.length ?? 0) > 0 && <div className="my-1 border-t border-line" />}
-                  <p className="px-4 py-1 text-xs text-muted">{t('portal.moveToFolder')}</p>
-                  {existingFolders
-                    .filter((f) => f !== currentFolder)
-                    .map((f) => (
-                      <CardMenuItem key={f} onClick={() => moveToFolder(f)}>
-                        📁 {f}
-                      </CardMenuItem>
-                    ))}
-                  <CardMenuItem onClick={onNewFolder}>{t('portal.newFolder')}</CardMenuItem>
-                  {currentFolder && (
-                    <CardMenuItem onClick={() => moveToFolder(null)}>
-                      {t('portal.removeFromFolder')}
-                    </CardMenuItem>
-                  )}
-                </div>
-              </>
+                <MenuItem onClick={onNewFolder}>{t('portal.newFolder')}</MenuItem>
+                {currentFolder && (
+                  <MenuItem onClick={() => moveToFolder(null)}>
+                    {t('portal.removeFromFolder')}
+                  </MenuItem>
+                )}
+              </Menu>
             )}
           </div>
         </div>
@@ -250,7 +238,7 @@ export function SessionCard({
                   key={p.name}
                   onClick={() => switchTo(p.name)}
                   disabled={switching}
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium uppercase ${
+                  className={`chip text-[11px] uppercase ${
                     p.name === active ? 'bg-tint text-on-tint' : 'bg-soft text-muted hover:bg-line'
                   }`}
                 >
@@ -283,24 +271,12 @@ export function SessionCard({
             if (!deleteConfirm || window.confirm(deleteConfirm)) onDelete();
           }}
           disabled={deletePending}
-          className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-danger hover:bg-error-bg disabled:opacity-40"
+          className="btn-danger"
         >
           {t('app.delete')}
         </button>
       </div>
     </div>
-  );
-}
-
-function CardMenuItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      role="menuitem"
-      onClick={onClick}
-      className="block w-full px-4 py-1.5 text-left text-ink hover:bg-soft"
-    >
-      {children}
-    </button>
   );
 }
 

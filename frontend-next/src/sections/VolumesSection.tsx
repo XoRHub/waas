@@ -17,13 +17,13 @@ export function VolumesSection() {
   const items = volumes.data.data;
   if (items.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
+      <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
         <p className="text-muted">{t('volumes.empty')}</p>
       </div>
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+    <div className="panel overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line text-xs uppercase text-muted">
           <tr>
@@ -52,7 +52,7 @@ export function VolumesSection() {
                     }
                   }}
                   disabled={removeVolume.isPending}
-                  className="rounded-md border border-line-strong px-3 py-1 text-sm text-danger hover:bg-error-bg disabled:opacity-40"
+                  className="btn-danger py-1"
                 >
                   {t('app.delete')}
                 </button>

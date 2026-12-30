@@ -44,7 +44,7 @@ export function Dialog({
     };
   }, []);
 
-  const frameClass = `flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col rounded-xl bg-surface shadow-lg`;
+  const frameClass = `panel flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col`;
   const body = (
     <>
       <h2 id={titleId} className="px-6 pb-2 pt-6 text-lg font-semibold text-ink">

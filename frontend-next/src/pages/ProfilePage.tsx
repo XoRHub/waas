@@ -38,7 +38,7 @@ export function ProfilePage() {
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl bg-surface p-6 shadow-sm">
+    <section className="panel space-y-4 p-6">
       <h2 className="font-medium text-ink">{title}</h2>
       {children}
     </section>
@@ -54,17 +54,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const inputClass =
-  'mt-1 w-full rounded-md border border-line-strong px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 bg-surface text-ink';
-
 function SaveButton({ pending, disabled }: { pending: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="submit"
-      disabled={pending || disabled}
-      className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
-    >
+    <button type="submit" disabled={pending || disabled} className="btn-primary px-4 py-2">
       {t('app.save')}
     </button>
   );
@@ -101,16 +94,14 @@ function IdentityCard() {
           <p className="font-medium text-ink">{displayName || user.username}</p>
           <p className="text-sm text-muted">
             {user.username}
-            <span className="ml-2 rounded bg-soft px-1.5 py-0.5 text-xs text-muted">
-              {t('profile.loginId')}
-            </span>
+            <span className="chip ml-2 bg-soft text-muted">{t('profile.loginId')}</span>
           </p>
         </div>
       </div>
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label={t('profile.displayName')}>
           <input
-            className={inputClass}
+            className="field mt-1"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder={user.username}
@@ -121,7 +112,7 @@ function IdentityCard() {
         <Field label={t('profile.email')}>
           <input
             type="email"
-            className={inputClass}
+            className="field mt-1"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={sso}
@@ -184,7 +175,7 @@ function PreferencesCard() {
       </fieldset>
       <Field label={t('profile.theme')}>
         <select
-          className={inputClass}
+          className="field mt-1"
           value={user.preferences?.theme || 'system'}
           onChange={(e) => {
             const value = e.target.value as Theme;
@@ -199,7 +190,7 @@ function PreferencesCard() {
       </Field>
       <Field label={t('profile.language')}>
         <select
-          className={inputClass}
+          className="field mt-1"
           value={user.preferences?.language || i18n.language.split('-')[0]}
           onChange={(e) => {
             void i18n.changeLanguage(e.target.value);
@@ -273,7 +264,7 @@ function PasswordCard() {
           <Field label={t('profile.currentPassword')}>
             <input
               type="password"
-              className={inputClass}
+              className="field mt-1"
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
               autoComplete="current-password"
@@ -283,7 +274,7 @@ function PasswordCard() {
           <Field label={t('profile.newPassword')}>
             <input
               type="password"
-              className={inputClass}
+              className="field mt-1"
               value={next}
               onChange={(e) => setNext(e.target.value)}
               autoComplete="new-password"
@@ -294,7 +285,7 @@ function PasswordCard() {
           <Field label={t('profile.confirmPassword')}>
             <input
               type="password"
-              className={inputClass}
+              className="field mt-1"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               autoComplete="new-password"

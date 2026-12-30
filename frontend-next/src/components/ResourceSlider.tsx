@@ -25,7 +25,7 @@ export function ResourceSlider({
       </span>
       <input
         type="range"
-        className="mt-1 w-full accent-primary"
+        className="mt-1 w-full"
         min={bounds.min}
         max={bounds.max}
         step={step}

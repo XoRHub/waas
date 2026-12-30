@@ -1,3 +1,5 @@
+import { LiveChip } from '@/components/ParamField';
+
 export function OverlayToggle({
   label,
   live,
@@ -22,9 +24,7 @@ export function OverlayToggle({
     >
       <span className="flex items-center gap-1.5">
         {label}
-        {live && allowed && (
-          <span className="rounded bg-ok-bg px-1 text-[10px] uppercase text-ok-fg">live</span>
-        )}
+        {live && allowed && <LiveChip />}
         {!allowed && <span className="text-xs">🔒</span>}
       </span>
       <input

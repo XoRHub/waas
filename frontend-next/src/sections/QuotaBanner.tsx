@@ -8,7 +8,7 @@ export function QuotaBanner() {
   const q = quota.data.data;
 
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-surface px-5 py-3 text-sm shadow-sm">
+    <div className="panel mb-5 flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-sm">
       <span className="text-muted">
         {t('portal.quotaPolicy')} <span className="font-medium text-ink">{q.policy}</span>
       </span>

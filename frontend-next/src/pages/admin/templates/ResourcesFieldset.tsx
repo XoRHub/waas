@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
-import { fieldSm } from './fields';
 
 /** CPU/memory requests and limits (quantity strings, CR passthrough). */
 export function ResourcesFieldset({
@@ -24,7 +23,7 @@ export function ResourcesFieldset({
 
   const input = (kind: 'requests' | 'limits', res: 'cpu' | 'memory') => (
     <input
-      className={compact ? `${fieldSm} font-mono` : fieldSm}
+      className={`field-sm mt-0.5 ${compact ? 'font-mono' : ''}`}
       value={values[kind]?.[res] ?? ''}
       // Compact is for sidecars: 500m / 1Gi would read as suggested sizes.
       placeholder={

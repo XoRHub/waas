@@ -7,7 +7,8 @@ import {
   useAdminVolumes,
   useAdminWorkspaces,
 } from '@/hooks/useApi';
-import { StatusBadge } from '@/components/StatusBadge';
+import { StateChip, StatusBadge } from '@/components/StatusBadge';
+import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { formatDateTime } from '@/lib/datetime';
 import type { Workspace } from '@/types';
 
@@ -74,7 +75,7 @@ function OwnerGroup({
 }) {
   const { t } = useTranslation();
   return (
-    <details open className="rounded-xl bg-surface shadow-sm">
+    <details open className="panel">
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">
         {label}
         <span className="ml-2 text-xs font-normal text-muted">{t(countKey, { count })}</span>
@@ -127,7 +128,7 @@ function WorkspaceTable({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+    <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line text-muted">
           <tr>
@@ -146,7 +147,7 @@ function WorkspaceTable({
               <td className="px-4 py-3">
                 {ws.templateRef}
                 {ws.homeVolume?.templateSize && (
-                  <span className="ml-2 rounded-full bg-wait-bg px-2 py-0.5 text-xs font-medium text-wait-fg">
+                  <span className={`ml-2 ${AMBER_PILL_CLASS}`}>
                     {t('admin.fleetPage.oversizedVolume', {
                       size: ws.homeVolume.size,
                       templateSize: ws.homeVolume.templateSize,
@@ -202,7 +203,7 @@ function RemoteFleet() {
           count={group.items.length}
           countKey="admin.fleetPage.workspaceCount"
         >
-          <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-muted">
                 <tr>
@@ -227,13 +228,9 @@ function RemoteFleet() {
                     </td>
                     <td className="px-4 py-3">
                       {rw.activeNow ? (
-                        <span className="rounded-full bg-ok-bg px-2 py-0.5 text-xs font-medium text-ok-fg">
-                          {t('admin.fleetPage.connected')}
-                        </span>
+                        <StateChip tone="ok">{t('admin.fleetPage.connected')}</StateChip>
                       ) : (
-                        <span className="rounded-full bg-stop-bg px-2 py-0.5 text-xs font-medium text-stop-fg">
-                          {t('admin.fleetPage.idle')}
-                        </span>
+                        <StateChip tone="stop">{t('admin.fleetPage.idle')}</StateChip>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -279,7 +276,7 @@ function VolumesFleet() {
           count={group.items.length}
           countKey="admin.fleetPage.volumeCount"
         >
-          <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line text-muted">
                 <tr>

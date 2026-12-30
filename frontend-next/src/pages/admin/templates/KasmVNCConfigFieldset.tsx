@@ -19,7 +19,7 @@ import {
 import { findDiscovered } from '@/lib/templates';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { ParamMeta } from '@/types';
-import { fieldSm, Row } from './fields';
+import { Row } from './fields';
 import { validateKasmVNCConfig } from './validate';
 
 /**
@@ -216,7 +216,7 @@ export function KasmVNCConfigFieldset({
               <Segmented segments={segments} value={selected} onChange={pick} />
             ) : (
               <select
-                className={fieldSm}
+                className="field-sm mt-0.5"
                 value={selected}
                 onChange={(e) => pick(e.target.value)}
                 aria-label={label}
@@ -259,7 +259,7 @@ export function KasmVNCConfigFieldset({
       <p className="text-xs text-muted">{t('admin.templatesPage.kasmvncAdvancedHint')}</p>
       <input
         type="search"
-        className={fieldSm}
+        className="field-sm mt-0.5"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('admin.templatesPage.kasmvncSearch')}
@@ -411,7 +411,7 @@ export function KasmVNCConfigFieldset({
           type="button"
           onClick={() => onChange('')}
           disabled={value === ''}
-          className="rounded-md border border-line-strong px-2 py-1 disabled:opacity-50 text-ink"
+          className="btn-outline px-2 py-1 text-xs"
         >
           {t('admin.templatesPage.kasmvncResetAll')}
         </button>
