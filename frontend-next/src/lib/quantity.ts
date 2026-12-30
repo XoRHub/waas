@@ -63,6 +63,16 @@ export function volumeLabel({ name, size }: { name: string; size?: string }): st
   return size ? `${name} (${showQuantity(size, parseMemory, displayMemory)})` : name;
 }
 
+/** A sizing in a line: "2 vCPU, 4 Gi", without the amounts it leaves out. */
+export function showSizing({ cpu, memory }: { cpu?: string; memory?: string }): string {
+  return [
+    cpu && showQuantity(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
+    memory && showQuantity(memory, parseMemory, displayMemory),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** A quantity the parser does not know is shown as the server wrote it. */
 export function showQuantity(
   q: string,

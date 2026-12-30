@@ -51,6 +51,13 @@ it('shows the footer on the profile page', async () => {
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
 });
 
+it('opens the new workspace page', async () => {
+  signIn({ username: 'alice' });
+  open('/workspaces/new');
+  expect(await screen.findByRole('heading', { name: 'New workspace' })).toBeInTheDocument();
+  expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+});
+
 it.each(['/workspaces/w1/connect', '/remote/r1/connect', '/view'])(
   'leaves the session page %s without a footer',
   async (path) => {

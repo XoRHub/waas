@@ -18,7 +18,9 @@
     "close": "Fermer",
     "yamlTabHint": "Tab indente. Pour quitter l'éditeur, appuyez sur Échap, puis Tab.",
     "yamlTabReleasedHint": "Tab quitte maintenant l'éditeur. Une saisie le fait indenter à nouveau.",
-    "unreachable": "Serveur injoignable pour le moment. Votre session est peut-être toujours valide — réessayez dans un instant."
+    "unreachable": "Serveur injoignable pour le moment. Votre session est peut-être toujours valide — réessayez dans un instant.",
+    "leaveHint": "Ce que vous avez saisi sera perdu.",
+    "leave": "Quitter la page"
   },
   "login": {
     "title": "Bienvenue sur votre nouveau bureau",
@@ -134,7 +136,6 @@
     "tabWorkspaces": "Mes espaces",
     "loadError": "Impossible de charger vos workspaces. Vérifiez votre connexion puis réessayez.",
     "noTemplates": "Aucun template disponible — contactez votre administrateur.",
-    "templatePlaceholder": "Choisir un template…",
     "showAdvancedParams": "Afficher les paramètres avancés",
     "advancedModeHint": "Déviations par rapport au template, limitées à ce que votre policy et le template autorisent. Chaque override est journalisé dans l'audit.",
     "envName": "NOM",
@@ -213,6 +214,62 @@
       "environment": "Environnement",
       "schedule": "Planification",
       "nothingEditable": "Ce template ne délègue aucun réglage modifiable à l'exécution."
+    },
+    "create": {
+      "steps": {
+        "desktop": "Bureau",
+        "files": "Fichiers",
+        "size": "Taille",
+        "options": "Options",
+        "check": "Vérification"
+      },
+      "title": {
+        "desktop": "Quel bureau voulez-vous ?",
+        "files": "Avec quels fichiers ?",
+        "size": "De quoi avez-vous besoin ?",
+        "options": "Des préférences ?",
+        "check": "Tout est bon ?"
+      },
+      "intro": {
+        "desktop": "Choisissez un modèle, puis donnez un nom à votre espace.",
+        "files": "Un volume vide, ou les fichiers d’un espace que vous avez supprimé.",
+        "size": "La taille du modèle convient le plus souvent.",
+        "options": "Tout est facultatif ici.",
+        "check": "Relisez avant de créer votre espace."
+      },
+      "progress": "Étape {{step}} sur {{total}}",
+      "continue": "Continuer",
+      "back": "Précédent",
+      "search": "Chercher un modèle par nom",
+      "count_one": "{{count}} modèle",
+      "count_other": "{{count}} modèles",
+      "selected": "Choisi : {{name}}",
+      "nameHint": "Vide : un nom est généré.",
+      "nameAuto": "Généré automatiquement",
+      "preview": "Aperçu",
+      "rights": "Ce que vous pourrez régler",
+      "rightsAdmin": "En tant qu’administrateur, vous pouvez tout régler.",
+      "rightsUser": "Selon le modèle et votre politique.",
+      "rightsNone": "Rien : le modèle et votre politique fixent tout.",
+      "quotaWith": "Votre quota avec cet espace",
+      "quotaAfter": "Reste avec cet espace : {{cpu}} / {{memory}}",
+      "sidecars": "Les services qui tournent à côté du bureau comptent aussi : {{size}}.",
+      "over": {
+        "cpu": "Cet espace demande {{need}}, mais vous pouvez en utiliser {{max}} au plus.",
+        "memory": "Cet espace demande {{need}} de mémoire, mais vous pouvez en utiliser {{max}} au plus.",
+        "storage": "Cet espace demande {{need}} de stockage, mais vous pouvez en utiliser {{max}} au plus.",
+        "computeFull": "Mettez un autre espace en pause, ou choisissez un autre modèle.",
+        "storageFull": "Supprimez un volume conservé, ou choisissez un autre modèle.",
+        "other": "Choisissez un autre modèle."
+      },
+      "name": "Nom",
+      "emptyHome": "Nouveau volume vide, {{size}}",
+      "noHome": "Ce bureau ne garde pas de fichiers : ils sont effacés à chaque arrêt.",
+      "connectionDetails": "Détails de la connexion",
+      "settingsChanged": "Modifié : {{names}}",
+      "scheduleTemplate": "Celle du modèle",
+      "scheduleCustom": "La vôtre",
+      "leaveTitle": "Quitter sans créer l’espace ?"
     }
   },
   "remote": {

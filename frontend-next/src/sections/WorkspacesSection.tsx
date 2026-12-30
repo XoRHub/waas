@@ -20,7 +20,7 @@ import {
 import { useListView } from '@/hooks/useListView';
 import { confirmPause, effectivePhase } from '@/lib/lifecycle';
 import { openWorkspace } from '@/lib/openWorkspace';
-import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import { showSizing } from '@/lib/quantity';
 import { workspaceSizing } from '@/lib/sizing';
 import { targetFromWorkspace } from '@/lib/target';
 import { templateIcon } from '@/lib/templates';
@@ -154,20 +154,13 @@ function WorkspaceCard({
     return t('portal.starting');
   };
 
-  const { cpu, memory } = workspaceSizing(workspace, template);
-
   return (
     <>
       <SessionCard
         target={target}
         phase={phase}
         stateNote={nextTransitionLabel(workspace.nextTransition)}
-        specs={[
-          cpu && showQuantity(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
-          memory && showQuantity(memory, parseMemory, displayMemory),
-        ]
-          .filter(Boolean)
-          .join(', ')}
+        specs={showSizing(workspaceSizing(workspace, template))}
         details={
           <>
             {workspace.message && <p className="break-words">{workspace.message}</p>}

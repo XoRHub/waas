@@ -82,6 +82,19 @@ export function limitsFit({
   return fits('cpu', parseCpu) && fits('memory', parseMemory);
 }
 
+// The amounts over their tightest cap: what the admission would refuse. An
+// unknown amount or cap compares false, and is left to the server.
+export function overCaps<K extends string>(
+  needs: Record<K, number>,
+  caps: Record<K, (number | undefined)[]>,
+): { kind: K; need: number; max: number }[] {
+  return (Object.keys(needs) as K[]).flatMap((kind) => {
+    const known = caps[kind].filter((v): v is number => v !== undefined && !Number.isNaN(v));
+    const max = Math.min(...known);
+    return needs[kind] > max ? [{ kind, need: needs[kind], max: Math.max(max, 0) }] : [];
+  });
+}
+
 // Both sliders' bounds. The initial value is the first defined of current
 // sizing, image default, policy default, template requests. `left` is the
 // room under the aggregate cap, already corrected by the caller.

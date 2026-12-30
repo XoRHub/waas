@@ -7,7 +7,8 @@ import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
 import { displayMemory } from '@/lib/quantity';
-import { CreateWorkspaceDialog } from './CreateWorkspaceDialog';
+import { useLocation, useNavigate } from 'react-router';
+import { NewWorkspacePage } from './NewWorkspacePage';
 
 const apiMock = createApiMock({
   '/api/v1/workspace-templates': [
@@ -34,30 +35,71 @@ const apiMock = createApiMock({
 });
 // The namespace preview carries query parameters: prefix-match it.
 const tableGet = apiMock.api.get.getMockImplementation()!;
-apiMock.api.get.mockImplementation((path: string) => {
-  if (path.startsWith('/api/v1/workspaces/namespace-preview')) {
-    return Promise.resolve({ data: { namespace: 'waas-marc' } });
-  }
-  return tableGet(path);
-});
+const get = (path: string) =>
+  path.startsWith('/api/v1/workspaces/namespace-preview')
+    ? Promise.resolve({ data: { namespace: 'waas-marc' } })
+    : tableGet(path);
+apiMock.api.get.mockImplementation(get);
 vi.mock('@/lib/api', () => ({
   get api() {
     return apiMock.api;
   },
 }));
 
-describe('CreateWorkspaceDialog', () => {
+vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
+
+const Path = () => {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <span data-testid="path">{pathname + search}</span>
+      <button onClick={() => navigate(-1)}>browser back</button>
+    </>
+  );
+};
+const address = () => screen.getByTestId('path').textContent;
+const openPage = (search = '') =>
+  renderWithProviders(
+    <>
+      <NewWorkspacePage />
+      <Path />
+    </>,
+    `/workspaces/new${search}`,
+  );
+const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('radio', { name }));
+const step = () => document.querySelector('[aria-current="step"]')?.textContent?.slice(1);
+const action = () => screen.getByRole('button', { name: /^(Continue|Create)$/ });
+// jsdom does not snap a range value to its step like browsers do, and would
+// block a click on the button.
+const submit = async () => {
+  await waitFor(() => expect(action()).toBeEnabled());
+  fireEvent.submit(action().closest('form')!);
+};
+const goTo = async (name: string) => {
+  while (step() !== name) {
+    const from = step();
+    await submit();
+    await waitFor(() => expect(step()).not.toBe(from));
+  }
+};
+const create = async () => {
+  await goTo('Check');
+  await submit();
+};
+
+describe('NewWorkspacePage', () => {
   beforeEach(() => {
     apiMock.api.post.mockClear();
+    apiMock.api.get.mockImplementation(get);
   });
 
   it('a template without catalog image is not offered', async () => {
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+    openPage();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    expect(await screen.findByRole('option', { name: /XFCE Desktop/ })).toBeEnabled();
-    expect(screen.queryByRole('option', { name: /No image/ })).toBeNull();
+    expect(await screen.findByRole('radio', { name: /XFCE Desktop/ })).toBeEnabled();
+    expect(screen.queryByRole('radio', { name: /No image/ })).toBeNull();
     expect(screen.queryByText(/contact your administrator/)).toBeNull();
   });
 
@@ -65,46 +107,27 @@ describe('CreateWorkspaceDialog', () => {
     apiMock.route('/api/v1/catalog', []);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
+      openPage();
       expect(await screen.findByText(/contact your administrator/)).toBeInTheDocument();
     } finally {
       apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
     }
   });
 
-  it('takes the fixed (tall) frame only once a template brings sections', async () => {
+  it('shows the description, the size and the protocols of a template', async () => {
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-    const frame = () => screen.getByRole('heading', { name: 'New workspace' }).parentElement!;
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await screen.findByRole('option', { name: /XFCE Desktop/ });
-    expect(frame().className).not.toContain('h-[80vh]');
-
-    await userEvent.click(screen.getByRole('option', { name: /XFCE Desktop/ }));
-    await screen.findByRole('navigation', { name: 'Sections' });
-    expect(frame().className).toContain('h-[80vh]');
-  });
-
-  it('a template with a description gets the "?" tooltip affordance on its card', async () => {
-    signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await screen.findByRole('option', { name: /XFCE Desktop/ });
-    const hint = screen.getByText('?');
-    expect(hint).toHaveAttribute('title', 'Full XFCE desktop, VNC + RDP + SSH.');
-    // Exactly one "?" in the list.
-    expect(screen.getAllByText('?')).toHaveLength(1);
+    openPage();
+    const card = await screen.findByRole('radio', { name: /XFCE Desktop/ });
+    expect(card).toHaveAccessibleName(/Full XFCE desktop, VNC \+ RDP \+ SSH\..*linux · KasmVNC/);
+    expect(card.closest('label')).toHaveAttribute('title', 'Full XFCE desktop, VNC + RDP + SSH.');
   });
 
   it('submits the template with sized resources when the right is granted', async () => {
     signIn({ username: 'marc' });
-    const onClose = vi.fn();
-    renderWithProviders(<CreateWorkspaceDialog onClose={onClose} />);
+    openPage();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await pick(/XFCE Desktop/);
+    await create();
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const [path, input] = apiMock.api.post.mock.calls[0] as unknown as [
@@ -118,7 +141,8 @@ describe('CreateWorkspaceDialog', () => {
     expect(input.resources).toEqual({ cpu: '1', memory: '2Gi' });
     // No protocol/env/schedule touched: no overrides block at all.
     expect(input.overrides).toBeUndefined();
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(address()).toBe('/'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   // A sizing override sets requests = limits: resending the template's own
@@ -144,16 +168,15 @@ describe('CreateWorkspaceDialog', () => {
       });
       apiMock.route(paths[2], [{ name: 'xfce-img', templates: ['xfce'], ...image }]);
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      openPage();
+      await pick(/XFCE Desktop/);
       return {
         sliders: async () => {
-          await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+          await goTo('Size');
           return screen.findAllByRole('slider');
         },
         create: async () => {
-          fireEvent.submit(screen.getByRole('button', { name: 'Create' }).closest('form')!);
+          await create();
           await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
           return (apiMock.api.post.mock.calls[0] as unknown as [string, { resources?: object }])[1]
             .resources;
@@ -241,9 +264,12 @@ describe('CreateWorkspaceDialog', () => {
         { perWorkspace: { memory: '1Gi' } },
       );
       try {
+        await goTo('Check');
         const text = t('portal.fixedSizing', { cpu: '2', memory: displayMemory(4 * gi) });
         expect(screen.getByText(text)).toBeInTheDocument();
-        expect(await form.create()).toBeUndefined();
+        // Never clamped to the policy's cap: said as it is, and refused.
+        expect(screen.getByText(/needs 4 Gi of memory, but you can use 1 Gi/)).toBeInTheDocument();
+        expect(action()).toBeDisabled();
       } finally {
         form.restore();
       }
@@ -258,12 +284,9 @@ describe('CreateWorkspaceDialog', () => {
     });
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      // jsdom does not snap a range value to its step like browsers do, and would
-      // block a click on the submit button.
-      fireEvent.submit(screen.getByRole('button', { name: 'Create' }).closest('form')!);
+      openPage();
+      await pick(/XFCE Desktop/);
+      await create();
 
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
       expect(apiMock.api.post.mock.calls[0]).toMatchObject([
@@ -284,10 +307,9 @@ describe('CreateWorkspaceDialog', () => {
     });
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Size');
       expect(await screen.findByText('Remaining quota: unlimited CPU / 6 Gi')).toBeInTheDocument();
     } finally {
       apiMock.route('/api/v1/me/quota', quota.data);
@@ -328,18 +350,17 @@ describe('CreateWorkspaceDialog', () => {
     });
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      const offered = await screen.findByRole('option', { name: /home-old/ });
-      await userEvent.selectOptions(offered.closest('select')!, 'home-old');
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Files');
+      await pick(/home-old/);
 
-      await userEvent.click(screen.getByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /KDE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await pick(/KDE Desktop/);
       await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
       if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
-      expect(screen.queryByRole('option', { name: /home-old/ })).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      expect(screen.queryByRole('radio', { name: /home-old/ })).toBeNull();
+      await create();
 
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
       const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
@@ -370,15 +391,16 @@ describe('CreateWorkspaceDialog', () => {
     );
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog reuse={reuse} onClose={() => {}} />);
+      openPage('?volume=waas-marc/home-old');
       expect(screen.getByText(/will start with the files of volume home-old/)).toBeInTheDocument();
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      const select = (await screen.findByRole('option', { name: /home-old/ })).closest('select');
-      expect(select).toHaveValue(sent ?? '');
+      await pick(/XFCE Desktop/);
+      await goTo('Files');
+      expect(
+        screen.getByRole('radio', { name: sent ? /home-old/ : /New empty volume/ }),
+      ).toBeChecked();
       expect(screen.queryAllByText(/home-old cannot be used/)).toHaveLength(sent ? 0 : 1);
 
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await create();
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
       expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ templateRef: 'xfce' });
       expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
@@ -389,7 +411,6 @@ describe('CreateWorkspaceDialog', () => {
 
   // Sent before the preview answers, the volume could reach another namespace.
   it('holds Create while the namespace of the volume to reuse is unknown', async () => {
-    const reuse = { name: 'home-old', namespace: 'waas-marc', size: '5Gi', ownerId: 'u1' };
     const answers: (() => void)[] = [];
     apiMock.api.get.mockImplementation((path: string) =>
       path.startsWith('/api/v1/workspaces/namespace-preview')
@@ -399,19 +420,18 @@ describe('CreateWorkspaceDialog', () => {
         : tableGet(path),
     );
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog reuse={reuse} onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    const createButton = screen.getByRole('button', { name: 'Create' });
-    expect(createButton).toBeDisabled();
+    openPage('?volume=waas-marc/home-old');
+    await pick(/XFCE Desktop/);
+    expect(action()).toBeDisabled();
     answers.at(-1)!();
-    await waitFor(() => expect(createButton).toBeEnabled());
+    await waitFor(() => expect(action()).toBeEnabled());
 
     // A new name asks again: the previous answer does not count.
     await userEvent.type(screen.getByLabelText(/Display name/), 'x');
-    expect(createButton).toBeDisabled();
+    await goTo('Check');
+    expect(action()).toBeDisabled();
     answers.at(-1)!();
-    await waitFor(() => expect(createButton).toBeEnabled());
+    await waitFor(() => expect(action()).toBeEnabled());
   });
 
   // The overhead is the template's own (waas-agent, its sidecars):
@@ -444,10 +464,9 @@ describe('CreateWorkspaceDialog', () => {
     apiMock.route('/api/v1/me/quota', quota);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Size');
       const [cpuSlider] = await screen.findAllByRole('slider');
       expect(cpuSlider).toHaveAttribute('max', max);
     } finally {
@@ -497,13 +516,14 @@ describe('CreateWorkspaceDialog', () => {
     ]);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      openPage();
+      await pick(/XFCE Desktop/);
       if (extra === null) {
+        await goTo('Check');
         expect(screen.queryByLabelText(/Max frames per second/)).toBeNull();
         return;
       }
+      await goTo('Options');
       const fps = await screen.findByLabelText(/Max frames per second/);
       // Unset in the template: said so. Set: shown as the value in force.
       expect(fps).toHaveAttribute('placeholder', 'Image default');
@@ -512,7 +532,7 @@ describe('CreateWorkspaceDialog', () => {
       );
       await userEvent.type(fps, '30');
       expect(screen.queryByLabelText(/Raw keyboard/) !== null).toBe(extra !== undefined);
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await create();
 
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
       const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
@@ -528,11 +548,11 @@ describe('CreateWorkspaceDialog', () => {
 
   it('the metadata tab is gated on the right and lands in the overrides', async () => {
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    // 'resources' only: a Resources entry exists but no Metadata one.
-    expect(screen.getByRole('button', { name: 'Resources' })).toBeInTheDocument();
+    openPage();
+    await pick(/XFCE Desktop/);
+    // 'resources' only: a Size step, and no options.
+    await goTo('Check');
+    expect(screen.getByRole('button', { name: /Size/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Metadata' })).toBeNull();
 
     apiMock.route('/api/v1/workspace-templates', [
@@ -545,16 +565,17 @@ describe('CreateWorkspaceDialog', () => {
       },
     ]);
     cleanup();
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+    openPage();
+    await pick(/XFCE Desktop/);
 
-    // metadata only: Metadata is the single override entry.
+    // metadata only: no Size step, and Metadata is the single override entry.
+    await goTo('Options');
+    expect(screen.queryByRole('button', { name: /Size/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
     await userEvent.type(screen.getByPlaceholderText('key'), 'team');
     await userEvent.type(screen.getByPlaceholderText('value'), 'blue');
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await create();
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
@@ -581,15 +602,15 @@ describe('CreateWorkspaceDialog', () => {
     apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
       await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
       await userEvent.type(screen.getByPlaceholderText('key'), 'team');
 
-      await userEvent.click(screen.getByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /KDE Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await pick(/KDE Desktop/);
+      await goTo('Options');
       expect(screen.queryByDisplayValue('team')).toBeNull();
     } finally {
       apiMock.route('/api/v1/workspace-templates', restore.data);
@@ -610,16 +631,16 @@ describe('CreateWorkspaceDialog', () => {
     ]);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
       await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
       await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
       await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
       await userEvent.type(screen.getAllByRole('textbox', { name: 'NAME' })[0], '  A ');
       await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[0], '1');
       await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], 'orphan');
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await create();
 
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
       expect(apiMock.api.post.mock.calls[0]).toMatchObject([
@@ -663,6 +684,7 @@ describe('CreateWorkspaceDialog', () => {
     ]);
     apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
     apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
     try {
       const kept = { protocol: 'vnc' };
       signIn({
@@ -670,13 +692,13 @@ describe('CreateWorkspaceDialog', () => {
         role: 'admin',
         preferences: { workspaceSettings: { old: kept } },
       });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
       await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
-      await userEvent.click(screen.getByRole('radio'));
+      await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
       await userEvent.type(await screen.findByRole('spinbutton'), '16');
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await create();
 
       await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
       expect(apiMock.api.patch.mock.calls[0]).toEqual([
@@ -701,7 +723,7 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
-  it('lists one grouped navigation: sections the policy forbids are absent, their group with them', async () => {
+  it('offers only the steps and options the template and the policy open', async () => {
     const restoreTemplates = await apiMock.api.get('/api/v1/workspace-templates');
     const quota = {
       policy: 'default',
@@ -713,48 +735,57 @@ describe('CreateWorkspaceDialog', () => {
         name: 'xfce',
         displayName: 'XFCE Desktop',
         os: 'linux',
-        allowedOverrides: ['resources', 'env', 'metadata', 'schedule'],
+        allowedOverrides: ['resources', 'env', 'metadata', 'schedule', 'nodeSelector'],
         protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
       },
     ]);
+    const steps = () =>
+      within(screen.getByRole('navigation', { name: /^Step/ }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent?.slice(1));
+    const options = () =>
+      [...document.querySelectorAll('[data-step="options"] [data-tab]')].map((b) => b.textContent);
+    const rights = () =>
+      within(screen.getByRole('complementary'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
     try {
       signIn({ username: 'marc' });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      openPage();
+      await screen.findByRole('radio', { name: /XFCE Desktop/ });
+      expect(steps()).toEqual(['Desktop', 'Files', 'Size', 'Options', 'Check']);
+      await pick(/XFCE Desktop/);
+      // No retained volume: nothing to choose about files.
+      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Size', 'Options', 'Check']));
+      expect(options()).toEqual(['Connection', 'Schedule', 'Environment', 'Metadata']);
+      expect(rights()).toEqual([
+        'Resources',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]);
 
-      const entries = () =>
-        within(screen.getByRole('navigation', { name: 'Sections' }))
-          .getAllByRole('button')
-          .map((button) => button.textContent);
-      // The template delegates everything and the policy restricts
-      // nothing: one level, Connection first.
-      expect(entries()).toEqual(['Connection', 'Resources', 'Schedule', 'Environment', 'Metadata']);
-      const nav = screen.getByRole('navigation', { name: 'Sections' });
-      expect(within(nav).getByText('Compute')).toBeInTheDocument();
-      expect(within(nav).getByText('Containers')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
-        'aria-current',
-        'true',
-      );
-
-      // The policy narrows the template's list down to env: the other
-      // entries are ABSENT (never greyed: nothing is stored yet at
-      // creation), and the emptied Compute group goes with them.
+      // The policy narrows the template's list down to env.
       cleanup();
       apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: ['env'] });
-      renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-      await waitFor(() => expect(entries()).toEqual(['Connection', 'Environment']));
-      expect(
-        within(screen.getByRole('navigation', { name: 'Sections' })).queryByText('Compute'),
-      ).toBeNull();
+      openPage();
+      await pick(/XFCE Desktop/);
+      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Options', 'Check']));
+      expect(options()).toEqual(['Connection', 'Environment']);
+      expect(rights()).toEqual(['Environment']);
 
-      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
-      expect(screen.getByRole('textbox', { name: 'NAME' })).toBeInTheDocument();
-      expect(screen.getByRole('textbox', { name: 'value' })).toBeInTheDocument();
+      // Down to nothing.
+      cleanup();
+      apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: [] });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Check']));
+      expect(screen.getByText(/this template and your policy set everything/)).toBeInTheDocument();
+      // What the options step would have said about the connection.
+      await goTo('Check');
+      expect(screen.getByText('Connection details')).toBeInTheDocument();
+      expect(screen.getByText(/port 6901/)).toBeInTheDocument();
     } finally {
       apiMock.route('/api/v1/workspace-templates', restoreTemplates.data);
       apiMock.route('/api/v1/me/quota', quota);
@@ -776,14 +807,198 @@ describe('CreateWorkspaceDialog', () => {
       },
     ]);
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Connection' }));
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Check');
 
     expect(screen.getByText(/x: 1/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
     expect(screen.queryByText(/KasmVNC configuration/)).toBeNull();
+  });
+});
+
+describe('steps and address', () => {
+  const template = (name: string, displayName: string, more = {}) => ({
+    name,
+    displayName,
+    os: 'linux',
+    allowedOverrides: ['resources', 'env'],
+    protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+    ...more,
+  });
+  const quota = (more = {}) =>
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      defaults: { cpu: '1', memory: '2Gi' },
+      ...more,
+    });
+  beforeEach(() => {
+    apiMock.api.post.mockClear();
+    apiMock.api.get.mockImplementation(get);
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop'),
+      template('kde', 'KDE Plasma'),
+    ]);
+    apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
+    apiMock.route('/api/v1/volumes', []);
+    apiMock.route('/api/v1/workspaces', []);
+    quota();
+    signIn({ username: 'marc' });
+  });
+
+  it('searches the templates by name, and keeps the chosen one', async () => {
+    openPage();
+    await pick(/XFCE Desktop/);
+    await userEvent.type(screen.getByRole('searchbox'), 'plasma{Enter}');
+    expect(step()).toBe('Desktop');
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: /KDE Plasma/ })).not.toBeChecked();
+    expect(screen.getByText('1 template')).toBeInTheDocument();
+    expect(screen.getByText('Selected: XFCE Desktop')).toBeInTheDocument();
+    await goTo('Size');
+  });
+
+  it('gives each step its focus, and goes back through them with the browser', async () => {
+    openPage();
+    const title = (name: string) => screen.getByRole('heading', { level: 2, name });
+    expect(title('Which desktop do you want?')).toHaveFocus();
+    await pick(/XFCE Desktop/);
+    await goTo('Size');
+    expect(title('How much power do you need?')).toHaveFocus();
+    expect(address()).toBe('/workspaces/new?template=xfce&step=size');
+    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '2000' } });
+
+    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+    await waitFor(() => expect(step()).toBe('Desktop'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('radio', { name: /XFCE Desktop/ })).toBeChecked();
+    await goTo('Size');
+    expect(screen.getAllByRole('slider')[0]).toHaveValue('2000');
+  });
+
+  it('opens on the step of the address, or the next one when it is skipped', async () => {
+    openPage('?template=xfce&step=files');
+    await waitFor(() => expect(step()).toBe('Size'));
+    cleanup();
+    openPage('?template=gone&step=check');
+    await screen.findByRole('radio', { name: /XFCE Desktop/ });
+    expect(step()).toBe('Desktop');
+    expect(action()).toBeDisabled();
+  });
+
+  it('asks before what was entered is lost', async () => {
+    openPage();
+    await pick(/XFCE Desktop/);
+    await userEvent.type(screen.getByLabelText(/Display name/), 'API');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const dialog = () =>
+      within(screen.getByRole('dialog', { name: 'Leave without creating the workspace?' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));
+    expect(address()).toBe('/workspaces/new?template=xfce');
+    expect(screen.getByLabelText(/Display name/)).toHaveValue('API');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Volumes' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Leave the page' }));
+    await waitFor(() => expect(address()).toBe('/'));
+  });
+
+  it('leaves at once while nothing was entered', async () => {
+    openPage('?volume=waas-marc/home-old');
+    await screen.findByRole('radio', { name: /XFCE Desktop/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(address()).toBe('/'));
+  });
+
+  it('comes back to an invalid field of another step', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop', {
+        allowedOverrides: ['protocolParams'],
+        protocols: [{ name: 'vnc', default: true, resolvedUserParams: ['depth'] }],
+      }),
+    ]);
+    const meta = await apiMock.api.get('/api/v1/meta/protocols');
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        name: 'vnc',
+        params: [{ name: 'depth', kind: 'int', max: 32, tier: 'ui', category: 'display' }],
+      },
+    ]);
+    try {
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.type(screen.getByRole('spinbutton'), '99');
+      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await waitFor(() => expect(step()).toBe('Desktop'));
+      await userEvent.click(action());
+      await waitFor(() => expect(step()).toBe('Options'));
+      expect(screen.getByRole('spinbutton')).toBeVisible();
+    } finally {
+      apiMock.route('/api/v1/meta/protocols', meta.data);
+    }
+  });
+
+  it('shows live what is left of the quota', async () => {
+    quota({ limits: { cpu: '4', memory: '8Gi' }, used: { cpu: '1', memory: '2Gi' } });
+    openPage('?template=xfce&step=size');
+    expect(await screen.findByText('Remaining quota: 3 vCPU / 6 Gi')).toBeInTheDocument();
+    expect(screen.getByText('Left with this workspace: 2 vCPU / 4 Gi')).toBeInTheDocument();
+    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '2500' } });
+    expect(screen.getByText('Left with this workspace: 0.5 vCPU / 4 Gi')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'CPU' })).toHaveAttribute('aria-valuetext', '3.5 / 4');
+  });
+
+  it.each([
+    ['no policy', { policy: '' }, /No policy applies/, true],
+    ['no workspace left', { maxWorkspaces: 2, usedWorkspaces: 2 }, /reached your number/, true],
+    [
+      'not enough CPU',
+      { limits: { cpu: '2' }, used: { cpu: '1900m' } },
+      /needs 0\.25 vCPU, but you can use 0\.1 vCPU at most/,
+      false,
+    ],
+    [
+      'not enough storage',
+      { limits: { storage: '20Gi' }, used: { storage: '15Gi' } },
+      /needs 10 Gi of storage, but you can use 5 Gi at most/,
+      false,
+    ],
+    ['a home over its cap', { perWorkspace: { home: '5Gi' } }, /needs 10 Gi of storage/, false],
+  ])('blocks what the admission would refuse: %s', async (_what, more, text, atOnce) => {
+    quota(more);
+    openPage(atOnce ? '?template=xfce' : '?template=xfce&step=check');
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    if (!atOnce) await waitFor(() => expect(step()).toBe('Check'));
+    expect(action()).toBeDisabled();
+    fireEvent.submit(action().closest('form')!);
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+  });
+
+  it('lets a retained volume in when the storage is full: it already counts', async () => {
+    quota({ limits: { storage: '20Gi' }, used: { storage: '20Gi' } });
+    apiMock.route('/api/v1/volumes', [
+      { name: 'home-old', namespace: 'waas-marc', size: '5Gi', originWorkspace: 'Old desk' },
+    ]);
+    openPage('?template=xfce&step=files');
+    expect(await screen.findByText(/of storage, but you can use 0 Gi/)).toBeInTheDocument();
+    await pick(/Old desk/);
+    await waitFor(() => expect(screen.queryByText(/of storage, but/)).toBeNull());
+    await create();
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ homeVolumeName: 'home-old' });
+  });
+
+  it('says why the server refused', async () => {
+    apiMock.api.post.mockRejectedValueOnce(new Error('policy "default": denied'));
+    openPage('?template=xfce&step=check');
+    await waitFor(() => expect(step()).toBe('Check'));
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('policy "default": denied');
+    expect(address()).toContain('/workspaces/new');
   });
 });
 
@@ -823,10 +1038,9 @@ describe('running workspace limit', () => {
 
   const openAndSubmit = async () => {
     signIn({ username: 'marc' });
-    renderWithProviders(<CreateWorkspaceDialog onClose={() => {}} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
-    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    openPage();
+    await pick(/XFCE Desktop/);
+    await create();
   };
 
   it('detours through the choice dialog instead of submitting', async () => {

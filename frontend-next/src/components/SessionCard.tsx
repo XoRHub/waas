@@ -10,7 +10,7 @@ import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/u
 import { useListView } from '@/hooks/useListView';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
-import { protocolMetaOf, viewerFor } from '@/lib/viewers/registry';
+import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { EffectivePhase } from '@/lib/lifecycle';
 import type { SessionTarget } from '@/lib/target';
@@ -115,7 +115,7 @@ function Protocols({
       }`}
     >
       {target.protocols.map(({ name }) => {
-        const label = viewerFor(name).nativeClient ?? name.toUpperCase();
+        const label = protocolLabel(name);
         if (name === active && protocolMetaOf(meta, name)?.experimental) {
           return (
             <Hint
@@ -180,6 +180,40 @@ export function TargetLogo({
       name={protocol === 'ssh' ? 'terminal' : 'screen'}
       className={size < 48 ? 'size-6' : 'size-12'}
     />
+  );
+}
+
+/** The drawn screen of a card, on its stage: a tab with a name, and a logo. */
+export function CardScreen({
+  label,
+  mono,
+  off,
+  children,
+}: {
+  label: string;
+  mono?: boolean;
+  /** The desktop is down. */
+  off?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="card-screen relative flex min-h-0 flex-1 flex-col overflow-hidden px-4.5 pt-3.5">
+      <p
+        title={label}
+        className={`w-fit max-w-[92%] shrink-0 truncate rounded-t-chip px-2.5 py-0.5 text-[13px] ${
+          off ? 'bg-frame-idle text-frame' : 'bg-frame text-glass'
+        } ${mono ? 'font-mono' : 'font-semibold'}`}
+      >
+        {label}
+      </p>
+      <div
+        className={`flex min-h-0 flex-1 items-center justify-center rounded-tr-chip border-4 border-b-0 text-frame ${
+          off ? 'border-frame-idle bg-glass-idle' : 'border-frame bg-glass'
+        }`}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -422,23 +456,9 @@ export function SessionCard({
       } ${STAGES[tone]}`}
     >
       <div className="card-stage relative flex h-[122px] flex-col rounded-t-card">
-        <div className="card-screen relative flex min-h-0 flex-1 flex-col overflow-hidden px-4.5 pt-3.5">
-          <p
-            title={target.subtitle}
-            className={`w-fit max-w-[92%] shrink-0 truncate rounded-t-chip px-2.5 py-0.5 text-[13px] ${
-              off ? 'bg-frame-idle text-frame' : 'bg-frame text-glass'
-            } ${target.capabilities.hasPhase ? 'font-semibold' : 'font-mono'}`}
-          >
-            {target.subtitle}
-          </p>
-          <div
-            className={`flex min-h-0 flex-1 items-center justify-center rounded-tr-chip border-4 border-b-0 text-frame ${
-              off ? 'border-frame-idle bg-glass-idle' : 'border-frame bg-glass'
-            }`}
-          >
-            {logo}
-          </div>
-        </div>
+        <CardScreen label={target.subtitle} mono={!target.capabilities.hasPhase} off={off}>
+          {logo}
+        </CardScreen>
         {notice}
       </div>
 

@@ -25,7 +25,10 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 }));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
-const Path = () => <span data-testid="path">{useLocation().pathname}</span>;
+const Path = () => {
+  const { pathname, search } = useLocation();
+  return <span data-testid="path">{pathname + search}</span>;
+};
 const open = (remoteWorkspaces: boolean) => {
   apiMock.route('/api/v1/me/quota', {
     policy: 'team',
@@ -84,15 +87,14 @@ it('names the page after the tab, and keeps the actions on every tab', async () 
 it('creates what the tab shows', async () => {
   await open(true);
   await userEvent.click(create('New workspace'));
-  const dialog = screen.getByRole('dialog', { name: 'New workspace' });
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByTestId('path')).toHaveTextContent('/workspaces/new');
 
   await userEvent.click(tab('Remote machines'));
   await userEvent.click(create('Add a machine'));
   expect(screen.getByRole('dialog', { name: 'Add a machine' })).toBeInTheDocument();
 });
 
-it('reuses a retained volume, once', async () => {
+it('reuses a retained volume', async () => {
   apiMock.route('/api/v1/volumes', [
     { name: 'home-desk', namespace: 'waas-alice', size: '5Gi', ownerId: 'u1' },
   ]);
@@ -102,12 +104,9 @@ it('reuses a retained volume, once', async () => {
     await userEvent.click(
       await screen.findByRole('button', { name: 'Reuse home-desk (waas-alice)' }),
     );
-    const dialog = () => within(screen.getByRole('dialog', { name: 'New workspace' }));
-    expect(dialog().getByText(/files of volume home-desk/)).toBeInTheDocument();
-    await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));
-
-    await userEvent.click(create('New workspace'));
-    expect(dialog().queryByText(/home-desk/)).toBeNull();
+    expect(screen.getByTestId('path')).toHaveTextContent(
+      '/workspaces/new?volume=waas-alice%2Fhome-desk',
+    );
   } finally {
     apiMock.route('/api/v1/volumes', []);
   }
