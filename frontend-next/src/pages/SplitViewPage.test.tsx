@@ -1,20 +1,23 @@
 // @vitest-environment jsdom
-import { useEffect } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import type { ConnectionState } from '@/components/viewers/types';
 import { SplitViewPage } from './SplitViewPage';
 
-const apiMock = createApiMock({
-  '/api/v1/workspaces': ['w1', 'w2', 'w3'].map((id) => ({
+const workspaces = (phases: Record<string, string> = {}) =>
+  ['w1', 'w2', 'w3', 'w4'].map((id) => ({
     id,
     name: id,
     templateRef: 'xfce',
-    phase: 'Running',
-  })),
-});
+    phase: phases[id] ?? 'Running',
+    paused: phases[id] === 'Paused',
+  }));
+const apiMock = createApiMock({ '/api/v1/workspaces': workspaces() });
 vi.mock('@/lib/api', () => ({
   get api() {
     return apiMock.api;
@@ -23,25 +26,36 @@ vi.mock('@/lib/api', () => ({
 
 // Each mount of a pane is a new desktop session.
 const mounts = vi.hoisted(() => [] as string[]);
-const reports = vi.hoisted(() => new Map<string, (state: 'disconnected') => void>());
+const reports = vi.hoisted(() => new Map<string, (state: ConnectionState) => void>());
+const reconnects = vi.hoisted(() => [] as string[]);
 vi.mock('@/components/DesktopPane', () => ({
   DesktopPane: ({
     workspaceId,
     onStateChange,
+    ref,
   }: {
     workspaceId: string;
-    onStateChange: (state: 'disconnected') => void;
+    onStateChange: (state: ConnectionState) => void;
+    ref: Ref<unknown>;
   }) => {
+    const desktop = useRef<HTMLDivElement>(null);
     useEffect(() => {
       mounts.push(workspaceId);
     }, [workspaceId]);
-    reports.set(workspaceId, onStateChange);
-    return <div data-testid={workspaceId} />;
+    useEffect(() => {
+      reports.set(workspaceId, onStateChange);
+    }, [workspaceId, onStateChange]);
+    useImperativeHandle(ref, () => ({
+      reconnect: () => reconnects.push(workspaceId),
+      focusDesktop: () => desktop.current?.focus(),
+    }));
+    return <div ref={desktop} tabIndex={-1} data-testid={workspaceId} />;
   },
 }));
 
 beforeEach(() => {
   mounts.length = 0;
+  reconnects.length = 0;
   window.history.replaceState(null, '', '/');
 });
 
@@ -192,7 +206,141 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     async (name) => {
       await start();
       await userEvent.click(screen.getByRole('button', { name }));
-      expect(screen.getByRole('group', { name: 'Choose a workspace for this pane' })).toHaveFocus();
+      expect(
+        screen.getByRole('group', { name: 'Which workspace should be shown here?' }),
+      ).toHaveFocus();
     },
   );
+});
+
+describe('SplitViewPage panes', () => {
+  afterEach(() => {
+    apiMock.route('/api/v1/workspaces', workspaces());
+    apiMock.api.post.mockClear();
+    vi.unstubAllGlobals();
+  });
+  const refresh = (phases: Record<string, string>) => {
+    apiMock.route('/api/v1/workspaces', workspaces(phases));
+    fireEvent(window, new Event('visibilitychange'));
+  };
+  const report = (ws: string, state: ConnectionState) => act(() => reports.get(ws)!(state));
+
+  it('does not offer a workspace already shown, nor one that cannot show', async () => {
+    apiMock.route('/api/v1/workspaces', workspaces({ w3: 'Failed', w4: 'Stopped' }));
+    await start();
+    await userEvent.click(screen.getByRole('button', { name: 'Split right' }));
+
+    expect(screen.getByRole('button', { name: /^w1.*Already shown/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^w2/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^w3/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^w4.*It will start/ })).toBeEnabled();
+  });
+
+  it('starts a paused workspace once picked, then shows its desktop', async () => {
+    apiMock.route('/api/v1/workspaces', workspaces({ w1: 'Paused' }));
+    await start();
+
+    expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
+    expect(apiMock.api.post).toHaveBeenCalledExactlyOnceWith('/api/v1/workspaces/w1/resume');
+    expect(screen.queryByTestId('w1')).toBeNull();
+
+    refresh({});
+    expect(await screen.findByTestId('w1')).toBeInTheDocument();
+  });
+
+  it('stops splitting at three panes', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await split('w1', 'Split down', 'w3');
+
+    const buttons = screen.getAllByRole('button', { name: /^Split/ });
+    expect(buttons).toHaveLength(6);
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', '3 panes at most');
+    }
+  });
+
+  it('puts a divider back in the middle on a double click', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    const divider = screen.getByRole('separator');
+    fireEvent.keyDown(divider, { key: 'ArrowRight' });
+    expect(divider).toHaveAttribute('aria-valuenow', '55');
+    fireEvent.doubleClick(divider);
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+  });
+
+  it('stacks the panes on a phone', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    apiMock.route('/api/v1/workspaces', workspaces());
+    await start();
+    expect(screen.queryByRole('button', { name: 'Split right' })).toBeNull();
+    await split(null, 'Split down', 'w2');
+
+    expect(screen.getByRole('separator')).toHaveAttribute('aria-orientation', 'horizontal');
+    expect(paneOf('w2').style.width).toBe('calc(100% + 0px)');
+    expect(paneOf('w2').style.top).toBe('calc(50% + 42px)');
+  });
+
+  it('gives the keyboard to a desktop that connects only if nothing has it', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+    // Its bar says so.
+    await waitFor(() => expect(within(toolbarOf('w1')).getByText('w1')).toHaveClass('font-bold'));
+    expect(within(toolbarOf('w2')).getByText('w2')).not.toHaveClass('font-bold');
+
+    report('w2', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('retries the pane that lost its desktop', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    report('w2', 'disconnected');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(reconnects).toEqual(['w2']);
+  });
+
+  it('asks before resuming a suspended workspace, without taking the keyboard', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    report('w1', 'connected');
+    report('w2', 'disconnected');
+
+    refresh({ w2: 'Paused' });
+    expect(await screen.findByText('“w2” has been suspended.')).toBeInTheDocument();
+    expect(screen.getByTestId('w1')).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w2/resume');
+  });
+
+  it('leads back to the portal from the first pane, whatever is open', async () => {
+    let location: ReturnType<typeof useLocation>;
+    const Spy = () => {
+      location = useLocation();
+      return null;
+    };
+    renderWithProviders(
+      <>
+        <SplitViewPage />
+        <Spy />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^w1/ }));
+    await split(null, 'Split right', 'w2');
+    await close('w1');
+    await userEvent.click(within(toolbarOf('w2')).getByRole('button', { name: /^Back/ }));
+    await waitFor(() => expect(location.key).not.toBe('default'));
+    expect(location!.pathname).toBe('/');
+  });
 });

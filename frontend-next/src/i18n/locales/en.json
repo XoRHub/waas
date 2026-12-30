@@ -280,15 +280,18 @@
     "notFound": "This workspace no longer exists."
   },
   "splitView": {
-    "hint": "Up to {{max}} workspaces side by side — hover a pane to split, swap or close it.",
     "splitRight": "Split right",
     "splitDown": "Split down",
     "changeWorkspace": "Change workspace",
     "closePane": "Close pane",
-    "pickWorkspace": "Choose a workspace for this pane",
-    "noRunning": "No running workspace. Start one from the portal first.",
+    "pickWorkspace": "Which workspace should be shown here?",
     "paneControls": "Pane {{index}} controls",
-    "resize": "Resize panes"
+    "resize": "Resize panes",
+    "empty": "Not chosen yet",
+    "shown": "Already shown",
+    "willStart": "It will start",
+    "maxPanes": "{{max}} panes at most",
+    "resizeHint": "Drag, or use the arrow keys. Double-click to reset."
   },
   "profile": {
     "title": "My profile",

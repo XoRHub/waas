@@ -54,8 +54,13 @@ export function SessionLoader({
       setSlow(false);
     };
   }, [busy, since]);
-  // The desktop that held the keyboard is gone, or swallows Tab.
-  const focusOnMount = useCallback((node: HTMLDivElement | null) => node?.focus(), []);
+  // The desktop that held the keyboard is gone, or swallows Tab. Another pane
+  // of the split view that holds it keeps it.
+  const focusOnMount = useCallback((node: HTMLDivElement | null) => {
+    const held = document.activeElement;
+    const pane = node?.closest('.app-background')?.parentElement;
+    if (!held || held === document.body || pane?.contains(held)) node?.focus();
+  }, []);
 
   const buttons = (
     <>
