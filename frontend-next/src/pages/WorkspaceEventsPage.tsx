@@ -1,0 +1,300 @@
+import { useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { ButtonSwitch } from '@/components/ButtonSwitch';
+import { FormPage, FormPageStatus } from '@/components/FormPage';
+import { Icon, type IconName } from '@/components/Icon';
+import { AppIcon } from '@/components/ImageOptionCard';
+import { StatusBadge, TONES, phaseTone, type Tone } from '@/components/StatusBadge';
+import { useWorkspaceEvents, useWorkspaces } from '@/hooks/useApi';
+import { useEvents } from '@/hooks/useEvents';
+import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
+import { formatAgo, formatDateTime } from '@/lib/datetime';
+import { effectivePhase } from '@/lib/lifecycle';
+import { eventsAsText, messageReason } from '@/lib/workspaceEvents';
+import type { Workspace, WorkspaceEvent } from '@/types';
+
+export function WorkspaceEventsPage() {
+  const { id } = useParams();
+  const { t } = useTranslation();
+  useEvents(); // the phase moves while the page is open
+  // The caller's own workspaces: an admin does not read the events of others.
+  const workspaces = useWorkspaces();
+  const workspace = workspaces.data?.data.find((ws) => ws.id === id);
+
+  if (!workspace)
+    return (
+      <FormPageStatus
+        tab="workspaces"
+        title={t('portal.events.menu')}
+        pending={!workspaces.isFetchedAfterMount}
+        error={workspaces.isError && t('portal.loadError')}
+        notFound={t('connect.notFound')}
+        onRetry={() => void workspaces.refetch()}
+      />
+    );
+  return <WorkspaceEvents key={id} workspace={workspace} />;
+}
+
+/** What a reason means in plain words, empty for one the portal does not know.
+ * The operator's reasons are apart from those Kubernetes gives on the other
+ * objects: "Provisioning" is a desktop in one, a volume in the other. */
+function useReasonText() {
+  const { t } = useTranslation();
+  return (reason: string, objectKind = 'Workspace') =>
+    t(
+      `portal.events.reasons.${objectKind === 'Workspace' ? 'workspace' : 'kubernetes'}.${reason}`,
+      { defaultValue: '' },
+    );
+}
+
+/**
+ * The operator's milestones on the workspace, interleaved with the Kubernetes
+ * events of its children, newest first. The list is aggregated and authorized
+ * server-side; the refresh cadence is server-driven too (pollIntervalSeconds,
+ * WAAS_EVENTS_POLL_INTERVAL).
+ */
+function WorkspaceEvents({ workspace }: { workspace: Workspace }) {
+  const { t } = useTranslation();
+  const query = useWorkspaceEvents(workspace.id);
+  const target = useWorkspaceTarget()(workspace);
+  // In the address, for a reload; not in the history: back leaves the page.
+  const [params, setParams] = useSearchParams();
+  const detailed = params.get('view') === 'detailed';
+  const events = query.data?.data.events ?? [];
+  const text = eventsAsText(workspace, events);
+  const [copy, setCopy] = useState<{ text: string; done: boolean }>();
+  const copied = copy?.done && copy.text === text;
+
+  const onCopy = async () => {
+    try {
+      // Absent on plain HTTP: throws, like a refusal.
+      await navigator.clipboard.writeText(text);
+      setCopy({ text, done: true });
+    } catch {
+      setCopy({ text, done: false });
+    }
+  };
+
+  return (
+    <FormPage
+      tab="workspaces"
+      icon={<AppIcon icon={target.icon} os={target.os} size={28} />}
+      title={t('portal.events.title', { name: target.displayName })}
+      beside={
+        <>
+          <StatusBadge phase={effectivePhase(workspace)} />
+          {query.data && (
+            <button
+              type="button"
+              onClick={() => void onCopy()}
+              className="btn-outline ml-auto px-3 py-2"
+            >
+              {t(copied ? 'portal.events.copied' : 'portal.events.copy')}
+            </button>
+          )}
+          <span aria-live="polite" className="sr-only">
+            {copied && t('portal.events.copied')}
+          </span>
+        </>
+      }
+    >
+      <div className="space-y-4 pb-8 text-sm">
+        {copy && !copy.done && (
+          <label className="block space-y-1.5">
+            <span role="alert">{t('portal.events.copyFailed')}</span>
+            <textarea
+              readOnly
+              value={copy.text}
+              rows={6}
+              onFocus={(e) => e.target.select()}
+              className="field font-mono text-xs"
+            />
+          </label>
+        )}
+        {query.isPending ? (
+          <p role="status" className="text-muted">
+            {t('app.loading')}
+          </p>
+        ) : (
+          <>
+            <Verdict workspace={workspace} events={events} detailed={detailed} />
+            {query.isError && (
+              <div className="space-y-3">
+                <p role="alert" className="text-danger">
+                  {query.error.message}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void query.refetch()}
+                  className="btn-outline px-4 py-2"
+                >
+                  {t('app.retry')}
+                </button>
+              </div>
+            )}
+            {query.data && events.length === 0 && (
+              <p className="py-6 text-center text-muted">{t('portal.events.empty')}</p>
+            )}
+            {events.length > 0 && (
+              <>
+                <div className="flex justify-end">
+                  <ButtonSwitch
+                    label={t('portal.events.view.label')}
+                    options={(['simple', 'detailed'] as const).map((view) => ({
+                      value: view,
+                      label: t(`portal.events.view.${view}`),
+                    }))}
+                    value={detailed ? 'detailed' : 'simple'}
+                    onChange={(view) =>
+                      setParams(view === 'detailed' ? { view } : {}, { replace: true })
+                    }
+                  />
+                </div>
+                <ol>
+                  {events.map((ev, i) => (
+                    <TimelineItem
+                      key={`${ev.objectKind}-${ev.objectName}-${ev.reason}-${i}`}
+                      event={ev}
+                      detailed={detailed}
+                      // Reading it renders each refresh, unchanged ones
+                      // included: the ages keep moving.
+                      now={query.dataUpdatedAt}
+                    />
+                  ))}
+                </ol>
+              </>
+            )}
+            {query.data && (
+              <p className="text-muted">
+                {t('portal.events.refresh', { count: query.data.data.pollIntervalSeconds })}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </FormPage>
+  );
+}
+
+/** What the state of the workspace comes down to. Only what the API says: a
+ * cause without a known reason is left to the server's own message. */
+function Verdict({
+  workspace,
+  events,
+  detailed,
+}: {
+  workspace: Workspace;
+  events: WorkspaceEvent[];
+  detailed: boolean;
+}) {
+  const { t } = useTranslation();
+  const reasonText = useReasonText();
+  const phase = effectivePhase(workspace);
+  const reason = messageReason(workspace.message, events);
+  const cause = reason && reasonText(reason);
+  const failed = phase === 'Failed';
+  // A desktop that runs only has a message when a change to it was refused.
+  const attention = !failed && (cause || (phase === 'Running' && workspace.message));
+  const [colors] = TONES[attention ? 'wait' : phaseTone(phase)];
+
+  return (
+    <div role="status" className={`space-y-1 rounded-control px-4 py-3 ${colors}`}>
+      <p className="text-base font-bold">
+        {t([`portal.events.verdict.${phase}`, 'portal.events.verdict.other'])}
+      </p>
+      {(cause || failed) && <p>{cause || t('portal.events.unknownCause')}</p>}
+      {workspace.message && (detailed || !cause) && (
+        <p className="font-mono text-xs break-words">
+          {detailed && reason && <b>{reason} </b>}
+          {workspace.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Kubernetes only tells alerts from the rest; these say that a step succeeded.
+const SUCCESSES = new Set(['Ready', 'Pulled', 'SuccessfulAttachVolume']);
+
+const SEVERITIES: Record<'warning' | 'success' | 'info', [Tone, IconName]> = {
+  warning: ['wait', 'alert'],
+  success: ['ok', 'check'],
+  info: ['pause', 'info'],
+};
+
+function TimelineItem({
+  event,
+  detailed,
+  now,
+}: {
+  event: WorkspaceEvent;
+  detailed: boolean;
+  now: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const known = useReasonText()(event.reason, event.objectKind);
+  const severity =
+    event.type === 'Warning' ? 'warning' : SUCCESSES.has(event.reason) ? 'success' : 'info';
+  const [tone, icon] = SEVERITIES[severity];
+  const [colors] = TONES[tone];
+
+  return (
+    <li className="group relative flex gap-3">
+      <span
+        aria-hidden="true"
+        className="absolute top-3 bottom-0 left-3 w-px bg-line-strong group-last:hidden"
+      />
+      <span
+        className={`relative mt-1 flex size-6.5 shrink-0 items-center justify-center rounded-full ${colors}`}
+      >
+        <Icon name={icon} className="size-4" strokeWidth={2.2} />
+        <span className="sr-only">{t(`portal.events.severity.${severity}`)}</span>
+      </span>
+      <div className="min-w-0 flex-1 space-y-1 border-b border-line pt-1.5 pb-3 group-last:border-0">
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <p className="min-w-0 grow font-semibold text-ink">
+            {known || t(`portal.events.other.${severity === 'warning' ? 'warning' : 'info'}`)}
+            {event.count > 1 && (
+              <span className={`chip ml-2 ${colors}`}>
+                <span aria-hidden="true">× {event.count}</span>
+                <span className="sr-only">{t('portal.events.times', { count: event.count })}</span>
+              </span>
+            )}
+          </p>
+          <p className="flex gap-6 text-muted">
+            <span>
+              {t(`portal.events.objects.${event.objectKind}`, { defaultValue: event.objectKind })}
+            </span>
+            <time dateTime={event.lastSeen} title={formatDateTime(event.lastSeen)}>
+              {formatAgo(event.lastSeen, i18n.language, now)}
+            </time>
+          </p>
+        </div>
+        {/* Without words of ours for it, the raw event is all there is to read. */}
+        {(detailed || !known) && (
+          <p className="font-mono text-xs break-words text-ink">
+            <span className={`chip mr-2 ${colors}`}>{event.reason}</span>
+            {event.message}
+          </p>
+        )}
+        {detailed && (
+          <p className="flex flex-wrap gap-x-5 text-xs text-muted">
+            <span className="min-w-0 font-mono break-all">
+              {event.objectKind}/{event.objectName}
+            </span>
+            <span>
+              {event.count > 1
+                ? t('portal.events.between', {
+                    count: event.count,
+                    first: formatDateTime(event.firstSeen),
+                    last: formatDateTime(event.lastSeen),
+                  })
+                : formatDateTime(event.lastSeen)}
+            </span>
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}

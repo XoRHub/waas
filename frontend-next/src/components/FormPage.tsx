@@ -11,6 +11,7 @@ export function FormPage({
   tab,
   icon,
   title,
+  beside,
   footer,
   children,
   ...form
@@ -18,6 +19,8 @@ export function FormPage({
   tab: 'workspaces' | 'remote';
   icon?: ReactNode;
   title: string;
+  /** After the title, on its line. */
+  beside?: ReactNode;
   /** Buttons, and what they answered. */
   footer?: ReactNode;
   children: ReactNode;
@@ -51,19 +54,22 @@ export function FormPage({
               <Icon name="chevron" className="size-5 rotate-90" />
               {tab === 'remote' ? t('remote.tab') : t('portal.tabWorkspaces')}
             </button>
-            <div className="mt-2 mb-4 flex items-center gap-4">
-              {icon && (
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-tint">
-                  {icon}
-                </span>
-              )}
-              <h1
-                ref={heading}
-                tabIndex={-1}
-                className="min-w-0 text-[26px] leading-tight font-bold break-words text-ink outline-none"
-              >
-                {title}
-              </h1>
+            <div className="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+              <div className="flex max-w-full items-center gap-4">
+                {icon && (
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-tint">
+                    {icon}
+                  </span>
+                )}
+                <h1
+                  ref={heading}
+                  tabIndex={-1}
+                  className="min-w-0 text-[26px] leading-tight font-bold break-words text-ink outline-none"
+                >
+                  {title}
+                </h1>
+              </div>
+              {beside}
             </div>
             {children}
           </div>

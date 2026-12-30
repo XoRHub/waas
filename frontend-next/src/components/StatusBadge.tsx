@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { EffectivePhase } from '@/lib/lifecycle';
 
 // Chip and square of each state color.
-const TONES = {
+export const TONES = {
   ok: ['bg-ok-bg text-ok-fg', 'bg-ok'],
   wait: ['bg-wait-bg text-wait-fg', 'bg-wait'],
   pause: ['bg-pause-bg text-pause-fg', 'bg-pause'],
