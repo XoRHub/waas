@@ -39,7 +39,8 @@ type Decision struct {
 	// action (vs the schedule)? Drives Paused (manual) vs Stopped
 	// (scheduled) in the operator.
 	Manual bool
-	// NextEdge is the next scheduled transition, if any.
+	// NextEdge is the next edge of either kind, if any: when to resolve
+	// again. It may change nothing; NextTransition is the one to show.
 	NextEdge *Edge
 }
 
@@ -70,10 +71,10 @@ func (s Spec) IsZero() bool { return len(s.Uptime) == 0 && len(s.Downtime) == 0 
 // standardParser accepts the classic 5 fields (minute hour dom month dow).
 var standardParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
-// scanHorizon bounds the backward scan for the last edge; 8 days covers
-// weekly schedules. Next() jumps by real fire times, so sane schedules
-// iterate only a handful of steps.
-const scanHorizon = 8 * 24 * time.Hour
+// scanHorizon bounds the backward scan for the last edge; 62 days covers
+// monthly schedules, those of the 29th to the 31st included: they skip the
+// shorter months. The portal's preview scans as far (SCAN_DAYS).
+const scanHorizon = 62 * 24 * time.Hour
 
 // Validate checks the timezone and every cron expression. A schedule with
 // crons but no timezone is rejected (the controller must never fall back
@@ -131,20 +132,24 @@ func nextOf(scheds []cron.Schedule, t time.Time) (time.Time, bool) {
 }
 
 // lastOf returns the latest activation at-or-before t across scheds,
-// within scanHorizon (robfig cron exposes no Prev, so we scan forward).
+// within scanHorizon. robfig cron exposes no Prev, so we scan forward,
+// from further and further back: a dense cron is found in the first
+// window, without iterating over the whole horizon.
 func lastOf(scheds []cron.Schedule, t time.Time) (time.Time, bool) {
 	var last time.Time
 	found := false
 	for _, sc := range scheds {
-		cur := t.Add(-scanHorizon)
-		for i := 0; i < 200000; i++ {
-			n := sc.Next(cur)
-			if n.IsZero() || n.After(t) {
-				break
+		for back := time.Hour; ; back *= 2 {
+			start := t.Add(-min(back, scanHorizon))
+			cur := start
+			for n := sc.Next(cur); !n.IsZero() && !n.After(t); n = sc.Next(cur) {
+				cur = n
 			}
-			cur = n
-			if !found || n.After(last) {
-				last, found = n, true
+			if cur.After(start) && (!found || cur.After(last)) {
+				last, found = cur, true
+			}
+			if cur.After(start) || back >= scanHorizon {
+				break
 			}
 		}
 	}
@@ -219,6 +224,31 @@ func (s Spec) nextEdgeOfKind(t time.Time, wantUp bool) (time.Time, bool) {
 		exprs = s.Uptime
 	}
 	return nextOf(parseAll(exprs), t.In(loc))
+}
+
+// NextTransition returns the next edge that changes the state of a
+// workspace that is down (or up) at now. manualAt is Resolve's.
+func (s Spec) NextTransition(now time.Time, down bool, manualAt *time.Time) (Edge, bool) {
+	// A manual action stamped ahead (clock skew) holds until an edge after
+	// its stamp.
+	if manualAt != nil && manualAt.After(now) {
+		now = *manualAt
+	}
+	// A stop at the same minute as a start has no effect, and they may
+	// coincide forever.
+	// shortcut: after 100 such stops in a row none is announced, even if a
+	// later one is free. Scan by time instead if a real schedule gets there.
+	for range 100 {
+		at, ok := s.nextEdgeOfKind(now, down)
+		if !ok {
+			break
+		}
+		if downAt, _ := s.ScheduledDown(at); downAt != down {
+			return Edge{Time: at, Up: down}, true
+		}
+		now = at
+	}
+	return Edge{}, false
 }
 
 // Resolve applies conflict rule B: a manual action wins until the next

@@ -3017,8 +3017,9 @@ spec:
                 x-kubernetes-list-type: map
               nextTransition:
                 description: |-
-                  NextTransition is the next scheduled up/down transition, when the
-                  workspace has a schedule. Shown on the portal card and detail view.
+                  NextTransition is the next scheduled start of a workspace that is
+                  down, or the next scheduled stop of one that is up. Absent when its
+                  schedule plans none. Shown on the portal card and detail view.
                 properties:
                   time:
                     description: Time is when the transition fires.

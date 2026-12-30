@@ -29,6 +29,8 @@ type reconcileOutcome struct {
 	homeToDelete string
 	power        powerState
 	workload     workloadOutcome
+	// next is the transition the status announces, nil without one.
+	next *waasv1alpha2.ScheduledTransition
 	// ignoredSettings is workspaceProtocols'.
 	ignoredSettings []string
 	// lifetimeRequeue is the delay to the max lifetime's expiry, 0
@@ -68,7 +70,7 @@ func (r *WorkspaceReconciler) reportDown(ctx context.Context, ws *waasv1alpha2.W
 		st.PVCName = o.pvcName
 		st.Address, st.Port, st.Protocol = "", 0, ""
 		st.Protocols = nil
-		st.NextTransition = power.next
+		st.NextTransition = o.next
 		setCondition(st, metav1.ConditionFalse, condReason, condMsg)
 		setDriftCondition(st, o.workload.drifted, o.homeToDelete)
 		setSettingsCondition(st, o.ignoredSettings)
@@ -171,7 +173,7 @@ func (r *WorkspaceReconciler) reportUp(ctx context.Context, ws *waasv1alpha2.Wor
 				Name: p.Name, Port: p.Port, Default: p.Name == def.Name,
 			})
 		}
-		st.NextTransition = o.power.next
+		st.NextTransition = o.next
 		switch {
 		case wl.ready:
 			setCondition(st, metav1.ConditionTrue, "WorkspaceReady", "desktop is up and reachable")

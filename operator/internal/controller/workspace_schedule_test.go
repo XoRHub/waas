@@ -383,3 +383,108 @@ func TestScheduledStartReadsSiblingsUncached(t *testing.T) {
 		t.Fatalf("slot taken by an uncached sibling, expected 0 replicas, got %d", got)
 	}
 }
+
+func nextTransitionOf(t *testing.T, c client.Client) *waasv1alpha2.ScheduledTransition {
+	t.Helper()
+	ws := &waasv1alpha2.Workspace{}
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "marc"}, ws); err != nil {
+		t.Fatalf("fetching workspace: %v", err)
+	}
+	return ws.Status.NextTransition
+}
+
+// A paused workspace announces its next start, not the stop that passes
+// first. The reconcile still wakes at that stop: a refused start turns
+// from Paused to Stopped there.
+func TestDownWorkspaceAnnouncesItsStartAndWakesAtEveryEdge(t *testing.T) {
+	ws := workspace()
+	ws.Spec.Paused = true
+	other := workspace()
+	other.Name = "other"
+	pol := openPolicy(nil)
+	one := int32(1)
+	pol.Spec.Limits.MaxRunningWorkspaces = &one
+	r, c := newFixture(t, scheduledTemplate(), ws, other, catalogEntry(true), pol)
+	wantStart := paris(t, "2026-07-07 08:00")
+
+	check := func(at time.Time, phase waasv1alpha2.WorkspacePhase, requeue time.Duration) {
+		t.Helper()
+		res := reconcileAt(t, r, ws, at)
+		if got := phaseOf(t, c); got != phase {
+			t.Fatalf("phase = %s, want %s", got, phase)
+		}
+		if res.RequeueAfter != requeue {
+			t.Fatalf("requeue = %s, want %s", res.RequeueAfter, requeue)
+		}
+		if next := nextTransitionOf(t, c); next == nil || !next.Up || !next.Time.Time.Equal(wantStart) {
+			t.Fatalf("next transition = %+v, want the start at %s", next, wantStart)
+		}
+	}
+	// The scheduled start is refused, the slot is taken.
+	stop := paris(t, "2026-07-06 22:00")
+	check(stop.Add(-time.Second), waasv1alpha2.PhasePaused, time.Second)
+	check(stop, waasv1alpha2.PhaseStopped, 10*time.Hour)
+
+	// Paused by hand in the day: held until the start, awake at the stop.
+	ws = setManualState(t, c, true, paris(t, "2026-07-06 10:00"))
+	check(paris(t, "2026-07-06 11:00"), waasv1alpha2.PhasePaused, 11*time.Hour)
+}
+
+// A refused pause leaves the desktop up: it announces its stop.
+func TestRefusedPauseAnnouncesTheNextStop(t *testing.T) {
+	forEachWorkloadKind(t, func(t *testing.T, f *refusalFixture) {
+		f.r.Now = func() time.Time { return paris(t, "2026-07-06 10:00") }
+		f.deny = everyWrite
+		f.editWorkspace(func() {
+			f.ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Schedule: scheduledTemplate().Spec.Schedule}
+		})
+		setManualState(t, f.c, true, paris(t, "2026-07-06 09:00"))
+		f.reconcile()
+		_, ws, cond := f.state()
+		if cond == nil || cond.Reason != reasonPauseRefused {
+			t.Fatalf("expected a refused pause, got %+v", cond)
+		}
+		if next := ws.Status.NextTransition; next == nil || next.Up || !next.Time.Time.Equal(paris(t, "2026-07-06 22:00")) {
+			t.Fatalf("next transition = %+v, want the 22:00 stop", next)
+		}
+	})
+}
+
+// A start the API server refuses leaves the desktop down: it announces its
+// next start, while the refused one is retried.
+func TestRefusedStartAnnouncesTheNextStart(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		// before the refusal: a paused workload to resume, or none.
+		exists bool
+	}{{reasonResumeRefused, true}, {reasonCreateRefused, false}} {
+		for kind := range workloadKinds {
+			t.Run(tc.reason+"/"+string(kind), func(t *testing.T) {
+				f := newRefusalFixture(t, kind)
+				f.r.Now = func() time.Time { return paris(t, "2026-07-06 10:00") }
+				f.editWorkspace(func() {
+					f.ws.Spec.Overrides = &waasv1alpha2.WorkspaceOverrides{Schedule: scheduledTemplate().Spec.Schedule}
+				})
+				if tc.exists {
+					setManualState(t, f.c, true, paris(t, "2026-07-06 09:00"))
+					f.reconcile()
+					setManualState(t, f.c, false, paris(t, "2026-07-06 09:30"))
+				}
+				f.deny = everyWrite
+				if res := f.reconcile(); res.RequeueAfter != requeueMissing {
+					t.Fatalf("requeue = %v, want the retry", res.RequeueAfter)
+				}
+				ws := &waasv1alpha2.Workspace{}
+				if err := f.c.Get(context.Background(), client.ObjectKeyFromObject(f.ws), ws); err != nil {
+					t.Fatal(err)
+				}
+				if cond := findCondition(ws, waasv1alpha2.ConditionWorkloadUpdateRejected); cond == nil || cond.Reason != tc.reason {
+					t.Fatalf("cond = %+v, want %s", cond, tc.reason)
+				}
+				if next := ws.Status.NextTransition; next == nil || !next.Up || !next.Time.Time.Equal(paris(t, "2026-07-07 08:00")) {
+					t.Fatalf("next transition = %+v, want tomorrow's start", next)
+				}
+			})
+		}
+	}
+}

@@ -2300,7 +2300,7 @@
           "x-kubernetes-list-type": "map"
         },
         "nextTransition": {
-          "description": "NextTransition is the next scheduled up/down transition, when the\nworkspace has a schedule. Shown on the portal card and detail view.",
+          "description": "NextTransition is the next scheduled start of a workspace that is\ndown, or the next scheduled stop of one that is up. Absent when its\nschedule plans none. Shown on the portal card and detail view.",
           "properties": {
             "time": {
               "description": "Time is when the transition fires.",
