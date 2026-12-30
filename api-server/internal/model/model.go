@@ -960,3 +960,73 @@ type WorkspaceEvent struct {
 	FirstSeen  time.Time `json:"firstSeen"`
 	LastSeen   time.Time `json:"lastSeen"`
 }
+
+// BrandingVisibility says who is sent a footer link or the announcement.
+// The server filters on it: an anonymous read never carries an entry
+// reserved to signed-in users.
+type BrandingVisibility string
+
+const (
+	BrandingEverywhere   BrandingVisibility = "everywhere"
+	BrandingBeforeSignIn BrandingVisibility = "before-sign-in"
+	BrandingAfterSignIn  BrandingVisibility = "after-sign-in"
+)
+
+// Branding is the instance appearance: what the read endpoints answer,
+// with defaults filled in and without what the caller may not see, and
+// what an administrator sends to replace it (PUT /admin/branding). Every
+// text is plain text, never markup.
+type Branding struct {
+	// ProductName replaces "WaaS" in the page title and next to the logo.
+	ProductName string `json:"productName"`
+	// LogoHeight is in pixels; 0 keeps the portal's own.
+	LogoHeight int `json:"logoHeight"`
+	// Colors overrides the portal's --waas-* variables, per theme.
+	Colors BrandingColors `json:"colors"`
+	// CornerStyle is "default", "square" or "round".
+	CornerStyle string        `json:"cornerStyle"`
+	Login       BrandingLogin `json:"login"`
+	// Announcement is absent when there is none, or none for the caller.
+	Announcement *BrandingAnnouncement `json:"announcement,omitempty"`
+	FooterLinks  []BrandingLink        `json:"footerLinks,omitempty"`
+	// Images maps a slot (logo-light, logo-dark, favicon, wallpaper-light,
+	// wallpaper-dark) to the URL of its uploaded image. The URL changes
+	// with the image. A slot left out has no upload: the portal's own.
+	// Read-only: images have their own upload and delete.
+	Images map[string]string `json:"images,omitempty"`
+}
+
+// BrandingColors maps a token name without its --waas- prefix
+// ("primary", "on-primary"...) to a "#rrggbb" value. A token left out
+// keeps the portal's own color.
+type BrandingColors struct {
+	Light map[string]string `json:"light,omitempty"`
+	Dark  map[string]string `json:"dark,omitempty"`
+}
+
+// BrandingLogin is the sign-in page. Empty texts keep the portal's own.
+type BrandingLogin struct {
+	// Layout is "split" (the form beside an illustration) or "centered".
+	Layout   string `json:"layout"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+}
+
+// BrandingAnnouncement is a short message shown to the visitors its
+// visibility names.
+type BrandingAnnouncement struct {
+	Text string `json:"text"`
+	// Level is "info" or "warning".
+	Level      string             `json:"level"`
+	Visibility BrandingVisibility `json:"visibility"`
+}
+
+// BrandingLink is one footer entry. Without a URL the label shows alone.
+type BrandingLink struct {
+	Label string `json:"label"`
+	// URL is http or https only.
+	URL        string             `json:"url"`
+	Visibility BrandingVisibility `json:"visibility"`
+	// Position is "center" or "right".
+	Position string `json:"position"`
+}

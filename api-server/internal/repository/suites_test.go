@@ -956,3 +956,60 @@ func TestCatalogRepositoryVersionColumns(t *testing.T) {
 		}
 	})
 }
+
+func TestBrandingRepositorySuite(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, db *database.DB) {
+		repo := NewSQLBrandingRepository(db)
+		ctx := context.Background()
+		at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+
+		// Nothing saved: nil, never an error.
+		if raw, err := repo.Settings(ctx); err != nil || raw != nil {
+			t.Fatalf("empty settings: raw=%q err=%v", raw, err)
+		}
+		// The second save replaces the single row.
+		for _, doc := range []string{`{"productName":"Acme"}`, `{"productName":"Bureau é"}`} {
+			if err := repo.SaveSettings(ctx, []byte(doc), at); err != nil {
+				t.Fatal(err)
+			}
+			if raw, err := repo.Settings(ctx); err != nil || string(raw) != doc {
+				t.Fatalf("settings round-trip: raw=%q err=%v", raw, err)
+			}
+		}
+
+		if _, err := repo.Image(ctx, "favicon"); !errors.Is(err, ErrBrandingImageNotFound) {
+			t.Fatalf("missing image: %v", err)
+		}
+		// Binary round-trip, byte for byte: every byte value, NUL included,
+		// and more than a megabyte (the bytea / blob divergence class).
+		data := make([]byte, 2<<20)
+		for i := range data {
+			data[i] = byte(i)
+		}
+		if err := repo.SaveImage(ctx, &BrandingImage{Slot: "wallpaper-light", ContentType: "image/png", Data: data, ETag: "e1"}, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.SaveImage(ctx, &BrandingImage{Slot: "favicon", ContentType: "image/x-icon", Data: []byte{0, 0, 1, 0}, ETag: "f1"}, at); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.Image(ctx, "wallpaper-light")
+		if err != nil || got.ContentType != "image/png" || got.ETag != "e1" || string(got.Data) != string(data) {
+			t.Fatalf("image round-trip: err=%v type=%v etag=%v len=%d", err, got.ContentType, got.ETag, len(got.Data))
+		}
+		// Saving the slot again replaces it.
+		if err := repo.SaveImage(ctx, &BrandingImage{Slot: "favicon", ContentType: "image/png", Data: []byte{1}, ETag: "f2"}, at); err != nil {
+			t.Fatal(err)
+		}
+		etags, err := repo.ImageETags(ctx)
+		if err != nil || len(etags) != 2 || etags["favicon"] != "f2" || etags["wallpaper-light"] != "e1" {
+			t.Fatalf("etags: %v err=%v", etags, err)
+		}
+
+		if err := repo.DeleteImage(ctx, "favicon"); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.DeleteImage(ctx, "favicon"); !errors.Is(err, ErrBrandingImageNotFound) {
+			t.Fatalf("deleting an empty slot: %v", err)
+		}
+	})
+}

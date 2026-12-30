@@ -33,11 +33,14 @@ public   POST   /api/v1/auth/login
 public   GET    /api/v1/auth/providers
 public   GET    /api/v1/auth/oidc/start
 public   GET    /api/v1/auth/oidc/callback
+public   GET    /api/v1/branding/public
+public   GET    /api/v1/branding/images/{slot}
 stream   GET    /api/v1/events
 user     GET    /api/v1/auth/me
 user     POST   /api/v1/auth/logout
 user     POST   /api/v1/auth/stream-token
 user     PATCH  /api/v1/me
+user     GET    /api/v1/branding
 user     GET    /api/v1/me/quota
 user     GET    /api/v1/catalog
 user     GET    /api/v1/meta/version
@@ -97,6 +100,9 @@ admin    GET    /api/v1/admin/workspaces
 admin    DELETE /api/v1/admin/workspaces/{id}
 admin    GET    /api/v1/admin/volumes
 admin    DELETE /api/v1/admin/volumes/{namespace}/{name}
+admin    PUT    /api/v1/admin/branding
+admin    PUT    /api/v1/admin/branding/images/{slot}
+admin    DELETE /api/v1/admin/branding/images/{slot}
 internal GET    /internal/v1/sessions/{id}/connection
 internal POST   /internal/v1/sessions/{id}/end
 internal POST   /internal/v1/sessions/{id}/heartbeat

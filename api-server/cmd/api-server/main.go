@@ -199,6 +199,7 @@ func run() error {
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
 		Meta:             handler.NewMetaHandler(cfg.WaaSVersion),
 		Events:           handler.NewEventsHandler(events),
+		Branding:         handler.NewBrandingHandler(service.NewBrandingService(repository.NewSQLBrandingRepository(db), audit)),
 	})
 
 	srv := &http.Server{

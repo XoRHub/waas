@@ -13,6 +13,7 @@ import (
 	"github.com/xorhub/waas/api-server/internal/config"
 	"github.com/xorhub/waas/api-server/internal/handler"
 	"github.com/xorhub/waas/api-server/internal/middleware"
+	"github.com/xorhub/waas/api-server/internal/service"
 	"github.com/xorhub/waas/shared/auth"
 )
 
@@ -28,6 +29,7 @@ type Handlers struct {
 	Governance       *handler.GovernanceHandler
 	Meta             *handler.MetaHandler
 	Events           *handler.EventsHandler
+	Branding         *handler.BrandingHandler
 }
 
 // New builds the full route tree. Every /api/v1 route except login sits
@@ -82,6 +84,13 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 		r.Get("/auth/oidc/start", h.Auth.OIDCStart)
 		r.Get("/auth/oidc/callback", h.Auth.OIDCCallback)
 
+		// Instance appearance, as the sign-in page needs it before any
+		// session: the service leaves out what is reserved to signed-in
+		// users. The images are an admin's uploads; their handler sets
+		// the headers that keep them inert.
+		r.Get("/branding/public", h.Branding.Public)
+		r.Get(service.BrandingImagePath+"{slot}", h.Branding.Image)
+
 		// SSE change notifications (kinds only; the client re-fetches
 		// through the authorized API). EventSource cannot set headers, so
 		// this one route authenticates with the short-lived waas-stream
@@ -101,6 +110,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 			// the only route that authenticates via the query string.
 			r.Post("/auth/stream-token", h.Auth.StreamToken)
 			r.Patch("/me", h.Users.UpdateProfile)
+			r.Get("/branding", h.Branding.Get)
 
 			r.Route("/workspaces", func(r chi.Router) {
 				r.Get("/", h.Workspaces.List)
@@ -207,6 +217,11 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 					// Retained volumes, fleet-wide; deletion is audited.
 					r.Get("/volumes", h.Workspaces.AdminListVolumes)
 					r.Delete("/volumes/{namespace}/{name}", h.Workspaces.AdminDeleteVolume)
+					// Instance appearance. The image upload is the one
+					// body MaxBody lets grow past its usual cap.
+					r.Put("/branding", h.Branding.Update)
+					r.Put(service.BrandingImagePath+"{slot}", h.Branding.UploadImage)
+					r.Delete(service.BrandingImagePath+"{slot}", h.Branding.DeleteImage)
 				})
 			})
 		})

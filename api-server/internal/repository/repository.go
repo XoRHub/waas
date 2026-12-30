@@ -216,3 +216,30 @@ type CatalogEntry struct {
 	DefaultImage string
 	SyncedAt     time.Time
 }
+
+// ErrBrandingImageNotFound: the slot holds no uploaded image.
+var ErrBrandingImageNotFound = errors.New("branding image not found")
+
+// BrandingRepository persists the instance appearance: one settings
+// document and the uploaded images, one per slot. It stores what it is
+// given: validating both is the service's job.
+type BrandingRepository interface {
+	// Settings returns the stored JSON document, nil when none was saved.
+	Settings(ctx context.Context) ([]byte, error)
+	SaveSettings(ctx context.Context, settings []byte, at time.Time) error
+	// ImageETags maps each slot holding an image to its ETag, without
+	// loading the images.
+	ImageETags(ctx context.Context) (map[string]string, error)
+	Image(ctx context.Context, slot string) (*BrandingImage, error)
+	// SaveImage replaces the slot's image.
+	SaveImage(ctx context.Context, img *BrandingImage, at time.Time) error
+	DeleteImage(ctx context.Context, slot string) error
+}
+
+// BrandingImage is one uploaded image.
+type BrandingImage struct {
+	Slot        string
+	ContentType string
+	Data        []byte
+	ETag        string
+}

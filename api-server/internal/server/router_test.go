@@ -103,6 +103,7 @@ func newTestServerWithConfig(t *testing.T, adjust func(*config.Config)) (http.Ha
 		Internal:         handler.NewInternalHandler(workspaceSvc),
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
 		Meta:             handler.NewMetaHandler(""),
+		Branding:         handler.NewBrandingHandler(service.NewBrandingService(repository.NewSQLBrandingRepository(db), audit)),
 	}), signer, kube
 }
 
