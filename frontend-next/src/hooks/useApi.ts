@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
-import { useAuthStore } from '@/stores/authStore';
+import { applyChange } from '@/lib/preferences';
+import { useAuthStore, type ProfileSave } from '@/stores/authStore';
 import { toastError } from '@/stores/errorToastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
@@ -508,22 +509,45 @@ export interface UpdateProfileInput {
   newPassword?: string;
 }
 
-// Updates the caller's own profile and refreshes the signed-in user.
+// Updates the caller's own profile and refreshes the signed-in user. PATCH
+// replaces the whole preferences object: saves go one at a time, each one
+// redoing its caller's change on what the server then holds.
 export function useUpdateProfile({ inlineError = false } = {}) {
-  const setUser = useAuthStore((s) => s.setUser);
-  return useMutation({
-    onError: inlineError ? undefined : toastError,
-    mutationFn: (input: UpdateProfileInput) => api.patch<User>('/api/v1/me', input),
-    onSuccess: (res) => {
+  // Read in the caller's render: what it spreads its change over.
+  const seen = useAuthStore((s) => s.user?.preferences) ?? {};
+  const mutation = useMutation({
+    scope: { id: 'profile' },
+    mutationFn: async ({ input, save }: { input: UpdateProfileInput; save: ProfileSave }) => {
+      const { epoch, savedPreferences } = useAuthStore.getState();
+      // Queued before a sign-out: not to be sent for whoever is there now.
+      if (epoch !== save.epoch)
+        throw new ApiError({ type: 'about:blank', title: 'Unauthorized', status: 401 });
+      const preferences =
+        input.preferences && applyChange(savedPreferences, save.before, save.after);
+      return api.patch<User>('/api/v1/me', preferences ? { ...input, preferences } : input);
+    },
+    onError: (error, { save }) => {
+      useAuthStore.getState().endSave(save);
+      if (!inlineError) toastError(error);
+    },
+    onSuccess: (res, { save }) => {
       // A password change revokes every session of the account, this
       // browser's included: the server says so in the response and the
       // api layer has already signed us out. Do not put the user back
       // from a body that describes an account we can no longer act as.
-      if (res.sessionEnded) return;
-      setUser(res.data);
-      broadcastPreferences(res.data);
+      const { epoch, endSave } = useAuthStore.getState();
+      const answer = res.sessionEnded || epoch !== save.epoch ? undefined : res.data;
+      endSave(save, answer);
+      if (answer) broadcastPreferences(answer);
     },
   });
+  const mutate = (input: UpdateProfileInput, options?: Parameters<typeof mutation.mutate>[1]) => {
+    const { epoch, startSave } = useAuthStore.getState();
+    const save = { epoch, before: seen, after: input.preferences ?? seen };
+    startSave(save);
+    mutation.mutate({ input, save }, options);
+  };
+  return { ...mutation, mutate };
 }
 
 export interface CreateUserInput {

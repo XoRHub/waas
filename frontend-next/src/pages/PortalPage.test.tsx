@@ -131,6 +131,57 @@ describe('cards or list', () => {
     expect(screen.queryByRole('group', { name: 'Display' })).toBeNull();
   });
 
+  it('takes a click back while the first one is still being saved', async () => {
+    const answers: (() => void)[] = [];
+    apiMock.api.patch.mockImplementation(
+      (_path, input) =>
+        new Promise((resolve) =>
+          answers.push(() =>
+            resolve({ data: { id: 'u1', username: 'alice', role: 'user', ...(input as object) } }),
+          ),
+        ),
+    );
+    await open(true);
+    await userEvent.click(view('List'));
+    expect(view('List')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(view('Cards'));
+    await act(async () => answers[0]());
+    expect(view('Cards')).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => answers[1]());
+    expect(view('Cards')).toHaveAttribute('aria-pressed', 'true');
+    expect(apiMock.api.patch).toHaveBeenLastCalledWith('/api/v1/me', {
+      preferences: { portalView: 'cards' },
+    });
+  });
+
+  it('goes back to the saved view when the save fails', async () => {
+    apiMock.api.patch.mockRejectedValue(new Error('nope'));
+    await open(true);
+    await userEvent.click(view('List'));
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
+    await waitFor(() => expect(view('Cards')).toHaveAttribute('aria-pressed', 'true'));
+  });
+
+  it.each([
+    ['list', false],
+    ['cards', true],
+    ['a view of a later release', true],
+  ])('loads in the layout of the preference: %s', async (portalView, cards) => {
+    signIn({ username: 'alice', preferences: { portalView } });
+    const routes = apiMock.api.get.getMockImplementation()!;
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/workspaces' ? new Promise(() => {}) : routes(path),
+    );
+    try {
+      await open(true);
+      const skeleton = document.querySelector('main .animate-pulse')!;
+      expect(skeleton.classList.contains('card-grid')).toBe(cards);
+      expect(view(cards ? 'Cards' : 'List')).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      apiMock.api.get.mockImplementation(routes);
+    }
+  });
+
   // Every control (name, explanation, state), menu entry and text of a view.
   const inventory = async () => {
     const main = screen.getByRole('main');

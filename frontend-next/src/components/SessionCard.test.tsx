@@ -6,6 +6,7 @@ import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
+import { useAuthStore } from '@/stores/authStore';
 import type { SessionTarget } from '@/lib/target';
 import { FolderedGrid, SessionCard } from './SessionCard';
 
@@ -256,6 +257,33 @@ describe('SessionCard drift badge', () => {
   });
 });
 
+describe('SessionCard in the other view', () => {
+  const show = (portalView: string) =>
+    act(() => useAuthStore.getState().setPreferences({ portalView }));
+  const never = () => new Promise<never>(() => {});
+
+  it('still knows the reload under way', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    apiMock.api.post.mockImplementationOnce(never);
+    renderCard(target());
+    const notice = () => screen.getByRole('button', { name: en.portal.drift.badge });
+    await userEvent.click(notice());
+    expect(notice()).toBeDisabled();
+    show('list');
+    expect(notice()).toBeDisabled();
+  });
+
+  it('still knows the protocol switch under way', async () => {
+    apiMock.api.patch.mockImplementationOnce(never);
+    renderCard(target({ protocols: [{ name: 'vnc' }, { name: 'rdp' }] }));
+    const rdp = () => screen.getByRole('button', { name: 'RDP' });
+    await userEvent.click(rdp());
+    expect(rdp()).toBeDisabled();
+    show('list');
+    expect(rdp()).toBeDisabled();
+  });
+});
+
 describe('SessionCard menu', () => {
   it('leaves the focus on its trigger, where a dialog gives it back', async () => {
     signIn({ username: 'marc' });
@@ -328,5 +356,19 @@ describe('FolderedGrid', () => {
     expect(screen.queryByText('a')).toBeNull();
     expect(unfiled).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('b')).toBeInTheDocument();
+  });
+
+  it('keeps a folder collapsed in the other view', async () => {
+    grid({ a: 'API' });
+    const folder = () => screen.getByRole('button', { name: /API\s*1/ });
+    await userEvent.click(folder());
+    act(() =>
+      useAuthStore
+        .getState()
+        .setPreferences({ workspaceFolders: { a: 'API' }, portalView: 'list' }),
+    );
+    expect(screen.getByText('b').parentElement).toHaveClass('divide-y');
+    expect(folder()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('a')).toBeNull();
   });
 });

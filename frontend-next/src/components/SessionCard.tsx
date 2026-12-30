@@ -29,10 +29,17 @@ const ROW_BUBBLE = 'inset-x-0 top-full mt-1 lg:right-auto lg:w-80';
 /** The notice across the foot of the stage, or a chip in a row: why, when,
  * what to do. The deletion of the home volume outranks the update that
  * causes it. */
-function PendingUpdate({ target, running }: { target: SessionTarget; running: boolean }) {
+function PendingUpdate({
+  target,
+  running,
+  reload,
+}: {
+  target: SessionTarget;
+  running: boolean;
+  reload: ReturnType<typeof useReloadWorkspace>;
+}) {
   const { t } = useTranslation();
   const list = useListView();
-  const reload = useReloadWorkspace();
   // Only where a reload can work: a down workspace converges at its next
   // start anyway.
   const canReload = target.capabilities.reload && running;
@@ -84,11 +91,16 @@ function PendingUpdate({ target, running }: { target: SessionTarget; running: bo
 
 /** The protocol in use as a solid badge, next to the others the target
  * serves: a click switches to one. */
-function Protocols({ target }: { target: SessionTarget }) {
+function Protocols({
+  target,
+  protocolSwitch: { active, switchTo, pending },
+}: {
+  target: SessionTarget;
+  protocolSwitch: ReturnType<typeof useProtocolSwitch>;
+}) {
   const { t } = useTranslation();
   const list = useListView();
   const meta = useProtocolMeta().data?.data;
-  const { active, switchTo, pending } = useProtocolSwitch(target);
   if (target.protocols.length === 0) return null;
   const several = target.protocols.length > 1;
   const badge = 'chip inline-flex items-center gap-1 bg-ink text-[13px] text-surface';
@@ -152,9 +164,9 @@ function Protocols({ target }: { target: SessionTarget }) {
  * user picked the list. Both lay out the same pieces, so neither can do
  * more than the other. Everything a card can do lives here once: title,
  * state, protocol switch, the "..." menu with the folder section (folders
- * apply to every kind) and delete with confirmation. Kind-specific facts and actions (open/pause vs
- * connect/wake/edit) come in as slots, gated by the target's capabilities
- * where they are rendered.
+ * apply to every kind) and delete with confirmation. Kind-specific facts
+ * and actions (open/pause vs connect/wake/edit) come in as slots, gated by
+ * the target's capabilities where they are rendered.
  */
 export function SessionCard({
   target,
@@ -195,7 +207,10 @@ export function SessionCard({
   const user = useAuthStore((s) => s.user);
   const list = useListView();
   const updateProfile = useUpdateProfile();
-  const { active } = useProtocolSwitch(target);
+  // Held here: the pieces below remount when the view changes, and would
+  // forget what is under way.
+  const reload = useReloadWorkspace();
+  const protocolSwitch = useProtocolSwitch(target);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const shownPhase = target.capabilities.hasPhase ? phase : undefined;
@@ -203,7 +218,7 @@ export function SessionCard({
   // The desktop is down: a gray screen and a lighter shadow.
   const off = tone === 'pause' || tone === 'stop' || tone === 'error';
   const notice = (target.templateDrifted || target.homeDeletionPending) && (
-    <PendingUpdate target={target} running={phase === 'Running'} />
+    <PendingUpdate target={target} running={phase === 'Running'} reload={reload} />
   );
 
   // Folders are a per-target preference keyed by id — they apply to
@@ -247,7 +262,10 @@ export function SessionCard({
       className={off ? 'opacity-50 grayscale' : ''}
     />
   ) : (
-    <Icon name={active === 'ssh' ? 'terminal' : 'screen'} className={list ? 'size-6' : 'size-12'} />
+    <Icon
+      name={protocolSwitch.active === 'ssh' ? 'terminal' : 'screen'}
+      className={list ? 'size-6' : 'size-12'}
+    />
   );
 
   const menu = (
@@ -332,7 +350,7 @@ export function SessionCard({
       }`}
     >
       {specs && <span className="font-mono text-[13px]">{specs}</span>}
-      <Protocols target={target} />
+      <Protocols target={target} protocolSwitch={protocolSwitch} />
     </div>
   );
 
@@ -366,7 +384,8 @@ export function SessionCard({
         </div>
         <div className="relative min-w-0 space-y-1.5 max-lg:col-span-full">
           {state}
-          {notice}
+          {/* Boxed: a Hint has no box of its own for the spacing to apply to. */}
+          {notice && <div>{notice}</div>}
           {details}
         </div>
         <div className="min-w-0 max-lg:col-span-full">{technical}</div>

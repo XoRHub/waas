@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, type ReactNode } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiMock } from '@/test/apiMock';
@@ -90,4 +90,114 @@ it('broadcasts the updated preferences, but not when the session ended', async (
   await waitFor(() => expect(result.current.isSuccess).toBe(true));
   expect(spy).not.toHaveBeenCalled();
   spy.mockRestore();
+});
+
+describe('overlapping saves', () => {
+  type Preferences = NonNullable<User['preferences']>;
+  const prefs = () => useAuthStore.getState().user?.preferences;
+  const body = (call: number) =>
+    (apiMock.api.patch.mock.calls[call][1] as { preferences: Preferences }).preferences;
+  /** The answers, given by hand; without one the server takes the body. */
+  let answers: { ok: (preferences?: Preferences) => void; fail: () => void }[];
+  const settle = (action: () => void) => act(async () => action());
+  /** One hook per caller, as in the app. */
+  const caller = () => {
+    const { result } = renderHook(() => useUpdateProfile({ inlineError: true }), { wrapper });
+    // Like every caller: the change over what the store shows.
+    return (change: Preferences) =>
+      act(async () => result.current.mutate({ preferences: { ...prefs(), ...change } }));
+  };
+
+  beforeEach(() => {
+    answers = [];
+    useAuthStore.setState({ user: { ...user, preferences: { theme: 'dark' } }, saves: [] });
+    apiMock.api.patch.mockImplementation(
+      (_path, input) =>
+        new Promise((resolve, reject) =>
+          answers.push({
+            ok: (preferences = (input as { preferences: Preferences }).preferences) =>
+              resolve({ data: { ...user, preferences } }),
+            fail: () => reject(new Error('nope')),
+          }),
+        ),
+    );
+  });
+
+  it('keeps both changes, one request at a time', async () => {
+    const [one, two] = [caller(), caller()];
+    await one({ workspaceFolders: { a: 'API' } });
+    await two({ workspaceFolders: { ...prefs()?.workspaceFolders, b: 'Lab' } });
+    expect(prefs()?.workspaceFolders).toEqual({ a: 'API', b: 'Lab' });
+    expect(answers).toHaveLength(1);
+
+    await settle(() => answers[0].ok());
+    // The first answer does not take the second choice back.
+    expect(prefs()?.workspaceFolders).toEqual({ a: 'API', b: 'Lab' });
+    expect(body(1)).toEqual({ theme: 'dark', workspaceFolders: { a: 'API', b: 'Lab' } });
+    await settle(() => answers[1].ok());
+    expect(prefs()).toEqual(body(1));
+  });
+
+  it('takes back a failed save, and only that one', async () => {
+    const [one, two] = [caller(), caller()];
+    await one({ workspaceFolders: { a: 'API' } });
+    await two({ workspaceFolders: { ...prefs()?.workspaceFolders, b: 'Lab' } });
+    await settle(() => answers[0].fail());
+    expect(prefs()?.workspaceFolders).toEqual({ b: 'Lab' });
+    expect(body(1)).toEqual({ theme: 'dark', workspaceFolders: { b: 'Lab' } });
+    await settle(() => answers[1].fail());
+    expect(prefs()).toEqual({ theme: 'dark' });
+  });
+
+  it('goes back to what the server holds when a choice and its undoing both fail', async () => {
+    const save = caller();
+    await save({ theme: 'light' });
+    await save({ theme: 'dark' });
+    await settle(() => answers[0].fail());
+    await settle(() => answers[1].fail());
+    expect(prefs()).toEqual({ theme: 'dark' });
+  });
+
+  // An open session reconnects when they change.
+  it('shows connection settings only once saved, and still loses none', async () => {
+    const [one, two] = [caller(), caller()];
+    await one({ workspaceSettings: { a: { protocol: 'vnc' } } });
+    await two({ workspaceSettings: { b: { protocol: 'rdp' } } });
+    expect(prefs()?.workspaceSettings).toBeUndefined();
+    await settle(() => answers[0].ok());
+    expect(prefs()?.workspaceSettings).toEqual({ a: { protocol: 'vnc' } });
+    await settle(() => answers[1].ok());
+    expect(prefs()?.workspaceSettings).toEqual({ a: { protocol: 'vnc' }, b: { protocol: 'rdp' } });
+  });
+
+  it("puts another tab's change under the pending ones, and tells the tabs only what is saved", async () => {
+    const spy = vi.spyOn(sync, 'broadcastPreferences').mockImplementation(() => {});
+    const [one, two] = [caller(), caller()];
+    await one({ portalView: 'list' });
+    await two({ language: 'fr' });
+    act(() => useAuthStore.getState().setPreferences({ theme: 'light' }));
+    expect(prefs()).toEqual({ theme: 'light', portalView: 'list', language: 'fr' });
+    expect(spy).not.toHaveBeenCalled();
+
+    await settle(() => answers[0].ok({ theme: 'light', portalView: 'list' }));
+    expect(spy.mock.calls.at(-1)![0].preferences).toEqual({ theme: 'light', portalView: 'list' });
+    expect(body(1)).toEqual({ theme: 'light', portalView: 'list', language: 'fr' });
+    await settle(() => answers[1].ok());
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+
+  it('leaves the next user alone', async () => {
+    const [one, two] = [caller(), caller()];
+    await one({ theme: 'light' });
+    await two({ language: 'fr' });
+    const bob = { ...user, id: 'u-2', username: 'bob' };
+    act(() => {
+      useAuthStore.getState().clearLocal('rejected');
+      useAuthStore.getState().setUser(bob);
+    });
+    await settle(() => answers[0].ok());
+    expect(useAuthStore.getState().user).toEqual(bob);
+    expect(answers).toHaveLength(1);
+  });
 });
