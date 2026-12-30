@@ -17,7 +17,14 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
+const transition = vi.hoisted(() => ({ url: '' }));
+vi.mock('react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router')>()),
+  useViewTransitionState: (to: string) => to === transition.url,
+}));
+
 afterEach(() => {
+  transition.url = '';
   vi.restoreAllMocks();
   apiMock.api.post.mockClear();
   apiMock.api.patch.mockClear();
@@ -175,24 +182,33 @@ describe('SessionCard protocols', () => {
   });
 });
 
-describe('SessionCard ref', () => {
-  it('exposes the card root element (the open flow tags it for the view transition)', () => {
-    signIn({ username: 'marc' });
-    let root: HTMLDivElement | null = null;
-    renderWithProviders(
-      <SessionCard
-        ref={(el) => {
-          root = el;
-        }}
-        target={target()}
-        phase="Running"
-        buttons={<></>}
-        onDelete={() => {}}
-        deletePending={false}
-      />,
-    );
-    expect(root).toBeInstanceOf(HTMLDivElement);
-  });
+describe('SessionCard morph', () => {
+  // Two elements with the same name would cancel the whole transition.
+  it.each(['cards', 'list'])(
+    'tags the card a transition opens or leaves, and no other (%s)',
+    (portalView) => {
+      transition.url = '/workspaces/w1/connect';
+      signIn({ username: 'marc', preferences: { portalView } });
+      const { container } = renderWithProviders(
+        <>
+          {['w1', 'w2'].map((id) => (
+            <SessionCard
+              key={id}
+              target={target({ id, displayName: id, connectUrl: `/workspaces/${id}/connect` })}
+              phase="Running"
+              buttons={<></>}
+              onDelete={() => {}}
+              deletePending={false}
+            />
+          ))}
+        </>,
+      );
+      const tagged = [...container.children].map(
+        (el) => (el as HTMLElement).style.viewTransitionName,
+      );
+      expect(tagged).toEqual(['workspace-open', '']);
+    },
+  );
 });
 
 describe('SessionCard drift badge', () => {

@@ -17,6 +17,7 @@ import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { watchActivity } from '@/components/viewers/activity';
 import { PullDownTab } from '@/components/PullDownTab';
+import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -24,6 +25,13 @@ export type { ConnectionState };
 
 // How long before the idle disconnect the pane warns.
 const IDLE_WARNING_MS = 60_000;
+
+const LOADER_PHASES = {
+  connecting: 'busy',
+  connected: 'done',
+  disconnected: 'off',
+  failed: 'error',
+} as const;
 
 export interface DesktopPaneHandle {
   disconnect: () => void;
@@ -75,6 +83,8 @@ export const DesktopPane = forwardRef<
     sound?: boolean;
     /** The page's own buttons, in the pull-down next to the warnings. */
     tabActions?: ReactNode;
+    /** What the page adds to the loader, its buttons included. */
+    loader?: SessionLoaderLook;
   }
 >(function DesktopPane(
   {
@@ -87,6 +97,7 @@ export const DesktopPane = forwardRef<
     autoFocus,
     sound,
     tabActions,
+    loader,
   },
   ref,
 ) {
@@ -271,16 +282,26 @@ export const DesktopPane = forwardRef<
 
   return (
     <>
+      {/* Outside the pane, and before it: its buttons are not the desktop's,
+          which captures Tab. */}
+      <SessionLoader
+        {...loader}
+        phase={LOADER_PHASES[state]}
+        text={statusText}
+        detail={failDetail}
+      />
       <div
         ref={containerRef}
         // A remote-desktop surface: focusable on purpose (keyboard input
         // is forwarded to the desktop) — role application tells assistive
-        // tech that keys are consumed here, not by the page. isolate: the
-        // status overlay's z-index stays inside the pane, under the page's
-        // own controls (Retry).
+        // tech that keys are consumed here, not by the page. No Tab stop
+        // under the loader: it captures Tab already. isolate: what a viewer
+        // stacks stays inside the pane, under the page's own controls.
         role="application"
-        tabIndex={0}
-        className="dark relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-focus/60"
+        tabIndex={state === 'connected' ? 0 : -1}
+        className={`dark relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-focus/60 ${
+          state === 'connected' ? 'session-desktop' : ''
+        }`}
       >
         <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
         {Viewer && session?.attempt === attempt && (
@@ -301,20 +322,6 @@ export const DesktopPane = forwardRef<
             sound={sound}
           />
         )}
-        {/* Always mounted: a live region announces changes of its content. */}
-        <div
-          role="status"
-          className={
-            state === 'connected'
-              ? 'sr-only'
-              : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-ink'
-          }
-        >
-          <p>{statusText}</p>
-          {state !== 'connected' && failDetail && (
-            <p className="max-w-md px-4 text-center text-xs text-muted">{failDetail}</p>
-          )}
-        </div>
       </div>
       {/* Outside the pane: its keys and pointer are not the desktop's (nor
           activity: a press that removed the warning would land its click on

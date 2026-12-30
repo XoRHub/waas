@@ -114,15 +114,7 @@ function WorkspaceCard({
   const settling = phase === 'Pausing' || phase === 'Resuming' || phase === 'Terminating';
   const [deleting, setDeleting] = useState(false);
 
-  const cardRef = useRef<HTMLDivElement>(null);
-  // Tag ONLY the clicked card, synchronously before the same-tab
-  // navigation: view-transition-name must be unique per document, and
-  // the tag dies with the card's unmount (a return to the portal
-  // remounts it untagged).
-  const open = (newTab: boolean) => {
-    if (!newTab) cardRef.current?.style.setProperty('view-transition-name', 'workspace-open');
-    openWorkspace(target.connectUrl, newTab, navigate);
-  };
+  const open = (newTab: boolean) => openWorkspace(target.connectUrl, newTab, navigate);
 
   const onOpen = () => {
     const pref = user?.preferences?.openWorkspaceInNewTab;
@@ -173,7 +165,6 @@ function WorkspaceCard({
   return (
     <>
       <SessionCard
-        ref={cardRef}
         target={target}
         phase={phase}
         stateNote={nextTransitionLabel(workspace.nextTransition)}

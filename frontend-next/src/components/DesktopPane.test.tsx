@@ -36,6 +36,8 @@ const guac = vi.hoisted(() => {
     width = 0;
     height = 0;
     scale = vi.fn();
+    // Images still being decoded hold the callback back.
+    flush = vi.fn((drawn: () => void) => drawn());
     onresize: ((width: number, height: number) => void) | null = null;
     getWidth() {
       return this.width;
@@ -54,6 +56,7 @@ const guac = vi.hoisted(() => {
   class FakeClient {
     display = new FakeDisplay();
     onstatechange: ((state: number) => void) | null = null;
+    onsync: (() => void) | null = null;
     onerror: ((status: { code: number }) => void) | null = null;
     onclipboard: unknown = null;
     constructor(public tunnel: FakeTunnel) {
@@ -64,6 +67,12 @@ const guac = vi.hoisted(() => {
     }
     connect() {}
     disconnect() {}
+    /** The desktop's size, then the end of its first frame. */
+    showFrame() {
+      this.display.width = 800;
+      this.display.height = 600;
+      this.onsync?.();
+    }
     sendMouseState() {}
     sendKeyEvent() {}
     createClipboardStream() {
@@ -174,10 +183,10 @@ describe('DesktopPane', () => {
     render(<DesktopPane workspaceId="w1" />);
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('connect.connecting');
-    expect(status.className).toContain('inset-0');
+    expect(status.className).not.toContain('sr-only');
 
     await waitFor(() => expect(guac.instances).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(screen.getByRole('status')).toBe(status);
     expect(status.textContent).toBe('connect.connected');
     expect(status.className).toBe('sr-only');
@@ -232,7 +241,7 @@ describe('DesktopPane', () => {
 
     render(<DesktopPane workspaceId="w1" />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
 
     // Two status regions: the pane's own state (visually hidden once connected) first.
     expect(screen.getAllByRole('status')[1].textContent).toContain('not applied: enable-audio');
@@ -259,7 +268,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     const onStateChange = vi.fn();
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
     return onStateChange;
   };
@@ -332,7 +341,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     const ref = createRef<DesktopPaneHandle>();
     render(<DesktopPane ref={ref} workspaceId="w1" onStateChange={onStateChange} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
 
     await act(() => vi.advanceTimersByTimeAsync(250_000));
     expect(screen.getByRole('alert')).toBeTruthy();
@@ -344,7 +353,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     // The session drops under the warning, then comes back: no stale warning.
     expect(screen.getByRole('alert')).toBeTruthy();
     act(() => guac.instances[0].onstatechange?.(5));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -432,7 +441,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     render(<DesktopPane ref={pane} workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     const first = guac.instances[0];
-    act(() => first.onstatechange?.(3));
+    act(() => first.showFrame());
     onStateChange.mockClear();
 
     act(() => pane.current!.reconnect());
@@ -464,7 +473,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
     expect(onStateChange).toHaveBeenLastCalledWith('connecting');
     expect(screen.queryByText('connect.disconnected')).toBeNull();
-    act(() => guac.instances.at(-1)!.onstatechange?.(3));
+    act(() => guac.instances.at(-1)!.showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
   });
 
@@ -487,7 +496,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     const onStateChange = vi.fn();
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.keyboards).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     act(() => {
@@ -625,7 +634,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
       await waitFor(() => expect(guac.keyboards).toHaveLength(1));
       expect(sendText).not.toHaveBeenCalled();
 
-      await act(async () => guac.instances[0].onstatechange?.(3));
+      await act(async () => guac.instances[0].showFrame());
 
       expect(sendText).toHaveBeenCalledWith('local');
     } finally {
@@ -731,6 +740,39 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(guac.instances).toHaveLength(0);
   });
 
+  it('stays connecting until the first frame is drawn', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+    let drawn = () => {};
+    client.display.flush.mockImplementation((cb) => (drawn = cb));
+
+    // The library's CONNECTED, then a keep-alive of a desktop without a size.
+    act(() => client.onstatechange?.(3));
+    act(() => client.onsync?.());
+    act(() => client.showFrame());
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+
+    act(() => drawn());
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('does not come back to life on a frame drawn after the session ended', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+    let drawn = () => {};
+    client.display.flush.mockImplementation((cb) => (drawn = cb));
+    act(() => client.showFrame());
+    act(() => client.onerror?.({ code: 0x0203 }));
+    act(() => drawn());
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+  });
+
   it('shows the display host only once connected, and focuses the pane on autoFocus', async () => {
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     // eslint-disable-next-line jsx-a11y/no-autofocus -- the prop under test
@@ -739,9 +781,14 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     const pane = screen.getByRole('application');
     const host = pane.firstElementChild!;
 
-    expect(document.activeElement).toBe(pane);
+    // Until then the pane is no Tab stop: it would keep the loader's Back
+    // out of reach.
+    expect(pane.tabIndex).toBe(-1);
+    expect(document.activeElement).not.toBe(pane);
     expect(host.className).toBe('hidden');
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
+    expect(pane.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(pane);
     expect(host.className).toBe('h-full w-full');
   });
 

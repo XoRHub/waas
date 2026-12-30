@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
@@ -117,6 +117,21 @@ it('opens the split view', async () => {
   await open(true);
   await userEvent.click(screen.getByRole('button', { name: 'Split view' }));
   expect(screen.getByTestId('path')).toHaveTextContent('/view');
+});
+
+it('comes back from a remote machine to its tab', async () => {
+  const Leave = () => {
+    const navigate = useNavigate();
+    return useLocation().state ? (
+      <PortalPage />
+    ) : (
+      <button onClick={() => navigate('/', { state: { tab: 'remote' } })}>Leave</button>
+    );
+  };
+  apiMock.route('/api/v1/me/quota', { features: { remoteWorkspaces: true } });
+  renderWithProviders(<Leave />);
+  await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+  await waitFor(() => expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page'));
 });
 
 it('hides the remote machines the policy does not open', async () => {
