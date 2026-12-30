@@ -91,7 +91,7 @@ it('creates what the tab shows', async () => {
 
   await userEvent.click(tab('Remote machines'));
   await userEvent.click(create('Add a machine'));
-  expect(screen.getByRole('dialog', { name: 'Add a machine' })).toBeInTheDocument();
+  expect(screen.getByTestId('path')).toHaveTextContent('/remote/new');
 });
 
 it('reuses a retained volume', async () => {

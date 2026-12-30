@@ -110,7 +110,12 @@
       "list": "Liste"
     },
     "unfiled": "Non classés",
-    "connectionSettings": "Réglages de connexion",
+    "settings": {
+      "menu": "Réglages",
+      "title": "Réglages « {{name}} »",
+      "rights": "Ce que vous pouvez régler",
+      "leaveTitle": "Quitter sans enregistrer les réglages ?"
+    },
     "openInSplitView": "Ouvrir en vue partagée",
     "moveToFolder": "Ranger dans un dossier",
     "newFolder": "Nouveau dossier…",
@@ -279,6 +284,8 @@
     "edit": "Modifier la machine",
     "empty": "Aucune machine distante enregistrée pour l'instant.",
     "loadError": "Impossible de charger vos machines distantes.",
+    "notFound": "Cette machine n’existe plus.",
+    "leaveTitle": "Quitter sans enregistrer la machine ?",
     "name": "Nom",
     "hostname": "Hôte ou IP",
     "credentials": "Identifiants",

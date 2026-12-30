@@ -25,10 +25,10 @@ const CurrentPage = () => use(Page);
 const Rethrow = () => {
   throw useRouteError();
 };
-function TestRouter({ path, children }: { path: string; children: ReactNode }) {
+function TestRouter({ path, children }: { path: string | string[]; children: ReactNode }) {
   const [router] = useState(() =>
     createMemoryRouter([{ path: '*', element: <CurrentPage />, errorElement: <Rethrow /> }], {
-      initialEntries: [path],
+      initialEntries: [path].flat(),
     }),
   );
   return (
@@ -44,9 +44,9 @@ function TestRouter({ path, children }: { path: string; children: ReactNode }) {
  * immediately). The API layer is NOT provided here: tests mock
  * `@/lib/api` per file — the point where every request funnels through.
  * The providers are a wrapper, so `rerender` keeps them (and the state
- * below them).
+ * below them). Several paths are a history, opened on the last one.
  */
-export function renderWithProviders(ui: ReactElement, path = '/') {
+export function renderWithProviders(ui: ReactElement, path: string | string[] = '/') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },

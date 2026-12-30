@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
 import { MetadataEditor } from '@/components/MetadataEditor';
 import { ResourceSlider } from '@/components/ResourceSlider';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
-import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
+import type { PanelTab } from '@/components/TabbedPanels';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { fromEnvRows, toEnvRows, type EnvRow } from '@/lib/envRows';
@@ -40,41 +40,20 @@ const defaultedOperators = (tolerations: Toleration[]) =>
   }));
 
 /**
- * The runtime sections of the connection-settings dialog: runtime
- * reconfiguration of an INSTANTIATED workspace — env, node placement
- * (nodeSelector + tolerations) and sizing. Each group is editable only
- * when the template ∩ policy rights allow it (admins bypass), exactly
- * like the creation dialog; the webhook stays the enforcement point.
- * Submitting sends ONLY the changed fields (a provided field replaces
- * the stored override wholesale); the change reaches the desktop at the
- * next stop/start boundary — or immediately via the drift badge reload.
+ * Runtime reconfiguration of an INSTANTIATED workspace: env, node placement
+ * (nodeSelector + tolerations), metadata, schedule and sizing. Each group is
+ * editable only when the template ∩ policy rights allow it (admins bypass),
+ * exactly like at creation; the webhook stays the enforcement point.
+ * The change reaches the desktop at the next stop/start boundary — or
+ * immediately via the drift badge reload.
  */
-export function WorkspaceRuntimeForm({
-  workspace,
-  formId,
-  onApply,
-  leadingTabs = [],
-  active,
-  onSelect,
-  hostHasSettings,
-}: {
-  workspace: Workspace;
-  /** The dialog footer's Apply button targets this form id. */
-  formId: string;
-  /** Called on submit with the changed fields, or null when nothing
-   *  editable changed (the caller just closes). */
-  onApply: (input: UpdateOverridesInput | null) => void;
-  /** Sections of the hosting dialog (Connection), listed before the
-   *  runtime ones in the SAME navigation: one level for the whole
-   *  dialog. Their controls sit inside this form — the host decides
-   *  what a submit means while one of them is active. */
-  leadingTabs?: PanelTab[];
-  /** Controlled navigation, passed through to TabbedPanels. */
-  active?: string;
-  onSelect?: (id: string) => void;
-  /** The host's sections edit overrides of their own. */
-  hostHasSettings?: boolean;
-}) {
+export function useRuntimeSettings(workspace: Workspace): {
+  /** One section per group the user may see, for TabbedPanels. */
+  tabs: PanelTab[];
+  /** ONLY the changed fields (a provided field replaces the stored override
+   * wholesale); null when nothing editable changed. */
+  input: UpdateOverridesInput | null;
+} {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const templates = useTemplates();
@@ -93,7 +72,7 @@ export function WorkspaceRuntimeForm({
     });
 
   // The workspace prop is polled: the fields are seeded from, and compared
-  // with, what was stored when the form opened.
+  // with, what was stored when the page opened.
   const [opened] = useState(() => ({
     runtime: workspace.runtime,
     schedule: workspace.runtime?.schedule ?? workspace.schedule,
@@ -144,10 +123,9 @@ export function WorkspaceRuntimeForm({
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    // Only CHANGED fields travel: a provided field replaces the stored
-    // override wholesale, so an untouched group must stay absent.
+  // Only CHANGED fields travel: a provided field replaces the stored
+  // override wholesale, so an untouched group must stay absent.
+  const changes = () => {
     const input: UpdateOverridesInput = {};
     if (canOverride('env')) {
       const env = fromEnvRows(envRows);
@@ -197,7 +175,7 @@ export function WorkspaceRuntimeForm({
         input.resources = {};
       }
     }
-    onApply(Object.keys(input).length > 0 ? input : null);
+    return Object.keys(input).length > 0 ? input : null;
   };
 
   const locked = <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>;
@@ -226,7 +204,11 @@ export function WorkspaceRuntimeForm({
     resources: Boolean(live?.resources),
   };
 
-  const envContent = <EnvRowsEditor rows={envRows} onChange={setEnvRows} disabled={!envEditable} />;
+  const envContent = (
+    <div className="space-y-2">
+      <EnvRowsEditor rows={envRows} onChange={setEnvRows} disabled={!envEditable} />
+    </div>
+  );
 
   const placementContent = (
     <div className="space-y-2">
@@ -388,13 +370,13 @@ export function WorkspaceRuntimeForm({
   );
 
   // The reminder is stated once per runtime section (they share the
-  // navigation with the host's own sections, which it does not concern).
+  // navigation with the Connection section, which it does not concern).
   const tabs = runtimeSections(
     [
       ...(resEditable || stored.resources
         ? [
             {
-              id: 'resources' as const,
+              id: 'resources',
               label: t('portal.runtime.resources'),
               locked: !resEditable,
               content: resourcesContent,
@@ -404,7 +386,7 @@ export function WorkspaceRuntimeForm({
       ...(schedEditable || stored.schedule
         ? [
             {
-              id: 'schedule' as const,
+              id: 'schedule',
               label: t('portal.runtime.schedule'),
               locked: !schedEditable,
               content: (
@@ -416,7 +398,7 @@ export function WorkspaceRuntimeForm({
       ...(envEditable || stored.env
         ? [
             {
-              id: 'env' as const,
+              id: 'env',
               label: t('portal.runtime.environment'),
               locked: !envEditable,
               content: envContent,
@@ -426,7 +408,7 @@ export function WorkspaceRuntimeForm({
       ...(metaEditable || stored.metadata
         ? [
             {
-              id: 'metadata' as const,
+              id: 'metadata',
               label: t('portal.runtime.metadata'),
               locked: !metaEditable,
               content: metadataContent,
@@ -436,7 +418,7 @@ export function WorkspaceRuntimeForm({
       ...(placementEditable || stored.placement
         ? [
             {
-              id: 'placement' as const,
+              id: 'placement',
               label: t('portal.runtime.placement'),
               locked: !placementEditable,
               content: placementContent,
@@ -445,35 +427,6 @@ export function WorkspaceRuntimeForm({
         : []),
     ],
     t('portal.runtime.hint'),
-    t,
   );
-  // No runtime section at all: say so in the host's sections rather
-  // than leave the user wondering where the settings went. Not while the
-  // rights are still loading (they would flash the note).
-  const nothingEditable = tabs.length === 0 && templates.isSuccess && !hostHasSettings;
-  const allTabs = [
-    ...(nothingEditable
-      ? leadingTabs.map((tab) => ({
-          ...tab,
-          content: (
-            <>
-              {tab.content}
-              <p className="text-xs text-muted">{t('portal.runtime.nothingEditable')}</p>
-            </>
-          ),
-        }))
-      : leadingTabs),
-    ...tabs,
-  ];
-
-  return (
-    // flex: inside the tall dialog the navigation fills the height left
-    // (same floor as the navigation itself, below which the dialog scrolls).
-    // noValidate: the host's controls (Connection) share this form only
-    // for the footer's `form=` target and its Save path never validated
-    // them; no runtime control relies on native validation.
-    <form id={formId} onSubmit={onSubmit} noValidate className="flex min-h-64 flex-1 flex-col">
-      <TabbedPanels tabs={allTabs} active={active} onSelect={onSelect} />
-    </form>
-  );
+  return { tabs, input: changes() };
 }

@@ -17,6 +17,8 @@ import { ConnectPage } from '@/pages/ConnectPage';
 import { SplitViewPage } from '@/pages/SplitViewPage';
 import { NewWorkspacePage } from '@/pages/NewWorkspacePage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { RemoteMachinePage } from '@/pages/RemoteMachinePage';
+import { WorkspaceSettingsPage } from '@/pages/WorkspaceSettingsPage';
 import { AdminLayout } from '@/pages/admin/AdminLayout';
 import { FleetPage } from '@/pages/admin/FleetPage';
 import { TemplatesPage } from '@/pages/admin/TemplatesPage';
@@ -62,6 +64,9 @@ const router = createBrowserRouter(
         <Route element={<PageFrame />}>
           <Route path="/" element={<PortalPage />} />
           <Route path="/workspaces/new" element={<NewWorkspacePage />} />
+          <Route path="/workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
+          <Route path="/remote/new" element={<RemoteMachinePage />} />
+          <Route path="/remote/:id/edit" element={<RemoteMachinePage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
         <Route path="/workspaces/:id/connect" element={<ConnectPage />} />

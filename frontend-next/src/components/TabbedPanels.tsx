@@ -33,8 +33,9 @@ export interface PanelTab {
  * endless vertical form. Same presentation for everybody: the
  * navigation shows even with a single entry; under `md` it collapses
  * into a <select>. `variant="inline"` is the horizontal tab row, for a
- * VIEW selector inside a panel (KasmVNC Essentials/Advanced/YAML) — a
- * sidebar inside a sidebar would be unreadable.
+ * page (new workspace, workspace settings) or a VIEW selector inside a
+ * panel (KasmVNC Essentials/Advanced/YAML) — a sidebar inside a sidebar
+ * would be unreadable.
  *
  * - Panels are MOUNTED but hidden: editor drafts (KeyValueEditor,
  *   ScheduleEditor) and native form validation survive tab switches.
@@ -59,6 +60,7 @@ export function TabbedPanels({
   onSelect,
   hideLocked,
   variant = 'sidebar',
+  aside,
 }: {
   tabs: PanelTab[];
   /** Controlled active tab id; leave unset for internal state. */
@@ -69,6 +71,8 @@ export function TabbedPanels({
   hideLocked?: boolean;
   /** 'inline' = horizontal tab row (groups and counts are not shown). */
   variant?: 'sidebar' | 'inline';
+  /** Inline row only: what stands beside the panels, under them when narrow. */
+  aside?: ReactNode;
 }) {
   const { t } = useTranslation();
   const visible = hideLocked ? tabs.filter((tab) => !tab.locked) : tabs;
@@ -198,6 +202,23 @@ export function TabbedPanels({
 
   if (visible.length === 0) return null;
 
+  const activeTab = visible.find((tab) => tab.id === effective);
+  // Admin dialogs never pass locked tabs, so the user's wording is the only
+  // one it ever needs.
+  const lock = (
+    <span
+      role="img"
+      className="text-[11px]"
+      aria-label={t('portal.runtime.locked')}
+      title={t('portal.runtime.locked')}
+    >
+      🔒
+    </span>
+  );
+  const lockedNote = activeTab?.locked && (
+    <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>
+  );
+
   const panels = (
     <div onInvalidCapture={onInvalidCapture} className="flex flex-1 flex-col">
       {visible.map((tab) => (
@@ -238,27 +259,30 @@ export function TabbedPanels({
                 aria-current={tab.id === effective ? 'true' : undefined}
                 aria-controls={panelId(tab.id)}
                 onClick={() => select(tab.id)}
-                className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-sm font-medium ${
+                className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap focus-visible:-outline-offset-2 ${
                   tab.id === effective
-                    ? 'border-line bg-surface text-primary'
-                    : 'border-transparent text-muted hover:text-ink'
+                    ? 'border-primary text-ink'
+                    : 'border-transparent text-muted hover:border-line-strong hover:text-ink'
                 }`}
               >
                 {tab.label}
-                {tab.locked && (
-                  // Admin dialogs never pass locked tabs, so the user-dialog
-                  // wording is the only one this title ever needs.
-                  <span className="text-[11px]" title={t('portal.runtime.locked')}>
-                    🔒
-                  </span>
-                )}
+                {/* A real space: the accessible name reads "Label not allowed…". */}
+                {tab.locked && <> {lock}</>}
                 {tab.badge}
               </button>
             ))}
           </div>
           {overflow.right && edgeIndicator('right')}
         </div>
-        {panels}
+        {lockedNote}
+        {aside ? (
+          <div className="grid gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,1fr)_236px]">
+            <div className="min-w-0">{panels}</div>
+            {aside}
+          </div>
+        ) : (
+          panels
+        )}
       </div>
     );
   }
@@ -269,7 +293,6 @@ export function TabbedPanels({
     if (group) group.tabs.push(tab);
     else groups.push({ name: tab.group, tabs: [tab] });
   }
-  const activeTab = visible.find((tab) => tab.id === effective);
   const options = (group: { tabs: PanelTab[] }) =>
     group.tabs.map((tab) => (
       <option key={tab.id} value={tab.id}>
@@ -339,16 +362,7 @@ export function TabbedPanels({
                     <>
                       {/* A real space: the accessible name reads "Label 3". */}{' '}
                       <span className="flex items-center gap-1">
-                        {tab.locked && (
-                          <span
-                            role="img"
-                            className="text-[11px]"
-                            aria-label={t('portal.runtime.locked')}
-                            title={t('portal.runtime.locked')}
-                          >
-                            🔒
-                          </span>
-                        )}
+                        {tab.locked && lock}
                         {tab.badge}
                         {tab.count ? (
                           <span className="rounded-full bg-line px-1.5 text-xs text-ink">
@@ -377,9 +391,7 @@ export function TabbedPanels({
             </>
           )}
           <h3 className="text-base font-semibold text-ink">{activeTab?.label}</h3>
-          {activeTab?.locked && (
-            <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>
-          )}
+          {lockedNote}
         </div>
         {panels}
       </div>

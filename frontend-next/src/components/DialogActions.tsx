@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export function CancelButton({
@@ -22,13 +23,17 @@ export function CancelButton({
   );
 }
 
-/** The usual Dialog footer: failure message, Cancel, action. */
+/** For a submit button: the second click of a double one submits nothing. */
+export const ignoreDoubleClick = (event: MouseEvent) => {
+  if (event.detail > 1) event.preventDefault();
+};
+
+/** The usual footer of a Dialog or a FormPage: failure message, Cancel, action. */
 export function DialogActions({
   error,
   onCancel,
   label,
   onAction,
-  form,
   disabled,
   danger,
 }: {
@@ -37,20 +42,21 @@ export function DialogActions({
   label: string;
   /** Absent: the button submits the dialog's form. */
   onAction?: () => void;
-  /** Id of a form living outside the footer, for the button to submit. */
-  form?: string;
   disabled?: boolean;
   /** 'destroy': the action destroys data for good. */
   danger?: boolean | 'destroy';
 }) {
   return (
     <>
-      {error && <p className="mr-auto text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="mr-auto text-sm text-danger">
+          {error}
+        </p>
+      )}
       <CancelButton onClick={onCancel} />
       <button
         type={onAction ? 'button' : 'submit'}
-        form={form}
-        onClick={onAction}
+        onClick={onAction ?? ignoreDoubleClick}
         disabled={disabled}
         className={`px-4 py-2 ${
           danger === 'destroy' ? 'btn-destroy' : danger ? 'btn-danger' : 'btn-primary'

@@ -34,9 +34,9 @@ export interface TargetCapabilities {
   wake: boolean;
   /** Open in the split view (in-cluster panes only today). */
   splitView: boolean;
-  /** Per-workspace connection settings dialog (profile preferences). */
+  /** Per-workspace settings page (profile preferences, overrides). */
   connectionSettings: boolean;
-  /** Endpoint/credentials edit dialog (user-owned machines). */
+  /** Endpoint/credentials edit page (user-owned machines). */
   editEndpoint: boolean;
   /** Has an operator-reported lifecycle phase. */
   hasPhase: boolean;

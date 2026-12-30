@@ -110,7 +110,12 @@
       "list": "List"
     },
     "unfiled": "Unfiled",
-    "connectionSettings": "Connection settings",
+    "settings": {
+      "menu": "Settings",
+      "title": "Settings of “{{name}}”",
+      "rights": "What you can change",
+      "leaveTitle": "Leave without saving the settings?"
+    },
     "openInSplitView": "Open in split view",
     "moveToFolder": "Move to folder",
     "newFolder": "New folder…",
@@ -279,6 +284,8 @@
     "edit": "Edit the machine",
     "empty": "No remote machine registered yet.",
     "loadError": "Your remote machines could not be loaded.",
+    "notFound": "This machine no longer exists.",
+    "leaveTitle": "Leave without saving the machine?",
     "name": "Name",
     "hostname": "Host or IP",
     "credentials": "Credentials",

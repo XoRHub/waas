@@ -2,12 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithProviders, signIn } from '@/test/render';
+import { address, browserBack, portalTab, renderPage } from '@/test/page';
+import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
 import { displayCpu, displayMemory } from '@/lib/quantity';
-import { useLocation, useNavigate } from 'react-router';
 import { NewWorkspacePage } from './NewWorkspacePage';
 
 const apiMock = createApiMock({
@@ -48,28 +48,8 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
-const Path = () => {
-  const { pathname, search, state } = useLocation();
-  const navigate = useNavigate();
-  return (
-    <>
-      <span data-testid="path">{pathname + search}</span>
-      <span data-testid="tab">{state?.tab}</span>
-      <button onClick={() => navigate(-1)}>browser back</button>
-    </>
-  );
-};
-const address = () => screen.getByTestId('path').textContent;
-// Left like in the app, where another route takes over.
-const Route = () => useLocation().pathname === '/workspaces/new' && <NewWorkspacePage />;
 const openPage = (search = '') =>
-  renderWithProviders(
-    <>
-      <Route />
-      <Path />
-    </>,
-    `/workspaces/new${search}`,
-  );
+  renderPage('/workspaces/new', <NewWorkspacePage />, `/workspaces/new${search}`);
 const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('radio', { name }));
 const step = () => document.querySelector('[aria-current="step"]')?.textContent?.slice(1);
 const action = () => screen.getByRole('button', { name: /^(Continue|Create)$/ });
@@ -508,7 +488,7 @@ describe('NewWorkspacePage', () => {
     await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
     await userEvent.type(screen.getByLabelText(/Display name/), 'x');
     expect(action()).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+    await browserBack();
     await waitFor(() => expect(step()).toBe('Check'));
     expect(action()).toBeDisabled();
     answers.at(-1)!();
@@ -949,7 +929,7 @@ describe('steps and address', () => {
     expect(address()).toBe('/workspaces/new?template=xfce&step=size');
     fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '2000' } });
 
-    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+    await browserBack();
     await waitFor(() => expect(step()).toBe('Desktop'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('radio', { name: /XFCE Desktop/ })).toBeChecked();
@@ -957,11 +937,6 @@ describe('steps and address', () => {
     expect(screen.getAllByRole('slider')[0]).toHaveValue('2000');
   });
 
-  const browserBack = async () => {
-    const from = address();
-    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
-    await waitFor(() => expect(address()).not.toBe(from));
-  };
   const oldDesk = { name: 'home-old', namespace: 'waas-marc', size: '5Gi' };
 
   // The older entries hold the address of before the choice.
@@ -976,8 +951,9 @@ describe('steps and address', () => {
     await pick(choice);
     await goTo('Size');
     await browserBack();
+    await waitFor(() => expect(step()).toBe('Files'));
     await browserBack();
-    expect(step()).toBe('Desktop');
+    await waitFor(() => expect(step()).toBe('Desktop'));
     await waitFor(() => expect(address()).toBe(`/workspaces/new${kept}`));
     await goTo('Files');
     expect(screen.getByRole('radio', { name: choice })).toBeChecked();
@@ -1079,7 +1055,7 @@ describe('steps and address', () => {
     await screen.findByRole('radio', { name: /XFCE Desktop/ });
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(address()).toBe('/'));
-    expect(screen.getByTestId('tab')).toBeEmptyDOMElement();
+    expect(portalTab()).toBe('');
   });
 
   it('cancels the reuse of a volume back to the volumes', async () => {
@@ -1087,7 +1063,7 @@ describe('steps and address', () => {
     await screen.findByRole('radio', { name: /XFCE Desktop/ });
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(address()).toBe('/'));
-    expect(screen.getByTestId('tab')).toHaveTextContent('volumes');
+    expect(portalTab()).toBe('volumes');
   });
 
   it('comes back to an invalid field of another step', async () => {

@@ -2,12 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { TabbedPanels } from '@/components/TabbedPanels';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { UpdateOverridesInput } from '@/hooks/useApi';
 import type { Workspace } from '@/types';
 import { displayMemory, parseMemory } from '@/lib/quantity';
-import { WorkspaceRuntimeForm } from './WorkspaceRuntimeForm';
+import { useRuntimeSettings } from './useRuntimeSettings';
 
 const template = (allowedOverrides: string[]) => ({
   name: 'xfce',
@@ -41,22 +42,31 @@ const workspace = (runtime?: Workspace['runtime']): Workspace =>
     runtime,
   }) as Workspace;
 
+function RuntimeForm({
+  workspace,
+  onApply,
+}: {
+  workspace: Workspace;
+  onApply: (input: UpdateOverridesInput | null) => void;
+}) {
+  const { tabs, input } = useRuntimeSettings(workspace);
+  return (
+    <>
+      <TabbedPanels tabs={tabs} />
+      <button onClick={() => onApply(input)}>Apply</button>
+    </>
+  );
+}
+
 const renderForm = (ws: Workspace) => {
   const onApply = vi.fn();
-  renderWithProviders(
-    <>
-      <WorkspaceRuntimeForm workspace={ws} formId="rt" onApply={onApply} />
-      <button type="submit" form="rt">
-        Apply
-      </button>
-    </>,
-  );
+  renderWithProviders(<RuntimeForm workspace={ws} onApply={onApply} />);
   return onApply;
 };
 
 const submit = async () => userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
-describe('WorkspaceRuntimeForm', () => {
+describe('useRuntimeSettings', () => {
   beforeEach(() => {
     signIn({ username: 'marc' });
     apiMock.route('/api/v1/catalog', []);
@@ -85,10 +95,10 @@ describe('WorkspaceRuntimeForm', () => {
     expect(onApply).toHaveBeenCalledWith(null);
   });
 
-  it('groups the sections; a forbidden one is absent, a stored-but-forbidden one greyed', async () => {
-    // Everything delegated: one navigation, grouped.
+  it('a forbidden section is absent, a stored-but-forbidden one greyed', async () => {
+    // Everything delegated: one navigation.
     const { unmount } = renderWithProviders(
-      <WorkspaceRuntimeForm workspace={workspace(undefined)} formId="rt" onApply={() => {}} />,
+      <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
     );
     const entries = () =>
       within(screen.getByRole('navigation', { name: 'Sections' }))
@@ -103,27 +113,15 @@ describe('WorkspaceRuntimeForm', () => {
         'Node placement',
       ]),
     );
-    const nav = screen.getByRole('navigation', { name: 'Sections' });
-    for (const group of ['Compute', 'Containers', 'Placement']) {
-      expect(within(nav).getByText(group)).toBeInTheDocument();
-    }
     unmount();
 
     // Only env delegated, a nodeSelector stored: Environment editable,
-    // Node placement greyed + 🔒, every other entry (and the Compute
-    // group) gone.
+    // Node placement greyed + 🔒, every other entry gone.
     apiMock.route('/api/v1/workspace-templates', [template(['env'])]);
     renderWithProviders(
-      <WorkspaceRuntimeForm
-        workspace={workspace({ nodeSelector: { zone: 'a' } })}
-        formId="rt"
-        onApply={() => {}}
-      />,
+      <RuntimeForm workspace={workspace({ nodeSelector: { zone: 'a' } })} onApply={() => {}} />,
     );
     await waitFor(() => expect(entries()).toEqual(['Environment', 'Node placement 🔒']));
-    expect(
-      within(screen.getByRole('navigation', { name: 'Sections' })).queryByText('Compute'),
-    ).toBeNull();
     // (The stored section was alone, hence active, until the rights
     // loaded: move off it to see its resting look.)
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
@@ -131,36 +129,6 @@ describe('WorkspaceRuntimeForm', () => {
     expect(locked.className).toContain('text-muted');
     await userEvent.click(locked);
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
-  });
-
-  it('says so inside the host section when no runtime section exists, and only then', async () => {
-    const host = [{ id: 'connection', label: 'Connection', content: <p>host content</p> }];
-    apiMock.route('/api/v1/workspace-templates', [template([])]);
-    const { unmount } = renderWithProviders(
-      <WorkspaceRuntimeForm
-        workspace={workspace(undefined)}
-        formId="rt"
-        onApply={() => {}}
-        leadingTabs={host}
-      />,
-    );
-    const note = await screen.findByText(/delegates no runtime setting/);
-    expect(note).toBeVisible();
-    expect(note.closest('[data-panel]')).toHaveAttribute('data-panel', 'connection');
-    unmount();
-
-    // A delegated right brings its section: nothing to explain.
-    apiMock.route('/api/v1/workspace-templates', [template(['env'])]);
-    renderWithProviders(
-      <WorkspaceRuntimeForm
-        workspace={workspace(undefined)}
-        formId="rt"
-        onApply={() => {}}
-        leadingTabs={host}
-      />,
-    );
-    await screen.findByRole('button', { name: 'Environment' });
-    expect(screen.queryByText(/delegates no runtime setting/)).toBeNull();
   });
 
   it('untouched form sends nothing (null payload)', async () => {
@@ -368,14 +336,7 @@ describe('WorkspaceRuntimeForm', () => {
 
   it('a workspace polled while open neither counts as an edit nor gets overwritten', async () => {
     const onApply = vi.fn();
-    const form = (ws: Workspace) => (
-      <>
-        <WorkspaceRuntimeForm workspace={ws} formId="rt" onApply={onApply} />
-        <button type="submit" form="rt">
-          Apply
-        </button>
-      </>
-    );
+    const form = (ws: Workspace) => <RuntimeForm workspace={ws} onApply={onApply} />;
     const { rerender } = renderWithProviders(form(workspace({ labels: { team: 'blue' } })));
     await userEvent.click(await screen.findByRole('button', { name: /Metadata/ }));
     await waitFor(() => expect(screen.getByDisplayValue('blue')).toBeEnabled());
