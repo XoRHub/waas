@@ -18,9 +18,16 @@ import (
 // MetaHandler serves platform metadata the frontend derives its forms
 // from. The payload is the operator's parameter registry verbatim: the
 // forms, the admission webhook and the docs all read the same table.
-type MetaHandler struct{}
+type MetaHandler struct{ version string }
 
-func NewMetaHandler() *MetaHandler { return &MetaHandler{} }
+// NewMetaHandler takes the platform version GET /meta/version reports.
+func NewMetaHandler(version string) *MetaHandler { return &MetaHandler{version: version} }
+
+// Version handles GET /api/v1/meta/version.
+// No Cache-Control: the value must change right after an upgrade.
+func (h *MetaHandler) Version(w http.ResponseWriter, _ *http.Request) {
+	ok(w, model.VersionInfo{Version: h.version})
+}
 
 type protocolMeta struct {
 	Name   string         `json:"name"`

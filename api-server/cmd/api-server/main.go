@@ -197,7 +197,7 @@ func run() error {
 		Admin:            handler.NewAdminHandler(audit, sessionSvc),
 		Internal:         handler.NewInternalHandler(workspaceSvc),
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
-		Meta:             handler.NewMetaHandler(),
+		Meta:             handler.NewMetaHandler(cfg.WaaSVersion),
 		Events:           handler.NewEventsHandler(events),
 	})
 

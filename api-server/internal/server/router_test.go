@@ -102,7 +102,7 @@ func newTestServerWithConfig(t *testing.T, adjust func(*config.Config)) (http.Ha
 		Admin:            handler.NewAdminHandler(audit, service.NewSessionService(sessions)),
 		Internal:         handler.NewInternalHandler(workspaceSvc),
 		Governance:       handler.NewGovernanceHandler(governanceSvc),
-		Meta:             handler.NewMetaHandler(),
+		Meta:             handler.NewMetaHandler(""),
 	}), signer, kube
 }
 

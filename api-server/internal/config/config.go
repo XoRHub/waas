@@ -97,9 +97,9 @@ type Config struct {
 	// of refusing to start.
 	CatalogSyncInterval time.Duration
 	// WaaSVersion is the running platform version (the chart sets it to
-	// its appVersion). Only used to evaluate the catalog's per-version
-	// `waas` compatibility ranges, a display hint; empty = unknown, no
-	// hint shown.
+	// its appVersion). Served by GET /meta/version and used to evaluate
+	// the catalog's per-version `waas` compatibility ranges, a display
+	// hint; empty = unknown, no version or hint shown.
 	WaaSVersion string
 
 	// MetricsEnabled mounts the Prometheus /metrics endpoint (and its

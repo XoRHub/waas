@@ -21,7 +21,7 @@ import (
 // serialized as null once crashed every frontend param form the moment a
 // kasmvnc template was selected (kasmvnc has no registry entries).
 func TestMetaProtocolsParamsNeverNull(t *testing.T) {
-	h := NewMetaHandler()
+	h := NewMetaHandler("")
 	rec := httptest.NewRecorder()
 	h.Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
 
@@ -58,7 +58,7 @@ func TestMetaProtocolsParamsNeverNull(t *testing.T) {
 // tests can never run against a stale hand copy.
 func TestMetaProtocolsFrontendFixture(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewMetaHandler().Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
+	NewMetaHandler("").Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
 	var payload struct {
 		Data []protocolMeta `json:"data"`
 	}
@@ -92,7 +92,7 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 // managedConfigKeys is kasmcfg.ManagedKeyPaths in dotted form on kasmvnc,
 // and an empty array on every other protocol.
 func TestMetaProtocolsShape(t *testing.T) {
-	h := NewMetaHandler()
+	h := NewMetaHandler("")
 	rec := httptest.NewRecorder()
 	h.Protocols(rec, httptest.NewRequest("GET", "/api/v1/meta/protocols", nil))
 
