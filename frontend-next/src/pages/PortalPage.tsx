@@ -12,7 +12,7 @@ import { QuotaGauges } from '@/sections/QuotaGauges';
 import { RemoteWorkspacesSection } from '@/sections/RemoteWorkspacesSection';
 import { VolumesSection } from '@/sections/VolumesSection';
 import { WorkspacesSection } from '@/sections/WorkspacesSection';
-import type { RemoteWorkspace } from '@/types';
+import type { RemoteWorkspace, RetainedVolume } from '@/types';
 
 export function PortalPage() {
   const { t } = useTranslation();
@@ -20,6 +20,8 @@ export function PortalPage() {
   const quota = useQuota();
   useEvents(); // live card updates (SSE), polling as fallback
   const [creating, setCreating] = useState(false);
+  // The retained volume the new workspace starts from.
+  const [reusing, setReusing] = useState<RetainedVolume | null>(null);
   // Remote create/edit state lives here so the primary action button
   // stays in the same slot whatever the active tab.
   const [remoteEditing, setRemoteEditing] = useState<RemoteWorkspace | 'new' | null>(null);
@@ -105,10 +107,18 @@ export function PortalPage() {
         {activeTab === 'remote' && (
           <RemoteWorkspacesSection editing={remoteEditing} setEditing={setRemoteEditing} />
         )}
-        {activeTab === 'volumes' && <VolumesSection />}
+        {activeTab === 'volumes' && <VolumesSection onReuse={setReusing} />}
       </main>
 
-      {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
+      {(creating || reusing) && (
+        <CreateWorkspaceDialog
+          reuse={reusing ?? undefined}
+          onClose={() => {
+            setCreating(false);
+            setReusing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

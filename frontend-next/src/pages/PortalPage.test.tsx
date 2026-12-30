@@ -92,6 +92,25 @@ it('creates what the tab shows', async () => {
   expect(screen.getByRole('dialog', { name: 'Add a machine' })).toBeInTheDocument();
 });
 
+it('reuses a retained volume, once', async () => {
+  apiMock.route('/api/v1/volumes', [
+    { name: 'home-desk', namespace: 'waas-alice', size: '5Gi', ownerId: 'u1' },
+  ]);
+  try {
+    await open(false);
+    await userEvent.click(tab('Volumes'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reuse home-desk' }));
+    const dialog = () => within(screen.getByRole('dialog', { name: 'New workspace' }));
+    expect(dialog().getByText(/files of volume home-desk/)).toBeInTheDocument();
+    await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(create('New workspace'));
+    expect(dialog().queryByText(/home-desk/)).toBeNull();
+  } finally {
+    apiMock.route('/api/v1/volumes', []);
+  }
+});
+
 it('opens the split view', async () => {
   await open(true);
   await userEvent.click(screen.getByRole('button', { name: 'Split view' }));

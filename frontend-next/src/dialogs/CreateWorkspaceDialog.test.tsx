@@ -355,6 +355,38 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
+  // Reuse, from the volumes page: chosen before the template is.
+  it.each([
+    ['its own namespace', 'waas-marc', 'home-old'],
+    // Same name, other namespace: another volume.
+    ['another namespace', 'waas-team', undefined],
+  ])('starts from the volume to reuse only in %s', async (_where, namespace, sent) => {
+    const reuse = { name: 'home-old', namespace: 'waas-marc', size: '5Gi', ownerId: 'u1' };
+    apiMock.route('/api/v1/volumes', [reuse, { ...reuse, namespace: 'waas-team' }]);
+    apiMock.api.get.mockImplementation((path: string) =>
+      path.startsWith('/api/v1/workspaces/namespace-preview')
+        ? Promise.resolve({ data: { namespace } })
+        : tableGet(path),
+    );
+    try {
+      signIn({ username: 'marc' });
+      renderWithProviders(<CreateWorkspaceDialog reuse={reuse} onClose={() => {}} />);
+      expect(screen.getByText(/will start with the files of volume home-old/)).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+      await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+      const select = (await screen.findByRole('option', { name: /home-old/ })).closest('select');
+      expect(select).toHaveValue(sent ?? '');
+      expect(screen.queryAllByText(/home-old cannot be used/)).toHaveLength(sent ? 0 : 1);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ templateRef: 'xfce' });
+      expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
+    } finally {
+      apiMock.route('/api/v1/volumes', []);
+    }
+  });
+
   // The overhead is the template's own (waas-agent, its sidecars):
   // the server computes it, the dialog only subtracts it.
   it.each([

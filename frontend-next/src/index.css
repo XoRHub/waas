@@ -65,6 +65,10 @@ body {
 @utility btn-danger {
   @apply btn border-danger bg-surface text-danger hover:bg-error-bg;
 }
+/* The button that destroys data for good. */
+@utility btn-destroy {
+  @apply btn bg-danger font-semibold text-surface hover:bg-danger/90;
+}
 @utility field {
   @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:opacity-50;
 }

@@ -40,7 +40,8 @@ export function DialogActions({
   /** Id of a form living outside the footer, for the button to submit. */
   form?: string;
   disabled?: boolean;
-  danger?: boolean;
+  /** 'destroy': the action destroys data for good. */
+  danger?: boolean | 'destroy';
 }) {
   return (
     <>
@@ -51,7 +52,9 @@ export function DialogActions({
         form={form}
         onClick={onAction}
         disabled={disabled}
-        className={`px-4 py-2 ${danger ? 'btn-danger' : 'btn-primary'}`}
+        className={`px-4 py-2 ${
+          danger === 'destroy' ? 'btn-destroy' : danger ? 'btn-danger' : 'btn-primary'
+        }`}
       >
         {label}
       </button>

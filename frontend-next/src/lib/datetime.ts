@@ -12,3 +12,10 @@ export function formatDateTime(
   if (!iso) return opts?.fallback ?? '—';
   return new Date(iso).toLocaleString();
 }
+
+/** "today", "23 days ago", "3 months ago", in the language of the page. */
+export function formatDaysAgo(iso: string, language: string): string {
+  const days = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+  const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
+  return days < 60 ? format.format(-days, 'day') : format.format(-Math.floor(days / 30), 'month');
+}

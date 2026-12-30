@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { Icon } from '@/components/Icon';
 import { useEscape } from '@/hooks/useEscape';
 import { useDialogStore } from '@/stores/dialogStore';
 
@@ -16,6 +17,7 @@ export function Dialog({
   children,
   maxWidth = 'max-w-md',
   tall,
+  danger,
 }: {
   title: ReactNode;
   onClose: () => void;
@@ -29,6 +31,8 @@ export function Dialog({
    *  to the edges, down to the footer (anything else keeps a bottom
    *  padding off the footer border). */
   tall?: boolean;
+  /** Red: the action destroys data for good. */
+  danger?: boolean;
 }) {
   useEscape(true, onClose);
   const titleId = useId();
@@ -44,10 +48,16 @@ export function Dialog({
     };
   }, []);
 
-  const frameClass = `panel flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col`;
+  const frameClass = `panel flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col ${
+    danger ? 'ring-3 ring-danger' : ''
+  }`;
   const body = (
     <>
-      <h2 id={titleId} className="px-6 pb-2 pt-6 text-lg font-semibold text-ink">
+      <h2
+        id={titleId}
+        className={`px-6 pb-2 pt-6 text-lg font-semibold ${danger ? 'text-danger' : 'text-ink'}`}
+      >
+        {danger && <Icon name="alert" className="mr-2 inline size-6 align-text-bottom" />}
         {title}
       </h2>
       <div

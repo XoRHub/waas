@@ -58,6 +58,11 @@ export function displayMemory(bytes: number): string {
   return `${Math.round(gi * 10) / 10} Gi`;
 }
 
+/** A volume in a sentence: "home-marc (10 Gi)". */
+export function volumeLabel({ name, size }: { name: string; size?: string }): string {
+  return size ? `${name} (${showQuantity(size, parseMemory, displayMemory)})` : name;
+}
+
 /** A quantity the parser does not know is shown as the server wrote it. */
 export function showQuantity(
   q: string,
