@@ -136,6 +136,29 @@ describe('LoginPage local form', () => {
     expect(password).toHaveAttribute('type', 'password');
   });
 
+  it('forgets the password and its error when switching method', async () => {
+    const user = open();
+    apiMock.api.post.mockRejectedValueOnce({ problem: { status: 401 } });
+    await user.click(await screen.findByRole('button', { name: USE_LOCAL }));
+    await submit(user);
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+
+    await user.click(screen.getByRole('button', { name: BACK }));
+    await user.click(screen.getByRole('button', { name: USE_LOCAL }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+  });
+
+  it('cannot switch method while signing in', async () => {
+    const user = open();
+    apiMock.api.post.mockReturnValueOnce(new Promise(() => {}));
+    await user.click(await screen.findByRole('button', { name: USE_LOCAL }));
+    await submit(user);
+    expect(screen.getByRole('button', { name: BACK })).toBeDisabled();
+  });
+
   it.each([
     ['bad credentials', { problem: { status: 401 } }, /Check your username and password/],
     ['a rate limit', { problem: { status: 429 } }, /not possible right now/],
@@ -186,5 +209,26 @@ describe('LoginPage signed-out notice', () => {
     useAuthStore.setState({ user: null, ready: true, signedOutReason });
     open();
     expect(await screen.findByText(notice)).toBeInTheDocument();
+    if (signedOutReason === 'password-changed') {
+      expect(screen.queryByText(/session has ended/)).toBeNull();
+    }
+  });
+
+  it('opens the local form after a password change, the company account one click away', async () => {
+    useAuthStore.setState({ signedOutReason: 'password-changed' });
+    const user = open();
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: BACK }));
+    expect(screen.getByRole('button', { name: SSO })).toHaveFocus();
+  });
+
+  it('lets a failed SSO reason win over a password change', async () => {
+    router.state = { ssoError: 'access_denied' };
+    useAuthStore.setState({ signedOutReason: 'password-changed' });
+    open();
+
+    expect(await screen.findByRole('button', { name: SSO })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Password')).toBeNull();
   });
 });

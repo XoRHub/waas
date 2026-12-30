@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuthProviders, useLogin } from '@/hooks/useApi';
 import { useAuthStore } from '@/stores/authStore';
+import { isUnauthorized } from '@/stores/errorToastStore';
 
 // The one panel every state of the page shows. On wide screens a drawn
 // desktop sits next to it and runs off the right edge.
@@ -48,7 +49,8 @@ export function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [localChosen, setLocalChosen] = useState(false);
+  // Unset until the user switches, so the default can follow why they are here.
+  const [localChosen, setLocalChosen] = useState<boolean>();
   const [ssoErrorCleared, setSsoErrorCleared] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const ssoError = (location.state as { ssoError?: string } | null)?.ssoError;
@@ -118,20 +120,18 @@ export function LoginPage() {
 
   const ssoUrl = oidc?.enabled ? oidc.startUrl : undefined;
   const provider = oidc?.name ?? 'SSO';
-  const showLocal = localEnabled && (localChosen || !ssoUrl);
+  // After a password change, the new password is what they came to type.
+  const localFirst = !ssoError && signedOutReason === 'password-changed';
+  const showLocal = localEnabled && (!ssoUrl || (localChosen ?? localFirst));
 
   const switchMethod = () => {
     clearErrors();
+    setPassword('');
     setPasswordVisible(false);
     // The focus follows, to the first control of the other method.
-    flushSync(() => setLocalChosen(!localChosen));
+    flushSync(() => setLocalChosen(!showLocal));
     controls.current?.querySelector<HTMLElement>('input, button')?.focus();
   };
-
-  // Only a 401 is about the credentials: a rate limit or an outage must not
-  // blame them. Read by shape, as in toastError.
-  const badCredentials =
-    (mutation.error as { problem?: { status?: number } } | null)?.problem?.status === 401;
 
   return (
     <LoginPanel>
@@ -169,7 +169,8 @@ export function LoginPage() {
                 <input
                   id="login-password"
                   type={passwordVisible ? 'text' : 'password'}
-                  className="field pr-11"
+                  // Edge draws its own reveal button next to ours.
+                  className="field pr-11 [&::-ms-reveal]:hidden"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -202,8 +203,12 @@ export function LoginPage() {
                 </button>
               </div>
             </div>
+            {/* Only a 401 is about the credentials: a rate limit or an
+                outage must not blame them. */}
             {mutation.isError && (
-              <LoginError>{t(badCredentials ? 'login.failed' : 'login.unavailable')}</LoginError>
+              <LoginError>
+                {t(isUnauthorized(mutation.error) ? 'login.failed' : 'login.unavailable')}
+              </LoginError>
             )}
             <button
               type="submit"

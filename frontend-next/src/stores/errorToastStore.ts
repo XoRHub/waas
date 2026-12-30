@@ -23,11 +23,15 @@ export const useErrorToastStore = create<ErrorToastState>()((set) => ({
   dismiss: () => set({ toast: null }),
 }));
 
+/** Read by shape, not `instanceof ApiError`: most tests mock @/lib/api
+ * without it. */
+export const isUnauthorized = (error: unknown) =>
+  (error as { problem?: { status?: number } } | null)?.problem?.status === 401;
+
 /** `onError` of a mutation whose callers render no error themselves. */
 export const toastError = (error: Error) => {
-  // A 401 signs the user out, and the login page says why. Read by shape,
-  // not `instanceof ApiError`: most tests mock @/lib/api without it.
-  if ((error as { problem?: { status?: number } }).problem?.status === 401) return;
+  // A 401 signs the user out, and the login page says why.
+  if (isUnauthorized(error)) return;
   useErrorToastStore.getState().show(error.message);
 };
 
