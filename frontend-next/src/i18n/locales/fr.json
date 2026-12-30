@@ -280,15 +280,18 @@
     "notFound": "Ce workspace n'existe plus."
   },
   "splitView": {
-    "hint": "Jusqu'à {{max}} espaces côte à côte — survolez un panneau pour le diviser, changer d'espace ou le fermer.",
     "splitRight": "Diviser à droite",
     "splitDown": "Diviser en bas",
     "changeWorkspace": "Changer d'espace",
     "closePane": "Fermer le panneau",
-    "pickWorkspace": "Choisissez un espace pour ce panneau",
-    "noRunning": "Aucun espace en cours d'exécution. Démarrez-en un depuis le portail.",
+    "pickWorkspace": "Quel espace afficher ici ?",
     "paneControls": "Commandes du panneau {{index}}",
-    "resize": "Redimensionner les panneaux"
+    "resize": "Redimensionner les panneaux",
+    "empty": "À choisir",
+    "shown": "Déjà affiché",
+    "willStart": "Il va démarrer",
+    "maxPanes": "{{max}} panneaux au maximum",
+    "resizeHint": "Glissez, ou utilisez les flèches. Double-cliquez pour réinitialiser."
   },
   "profile": {
     "title": "Mon profil",

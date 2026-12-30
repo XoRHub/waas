@@ -25,9 +25,11 @@ const CurrentPage = () => use(Page);
 const Rethrow = () => {
   throw useRouteError();
 };
-function TestRouter({ children }: { children: ReactNode }) {
+function TestRouter({ path, children }: { path: string; children: ReactNode }) {
   const [router] = useState(() =>
-    createMemoryRouter([{ path: '*', element: <CurrentPage />, errorElement: <Rethrow /> }]),
+    createMemoryRouter([{ path: '*', element: <CurrentPage />, errorElement: <Rethrow /> }], {
+      initialEntries: [path],
+    }),
   );
   return (
     <Page value={children}>
@@ -44,7 +46,7 @@ function TestRouter({ children }: { children: ReactNode }) {
  * The providers are a wrapper, so `rerender` keeps them (and the state
  * below them).
  */
-export function renderWithProviders(ui: ReactElement) {
+export function renderWithProviders(ui: ReactElement, path = '/') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -53,7 +55,7 @@ export function renderWithProviders(ui: ReactElement) {
   });
   return render(ui, {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <TestRouter>
+      <TestRouter path={path}>
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       </TestRouter>
     ),
