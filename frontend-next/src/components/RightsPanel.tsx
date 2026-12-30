@@ -16,7 +16,7 @@ export function RightsPanel({
   const { t } = useTranslation();
   return (
     <section className="text-sm text-muted">
-      <h3 className={panelHeading}>{title}</h3>
+      <h2 className={panelHeading}>{title}</h2>
       {rights.length > 0 && (
         <ul className="mb-3 space-y-1.5 rounded-control bg-soft px-4 py-3 text-ink">
           {rights.map((right) => (

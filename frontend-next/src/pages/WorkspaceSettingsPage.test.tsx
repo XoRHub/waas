@@ -48,10 +48,16 @@ const show = async (ws: Workspace = workspace, search = '') => {
     '/',
     `/workspaces/${ws.id}/settings${search}`,
   ]);
-  await screen.findByRole('button', { name: /^(Save|Apply)$/ });
+  await screen.findByRole('button', { name: 'Save' });
 };
 const here = () => expect(address()).toMatch(/^\/workspaces\/w\d\/settings/);
-const form = () => screen.getByRole('button', { name: /^(Save|Apply)$/ }).closest('form')!;
+const chooseProtocol = async (name: RegExp) => {
+  await userEvent.click(screen.getByRole('button', { name }));
+  await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+};
+const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+const patched = () => apiMock.api.patch.mock.calls.map((call) => call[0]);
+const form = () => screen.getByRole('button', { name: 'Save' }).closest('form')!;
 
 beforeEach(() => {
   apiMock.api.patch.mockReset();
@@ -107,15 +113,19 @@ describe('WorkspaceSettingsPage', () => {
       preferences: { workspaceSettings: { w1: { protocol: 'rdp', params } } },
     });
     await show();
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await chooseProtocol(/^ssh/);
+    await save();
 
     await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
     const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
       string,
       { preferences: { workspaceSettings: Record<string, object> } },
     ];
-    // Its params stay filed under it, never under the default.
-    expect(body.preferences.workspaceSettings.w1).toEqual({ paramsByProtocol: { rdp: params } });
+    // Its params stay filed under it, never under another one.
+    expect(body.preferences.workspaceSettings.w1).toEqual({
+      protocol: 'ssh',
+      paramsByProtocol: { rdp: params },
+    });
   });
 
   it('keeps the saved protocol when the workspace lists none', async () => {
@@ -126,18 +136,9 @@ describe('WorkspaceSettingsPage', () => {
       preferences: { workspaceSettings: { w1: { protocol: 'rdp', params } } },
     });
     await show({ ...workspace, protocols: undefined } as Workspace);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
-    const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
-      string,
-      { preferences: { workspaceSettings: Record<string, object> } },
-    ];
-    expect(body.preferences.workspaceSettings.w1).toEqual({
-      protocol: 'rdp',
-      params,
-      paramsByProtocol: { rdp: params },
-    });
+    await save();
+    await leftTo('/');
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -158,16 +159,24 @@ describe('WorkspaceSettingsPage', () => {
     });
     await show({
       ...workspace,
-      protocols: [{ name: 'vnc', port: 5901, default: true, resolvedUserParams }],
+      protocols: [
+        { name: 'vnc', port: 5901, default: true, resolvedUserParams },
+        { name: 'ssh', port: 22 },
+      ],
     } as Workspace);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await chooseProtocol(/^ssh/);
+    await save();
 
     await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
     const [, body] = apiMock.api.patch.mock.calls[0] as unknown as [
       string,
-      { preferences: { workspaceSettings: Record<string, { params?: object }> } },
+      {
+        preferences: {
+          workspaceSettings: Record<string, { paramsByProtocol?: Record<string, object> }>;
+        };
+      },
     ];
-    expect(body.preferences.workspaceSettings.w1?.params).toEqual(want);
+    expect(body.preferences.workspaceSettings.w1.paramsByProtocol?.vnc).toEqual(want);
   });
 
   it('shows the effective config read-only on the kasmvnc tab only', async () => {
@@ -212,7 +221,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     await userEvent.type(names[names.length - 1], 'FOO');
     const values = screen.getAllByPlaceholderText('value');
     await userEvent.type(values[values.length - 1], 'bar');
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
     const [path, body] = apiMock.api.patch.mock.calls.at(-1) as unknown as [
@@ -238,7 +247,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
     await screen.findByRole('button', { name: /Add variable/ });
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await leftTo('/');
     expect(apiMock.api.patch).not.toHaveBeenCalled();
@@ -259,7 +268,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       'Metadata 🔒',
     ]);
 
-    // The footer follows the single active section.
     expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
       'aria-current',
       'true',
@@ -268,19 +276,20 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
 
     const locked = screen.getByRole('button', { name: /^Metadata/ });
     expect(locked).toHaveAccessibleName('Metadata not allowed by this template or your policy');
-    expect(locked.className).toContain('text-muted');
+    // Not the look every inactive tab has.
+    expect(locked).toHaveClass('bg-soft');
+    expect(screen.getByRole('button', { name: 'Environment' })).not.toHaveClass('bg-soft');
     await userEvent.click(locked);
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     expect(screen.getByText(/not allowed by this template/)).toBeVisible();
     // Read-only content, as stored.
     expect(screen.getByDisplayValue('team')).toBeDisabled();
   });
 
-  it('an out-of-range connection param never blocks Apply from a runtime section', async () => {
+  it('an out-of-range connection param never blocks Save from a runtime section', async () => {
     apiMock.api.patch.mockClear();
     // The Connection controls sit in the runtime <form>: a bounded
-    // number field there must not veto the overrides submit.
+    // number field there must not veto the submit: the server judges.
     apiMock.route('/api/v1/meta/protocols', [
       {
         name: 'vnc',
@@ -301,8 +310,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       { name: 'ssh', params: [] },
     ]);
     try {
-      // The typed param is unsaved: accept losing it.
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
       signIn({ username: 'marc' });
       await show({
         ...workspace,
@@ -315,10 +322,9 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       expect(depth).toBeInvalid();
 
       await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-      // Submitted: with nothing to apply, the page is left.
+      await save();
       await leftTo('/');
-      expect(apiMock.api.patch).not.toHaveBeenCalled();
+      expect(patched()).toEqual(['/api/v1/me']);
     } finally {
       apiMock.route('/api/v1/meta/protocols', [
         { name: 'vnc', params: [] },
@@ -327,7 +333,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     }
   });
 
-  it('Apply asks for an edited connection param, not for one cleared again', async () => {
+  it('a connection param typed then cleared again is no change', async () => {
     apiMock.api.patch.mockClear();
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -346,22 +352,14 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       },
     ]);
     try {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       signIn({ username: 'marc', role: 'admin' });
       await show();
       const depth = await screen.findByRole('spinbutton');
       await userEvent.type(depth, '16');
-      await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-      expect(confirm).toHaveBeenCalledOnce();
-      here();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Connection' }));
       await userEvent.clear(depth);
-      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-      expect(confirm).toHaveBeenCalledOnce();
+      await save();
       await leftTo('/');
+      expect(apiMock.api.patch).not.toHaveBeenCalled();
     } finally {
       apiMock.route('/api/v1/meta/protocols', [
         { name: 'vnc', params: [] },
@@ -370,7 +368,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     }
   });
 
-  it('the footer follows the section really shown when the active one disappears', async () => {
+  it('falls back to Connection when the active section disappears', async () => {
     signIn({ username: 'marc' });
     const stored = {
       ...workspace,
@@ -378,10 +376,8 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     } as Workspace;
     await show(stored);
     await userEvent.click(await screen.findByRole('button', { name: /^Metadata/ }));
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
 
-    // A refetch drops the stored override the entry only existed for:
-    // Connection is shown again, so Save — never Apply — is offered.
+    // A refetch drops the stored override the entry only existed for.
     apiMock.route('/api/v1/workspaces', [{ ...stored, runtime: undefined }]);
     await poll();
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Metadata/ })).toBeNull());
@@ -389,17 +385,15 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       'aria-current',
       'true',
     );
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
-  it('Enter in a Connection control saves the profile once, never the overrides', async () => {
+  it('Enter in a Connection control saves the profile once', async () => {
     apiMock.api.patch.mockClear();
     // A save that stays in flight: a second Enter must not send another.
     apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
     signIn({ username: 'marc' });
     await show();
-    await screen.findByRole('button', { name: 'Environment' });
+    await chooseProtocol(/^ssh/);
 
     // What Enter does in a field of the hosting form (implicit submit).
     fireEvent.submit(form());
@@ -419,119 +413,146 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
   });
 });
 
-describe('WorkspaceSettingsPage — edits on the other side', () => {
-  const open = async (accept: boolean) => {
-    apiMock.api.patch.mockClear();
-    apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(accept);
+describe('WorkspaceSettingsPage — one Save for both parts', () => {
+  const OVERRIDES = '/api/v1/workspaces/w1/overrides';
+  const ME = '/api/v1/me';
+  const open = async () => {
     signIn({ username: 'marc' });
     await show();
-    return { confirm };
   };
   const section = async (name: string) =>
     userEvent.click(await screen.findByRole('button', { name }));
-  const editEnv = async () => {
+  const editEnv = async (text = '9') => {
     await section('Environment');
-    await userEvent.type(screen.getByDisplayValue('http://proxy:3128'), '9');
+    await userEvent.type(screen.getByDisplayValue(/^http:/), text);
   };
-  const chooseProtocol = async (name: RegExp) => {
-    await userEvent.click(screen.getByRole('button', { name }));
-    await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
-  };
-  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
-  const patched = () => apiMock.api.patch.mock.calls.map((call) => call[0]);
-
-  it.each([true, false])('Save with unapplied runtime changes asks first (%s)', async (accept) => {
-    const { confirm } = await open(accept);
-    await editEnv();
+  const env = (value: string) => ({ env: [{ name: 'HTTP_PROXY', value }] });
+  const connection = async () => {
     await section('Connection');
     await chooseProtocol(/^ssh/);
-    await click('Save');
+  };
+  const refuse = (path: string) =>
+    apiMock.api.patch.mockImplementation((called) =>
+      called === path
+        ? Promise.reject(new Error('denied by policy'))
+        : Promise.resolve({ data: { id: 'u1', username: 'marc' } }),
+    );
+  const accept = () => refuse('');
+  beforeEach(accept);
 
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Save anyway/));
-    if (accept) await leftTo('/');
-    else here();
-    expect(patched()).toEqual(accept ? ['/api/v1/me'] : []);
-  });
-
-  it.each([true, false])(
-    'Apply with unsaved connection changes asks first (%s)',
-    async (accept) => {
-      const { confirm } = await open(accept);
-      await chooseProtocol(/^ssh/);
-      await editEnv();
-      await click('Apply');
-
-      expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/Apply anyway/));
-      if (accept) await leftTo('/');
-      else here();
-      expect(patched()).toEqual(accept ? ['/api/v1/workspaces/w1/overrides'] : []);
-    },
-  );
-
-  it.each([true, false])(
-    'Apply with nothing to apply still asks before closing (%s)',
-    async (accept) => {
-      const { confirm } = await open(accept);
-      await chooseProtocol(/^ssh/);
-      await section('Environment');
-      await click('Apply');
-
-      expect(confirm).toHaveBeenCalledOnce();
-      if (accept) await leftTo('/');
-      else here();
-      expect(patched()).toEqual([]);
-    },
-  );
-
-  it('reverted edits on the other side do not prompt', async () => {
-    const { confirm } = await open(false);
-    await chooseProtocol(/^ssh/);
-    await chooseProtocol(/^vnc/);
-    await editEnv();
-    await userEvent.type(screen.getByDisplayValue('http://proxy:31289'), '{Backspace}');
-    await section('Connection');
-    await click('Save');
+  it.each([
+    ['the connection', [connection], [ME]],
+    ['the workspace', [editEnv], [OVERRIDES]],
+    ['both, the workspace first', [connection, editEnv], [OVERRIDES, ME]],
+    ['both, from Connection', [editEnv, connection], [OVERRIDES, ME]],
+    ['nothing', [], []],
+  ])('saves what changed, without asking: %s', async (_what, edits, paths) => {
+    const confirm = vi.spyOn(window, 'confirm');
+    confirm.mockClear();
+    await open();
+    for (const edit of edits) await edit();
+    await save();
     await leftTo('/');
-    expect(patched()).toEqual(['/api/v1/me']);
+    expect(patched()).toEqual(paths);
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('no prompt for a saved protocol the workspace no longer offers', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('a refused workspace change leaves the profile unsaved and everything on screen', async () => {
+    await open();
+    await connection();
+    await editEnv();
+    refuse(OVERRIDES);
+    await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^denied by policy$/);
+    expect(patched()).toEqual([OVERRIDES]);
+    here();
+    expect(screen.getByDisplayValue('http://proxy:31289')).toBeInTheDocument();
+    // Whatever the section: the button is the same.
+    await section('Connection');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Connect with this protocol/ })).toBeChecked();
+
+    accept();
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual([OVERRIDES, OVERRIDES, ME]);
+  });
+
+  it('a refused profile alone says why, and is sent again', async () => {
+    await open();
+    await connection();
+    refuse(ME);
+    await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^denied by policy$/);
+    accept();
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual([ME, ME]);
+  });
+
+  it('a profile refused after the workspace was saved says so, and is retried alone', async () => {
+    await open();
+    await editEnv();
+    await connection();
+    refuse(ME);
+    await save();
+    const partial = /changes to the workspace are saved.*connection.*denied by policy/i;
+    expect(await screen.findByRole('alert')).toHaveTextContent(partial);
+    here();
+    await save();
+    await waitFor(() => expect(patched()).toEqual([OVERRIDES, ME, ME]));
+    expect(await screen.findByRole('alert')).toHaveTextContent(partial);
+
+    accept();
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual([OVERRIDES, ME, ME, ME]);
+  });
+
+  it('sends a workspace value put back after it was saved', async () => {
+    await open();
+    await editEnv();
+    await connection();
+    refuse(ME);
+    await save();
+    await screen.findByRole('alert');
+    accept();
+    await editEnv('{Backspace}');
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual([OVERRIDES, ME, OVERRIDES, ME]);
+    expect(apiMock.api.patch.mock.calls[2][1]).toEqual(env('http://proxy:3128'));
+  });
+
+  it('still saves the profile when the section changes meanwhile', async () => {
+    await open();
+    await connection();
+    await editEnv();
+    let release = () => {};
+    apiMock.api.patch.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ data: {} }))),
+    );
+    await save();
+    await section('Connection');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.submit(form());
+    release();
+    await leftTo('/');
+    expect(patched()).toEqual([OVERRIDES, ME]);
+  });
+
+  it('a saved protocol no longer offered is no change', async () => {
     signIn({ username: 'marc', preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } } });
     await show();
-    await section('Environment');
-    await click('Apply');
-
+    await save();
     await leftTo('/');
-    expect(confirm).not.toHaveBeenCalled();
+    expect(patched()).toEqual([]);
   });
 
-  it('a profile save in flight disables Apply too, without prompting', async () => {
-    const { confirm } = await open(false);
-    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
-    await chooseProtocol(/^ssh/);
-    await click('Save');
+  it('says when it applies wherever a workspace value can change', async () => {
+    await open();
     await section('Environment');
-
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-    fireEvent.submit(form());
-    expect(confirm).not.toHaveBeenCalled();
-  });
-
-  it('Enter in a Connection section asks once and saves once', async () => {
-    const { confirm } = await open(true);
-    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
-    await editEnv();
-    await section('Connection');
-    // What Enter does (implicit submit); the second one finds the save in flight.
-    fireEvent.submit(form());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
-    fireEvent.submit(form());
-
-    expect(patched()).toEqual(['/api/v1/me']);
-    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByText(/apply at its next stop\/start/)).toBeVisible();
   });
 });
 
@@ -569,45 +590,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     signIn({ username: 'marc' });
     await show(kasm(settable, stored, kept));
   };
-  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
   const overridesPatch = (protocolSettings: Record<string, string>) => [
     '/api/v1/workspaces/w3/overrides',
     { protocolSettings },
   ];
-
-  it.each([
-    ['an edited setting', async () => userEvent.type(screen.getByLabelText(/Max frames/), '0')],
-    [
-      'removing stale settings',
-      async () =>
-        userEvent.click(screen.getByRole('checkbox', { name: 'Remove them when I save' })),
-    ],
-  ])('Apply asks before losing %s', async (_, edit) => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await open([FPS], { [FPS]: '30', [RESIZE]: 'false' });
-    await screen.findByLabelText(/Max frames/);
-    await edit();
-    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-
-    expect(confirm).toHaveBeenCalledOnce();
-    expect(apiMock.api.patch).not.toHaveBeenCalled();
-  });
-
-  it('switching section while the settings are saving still saves the profile', async () => {
-    await open([FPS], {});
-    let release = () => {};
-    apiMock.api.patch.mockImplementationOnce(
-      () => new Promise((resolve) => (release = () => resolve({ data: {} } as never))),
-    );
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
-    await save();
-    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
-    release();
-
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
-    expect(apiMock.api.patch.mock.calls[1][0]).toBe('/api/v1/me');
-  });
 
   it('announces a stored value that is no longer settable and drops it on save', async () => {
     await open([FPS, WIDTH], { [RESIZE]: 'false' });
@@ -616,7 +602,8 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     expect(screen.getByText(/desktop\.allow_resize = false/)).toBeInTheDocument();
     await save();
 
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
     expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({ [FPS]: '30' }));
   });
 
@@ -627,7 +614,7 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
       screen.getByText(/Set by an administrator.*desktop\.allow_resize = false/),
     ).toBeInTheDocument();
     await save();
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
     expect(apiMock.api.patch.mock.calls[0]).toEqual(
       overridesPatch({ [RESIZE]: 'false', [FPS]: '30' }),
     );
@@ -647,10 +634,29 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     expect(screen.queryByText(/No longer open to you/)).toBeNull();
     await save();
 
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
     expect(apiMock.api.patch.mock.calls[0]).toEqual(
       overridesPatch({ [RESIZE]: 'false', [FPS]: '30' }),
     );
+  });
+
+  it('does not send saved settings again when only the profile is left to save', async () => {
+    apiMock.api.patch.mockClear();
+    await open([FPS], { [RESIZE]: 'false' });
+    // A second protocol, to have something to save in the profile.
+    cleanup();
+    const both = kasm([FPS], { [RESIZE]: 'false' });
+    await show({ ...both, protocols: [...both.protocols!, { name: 'ssh', port: 22 }] });
+    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await chooseProtocol(/^ssh/);
+    apiMock.api.patch.mockResolvedValueOnce({ data: {} });
+    apiMock.api.patch.mockRejectedValueOnce(new Error('down'));
+    await save();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/are saved.*down/);
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual(['/api/v1/workspaces/w3/overrides', '/api/v1/me', '/api/v1/me']);
   });
 
   it('clearing the last value sends an empty map', async () => {
@@ -658,7 +664,8 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     await userEvent.clear(await screen.findByLabelText(/Max frames per second/));
     await save();
 
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
     expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({}));
   });
 
@@ -680,7 +687,8 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     await waitFor(() => expect(screen.getByLabelText(/Max frames per second/)).toHaveValue(60));
     await save();
 
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
     expect(apiMock.api.patch.mock.calls[0]).toEqual(
       overridesPatch({ [FPS]: '60', [WIDTH]: '1280' }),
     );
@@ -693,7 +701,8 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Remove them when I save' }));
     await save();
 
-    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    await leftTo('/');
+    expect(apiMock.api.patch).toHaveBeenCalledOnce();
     expect(apiMock.api.patch.mock.calls[0]).toEqual(overridesPatch({}));
   });
 
@@ -705,13 +714,8 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
       await screen.findByText(/delegates no runtime setting/);
       expect(screen.queryByText('Max frames per second')).toBeNull();
       await save();
-
-      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(1));
-      expect(apiMock.api.patch.mock.calls[0]).toEqual([
-        '/api/v1/me',
-        expect.anything(),
-        expect.any(AbortSignal),
-      ]);
+      await leftTo('/');
+      expect(apiMock.api.patch).not.toHaveBeenCalled();
     } finally {
       apiMock.route('/api/v1/workspace-templates', templates.data);
     }
@@ -738,7 +742,6 @@ describe('WorkspaceSettingsPage — as a page', () => {
       'aria-current',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
     expect(address()).toBe('/workspaces/w1/settings?section=env');
   });
 
@@ -794,7 +797,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
   it('saves once on a double click, and does not come back once saved', async () => {
     await show();
     await editEnv();
-    await userEvent.dblClick(screen.getByRole('button', { name: 'Apply' }));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Save' }));
     await leftTo('/');
     expect(apiMock.api.patch).toHaveBeenCalledOnce();
     await browserBack();
@@ -818,7 +821,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
     await show();
     await editEnv();
     apiMock.api.patch.mockRejectedValueOnce(new Error('denied by policy'));
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('denied by policy');
     here();
     await browserBack();
@@ -844,6 +847,66 @@ describe('WorkspaceSettingsPage — as a page', () => {
     }
   });
 
+  it('opens on what the server holds, not on what was read before', async () => {
+    const old = ['/', '/workspaces/w1/settings?section=env'];
+    apiMock.route('/api/v1/workspaces', [workspace]);
+    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old[1], ...old]);
+    await screen.findByDisplayValue('http://proxy:3128');
+    await browserBack();
+    await leftTo('/');
+    apiMock.route('/api/v1/workspaces', [
+      { ...workspace, runtime: { env: [{ name: 'HTTP_PROXY', value: 'http://new' }] } },
+    ]);
+    await browserBack();
+    expect(await screen.findByDisplayValue('http://new')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('http://proxy:3128')).toBeNull();
+  });
+
+  it('offers to retry, not an old form, when it cannot be read again', async () => {
+    const old = '/workspaces/w1/settings';
+    apiMock.route('/api/v1/workspaces', [workspace]);
+    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old, '/', old]);
+    await screen.findByRole('button', { name: 'Save' });
+    await browserBack();
+    await leftTo('/');
+    const get = apiMock.api.get.getMockImplementation()!;
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/workspaces' ? Promise.reject(new Error('down')) : get(path),
+    );
+    try {
+      await browserBack();
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    } finally {
+      apiMock.api.get.mockImplementation(get);
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('carries nothing over from one workspace to another', async () => {
+    const other = { ...workspace, id: 'w2', displayName: 'Other box', runtime: { env: [] } };
+    apiMock.route('/api/v1/workspaces', [workspace, other]);
+    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [
+      '/workspaces/w2/settings',
+      '/workspaces/w1/settings',
+    ]);
+    await screen.findByRole('button', { name: 'Save' });
+    await chooseProtocol(/^ssh/);
+    await editEnv();
+    await browserBack();
+    await userEvent.click(
+      within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Settings of “Other box”' });
+    expect(screen.getByRole('button', { name: /^vnc/ })).toHaveTextContent('●');
+    await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+    expect(screen.queryByDisplayValue(/http:/)).toBeNull();
+    await save();
+    await leftTo('/');
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
+
   it('says so when the workspace is gone or could not be loaded', async () => {
     const at = ['/', '/workspaces/w9/settings'];
     apiMock.route('/api/v1/workspaces', [workspace]);
@@ -864,7 +927,10 @@ describe('WorkspaceSettingsPage — as a page', () => {
 
   it('lists what the user can change', async () => {
     await show();
-    const rights = screen.getByRole('heading', { name: 'What you can change' }).parentElement!;
+    const rights = screen.getByRole('heading', {
+      level: 2,
+      name: 'What you can change',
+    }).parentElement!;
     expect(
       within(rights)
         .getAllByRole('listitem')

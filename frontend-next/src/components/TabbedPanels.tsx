@@ -45,8 +45,8 @@ export interface PanelTab {
  * - Unauthorized tabs are simply ABSENT from `tabs` (the consumer
  *   filters via canOverrideField; admins pass everything). `locked`
  *   covers the in-between: no right but a stored value to show.
- * - Controlled (`active`+`onSelect`, e.g. for a tab-dependent dialog
- *   footer) or uncontrolled. A controlled id that is not (or no longer)
+ * - Controlled (`active`+`onSelect`, e.g. to keep the section in the
+ *   address) or uncontrolled. A controlled id that is not (or no longer)
  *   a visible entry is reported back through `onSelect(fallback)`, so
  *   the parent never computes from a section that is not the one shown.
  *
@@ -262,7 +262,9 @@ export function TabbedPanels({
                 className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap focus-visible:-outline-offset-2 ${
                   tab.id === effective
                     ? 'border-primary text-ink'
-                    : 'border-transparent text-muted hover:border-line-strong hover:text-ink'
+                    : `border-transparent text-muted hover:border-line-strong hover:text-ink ${
+                        tab.locked ? 'bg-soft' : ''
+                      }`
                 }`}
               >
                 {tab.label}

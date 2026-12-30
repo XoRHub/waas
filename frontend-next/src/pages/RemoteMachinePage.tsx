@@ -4,10 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPage, FormPageStatus } from '@/components/FormPage';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
-import { useProtocolMeta, useRemoteWorkspaces, useSaveRemoteWorkspace } from '@/hooks/useApi';
+import {
+  useProtocolMeta,
+  useQuota,
+  useRemoteWorkspaces,
+  useSaveRemoteWorkspace,
+} from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
+import { useLatch } from '@/hooks/useLatch';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
-import { useToPortal } from '@/hooks/usePortalTabs';
+import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 import { sameOverride } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { targetFromRemote } from '@/lib/target';
@@ -16,24 +22,36 @@ import type { RemoteProtocol, RemoteWorkspace, RemoteWorkspaceInput } from '@/ty
 
 /** Registers a machine, or edits the one of the address. */
 export function RemoteMachinePage() {
-  const { t } = useTranslation();
   const { id } = useParams();
-  useEvents();
+  return <RemoteMachine key={id ?? 'new'} id={id} />;
+}
+
+function RemoteMachine({ id }: { id?: string }) {
+  const { t } = useTranslation();
+  useEvents(); // the policy moves while the form is open
+  const quota = useQuota();
+  const enabled = useRemoteEnabled('remote');
   const remotes = useRemoteWorkspaces(!!id);
+  // The form keeps the machine it opens on, and a save sends it all back: not
+  // one cached before the page opened.
+  const ready = useLatch(!id || (remotes.isSuccess && remotes.isFetchedAfterMount));
   const remote = remotes.data?.data.find((r) => r.id === id);
 
-  if (id && !remote)
+  if (quota.isPending || !enabled || !ready || (id && !remote)) {
+    const rightsUnknown = quota.isError && !quota.data;
+    const notLoaded = !quota.isPending && enabled && !ready && remotes.isError;
     return (
       <FormPageStatus
         tab="remote"
-        title={t('remote.edit')}
-        pending={remotes.isPending}
-        error={remotes.isError && !remotes.data && t('remote.loadError')}
-        notFound={t('remote.notFound')}
-        onRetry={() => void remotes.refetch()}
+        title={id ? t('remote.edit') : t('remote.add')}
+        pending={quota.isPending || (enabled && !ready)}
+        error={rightsUnknown ? t('app.error') : notLoaded && t('remote.loadError')}
+        notFound={enabled ? t('remote.notFound') : t('remote.notAllowed')}
+        onRetry={() => void (rightsUnknown ? quota : remotes).refetch()}
       />
     );
-  return <RemoteMachineForm key={id ?? 'new'} opened={remote} />;
+  }
+  return <RemoteMachineForm opened={remote} />;
 }
 
 // The endpoints as a save would send them.

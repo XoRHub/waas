@@ -49,11 +49,12 @@ function RuntimeForm({
   workspace: Workspace;
   onApply: (input: UpdateOverridesInput | null) => void;
 }) {
-  const { tabs, input } = useRuntimeSettings(workspace);
+  const { tabs, input, markSaved } = useRuntimeSettings(workspace);
   return (
     <>
       <TabbedPanels tabs={tabs} />
       <button onClick={() => onApply(input)}>Apply</button>
+      <button onClick={() => input && markSaved(input)}>Mark saved</button>
     </>
   );
 }
@@ -271,6 +272,26 @@ describe('useRuntimeSettings', () => {
     } finally {
       apiMock.route('/api/v1/me/quota', { policy: 'default' });
     }
+  });
+
+  it('counts what was saved as stored, a cleared group included', async () => {
+    const onApply = renderForm(
+      workspace({ resources: { cpu: '1', memory: '1Gi' }, schedule: { timezone: 'UTC' } }),
+    );
+    const sizing = await screen.findByRole('checkbox');
+    await userEvent.click(sizing);
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+    await userEvent.clear(screen.getByDisplayValue('UTC'));
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ resources: {}, schedule: {} });
+    await userEvent.click(screen.getByRole('button', { name: 'Mark saved' }));
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
+    await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+    // Ticked again: a change from the template sizing now stored.
+    await userEvent.click(sizing);
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '1', memory: '1Gi' } });
   });
 
   it('ticking custom sizing then Apply sends the displayed values', async () => {

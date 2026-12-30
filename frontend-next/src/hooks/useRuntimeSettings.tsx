@@ -53,6 +53,8 @@ export function useRuntimeSettings(workspace: Workspace): {
   /** ONLY the changed fields (a provided field replaces the stored override
    * wholesale); null when nothing editable changed. */
   input: UpdateOverridesInput | null;
+  /** `sent` is stored now: it no longer counts as a change. */
+  markSaved: (sent: UpdateOverridesInput) => void;
 } {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
@@ -72,8 +74,8 @@ export function useRuntimeSettings(workspace: Workspace): {
     });
 
   // The workspace prop is polled: the fields are seeded from, and compared
-  // with, what was stored when the page opened.
-  const [opened] = useState(() => ({
+  // with, what was stored when the page opened, or saved from it since.
+  const [opened, setOpened] = useState(() => ({
     runtime: workspace.runtime,
     schedule: workspace.runtime?.schedule ?? workspace.schedule,
   }));
@@ -89,7 +91,8 @@ export function useRuntimeSettings(workspace: Workspace): {
   // the model already resolved (workspace.schedule = override ?? template)
   // — synchronous, unlike the templates query.
   const [schedule, setSchedule] = useState<WorkspaceSchedule | undefined>(opened.schedule);
-  const hadResources = Boolean(runtime?.resources);
+  // Saved as an empty map: back to the template sizing.
+  const hadResources = Object.keys(runtime?.resources ?? {}).length > 0;
   const [customSizing, setCustomSizing] = useState(hadResources);
   const [cpu, setCpu] = useState<number | null>(null);
   const [memory, setMemory] = useState<number | null>(null);
@@ -428,5 +431,10 @@ export function useRuntimeSettings(workspace: Workspace): {
     ],
     t('portal.runtime.hint'),
   );
-  return { tabs, input: changes() };
+  const markSaved = (sent: UpdateOverridesInput) =>
+    setOpened((prev) => ({
+      runtime: { ...prev.runtime, ...sent },
+      schedule: sent.schedule ?? prev.schedule,
+    }));
+  return { tabs, input: changes(), markSaved };
 }

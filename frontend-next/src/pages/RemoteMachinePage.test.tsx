@@ -9,7 +9,11 @@ import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import type { RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 import { RemoteMachinePage } from './RemoteMachinePage';
 
-const apiMock = createApiMock({ '/api/v1/meta/protocols': protocolMeta });
+const QUOTA = '/api/v1/me/quota';
+const apiMock = createApiMock({
+  '/api/v1/meta/protocols': protocolMeta,
+  [QUOTA]: { features: { remoteWorkspaces: true } },
+});
 const table = apiMock.api.get.getMockImplementation()!;
 const serveMeta = (meta: () => Promise<{ data: unknown }>) =>
   apiMock.api.get.mockImplementation((path: string) =>
@@ -425,6 +429,77 @@ describe('RemoteMachinePage', () => {
       expect(screen.getByRole('textbox', { name: 'Host or IP' })).toHaveValue('10.0.0.5');
       await browserBack();
       await leftTo('/');
+    });
+
+    it('opens on what the server holds, not on what was read before', async () => {
+      const edit = '/remote/r1/edit';
+      apiMock.route('/api/v1/remote-workspaces', [lab]);
+      renderPage('/remote/:id/edit', <RemoteMachinePage />, [edit, '/', edit]);
+      const host = () => screen.findByRole('textbox', { name: 'Host or IP' });
+      expect(await host()).toHaveValue('10.0.0.5');
+      await browserBack();
+      await leftTo('/');
+      apiMock.route('/api/v1/remote-workspaces', [{ ...lab, hostname: '10.0.0.9' }]);
+      await browserBack();
+      expect(await host()).toHaveValue('10.0.0.9');
+    });
+
+    it('carries nothing over from one machine to another', async () => {
+      const other = { ...lab, id: 'r2', name: 'nas', hostname: '10.0.0.7' };
+      apiMock.route('/api/v1/remote-workspaces', [lab, other]);
+      renderPage('/remote/:id/edit', <RemoteMachinePage />, ['/remote/r2/edit', '/remote/r1/edit']);
+      await userEvent.type(await screen.findByLabelText('Password'), 's3cret');
+      await userEvent.type(nameField(), '2');
+      await browserBack();
+      await userEvent.click(
+        within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
+      );
+      await waitFor(() => expect(nameField()).toHaveValue('nas'));
+      expect(screen.getByRole('textbox', { name: 'Host or IP' })).toHaveValue('10.0.0.7');
+      expect(screen.getByLabelText('Password')).toHaveValue('');
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+      const [path, input] = apiMock.api.put.mock.calls[0] as unknown as [
+        string,
+        RemoteWorkspaceInput,
+      ];
+      expect(path).toBe('/api/v1/remote-workspaces/r2');
+      expect(input).toMatchObject({ name: 'nas', hostname: '10.0.0.7' });
+      expect(input.credentials).toBeUndefined();
+    });
+
+    it.each([
+      ['/remote/new', '/remote/new'],
+      ['/remote/:id/edit', '/remote/r1/edit'],
+    ])('says so on %s when the policy allows no remote machine', async (route, path) => {
+      apiMock.route(QUOTA, { features: { remoteWorkspaces: false } });
+      apiMock.api.get.mockImplementation((called: string) =>
+        // The server refuses the list too.
+        called === '/api/v1/remote-workspaces' ? Promise.reject(new Error('403')) : table(called),
+      );
+      try {
+        renderPage(route, <RemoteMachinePage />, path);
+        expect(
+          await screen.findByText('Your policy does not allow remote machines.'),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      } finally {
+        apiMock.route(QUOTA, { features: { remoteWorkspaces: true } });
+      }
+    });
+
+    it('does not blame the policy when it could not be read', async () => {
+      let down = true;
+      apiMock.api.get.mockImplementation((path: string) =>
+        path === QUOTA && down ? Promise.reject(new Error('down')) : table(path),
+      );
+      renderPage('/remote/new', <RemoteMachinePage />, '/remote/new');
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.queryByText(/policy/)).toBeNull();
+      down = false;
+      await userEvent.click(retry);
+      expect(await screen.findByRole('button', { name: 'Create' })).toBeInTheDocument();
     });
 
     it('says so when the machine is gone', async () => {

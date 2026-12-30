@@ -28,7 +28,7 @@ export function SidePanel({
     <aside className="space-y-7 text-sm text-muted">
       {/* Narrow screens: it would push the form's own content away. */}
       <section className="hidden lg:block">
-        <h3 className={panelHeading}>{t('portal.create.preview')}</h3>
+        <h2 className={panelHeading}>{t('portal.create.preview')}</h2>
         <div className="panel [--stage:var(--waas-stage-ok)]">
           <div className="card-stage flex h-[122px] flex-col rounded-t-card">
             <CardScreen label={template.displayName}>

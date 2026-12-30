@@ -24,6 +24,7 @@ import {
   useWorkspaces,
 } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
+import { useLatch } from '@/hooks/useLatch';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { useRuntimeSettings } from '@/hooks/useRuntimeSettings';
@@ -35,17 +36,21 @@ import { useAuthStore } from '@/stores/authStore';
 import type { Workspace } from '@/types';
 
 export function WorkspaceSettingsPage() {
-  const { t } = useTranslation();
   const { id } = useParams();
+  return <WorkspaceSettingsOf key={id} id={id} />;
+}
+
+function WorkspaceSettingsOf({ id }: { id?: string }) {
+  const { t } = useTranslation();
   useEvents(); // rights and quota move while the form is open
   const workspaces = useWorkspaces();
   // The sections follow the rights: until these are known, the one of the
   // address may look absent.
   const rights = [useTemplates(), useCatalog(), useQuota(), useProtocolMeta()];
   const loading = rights.some((query) => query.isPending);
-  // Once: a refetch must not close a form being filled in.
-  const [ready, setReady] = useState(false);
-  if (!ready && !loading) setReady(true);
+  // The form keeps the workspace it opens on, and a save sends whole groups
+  // back: not one cached before the page opened.
+  const ready = useLatch(!loading && workspaces.isSuccess && workspaces.isFetchedAfterMount);
   const workspace = workspaces.data?.data.find((ws) => ws.id === id);
 
   if (!workspace || !ready)
@@ -53,13 +58,13 @@ export function WorkspaceSettingsPage() {
       <FormPageStatus
         tab="workspaces"
         title={t('portal.settings.menu')}
-        pending={workspaces.isPending || !!workspace}
-        error={workspaces.isError && !workspaces.data && t('portal.loadError')}
+        pending={!ready}
+        error={!ready && workspaces.isError && t('portal.loadError')}
         notFound={t('connect.notFound')}
         onRetry={() => void workspaces.refetch()}
       />
     );
-  return <WorkspaceSettings key={workspace.id} workspace={workspace} />;
+  return <WorkspaceSettings workspace={workspace} />;
 }
 
 // One navigation, two kinds of sections. "Connection" tunes the guacd
@@ -68,7 +73,8 @@ export function WorkspaceSettingsPage() {
 // delegated settings (KasmVNC) sit there too but are workspace overrides. The
 // runtime sections (useRuntimeSettings) reconfigure the instantiated
 // workspace itself through PATCH /workspaces/{id}/overrides — applied at the
-// next stop/start boundary or via the drift badge reload.
+// next stop/start boundary or via the drift badge reload. One Save sends what
+// changed in both, the overrides first.
 function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
@@ -81,7 +87,6 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   // In the address, for a reload; not in the history: back leaves the page.
   const [params, setParams] = useSearchParams();
   const section = params.get('section') ?? 'connection';
-  const onConnection = section === 'connection';
   const saved = user?.preferences?.workspaceSettings?.[workspace.id];
   const protocols = workspace.protocols ?? [];
   const names = protocols.map((p) => p.name);
@@ -113,7 +118,16 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
 
   const templates = useTemplates();
   const template = templates.data?.data.find((tpl) => tpl.name === workspace.templateRef);
-  const storedSettings = workspace.runtime?.protocolSettings ?? {};
+  // What was just saved stands until the polled workspace moves.
+  const polledSettings = workspace.runtime?.protocolSettings;
+  const [savedSettings, setSavedSettings] = useState<{
+    over: typeof polledSettings;
+    settings: Record<string, string>;
+  }>();
+  const storedSettings =
+    (savedSettings?.over === polledSettings ? savedSettings?.settings : undefined) ??
+    polledSettings ??
+    {};
   // Only what the user touched: the workspace prop is polled, a full copy
   // would write stale values back over it.
   const [settingsDraft, setSettingsDraft] = useState<Record<string, string>>({});
@@ -150,11 +164,9 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
     return cleanedByProto;
   };
 
-  const connectionChanged =
-    chosen !== openedChosen ||
-    settingsChanged ||
-    !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
-  const changed = connectionChanged || runtime.input !== null;
+  const profileChanged =
+    chosen !== openedChosen || !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
+  const changed = profileChanged || settingsChanged || runtime.input !== null;
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
@@ -170,24 +182,6 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   // late, and a saved page is still there for the length of the transition.
   const sent = useRef(false);
   const onError = () => (sent.current = false);
-
-  const onSave = () => {
-    updateOverrides.reset();
-    if (settingsChanged) {
-      // PATCH replaces the whole map. Unset = not sent.
-      const protocolSettings = Object.fromEntries(
-        Object.entries(settingsShown).filter(
-          ([n, v]) => v && (settable.includes(n) || (!dropStale && kept.includes(n))),
-        ),
-      );
-      updateOverrides.mutate(
-        { id: workspace.id, input: { protocolSettings } },
-        { onSuccess: saveProfile, onError },
-      );
-      return;
-    }
-    saveProfile();
-  };
 
   const saveProfile = () => {
     const cleanedByProto = cleanParams(paramsByProto);
@@ -211,24 +205,37 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (sent.current) return;
-    // Enter in a field submits too: it means what the visible button says.
-    if (onConnection) {
-      if (runtime.input && !window.confirm(t('portal.discardRuntimeConfirm'))) return;
-      sent.current = true;
-      onSave();
-      return;
-    }
-    if (connectionChanged && !window.confirm(t('portal.discardConnectionConfirm'))) return;
     sent.current = true;
-    if (!runtime.input) {
-      done();
+    const finish = profileChanged ? saveProfile : done;
+    if (!runtime.input && !settingsChanged) {
+      // A refused change that was undone since.
+      if (updateOverrides.isError) updateOverrides.reset();
+      finish();
       return;
     }
+    // PATCH replaces the whole map. Unset = not sent.
+    const protocolSettings = Object.fromEntries(
+      Object.entries(settingsShown).filter(
+        ([n, v]) => v && (settable.includes(n) || (!dropStale && kept.includes(n))),
+      ),
+    );
+    const input = { ...runtime.input, ...(settingsChanged && { protocolSettings }) };
+    updateProfile.reset();
     updateOverrides.mutate(
-      { id: workspace.id, input: runtime.input },
-      { onSuccess: done, onError },
+      { id: workspace.id, input },
+      {
+        onSuccess: () => {
+          // A profile refused next must not have these sent again.
+          runtime.markSaved(input);
+          if (settingsChanged)
+            setSavedSettings({ over: polledSettings, settings: protocolSettings });
+          finish();
+        },
+        onError,
+      },
     );
   };
+  const profileError = updateProfile.error?.message;
 
   // Something to choose about the connection, not only to read.
   const connectionChoice =
@@ -254,30 +261,27 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
         icon={<AppIcon icon={target.icon} os={target.os} size={28} />}
         title={t('portal.settings.title', { name: target.displayName })}
         onSubmit={onSubmit}
-        // Apply must not be held back by a Connection field; the server
-        // validates both.
+        // One section must not hold back the others; the server validates all.
         noValidate
         footer={
           <DialogActions
-            error={(updateOverrides.error ?? (onConnection ? updateProfile.error : null))?.message}
+            error={
+              updateOverrides.error?.message ??
+              (profileError && updateOverrides.isSuccess
+                ? t('portal.settings.partlySaved', { error: profileError })
+                : profileError)
+            }
             onCancel={() => toPortal('workspaces')}
-            label={t(onConnection ? 'app.save' : 'app.apply')}
+            label={t('app.save')}
             disabled={updateOverrides.isPending || updateProfile.isPending}
           />
         }
       >
         <div className="pb-8">
-          {/* Controlled: the footer depends on the active section (Save profile
-          vs Apply overrides). */}
           <TabbedPanels
             variant="inline"
             active={section}
-            onSelect={(next) => {
-              // The two kinds of sections share the mutation, not its error.
-              // A reset in flight would drop the callback that saves the profile.
-              if (!updateOverrides.isPending) updateOverrides.reset();
-              setParams({ section: next }, { replace: true });
-            }}
+            onSelect={(next) => setParams({ section: next }, { replace: true })}
             tabs={[
               {
                 id: 'connection',
