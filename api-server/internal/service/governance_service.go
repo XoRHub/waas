@@ -912,17 +912,27 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 	for _, ownerID := range owners {
 		row := model.UserUsage{UserID: ownerID}
 		id := policy.Identity{Owner: ownerID}
-		if user, err := s.users.FindByID(ctx, ownerID); err == nil {
+		// A deleted owner keeps its row, resolved on the bare ID. Any other
+		// failure would silently resolve limits without groups.
+		user, err := s.users.FindByID(ctx, ownerID)
+		if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
+			return nil, err
+		}
+		if err == nil {
 			row.Username = user.Username
 			row.Groups = user.Groups
 			id = identityFor(user)
 		}
 		if pol, _, denial := policy.Resolve(policies.Items, id); denial == nil {
 			row.Policy = pol.Name
+			row.MaxWorkspaces = pol.Spec.Limits.MaxWorkspaces
+			row.MaxRunningWorkspaces = pol.Spec.Limits.MaxRunningWorkspaces
+			row.Limits = aggregateToModel(pol.Spec.Limits.Aggregate)
 		}
 		use := usageOf(inv.OwnerLoads(ownerID, nil, nil, images.Items))
 		row.Workspaces = use.workspaces
 		row.Used = use.used
+		row.RunningWorkspaces = use.running
 		out = append(out, row)
 	}
 	return out, nil
