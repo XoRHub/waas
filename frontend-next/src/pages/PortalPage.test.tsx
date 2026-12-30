@@ -119,9 +119,13 @@ describe('cards or list', () => {
     expect(apiMock.api.patch).not.toHaveBeenCalled();
 
     await userEvent.click(view('List'));
-    expect(apiMock.api.patch).toHaveBeenCalledExactlyOnceWith('/api/v1/me', {
-      preferences: { theme: 'dark', portalView: 'list' },
-    });
+    expect(apiMock.api.patch).toHaveBeenCalledExactlyOnceWith(
+      '/api/v1/me',
+      {
+        preferences: { theme: 'dark', portalView: 'list' },
+      },
+      expect.any(AbortSignal),
+    );
     await waitFor(() => expect(view('List')).toHaveAttribute('aria-pressed', 'true'));
     expect(view('List')).toHaveFocus();
 
@@ -149,9 +153,13 @@ describe('cards or list', () => {
     expect(view('Cards')).toHaveAttribute('aria-pressed', 'true');
     await act(async () => answers[1]());
     expect(view('Cards')).toHaveAttribute('aria-pressed', 'true');
-    expect(apiMock.api.patch).toHaveBeenLastCalledWith('/api/v1/me', {
-      preferences: { portalView: 'cards' },
-    });
+    expect(apiMock.api.patch).toHaveBeenLastCalledWith(
+      '/api/v1/me',
+      {
+        preferences: { portalView: 'cards' },
+      },
+      expect.any(AbortSignal),
+    );
   });
 
   it('goes back to the saved view when the save fails', async () => {

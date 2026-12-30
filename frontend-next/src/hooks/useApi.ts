@@ -509,14 +509,22 @@ export interface UpdateProfileInput {
   newPassword?: string;
 }
 
+// One save that hangs would hold back those queued behind it.
+const PROFILE_SAVE_TIMEOUT_MS = 30_000;
+
 // Updates the caller's own profile and refreshes the signed-in user. PATCH
 // replaces the whole preferences object: saves go one at a time, each one
-// redoing its caller's change on what the server then holds.
+// redoing its caller's change on what this tab last knows of the server's
+// (a change made elsewhere since then is overwritten).
 export function useUpdateProfile({ inlineError = false } = {}) {
   // Read in the caller's render: what it spreads its change over.
   const seen = useAuthStore((s) => s.user?.preferences) ?? {};
+  const session = useAuthStore((s) => s.epoch);
   const mutation = useMutation({
-    scope: { id: 'profile' },
+    // A new key detaches the hook from a save under way. Without it, that
+    // save would move to the new scope and strand those queued behind it.
+    mutationKey: ['profile', session],
+    scope: { id: `profile-${session}` },
     mutationFn: async ({ input, save }: { input: UpdateProfileInput; save: ProfileSave }) => {
       const { epoch, savedPreferences } = useAuthStore.getState();
       // Queued before a sign-out: not to be sent for whoever is there now.
@@ -524,7 +532,11 @@ export function useUpdateProfile({ inlineError = false } = {}) {
         throw new ApiError({ type: 'about:blank', title: 'Unauthorized', status: 401 });
       const preferences =
         input.preferences && applyChange(savedPreferences, save.before, save.after);
-      return api.patch<User>('/api/v1/me', preferences ? { ...input, preferences } : input);
+      return api.patch<User>(
+        '/api/v1/me',
+        preferences ? { ...input, preferences } : input,
+        AbortSignal.timeout(PROFILE_SAVE_TIMEOUT_MS),
+      );
     },
     onError: (error, { save }) => {
       useAuthStore.getState().endSave(save);
@@ -535,8 +547,13 @@ export function useUpdateProfile({ inlineError = false } = {}) {
       // browser's included: the server says so in the response and the
       // api layer has already signed us out. Do not put the user back
       // from a body that describes an account we can no longer act as.
-      const { epoch, endSave } = useAuthStore.getState();
+      const { epoch, user, setUser, endSave } = useAuthStore.getState();
       const answer = res.sessionEnded || epoch !== save.epoch ? undefined : res.data;
+      // A changed account is adopted through setUser, like a sign-in.
+      if (answer && user && answer.id !== user.id) {
+        setUser(answer);
+        return;
+      }
       endSave(save, answer);
       if (answer) broadcastPreferences(answer);
     },

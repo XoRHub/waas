@@ -634,6 +634,7 @@ describe('CreateWorkspaceDialog', () => {
             },
           },
         },
+        expect.any(AbortSignal),
       ]);
     } finally {
       apiMock.route('/api/v1/workspace-templates', restore.data);

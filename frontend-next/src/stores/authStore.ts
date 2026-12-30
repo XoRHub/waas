@@ -62,7 +62,7 @@ interface AuthState {
   user: User | null;
   /** The saves without an answer yet, oldest first. */
   saves: ProfileSave[];
-  /** While `saves` is not empty: the preferences the server holds. */
+  /** While `saves` is not empty: the preferences last known from the server. */
   savedPreferences: UserPreferences;
   /** True until the boot /auth/me probe has settled, either way. */
   ready: boolean;

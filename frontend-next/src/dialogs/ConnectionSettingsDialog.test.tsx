@@ -468,6 +468,7 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
 describe('ConnectionSettingsDialog — edits on the other side', () => {
   const open = (accept: boolean) => {
     apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(accept);
     const onClose = vi.fn();
     signIn({ username: 'marc' });
@@ -761,7 +762,11 @@ describe('ConnectionSettingsDialog — delegated KasmVNC settings', () => {
       await save();
 
       await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(1));
-      expect(apiMock.api.patch.mock.calls[0]).toEqual(['/api/v1/me', expect.anything()]);
+      expect(apiMock.api.patch.mock.calls[0]).toEqual([
+        '/api/v1/me',
+        expect.anything(),
+        expect.any(AbortSignal),
+      ]);
     } finally {
       apiMock.route('/api/v1/workspace-templates', templates.data);
     }

@@ -54,7 +54,7 @@ it('does not resurrect the user when the server ended the session', async () => 
     result.current.mutate({ currentPassword: 'old-one', newPassword: 'a-new-one' });
   });
 
-  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   expect(useAuthStore.getState().user).toBeNull();
   expect(useAuthStore.getState().signedOutReason).toBe('password-changed');
 });
@@ -98,7 +98,7 @@ describe('overlapping saves', () => {
   const body = (call: number) =>
     (apiMock.api.patch.mock.calls[call][1] as { preferences: Preferences }).preferences;
   /** The answers, given by hand; without one the server takes the body. */
-  let answers: { ok: (preferences?: Preferences) => void; fail: () => void }[];
+  let answers: { ok: (preferences?: Preferences, as?: User) => void; fail: () => void }[];
   const settle = (action: () => void) => act(async () => action());
   /** One hook per caller, as in the app. */
   const caller = () => {
@@ -115,8 +115,8 @@ describe('overlapping saves', () => {
       (_path, input) =>
         new Promise((resolve, reject) =>
           answers.push({
-            ok: (preferences = (input as { preferences: Preferences }).preferences) =>
-              resolve({ data: { ...user, preferences } }),
+            ok: (preferences = (input as { preferences: Preferences }).preferences, as = user) =>
+              resolve({ data: { ...as, preferences } }),
             fail: () => reject(new Error('nope')),
           }),
         ),
@@ -156,6 +156,20 @@ describe('overlapping saves', () => {
     await settle(() => answers[0].fail());
     await settle(() => answers[1].fail());
     expect(prefs()).toEqual({ theme: 'dark' });
+  });
+
+  it('deletes a map entry while another save is pending', async () => {
+    const workspaceFolders = { a: 'API', b: 'Lab' };
+    act(() => useAuthStore.getState().setPreferences({ workspaceFolders }));
+    const [one, two] = [caller(), caller()];
+    await one({ workspaceFolders: { ...workspaceFolders, c: 'Ops' } });
+    await two({ workspaceFolders: { b: 'Lab', c: 'Ops' } });
+    expect(prefs()?.workspaceFolders).toEqual({ b: 'Lab', c: 'Ops' });
+    await settle(() => answers[0].ok());
+    expect(prefs()?.workspaceFolders).toEqual({ b: 'Lab', c: 'Ops' });
+    expect(body(1)).toEqual({ workspaceFolders: { b: 'Lab', c: 'Ops' } });
+    await settle(() => answers[1].ok());
+    expect(prefs()).toEqual(body(1));
   });
 
   // An open session reconnects when they change.
@@ -199,5 +213,62 @@ describe('overlapping saves', () => {
     await settle(() => answers[0].ok());
     expect(useAuthStore.getState().user).toEqual(bob);
     expect(answers).toHaveLength(1);
+  });
+
+  it('adopts a changed account through setUser and clears the queue', async () => {
+    const spy = vi.spyOn(sync, 'broadcastPreferences').mockImplementation(() => {});
+    const bob = { ...user, id: 'u-2', username: 'bob', preferences: { theme: 'light' } };
+    const { epoch } = useAuthStore.getState();
+    const { result: queued } = renderHook(() => useUpdateProfile({ inlineError: true }), {
+      wrapper,
+    });
+    const one = caller();
+    await one({ portalView: 'list' });
+    await act(async () => queued.current.mutate({ preferences: { ...prefs(), language: 'fr' } }));
+    expect(queued.current.isPending).toBe(true);
+
+    apiMock.api.patch.mockClear();
+    await settle(() => answers[0].ok(bob.preferences, bob));
+    expect(useAuthStore.getState()).toMatchObject({ user: bob, saves: [], epoch: epoch + 1 });
+    expect(spy).not.toHaveBeenCalled();
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
+    expect(queued.current.isPending).toBe(false);
+    // Dropped, not left waiting in the cache.
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    spy.mockRestore();
+  });
+
+  it('starts a new queue with each session', async () => {
+    const save = caller();
+    await save({ theme: 'light' });
+    const bob = { ...user, id: 'u-2', username: 'bob' };
+    act(() => useAuthStore.getState().setUser(bob));
+    await save({ language: 'fr' });
+    expect(answers).toHaveLength(2);
+    expect(body(1)).toEqual({ language: 'fr' });
+    await settle(() => answers[0].fail());
+    expect(prefs()).toEqual({ language: 'fr' });
+    await settle(() => answers[1].ok(undefined, bob));
+  });
+
+  it('gives up on a request that hangs, and sends the next one', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(limit.signal);
+    apiMock.api.patch.mockImplementationOnce(
+      (_path, _input, signal) =>
+        new Promise((_resolve, reject) =>
+          signal!.addEventListener('abort', () => reject(new Error('timed out'))),
+        ),
+    );
+    const [one, two] = [caller(), caller()];
+    await one({ theme: 'light' });
+    await two({ language: 'fr' });
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000);
+    expect(answers).toHaveLength(0);
+    await settle(() => limit.abort());
+    expect(body(1)).toEqual({ theme: 'dark', language: 'fr' });
+    await settle(() => answers[0].ok());
+    expect(prefs()).toEqual({ theme: 'dark', language: 'fr' });
+    timeout.mockRestore();
   });
 });

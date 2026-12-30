@@ -261,11 +261,15 @@ describe('SessionOverlay protocol quick switch', () => {
     // cancels it — the false-alarm bug report).
     expect(window.confirm).toHaveBeenCalledOnce();
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        preferences: expect.objectContaining({
-          workspaceSettings: { w1: expect.objectContaining({ protocol: 'vnc' }) },
-        }),
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          preferences: expect.objectContaining({
+            workspaceSettings: { w1: expect.objectContaining({ protocol: 'vnc' }) },
+          }),
+        },
+        expect.any(AbortSignal),
+      ),
     );
     // The reconnect carries the protocol that was clicked.
     await waitFor(() =>

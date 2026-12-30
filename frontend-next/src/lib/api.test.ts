@@ -158,6 +158,13 @@ describe('api empty responses', () => {
   });
 });
 
+it('hands the signal of a PATCH to fetch', async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+  const { signal } = new AbortController();
+  await api.patch('/api/v1/me', {}, signal);
+  expect(fetchMock.mock.calls[0][1].signal).toBe(signal);
+});
+
 describe('api error message', () => {
   it('is never empty when the error body has neither detail nor title', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 500 }));

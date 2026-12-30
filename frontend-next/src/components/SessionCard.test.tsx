@@ -165,9 +165,13 @@ describe('SessionCard protocols', () => {
     expect(screen.getByRole('button', { name: 'VNC' })).toHaveAttribute('aria-pressed', 'true');
 
     await userEvent.click(screen.getByRole('button', { name: 'RDP' }));
-    expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-      preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } },
-    });
+    expect(apiMock.api.patch).toHaveBeenCalledWith(
+      '/api/v1/me',
+      {
+        preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } },
+      },
+      expect.any(AbortSignal),
+    );
   });
 });
 

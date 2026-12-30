@@ -21,6 +21,7 @@ function merge(base: Tree, before: Tree, after: Tree, nested: boolean): Tree {
 /**
  * Redoes on `base` what turned `before` into `after`, and nothing else: per
  * preference, and per entry of the maps (folders, connection settings, remap).
+ * Two overlapping changes to the same entry are not merged: the last one wins.
  */
 export const applyChange = (
   base: UserPreferences,

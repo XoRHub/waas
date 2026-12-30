@@ -25,10 +25,10 @@ export function createApiMock(routes: Record<string, unknown> = {}) {
     }
     return Promise.reject(new Error(`unmocked GET ${path}`));
   });
-  // Same (path, body) shape as the real api, so tests can replace the
+  // Same (path, body, signal) shape as the real api, so tests can replace the
   // implementation with a handler that reads its arguments.
   const mutate = () =>
-    vi.fn<(path: string, body?: unknown) => Promise<{ data: unknown }>>(() =>
+    vi.fn<(path: string, body?: unknown, signal?: AbortSignal) => Promise<{ data: unknown }>>(() =>
       Promise.resolve({ data: {} }),
     );
   return {
