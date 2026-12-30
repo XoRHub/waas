@@ -1136,6 +1136,13 @@ export interface SessionCapabilities {
   unenforcedDenials?: string[];
 }
 /**
+ * VersionInfo is GET /meta/version. Version is empty when the api-server
+ * runs without WAAS_VERSION (outside the chart): the UI then hides it.
+ */
+export interface VersionInfo {
+  version: string;
+}
+/**
  * ProtocolCapability is one cell of a protocol's static capability
  * matrix (GET /meta/protocols), copied from shared/protocol: State is
  * supported, enforced-by-policy or unavailable; Handler (native, waas)

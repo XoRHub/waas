@@ -153,6 +153,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 			// Platform metadata: the guacd parameter registry the
 			// frontend derives its forms from, plus schema scaffolds for
 			// the governance YAML editors.
+			r.Get("/meta/version", h.Meta.Version)
 			r.Get("/meta/protocols", h.Meta.Protocols)
 			r.Get("/meta/placeholders", h.Meta.Placeholders)
 			r.Get("/meta/override-fields", h.Meta.OverrideFields)

@@ -40,6 +40,7 @@ user     POST   /api/v1/auth/stream-token
 user     PATCH  /api/v1/me
 user     GET    /api/v1/me/quota
 user     GET    /api/v1/catalog
+user     GET    /api/v1/meta/version
 user     GET    /api/v1/meta/protocols
 user     GET    /api/v1/meta/placeholders
 user     GET    /api/v1/meta/override-fields

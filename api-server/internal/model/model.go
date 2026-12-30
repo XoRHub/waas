@@ -901,6 +901,12 @@ type SessionCapabilities struct {
 	UnenforcedDenials []string `json:"unenforcedDenials,omitempty"`
 }
 
+// VersionInfo is GET /meta/version. Version is empty when the api-server
+// runs without WAAS_VERSION (outside the chart): the UI then hides it.
+type VersionInfo struct {
+	Version string `json:"version"`
+}
+
 // ProtocolCapability is one cell of a protocol's static capability
 // matrix (GET /meta/protocols), copied from shared/protocol: State is
 // supported, enforced-by-policy or unavailable; Handler (native, waas)

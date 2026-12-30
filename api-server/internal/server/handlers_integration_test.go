@@ -403,7 +403,7 @@ func newOIDCTestServer(t *testing.T, idp *stubIdP) (http.Handler, repository.Use
 		Workspaces: handler.NewWorkspaceHandler(workspaceSvc),
 		Admin:      handler.NewAdminHandler(audit, service.NewSessionService(sessions)),
 		Internal:   handler.NewInternalHandler(workspaceSvc),
-		Meta:       handler.NewMetaHandler(),
+		Meta:       handler.NewMetaHandler(""),
 	}), users
 }
 
