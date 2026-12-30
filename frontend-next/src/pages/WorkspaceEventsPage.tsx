@@ -11,7 +11,7 @@ import { useEvents } from '@/hooks/useEvents';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
 import { formatAgo, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
-import { eventsAsText, messageReason } from '@/lib/workspaceEvents';
+import { currentMessage, eventsAsText, isRoutine, messageReason } from '@/lib/workspaceEvents';
 import type { Workspace, WorkspaceEvent } from '@/types';
 
 export function WorkspaceEventsPage() {
@@ -48,6 +48,13 @@ function useReasonText() {
     );
 }
 
+// Each covers several causes: only the server's message tells which one.
+const SEVERAL_CAUSES = new Set([
+  'WorkloadUpdateRejected',
+  'ResourcesOutOfBounds',
+  'ProtocolMismatch',
+]);
+
 /**
  * The operator's milestones on the workspace, interleaved with the Kubernetes
  * events of its children, newest first. The list is aggregated and authorized
@@ -62,6 +69,11 @@ function WorkspaceEvents({ workspace }: { workspace: Workspace }) {
   const [params, setParams] = useSearchParams();
   const detailed = params.get('view') === 'detailed';
   const events = query.data?.data.events ?? [];
+  // Events older than the message cannot tell that its cause is unknown.
+  const [since, setSince] = useState({ message: workspace.message, at: query.dataUpdatedAt });
+  if (since.message !== workspace.message)
+    setSince({ message: workspace.message, at: query.dataUpdatedAt });
+  const eventsRead = query.isSuccess && query.dataUpdatedAt > since.at;
   const text = eventsAsText(workspace, events);
   const [copy, setCopy] = useState<{ text: string; done: boolean }>();
   const copied = copy?.done && copy.text === text;
@@ -118,7 +130,12 @@ function WorkspaceEvents({ workspace }: { workspace: Workspace }) {
           </p>
         ) : (
           <>
-            <Verdict workspace={workspace} events={events} detailed={detailed} />
+            <Verdict
+              workspace={workspace}
+              events={events}
+              eventsRead={eventsRead}
+              detailed={detailed}
+            />
             {query.isError && (
               <div className="space-y-3">
                 <p role="alert" className="text-danger">
@@ -182,20 +199,23 @@ function WorkspaceEvents({ workspace }: { workspace: Workspace }) {
 function Verdict({
   workspace,
   events,
+  eventsRead,
   detailed,
 }: {
   workspace: Workspace;
   events: WorkspaceEvent[];
+  eventsRead: boolean;
   detailed: boolean;
 }) {
   const { t } = useTranslation();
   const reasonText = useReasonText();
   const phase = effectivePhase(workspace);
-  const reason = messageReason(workspace.message, events);
+  const message = currentMessage(workspace);
+  const notable = message && !isRoutine(message);
+  const reason = messageReason(message, events);
   const cause = reason && reasonText(reason);
   const failed = phase === 'Failed';
-  // A desktop that runs only has a message when a change to it was refused.
-  const attention = !failed && (cause || (phase === 'Running' && workspace.message));
+  const attention = !failed && notable;
   const [colors] = TONES[attention ? 'wait' : phaseTone(phase)];
 
   return (
@@ -203,11 +223,11 @@ function Verdict({
       <p className="text-base font-bold">
         {t([`portal.events.verdict.${phase}`, 'portal.events.verdict.other'])}
       </p>
-      {(cause || failed) && <p>{cause || t('portal.events.unknownCause')}</p>}
-      {workspace.message && (detailed || !cause) && (
+      {(cause || (failed && eventsRead)) && <p>{cause || t('portal.events.unknownCause')}</p>}
+      {message && (detailed || (notable && (!cause || SEVERAL_CAUSES.has(reason)))) && (
         <p className="font-mono text-xs break-words">
           {detailed && reason && <b>{reason} </b>}
-          {workspace.message}
+          {message}
         </p>
       )}
     </div>
@@ -272,7 +292,7 @@ function TimelineItem({
           </p>
         </div>
         {/* Without words of ours for it, the raw event is all there is to read. */}
-        {(detailed || !known) && (
+        {(detailed || !known || SEVERAL_CAUSES.has(event.reason)) && (
           <p className="font-mono text-xs break-words text-ink">
             <span className={`chip mr-2 ${colors}`}>{event.reason}</span>
             {event.message}

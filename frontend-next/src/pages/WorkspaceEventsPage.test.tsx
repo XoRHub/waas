@@ -129,6 +129,97 @@ it('shows a refused change on a desktop that runs', async () => {
   );
 });
 
+it('says that a refused pause left the desktop running, and why', async () => {
+  const message = 'pause refused, the desktop is still running (configuration ab12): denied';
+  await open({ paused: true, message }, [
+    event({ type: 'Warning', reason: 'WorkloadUpdateRejected', message }),
+  ]);
+  expect(verdict()).toHaveTextContent(/^The desktop is running/);
+  expect(verdict()).toHaveTextContent(message);
+});
+
+it.each([
+  ['Terminating', { phase: 'Terminating' }, 'The workspace is being deleted'],
+  ['Resuming', { phase: 'Paused', paused: false }, 'The workspace is being resumed'],
+  ['Pausing', { phase: 'Provisioning', paused: true }, 'The workspace is being paused'],
+])('does not show the cause of the previous state when %s', async (_, ws, text) => {
+  await open({ ...ws, message: crash }, [], '?view=detailed');
+  expect(verdict().textContent).toBe(text);
+});
+
+it('says that the deletion fails, even once its event is gone', async () => {
+  await open({
+    phase: 'Terminating',
+    message: 'workload failed: denied — deletion is retried with backoff and resumes once fixed',
+  });
+  expect(verdict().textContent).toBe(
+    'The workspace is being deleted' +
+      'A step of the deletion failed, it is tried again automatically',
+  );
+});
+
+it.each([
+  [
+    { phase: 'Paused', paused: true },
+    'workspace is paused (scaled to 0); workload object and home volume retained',
+  ],
+  [
+    { phase: 'Paused', paused: true },
+    'workspace is paused (scaled to 0); workload object retained, no persistent home',
+  ],
+  [
+    { phase: 'Stopped' },
+    'workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge',
+  ],
+  [{ phase: 'Provisioning' }, 'waiting for desktop to become ready'],
+])('keeps the routine message of %o for the detailed view', async (ws, message) => {
+  await open({ ...ws, message }, [event({})]);
+  expect(verdict()).not.toHaveTextContent(message);
+  await userEvent.click(screen.getByRole('button', { name: 'Detailed' }));
+  expect(verdict()).toHaveTextContent(message);
+});
+
+it.each([
+  [{ phase: 'Pending' }, 'template "xfce" not found'],
+  [{ phase: 'Provisioning' }, 'waiting for desktop to become ready: 0/3 nodes are available'],
+  [
+    { phase: 'Paused', paused: true },
+    'scheduled start refused, the workspace stays paused: policy "team": quota reached',
+  ],
+])('shows the useful message of %o', async (ws, message) => {
+  await open({ ...ws, message });
+  expect(verdict()).toHaveTextContent(message);
+});
+
+it.each(['WorkloadUpdateRejected', 'ResourcesOutOfBounds', 'ProtocolMismatch'])(
+  'shows the message of the server with %s, which has several causes',
+  async (reason) => {
+    await open({ phase: 'Failed', message: 'the exact cause' }, [
+      event({ type: 'Warning', reason, message: 'the exact cause' }),
+    ]);
+    expect(verdict()).toHaveTextContent('the exact cause');
+    expect(screen.getByRole('listitem')).toHaveTextContent('the exact cause');
+  },
+);
+
+it('does not say that a new error is unknown before it reads its events', async () => {
+  await open({});
+  const answer = apiMock.api.get.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  apiMock.api.get.mockImplementation((path) =>
+    path === EVENTS ? held.then(() => answer(path)) : answer(path),
+  );
+  apiMock.route('/api/v1/workspaces', [
+    { id: 'w1', name: 'box', phase: 'Failed', message: 'boom', protocols: [] },
+  ]);
+  await poll();
+  await waitFor(() => expect(verdict().textContent).toBe('The desktop is unavailableboom'));
+  release();
+  await waitFor(() => expect(verdict()).toHaveTextContent('no simple explanation'));
+  apiMock.api.get.mockImplementation(answer);
+});
+
 it('shows the raw event when it has no words for its reason', async () => {
   await open({}, [
     event({ type: 'Warning', reason: 'NewReason', message: 'raw words', objectKind: 'NewKind' }),
@@ -171,7 +262,9 @@ it('says when there is no event', async () => {
 });
 
 it('says why the events are missing, and tries again', async () => {
-  apiMock.route('/api/v1/workspaces', [{ id: 'w1', name: 'box', phase: 'Running' }]);
+  apiMock.route('/api/v1/workspaces', [
+    { id: 'w1', name: 'box', phase: 'Failed', message: 'boom' },
+  ]);
   const answer = apiMock.api.get.getMockImplementation()!;
   let down = true;
   apiMock.api.get.mockImplementation((path) =>
@@ -180,7 +273,8 @@ it('says why the events are missing, and tries again', async () => {
   apiMock.route(EVENTS, { events: [event({})], pollIntervalSeconds: 10 });
   renderPage('/workspaces/:id/events', <WorkspaceEventsPage />, '/workspaces/w1/events');
   expect(await screen.findByRole('alert')).toHaveTextContent('listing events failed');
-  expect(verdict()).toHaveTextContent('The desktop is running');
+  // Nothing was read: whether the error is a known one is not known.
+  expect(verdict().textContent).toBe('The desktop is unavailableboom');
   down = false;
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('listitem')).toHaveTextContent('The desktop is ready');
@@ -220,6 +314,17 @@ it('goes back to the workspaces', async () => {
   );
   await leftTo('/');
   expect(portalTab()).toBe('workspaces');
+});
+
+it('announces the loss of the home volume in full', async () => {
+  await open({}, [
+    event({ type: 'Warning', reason: 'HomeVolumeDeletionPending' }),
+    event({ type: 'Warning', reason: 'MaxLifetimeReached' }),
+  ]);
+  const [pending, lifetime] = screen.getAllByRole('listitem');
+  for (const part of ['PERMANENTLY', 'pause (idle suspend included)', 'scheduled stop', 'reload'])
+    expect(pending).toHaveTextContent(part);
+  expect(lifetime).toHaveTextContent('home volume included');
 });
 
 it('has the same words in both languages', () => {

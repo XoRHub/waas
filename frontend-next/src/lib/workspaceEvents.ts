@@ -1,7 +1,26 @@
+import { effectivePhase } from '@/lib/lifecycle';
 import type { Workspace, WorkspaceEvent } from '@/types';
 
 // The operator writes the reason of a stuck container in the message itself.
 const CONTAINER_FAILURE = /^container "[^"]*": (\w+)/;
+const TEARDOWN_FAILURE = 'deletion is retried with backoff';
+
+// What the operator writes when all is well: the phase says it already.
+const ROUTINE =
+  /^(workspace is (paused|in a scheduled downtime window) \(scaled to 0\).*|waiting for desktop to become ready)$/;
+
+export const isRoutine = (message: string) => ROUTINE.test(message);
+
+/** Workspace.message, unless it is still about the state being left: the
+ * operator only writes one during a deletion when the deletion fails. */
+export function currentMessage(workspace: Workspace) {
+  const phase = effectivePhase(workspace);
+  const leaving =
+    phase === 'Pausing' ||
+    phase === 'Resuming' ||
+    (phase === 'Terminating' && !workspace.message?.includes(TEARDOWN_FAILURE));
+  return leaving ? undefined : workspace.message;
+}
 
 /**
  * The reason code behind Workspace.message, which the API does not return: the
@@ -10,6 +29,7 @@ const CONTAINER_FAILURE = /^container "[^"]*": (\w+)/;
  */
 export function messageReason(message: string | undefined, events: WorkspaceEvent[]) {
   if (!message) return undefined;
+  if (message.includes(TEARDOWN_FAILURE)) return 'TeardownFailed';
   return (
     CONTAINER_FAILURE.exec(message)?.[1] ??
     events.find(

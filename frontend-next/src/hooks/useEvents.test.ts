@@ -119,6 +119,19 @@ describe('useEvents invalidation', () => {
   });
 });
 
+describe('useEvents on a workspace change', () => {
+  it('refreshes the events that explain it', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: 'workspaces' });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['workspace-events'] });
+    invalidate.mockRestore();
+  });
+});
+
 describe('useEvents backoff', () => {
   it('keeps growing when a connection opens then drops right away', async () => {
     mount();

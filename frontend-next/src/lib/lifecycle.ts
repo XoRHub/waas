@@ -12,6 +12,8 @@ import type { Workspace } from '@/types';
  * 'Resuming' = manual Paused status, spec.paused already cleared.
  * A cron-Stopped workspace with paused=false is a STEADY state (the
  * schedule holds it down), not "Resuming" — it stays 'Stopped'.
+ * A refused pause is no gap either: the operator answered, the desktop is
+ * still up, and only its message says so.
  */
 export type EffectivePhase = Workspace['phase'] | 'Pausing' | 'Resuming';
 
@@ -20,7 +22,7 @@ export function effectivePhase(ws: Workspace): EffectivePhase {
     return ws.phase;
   }
   const down = ws.phase === 'Paused' || ws.phase === 'Stopped';
-  if (ws.paused && !down) return 'Pausing';
+  if (ws.paused && !down && !ws.message?.startsWith('pause refused')) return 'Pausing';
   if (!ws.paused && ws.phase === 'Paused') return 'Resuming';
   return ws.phase;
 }
