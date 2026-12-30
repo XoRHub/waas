@@ -11,7 +11,7 @@ one per domain, so each is reviewable on its own:
 |---|---|
 | `ci.yml` | `changes` (path filter), `chart-oci`, `release-please`, `promote`, `promote-chart` |
 | `ci-go.yml` | `go-lint`, `go-test`, `go-generated-drift` |
-| `ci-frontend.yml` | `frontend` |
+| `ci-frontend.yml` | `frontend` (called as `frontend` and `frontend-next`) |
 | `ci-helm.yml` | `helm-manifests` |
 | `ci-security.yml` | `security` |
 | `ci-images.yml` | `build-images`, `merge-manifests`, `scan-images` |
@@ -57,7 +57,8 @@ PR — selective by path (job `changes`, dorny/paths-filter); a change to
 │                            API models and types.gen.ts — `make
 │                            generate-check`: regenerating must be a no-op,
 │                            new files included
-├─ ci-frontend.yml          eslint + format check + typecheck + vitest (frontend/**)
+├─ ci-frontend.yml          eslint + format check + typecheck + vitest, one call each for frontend/** and
+│                            frontend-next/**
 ├─ ci-helm.yml              `make helm-check`: lint + render + helm-docs drift
 │                            + helm unittest + kubeconform vs CRDs of THIS
 │                            commit + operator ClusterRole vs generated RBAC
@@ -77,7 +78,7 @@ push main — EVERYTHING is built (invariant: every main SHA carries the
 ├─ chart-oci (in ci.yml)     OCI push of the chart, version `X.Y.Z-main.<short-sha>`
 │                            (SemVer prerelease, never collides with a released X.Y.Z)
 │                            + mobile `0.0.0-edge` tag on the chart OCI artifact
-└─ release-please (in ci.yml)  AT THE END of the pipeline (needs on the 5 call jobs),
+└─ release-please (in ci.yml)  AT THE END of the pipeline (needs on the 6 call jobs),
    │                           ONLY if this run's commit is still main's tip
    ├─ promote        (if "." release_created)          ZERO rebuild, from the
    │     TAG's commit (checkout vX.Y.Z, never this run's SHA):
@@ -195,8 +196,13 @@ consumers.
     `version` field, release-type `helm`), used only for the OCI chart
     artifact published for external consumers. It bumps only on commits
     touching `helm/`, independently of the app version — normal Helm
-    practice, not a bug. `exclude-paths: ["helm/waas/"]` on the root
-    package stops `helm/`-only changes from also cutting an app release.
+    practice, not a bug. `exclude-paths: ["helm/waas/", "frontend-next/"]`
+    on the root package stops `helm/`-only changes from also cutting an app
+    release, and `frontend-next/`-only ones too: that image is built on every
+    main commit but `promote` never re-tags it. When `frontend-next/`
+    replaces `frontend/`, undo along with this exclusion the copy step of
+    `hack/vendor-icons.sh` and the two-portal loops of the Go tests
+    (`phase_sync_test.go`, `meta_handler_params_test.go`).
     Component name `chart`: git tag `chart-X.Y.Z`, GitHub Release titled
     `chart: vX.Y.Z` (release-please's default `<component>: v<version>`
     titling).
@@ -319,6 +325,7 @@ in the public Rekor log, and a cluster policy-controller must verify the
 
 `ci-go.yml`'s `go-test` job (one flag per Go module: `operator`,
 `api-server`, `wwt`, `waas-agent`, `shared`) and `ci-frontend.yml`'s `frontend` job
+(one flag per portal folder: `frontend`, `frontend-next`)
 each upload their existing coverage output (`coverage.out` / vitest's
 `lcov` reporter) to Codecov via `codecov/codecov-action`, tagged with
 a `flags:` matching the module/component name. `codecov.yml` at the repo

@@ -309,6 +309,7 @@ table is a quick *what*.
 | wwt.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the wwt container. |
 | wwt.extraVolumes | list | `[]` | Extra pod volumes for wwt. |
 | wwt.extraVolumeMounts | list | `[]` | Extra volumeMounts for the wwt container. |
+| frontend.image | string | `""` | Full image reference of the portal, e.g. `ghcr.io/xorhub/waas/frontend-next:<short-sha>`. Empty uses `<image.registry>/frontend` at the chart's image tag. |
 | frontend.replicas | int | `1` | Frontend Deployment replica count. |
 | frontend.resources.requests.cpu | string | `"10m"` |  |
 | frontend.resources.requests.memory | string | `"32Mi"` |  |

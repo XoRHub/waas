@@ -1,0 +1,87 @@
+import { useEffect } from 'react';
+import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ErrorToast } from '@/components/ErrorToast';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { applyTheme, storedTheme, watchSystemTheme } from '@/lib/theme';
+import { useSessionBoot } from '@/hooks/useSessionBoot';
+import { usePreferencesSync } from '@/hooks/usePreferencesSync';
+import { useAuthStore } from '@/stores/authStore';
+import { errorToastMutationCache } from '@/stores/errorToastStore';
+import type { Theme } from '@/types';
+import { LoginPage } from '@/pages/LoginPage';
+import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { PortalPage } from '@/pages/PortalPage';
+import { ConnectPage } from '@/pages/ConnectPage';
+import { SplitViewPage } from '@/pages/SplitViewPage';
+import { ProfilePage } from '@/pages/ProfilePage';
+import { AdminLayout } from '@/pages/admin/AdminLayout';
+import { FleetPage } from '@/pages/admin/FleetPage';
+import { TemplatesPage } from '@/pages/admin/TemplatesPage';
+import { UsersPage } from '@/pages/admin/UsersPage';
+import { GovernancePage } from '@/pages/admin/GovernancePage';
+import { AuditPage } from '@/pages/admin/AuditPage';
+
+const queryClient = new QueryClient({
+  mutationCache: errorToastMutationCache(),
+  defaultOptions: {
+    queries: { retry: 1, refetchOnWindowFocus: false },
+  },
+});
+
+// The profile preference wins once signed in; localStorage covers the
+// login page and the first paint.
+function useTheme() {
+  const prefTheme = useAuthStore((s) => s.user?.preferences?.theme);
+  const theme: Theme =
+    prefTheme === 'light' || prefTheme === 'dark'
+      ? prefTheme
+      : prefTheme === ''
+        ? 'system'
+        : storedTheme();
+  useEffect(() => {
+    applyTheme(theme);
+    return watchSystemTheme(() => theme);
+  }, [theme]);
+}
+
+// Data router (not declarative <BrowserRouter>): the viewTransition
+// navigate option only works through RouterProvider, which is what
+// animates opening a workspace. Module scope — created once, never
+// per App render.
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<PortalPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/workspaces/:id/connect" element={<ConnectPage />} />
+        <Route path="/remote/:id/connect" element={<ConnectPage kind="remote" />} />
+        <Route path="/view" element={<SplitViewPage />} />
+      </Route>
+      <Route element={<ProtectedRoute adminOnly />}>
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<FleetPage />} />
+          <Route path="templates" element={<TemplatesPage />} />
+          <Route path="users" element={<UsersPage />} />
+          <Route path="governance" element={<GovernancePage />} />
+          <Route path="audit" element={<AuditPage />} />
+        </Route>
+      </Route>
+    </>,
+  ),
+);
+
+export function App() {
+  useTheme();
+  useSessionBoot();
+  usePreferencesSync();
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <ErrorToast />
+    </QueryClientProvider>
+  );
+}

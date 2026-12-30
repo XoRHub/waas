@@ -1,0 +1,58 @@
+import type { ReactElement, ReactNode } from 'react';
+import { afterEach } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import '@testing-library/jest-dom/vitest';
+import i18n from '@/i18n';
+import { useAuthStore } from '@/stores/authStore';
+import type { User } from '@/types';
+
+// Component tests assert on English strings; the language detector must
+// not pick the developer's locale.
+void i18n.changeLanguage('en');
+
+afterEach(() => {
+  cleanup();
+  useAuthStore.setState({ user: null, ready: false });
+});
+
+/**
+ * renderWithProviders wraps a component in the app's real providers
+ * (router, TanStack Query with retries off so errors surface
+ * immediately). The API layer is NOT provided here: tests mock
+ * `@/lib/api` per file — the point where every request funnels through.
+ * The providers are a wrapper, so `rerender` keeps them (and the state
+ * below them).
+ */
+export function renderWithProviders(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  return render(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </MemoryRouter>
+    ),
+  });
+}
+
+/**
+ * signIn seeds the auth store the way a real login does. No credential:
+ * the session is an httpOnly cookie, so the store only ever holds the
+ * profile — `ready` marks the boot probe as settled.
+ */
+export function signIn(user: Partial<User> & { username: string }) {
+  useAuthStore.setState({
+    ready: true,
+    user: {
+      id: 'u1',
+      role: 'user',
+      ...user,
+    } as User,
+  });
+}

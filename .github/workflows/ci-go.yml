@@ -147,7 +147,7 @@ jobs:
         run: hack/ci/coverage-ratchet.sh operator/coverage.out pkg/policy:94
 
   # zz_generated.deepcopy.go, CRDs, operator/docs/guacd-parameters.md,
-  # frontend/src/types.gen.ts, the editor CRD schemas (crd-schemas/,
+  # frontend/src/types.gen.ts (and its frontend-next copy), the editor CRD schemas (crd-schemas/,
   # yaml-language-server completion) and the website's protocol support
   # matrix (crd-schemas/support-matrix.json) are generated and committed;
   # regenerating must be a no-op.

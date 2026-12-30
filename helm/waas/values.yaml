@@ -727,6 +727,10 @@ wwt:
   extraVolumeMounts: []
 
 frontend:
+  # -- Full image reference of the portal, e.g.
+  # `ghcr.io/xorhub/waas/frontend-next:<short-sha>`. Empty uses
+  # `<image.registry>/frontend` at the chart's image tag.
+  image: ""
   # -- Frontend Deployment replica count.
   replicas: 1
   resources:

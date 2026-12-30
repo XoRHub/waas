@@ -14,6 +14,8 @@ node_modules/
 frontend/dist/
 *.tsbuildinfo
 frontend/coverage
+frontend-next/dist/
+frontend-next/coverage
 
 # Local dev
 *.db
