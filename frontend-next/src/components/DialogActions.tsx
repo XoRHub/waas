@@ -1,9 +1,22 @@
 import { useTranslation } from 'react-i18next';
 
-export function CancelButton({ onClick, label }: { onClick: () => void; label?: string }) {
+export function CancelButton({
+  onClick,
+  label,
+  outline,
+}: {
+  onClick: () => void;
+  label?: string;
+  /** For a button standing alone, which would otherwise read as plain text. */
+  outline?: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <button type="button" onClick={onClick} className="btn px-4 py-2 text-ink hover:bg-soft">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-4 py-2 ${outline ? 'btn-outline' : 'btn text-ink hover:bg-soft'}`}
+    >
       {label ?? t('app.cancel')}
     </button>
   );

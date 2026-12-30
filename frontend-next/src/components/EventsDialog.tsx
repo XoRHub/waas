@@ -39,7 +39,7 @@ export function EventsDialog({
       title={t('portal.events.title', { name: title })}
       onClose={onClose}
       maxWidth="max-w-3xl"
-      footer={<CancelButton onClick={onClose} label={t('app.close')} />}
+      footer={<CancelButton onClick={onClose} label={t('app.close')} outline />}
     >
       {query.isLoading && <p className="py-6 text-center text-sm text-muted">{t('app.loading')}</p>}
       {query.isError && (

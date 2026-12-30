@@ -160,6 +160,11 @@ function DefaultingField({
   );
 }
 
+/** Marks a setting that applies to the running session. */
+export function LiveChip() {
+  return <span className="chip bg-ok-bg px-1 py-0 text-[10px] uppercase text-ok-fg">live</span>;
+}
+
 /**
  * One guacd parameter input, rendered from the platform registry entry
  * (GET /api/v1/meta/protocols). Kind → widget mapping:
@@ -283,9 +288,7 @@ export function ParamField({
         ) : (
           <span className="font-mono text-xs text-muted">{meta.name}</span>
         )}
-        {meta.live && (
-          <span className="chip bg-ok-bg px-1 py-0 text-[10px] uppercase text-ok-fg">live</span>
-        )}
+        {meta.live && <LiveChip />}
       </span>
       {onChange
         ? input(onChange)
