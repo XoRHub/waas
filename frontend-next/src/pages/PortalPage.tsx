@@ -7,7 +7,7 @@ import { UserMenu } from '@/components/UserMenu';
 import { CreateWorkspaceDialog } from '@/dialogs/CreateWorkspaceDialog';
 import { useQuota } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
-import { QuotaBanner } from '@/sections/QuotaBanner';
+import { QuotaGauges } from '@/sections/QuotaGauges';
 import { RemoteWorkspacesSection } from '@/sections/RemoteWorkspacesSection';
 import { VolumesSection } from '@/sections/VolumesSection';
 import { WorkspacesSection } from '@/sections/WorkspacesSection';
@@ -20,7 +20,7 @@ export function PortalPage() {
   useEvents(); // live card updates (SSE), polling as fallback
   const [creating, setCreating] = useState(false);
   // Remote create/edit state lives here so the primary action button
-  // stays in the same header slot whatever the active tab.
+  // stays in the same slot whatever the active tab.
   const [remoteEditing, setRemoteEditing] = useState<RemoteWorkspace | 'new' | null>(null);
   const [tab, setTab] = useState<'workspaces' | 'remote' | 'volumes'>('workspaces');
 
@@ -29,79 +29,81 @@ export function PortalPage() {
   const remoteEnabled = quota.data?.data.features?.remoteWorkspaces ?? false;
   const activeTab = tab === 'remote' && !remoteEnabled ? 'workspaces' : tab;
 
-  const tabClass = (active: boolean) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium ${
-      active ? 'bg-primary text-on-primary' : 'text-muted hover:bg-soft'
-    }`;
+  const title = {
+    workspaces: t('portal.title'),
+    remote: t('remote.tab'),
+    volumes: t('volumes.title'),
+  }[activeTab];
+
+  const tabButton = (id: typeof tab, label: string) => (
+    <button
+      type="button"
+      aria-current={activeTab === id ? 'page' : undefined}
+      onClick={() => setTab(id)}
+      className={`focus-ring border-b-3 px-3 py-2.5 text-ink ${
+        activeTab === id
+          ? 'border-primary font-bold'
+          : 'border-transparent hover:border-line-strong'
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="flex-1">
-      <header className="flex items-center justify-between bg-surface px-6 py-4 shadow-sm">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-3">
-            <div className="relative flex">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('workspaces');
-                  navigate('/');
-                }}
-                aria-label={t('portal.title')}
-              >
-                <BrandLogo className="h-8" />
-              </button>
-              <ProductVersion />
-            </div>
-            <h1 className="text-lg font-semibold text-ink">{t('portal.title')}</h1>
-          </div>
-          <nav className="flex gap-1">
-            <button
-              className={tabClass(activeTab === 'workspaces')}
-              onClick={() => setTab('workspaces')}
-            >
-              {t('portal.tabWorkspaces')}
-            </button>
-            {remoteEnabled && (
-              <button className={tabClass(activeTab === 'remote')} onClick={() => setTab('remote')}>
-                {t('remote.tab')}
-              </button>
-            )}
-            <button className={tabClass(activeTab === 'volumes')} onClick={() => setTab('volumes')}>
-              {t('volumes.tab')}
-            </button>
-          </nav>
-        </div>
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate('/view')} className="btn-outline">
-            {t('portal.splitView')}
-          </button>
-          {/* Single primary action, same slot on every tab. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:justify-start md:px-10">
+        <div className="relative flex shrink-0">
           <button
-            onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : setCreating(true))}
-            className="btn-primary"
+            type="button"
+            onClick={() => {
+              setTab('workspaces');
+              navigate('/');
+            }}
+            aria-label={t('portal.title')}
+            className="focus-ring"
           >
-            {activeTab === 'remote' ? t('remote.add') : t('portal.newWorkspace')}
+            <BrandLogo className="h-8" />
           </button>
+          <ProductVersion />
+        </div>
+        {/* Narrow screens: a line of its own, under the logo and the account. */}
+        <nav className="order-last flex w-full flex-wrap md:order-none md:w-auto">
+          {tabButton('workspaces', t('portal.tabWorkspaces'))}
+          {remoteEnabled && tabButton('remote', t('remote.tab'))}
+          {tabButton('volumes', t('volumes.tab'))}
+        </nav>
+        <div className="md:ml-auto">
           <UserMenu />
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl p-6">
-        {activeTab === 'workspaces' && (
-          <>
-            <QuotaBanner />
-            <WorkspacesSection onCreate={() => setCreating(true)} />
-          </>
-        )}
+      <main className="mx-auto max-w-6xl px-5 py-8 md:py-12">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <h1 className="w-full text-3xl font-bold text-ink md:w-auto md:text-4xl">{title}</h1>
+          {/* Narrow screens: after the gauges. */}
+          <div className="order-last flex flex-wrap gap-3 md:order-none">
+            <button type="button" onClick={() => navigate('/view')} className="btn-outline py-2">
+              {t('portal.splitView')}
+            </button>
+            {/* Single create action, same slot on every tab. */}
+            <button
+              type="button"
+              onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : setCreating(true))}
+              className="btn-outline py-2"
+            >
+              <span aria-hidden="true">+ </span>
+              {activeTab === 'remote' ? t('remote.add') : t('portal.newWorkspace')}
+            </button>
+          </div>
+          {activeTab !== 'remote' && <QuotaGauges />}
+        </div>
+
+        {activeTab === 'workspaces' && <WorkspacesSection onCreate={() => setCreating(true)} />}
         {activeTab === 'remote' && (
           <RemoteWorkspacesSection editing={remoteEditing} setEditing={setRemoteEditing} />
         )}
-        {activeTab === 'volumes' && (
-          <>
-            <QuotaBanner />
-            <VolumesSection />
-          </>
-        )}
+        {activeTab === 'volumes' && <VolumesSection />}
       </main>
 
       {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
