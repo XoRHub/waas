@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router';
+import i18n from '@/i18n';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { useAuthStore } from '@/stores/authStore';
@@ -19,6 +21,20 @@ vi.mock('@/lib/theme', () => ({
   storedTheme: vi.fn(() => 'system'),
   watchSystemTheme: vi.fn(() => () => {}),
 }));
+
+function Path() {
+  return <p data-testid="path">{useLocation().pathname}</p>;
+}
+
+/** The page with the address it is at, to see whether it was left. */
+const renderProfile = () =>
+  renderWithProviders(
+    <>
+      <ProfilePage />
+      <Path />
+    </>,
+    '/profile',
+  );
 
 describe('ProfilePage', () => {
   beforeEach(() => {
@@ -210,7 +226,7 @@ describe('ProfilePage', () => {
 
   it('asks before leaving what is typed and not saved', async () => {
     signIn({ username: 'bob', displayName: 'Bob', hasPassword: true, preferences: {} });
-    renderWithProviders(<ProfilePage />, '/profile');
+    renderProfile();
     const back = screen.getByRole('button', { name: 'Back to portal' });
 
     for (const [label, value, saved] of [
@@ -229,5 +245,70 @@ describe('ProfilePage', () => {
     }
     fireEvent.click(back);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('path').textContent).toBe('/');
+  });
+
+  it('leaves without asking when only the current password is filled', () => {
+    signIn({ username: 'bob', hasPassword: true, preferences: {} });
+    renderProfile();
+
+    // What a password manager does on its own.
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'filled' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to portal' }));
+    expect(screen.getByTestId('path').textContent).toBe('/');
+  });
+
+  it('does not hold an SSO account renamed by the server', () => {
+    signIn({ username: 'alice', displayName: 'Alice', sso: true, preferences: {} });
+    renderProfile();
+
+    act(() => {
+      const user = useAuthStore.getState().user!;
+      useAuthStore.setState({ user: { ...user, displayName: 'Alice Martin' } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to portal' }));
+    expect(screen.getByTestId('path').textContent).toBe('/');
+  });
+
+  it('leaves without asking once the identity is saved', async () => {
+    signIn({ username: 'bob', displayName: 'Bob', preferences: {} });
+    apiMock.api.patch.mockImplementation(() =>
+      Promise.resolve({ data: { ...useAuthStore.getState().user, displayName: 'Bobby' } }),
+    );
+    renderProfile();
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Bobby' } });
+    fireEvent.submit(screen.getByLabelText('Display name').closest('form')!);
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to portal' }));
+    expect(screen.getByTestId('path').textContent).toBe('/');
+  });
+
+  it('asks nothing when a password change signs the session out', async () => {
+    signIn({ username: 'bob', hasPassword: true, preferences: {} });
+    // As the api layer does on a response that revoked the session.
+    apiMock.api.patch.mockImplementation(() => {
+      useAuthStore.getState().clearLocal('rejected');
+      return Promise.resolve({ data: undefined, sessionEnded: true });
+    });
+    renderProfile();
+
+    for (const label of ['Current password', 'New password', 'Confirm new password']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'new-password' } });
+    }
+    fireEvent.submit(screen.getByLabelText('New password').closest('form')!);
+    await waitFor(() => expect(screen.queryByLabelText('New password')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('goes back to the previous language when the new one is refused', async () => {
+    apiMock.api.patch.mockRejectedValue(new Error('refused'));
+    signIn({ username: 'bob', preferences: {} });
+    renderProfile();
+
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'fr' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('refused');
+    await waitFor(() => expect(i18n.language).toBe('en'));
+    expect(screen.getByLabelText('Language')).toHaveValue('en');
   });
 });

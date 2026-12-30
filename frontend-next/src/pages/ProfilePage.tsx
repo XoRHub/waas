@@ -38,9 +38,12 @@ function Profile({ user }: { user: User }) {
   const password = useState(NO_PASSWORD);
   const keyRule = useState(NEW_KEY_RULE);
   const changed =
-    identity[0].displayName !== (user.displayName ?? '') ||
-    identity[0].email !== (user.email ?? '') ||
-    Object.values(password[0]).some(Boolean) ||
+    // SSO has no field to edit: a rename by the server is not a change to lose.
+    (!user.sso &&
+      (identity[0].displayName !== (user.displayName ?? '') ||
+        identity[0].email !== (user.email ?? ''))) ||
+    // Not `current`: a password manager fills it on its own.
+    Boolean(password[0].next || password[0].confirm) ||
     // A rule only exists once added.
     keyRule[0].source !== '';
   const guard = useLeaveGuard({
@@ -144,8 +147,8 @@ function Feedback({ update }: { update: ReturnType<typeof useUpdateProfile> }) {
 function usePreferenceSave(user: User) {
   const update = useUpdateProfile({ inlineError: true });
   return {
-    save: (prefs: Partial<UserPreferences>) =>
-      update.mutate({ preferences: { ...user.preferences, ...prefs } }),
+    save: (prefs: Partial<UserPreferences>, options?: Parameters<typeof update.mutate>[1]) =>
+      update.mutate({ preferences: { ...user.preferences, ...prefs } }, options),
     feedback: <Feedback update={update} />,
   };
 }
@@ -335,8 +338,18 @@ function Display({ user }: { user: User }) {
             className="field mt-1"
             value={user.preferences?.language || i18n.language.split('-')[0]}
             onChange={(e) => {
+              const previous = i18n.language;
               void i18n.changeLanguage(e.target.value);
-              save({ language: e.target.value });
+              save(
+                { language: e.target.value },
+                {
+                  // The store has already taken the refused choice back.
+                  onError: () =>
+                    void i18n.changeLanguage(
+                      useAuthStore.getState().user?.preferences?.language || previous,
+                    ),
+                },
+              );
             }}
           >
             <option value="en">English</option>
