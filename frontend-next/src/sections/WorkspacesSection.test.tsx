@@ -67,3 +67,75 @@ describe('refused workload write', () => {
     expect(await screen.findByText(message)).toBeVisible();
   });
 });
+
+describe('workspace card', () => {
+  const show = async (ws: object, templates: object[] = []) => {
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w1', name: 'box', templateRef: 'xfce', paused: false, protocols: [], ...ws },
+    ]);
+    apiMock.route('/api/v1/workspace-templates', templates);
+    signIn({ username: 'marc' });
+    renderWithProviders(<WorkspacesSection onCreate={() => {}} />);
+    await screen.findByRole('heading', { name: 'box' });
+  };
+  const template = {
+    name: 'xfce',
+    displayName: 'XFCE desktop',
+    requests: { cpu: '1', memory: '2Gi' },
+    limits: { memory: '4Gi' },
+  };
+
+  it("shows the template's name, and the workspace's own sizing over the template's", async () => {
+    await show({ phase: 'Running', runtime: { resources: { cpu: '1500m' } } }, [template]);
+    expect(await screen.findByText('XFCE desktop')).toBeInTheDocument();
+    // The override replaces the whole block: no memory from the template.
+    expect(screen.getByText('1.5 vCPU')).toBeInTheDocument();
+  });
+
+  it('keeps the focus on the card when its pause button goes away', async () => {
+    await show({ phase: 'Running' });
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.getByRole('button', { name: 'Open desktop' })).toHaveFocus();
+  });
+
+  it('invents no sizing when the template is unknown', async () => {
+    await show({ phase: 'Running' });
+    expect(screen.getByText('xfce')).toBeInTheDocument();
+    expect(screen.queryByText(/vCPU/)).toBeNull();
+  });
+
+  it.each([
+    { days: 2, dated: false },
+    { days: 10, dated: true },
+  ])('dates a transition $days days away: $dated', async ({ days, dated }) => {
+    const at = new Date(Date.now() + days * 24 * 3600 * 1000);
+    await show({ phase: 'Running', nextTransition: { time: at.toISOString(), up: false } });
+    const month = at.toLocaleString(undefined, { month: 'short' });
+    expect(screen.getByText(/^stops /).textContent!.includes(month)).toBe(dated);
+  });
+
+  it.each([
+    { phase: 'Running', paused: false, label: 'Open desktop', pause: true },
+    { phase: 'Provisioning', paused: false, label: 'Starting…', pause: true },
+    { phase: 'Paused', paused: true, label: 'Resume & open', pause: false },
+    { phase: 'Stopped', paused: false, label: 'Wake & open', pause: false },
+    { phase: 'Failed', paused: false, label: 'See the problem', pause: false },
+  ])('offers "$label" when $phase, pause and resume in the menu', async (c) => {
+    await show({ phase: c.phase, paused: c.paused });
+    expect(screen.getByRole('button', { name: c.label })).toBeEnabled();
+    expect(screen.queryAllByRole('button', { name: 'Pause' })).toHaveLength(c.pause ? 1 : 0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for box' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: c.paused ? 'Resume' : 'Pause' }));
+    expect(apiMock.api.post).toHaveBeenLastCalledWith(
+      `/api/v1/workspaces/w1/${c.paused ? 'resume' : 'pause'}`,
+    );
+  });
+
+  it('opens the events of a failed workspace', async () => {
+    apiMock.route('/api/v1/workspaces/w1/events', { events: [], pollIntervalSeconds: 10 });
+    await show({ phase: 'Failed' });
+    await userEvent.click(screen.getByRole('button', { name: 'See the problem' }));
+    expect(screen.getByRole('dialog', { name: 'Events — box' })).toBeInTheDocument();
+  });
+});

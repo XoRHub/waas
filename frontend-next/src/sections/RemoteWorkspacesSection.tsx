@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
 import { FolderedGrid, SessionCard } from '@/components/SessionCard';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
 import { RemoteWorkspaceDialog } from '@/dialogs/RemoteWorkspaceDialog';
@@ -93,28 +94,33 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
     <SessionCard
       ref={cardRef}
       target={target}
-      footerNote={
-        <p className="text-xs text-muted">
-          {remote.credentialKeys?.length
-            ? t('remote.credentialsStored', { keys: remote.credentialKeys.join(', ') })
-            : t('remote.noCredentials')}
-          {remote.macAddress && <span className="ml-2 font-mono">· WoL {remote.macAddress}</span>}
+      specs={remote.macAddress && `WoL ${remote.macAddress}`}
+      details={
+        <p className="flex gap-2">
+          <Icon name="key" className="mt-0.5 size-4" />
+          <span className="min-w-0 break-words">
+            {remote.credentialKeys?.length
+              ? t('remote.credentialsStored', { keys: remote.credentialKeys.join(', ') })
+              : t('remote.noCredentials')}
+          </span>
         </p>
       }
       menuItems={[{ label: t('app.edit'), onClick: onEdit }]}
       buttons={
         <>
-          <button onClick={connect} className="btn-primary flex-1">
+          <button type="button" onClick={connect} className="btn-primary flex-1 py-2">
             {t('remote.connect')}
           </button>
           {target.capabilities.wake && (
             <button
+              type="button"
               onClick={() => wake.mutate(remote.id)}
               disabled={wake.isPending}
+              aria-label={t('remote.wake')}
               title={t('remote.wakeHint')}
-              className="btn-outline"
+              className="btn-outline px-2.5 py-2"
             >
-              {t('remote.wake')}
+              <Icon name="power" />
             </button>
           )}
         </>

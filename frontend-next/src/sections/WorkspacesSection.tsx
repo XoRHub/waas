@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { EventsDialog } from '@/components/EventsDialog';
+import { Icon } from '@/components/Icon';
 import { useNextTransitionLabel } from '@/components/ScheduleEditor';
 import { FolderedGrid, SessionCard } from '@/components/SessionCard';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
@@ -18,10 +19,12 @@ import {
 } from '@/hooks/useApi';
 import { effectivePhase } from '@/lib/lifecycle';
 import { openWorkspace } from '@/lib/openWorkspace';
+import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import { workspaceSizing } from '@/lib/sizing';
 import { targetFromWorkspace } from '@/lib/target';
 import { templateIcon } from '@/lib/templates';
 import { useAuthStore } from '@/stores/authStore';
-import type { Workspace } from '@/types';
+import type { Workspace, WorkspaceTemplate } from '@/types';
 
 export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
@@ -67,8 +70,8 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
           <WorkspaceCard
             key={ws.id}
             workspace={ws}
+            template={tpl}
             icon={templateIcon(tpl, catalog.data?.data)}
-            description={tpl?.description}
           />
         );
       }}
@@ -81,12 +84,13 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
 // (lifecycle actions, connection settings, split view, next transition).
 function WorkspaceCard({
   workspace,
+  template,
   icon,
-  description,
 }: {
   workspace: Workspace;
+  /** Absent while loading, or when the list no longer has it. */
+  template?: WorkspaceTemplate;
   icon?: string;
-  description?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -99,7 +103,7 @@ function WorkspaceCard({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
 
-  const target = targetFromWorkspace(workspace, icon, description);
+  const target = targetFromWorkspace(workspace, template, icon);
   // Badge and buttons follow the DERIVED phase: between a lifecycle
   // action and the operator's reconcile, intent and status disagree and
   // the card shows the transition (Pausing…/Resuming…) instead of a
@@ -138,62 +142,97 @@ function WorkspaceCard({
     open(newTab);
   };
 
+  const onToggle = () => {
+    // Pausing is a boundary: it deletes a home awaiting deletion.
+    if (
+      !workspace.paused &&
+      workspace.homeDeletionPending &&
+      !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
+    )
+      return false;
+    action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
+    return true;
+  };
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const toggleDisabled = action.isPending || settling;
+  const down = phase === 'Paused' || phase === 'Stopped';
+  const failed = phase === 'Failed';
+  const openLabel = () => {
+    if (failed) return t('portal.seeProblem');
+    if (phase === 'Paused') return t('portal.resumeAndOpen');
+    if (phase === 'Stopped') return t('portal.wakeAndOpen');
+    if (phase === 'Running' || phase === 'Pausing' || phase === 'Terminating')
+      return t('portal.open');
+    return t('portal.starting');
+  };
+
+  const { cpu, memory } = workspaceSizing(workspace, template);
+
   return (
     <>
       <SessionCard
         ref={cardRef}
         target={target}
         phase={phase}
-        message={workspace.message}
-        footerNote={
+        stateNote={nextTransitionLabel(workspace.nextTransition)}
+        specs={[
+          cpu && showQuantity(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
+          memory && showQuantity(memory, parseMemory, displayMemory),
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        details={
           <>
+            {workspace.message && <p className="break-words">{workspace.message}</p>}
             {/* Pause/resume denials (e.g. running workspace quota) would
                 otherwise be silent — the webhook message lands here. */}
-            {action.isError && <p className="text-xs text-danger">{action.error.message}</p>}
-            {nextTransitionLabel(workspace.nextTransition) && (
-              <p className="text-xs text-muted">
-                ⏰ {nextTransitionLabel(workspace.nextTransition)}
+            {action.isError && (
+              <p role="alert" className="break-words text-danger">
+                {action.error.message}
               </p>
             )}
           </>
         }
         menuItems={[
-          { label: t('portal.connectionSettings'), onClick: () => setSettingsOpen(true) },
+          {
+            label: workspace.paused ? t('portal.resume') : t('portal.pause'),
+            onClick: onToggle,
+            disabled: toggleDisabled,
+          },
           {
             label: t('portal.openInSplitView'),
             onClick: () => navigate(`/view?ws=${workspace.id}`),
           },
+          { label: t('portal.connectionSettings'), onClick: () => setSettingsOpen(true) },
           { label: t('portal.events.menu'), onClick: () => setEventsOpen(true) },
         ]}
         buttons={
           <>
             <button
-              onClick={onOpen}
-              disabled={phase === 'Failed' || phase === 'Terminating'}
-              className="btn-primary flex-1"
+              ref={mainButton}
+              type="button"
+              onClick={failed ? () => setEventsOpen(true) : onOpen}
+              disabled={phase === 'Terminating'}
+              className={`${down || failed ? 'btn-outline' : 'btn-primary'} flex-1 py-2`}
             >
-              {phase === 'Running'
-                ? t('portal.open')
-                : phase === 'Paused' || phase === 'Stopped'
-                  ? t('portal.wakeAndOpen')
-                  : t('portal.starting')}
+              {openLabel()}
             </button>
-            <button
-              onClick={() => {
-                // Pausing is a boundary: it deletes a home awaiting deletion.
-                if (
-                  !workspace.paused &&
-                  workspace.homeDeletionPending &&
-                  !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
-                )
-                  return;
-                action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
-              }}
-              disabled={action.isPending || settling}
-              className="btn-outline"
-            >
-              {workspace.paused ? t('portal.resume') : t('portal.pause')}
-            </button>
+            {/* Elsewhere the menu still has it, and Resume. */}
+            {!workspace.paused && !down && !failed && phase !== 'Terminating' && (
+              <button
+                type="button"
+                // Pausing unmounts this button: keep the focus on the card.
+                onClick={() => {
+                  if (onToggle()) mainButton.current?.focus();
+                }}
+                disabled={toggleDisabled}
+                aria-label={t('portal.pause')}
+                title={t('portal.pause')}
+                className="btn-outline px-2.5 py-2"
+              >
+                <Icon name="pause" strokeWidth={2.6} />
+              </button>
+            )}
           </>
         }
         onDelete={() => setDeleting(true)}

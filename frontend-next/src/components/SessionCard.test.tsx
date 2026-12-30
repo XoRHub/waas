@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { SessionTarget } from '@/lib/target';
-import { SessionCard } from './SessionCard';
+import { FolderedGrid, SessionCard } from './SessionCard';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
@@ -19,6 +19,7 @@ vi.mock('@/lib/api', () => ({
 afterEach(() => {
   vi.restoreAllMocks();
   apiMock.api.post.mockClear();
+  apiMock.api.patch.mockClear();
 });
 
 const target = (over: Partial<SessionTarget> = {}): SessionTarget => ({
@@ -44,7 +45,7 @@ const target = (over: Partial<SessionTarget> = {}): SessionTarget => ({
 
 const renderCard = (t: SessionTarget, phase: 'Running' | 'Paused' = 'Running') => {
   signIn({ username: 'marc' });
-  renderWithProviders(
+  return renderWithProviders(
     <SessionCard
       target={t}
       phase={phase}
@@ -55,19 +56,29 @@ const renderCard = (t: SessionTarget, phase: 'Running' | 'Paused' = 'Running') =
   );
 };
 
-describe('SessionCard description tooltip', () => {
-  it('shows a "?" next to the subtitle carrying the template description', () => {
-    // templateDrifted off: the drift badge has its own role=tooltip.
-    renderCard(
-      target({ description: 'Full XFCE desktop, VNC + RDP + SSH.', templateDrifted: false }),
-    );
-    expect(screen.getByText('?')).toBeTruthy();
-    expect(screen.getByRole('tooltip').textContent).toBe('Full XFCE desktop, VNC + RDP + SSH.');
-  });
-
-  it('renders no "?" without a description (remote machines, bare templates)', () => {
+describe('SessionCard description', () => {
+  it('shows the template description, or nothing', () => {
+    renderCard(target({ description: 'Full XFCE desktop.' }));
+    expect(screen.getByText('Full XFCE desktop.')).toHaveAttribute('title', 'Full XFCE desktop.');
+    cleanup();
     renderCard(target());
-    expect(screen.queryByText('?')).toBeNull();
+    expect(screen.queryByText('Full XFCE desktop.')).toBeNull();
+    // Nothing takes its place under the title.
+    expect(screen.getByRole('heading').parentElement!.nextElementSibling).not.toHaveClass(
+      'truncate',
+    );
+  });
+});
+
+describe('SessionCard logo', () => {
+  it('draws the protocol of a machine whose OS nobody knows', () => {
+    const { container } = renderCard(target());
+    expect(container.querySelector('img')).not.toBeNull();
+    cleanup();
+    const remote = renderCard(
+      target({ capabilities: { ...target().capabilities, hasPhase: false } }),
+    );
+    expect(remote.container.querySelector('img')).toBeNull();
   });
 });
 
@@ -84,37 +95,78 @@ describe('SessionCard settings notice', () => {
   });
 });
 
-describe('SessionCard experimental pill', () => {
-  const card = () =>
+describe('SessionCard protocols', () => {
+  const card = (...names: string[]) =>
     target({
       templateDrifted: false,
-      protocols: [{ name: 'vnc' }, { name: 'rdp' }] as SessionTarget['protocols'],
+      protocols: names.map((name) => ({ name })),
+      defaultProtocol: names[0],
     });
-  const serve = (vnc: boolean, rdp: boolean) =>
-    apiMock.route('/api/v1/meta/protocols', [
-      { ...servedProtocol('vnc'), experimental: vnc },
-      { ...servedProtocol('rdp'), experimental: rdp },
-    ]);
+  const serve = (...experimental: string[]) =>
+    apiMock.route(
+      '/api/v1/meta/protocols',
+      ['vnc', 'rdp', 'kasmvnc'].map((name) => ({
+        ...servedProtocol(name),
+        experimental: experimental.includes(name),
+      })),
+    );
 
   it('flags an experimental active protocol, explained on keyboard focus', async () => {
-    serve(true, false);
-    renderCard(card());
+    serve('kasmvnc');
+    renderCard(card('kasmvnc'));
 
-    const pill = await screen.findByRole('button', {
-      name: en.admin.templatesPage.experimental,
-    });
-    expect(pill).toHaveAccessibleDescription(en.portal.experimentalHint);
-    // jsdom applies no CSS: assert the variant that reveals the bubble.
-    expect(screen.getByRole('tooltip').className).toContain('group-has-[:focus-visible]:block');
+    const badge = await screen.findByRole('button', { name: /^KasmVNC\s*Experimental$/ });
+    expect(badge).toHaveAccessibleDescription(en.portal.experimentalHint);
+    // jsdom applies no CSS: assert the class that shows the bubble.
+    const bubble = screen.getByRole('tooltip');
+    expect(bubble).toHaveClass('hidden');
+    for (let i = 0; i < 5 && document.activeElement !== badge; i++) await userEvent.tab();
+    expect(bubble).toHaveClass('block');
+    await userEvent.keyboard('{Escape}');
+    expect(bubble).toHaveClass('hidden');
+    expect(badge).toHaveFocus();
+  });
+
+  it('toggles the explanation on tap, and closes it on a tap elsewhere', async () => {
+    renderCard(target({ templateDrifted: false, protocolSettingsIgnored: true }));
+    const badge = screen.getByRole('button', { name: en.portal.settingsIgnored.badge });
+    const bubble = screen.getByRole('tooltip');
+    const tap = (on: Element) => userEvent.pointer({ keys: '[TouchA]', target: on });
+
+    await tap(badge);
+    expect(bubble).toHaveClass('block');
+    await tap(badge);
+    expect(bubble).toHaveClass('hidden');
+    await tap(badge);
+    await tap(screen.getByRole('heading'));
+    expect(bubble).toHaveClass('hidden');
   });
 
   it('ignores the flag of an inactive protocol', async () => {
-    serve(false, true);
-    renderCard(card());
+    serve('rdp');
+    renderCard(card('vnc', 'rdp'));
 
     await vi.waitFor(() => expect(apiMock.api.get).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByText(en.admin.templatesPage.experimental)).toBeNull();
+  });
+
+  it('offers no switch for a single protocol', () => {
+    serve();
+    renderCard(card('vnc'));
+    expect(screen.getByText('VNC')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'VNC' })).toBeNull();
+  });
+
+  it('switches to another protocol the target serves', async () => {
+    serve();
+    renderCard(card('vnc', 'rdp'));
+    expect(screen.getByRole('button', { name: 'VNC' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'RDP' }));
+    expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
+      preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } },
+    });
   });
 });
 
@@ -143,7 +195,7 @@ describe('SessionCard drift badge', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderCard(target());
 
-    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+    await userEvent.click(screen.getByRole('button', { name: en.portal.drift.badge }));
 
     expect(window.confirm).toHaveBeenCalled();
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/reload');
@@ -153,7 +205,11 @@ describe('SessionCard drift badge', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderCard(target({ homeDeletionPending: true }));
 
-    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+    // One notice: the deletion outranks the update that causes it.
+    expect(screen.queryByText(en.portal.drift.badge)).toBeNull();
+    const notice = screen.getByRole('button', { name: en.portal.drift.filesBadge });
+    expect(notice).toHaveAccessibleDescription(/PERMANENTLY DELETES.*next pause.*Copy the files/);
+    await userEvent.click(notice);
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('PERMANENTLY DELETED'));
     expect(apiMock.api.post).not.toHaveBeenCalled();
@@ -163,7 +219,7 @@ describe('SessionCard drift badge', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderCard(target());
 
-    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+    await userEvent.click(screen.getByRole('button', { name: en.portal.drift.badge }));
 
     expect(apiMock.api.post).not.toHaveBeenCalled();
   });
@@ -174,7 +230,9 @@ describe('SessionCard drift badge', () => {
 
     // The badge and its tooltip stay (the pending update is real), but a
     // down workspace converges at its next start — no reload to trigger.
-    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+    const notice = screen.getByRole('button', { name: en.portal.drift.badge });
+    expect(notice).toHaveAccessibleDescription(/Why\?.*When\?.*it applies by itself/);
+    await userEvent.click(notice);
 
     expect(confirm).not.toHaveBeenCalled();
     expect(apiMock.api.post).not.toHaveBeenCalled();
@@ -186,7 +244,7 @@ describe('SessionCard drift badge', () => {
       target({ capabilities: { ...target().capabilities, reload: false, hasPhase: false } }),
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /configuration changed/i }));
+    await userEvent.click(screen.getByRole('button', { name: en.portal.drift.badge }));
 
     expect(confirm).not.toHaveBeenCalled();
     expect(apiMock.api.post).not.toHaveBeenCalled();
@@ -194,7 +252,7 @@ describe('SessionCard drift badge', () => {
 
   it('shows no badge without pending drift', () => {
     renderCard(target({ templateDrifted: false }));
-    expect(screen.queryByRole('button', { name: /configuration changed/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.portal.drift.badge })).toBeNull();
   });
 });
 
@@ -210,9 +268,65 @@ describe('SessionCard menu', () => {
         menuItems={[{ label: 'Events', onClick: () => {} }]}
       />,
     );
-    const trigger = screen.getByRole('button', { name: '⋯' });
+    const trigger = screen.getByRole('button', { name: 'Actions for Marc box' });
     await userEvent.click(trigger);
     await userEvent.click(screen.getByText('Events'));
     expect(trigger).toHaveFocus();
+    await userEvent.click(trigger);
+    await userEvent.tab();
+    await userEvent.keyboard('{Escape}');
+    expect(trigger).toHaveFocus();
+  });
+
+  it('deletes from the menu, after the confirmation', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onDelete = vi.fn();
+    signIn({ username: 'marc' });
+    renderWithProviders(
+      <SessionCard
+        target={target()}
+        buttons={<></>}
+        onDelete={onDelete}
+        deletePending={false}
+        deleteConfirm="Sure?"
+      />,
+    );
+    const remove = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Actions for Marc box' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    };
+    await remove();
+    expect(confirm).toHaveBeenCalledWith('Sure?');
+    expect(onDelete).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await remove();
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+});
+
+describe('FolderedGrid', () => {
+  const items = [{ id: 'a' }, { id: 'b' }];
+  const grid = (workspaceFolders?: Record<string, string>) => {
+    signIn({ username: 'marc', preferences: { workspaceFolders } });
+    renderWithProviders(
+      <FolderedGrid items={items} renderCard={(i) => <p key={i.id}>{i.id}</p>} />,
+    );
+  };
+
+  it('has no heading without folders', () => {
+    grid();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('a')).toBeInTheDocument();
+  });
+
+  it('groups by folder, each group collapsing on its own', async () => {
+    grid({ a: 'API' });
+    const folder = screen.getByRole('button', { name: /API\s*1/ });
+    const unfiled = screen.getByRole('button', { name: /Unfiled\s*1/ });
+    await userEvent.click(folder);
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('a')).toBeNull();
+    expect(unfiled).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('b')).toBeInTheDocument();
   });
 });

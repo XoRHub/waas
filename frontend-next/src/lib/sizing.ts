@@ -1,5 +1,5 @@
 import { parseCpu, parseMemory } from '@/lib/quantity';
-import type { CatalogImage, QuotaStatus } from '@/types';
+import type { CatalogImage, QuotaStatus, Workspace, WorkspaceTemplate } from '@/types';
 
 // Slider steps: 0.25 vCPU and 256Mi, shared by creation and runtime settings.
 export const CPU_STEP = 250;
@@ -37,6 +37,10 @@ export const templateSizing = (tpl?: {
   requests?: Record<string, string>;
   limits?: Record<string, string>;
 }): Amounts => ({ ...tpl?.requests, ...tpl?.limits });
+
+// A workspace's own sizing replaces its template's whole block, as on the server.
+export const workspaceSizing = (ws: Workspace, tpl?: WorkspaceTemplate): Amounts =>
+  ws.runtime?.resources ?? templateSizing(tpl);
 
 // What the user did not touch is never resized: that value stays on the
 // slider even outside today's bounds (the server enforces the caps).

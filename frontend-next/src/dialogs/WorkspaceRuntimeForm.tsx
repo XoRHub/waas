@@ -18,7 +18,14 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
-import { CPU_STEP, MEM_STEP, keepStored, sizingBounds, templateSizing } from '@/lib/sizing';
+import {
+  CPU_STEP,
+  MEM_STEP,
+  keepStored,
+  sizingBounds,
+  templateSizing,
+  workspaceSizing,
+} from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
 import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
@@ -113,18 +120,20 @@ export function WorkspaceRuntimeForm({
   // current sizing back (the quota's `used` already counts this
   // workspace — without the correction the slider could not even keep
   // the current value). The webhook re-checks the real limits anyway.
-  const tplSizing = templateSizing(template);
-  const currentCpu = workspace.runtime?.resources?.cpu ?? tplSizing.cpu;
-  const currentMem = workspace.runtime?.resources?.memory ?? tplSizing.memory;
+  const { cpu: currentCpu, memory: currentMem } = workspaceSizing(workspace, template);
   const remaining = (kind: 'cpu' | 'memory', parse: (s: string) => number, current?: string) => {
     const limit = q?.limits?.[kind];
     if (!limit) return undefined;
-    return parse(limit) - parse(q?.used?.[kind] ?? '0') + (current ? parse(current) : 0);
+    // An amount the sizing leaves out is counted at the image default.
+    const counted = current ?? image?.defaults?.[kind];
+    return parse(limit) - parse(q?.used?.[kind] ?? '0') + (counted ? parse(counted) : 0);
   };
   const sized = sizingBounds({
     image,
     quota: q,
     current: { cpu: currentCpu, memory: currentMem },
+    // Last resort for an amount the workspace's own sizing leaves out.
+    requests: templateSizing(template),
     left: {
       cpu: remaining('cpu', parseCpu, currentCpu),
       memory: remaining('memory', parseMemory, currentMem),
