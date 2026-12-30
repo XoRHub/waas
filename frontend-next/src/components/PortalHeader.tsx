@@ -1,27 +1,35 @@
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductVersion } from '@/components/ProductVersion';
 import { UserMenu } from '@/components/UserMenu';
+import { useAuthStore } from '@/stores/authStore';
 
 export type PortalTab = 'workspaces' | 'remote' | 'volumes';
 
-/** The header of the user pages: logo, tabs, account. */
+/** The header of every page: logo, tabs, account. */
 export function PortalHeader({
   active,
   remoteEnabled,
   onSelect,
 }: {
   /** Absent: on none of them. */
-  active?: PortalTab;
+  active?: PortalTab | 'admin';
   remoteEnabled: boolean;
   onSelect: (tab: PortalTab) => void;
 }) {
   const { t } = useTranslation();
-  const tabButton = (id: PortalTab, label: string) => (
+  const navigate = useNavigate();
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+  const tabButton = (
+    id: PortalTab | 'admin',
+    label: string,
+    onClick = () => onSelect(id as PortalTab),
+  ) => (
     <button
       type="button"
       aria-current={active === id ? 'page' : undefined}
-      onClick={() => onSelect(id)}
+      onClick={onClick}
       className={`focus-ring border-b-3 px-3 py-2.5 text-ink ${
         active === id ? 'border-primary font-bold' : 'border-transparent hover:border-line-strong'
       }`}
@@ -48,6 +56,7 @@ export function PortalHeader({
         {tabButton('workspaces', t('portal.tabWorkspaces'))}
         {remoteEnabled && tabButton('remote', t('remote.tab'))}
         {tabButton('volumes', t('volumes.tab'))}
+        {isAdmin && tabButton('admin', t('admin.title'), () => void navigate('/admin'))}
       </nav>
       <div className="md:ml-auto">
         <UserMenu />

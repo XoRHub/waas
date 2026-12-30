@@ -13,6 +13,11 @@ export function formatDateTime(
   return new Date(iso).toLocaleString();
 }
 
+/** The day alone, in the language of the page: "Dec 12, 2026". */
+export function formatDate(iso: string, language: string): string {
+  return new Date(iso).toLocaleDateString(language, { dateStyle: 'medium' });
+}
+
 /** "3 min. ago", "2 hr. ago", in the language of the page. */
 export function formatAgo(iso: string, language: string, now = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
