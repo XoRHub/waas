@@ -60,7 +60,7 @@ const mount = (
 /** What the session's wrapper page posts about the page it framed. */
 const report = async (
   frame: HTMLIFrameElement,
-  waas: 'ready' | 'failed',
+  waas: 'ready' | 'frame' | 'failed',
   origin = window.location.origin,
 ) => {
   // The iframe is in the DOM at commit, before the passive effect that
@@ -108,9 +108,9 @@ describe('SelkiesViewer', () => {
     expect(frame()!.hasAttribute('sandbox')).toBe(false);
 
     // Only that origin is listened to: not the portal's own any more.
-    await report(frame()!, 'ready');
+    await report(frame()!, 'frame');
     expect(onStateChange).not.toHaveBeenCalled();
-    await report(frame()!, 'ready', there);
+    await report(frame()!, 'frame', there);
     expect(onStateChange).toHaveBeenCalledWith('connected');
   });
 
@@ -133,10 +133,12 @@ describe('SelkiesViewer', () => {
     );
   });
 
-  it('reports connected, and takes the keyboard when asked to, once the client page loaded', async () => {
+  it('reports connected, and takes the keyboard when asked to, once the desktop shows', async () => {
     const { frame, onStateChange, onEnd } = mount(true);
     await waitFor(() => expect(frame()).not.toBeNull());
     await report(frame()!, 'ready');
+    expect(onStateChange).not.toHaveBeenCalled();
+    await report(frame()!, 'frame');
     expect(onStateChange).toHaveBeenCalledWith('connected');
     expect(onEnd).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(frame());

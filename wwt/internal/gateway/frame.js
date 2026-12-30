@@ -172,6 +172,63 @@
     }
   };
 
+  // The desktop's first picture, told once per document of the client.
+  // Neither client says it to its parent, so it is taken where the picture
+  // lands: KasmVNC (1.5.1) draws every rectangle on its canvas; Selkies
+  // (2.3.1) draws on #videoCanvas too, or hides that canvas once its other
+  // sink (a video element, a worker's canvas) has rendered a frame.
+  const SCREEN = '#noVNC_container canvas, #videoCanvas';
+  const DRAWS = [
+    ['CanvasRenderingContext2D', 'drawImage'],
+    ['CanvasRenderingContext2D', 'fillRect'],
+    ['CanvasRenderingContext2D', 'putImageData'],
+    ['WebGLRenderingContext', 'drawArrays'],
+    ['WebGL2RenderingContext', 'drawArrays'],
+  ];
+  // KasmVNC resizing its canvas puts back what it held, black before the
+  // first frame.
+  const isBlack = ({ data }) => {
+    for (let i = 0; i < data.length; i++) if (data[i] && i % 4 !== 3) return false;
+    return true;
+  };
+  let watched;
+  let unwatch = () => {};
+  const watchFirstFrame = () => {
+    try {
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      if (!doc || doc === watched) return;
+      // The window may be the last document's (about:blank): never patched twice.
+      unwatch();
+      watched = doc;
+      const undo = [];
+      unwatch = () => undo.splice(0).forEach((fn) => fn());
+      const drawn = () => {
+        unwatch();
+        toPortal({ waas: 'frame' });
+      };
+      const sink = new MutationObserver((changes) => {
+        const hidden = ({ target: el }) => el.id === 'videoCanvas' && el.style.display === 'none';
+        if (changes.some(hidden)) drawn();
+      });
+      sink.observe(doc, { subtree: true, attributeFilter: ['style'] });
+      undo.push(() => sink.disconnect());
+      for (const [type, name] of DRAWS) {
+        const proto = win[type]?.prototype;
+        const draw = proto?.[name];
+        if (!draw) continue;
+        proto[name] = function (...args) {
+          draw.apply(this, args);
+          if (!undo.length || !this.canvas.matches?.(SCREEN)) return;
+          if (name !== 'putImageData' || !isBlack(args[0])) drawn();
+        };
+        undo.push(() => (proto[name] = draw));
+      }
+    } catch {
+      // not the client's document
+    }
+  };
+
   // The portal's two shortcuts, and nothing else: they are kept from the
   // desktop, its listeners on the window included, and named to the
   // portal. No other key ever leaves this page.
@@ -201,6 +258,8 @@
     } catch {
       // not the client's window yet
     }
+    // As early: a frame may be drawn before the load event.
+    watchFirstFrame();
   };
   const bindEarly = () => {
     clearInterval(binding);

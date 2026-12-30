@@ -908,7 +908,22 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     ) => fromFrame({ waas: 'client', ...data }, opts);
     // The served vnc.html, as the wrapper page reports it.
     const loadClient = () => fromFrame({ waas: 'ready' });
-    return { pane, onStateChange, container, frame, fromFrame, fromClient, loadClient, rerender };
+    // The client connected, then the desktop's first frame.
+    const connect = () => {
+      fromClient({ action: 'connection_state', value: 'connected' });
+      fromFrame({ waas: 'frame' });
+    };
+    return {
+      pane,
+      onStateChange,
+      container,
+      frame,
+      fromFrame,
+      fromClient,
+      loadClient,
+      connect,
+      rerender,
+    };
   };
 
   it("sets the session cookie, then loads the wrapper page of the session's kasmvnc route with the client's settings and no token", async () => {
@@ -1051,13 +1066,17 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(container.querySelector('iframe')).toBeNull();
   });
 
-  it('drives the pane state from the client connection_state, not from onLoad', async () => {
-    const { onStateChange, container, fromClient, loadClient } = await renderKasm();
+  it("drives the pane state from the client connection_state and the desktop's first frame, not from onLoad", async () => {
+    const { onStateChange, container, fromFrame, fromClient, loadClient } = await renderKasm();
 
     loadClient();
     expect(onStateChange).not.toHaveBeenCalledWith('connected');
 
+    // Connected, but nothing to show yet: the loader stays.
     fromClient({ action: 'connection_state', value: 'connected' });
+    expect(onStateChange).not.toHaveBeenCalledWith('connected');
+    expect(screen.getByText('connect.connecting')).toBeTruthy();
+    fromFrame({ waas: 'frame' });
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     // The client's own auto-reconnect is transient: back to connecting.
@@ -1147,16 +1166,16 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(screen.getByText('connect.connecting')).toBeTruthy();
   });
 
-  it('focuses the iframe on the first connect when autoFocus is set', async () => {
-    const { frame, fromClient } = await renderKasm(undefined, true);
+  it('focuses the iframe on the first frame when autoFocus is set', async () => {
+    const { frame, connect } = await renderKasm(undefined, true);
 
-    fromClient({ action: 'connection_state', value: 'connected' });
+    connect();
     expect(document.activeElement).toBe(frame);
 
     // A desktop repeating the message does not take the keyboard back.
     const elsewhere = document.body.appendChild(document.createElement('button'));
     elsewhere.focus();
-    fromClient({ action: 'connection_state', value: 'connected' });
+    connect();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
   });
@@ -1173,7 +1192,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   it('counts the input the wrapper page reports as activity', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
-      const { onStateChange, frame, fromFrame, fromClient, loadClient } = await renderKasm({
+      const { onStateChange, frame, fromFrame, connect, loadClient } = await renderKasm({
         clipboardCopy: true,
         clipboardPaste: true,
         fileUpload: false,
@@ -1183,7 +1202,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         idleDisconnectSeconds: 300,
       });
       loadClient();
-      fromClient({ action: 'connection_state', value: 'connected' });
+      connect();
 
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -1437,8 +1456,8 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   });
 
   it('tears the iframe session down before the reconnect opens a new one', async () => {
-    const { pane, onStateChange, container, frame, fromClient } = await renderKasm();
-    fromClient({ action: 'connection_state', value: 'connected' });
+    const { pane, onStateChange, container, frame, connect } = await renderKasm();
+    connect();
     onStateChange.mockClear();
     const events: string[] = [];
     const remove = window.removeEventListener.bind(window);
@@ -1544,7 +1563,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
-            data: { waas: 'client', action: 'connection_state', value: 'connected' },
+            data: { waas: 'frame' },
             source: frame.contentWindow,
             origin: window.location.origin,
           }),

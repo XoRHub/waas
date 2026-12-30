@@ -419,6 +419,7 @@ served from another origin than the portal's (§ Two hostnames).
 | Direction | Message | Meaning |
 |---|---|---|
 | page → portal | `{waas: 'ready'}` | the framed page is the client: it is `text/html` and matches the annex's marker (`#noVNC_container`; `script` for Selkies, whose client has no element of its own). Sent at every load of the client |
+| page → portal | `{waas: 'frame'}` | the desktop's first picture is on the client's screen (§ First frame). Once per document of the client; `frontend-next` keeps its loader up until then, `frontend` ignores it |
 | page → portal | `{waas: 'failed'}` | the framed page is not the client: wwt refusing the request in plain text, an ingress 502/503 |
 | page → portal | `{waas: 'active'}` | user input in the client (the pane's own list of events), once a second at most: feeds the pane's idle timer |
 | page → portal | `{waas: 'key', key: 'menu' \| 'escape'}` | `Ctrl+Alt+M` or `Escape`, while the portal says it takes it (`keys` below): kept from the client's own handlers, those on its window included (Selkies; the page adds its listener there before the client's scripts run, see `bindEarly` in `frame.js` for the limit), and replayed by the portal on its own window, where its handlers listen. No other key leaves the page. So on a page with a session menu the overlay shortcut does not reach a KasmVNC desktop, whereas guac sessions forward it as well |
@@ -469,6 +470,28 @@ served from another origin than the portal's (§ Two hostnames).
   script and style by hash, framing of its own origin, and nothing else
   (`default-src 'none'`), `frame-ancestors 'self'` (the portal's origin
   with two hostnames), `nosniff` and `Referrer-Policy: no-referrer`.
+
+### First frame
+
+Neither client tells its parent that the desktop shows: KasmVNC posts
+`connection_state: connected` before any picture, Selkies posts nothing.
+The page therefore watches where the picture lands (`watchFirstFrame`,
+`frame.js`), from the moment the client's document exists and until the
+first frame only.
+
+- **KasmVNC** (1.5.1): the first drawing call on a canvas of
+  `#noVNC_container` (`drawImage`, `fillRect`, `putImageData`, WebGL
+  `drawArrays`), by wrapping these methods in the client's window. The
+  black image the client puts back when it resizes an empty canvas does
+  not count.
+- **Selkies** (2.3.1): `#videoCanvas` is drawn on (the same calls), or is
+  hidden, which the client does once its other sink, `#videoStream` or
+  the canvas of its worker, has rendered a frame.
+- **Never told**: an older wwt, a client that renamed these elements, a
+  background tab, where a browser draws nothing. `frontend-next` shows
+  the desktop 10 s after the connection whatever happens
+  (`FIRST_FRAME_MS`, `DesktopFrame.tsx`). Check these elements again at each
+  release of the clients.
 
 ### Key remap
 
