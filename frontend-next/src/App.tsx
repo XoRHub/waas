@@ -15,6 +15,7 @@ import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
 import { PortalPage } from '@/pages/PortalPage';
 import { ConnectPage } from '@/pages/ConnectPage';
 import { SplitViewPage } from '@/pages/SplitViewPage';
+import { NewWorkspacePage } from '@/pages/NewWorkspacePage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { AdminLayout } from '@/pages/admin/AdminLayout';
 import { FleetPage } from '@/pages/admin/FleetPage';
@@ -60,6 +61,7 @@ const router = createBrowserRouter(
       <Route element={<ProtectedRoute />}>
         <Route element={<PageFrame />}>
           <Route path="/" element={<PortalPage />} />
+          <Route path="/workspaces/new" element={<NewWorkspacePage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
         <Route path="/workspaces/:id/connect" element={<ConnectPage />} />

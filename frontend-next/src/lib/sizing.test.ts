@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogImage, QuotaStatus } from '@/types';
-import { clampRange, sizingBounds, templateSizing } from './sizing';
+import { clampRange, overCaps, sizingBounds, templateSizing } from './sizing';
 
 describe('clampRange', () => {
   it('caps the max at the tightest of image/policy/remaining', () => {
@@ -48,6 +48,17 @@ describe('sizingBounds', () => {
       max: 512 * 1024 ** 2,
       initial: 512 * 1024 ** 2,
     });
+  });
+});
+
+describe('overCaps', () => {
+  it('reports what passes its tightest cap, and leaves the unknown to the server', () => {
+    const caps = { cpu: [undefined, 2000, 1000], memory: [NaN], storage: [-5] };
+    expect(overCaps({ cpu: 1000, memory: 8, storage: NaN }, caps)).toEqual([]);
+    expect(overCaps({ cpu: 1001, memory: 8, storage: 1 }, caps)).toEqual([
+      { kind: 'cpu', need: 1001, max: 1000 },
+      { kind: 'storage', need: 1, max: 0 },
+    ]);
   });
 });
 

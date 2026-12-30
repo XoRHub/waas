@@ -1,6 +1,8 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuota } from '@/hooks/useApi';
-import { parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import { formatCpu, formatMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import type { QuotaStatus } from '@/types';
 
 const inCores = (q: string) => parseCpu(q) / 1000;
 const inGi = (q: string) => parseMemory(q) / parseMemory('1Gi');
@@ -76,6 +78,44 @@ function Gauge({ label, used, limit, parse, unit = '' }: GaugeProps) {
   );
 }
 
+const AMOUNTS = {
+  storage: { label: 'portal.quotaStorage', parse: inGi, unit: ' Gi' },
+  memory: { label: 'portal.memory', parse: inGi, unit: ' Gi' },
+  cpu: { label: 'portal.cpu', parse: inCores, unit: undefined },
+};
+type AmountKey = keyof typeof AMOUNTS;
+
+const amountGauge = (t: TFunction, q: QuotaStatus, key: AmountKey): GaugeProps => ({
+  ...AMOUNTS[key],
+  label: t(AMOUNTS[key].label),
+  used: q.used?.[key] ?? '0',
+  limit: q.limits?.[key],
+});
+
+/** The capped amounts as they would be with `adds` (millicores or bytes) on top. */
+export function QuotaWith({ adds }: { adds: Partial<Record<AmountKey, number>> }) {
+  const { t } = useTranslation();
+  const q = useQuota().data?.data;
+  if (!q) return null;
+  const gauges = (Object.keys(adds) as AmountKey[]).flatMap((key) => {
+    const gauge = amountGauge(t, q, key);
+    const [parse, format] = key === 'cpu' ? [parseCpu, formatCpu] : [parseMemory, formatMemory];
+    const total = parse(gauge.used) + (adds[key] ?? NaN);
+    return gauge.limit == null || Number.isNaN(total) ? [] : [{ ...gauge, used: format(total) }];
+  });
+  if (gauges.length === 0) return null;
+  return (
+    <div className="space-y-2 text-ink">
+      <p className="text-sm font-semibold">{t('portal.create.quotaWith')}</p>
+      <div className="flex flex-wrap gap-x-8 gap-y-3 *:w-40">
+        {gauges.map((gauge) => (
+          <Gauge key={gauge.label} {...gauge} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function QuotaGauges() {
   const { t } = useTranslation();
   const q = useQuota().data?.data;
@@ -88,20 +128,13 @@ export function QuotaGauges() {
     limit: limit?.toString(),
     parse: Number,
   });
-  const amount = (label: string, key: string, parse: GaugeProps['parse'], unit?: string) => ({
-    label,
-    used: q.used?.[key] ?? '0',
-    limit: q.limits?.[key],
-    parse,
-    unit,
-  });
   const workspaces = count(t('portal.quotaWorkspaces'), q.usedWorkspaces, q.maxWorkspaces);
   const running = count(t('portal.quotaRunning'), q.runningWorkspaces, q.maxRunningWorkspaces);
   // The server's number (same computation as the admission enforcement),
   // retained volumes included.
-  const storage = amount(t('portal.quotaStorage'), 'storage', inGi, ' Gi');
-  const memory = amount(t('portal.memory'), 'memory', inGi, ' Gi');
-  const cpu = amount(t('portal.cpu'), 'cpu', inCores);
+  const storage = amountGauge(t, q, 'storage');
+  const memory = amountGauge(t, q, 'memory');
+  const cpu = amountGauge(t, q, 'cpu');
 
   return (
     <div className="w-full space-y-3 text-ink">

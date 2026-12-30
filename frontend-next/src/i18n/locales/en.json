@@ -18,7 +18,9 @@
     "close": "Close",
     "yamlTabHint": "Tab indents. To leave the editor, press Escape, then Tab.",
     "yamlTabReleasedHint": "Tab now leaves the editor. Typing makes it indent again.",
-    "unreachable": "Can't reach the server right now. Your session may still be valid — try again in a moment."
+    "unreachable": "Can't reach the server right now. Your session may still be valid — try again in a moment.",
+    "leaveHint": "What you entered will be lost.",
+    "leave": "Leave the page"
   },
   "login": {
     "title": "Welcome to your new desktop",
@@ -134,7 +136,6 @@
     "tabWorkspaces": "My workspaces",
     "loadError": "Your workspaces could not be loaded. Check your connection and try again.",
     "noTemplates": "No template available — contact your administrator.",
-    "templatePlaceholder": "Select a template…",
     "showAdvancedParams": "Show advanced parameters",
     "advancedModeHint": "Deviations from the template, limited to what your policy and the template allow. Every override is recorded in the audit trail.",
     "envName": "NAME",
@@ -213,6 +214,62 @@
       "environment": "Environment",
       "schedule": "Schedule",
       "nothingEditable": "This template delegates no runtime setting you can reconfigure."
+    },
+    "create": {
+      "steps": {
+        "desktop": "Desktop",
+        "files": "Files",
+        "size": "Size",
+        "options": "Options",
+        "check": "Check"
+      },
+      "title": {
+        "desktop": "Which desktop do you want?",
+        "files": "With which files?",
+        "size": "How much power do you need?",
+        "options": "Any preferences?",
+        "check": "All good?"
+      },
+      "intro": {
+        "desktop": "Choose a template, then give your workspace a name.",
+        "files": "An empty volume, or the files of a workspace you deleted.",
+        "size": "The template's size suits most uses.",
+        "options": "Everything here is optional.",
+        "check": "Read it through before you create your workspace."
+      },
+      "progress": "Step {{step}} of {{total}}",
+      "continue": "Continue",
+      "back": "Back",
+      "search": "Search a template by name",
+      "count_one": "{{count}} template",
+      "count_other": "{{count}} templates",
+      "selected": "Selected: {{name}}",
+      "nameHint": "Leave empty to get a generated name.",
+      "nameAuto": "Generated automatically",
+      "preview": "Preview",
+      "rights": "What you can change later",
+      "rightsAdmin": "As an administrator, you can change everything.",
+      "rightsUser": "Set by the template and your policy.",
+      "rightsNone": "Nothing: this template and your policy set everything.",
+      "quotaWith": "Your quota with this workspace",
+      "quotaAfter": "Left with this workspace: {{cpu}} / {{memory}}",
+      "sidecars": "Services running next to the desktop also count: {{size}}.",
+      "over": {
+        "cpu": "This workspace needs {{need}}, but you can use {{max}} at most.",
+        "memory": "This workspace needs {{need}} of memory, but you can use {{max}} at most.",
+        "storage": "This workspace needs {{need}} of storage, but you can use {{max}} at most.",
+        "computeFull": "Pause another workspace, or choose another template.",
+        "storageFull": "Delete a retained volume, or choose another template.",
+        "other": "Choose another template."
+      },
+      "name": "Name",
+      "emptyHome": "New empty volume, {{size}}",
+      "noHome": "This desktop keeps no files: they are erased each time it stops.",
+      "connectionDetails": "Connection details",
+      "settingsChanged": "Changed: {{names}}",
+      "scheduleTemplate": "The template's",
+      "scheduleCustom": "Your own",
+      "leaveTitle": "Leave without creating the workspace?"
     }
   },
   "remote": {

@@ -38,10 +38,10 @@ const BACKOFF_MAX_MS = 30_000;
 const BACKOFF_RESET_AFTER_MS = 10_000;
 
 /**
- * Live updates over SSE: one EventSource per app (mounted by the portal
- * and the admin console — sibling routes, never both at once). The
- * session never touches the URL: each (re)connect first POSTs
- * /auth/stream-token (authenticated by the session cookie) for a
+ * Live updates over SSE: one EventSource per app (mounted by the portal,
+ * the new workspace page and the admin console — sibling routes, never two
+ * at once). The session never touches the URL: each (re)connect first
+ * POSTs /auth/stream-token (authenticated by the session cookie) for a
  * short-lived waas-stream token, the only credential /events accepts in
  * the query string — and one that grants nothing else. The existing
  * polling stays untouched as the degraded mode — SSE only makes

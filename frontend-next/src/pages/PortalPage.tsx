@@ -1,41 +1,36 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { BrandLogo } from '@/components/BrandLogo';
-import { ProductVersion } from '@/components/ProductVersion';
-import { UserMenu } from '@/components/UserMenu';
+import { PortalHeader, type PortalTab } from '@/components/PortalHeader';
 import { ViewSwitch } from '@/components/ViewSwitch';
-import { CreateWorkspaceDialog } from '@/dialogs/CreateWorkspaceDialog';
 import { useQuota } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
+import { canMorph } from '@/lib/openWorkspace';
 import { QuotaGauges } from '@/sections/QuotaGauges';
 import { RemoteWorkspacesSection } from '@/sections/RemoteWorkspacesSection';
 import { VolumesSection } from '@/sections/VolumesSection';
 import { WorkspacesSection } from '@/sections/WorkspacesSection';
-import type { RemoteWorkspace, RetainedVolume } from '@/types';
+import type { RemoteWorkspace } from '@/types';
 
 export function PortalPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const quota = useQuota();
   useEvents(); // live card updates (SSE), polling as fallback
-  const [creating, setCreating] = useState(false);
-  // The retained volume the new workspace starts from.
-  const [reusing, setReusing] = useState<RetainedVolume | null>(null);
   // Remote create/edit state lives here so the primary action button
   // stays in the same slot whatever the active tab.
   const [remoteEditing, setRemoteEditing] = useState<RemoteWorkspace | 'new' | null>(null);
-  // Leaving a remote machine comes back to its card.
-  const fromRemote = useLocation().state?.tab === 'remote';
-  const [tab, setTab] = useState<'workspaces' | 'remote' | 'volumes'>(
-    fromRemote ? 'remote' : 'workspaces',
-  );
+  // In the history entry: coming back from another page finds its tab again.
+  const tab: PortalTab = useLocation().state?.tab ?? 'workspaces';
+  const selectTab = (id: PortalTab) => navigate('/', { replace: true, state: { tab: id } });
+  const create = (search = '') =>
+    navigate(`/workspaces/new${search}`, { viewTransition: canMorph() });
 
   // Remote Workspaces is policy-gated: the tab only exists when the
   // resolved policy (or the admin role) opts the user in. Coming back from
   // a machine shows it before the quota answers: the morph needs its card.
   const remoteEnabled =
-    quota.data?.data.features?.remoteWorkspaces ?? (fromRemote && quota.isPending);
+    quota.data?.data.features?.remoteWorkspaces ?? (tab === 'remote' && quota.isPending);
   const activeTab = tab === 'remote' && !remoteEnabled ? 'workspaces' : tab;
 
   const title = {
@@ -44,48 +39,9 @@ export function PortalPage() {
     volumes: t('volumes.title'),
   }[activeTab];
 
-  const tabButton = (id: typeof tab, label: string) => (
-    <button
-      type="button"
-      aria-current={activeTab === id ? 'page' : undefined}
-      onClick={() => setTab(id)}
-      className={`focus-ring border-b-3 px-3 py-2.5 text-ink ${
-        activeTab === id
-          ? 'border-primary font-bold'
-          : 'border-transparent hover:border-line-strong'
-      }`}
-    >
-      {label}
-    </button>
-  );
-
   return (
     <div className="flex-1">
-      <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:justify-start md:px-10">
-        <div className="relative flex shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('workspaces');
-              navigate('/');
-            }}
-            aria-label={t('portal.title')}
-            className="focus-ring"
-          >
-            <BrandLogo className="h-8" />
-          </button>
-          <ProductVersion />
-        </div>
-        {/* Narrow screens: a line of its own, under the logo and the account. */}
-        <nav className="order-last flex w-full flex-wrap md:order-none md:w-auto">
-          {tabButton('workspaces', t('portal.tabWorkspaces'))}
-          {remoteEnabled && tabButton('remote', t('remote.tab'))}
-          {tabButton('volumes', t('volumes.tab'))}
-        </nav>
-        <div className="md:ml-auto">
-          <UserMenu />
-        </div>
-      </header>
+      <PortalHeader active={activeTab} remoteEnabled={remoteEnabled} onSelect={selectTab} />
 
       <main className="mx-auto max-w-6xl px-5 py-8 md:py-12">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -99,7 +55,7 @@ export function PortalPage() {
             {/* Single create action, same slot on every tab. */}
             <button
               type="button"
-              onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : setCreating(true))}
+              onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : create())}
               className="btn-outline py-2"
             >
               <span aria-hidden="true">+ </span>
@@ -109,22 +65,18 @@ export function PortalPage() {
           {activeTab !== 'remote' && <QuotaGauges />}
         </div>
 
-        {activeTab === 'workspaces' && <WorkspacesSection onCreate={() => setCreating(true)} />}
+        {activeTab === 'workspaces' && <WorkspacesSection onCreate={() => create()} />}
         {activeTab === 'remote' && (
           <RemoteWorkspacesSection editing={remoteEditing} setEditing={setRemoteEditing} />
         )}
-        {activeTab === 'volumes' && <VolumesSection onReuse={setReusing} />}
+        {activeTab === 'volumes' && (
+          <VolumesSection
+            onReuse={(v) =>
+              create(`?${new URLSearchParams({ volume: `${v.namespace}/${v.name}` })}`)
+            }
+          />
+        )}
       </main>
-
-      {(creating || reusing) && (
-        <CreateWorkspaceDialog
-          reuse={reusing ?? undefined}
-          onClose={() => {
-            setCreating(false);
-            setReusing(null);
-          }}
-        />
-      )}
     </div>
   );
 }

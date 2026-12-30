@@ -1,6 +1,7 @@
 const PATHS = {
   alert: 'M12 4l9 16H3zM12 10v4M12 17v.2',
   cards: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
   chevron: 'M6 9l6 6 6-6',
   clipboard: 'M8 5H5v16h14V5h-3M8 3h8v4H8z',
   close: 'M6 6l12 12M18 6L6 18',
