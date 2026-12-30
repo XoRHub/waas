@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { leftTo, renderPage } from '@/test/page';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { WorkspacesSection } from './WorkspacesSection';
@@ -132,10 +133,19 @@ describe('workspace card', () => {
     );
   });
 
-  it('opens the events of a failed workspace', async () => {
-    apiMock.route('/api/v1/workspaces/w1/events', { events: [], pollIntervalSeconds: 10 });
-    await show({ phase: 'Failed' });
-    await userEvent.click(screen.getByRole('button', { name: 'See the problem' }));
-    expect(screen.getByRole('dialog', { name: 'Events — box' })).toBeInTheDocument();
+  it.each([
+    ['its button', ['See the problem']],
+    ['the menu', ['Actions for box', 'Events']],
+  ])('opens the events of a failed workspace from %s', async (_, clicks) => {
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w1', name: 'box', phase: 'Failed', paused: false, protocols: [] },
+    ]);
+    signIn({ username: 'marc' });
+    renderPage('/', <WorkspacesSection onCreate={() => {}} />, '/');
+    for (const name of clicks)
+      await userEvent.click(
+        await screen.findByRole(name === 'Events' ? 'menuitem' : 'button', { name }),
+      );
+    await leftTo('/workspaces/w1/events');
   });
 });

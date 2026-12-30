@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatDaysAgo } from './datetime';
+import { formatAgo, formatDaysAgo } from './datetime';
 
 it.each([
   [-1, 'today'],
@@ -11,6 +11,17 @@ it.each([
 ])('%s days ago reads %s', (days, text) => {
   const iso = new Date(Date.now() - days * 86_400_000).toISOString();
   expect(formatDaysAgo(iso, 'en')).toBe(text);
+});
+
+it.each([
+  [-5, '0 sec. ago'],
+  [59, '59 sec. ago'],
+  [60, '1 min. ago'],
+  [3600, '1 hr. ago'],
+  [86_400, '1 day ago'],
+])('%s seconds ago reads %s', (seconds, text) => {
+  const now = Date.parse('2026-12-30T10:00:00Z');
+  expect(formatAgo(new Date(now - seconds * 1000).toISOString(), 'en', now)).toBe(text);
 });
 
 it('speaks the language of the page', () => {

@@ -23,6 +23,23 @@ describe('effectivePhase', () => {
   });
 });
 
+describe('a refused pause', () => {
+  const pausing = (phase: Workspace['phase'], message: string) => ({ ...ws(phase, true), message });
+  const refused = 'pause refused, the desktop is still running (configuration ab12): denied';
+
+  it('is no transition: the desktop stays up', () => {
+    expect(effectivePhase(pausing('Running', refused))).toBe('Running');
+    expect(effectivePhase(pausing('Provisioning', refused))).toBe('Provisioning');
+    expect(isTransient(pausing('Running', refused))).toBe(false);
+  });
+
+  it('is not any other refusal', () => {
+    expect(effectivePhase(pausing('Running', 'reload refused, the desktop keeps running'))).toBe(
+      'Pausing',
+    );
+  });
+});
+
 describe('isTransient', () => {
   it('covers converging states, not steady ones', () => {
     expect(isTransient(ws('Running', true))).toBe(true); // pausing

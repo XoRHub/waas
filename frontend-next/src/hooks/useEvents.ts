@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/authStore';
 // Partial keys match by prefix (react-query), so parameterized queries
 // like ['effective-policy', userId] are covered by their family key.
 const INVALIDATIONS: Record<string, string[][]> = {
-  workspaces: [['workspaces'], ['quota']],
+  workspaces: [['workspaces'], ['workspace-events'], ['quota']],
   'remote-workspaces': [['remote-workspaces'], ['admin-remote-workspaces']],
   templates: [['workspace-templates'], ['catalog']],
   // Images and policies decide which templates a user may see (#342).
@@ -39,7 +39,7 @@ const BACKOFF_RESET_AFTER_MS = 10_000;
 
 /**
  * Live updates over SSE: one EventSource per app (mounted by the portal,
- * the pages that create or edit, and the admin console — sibling routes,
+ * the pages that create, edit or show events, and the admin console — sibling routes,
  * never two at once). The session never touches the URL: each (re)connect first
  * POSTs /auth/stream-token (authenticated by the session cookie) for a
  * short-lived waas-stream token, the only credential /events accepts in

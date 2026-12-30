@@ -54,6 +54,7 @@ it('shows the footer on the profile page', async () => {
 it.each([
   ['/workspaces/new', 'New workspace'],
   ['/workspaces/w1/settings', 'Settings'],
+  ['/workspaces/w1/events', 'Events'],
   ['/remote/new', 'Add a machine'],
   ['/remote/r1/edit', 'Edit the machine'],
 ])('opens the page %s', async (path, name) => {

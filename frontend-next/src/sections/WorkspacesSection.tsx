@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { EventsDialog } from '@/components/EventsDialog';
 import { Icon } from '@/components/Icon';
 import { useNextTransitionLabel } from '@/components/ScheduleEditor';
 import { FolderedGrid, SessionCard } from '@/components/SessionCard';
@@ -101,7 +100,6 @@ function WorkspaceCard({
   const updateProfile = useUpdateProfile();
   const nextTransitionLabel = useNextTransitionLabel();
   const [asking, setAsking] = useState(false);
-  const [eventsOpen, setEventsOpen] = useState(false);
 
   const target = targetFromWorkspace(workspace, template, icon);
   // Badge and buttons follow the DERIVED phase: between a lifecycle
@@ -112,6 +110,7 @@ function WorkspaceCard({
   const settling = phase === 'Pausing' || phase === 'Resuming' || phase === 'Terminating';
   const [deleting, setDeleting] = useState(false);
 
+  const showEvents = () => openWorkspace(`/workspaces/${workspace.id}/events`, false, navigate);
   const open = (newTab: boolean) => openWorkspace(target.connectUrl, newTab, navigate);
 
   const onOpen = () => {
@@ -185,14 +184,14 @@ function WorkspaceCard({
             label: t('portal.settings.menu'),
             onClick: () => openWorkspace(`/workspaces/${workspace.id}/settings`, false, navigate),
           },
-          { label: t('portal.events.menu'), onClick: () => setEventsOpen(true) },
+          { label: t('portal.events.menu'), onClick: showEvents },
         ]}
         buttons={
           <>
             <button
               ref={mainButton}
               type="button"
-              onClick={failed ? () => setEventsOpen(true) : onOpen}
+              onClick={failed ? showEvents : onOpen}
               disabled={phase === 'Terminating'}
               className={`${down || failed ? 'btn-outline' : 'btn-primary'} flex-1 py-2`}
             >
@@ -230,13 +229,6 @@ function WorkspaceCard({
         />
       )}
       {asking && <OpenChoiceDialog onChoice={onChoice} onClose={() => setAsking(false)} />}
-      {eventsOpen && (
-        <EventsDialog
-          workspaceId={workspace.id}
-          title={workspace.displayName ?? workspace.name}
-          onClose={() => setEventsOpen(false)}
-        />
-      )}
     </>
   );
 }

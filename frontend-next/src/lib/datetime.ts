@@ -13,6 +13,16 @@ export function formatDateTime(
   return new Date(iso).toLocaleString();
 }
 
+/** "3 min. ago", "2 hr. ago", in the language of the page. */
+export function formatAgo(iso: string, language: string, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
+  const format = new Intl.RelativeTimeFormat(language, { style: 'short' });
+  if (seconds < 60) return format.format(-seconds, 'second');
+  if (seconds < 3600) return format.format(-Math.floor(seconds / 60), 'minute');
+  if (seconds < 86_400) return format.format(-Math.floor(seconds / 3600), 'hour');
+  return format.format(-Math.floor(seconds / 86_400), 'day');
+}
+
 /** "today", "23 days ago", "3 months ago", in the language of the page. */
 export function formatDaysAgo(iso: string, language: string): string {
   const days = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
