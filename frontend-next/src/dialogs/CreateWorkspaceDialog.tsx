@@ -39,9 +39,16 @@ import {
   templateSizing,
   type SliderBounds,
 } from '@/lib/sizing';
-import type { WorkspaceSchedule } from '@/types';
+import type { RetainedVolume, WorkspaceSchedule } from '@/types';
 
-export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
+export function CreateWorkspaceDialog({
+  onClose,
+  reuse,
+}: {
+  onClose: () => void;
+  /** Chosen on the volumes page: the home volume to start from. */
+  reuse?: RetainedVolume;
+}) {
   const { t } = useTranslation();
   const templates = useTemplates();
   const catalog = useCatalog();
@@ -69,7 +76,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   );
   const [labelsOv, setLabelsOv] = useState<Record<string, string>>({});
   const [annotationsOv, setAnnotationsOv] = useState<Record<string, string>>({});
-  const [homeVolumeName, setHomeVolumeName] = useState('');
+  const [chosenVolume, setChosenVolume] = useState(reuse);
   // Running-quota flow: when every running slot is taken, submission
   // detours through a choice dialog (create paused / pause one first).
   const [slotDialogOpen, setSlotDialogOpen] = useState(false);
@@ -97,9 +104,17 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   // sent as made, and the server decides.
   const homeVolume =
     persistentHome &&
-    (!nsPreview.isSuccess || attachableVolumes.some((v) => v.name === homeVolumeName))
-      ? homeVolumeName
+    chosenVolume &&
+    (!nsPreview.isSuccess ||
+      attachableVolumes.some(
+        (v) => v.name === chosenVolume.name && v.namespace === chosenVolume.namespace,
+      ))
+      ? chosenVolume.name
       : '';
+  // A preview still loading, or still the previous template's, cannot tell
+  // yet whether the choice may be sent.
+  const volumeUnchecked =
+    !!chosenVolume && !!template && (nsPreview.isPending || nsPreview.isPlaceholderData);
   const image = catalog.isSuccess
     ? catalog.data.data.find((img) => img.templates?.includes(templateRef))
     : undefined;
@@ -471,7 +486,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             error={create.error?.message}
             onCancel={onClose}
             label={t('app.create')}
-            disabled={create.isPending}
+            disabled={create.isPending || volumeUnchecked}
           />
         }
       >
@@ -479,6 +494,11 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             instead of showing a template list that will never arrive. */}
         {(templates.isError || catalog.isError || quota.isError) && (
           <p className="text-sm text-danger">{t('app.error')}</p>
+        )}
+        {chosenVolume && !template && (
+          <p className="text-sm text-muted">
+            {t('volumes.reuseHint', { name: chosenVolume.name })}
+          </p>
         )}
         <div>
           <span className="text-sm text-muted">{t('portal.template')}</span>
@@ -521,6 +541,12 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             <span className="font-mono text-ink">{nsPreview.data.data.namespace}</span>
           </p>
         )}
+        {/* Never a silent new home for someone who picked a volume to reuse. */}
+        {chosenVolume && !homeVolume && (
+          <p role="status" className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg">
+            {t('volumes.reuseRefused', { name: chosenVolume.name })}
+          </p>
+        )}
         {/* Reattach a retained volume as the home of this workspace. */}
         {template && persistentHome && attachableVolumes.length > 0 && (
           <label className="block">
@@ -528,7 +554,9 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             <select
               className="field mt-1"
               value={homeVolume}
-              onChange={(e) => setHomeVolumeName(e.target.value)}
+              onChange={(e) =>
+                setChosenVolume(attachableVolumes.find((v) => v.name === e.target.value))
+              }
             >
               <option value="">{t('volumes.attachNone')}</option>
               {attachableVolumes.map((v) => (

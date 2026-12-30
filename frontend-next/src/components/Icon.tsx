@@ -13,6 +13,7 @@ const PATHS = {
   refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
   screen: 'M3 4h18v12H3zM12 16v4M8 20h8',
   terminal: 'M3 4h18v16H3zM7 9l3 3-3 3M13 15h4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
 };
 
 /** A line icon in the color of the text around it, always decorative. */
