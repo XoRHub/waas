@@ -30,14 +30,12 @@ export function PortalPage() {
 
   const tabClass = (active: boolean) =>
     `rounded-md px-3 py-1.5 text-sm font-medium ${
-      active
-        ? 'bg-blue-600 text-white'
-        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+      active ? 'bg-primary text-on-primary' : 'text-muted hover:bg-soft'
     }`;
 
   return (
     <div className="app-background min-h-screen">
-      <header className="flex items-center justify-between bg-white px-6 py-4 shadow-sm dark:bg-slate-800">
+      <header className="flex items-center justify-between bg-surface px-6 py-4 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-3">
             <button
@@ -50,9 +48,7 @@ export function PortalPage() {
             >
               <BrandLogo className="h-8" />
             </button>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
-              {t('portal.title')}
-            </h1>
+            <h1 className="text-lg font-semibold text-ink">{t('portal.title')}</h1>
           </div>
           <nav className="flex gap-1">
             <button
@@ -74,14 +70,14 @@ export function PortalPage() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/view')}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft"
           >
             {t('portal.splitView')}
           </button>
           {/* Single primary action, same slot on every tab. */}
           <button
             onClick={() => (activeTab === 'remote' ? setRemoteEditing('new') : setCreating(true))}
-            className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
           >
             {activeTab === 'remote' ? t('remote.add') : t('portal.newWorkspace')}
           </button>

@@ -28,7 +28,7 @@ export function runtimeSections(
     group: t(`tabs.groups.${GROUP[section.id]}`),
     content: (
       <>
-        <p className="text-xs text-slate-400 dark:text-slate-500">{hint}</p>
+        <p className="text-xs text-muted">{hint}</p>
         {section.content}
       </>
     ),

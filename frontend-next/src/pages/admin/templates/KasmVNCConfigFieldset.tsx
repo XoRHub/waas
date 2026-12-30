@@ -171,7 +171,7 @@ export function KasmVNCConfigFieldset({
         if (known && !keys.every((k) => byKey.has(k))) {
           return (
             <Row key={id} label={label}>
-              <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
+              <span className="mt-0.5 block text-xs text-muted">
                 {t('admin.templatesPage.kasmvncUnavailable', {
                   key: keys.find((k) => !byKey.has(k)),
                 })}
@@ -232,7 +232,7 @@ export function KasmVNCConfigFieldset({
         );
       })}
       <Row label={t('admin.templatesPage.kasmvncPolicyManaged')} hint={managedKeys.join(', ')}>
-        <span className="mt-0.5 block rounded-md border border-dashed border-slate-300 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400">
+        <span className="mt-0.5 block rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           🔒 {t('admin.templatesPage.kasmvncPolicyManagedHint')}
         </span>
       </Row>
@@ -253,14 +253,10 @@ export function KasmVNCConfigFieldset({
     sections.set(section, [...(sections.get(section) ?? []), o]);
   }
   const advanced = !known ? (
-    <p className="text-xs text-slate-400 dark:text-slate-500">
-      {t('admin.templatesPage.kasmvncAdvancedNeedsSchema')}
-    </p>
+    <p className="text-xs text-muted">{t('admin.templatesPage.kasmvncAdvancedNeedsSchema')}</p>
   ) : (
     <div className="space-y-3">
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.kasmvncAdvancedHint')}
-      </p>
+      <p className="text-xs text-muted">{t('admin.templatesPage.kasmvncAdvancedHint')}</p>
       <input
         type="search"
         className={fieldSm}
@@ -270,15 +266,11 @@ export function KasmVNCConfigFieldset({
         aria-label={t('admin.templatesPage.kasmvncSearch')}
       />
       {sections.size === 0 && (
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {t('admin.templatesPage.kasmvncNoMatch', { query })}
-        </p>
+        <p className="text-xs text-muted">{t('admin.templatesPage.kasmvncNoMatch', { query })}</p>
       )}
       {[...sections].map(([section, opts]) => (
         <div key={section} className="space-y-2">
-          <h4 className="font-mono text-xs font-medium text-slate-700 dark:text-slate-200">
-            {section}
-          </h4>
+          <h4 className="font-mono text-xs font-medium text-ink">{section}</h4>
           {opts.map((o) => {
             const managed = managedKeys.includes(o.key);
             const modified = o.key in current;
@@ -299,7 +291,7 @@ export function KasmVNCConfigFieldset({
               <div
                 key={o.key}
                 data-key={o.key}
-                className={`rounded-md p-2 ${modified ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}
+                className={`rounded-md p-2 ${modified ? 'bg-soft' : ''}`}
                 onBlur={
                   isList
                     ? () =>
@@ -310,7 +302,7 @@ export function KasmVNCConfigFieldset({
                 }
               >
                 {managed && (
-                  <span className="float-right text-[11px] text-amber-600 dark:text-amber-400">
+                  <span className="float-right text-[11px] text-wait-fg">
                     🔒 {t('admin.templatesPage.kasmvncManaged')}
                   </span>
                 )}
@@ -332,28 +324,26 @@ export function KasmVNCConfigFieldset({
   );
 
   const fixFirst = (
-    <p className="text-xs text-amber-600 dark:text-amber-400">
-      {t('admin.templatesPage.kasmvncFixYaml')}
-    </p>
+    <p className="text-xs text-wait-fg">{t('admin.templatesPage.kasmvncFixYaml')}</p>
   );
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="space-y-2 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">
         {t('admin.templatesPage.kasmvncConfig')}
       </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
+      <p className="text-xs text-muted">
         {t('admin.templatesPage.kasmvncConfigHint')}{' '}
         <a
           href="https://kasmweb.com/kasmvnc/docs/latest/configuration.html"
           target="_blank"
           rel="noreferrer"
-          className="text-blue-600 underline dark:text-blue-400"
+          className="text-primary underline"
         >
           {t('admin.templatesPage.kasmvncConfigDocLink')}
         </a>
       </p>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-xs text-muted">
         {known
           ? t('admin.templatesPage.kasmvncSchema', {
               version: info?.version,
@@ -364,7 +354,7 @@ export function KasmVNCConfigFieldset({
       {warnings.map(({ message, keys }) => (
         <div
           key={message}
-          className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+          className="space-y-1 rounded-md border border-wait bg-wait-bg p-2 text-xs text-wait-fg"
         >
           <p>{message}</p>
           {keys.map((key) => (
@@ -375,7 +365,7 @@ export function KasmVNCConfigFieldset({
               <button
                 type="button"
                 onClick={() => update((next) => removePath(next, key))}
-                className="rounded border border-amber-400 px-2 py-0.5 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/40"
+                className="rounded border border-wait px-2 py-0.5 hover:bg-wait/30"
               >
                 {t('admin.templatesPage.kasmvncRemove')}
               </button>
@@ -411,7 +401,7 @@ export function KasmVNCConfigFieldset({
           },
         ]}
       />
-      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted">
         <span>
           {changed === 0
             ? t('admin.templatesPage.kasmvncUnchanged')
@@ -421,7 +411,7 @@ export function KasmVNCConfigFieldset({
           type="button"
           onClick={() => onChange('')}
           disabled={value === ''}
-          className="rounded-md border border-slate-300 px-2 py-1 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200"
+          className="rounded-md border border-line-strong px-2 py-1 disabled:opacity-50 text-ink"
         >
           {t('admin.templatesPage.kasmvncResetAll')}
         </button>

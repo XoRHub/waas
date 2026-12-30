@@ -15,7 +15,7 @@ export function ClipboardStatus({
 }) {
   return (
     <div
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
+      className={`flex items-center justify-between gap-2 rounded-md bg-surface/60 px-3 py-1.5 ${
         allowed ? '' : 'opacity-50'
       }`}
     >
@@ -23,7 +23,7 @@ export function ClipboardStatus({
         {label}
         {!allowed && <span className="text-xs">🔒</span>}
       </span>
-      <span className={`text-[11px] ${allowed ? 'text-emerald-300' : 'text-slate-400'}`}>
+      <span className={`text-[11px] ${allowed ? 'text-ok-fg' : 'text-muted'}`}>
         {allowed ? allowedText : deniedText}
       </span>
     </div>

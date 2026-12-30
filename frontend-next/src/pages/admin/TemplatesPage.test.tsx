@@ -718,9 +718,9 @@ describe('TemplatesPage container pills', () => {
     // The title sits on the visible name, not on the listitem (which
     // would make it the accessible name and read twice).
     expect(pills[0]).not.toHaveAttribute('title');
-    expect(pills[0]).toHaveClass('bg-blue-100');
-    expect(pills[1]).toHaveClass('bg-slate-100');
-    expect(pills[2]).toHaveClass('bg-emerald-100');
+    expect(pills[0]).toHaveClass('bg-tint');
+    expect(pills[1]).toHaveClass('bg-soft');
+    expect(pills[2]).toHaveClass('bg-pause-bg');
     expect(pills[0].firstElementChild).toHaveAttribute(
       'title',
       `${p.sidecarKindSidecar}\nh:1\ncpu 50m · memory 32Mi`,

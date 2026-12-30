@@ -26,7 +26,7 @@ export function ParamsSection({
   if (params.length === 0) return null;
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">
+      <h4 className="text-xs uppercase tracking-wide text-muted">
         {t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
       </h4>
       {params.map((pm) => (
@@ -41,11 +41,11 @@ export function ParamsSection({
       <button
         onClick={onApply}
         disabled={Object.keys(draft).length === 0 || pending}
-        className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+        className="w-full rounded-md bg-primary px-3 py-1.5 font-medium text-on-primary hover:bg-primary/90 disabled:opacity-40"
       >
         {t('overlay.applyReconnect')}
       </button>
-      <p className="text-[11px] text-slate-500">{t('overlay.reconnectHint')}</p>
+      <p className="text-[11px] text-muted">{t('overlay.reconnectHint')}</p>
     </section>
   );
 }

@@ -44,13 +44,10 @@ export function Dialog({
     };
   }, []);
 
-  const frameClass = `flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col rounded-xl bg-white shadow-lg dark:bg-slate-800`;
+  const frameClass = `flex max-h-[90vh] ${tall ? 'h-[80vh] ' : ''}w-full ${maxWidth} flex-col rounded-xl bg-surface shadow-lg`;
   const body = (
     <>
-      <h2
-        id={titleId}
-        className="px-6 pb-2 pt-6 text-lg font-semibold text-slate-900 dark:text-white"
-      >
+      <h2 id={titleId} className="px-6 pb-2 pt-6 text-lg font-semibold text-ink">
         {title}
       </h2>
       <div
@@ -62,7 +59,7 @@ export function Dialog({
       >
         {children}
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-6 py-4 dark:border-slate-700">
+      <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
         {footer}
       </div>
     </>

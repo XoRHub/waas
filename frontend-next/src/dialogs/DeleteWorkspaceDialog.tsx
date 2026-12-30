@@ -37,7 +37,7 @@ export function DeleteWorkspaceDialog({
       }
     >
       {vol ? (
-        <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+        <div className="space-y-3 text-sm text-muted">
           <p>
             ⚠{' '}
             {t('volumes.deleteWarning', {
@@ -45,7 +45,7 @@ export function DeleteWorkspaceDialog({
               size: vol.size ? ` (${vol.size})` : '',
             })}
           </p>
-          <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+          <label className="flex items-start gap-2 rounded-md border border-line p-3">
             <input
               type="radio"
               name="volume-choice"
@@ -54,16 +54,12 @@ export function DeleteWorkspaceDialog({
               className="mt-0.5"
             />
             <span>
-              <span className="font-medium text-slate-800 dark:text-slate-100">
-                {t('volumes.keepChoice')}
-              </span>
+              <span className="font-medium text-ink">{t('volumes.keepChoice')}</span>
               <br />
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('volumes.keepChoiceHint')}
-              </span>
+              <span className="text-xs text-muted">{t('volumes.keepChoiceHint')}</span>
             </span>
           </label>
-          <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+          <label className="flex items-start gap-2 rounded-md border border-line p-3">
             <input
               type="radio"
               name="volume-choice"
@@ -72,18 +68,14 @@ export function DeleteWorkspaceDialog({
               className="mt-0.5"
             />
             <span>
-              <span className="font-medium text-red-700 dark:text-red-400">
-                {t('volumes.deleteChoice')}
-              </span>
+              <span className="font-medium text-danger">{t('volumes.deleteChoice')}</span>
               <br />
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('volumes.deleteChoiceHint')}
-              </span>
+              <span className="text-xs text-muted">{t('volumes.deleteChoiceHint')}</span>
             </span>
           </label>
         </div>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t('portal.deleteConfirm')}</p>
+        <p className="text-sm text-muted">{t('portal.deleteConfirm')}</p>
       )}
     </Dialog>
   );

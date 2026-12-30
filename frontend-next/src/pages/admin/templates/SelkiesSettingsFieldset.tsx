@@ -213,18 +213,12 @@ export function SelkiesSettingsFieldset({
     return (
       <Row key={s.name} label={label} hint={s.name}>
         {input}
-        {secret && (
-          <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
-            {tr('secretBacked')}
-          </span>
-        )}
+        {secret && <span className="mt-0.5 block text-xs text-wait-fg">{tr('secretBacked')}</span>}
         {!secret && !parsed && (
-          <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
-            {tr('rawKept')}
-          </span>
+          <span className="mt-0.5 block text-xs text-wait-fg">{tr('rawKept')}</span>
         )}
         {parsed && lockable && parsed.value !== '' && (
-          <label className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <label className="mt-1 flex items-center gap-2 text-xs text-muted">
             <input
               type="checkbox"
               checked={parsed.locked}
@@ -246,11 +240,9 @@ export function SelkiesSettingsFieldset({
   };
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
-        {tr('legend')}
-      </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">{tr('hint')}</p>
+    <fieldset className="space-y-2 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">{tr('legend')}</legend>
+      <p className="text-xs text-muted">{tr('hint')}</p>
       <TabbedPanels
         variant="inline"
         tabs={GROUPS.map(({ id, settings }) => ({
@@ -259,13 +251,13 @@ export function SelkiesSettingsFieldset({
           content: (
             <div className="space-y-3">
               {id === 'hardening' && (
-                <p className="text-xs text-slate-400 dark:text-slate-500">
+                <p className="text-xs text-muted">
                   {tr('hardeningHint')}{' '}
                   <a
                     href={HARDENING_DOC}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 underline dark:text-blue-400"
+                    className="text-primary underline"
                   >
                     {tr('hardeningDocLink')}
                   </a>
@@ -277,7 +269,7 @@ export function SelkiesSettingsFieldset({
         }))}
       />
       <Row label={tr('managed')}>
-        <span className="mt-0.5 block rounded-md border border-dashed border-slate-300 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400">
+        <span className="mt-0.5 block rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           <span aria-hidden="true">🔒</span> {tr('managedHint')}
         </span>
       </Row>

@@ -8,12 +8,12 @@ export function ViewSection({ target }: { target: SessionTarget }) {
   const navigate = useNavigate();
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.view')}</h4>
+      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.view')}</h4>
       <button
         onClick={() => target.capabilities.splitView && navigate(`/view?ws=${target.id}`)}
         disabled={!target.capabilities.splitView}
         title={!target.capabilities.splitView ? t('overlay.notAvailableRemote') : undefined}
-        className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-full rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {t('overlay.openSplitView')}
         {!target.capabilities.splitView && <span className="ml-1 text-xs">🔒</span>}
@@ -23,7 +23,7 @@ export function ViewSection({ target }: { target: SessionTarget }) {
       {document.fullscreenEnabled && (
         <button
           onClick={() => void toggleFullscreen()}
-          className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600"
+          className="w-full rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40"
         >
           {t('overlay.fullscreen')}
         </button>

@@ -20,16 +20,11 @@ export function ProfilePage() {
 
   return (
     <div className="app-background min-h-screen">
-      <header className="flex items-center gap-4 bg-white px-6 py-4 shadow-sm dark:bg-slate-800">
-        <button
-          onClick={() => navigate('/')}
-          className="text-sm text-blue-600 hover:underline dark:text-blue-400"
-        >
+      <header className="flex items-center gap-4 bg-surface px-6 py-4 shadow-sm">
+        <button onClick={() => navigate('/')} className="text-sm text-primary hover:underline">
           ← {t('profile.backToPortal')}
         </button>
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
-          {t('profile.title')}
-        </h1>
+        <h1 className="text-lg font-semibold text-ink">{t('profile.title')}</h1>
       </header>
 
       <main className="mx-auto max-w-2xl space-y-6 p-6">
@@ -43,8 +38,8 @@ export function ProfilePage() {
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl bg-white p-6 shadow-sm dark:bg-slate-800">
-      <h2 className="font-medium text-slate-900 dark:text-white">{title}</h2>
+    <section className="space-y-4 rounded-xl bg-surface p-6 shadow-sm">
+      <h2 className="font-medium text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -53,14 +48,14 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="text-sm text-slate-600 dark:text-slate-300">{label}</span>
+      <span className="text-sm text-muted">{label}</span>
       {children}
     </label>
   );
 }
 
 const inputClass =
-  'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  'mt-1 w-full rounded-md border border-line-strong px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 bg-surface text-ink';
 
 function SaveButton({ pending, disabled }: { pending: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
@@ -68,7 +63,7 @@ function SaveButton({ pending, disabled }: { pending: boolean; disabled?: boolea
     <button
       type="submit"
       disabled={pending || disabled}
-      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+      className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90 disabled:opacity-50"
     >
       {t('app.save')}
     </button>
@@ -77,8 +72,8 @@ function SaveButton({ pending, disabled }: { pending: boolean; disabled?: boolea
 
 function Feedback({ error, saved }: { error?: string; saved: boolean }) {
   const { t } = useTranslation();
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
-  if (saved) return <p className="text-sm text-emerald-600">{t('profile.saved')}</p>;
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (saved) return <p className="text-sm text-ok-fg">{t('profile.saved')}</p>;
   return null;
 }
 
@@ -103,12 +98,10 @@ function IdentityCard() {
       <div className="flex items-center gap-4">
         <Avatar user={{ username: user.username, displayName }} size="lg" />
         <div>
-          <p className="font-medium text-slate-900 dark:text-white">
-            {displayName || user.username}
-          </p>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="font-medium text-ink">{displayName || user.username}</p>
+          <p className="text-sm text-muted">
             {user.username}
-            <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500 dark:bg-slate-700 dark:text-slate-400">
+            <span className="ml-2 rounded bg-soft px-1.5 py-0.5 text-xs text-muted">
               {t('profile.loginId')}
             </span>
           </p>
@@ -135,7 +128,7 @@ function IdentityCard() {
             title={sso ? t('profile.ssoManaged') : undefined}
           />
         </Field>
-        <p className="text-xs text-slate-400 dark:text-slate-500">
+        <p className="text-xs text-muted">
           {sso ? t('profile.ssoManaged') : t('profile.oidcNote')}
         </p>
         <Feedback error={update.isError ? update.error.message : undefined} saved={saved} />
@@ -164,11 +157,9 @@ function PreferencesCard() {
   return (
     <Card title={t('profile.preferences')}>
       <fieldset>
-        <legend className="text-sm text-slate-600 dark:text-slate-300">
-          {t('profile.openTarget')}
-        </legend>
+        <legend className="text-sm text-muted">{t('profile.openTarget')}</legend>
         <div className="mt-2 space-y-2">
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+          <label className="flex items-center gap-2 text-sm text-ink">
             <input
               type="radio"
               name="openTarget"
@@ -177,7 +168,7 @@ function PreferencesCard() {
             />
             {t('portal.openSameTab')}
           </label>
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+          <label className="flex items-center gap-2 text-sm text-ink">
             <input
               type="radio"
               name="openTarget"
@@ -187,9 +178,7 @@ function PreferencesCard() {
             {t('portal.openNewTab')}
           </label>
           {openInNewTab == null && (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              {t('profile.openTargetUnset')}
-            </p>
+            <p className="text-xs text-muted">{t('profile.openTargetUnset')}</p>
           )}
         </div>
       </fieldset>
@@ -223,11 +212,11 @@ function PreferencesCard() {
       </Field>
       {/* min-w-0: a fieldset is as wide as its lists' longest entry otherwise, past a phone's screen. */}
       <fieldset className="relative min-w-0">
-        <legend className="text-sm text-slate-600 dark:text-slate-300">
+        <legend className="text-sm text-muted">
           {t('keyRemap.title')}{' '}
           <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
         </legend>
-        <p className="text-xs text-slate-400 dark:text-slate-500">{t('keyRemap.hint')}</p>
+        <p className="text-xs text-muted">{t('keyRemap.hint')}</p>
         <div className="mt-2">
           <KeyRemapEditor
             value={user.preferences?.keyRemap ?? {}}
@@ -274,9 +263,7 @@ function PasswordCard() {
 
   return (
     <Card title={t('profile.security')}>
-      {noPassword && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">{t('profile.ssoPassword')}</p>
-      )}
+      {noPassword && <p className="text-sm text-muted">{t('profile.ssoPassword')}</p>}
       <form onSubmit={onSubmit} className="space-y-4">
         <fieldset
           disabled={noPassword}
@@ -314,7 +301,7 @@ function PasswordCard() {
               required
             />
           </Field>
-          {mismatch && <p className="text-sm text-red-600">{t('profile.passwordMismatch')}</p>}
+          {mismatch && <p className="text-sm text-danger">{t('profile.passwordMismatch')}</p>}
           <Feedback error={update.isError ? update.error.message : undefined} saved={saved} />
           <SaveButton pending={update.isPending} />
         </fieldset>

@@ -5,11 +5,10 @@ import { useTranslation } from 'react-i18next';
 // list (this editor, the runtime form's env and toleration rows) —
 // imported, never pasted again.
 export const rowInput =
-  'rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  'rounded-md border border-line-strong px-2 py-1.5 font-mono text-xs disabled:opacity-50 bg-surface text-ink';
 export const addButton =
-  'rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700';
-export const removeButton =
-  'rounded px-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700';
+  'rounded-md border border-line-strong px-2 py-1 text-xs text-muted hover:bg-soft';
+export const removeButton = 'rounded px-2 text-muted hover:bg-soft';
 
 interface Row {
   key: string;

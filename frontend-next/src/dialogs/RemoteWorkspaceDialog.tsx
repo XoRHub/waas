@@ -130,12 +130,12 @@ export function RemoteWorkspaceDialog({
 
   const keyField = (key: keyof typeof creds, label: string) => (
     <label className="block">
-      <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <textarea
         rows={3}
         autoComplete="off"
         spellCheck={false}
-        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 font-mono text-xs bg-surface text-ink"
         placeholder={keeps(key) ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
@@ -144,11 +144,11 @@ export function RemoteWorkspaceDialog({
   );
   const credField = (key: keyof typeof creds, label: string, type = 'text') => (
     <label className="block">
-      <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <input
         type={type}
         autoComplete="off"
-        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
         placeholder={keeps(key) ? t('remote.keepStored') : ''}
         value={creds[key]}
         onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
@@ -171,44 +171,40 @@ export function RemoteWorkspaceDialog({
       }
     >
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">{t('remote.name')}</span>
+        <span className="text-sm text-muted">{t('remote.name')}</span>
         <input
           required
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">{t('remote.hostname')}</span>
+        <span className="text-sm text-muted">{t('remote.hostname')}</span>
         <input
           required
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 font-mono text-sm bg-surface text-ink"
           placeholder="203.0.113.10"
           value={hostname}
           onChange={(e) => setHostname(e.target.value)}
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">{t('remote.mac')}</span>
+        <span className="text-sm text-muted">{t('remote.mac')}</span>
         <input
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+          className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 font-mono text-sm bg-surface text-ink"
           placeholder="aa:bb:cc:dd:ee:ff"
           value={macAddress}
           onChange={(e) => setMacAddress(e.target.value)}
         />
-        <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
-          {t('remote.macHint')}
-        </span>
+        <span className="mt-0.5 block text-xs text-muted">{t('remote.macHint')}</span>
       </label>
 
       {/* One tab per endpoint the machine serves — the same tabs and
             registry-driven form as connection settings and the admin
             template editor. The owner may tune any non-platform param. */}
-      <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <legend className="px-1 text-sm text-slate-600 dark:text-slate-300">
-          {t('portal.connection')}
-        </legend>
+      <fieldset className="space-y-3 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm text-muted">{t('portal.connection')}</legend>
         <ProtocolTabs
           protocols={names}
           active={tab}
@@ -228,20 +224,18 @@ export function RemoteWorkspaceDialog({
           <>
             <div className="flex items-end gap-3">
               <label className="block w-28">
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {t('portal.port')}
-                </span>
+                <span className="text-xs text-muted">{t('portal.port')}</span>
                 <input
                   type="number"
                   min={1}
                   max={65535}
                   required
-                  className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                  className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
                   value={current.port || ''}
                   onChange={(e) => patchCurrent({ port: Number(e.target.value) })}
                 />
               </label>
-              <label className="flex items-center gap-1.5 pb-2 text-sm text-slate-600 dark:text-slate-300">
+              <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
                 <input
                   type="radio"
                   name="remote-default-protocol"
@@ -253,7 +247,7 @@ export function RemoteWorkspaceDialog({
             </div>
             {metaOf(current.name)?.remoteSftp && (
               <div>
-                <label className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+                <label className="flex items-center gap-1.5 text-sm text-muted">
                   <input
                     type="checkbox"
                     checked={!!current.files}
@@ -261,7 +255,7 @@ export function RemoteWorkspaceDialog({
                   />
                   {t('remote.files')}
                 </label>
-                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                <p className="mt-0.5 text-xs text-muted">
                   {t(
                     metaOf(current.name)?.remoteSftpLogin
                       ? 'remote.filesHintLogin'
@@ -271,15 +265,13 @@ export function RemoteWorkspaceDialog({
                 {current.files && metaOf(current.name)?.remoteSftpLogin && (
                   <div className="mt-2 flex items-end gap-3">
                     <label className="block w-28">
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {t('remote.sftpPort')}
-                      </span>
+                      <span className="text-xs text-muted">{t('remote.sftpPort')}</span>
                       <input
                         type="number"
                         min={1}
                         max={65535}
                         placeholder="22"
-                        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 text-sm bg-surface text-ink"
                         value={current.sftp?.port || ''}
                         onChange={(e) =>
                           patchCurrent({
@@ -289,14 +281,12 @@ export function RemoteWorkspaceDialog({
                       />
                     </label>
                     <label className="block flex-1">
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {t('remote.sftpHostKey')}
-                      </span>
+                      <span className="text-xs text-muted">{t('remote.sftpHostKey')}</span>
                       <input
                         autoComplete="off"
                         spellCheck={false}
                         placeholder="203.0.113.10 ssh-ed25519 AAAA…"
-                        className="mt-0.5 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                        className="mt-0.5 w-full rounded-md border border-line-strong px-3 py-1.5 font-mono text-xs bg-surface text-ink"
                         value={current.sftp?.hostKey ?? ''}
                         onChange={(e) =>
                           patchCurrent({
@@ -311,7 +301,7 @@ export function RemoteWorkspaceDialog({
                   !(metaOf(current.name)?.remoteSftpLogin
                     ? current.sftp?.hostKey
                     : current.params?.['host-key']) && (
-                    <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                    <p className="mt-0.5 text-xs text-wait-fg">
                       {t(
                         metaOf(current.name)?.remoteSftpLogin
                           ? 'remote.filesNoSftpHostKey'
@@ -336,17 +326,13 @@ export function RemoteWorkspaceDialog({
         )}
       </fieldset>
 
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <legend className="px-1 text-sm text-slate-600 dark:text-slate-300">
-          {t('remote.credentials')}
-        </legend>
-        <p className="text-xs text-slate-400 dark:text-slate-500">{t('remote.credentialsHint')}</p>
+      <fieldset className="space-y-2 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm text-muted">{t('remote.credentials')}</legend>
+        <p className="text-xs text-muted">{t('remote.credentialsHint')}</p>
         {hostMoved &&
           remote?.credentialKeys?.some((k) =>
             ['password', 'private-key', 'passphrase'].includes(k),
-          ) && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">{t('remote.hostMoved')}</p>
-          )}
+          ) && <p className="text-xs text-wait-fg">{t('remote.hostMoved')}</p>}
         {credField('username', t('remote.username'))}
         {credField('password', t('remote.password'), 'password')}
         {names.includes('ssh') && (
@@ -358,21 +344,13 @@ export function RemoteWorkspaceDialog({
       </fieldset>
 
       {sftpLogin && (
-        <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <legend className="px-1 text-sm text-slate-600 dark:text-slate-300">
-            {t('remote.sftpLogin')}
-          </legend>
-          <p className="text-xs text-slate-400 dark:text-slate-500">{t('remote.sftpLoginHint')}</p>
+        <fieldset className="space-y-2 rounded-lg border border-line p-3">
+          <legend className="px-1 text-sm text-muted">{t('remote.sftpLogin')}</legend>
+          <p className="text-xs text-muted">{t('remote.sftpLoginHint')}</p>
           {sftpMoved && remote?.credentialKeys?.some((k) => k.startsWith('sftp-')) && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t('remote.sftpLoginMoved')}
-            </p>
+            <p className="text-xs text-wait-fg">{t('remote.sftpLoginMoved')}</p>
           )}
-          {!sftpLoginSet && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t('remote.sftpLoginMissing')}
-            </p>
-          )}
+          {!sftpLoginSet && <p className="text-xs text-wait-fg">{t('remote.sftpLoginMissing')}</p>}
           {credField('sftpUsername', t('remote.sftpUsername'))}
           {credField('sftpPassword', t('remote.sftpPassword'), 'password')}
           {keyField('sftpPrivateKey', t('remote.sftpPrivateKey'))}

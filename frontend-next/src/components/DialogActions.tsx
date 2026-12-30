@@ -6,7 +6,7 @@ export function CancelButton({ onClick, label }: { onClick: () => void; label?: 
     <button
       type="button"
       onClick={onClick}
-      className="rounded-md border border-slate-300 px-4 py-2 text-sm dark:border-slate-600 dark:text-slate-200"
+      className="rounded-md border border-line-strong px-4 py-2 text-sm text-ink"
     >
       {label ?? t('app.cancel')}
     </button>
@@ -35,17 +35,17 @@ export function DialogActions({
 }) {
   return (
     <>
-      {error && <p className="mr-auto text-sm text-red-600">{error}</p>}
+      {error && <p className="mr-auto text-sm text-danger">{error}</p>}
       <CancelButton onClick={onCancel} />
       <button
         type={onAction ? 'button' : 'submit'}
         form={form}
         onClick={onAction}
         disabled={disabled}
-        className={`rounded-md px-4 py-2 text-sm font-medium text-white ${
+        className={`rounded-md px-4 py-2 text-sm font-medium ${
           danger
-            ? 'bg-red-600 hover:bg-red-700 disabled:opacity-40'
-            : 'bg-blue-600 hover:bg-blue-700 disabled:opacity-50'
+            ? 'bg-danger text-surface hover:bg-danger/90 disabled:opacity-40'
+            : 'bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-50'
         }`}
       >
         {label}

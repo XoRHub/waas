@@ -280,7 +280,7 @@ export const DesktopPane = forwardRef<
         // own controls (Retry).
         role="application"
         tabIndex={0}
-        className="relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-blue-500/60"
+        className="dark relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-focus/60"
       >
         <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
         {Viewer && session?.attempt === attempt && (
@@ -307,12 +307,12 @@ export const DesktopPane = forwardRef<
           className={
             state === 'connected'
               ? 'sr-only'
-              : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-white'
+              : 'absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-sm text-ink'
           }
         >
           <p>{statusText}</p>
           {state !== 'connected' && failDetail && (
-            <p className="max-w-md px-4 text-center text-xs text-slate-400">{failDetail}</p>
+            <p className="max-w-md px-4 text-center text-xs text-muted">{failDetail}</p>
           )}
         </div>
       </div>
@@ -325,7 +325,7 @@ export const DesktopPane = forwardRef<
         <div
           role="alert"
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded bg-slate-900/90 px-4 py-2 text-sm text-white shadow"
+          className="dark absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded bg-canvas/90 px-4 py-2 text-sm text-ink shadow"
         >
           <span>{t('connect.idleWarning')}</span>
           <button
@@ -334,7 +334,7 @@ export const DesktopPane = forwardRef<
               focusDesktop();
               markActive();
             }}
-            className="rounded bg-blue-600 px-2 py-1 text-xs font-medium hover:bg-blue-500"
+            className="rounded bg-primary px-2 py-1 text-xs font-medium text-on-primary hover:bg-primary/90"
           >
             {t('connect.idleStay')}
           </button>

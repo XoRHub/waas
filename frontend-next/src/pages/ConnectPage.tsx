@@ -283,7 +283,7 @@ function DesktopView({
     // [view-transition-name:workspace-open] (also on WaitScreen and
     // ErrorScreen — exactly one of the three renders at a time): the
     // landing surface the tagged portal card morphs into.
-    <div className="relative h-screen bg-black [view-transition-name:workspace-open]">
+    <div className="dark relative h-screen bg-black [view-transition-name:workspace-open]">
       <DesktopPane
         ref={pane}
         workspaceId={id}
@@ -297,7 +297,7 @@ function DesktopView({
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
         tabActions={
-          <button onClick={leave} className="font-medium text-blue-400 hover:text-blue-300">
+          <button onClick={leave} className="font-medium text-ink hover:underline">
             {t('connect.leave')}
           </button>
         }
@@ -331,10 +331,10 @@ function DesktopView({
 
 function WaitScreen({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black text-white [view-transition-name:workspace-open]">
-      <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+    <div className="dark flex h-screen flex-col items-center justify-center gap-4 bg-black text-ink [view-transition-name:workspace-open]">
+      <div className="h-10 w-10 animate-spin rounded-full border-2 border-line border-t-ink" />
       <p className="text-sm">{title}</p>
-      {subtitle && <p className="max-w-sm text-center text-xs text-white/50">{subtitle}</p>}
+      {subtitle && <p className="max-w-sm text-center text-xs text-muted">{subtitle}</p>}
     </div>
   );
 }
@@ -352,14 +352,14 @@ function ScreenActions({ actionLabel, onAction, secondaryLabel, onSecondary }: S
       {secondaryLabel && onSecondary && (
         <button
           onClick={onSecondary}
-          className="rounded-md border border-white/30 px-4 py-2 text-sm text-white/80 hover:bg-white/10"
+          className="rounded-md border border-line-strong px-4 py-2 text-sm text-ink hover:bg-soft"
         >
           {secondaryLabel}
         </button>
       )}
       <button
         onClick={onAction}
-        className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
       >
         {actionLabel}
       </button>
@@ -373,9 +373,9 @@ function ErrorScreen({
   ...actions
 }: ScreenActionsProps & { message: string; detail?: string }) {
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black text-white [view-transition-name:workspace-open]">
-      <p className="max-w-md text-center text-sm text-white/80">{message}</p>
-      {detail && <p className="max-w-md break-words text-center text-xs text-white/50">{detail}</p>}
+    <div className="dark flex h-screen flex-col items-center justify-center gap-4 bg-black text-ink [view-transition-name:workspace-open]">
+      <p className="max-w-md text-center text-sm text-ink">{message}</p>
+      {detail && <p className="max-w-md break-words text-center text-xs text-muted">{detail}</p>}
       <ScreenActions {...actions} />
     </div>
   );

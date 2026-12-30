@@ -40,9 +40,8 @@ export function AuditPage() {
   const hasFilters = Boolean(filters.actor || filters.action || filters.from || filters.to);
 
   const inputClass =
-    'rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 ' +
-    'placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 ' +
-    'dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+    'rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink ' +
+    'focus:outline-none focus:ring-2 focus:ring-focus';
 
   return (
     <div className="space-y-3">
@@ -59,7 +58,7 @@ export function AuditPage() {
           value={filters.action}
           onChange={(e) => setFilter({ action: e.target.value })}
         />
-        <label className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+        <label className="flex items-center gap-1 text-sm text-muted">
           {t('admin.auditPage.filterFrom')}
           <input
             type="date"
@@ -68,7 +67,7 @@ export function AuditPage() {
             onChange={(e) => setFilter({ from: e.target.value })}
           />
         </label>
-        <label className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+        <label className="flex items-center gap-1 text-sm text-muted">
           {t('admin.auditPage.filterTo')}
           <input
             type="date"
@@ -80,7 +79,7 @@ export function AuditPage() {
         {hasFilters && (
           <button
             type="button"
-            className="text-sm text-indigo-600 hover:underline dark:text-indigo-400"
+            className="text-sm text-primary hover:underline"
             onClick={() => setFilter(emptyFilters)}
           >
             {t('admin.auditPage.clearFilters')}
@@ -93,9 +92,9 @@ export function AuditPage() {
           {hasFilters ? t('admin.auditPage.noMatch') : t('admin.auditPage.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-3">{t('admin.auditPage.when')}</th>
                 <th className="px-4 py-3">{t('admin.auditPage.actor')}</th>
@@ -104,12 +103,9 @@ export function AuditPage() {
                 <th className="px-4 py-3">{t('admin.auditPage.ip')}</th>
               </tr>
             </thead>
-            <tbody className="text-slate-800 dark:text-slate-100">
+            <tbody className="text-ink">
               {entries.map((entry) => (
-                <tr
-                  key={entry.id}
-                  className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                >
+                <tr key={entry.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-3 whitespace-nowrap">
                     {formatDateTime(entry.occurredAt)}
                   </td>
@@ -133,7 +129,7 @@ export function AuditPage() {
           <button
             type="button"
             disabled={page <= 1}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40 dark:border-slate-700"
+            className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             {t('admin.auditPage.prev')}
@@ -141,7 +137,7 @@ export function AuditPage() {
           <button
             type="button"
             disabled={page >= pages}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40 dark:border-slate-700"
+            className="rounded-lg border border-line-strong px-3 py-1.5 disabled:opacity-40"
             onClick={() => setPage((p) => Math.min(pages, p + 1))}
           >
             {t('admin.auditPage.next')}

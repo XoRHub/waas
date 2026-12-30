@@ -126,7 +126,7 @@ describe('WorkspaceRuntimeForm', () => {
     // loaded: move off it to see its resting look.)
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     const locked = screen.getByRole('button', { name: /^Node placement/ });
-    expect(locked.className).toContain('text-slate-400');
+    expect(locked.className).toContain('text-muted');
     await userEvent.click(locked);
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
   });

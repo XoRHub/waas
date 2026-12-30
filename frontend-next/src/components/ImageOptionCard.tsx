@@ -84,17 +84,13 @@ export function ImageOptionCard({
       onClick={onSelect}
       title={tooltip}
       className={`flex w-full items-center gap-2.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
-        selected
-          ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40'
-          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-700/50'
+        selected ? 'border-primary bg-soft' : 'border-transparent hover:bg-soft'
       }`}
     >
       <AppIcon icon={icon} os={os} size={26} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium text-slate-900 dark:text-white">
-            {title}
-          </span>
+          <span className="truncate text-sm font-medium text-ink">{title}</span>
           {/* "?" description affordance: a plain span, never a nested
               interactive element (the whole row already is a button) —
               aria-hidden so the long text stays out of the option's
@@ -105,7 +101,7 @@ export function ImageOptionCard({
             <span
               aria-hidden="true"
               title={description}
-              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600 dark:bg-slate-600 dark:text-slate-200"
+              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-line text-[10px] font-semibold text-ink"
             >
               ?
             </span>
@@ -119,9 +115,7 @@ export function ImageOptionCard({
           {(profile === 'hardened' || profile === 'normal') && (
             <span
               className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                profile === 'hardened'
-                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                  : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                profile === 'hardened' ? 'bg-wait-bg text-wait-fg' : 'bg-line text-ink'
               }`}
             >
               {profile === 'hardened'
@@ -130,9 +124,7 @@ export function ImageOptionCard({
             </span>
           )}
         </span>
-        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-          {subtitle}
-        </span>
+        <span className="block truncate text-xs text-muted">{subtitle}</span>
       </span>
     </button>
   );

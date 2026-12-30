@@ -39,14 +39,12 @@ export function HomeVolumeFieldset({
 
   return (
     <>
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+      <fieldset className="space-y-2 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm font-medium text-ink">
           {t('admin.templatesPage.homeVolume')}
         </legend>
         <div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {t('admin.templatesPage.homeVolumeLabels')}
-          </span>
+          <span className="text-xs text-muted">{t('admin.templatesPage.homeVolumeLabels')}</span>
           <div className="mt-1">
             <KeyValueEditor
               value={metadata?.labels ?? {}}
@@ -58,7 +56,7 @@ export function HomeVolumeFieldset({
           </div>
         </div>
         <div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span className="text-xs text-muted">
             {t('admin.templatesPage.homeVolumeAnnotations')}
           </span>
           <div className="mt-1">
@@ -71,19 +69,15 @@ export function HomeVolumeFieldset({
             />
           </div>
         </div>
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {t('admin.templatesPage.homeVolumeHint')}
-        </p>
+        <p className="text-xs text-muted">{t('admin.templatesPage.homeVolumeHint')}</p>
       </fieldset>
-      <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+      <fieldset className="space-y-2 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm font-medium text-ink">
           {t('admin.templatesPage.homeClaimSpec')}
         </legend>
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {t('admin.templatesPage.homeClaimSpecHint')}
-        </p>
+        <p className="text-xs text-muted">{t('admin.templatesPage.homeClaimSpecHint')}</p>
         <YamlEditor value={specText} onChange={onSpecText} rows={10} validate={validateClaimSpec} />
-        {specError && <p className="text-sm text-red-600">{specError}</p>}
+        {specError && <p className="text-sm text-danger">{specError}</p>}
       </fieldset>
     </>
   );

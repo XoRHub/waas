@@ -48,9 +48,9 @@ export function RunningLimitDialog({
         />
       }
     >
-      <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+      <div className="space-y-3 text-sm text-muted">
         <p>{t('portal.runningLimit.explain', { running, max })}</p>
-        <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <label className="flex items-start gap-2 rounded-md border border-line p-3">
           <input
             type="radio"
             name="running-limit-choice"
@@ -59,16 +59,12 @@ export function RunningLimitDialog({
             className="mt-0.5"
           />
           <span>
-            <span className="font-medium text-slate-800 dark:text-slate-100">
-              {t('portal.runningLimit.createPaused')}
-            </span>
+            <span className="font-medium text-ink">{t('portal.runningLimit.createPaused')}</span>
             <br />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('portal.runningLimit.createPausedHint')}
-            </span>
+            <span className="text-xs text-muted">{t('portal.runningLimit.createPausedHint')}</span>
           </span>
         </label>
-        <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <label className="flex items-start gap-2 rounded-md border border-line p-3">
           <input
             type="radio"
             name="running-limit-choice"
@@ -78,18 +74,14 @@ export function RunningLimitDialog({
             disabled={workspaces.length === 0}
           />
           <span className="flex-1">
-            <span className="font-medium text-slate-800 dark:text-slate-100">
-              {t('portal.runningLimit.pauseFirst')}
-            </span>
+            <span className="font-medium text-ink">{t('portal.runningLimit.pauseFirst')}</span>
             <br />
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('portal.runningLimit.pauseFirstHint')}
-            </span>
+            <span className="text-xs text-muted">{t('portal.runningLimit.pauseFirstHint')}</span>
             {mode === 'pauseFirst' && workspaces.length > 0 && (
               <select
                 value={pauseId}
                 onChange={(e) => setPauseId(e.target.value)}
-                className="mt-2 block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                className="mt-2 block w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm text-ink"
               >
                 {workspaces.map((ws) => (
                   <option key={ws.id} value={ws.id}>

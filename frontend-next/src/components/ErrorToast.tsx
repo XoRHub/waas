@@ -18,14 +18,14 @@ export function ErrorToast() {
     <div
       key={toast.id}
       role="alert"
-      className="fixed right-4 top-20 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-md bg-red-600 px-4 py-3 text-sm text-white shadow-lg sm:max-w-md"
+      className="fixed right-4 top-20 z-50 flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-md bg-danger px-4 py-3 text-sm text-surface shadow-lg sm:max-w-md"
     >
       <span className="min-w-0 break-words">{toast.message}</span>
       <button
         type="button"
         onClick={dismiss}
         aria-label={t('app.close')}
-        className="-my-1 rounded px-1 text-lg leading-none hover:bg-white/20"
+        className="-my-1 rounded px-1 text-lg leading-none hover:bg-surface/20"
       >
         ×
       </button>

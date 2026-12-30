@@ -109,9 +109,7 @@ export function ProtocolTabs({
           }
         }}
         className={`-mr-1 rounded px-1 text-xs ${
-          block
-            ? 'cursor-not-allowed opacity-30'
-            : 'text-slate-400 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/40'
+          block ? 'cursor-not-allowed opacity-30' : 'text-muted hover:bg-error-bg hover:text-danger'
         }`}
       >
         ✕
@@ -120,7 +118,7 @@ export function ProtocolTabs({
   };
 
   return (
-    <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-700">
+    <div className="flex items-center gap-1 border-b border-line">
       {protocols.map((p) => {
         const remove = p === active && removeButton(p);
         return (
@@ -130,8 +128,8 @@ export function ProtocolTabs({
               remove ? 'pr-3' : ''
             } ${
               p === active
-                ? 'border-slate-200 bg-white text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'border-line bg-surface text-primary'
+                : 'border-transparent text-muted hover:text-ink'
             }`}
           >
             <button
@@ -152,12 +150,12 @@ export function ProtocolTabs({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+            className="text-sm text-primary hover:underline"
           >
             + {t('protocolTabs.add')}
           </button>
           {menuOpen && (
-            <span className="absolute left-0 top-full z-10 mt-1 flex min-w-28 flex-col rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600 dark:bg-slate-800">
+            <span className="absolute left-0 top-full z-10 mt-1 flex min-w-28 flex-col rounded-md border border-line bg-surface py-1 shadow-lg">
               {addable!.map((p) => (
                 <button
                   key={p}
@@ -166,7 +164,7 @@ export function ProtocolTabs({
                     setMenuOpen(false);
                     onAdd(p);
                   }}
-                  className="px-3 py-1.5 text-left text-sm uppercase text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="px-3 py-1.5 text-left text-sm uppercase text-ink hover:bg-soft"
                 >
                   {p}
                 </button>
@@ -292,7 +290,7 @@ export function UserSettingsForm({
       <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
         {t('portal.userSettings')}
       </h4>
-      <p className="text-xs text-slate-500 dark:text-slate-400">{t('portal.userSettingsHint')}</p>
+      <p className="text-xs text-muted">{t('portal.userSettingsHint')}</p>
       <ProtocolParamsForm
         meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
         protocol={protocol}
@@ -380,7 +378,7 @@ export function ProtocolParamsForm({
   // absent while showAudioPort is true (allow-list without audio params
   // but template-locked enable-audio) — bottom-of-form fallback then.
   const audioPortControl = !showAudioPort ? null : onAudioPortChange ? (
-    <label className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
+    <label className="flex items-start gap-2 text-sm text-muted">
       <input
         type="checkbox"
         className="mt-0.5"
@@ -389,17 +387,13 @@ export function ProtocolParamsForm({
       />
       <span>
         {t('protocolTabs.exposeAudioPort')}
-        <span className="block text-xs text-slate-400 dark:text-slate-500">
-          {t('protocolTabs.exposeAudioPortHint')}
-        </span>
+        <span className="block text-xs text-muted">{t('protocolTabs.exposeAudioPortHint')}</span>
       </span>
     </label>
   ) : audioPortExposed ? (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
-      {t('protocolTabs.audioPortExposed')}
-    </p>
+    <p className="text-xs text-muted">{t('protocolTabs.audioPortExposed')}</p>
   ) : (
-    <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+    <p className="rounded-md bg-wait-bg px-2 py-1.5 text-xs text-wait-fg">
       {t('protocolTabs.audioPortMissing')}
     </p>
   );
@@ -431,7 +425,7 @@ export function ProtocolParamsForm({
           return (
             <section key={section.category} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">
                   {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
                 </h4>
                 {renderSectionExtra?.(section.category)}
@@ -444,7 +438,7 @@ export function ProtocolParamsForm({
                 <div className={gridClass}>{section.advanced.map(renderField)}</div>
               )}
               {section.advanced.length > 0 && (
-                <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <label className="flex items-center gap-2 text-xs text-muted">
                   <input
                     type="checkbox"
                     checked={open}
@@ -459,7 +453,7 @@ export function ProtocolParamsForm({
           );
         })
       ) : (
-        <p className="text-xs text-slate-400 dark:text-slate-500">{t('portal.noTunableParams')}</p>
+        <p className="text-xs text-muted">{t('portal.noTunableParams')}</p>
       )}
       {!hasAudioSection && audioPortControl}
     </div>

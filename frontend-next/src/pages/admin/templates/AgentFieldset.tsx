@@ -53,8 +53,8 @@ export function AgentFieldset({
 
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
-    <fieldset className="relative space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="relative space-y-2 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">
         {t('admin.templatesPage.agent')}
       </legend>
       <div className="flex items-center gap-2 text-sm">
@@ -75,16 +75,12 @@ export function AgentFieldset({
         </InfoTip>
       </div>
       {!enabled && (
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {t('admin.templatesPage.agentDisabledHint')}
-        </p>
+        <p className="text-xs text-muted">{t('admin.templatesPage.agentDisabledHint')}</p>
       )}
       {enabled && features.includes('files') && (
         <div>
           <label className="block sm:w-1/4">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('admin.templatesPage.agentMaxUpload')}
-            </span>
+            <span className="text-xs text-muted">{t('admin.templatesPage.agentMaxUpload')}</span>
             <input
               className={`${fieldSm} font-mono`}
               aria-describedby={uploadHintId}
@@ -94,7 +90,7 @@ export function AgentFieldset({
             />
           </label>
           {/* Outside the label: a hint is a description, not part of the name. */}
-          <p id={uploadHintId} className="text-xs text-slate-400 dark:text-slate-500">
+          <p id={uploadHintId} className="text-xs text-muted">
             {t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
           </p>
         </div>
@@ -108,9 +104,7 @@ export function AgentFieldset({
             placeholders={defaults?.resources}
             onPatch={(resources) => patch({ resources: { ...agent?.resources, ...resources } })}
           />
-          <p className="text-xs text-slate-400 dark:text-slate-500">
-            {t('admin.templatesPage.agentResourcesHint')}
-          </p>
+          <p className="text-xs text-muted">{t('admin.templatesPage.agentResourcesHint')}</p>
         </>
       )}
     </fieldset>

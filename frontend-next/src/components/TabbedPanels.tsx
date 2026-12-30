@@ -166,11 +166,11 @@ export function TabbedPanels({
       type="button"
       aria-label={t(side === 'left' ? 'tabs.scrollLeft' : 'tabs.scrollRight')}
       onClick={() => scrollRow(side === 'left' ? -1 : 1)}
-      className={`absolute inset-y-0 z-10 flex w-8 items-center text-slate-500 dark:text-slate-300 ${
+      className={`absolute inset-y-0 z-10 flex w-8 items-center text-muted ${
         side === 'left'
           ? 'left-0 justify-start bg-gradient-to-r'
           : 'right-0 justify-end bg-gradient-to-l'
-      } from-white via-white/80 to-transparent dark:from-slate-800 dark:via-slate-800/80`}
+      } from-surface via-surface/80 to-transparent`}
     >
       {side === 'left' ? '‹' : '›'}
     </button>
@@ -227,7 +227,7 @@ export function TabbedPanels({
           <div
             ref={rowRef}
             onScroll={measureOverflow}
-            className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-700 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex items-center gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {visible.map((tab) => (
               <button
@@ -240,8 +240,8 @@ export function TabbedPanels({
                 onClick={() => select(tab.id)}
                 className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-sm font-medium ${
                   tab.id === effective
-                    ? 'border-slate-200 bg-white text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'border-line bg-surface text-primary'
+                    : 'border-transparent text-muted hover:text-ink'
                 }`}
               >
                 {tab.label}
@@ -284,14 +284,14 @@ export function TabbedPanels({
     // height, and simply grows with its content otherwise.
     <div
       data-sidenav
-      className="grid min-h-64 flex-1 grid-rows-[auto_minmax(0,1fr)] border-t border-slate-200 dark:border-slate-700 md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
+      className="grid min-h-64 flex-1 grid-rows-[auto_minmax(0,1fr)] border-t border-line md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
     >
-      <div className="border-b border-slate-200 p-3 dark:border-slate-700 md:hidden">
+      <div className="border-b border-line p-3 md:hidden">
         <select
           aria-label={t('tabs.section')}
           value={effective}
           onChange={(event) => select(event.target.value)}
-          className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+          className="w-full rounded-md border border-line-strong px-2 py-1.5 text-sm bg-surface text-ink"
         >
           {groups.map((group) =>
             group.name ? (
@@ -306,7 +306,7 @@ export function TabbedPanels({
       </div>
       <nav
         aria-label={t('tabs.sections')}
-        className="hidden min-h-0 overflow-y-auto border-r border-slate-200 p-3 dark:border-slate-700 md:block"
+        className="hidden min-h-0 overflow-y-auto border-r border-line p-3 md:block"
       >
         <div ref={rowRef} className="space-y-4">
           {groups.map((group) => (
@@ -314,7 +314,7 @@ export function TabbedPanels({
               {group.name && (
                 <p
                   data-group-heading
-                  className="px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500"
+                  className="px-2 text-[11px] font-semibold uppercase tracking-wide text-muted"
                 >
                   {group.name}
                 </p>
@@ -330,12 +330,8 @@ export function TabbedPanels({
                   onClick={() => select(tab.id)}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
                     tab.id === effective
-                      ? 'bg-blue-50 font-medium text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
-                      : `hover:bg-slate-100 dark:hover:bg-slate-700/50 ${
-                          tab.locked
-                            ? 'text-slate-400 dark:text-slate-500'
-                            : 'text-slate-600 dark:text-slate-300'
-                        }`
+                      ? 'bg-tint font-medium text-on-tint'
+                      : `hover:bg-soft ${tab.locked ? 'text-muted' : 'text-ink'}`
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -355,7 +351,7 @@ export function TabbedPanels({
                         )}
                         {tab.badge}
                         {tab.count ? (
-                          <span className="rounded-full bg-slate-200 px-1.5 text-xs text-slate-700 dark:bg-slate-600 dark:text-slate-100">
+                          <span className="rounded-full bg-line px-1.5 text-xs text-ink">
                             {tab.count}
                           </span>
                         ) : null}
@@ -374,21 +370,15 @@ export function TabbedPanels({
               just stutter: the heading in the navigation is enough. */}
           {activeTab?.group && activeTab.group.toLowerCase() !== activeTab.label.toLowerCase() && (
             <>
-              <span className="text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                {activeTab.group}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+              <span className="text-xs uppercase tracking-wide text-muted">{activeTab.group}</span>
+              <span aria-hidden="true" className="text-muted">
                 /
               </span>
             </>
           )}
-          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-            {activeTab?.label}
-          </h3>
+          <h3 className="text-base font-semibold text-ink">{activeTab?.label}</h3>
           {activeTab?.locked && (
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              🔒 {t('portal.runtime.locked')}
-            </span>
+            <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>
           )}
         </div>
         {panels}

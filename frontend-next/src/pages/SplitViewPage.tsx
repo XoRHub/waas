@@ -168,12 +168,12 @@ export function SplitViewPage() {
     setRoot((r) => setSplitRatio(r, splitId, ratio));
 
   return (
-    <div className="flex h-screen flex-col bg-black">
-      <header className="flex h-9 shrink-0 items-center justify-between bg-slate-900 px-3 text-sm text-slate-200">
-        <button onClick={() => navigate('/')} className="text-blue-400 hover:text-blue-300">
+    <div className="dark flex h-screen flex-col bg-black">
+      <header className="flex h-9 shrink-0 items-center justify-between bg-canvas px-3 text-sm text-ink">
+        <button onClick={() => navigate('/')} className="text-ink hover:underline">
           ← {t('connect.back')}
         </button>
-        <span className="text-xs text-slate-400">{t('splitView.hint', { max: MAX_PANES })}</span>
+        <span className="text-xs text-muted">{t('splitView.hint', { max: MAX_PANES })}</span>
       </header>
       <div ref={containerRef} className="relative min-h-0 flex-1">
         {/* The desktops capture Tab: every control comes before every pane
@@ -191,7 +191,7 @@ export function SplitViewPage() {
               role="group"
               aria-label={t('splitView.paneControls', { index: i + 1 })}
               data-toolbar={leaf.id}
-              className={`pointer-events-auto absolute right-2 top-2 z-10 flex gap-1 rounded-md bg-slate-900/85 p-1 shadow transition-opacity focus-within:opacity-100 ${
+              className={`pointer-events-auto absolute right-2 top-2 z-10 flex gap-1 rounded-md bg-canvas/85 p-1 shadow transition-opacity focus-within:opacity-100 ${
                 hovered === leaf.id ? 'opacity-100' : 'opacity-0'
               }`}
             >
@@ -231,7 +231,7 @@ export function SplitViewPage() {
                 <div className="absolute inset-x-0 bottom-10 flex justify-center">
                   <button
                     onClick={() => handles.current.get(leaf.id)?.reconnect()}
-                    className="pointer-events-auto rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                    className="pointer-events-auto rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
                   >
                     {t('app.retry')}
                   </button>
@@ -338,7 +338,7 @@ function Divider({
         [pos]: add(rect[pos], scale(rect[size], split.ratio)),
         [size]: { f: 0, px: DIVIDER_PX },
       })}
-      className={`absolute z-10 touch-none bg-slate-700 outline-none transition-colors hover:bg-blue-500 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-300 ${
+      className={`absolute z-10 touch-none bg-line outline-none transition-colors hover:bg-focus focus-visible:bg-focus focus-visible:ring-2 focus-visible:ring-focus ${
         horizontal ? 'cursor-col-resize' : 'cursor-row-resize'
       }`}
     />
@@ -396,7 +396,7 @@ function ToolButton({
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="rounded px-1.5 py-0.5 text-sm text-slate-200 hover:bg-slate-700 hover:text-white"
+      className="rounded px-1.5 py-0.5 text-sm text-ink hover:bg-soft"
     >
       {children}
     </button>
@@ -417,9 +417,9 @@ function WorkspacePicker({ onPick }: { onPick: (id: string) => void }) {
       role="group"
       aria-label={t('splitView.pickWorkspace')}
       tabIndex={-1}
-      className="pointer-events-auto flex h-full flex-col items-center justify-center gap-3 bg-slate-950 p-4 text-sm text-slate-300 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+      className="pointer-events-auto flex h-full flex-col items-center justify-center gap-3 bg-canvas p-4 text-sm text-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
-      <p className="text-slate-400">{t('splitView.pickWorkspace')}</p>
+      <p className="text-muted">{t('splitView.pickWorkspace')}</p>
       {workspaces.isPending && <p>{t('app.loading')}</p>}
       {workspaces.isSuccess && running.length === 0 && <p>{t('splitView.noRunning')}</p>}
       <div className="flex max-h-64 w-full max-w-xs flex-col gap-2 overflow-y-auto">
@@ -427,10 +427,10 @@ function WorkspacePicker({ onPick }: { onPick: (id: string) => void }) {
           <button
             key={ws.id}
             onClick={() => onPick(ws.id)}
-            className="rounded-md border border-slate-700 px-3 py-2 text-left hover:border-blue-500 hover:bg-slate-900"
+            className="rounded-md border border-line-strong px-3 py-2 text-left hover:border-focus hover:bg-surface"
           >
-            <span className="block font-medium text-white">{ws.displayName || ws.name}</span>
-            <span className="block text-xs text-slate-400">{ws.templateRef}</span>
+            <span className="block font-medium text-ink">{ws.displayName || ws.name}</span>
+            <span className="block text-xs text-muted">{ws.templateRef}</span>
           </button>
         ))}
       </div>

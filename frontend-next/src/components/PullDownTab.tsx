@@ -40,7 +40,7 @@ export function PullDownTab({
     // them. h-full bounds the panel to its pane; overflow-hidden keeps it,
     // retracted, out of the pane above in a split view (pb-4: room for the
     // shadow).
-    <div className="group pointer-events-none absolute inset-x-0 top-0 z-20 flex h-full justify-center overflow-hidden pb-4">
+    <div className="dark group pointer-events-none absolute inset-x-0 top-0 z-20 flex h-full justify-center overflow-hidden pb-4">
       {/* Over the panel's top padding, so it can close it too. */}
       <button
         type="button"
@@ -51,19 +51,19 @@ export function PullDownTab({
           setOpen(!down);
           setRetracted(warnings);
         }}
-        className="pointer-events-auto absolute top-0 z-10 flex h-2 w-40 justify-center rounded-b-md bg-white/20 pointer-coarse:h-5"
+        className="pointer-events-auto absolute top-0 z-10 flex h-2 w-40 justify-center rounded-b-md bg-ink/20 pointer-coarse:h-5"
       >
-        {warned && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-400" />}
+        {warned && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-wait" />}
       </button>
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: keeps focus where it is */}
       <div
         onMouseDown={keepFocus}
-        className={`pointer-events-auto flex max-h-full w-max max-w-[90%] flex-col items-center gap-2 self-start rounded-b-lg bg-slate-900/90 px-4 py-2 text-sm text-white shadow-lg backdrop-blur transition-transform duration-200 group-focus-within:translate-y-0 group-hover:translate-y-0 pointer-coarse:pt-6 ${down ? 'translate-y-0' : '-translate-y-full'}`}
+        className={`pointer-events-auto flex max-h-full w-max max-w-[90%] flex-col items-center gap-2 self-start rounded-b-lg bg-canvas/90 px-4 py-2 text-sm text-ink shadow-lg backdrop-blur transition-transform duration-200 group-focus-within:translate-y-0 group-hover:translate-y-0 pointer-coarse:pt-6 ${down ? 'translate-y-0' : '-translate-y-full'}`}
       >
         {/* Actions first: at the top edge, however long the list. */}
         {actions}
         {warned && (
-          <div className="dark min-h-0 overflow-y-auto">
+          <div className="min-h-0 overflow-y-auto">
             <WarningList title={t('connect.warnings')} warnings={warnings} onClose={onDismiss} />
           </div>
         )}

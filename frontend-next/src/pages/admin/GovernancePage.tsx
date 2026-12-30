@@ -81,12 +81,10 @@ function CatalogSection() {
   return (
     <section>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-          {t('governance.catalog')}
-        </h2>
+        <h2 className="text-lg font-semibold text-ink">{t('governance.catalog')}</h2>
         <button
           onClick={() => setEditing('new')}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('governance.newImage')}
         </button>
@@ -94,9 +92,9 @@ function CatalogSection() {
       {images.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
       {images.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
       {images.isSuccess && (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-3">{t('governance.image')}</th>
                 <th className="px-4 py-3">{t('governance.reference')}</th>
@@ -107,10 +105,10 @@ function CatalogSection() {
                 <th className="px-4 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+            <tbody className="divide-y divide-line">
               {images.isSuccess &&
                 images.data.data.map((img) => (
-                  <tr key={img.name} className="text-slate-700 dark:text-slate-200">
+                  <tr key={img.name} className="text-ink">
                     <td className="px-4 py-3 font-medium">{img.displayName}</td>
                     <td className="max-w-xs truncate px-4 py-3 font-mono text-xs">{img.image}</td>
                     <td className="px-4 py-3">{img.protocols?.join(', ')}</td>
@@ -120,9 +118,7 @@ function CatalogSection() {
                     <td className="px-4 py-3">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          img.enabled
-                            ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'
-                            : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                          img.enabled ? 'bg-ok-bg text-ok-fg' : 'bg-error-bg text-error-fg'
                         }`}
                       >
                         {img.enabled ? t('governance.enabled') : t('governance.disabled')}
@@ -131,27 +127,25 @@ function CatalogSection() {
                     <td className="px-4 py-3 text-xs">
                       {img.catalog ? (
                         <>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-muted">
                             {img.catalog.lastSyncTime
                               ? `${formatDateTime(img.catalog.lastSyncTime)} · ${t('governance.syncEntries', { count: img.discovered?.length ?? 0 })}`
                               : t('governance.syncNever')}
                           </span>
                           {img.catalog.lastSyncError && (
                             <p
-                              className="max-w-xs truncate text-red-600 dark:text-red-400"
+                              className="max-w-xs truncate text-danger"
                               title={img.catalog.lastSyncError}
                             >
                               {t('governance.syncFailed')}: {img.catalog.lastSyncError}
                             </p>
                           )}
                           {sync.isError && sync.variables === img.name && (
-                            <p className="max-w-xs truncate text-red-600 dark:text-red-400">
-                              {sync.error.message}
-                            </p>
+                            <p className="max-w-xs truncate text-danger">{sync.error.message}</p>
                           )}
                         </>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500">—</span>
+                        <span className="text-muted">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -159,7 +153,7 @@ function CatalogSection() {
                         <button
                           onClick={() => sync.mutate(img.name)}
                           disabled={sync.isPending}
-                          className="mr-2 rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                          className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
                         >
                           {sync.isPending && sync.variables === img.name
                             ? t('governance.syncing')
@@ -168,14 +162,14 @@ function CatalogSection() {
                       )}
                       <button
                         onClick={() => setEditing(img)}
-                        className="mr-2 rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                        className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
                       >
                         {t('app.edit')}
                       </button>
                       <button
                         onClick={() => toggle.mutate({ name: img.name, enabled: !img.enabled })}
                         disabled={toggle.isPending}
-                        className="mr-2 rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                        className="mr-2 rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
                       >
                         {img.enabled ? t('governance.disable') : t('governance.enable')}
                       </button>
@@ -186,7 +180,7 @@ function CatalogSection() {
                           }
                         }}
                         disabled={remove.isPending}
-                        className="rounded-md border border-red-300 px-3 py-1 text-xs text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/30"
+                        className="rounded-md border border-error px-3 py-1 text-xs text-danger hover:bg-error-bg"
                       >
                         {t('app.delete')}
                       </button>
@@ -196,7 +190,7 @@ function CatalogSection() {
             </tbody>
           </table>
           {images.isSuccess && images.data.data.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">{t('governance.noImages')}</p>
+            <p className="p-4 text-sm text-muted">{t('governance.noImages')}</p>
           )}
         </div>
       )}
@@ -248,12 +242,10 @@ function PoliciesSection() {
   return (
     <section>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-          {t('governance.policies')}
-        </h2>
+        <h2 className="text-lg font-semibold text-ink">{t('governance.policies')}</h2>
         <button
           onClick={() => setEditing('new')}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('governance.newPolicy')}
         </button>
@@ -266,14 +258,14 @@ function PoliciesSection() {
             .slice()
             .sort((a, b) => b.priority - a.priority)
             .map((pol) => (
-              <div key={pol.name} className="rounded-xl bg-white p-4 shadow-sm dark:bg-slate-800">
+              <div key={pol.name} className="rounded-xl bg-surface p-4 shadow-sm">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-medium text-slate-900 dark:text-white">{pol.name}</h3>
-                  <span className="text-xs text-slate-500">
+                  <h3 className="font-medium text-ink">{pol.name}</h3>
+                  <span className="text-xs text-muted">
                     {t('governance.priority')} {pol.priority}
                   </span>
                 </div>
-                <dl className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                <dl className="mt-2 space-y-1 text-xs text-muted">
                   <div>
                     <dt className="inline font-medium">{t('governance.subjects')}: </dt>
                     <dd className="inline">
@@ -315,7 +307,7 @@ function PoliciesSection() {
                 <div className="mt-3 flex gap-2">
                   <button
                     onClick={() => setEditing(pol)}
-                    className="rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="rounded-md border border-line-strong px-3 py-1 text-xs text-ink hover:bg-soft"
                   >
                     {t('app.edit')}
                   </button>
@@ -326,7 +318,7 @@ function PoliciesSection() {
                       }
                     }}
                     disabled={remove.isPending}
-                    className="rounded-md border border-red-300 px-3 py-1 text-xs text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/30"
+                    className="rounded-md border border-error px-3 py-1 text-xs text-danger hover:bg-error-bg"
                   >
                     {t('app.delete')}
                   </button>
@@ -629,9 +621,9 @@ function GovernanceEditor({
     >
       {isNew && (
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">{t('governance.name')}</span>
+          <span className="text-sm text-muted">{t('governance.name')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
             value={name}
             onChange={(e) => setName(e.target.value)}
             pattern={K8S_NAME_PATTERN}
@@ -640,14 +632,12 @@ function GovernanceEditor({
         </label>
       )}
       {seed === undefined ? (
-        <p className="text-sm text-slate-500">{t('app.loading')}</p>
+        <p className="text-sm text-muted">{t('app.loading')}</p>
       ) : (
         <>
           {fieldToggles && fieldToggles.length > 0 && (
             <div className="mb-3">
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t('governance.allowedFields')}
-              </span>
+              <span className="text-sm text-muted">{t('governance.allowedFields')}</span>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {fieldToggles.map((f) => {
                   const active = selectedFields.includes(f.name);
@@ -660,8 +650,8 @@ function GovernanceEditor({
                       onClick={() => toggleField(f.name)}
                       className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
                         active
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700'
+                          ? 'border-primary bg-primary text-on-primary'
+                          : 'border-line-strong text-muted hover:bg-soft'
                       }`}
                     >
                       {f.name}
@@ -692,12 +682,10 @@ function UsageSection() {
 
   return (
     <section>
-      <h2 className="mb-3 text-lg font-semibold text-slate-900 dark:text-white">
-        {t('governance.usage')}
-      </h2>
-      <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+      <h2 className="mb-3 text-lg font-semibold text-ink">{t('governance.usage')}</h2>
+      <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          <thead className="border-b border-line text-muted">
             <tr>
               <th className="px-4 py-3">{t('governance.user')}</th>
               <th className="px-4 py-3">{t('governance.groups')}</th>
@@ -708,10 +696,10 @@ function UsageSection() {
               <th className="px-4 py-3">{t('governance.storage')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+          <tbody className="divide-y divide-line">
             {usage.isSuccess &&
               usage.data.data.map((row) => (
-                <tr key={row.userId} className="text-slate-700 dark:text-slate-200">
+                <tr key={row.userId} className="text-ink">
                   <td className="px-4 py-3">{row.username || row.userId}</td>
                   <td className="px-4 py-3 text-xs">{row.groups?.join(', ') || '—'}</td>
                   <td className="px-4 py-3">{row.policy || '—'}</td>
@@ -724,7 +712,7 @@ function UsageSection() {
           </tbody>
         </table>
         {usage.isSuccess && usage.data.data.length === 0 && (
-          <p className="p-4 text-sm text-slate-500">{t('governance.noUsage')}</p>
+          <p className="p-4 text-sm text-muted">{t('governance.noUsage')}</p>
         )}
       </div>
     </section>

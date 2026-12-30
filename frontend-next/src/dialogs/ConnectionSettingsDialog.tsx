@@ -217,7 +217,7 @@ export function ConnectionSettingsDialog({
                   />
                   {selected && (
                     <div className="space-y-3">
-                      <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                      <label className="flex items-center gap-2 text-sm text-muted">
                         <input
                           type="radio"
                           name="chosen-protocol"
@@ -226,7 +226,7 @@ export function ConnectionSettingsDialog({
                         />
                         {t('portal.useThisProtocol')}
                         {tab === defaultProtocol && (
-                          <span className="text-xs text-slate-400">
+                          <span className="text-xs text-muted">
                             ({t('portal.protocolDefault')})
                           </span>
                         )}
@@ -245,7 +245,7 @@ export function ConnectionSettingsDialog({
                         }
                       />
                       {staleNames.length > 0 && (
-                        <div className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
+                        <div className="space-y-1 text-xs text-wait-fg">
                           <p>
                             {t(kept.length > 0 ? 'portal.keptSettings' : 'portal.staleSettings', {
                               list: staleNames.map((n) => `${n} = ${storedSettings[n]}`).join(', '),
@@ -286,7 +286,7 @@ export function ConnectionSettingsDialog({
                   )}
                 </>
               ) : (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-muted">
                   {t('portal.protocol')}: {(workspace.protocol || 'vnc').toUpperCase()}
                 </p>
               ),

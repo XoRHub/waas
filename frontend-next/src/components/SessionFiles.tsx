@@ -174,16 +174,16 @@ export function SessionFiles({
       <div className="flex flex-wrap items-center gap-1 text-xs">
         <button
           onClick={() => setDir('')}
-          className={segments.length ? 'hover:underline' : 'font-medium text-white'}
+          className={segments.length ? 'hover:underline' : 'font-medium text-ink'}
         >
           {transport.sftp ? '/' : t('overlay.filesHome')}
         </button>
         {segments.map((s, i) => (
           <span key={i} className="flex items-center gap-1">
-            <span className="text-slate-500">/</span>
+            <span className="text-muted">/</span>
             <button
               onClick={() => setDir(segments.slice(0, i + 1).join('/'))}
-              className={i === segments.length - 1 ? 'font-medium text-white' : 'hover:underline'}
+              className={i === segments.length - 1 ? 'font-medium text-ink' : 'hover:underline'}
             >
               {s}
             </button>
@@ -192,13 +192,13 @@ export function SessionFiles({
       </div>
 
       {error !== null ? (
-        <p className="text-[11px] text-amber-300/90">{errorText(t, error)}</p>
+        <p className="text-[11px] text-wait-fg">{errorText(t, error)}</p>
       ) : entries === null ? (
-        <p className="text-[11px] text-slate-500">…</p>
+        <p className="text-[11px] text-muted">…</p>
       ) : entries.length === 0 ? (
-        <p className="text-[11px] text-slate-500">{t('overlay.filesEmpty')}</p>
+        <p className="text-[11px] text-muted">{t('overlay.filesEmpty')}</p>
       ) : (
-        <ul className="max-h-48 divide-y divide-slate-700/60 overflow-y-auto rounded-md bg-slate-800/60 text-xs">
+        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-md bg-surface/60 text-xs">
           {entries.map((e) => (
             <li key={e.name} className="flex items-center justify-between gap-2 px-3 py-1">
               {e.dir ? (
@@ -229,12 +229,12 @@ export function SessionFiles({
                   {e.name}
                 </button>
               ) : (
-                <span className="truncate text-slate-400" title={t('overlay.deniedByPolicy')}>
+                <span className="truncate text-muted" title={t('overlay.deniedByPolicy')}>
                   {e.name} 🔒
                 </span>
               )}
               {!e.dir && e.size !== undefined && (
-                <span className="shrink-0 text-slate-500">{formatSize(e.size)}</span>
+                <span className="shrink-0 text-muted">{formatSize(e.size)}</span>
               )}
             </li>
           ))}
@@ -242,7 +242,7 @@ export function SessionFiles({
       )}
 
       {canUpload && (
-        <label className="relative block w-full cursor-pointer rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-400">
+        <label className="relative block w-full cursor-pointer rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus">
           <input
             type="file"
             multiple
@@ -257,19 +257,19 @@ export function SessionFiles({
         </label>
       )}
       {busy === 'download' && (
-        <p className="text-[11px] text-slate-400">{t('overlay.filesDownloading')}</p>
+        <p className="text-[11px] text-muted">{t('overlay.filesDownloading')}</p>
       )}
       {uploaded !== null && (
-        <p className="text-[11px] text-slate-400">
+        <p className="text-[11px] text-muted">
           {t(transport.sftp ? 'overlay.filesUploadedHere' : 'overlay.filesUploaded', {
             count: uploaded,
           })}
         </p>
       )}
       {uploadError !== null && (
-        <p className="text-[11px] text-slate-400">{errorText(t, uploadError)}</p>
+        <p className="text-[11px] text-muted">{errorText(t, uploadError)}</p>
       )}
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[11px] text-muted">
         {t(
           `overlay.filesHint${transport.sftp ? 'Remote' : ''}${
             canUpload && canDownload ? '' : canUpload ? 'UploadOnly' : 'DownloadOnly'

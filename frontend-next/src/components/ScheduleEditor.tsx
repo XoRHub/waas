@@ -4,7 +4,7 @@ import { nextOccurrence, validateCron, validateTimezone } from '@/lib/cron';
 import type { WorkspaceSchedule } from '@/types';
 
 const fieldSm =
-  'mt-0.5 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  'mt-0.5 w-full rounded-md border border-line-strong px-2 py-1.5 text-sm bg-surface text-ink';
 
 /** One cron per line ↔ string[]; blank lines are dropped. */
 function linesToCrons(text: string): string[] {
@@ -44,7 +44,7 @@ function CronLinesField({
   }
   return (
     <label className="block">
-      <span className="text-sm text-slate-600 dark:text-slate-300">{label}</span>
+      <span className="text-sm text-muted">{label}</span>
       <textarea
         className={`${fieldSm} font-mono`}
         rows={3}
@@ -100,7 +100,7 @@ export function ScheduleEditor({
     const bad = list.find((c) => !validateCron(c));
     if (bad) {
       return (
-        <p className="mt-0.5 text-xs text-red-600">{t('schedule.invalidCron', { cron: bad })}</p>
+        <p className="mt-0.5 text-xs text-danger">{t('schedule.invalidCron', { cron: bad })}</p>
       );
     }
     if (list.length === 0 || tzInvalid || !tz) return null;
@@ -114,7 +114,7 @@ export function ScheduleEditor({
       minute: '2-digit',
     });
     return (
-      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-0.5 text-xs text-muted">
         {up ? t('schedule.nextUp', { when }) : t('schedule.nextDown', { when })}
       </p>
     );
@@ -122,9 +122,9 @@ export function ScheduleEditor({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-400 dark:text-slate-500">{t('schedule.hint')}</p>
+      <p className="text-xs text-muted">{t('schedule.hint')}</p>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">{t('schedule.timezone')}</span>
+        <span className="text-sm text-muted">{t('schedule.timezone')}</span>
         <input
           className={fieldSm}
           placeholder="Europe/Paris"
@@ -132,9 +132,7 @@ export function ScheduleEditor({
           disabled={disabled}
           onChange={(e) => patch({ ...schedule, timezone: e.target.value })}
         />
-        {tzInvalid && (
-          <p className="mt-0.5 text-xs text-red-600">{t('schedule.invalidTimezone')}</p>
-        )}
+        {tzInvalid && <p className="mt-0.5 text-xs text-danger">{t('schedule.invalidTimezone')}</p>}
       </label>
       <div className="grid grid-cols-2 gap-3">
         <CronLinesField

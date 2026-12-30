@@ -21,11 +21,9 @@ export function WorkloadSection({
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.workloadHint')}
-      </p>
+      <p className="text-xs text-muted">{t('admin.templatesPage.workloadHint')}</p>
       <YamlEditor value={text} onChange={onChange} rows={14} fill validate={validateWorkload} />
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
     </div>
   );
 }

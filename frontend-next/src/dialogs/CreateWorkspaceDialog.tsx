@@ -273,7 +273,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             onSelect={setProtoTab}
             badge={(p) => (p === effectiveProtocol ? <span className="text-[10px]">●</span> : null)}
           />
-          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm text-muted">
             <input
               type="radio"
               name="create-chosen-protocol"
@@ -283,10 +283,10 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             />
             {t('portal.useThisProtocol')}
             {tab === defaultProtocol && (
-              <span className="text-xs text-slate-400">({t('portal.protocolDefault')})</span>
+              <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
             )}
             {!protocolOverridable && (
-              <span className="text-xs text-slate-400" title={t('portal.protocolLockedHint')}>
+              <span className="text-xs text-muted" title={t('portal.protocolLockedHint')}>
                 🔒 {t('portal.protocolLocked')}
               </span>
             )}
@@ -295,16 +295,16 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
       ) : tplProtocols.length === 1 ? (
         // Single protocol: show it instead of an empty box — the
         // connection is never a mystery.
-        <p className="text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-sm text-muted">
           {t('portal.protocol')}:{' '}
           <span className="font-medium">{tplProtocols[0].name.toUpperCase()}</span>
           {tplProtocols[0].port ? (
-            <span className="text-slate-400">
+            <span className="text-muted">
               {' '}
               · {t('portal.port')} {tplProtocols[0].port}
             </span>
           ) : null}{' '}
-          <span className="text-xs text-slate-400">({t('portal.protocolDefault')})</span>
+          <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
         </p>
       ) : null}
       {/* The SAME shared per-protocol form as connection settings
@@ -375,7 +375,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                   onChange={setMemory}
                 />
                 {(cpuLeft !== undefined || memLeft !== undefined) && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-muted">
                     {t('portal.quotaRemaining', {
                       cpu:
                         cpuLeft === undefined
@@ -478,10 +478,10 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
         {/* The picker below renders empty when these queries fail — say so
             instead of showing a template list that will never arrive. */}
         {(templates.isError || catalog.isError || quota.isError) && (
-          <p className="text-sm text-red-600">{t('app.error')}</p>
+          <p className="text-sm text-danger">{t('app.error')}</p>
         )}
         <div>
-          <span className="text-sm text-slate-600 dark:text-slate-300">{t('portal.template')}</span>
+          <span className="text-sm text-muted">{t('portal.template')}</span>
           <div className="mt-1">
             <ImagePicker
               label={t('portal.template')}
@@ -501,17 +501,13 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             />
           </div>
           {templates.isSuccess && catalog.isSuccess && creatable.length === 0 && (
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {t('portal.noTemplates')}
-            </p>
+            <p className="mt-1 text-sm text-muted">{t('portal.noTemplates')}</p>
           )}
         </div>
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('portal.displayName')}
-          </span>
+          <span className="text-sm text-muted">{t('portal.displayName')}</span>
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+            className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
           />
@@ -520,21 +516,17 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
             global > built-in) actually yields for THIS user — never
             computed by the UI. */}
         {template && nsPreview.data?.data.namespace && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-muted">
             {t('portal.namespacePreview')}{' '}
-            <span className="font-mono text-slate-700 dark:text-slate-200">
-              {nsPreview.data.data.namespace}
-            </span>
+            <span className="font-mono text-ink">{nsPreview.data.data.namespace}</span>
           </p>
         )}
         {/* Reattach a retained volume as the home of this workspace. */}
         {template && persistentHome && attachableVolumes.length > 0 && (
           <label className="block">
-            <span className="text-sm text-slate-600 dark:text-slate-300">
-              {t('volumes.attachExisting')}
-            </span>
+            <span className="text-sm text-muted">{t('volumes.attachExisting')}</span>
             <select
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+              className="mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink"
               value={homeVolume}
               onChange={(e) => setHomeVolumeName(e.target.value)}
             >
@@ -546,9 +538,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              {t('volumes.attachHint')}
-            </span>
+            <span className="text-xs text-muted">{t('volumes.attachHint')}</span>
           </label>
         )}
 
@@ -557,7 +547,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
           // payload OMITS spec.resources entirely — sending it (even with
           // identical values) counts as an override and the webhook
           // rejects it. Display only.
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-muted">
             {t('portal.fixedSizing', {
               cpu: displayCpu(tplSizing.cpu ? parseCpu(tplSizing.cpu) : cpuValue),
               memory: displayMemory(tplSizing.memory ? parseMemory(tplSizing.memory) : memValue),

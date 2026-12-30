@@ -278,7 +278,7 @@ describe('ConnectionSettingsDialog — runtime sections', () => {
 
     const locked = screen.getByRole('button', { name: /^Metadata/ });
     expect(locked).toHaveAccessibleName('Metadata not allowed by this template or your policy');
-    expect(locked.className).toContain('text-slate-400');
+    expect(locked.className).toContain('text-muted');
     await userEvent.click(locked);
     expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

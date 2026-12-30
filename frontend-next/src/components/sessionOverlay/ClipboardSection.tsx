@@ -37,7 +37,7 @@ export function ClipboardSection({
   const effPaste = pasteOn ?? section.paste.allowed;
   return (
     <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.clipboard')}</h4>
+      <h4 className="text-xs uppercase tracking-wide text-muted">{t('overlay.clipboard')}</h4>
       {section.live ? (
         <>
           <OverlayToggle
@@ -75,7 +75,7 @@ export function ClipboardSection({
             allowedText={t('overlay.clipboardAllowed')}
             deniedText={deniedText(section.paste)}
           />
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-muted">
             {t('overlay.clipboardNative', { client: section.nativeClient })}
           </p>
         </div>
@@ -90,16 +90,14 @@ export function ClipboardSection({
           clipboard flows verifiable regardless of browser
           permissions. */}
       {section.manual && (
-        <details className="rounded-md bg-slate-800/60 px-3 py-1.5">
-          <summary className="cursor-pointer text-slate-300">
-            {t('overlay.clipboardManual')}
-          </summary>
+        <details className="rounded-md bg-surface/60 px-3 py-1.5">
+          <summary className="cursor-pointer text-muted">{t('overlay.clipboardManual')}</summary>
           <div className="mt-2 space-y-2">
             {!hasClipboardApi() && (
-              <p className="text-[11px] text-amber-300/90">{t('overlay.clipboardInsecureHint')}</p>
+              <p className="text-[11px] text-wait-fg">{t('overlay.clipboardInsecureHint')}</p>
             )}
             <div className="space-y-1">
-              <p className="text-[11px] uppercase tracking-wide text-slate-400">
+              <p className="text-[11px] uppercase tracking-wide text-muted">
                 {t('overlay.clipboardReceived')}
               </p>
               {effCopy && received ? (
@@ -108,10 +106,10 @@ export function ClipboardSection({
                   value={received}
                   rows={3}
                   onFocus={(e) => e.target.select()}
-                  className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100"
+                  className="w-full rounded-md bg-canvas p-2 text-xs text-ink"
                 />
               ) : (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-muted">
                   {effCopy ? t('overlay.clipboardReceivedEmpty') : deniedText(section.copy)}
                 </p>
               )}
@@ -123,12 +121,12 @@ export function ClipboardSection({
                 placeholder={t('overlay.clipboardSendPlaceholder')}
                 rows={2}
                 disabled={!effPaste}
-                className="w-full rounded-md bg-slate-950/60 p-2 text-xs text-slate-100 disabled:opacity-40"
+                className="w-full rounded-md bg-canvas p-2 text-xs text-ink disabled:opacity-40"
               />
               <button
                 onClick={onSend}
                 disabled={!effPaste || draft === ''}
-                className="w-full rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
+                className="w-full rounded-md bg-soft px-3 py-1.5 text-left hover:bg-line-strong/40 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t('overlay.clipboardSend')}
               </button>

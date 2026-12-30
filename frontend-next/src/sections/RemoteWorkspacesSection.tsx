@@ -30,11 +30,11 @@ export function RemoteWorkspacesSection({
   if (remotes.isPending) return <SkeletonGrid count={3} />;
   if (remotes.isError) {
     return (
-      <div className="rounded-xl border border-red-200 bg-error-bg p-6 text-center dark:border-red-900/50">
-        <p className="text-sm text-red-700 dark:text-red-300">{t('remote.loadError')}</p>
+      <div className="rounded-xl border border-error bg-error-bg p-6 text-center">
+        <p className="text-sm text-error-fg">{t('remote.loadError')}</p>
         <button
           onClick={() => void remotes.refetch()}
-          className="mt-3 rounded-md border border-red-300 px-4 py-1.5 text-sm text-red-700 hover:bg-surface dark:border-red-800 dark:text-red-300"
+          className="mt-3 rounded-md border border-error px-4 py-1.5 text-sm text-error-fg hover:bg-surface"
         >
           {t('app.retry')}
         </button>
@@ -49,10 +49,10 @@ export function RemoteWorkspacesSection({
       <p className="wallpaper-note text-sm">{t('remote.hint')}</p>
       {items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <p className="mb-4 text-slate-500 dark:text-slate-400">{t('remote.empty')}</p>
+          <p className="mb-4 text-muted">{t('remote.empty')}</p>
           <button
             onClick={() => setEditing('new')}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
           >
             {t('remote.add')}
           </button>
@@ -100,7 +100,7 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
       ref={cardRef}
       target={target}
       footerNote={
-        <p className="text-xs text-slate-400 dark:text-slate-500">
+        <p className="text-xs text-muted">
           {remote.credentialKeys?.length
             ? t('remote.credentialsStored', { keys: remote.credentialKeys.join(', ') })
             : t('remote.noCredentials')}
@@ -112,7 +112,7 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
         <>
           <button
             onClick={connect}
-            className="flex-1 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            className="flex-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
           >
             {t('remote.connect')}
           </button>
@@ -121,7 +121,7 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
               onClick={() => wake.mutate(remote.id)}
               disabled={wake.isPending}
               title={t('remote.wakeHint')}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft disabled:opacity-40"
             >
               {t('remote.wake')}
             </button>
