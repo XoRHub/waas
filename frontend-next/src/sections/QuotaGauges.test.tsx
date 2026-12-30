@@ -25,7 +25,7 @@ const gauge = (name: string) => screen.findByRole('meter', { name });
 const fills = (meter: HTMLElement) =>
   [...meter.querySelectorAll<HTMLElement>('[style]')].map((el) => el.style.width);
 
-it('shows every limit with its usage, the policy and the retained volumes', async () => {
+it('shows every limit with its usage, without the policy or the retained volumes', async () => {
   open({
     maxWorkspaces: 8,
     usedWorkspaces: 3,
@@ -41,8 +41,7 @@ it('shows every limit with its usage, the policy and the retained volumes', asyn
   expect(await gauge('Storage')).toHaveAttribute('aria-valuetext', '52 / 100 Gi');
   expect(await gauge('Memory')).toHaveTextContent('1.5 / 32 Gi');
   expect(await gauge('CPU')).toHaveTextContent('2.5 / 16');
-  expect(screen.getByText('team')).toBeInTheDocument();
-  expect(screen.getByText(/Storage includes 20Gi retained · 2 volume/)).toBeInTheDocument();
+  expect(screen.queryByText(/team|retained/)).toBeNull();
   expect(screen.queryByRole('status')).toBeNull();
 });
 
@@ -83,8 +82,8 @@ it('says unlimited, without a gauge, when the policy sets no limit', async () =>
 });
 
 it('shows a quantity it cannot parse as the server wrote it', async () => {
-  open({ limits: { storage: '1Pi' }, used: { storage: '52Gi' } });
-  expect(await screen.findByText('52 Gi / 1Pi')).toBeInTheDocument();
+  open({ limits: { storage: '1Ei' }, used: { storage: '52Gi' } });
+  expect(await screen.findByText('52 Gi / 1Ei')).toBeInTheDocument();
 });
 
 it.each([

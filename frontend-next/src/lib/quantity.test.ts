@@ -13,6 +13,7 @@ describe('cpu quantities', () => {
     expect(parseCpu('500m')).toBe(500);
     expect(parseCpu('2')).toBe(2000);
     expect(parseCpu(' 1.5 ')).toBe(1500);
+    expect(parseCpu('1k')).toBe(1_000_000);
   });
 
   it('formats back to the tightest form', () => {
@@ -32,6 +33,8 @@ describe('memory quantities', () => {
     expect(parseMemory('1K')).toBe(1000);
     expect(parseMemory('500k')).toBe(500_000);
     expect(parseMemory('1073741824')).toBe(1024 ** 3);
+    expect(parseMemory('1Pi')).toBe(1024 ** 5);
+    expect(parseMemory('2P')).toBe(2 * 1000 ** 5);
   });
 
   it('rejects garbage and unknown units as NaN', () => {

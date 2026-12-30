@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { PortalPage } from './PortalPage';
@@ -22,6 +23,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 }));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
+const Path = () => <span data-testid="path">{useLocation().pathname}</span>;
 const open = (remoteWorkspaces: boolean) => {
   apiMock.route('/api/v1/me/quota', {
     policy: 'team',
@@ -30,11 +32,21 @@ const open = (remoteWorkspaces: boolean) => {
     runningWorkspaces: 0,
     features: { remoteWorkspaces },
   });
-  renderWithProviders(<PortalPage />);
+  renderWithProviders(
+    <>
+      <PortalPage />
+      <Path />
+    </>,
+  );
   return screen.findByRole('meter', { name: 'Workspaces' });
 };
 const tab = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name });
 const title = () => screen.getByRole('heading', { level: 1 });
+// The action next to Split view: the empty states have their own buttons.
+const create = (name: string) =>
+  within(screen.getByRole('button', { name: 'Split view' }).parentElement!).getByRole('button', {
+    name,
+  });
 
 beforeEach(() => signIn({ username: 'alice' }));
 
@@ -49,8 +61,7 @@ it('names the page after the tab, and keeps the actions on every tab', async () 
   expect(tab('My workspaces')).not.toHaveAttribute('aria-current');
   // The quota says nothing about machines outside the cluster.
   expect(screen.queryByRole('meter')).toBeNull();
-  expect(screen.getAllByRole('button', { name: 'Add a machine' })[0]).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Split view' })).toBeInTheDocument();
+  expect(create('Add a machine')).toBeInTheDocument();
 
   await userEvent.click(tab('Volumes'));
   expect(title()).toHaveTextContent('Retained volumes');
@@ -58,10 +69,28 @@ it('names the page after the tab, and keeps the actions on every tab', async () 
   expect(screen.getByRole('button', { name: 'New workspace' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Split view' })).toBeInTheDocument();
 
-  await userEvent.click(
-    within(screen.getByRole('banner')).getAllByRole('button', { name: 'My workspaces' })[0],
-  );
+  // The logo and the tab share the name: both must be there, the logo first.
+  const home = within(screen.getByRole('banner')).getAllByRole('button', { name: 'My workspaces' });
+  expect(home).toHaveLength(2);
+  await userEvent.click(home[0]);
   expect(title()).toHaveTextContent('My workspaces');
+});
+
+it('creates what the tab shows', async () => {
+  await open(true);
+  await userEvent.click(create('New workspace'));
+  const dialog = screen.getByRole('dialog', { name: 'New workspace' });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  await userEvent.click(tab('Remote machines'));
+  await userEvent.click(create('Add a machine'));
+  expect(screen.getByRole('dialog', { name: 'Add a machine' })).toBeInTheDocument();
+});
+
+it('opens the split view', async () => {
+  await open(true);
+  await userEvent.click(screen.getByRole('button', { name: 'Split view' }));
+  expect(screen.getByTestId('path')).toHaveTextContent('/view');
 });
 
 it('hides the remote machines the policy does not open', async () => {

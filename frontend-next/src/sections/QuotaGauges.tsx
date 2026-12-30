@@ -105,18 +105,6 @@ export function QuotaGauges() {
           <Gauge key={gauge.label} {...gauge} />
         ))}
       </div>
-      <p className="text-sm">
-        {t('portal.quotaPolicy')} <span className="font-semibold">{q.policy}</span>
-        {(q.retainedVolumes ?? 0) > 0 && (
-          <>
-            {' · '}
-            {t('portal.quotaStorageRetained', {
-              size: q.retainedStorage,
-              count: q.retainedVolumes,
-            })}
-          </>
-        )}
-      </p>
       {isFull(workspaces) && <Notice>{t('portal.quotaFullWorkspaces')}</Notice>}
       {[running, memory, cpu].some(isFull) && <Notice>{t('portal.quotaFullRunning')}</Notice>}
       {isFull(storage) && <Notice>{t('portal.quotaFullStorage')}</Notice>}

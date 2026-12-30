@@ -141,7 +141,6 @@
     "switchProtocolHint": "Switch the connection protocol",
     "namespacePreview": "Workloads namespace:",
     "quotaStorage": "Storage",
-    "quotaStorageRetained": "Storage includes {{size}} retained · {{count}} volume(s)",
     "fixedSizing": "Sizing set by the template: {{cpu}} vCPU, {{memory}} (your policy does not allow custom sizing)",
     "events": {
       "menu": "Events",

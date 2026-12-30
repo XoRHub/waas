@@ -7,17 +7,21 @@ const MEMORY_UNITS: Record<string, number> = {
   Mi: 1024 ** 2,
   Gi: 1024 ** 3,
   Ti: 1024 ** 4,
+  Pi: 1024 ** 5,
   k: 1000 ** 1,
   K: 1000 ** 1,
   M: 1000 ** 2,
   G: 1000 ** 3,
   T: 1000 ** 4,
+  P: 1000 ** 5,
 };
 
-/** Parses a CPU quantity ("500m", "2") into millicores. */
+/** Parses a CPU quantity ("500m", "2", "1k") into millicores. */
 export function parseCpu(q: string): number {
   const s = q.trim();
   if (s.endsWith('m')) return Math.round(Number(s.slice(0, -1)));
+  // The server canonicalizes 1000 cores to "1k".
+  if (s.endsWith('k')) return Math.round(Number(s.slice(0, -1)) * 1_000_000);
   return Math.round(Number(s) * 1000);
 }
 
