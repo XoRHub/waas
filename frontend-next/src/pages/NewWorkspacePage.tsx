@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams, type NavigateOptions } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CancelButton } from '@/components/DialogActions';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
@@ -110,8 +110,8 @@ const DEFAULT_HOME_SIZE = '10Gi';
 
 /**
  * New workspace, step by step. The step, the template and the volume to reuse
- * live in the address, so that back and reload find them again; everything
- * else is asked about before it is lost.
+ * live in the address, so that a reload finds them again; everything else is
+ * asked about before it is lost.
  */
 export function NewWorkspacePage() {
   const { t } = useTranslation();
@@ -125,18 +125,31 @@ export function NewWorkspacePage() {
   const create = useCreateWorkspace();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
-  const templateRef = params.get('template') ?? '';
-  const [volumeNamespace, volumeName] = (params.get('volume') ?? '').split('/');
-  const chosenVolume = volumeName ? { namespace: volumeNamespace, name: volumeName } : undefined;
-  const setParam = (name: string, value: string, options?: { replace?: boolean }) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
+  const [opened] = useState({
+    template: params.get('template') ?? '',
+    volume: params.get('volume') ?? '',
+  });
+  const [choice, setChoice] = useState(opened);
+  // An older history entry holds the choice of its time: it only decides the
+  // step, and gets the current choice.
+  useEffect(() => {
+    const next = new URLSearchParams(params);
+    for (const [name, value] of Object.entries(choice))
       if (value) next.set(name, value);
       else next.delete(name);
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  }, [choice, params, setParams]);
+  const templateRef = choice.template;
+  const [volumeNamespace, volumeName] = choice.volume.split('/');
+  const chosenVolume = volumeName ? { namespace: volumeNamespace, name: volumeName } : undefined;
+  const goTo = (step: Step) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('step', step);
       return next;
-    }, options);
-  const goTo = (step: Step) => setParam('step', step);
-  const leave = () => navigate('/', { viewTransition: canMorph() });
+    });
+  const leave = (options?: NavigateOptions) =>
+    navigate('/', { viewTransition: canMorph(), ...options });
 
   const [displayName, setDisplayName] = useState('');
   const [drafts, setDrafts] = useState(() => emptyDraft(templateRef));
@@ -370,12 +383,10 @@ export function NewWorkspacePage() {
   });
 
   // The address holds the template and the volume, a reload keeps them.
-  const [opened] = useState({ templateRef, volume: params.get('volume') });
   const entered =
     displayName !== '' || !sameOverride({ ...draft, protoTab: '' }, emptyDraft(templateRef));
   const guard = useLeaveGuard({
-    changed:
-      entered || templateRef !== opened.templateRef || params.get('volume') !== opened.volume,
+    changed: entered || choice.template !== opened.template || choice.volume !== opened.volume,
     lostOnReload: entered,
     title: t('portal.create.leaveTitle'),
   });
@@ -400,7 +411,8 @@ export function NewWorkspacePage() {
             });
           }
           guard.release();
-          leave();
+          // Back must not reopen a form ready to create it again.
+          leave({ replace: true });
         },
       },
     );
@@ -657,6 +669,8 @@ export function NewWorkspacePage() {
     !template ||
     noPolicy ||
     noWorkspaceLeft ||
+    // Still the previous namespace: its volumes decide whether Files comes next.
+    (step === 'desktop' && nsPreview.isPlaceholderData) ||
     (step === 'check' && (create.isPending || volumeUnchecked || over.length > 0));
 
   // The steps stay mounted, to keep what the editors hold. A field left
@@ -693,7 +707,7 @@ export function NewWorkspacePage() {
           templates={creatable}
           catalog={catalog.data?.data}
           value={template}
-          onChange={(name) => setParam('template', name, { replace: true })}
+          onChange={(template) => setChoice((prev) => ({ ...prev, template }))}
         />
       )}
       <label className="block max-w-md">
@@ -729,7 +743,10 @@ export function NewWorkspacePage() {
         name="home-volume"
         checked={homeVolume === name}
         onChange={() =>
-          setParam('volume', name && `${nsPreview.data?.data.namespace}/${name}`, { replace: true })
+          setChoice((prev) => ({
+            ...prev,
+            volume: name && `${nsPreview.data?.data.namespace}/${name}`,
+          }))
         }
         className="focus-ring mt-0.5 size-4.5 shrink-0"
       />
@@ -865,7 +882,7 @@ export function NewWorkspacePage() {
           <div className="px-4 pt-6 sm:px-9 sm:pt-9">
             <button
               type="button"
-              onClick={leave}
+              onClick={() => leave()}
               className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
             >
               <Icon name="chevron" className="size-5 rotate-90" />
@@ -948,7 +965,10 @@ export function NewWorkspacePage() {
                   {create.error.message}
                 </p>
               )}
-              <CancelButton onClick={leave} />
+              {/* Opened with a volume to reuse: from the volumes. */}
+              <CancelButton
+                onClick={() => leave(opened.volume ? { state: { tab: 'volumes' } } : undefined)}
+              />
               {position > 0 && (
                 <button
                   type="button"
@@ -958,7 +978,13 @@ export function NewWorkspacePage() {
                   {t('portal.create.back')}
                 </button>
               )}
-              <button type="submit" disabled={blocked} className="btn-primary px-4 py-2">
+              <button
+                type="submit"
+                disabled={blocked}
+                // Create takes the place of Continue: a double click must not reach it.
+                onClick={(event) => event.detail > 1 && event.preventDefault()}
+                className="btn-primary px-4 py-2"
+              >
                 {step === 'check' ? t('app.create') : t('portal.create.continue')}
               </button>
             </div>

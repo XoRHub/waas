@@ -49,20 +49,23 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
 const Path = () => {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   return (
     <>
       <span data-testid="path">{pathname + search}</span>
+      <span data-testid="tab">{state?.tab}</span>
       <button onClick={() => navigate(-1)}>browser back</button>
     </>
   );
 };
 const address = () => screen.getByTestId('path').textContent;
+// Left like in the app, where another route takes over.
+const Route = () => useLocation().pathname === '/workspaces/new' && <NewWorkspacePage />;
 const openPage = (search = '') =>
   renderWithProviders(
     <>
-      <NewWorkspacePage />
+      <Route />
       <Path />
     </>,
     `/workspaces/new${search}`,
@@ -426,9 +429,14 @@ describe('NewWorkspacePage', () => {
     answers.at(-1)!();
     await waitFor(() => expect(action()).toBeEnabled());
 
-    // A new name asks again: the previous answer does not count.
-    await userEvent.type(screen.getByLabelText(/Display name/), 'x');
+    // A new name asks again: the previous answer does not count, not even
+    // when the browser goes straight back to Check.
     await goTo('Check');
+    await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+    await userEvent.type(screen.getByLabelText(/Display name/), 'x');
+    expect(action()).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+    await waitFor(() => expect(step()).toBe('Check'));
     expect(action()).toBeDisabled();
     answers.at(-1)!();
     await waitFor(() => expect(action()).toBeEnabled());
@@ -876,6 +884,93 @@ describe('steps and address', () => {
     expect(screen.getAllByRole('slider')[0]).toHaveValue('2000');
   });
 
+  const browserBack = async () => {
+    const from = address();
+    await userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+    await waitFor(() => expect(address()).not.toBe(from));
+  };
+  const oldDesk = { name: 'home-old', namespace: 'waas-marc', size: '5Gi' };
+
+  // The older entries hold the address of before the choice.
+  it.each([
+    ['chosen', '', /home-old/, 'home-old', '?template=xfce&volume=waas-marc%2Fhome-old'],
+    ['deselected', '?volume=waas-marc/home-old', /New empty volume/, undefined, '?template=xfce'],
+  ])('keeps a volume %s when the browser goes back', async (_what, search, choice, sent, kept) => {
+    apiMock.route('/api/v1/volumes', [oldDesk]);
+    openPage(search);
+    await pick(/XFCE Desktop/);
+    await goTo('Files');
+    await pick(choice);
+    await goTo('Size');
+    await browserBack();
+    await browserBack();
+    expect(step()).toBe('Desktop');
+    await waitFor(() => expect(address()).toBe(`/workspaces/new${kept}`));
+    await goTo('Files');
+    expect(screen.getByRole('radio', { name: choice })).toBeChecked();
+    await create();
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
+  });
+
+  it('keeps the template when the browser goes back', async () => {
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Size');
+    await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+    await pick(/KDE Plasma/);
+    await browserBack();
+    await waitFor(() => expect(address()).toBe('/workspaces/new?template=kde&step=size'));
+    expect(step()).toBe('Size');
+    await create();
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ templateRef: 'kde' });
+  });
+
+  it('does not create on a double click on Continue', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop', { allowedOverrides: [] }),
+    ]);
+    openPage();
+    await pick(/XFCE Desktop/);
+    await waitFor(() => expect(action()).toBeEnabled());
+    await userEvent.setup({ delay: 60 }).dblClick(action());
+    expect(step()).toBe('Check');
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    await userEvent.click(action());
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledOnce());
+  });
+
+  it('does not come back to Check once the workspace is created', async () => {
+    openPage('?template=xfce&step=size');
+    await waitFor(() => expect(step()).toBe('Size'));
+    await create();
+    await waitFor(() => expect(address()).toBe('/'));
+    await browserBack();
+    expect(address()).not.toContain('step=check');
+  });
+
+  it('waits for the namespace of the new template before it leaves Desktop', async () => {
+    apiMock.route('/api/v1/volumes', [oldDesk]);
+    let answer = () => {};
+    apiMock.api.get.mockImplementation((path: string) => {
+      if (!path.startsWith('/api/v1/workspaces/namespace-preview')) return tableGet(path);
+      if (path.includes('template=xfce'))
+        return Promise.resolve({ data: { namespace: 'waas-team' } });
+      return new Promise((resolve) => {
+        answer = () => resolve({ data: { namespace: 'waas-marc' } });
+      });
+    });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await waitFor(() => expect(action()).toBeEnabled());
+    await pick(/KDE Plasma/);
+    expect(action()).toBeDisabled();
+    answer();
+    await submit();
+    await waitFor(() => expect(step()).toBe('Files'));
+  });
+
   it('opens on the step of the address, or the next one when it is skipped', async () => {
     openPage('?template=xfce&step=files');
     await waitFor(() => expect(step()).toBe('Size'));
@@ -907,10 +1002,19 @@ describe('steps and address', () => {
   });
 
   it('leaves at once while nothing was entered', async () => {
+    openPage();
+    await screen.findByRole('radio', { name: /XFCE Desktop/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(address()).toBe('/'));
+    expect(screen.getByTestId('tab')).toBeEmptyDOMElement();
+  });
+
+  it('cancels the reuse of a volume back to the volumes', async () => {
     openPage('?volume=waas-marc/home-old');
     await screen.findByRole('radio', { name: /XFCE Desktop/ });
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(address()).toBe('/'));
+    expect(screen.getByTestId('tab')).toHaveTextContent('volumes');
   });
 
   it('comes back to an invalid field of another step', async () => {
@@ -1058,6 +1162,21 @@ describe('running workspace limit', () => {
     ];
     expect(path).toBe('/api/v1/workspaces');
     expect(input.paused).toBe(true);
+  });
+
+  it('can still create paused when the running ones use all the compute', async () => {
+    apiMock.route('/api/v1/me/quota', {
+      ...baseQuota,
+      maxRunningWorkspaces: 1,
+      runningWorkspaces: 1,
+      limits: { cpu: '2', memory: '4Gi' },
+      used: { cpu: '2', memory: '4Gi' },
+    });
+    await openAndSubmit();
+    await screen.findByText('Running workspace limit reached');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ paused: true });
   });
 
   it('pause-first confirms a pending home deletion first', async () => {
