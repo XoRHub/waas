@@ -143,7 +143,8 @@ func TestRequestBodyIsCapped(t *testing.T) {
 	}
 }
 
-// PATCH /me must round-trip the FULL preferences blob: keyRemap and
+// PATCH /me must round-trip the FULL preferences blob: keyRemap,
+// portalView, sessionMenuSide and
 // workspaceSettings.paramsByProtocol (the latter used to be dropped: the
 // Go model lacked it and the unmarshal silently discarded it, so
 // per-protocol connection params never survived a page reload).
@@ -153,6 +154,8 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 
 	prefs := map[string]any{
 		"openWorkspaceInNewTab": true,
+		"portalView":            "list",
+		"sessionMenuSide":       "top",
 		"keyRemap":              map[string]string{"0xffeb": "0xffe9"},
 		"workspaceSettings": map[string]any{
 			"ws-1": map[string]any{
@@ -170,6 +173,14 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH /me: %d %s", rec.Code, rec.Body.String())
 	}
+	// Rejected values must leave the saved blob untouched (checked below).
+	for _, key := range []string{"portalView", "sessionMenuSide"} {
+		if rec := doJSON(t, h, http.MethodPatch, "/api/v1/me", token, map[string]any{
+			"preferences": map[string]any{key: "bogus"},
+		}); rec.Code != http.StatusBadRequest {
+			t.Fatalf("PATCH /me bad %s: want 400, got %d %s", key, rec.Code, rec.Body.String())
+		}
+	}
 
 	rec := doJSON(t, h, http.MethodGet, "/api/v1/auth/me", token, nil)
 	if rec.Code != http.StatusOK {
@@ -179,6 +190,8 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 		Data struct {
 			Preferences struct {
 				KeyRemap          map[string]string `json:"keyRemap"`
+				PortalView        string            `json:"portalView"`
+				SessionMenuSide   string            `json:"sessionMenuSide"`
 				WorkspaceSettings map[string]struct {
 					Protocol         string                       `json:"protocol"`
 					ParamsByProtocol map[string]map[string]string `json:"paramsByProtocol"`
@@ -188,6 +201,9 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatalf("decoding /auth/me: %v", err)
+	}
+	if p := out.Data.Preferences; p.PortalView != "list" || p.SessionMenuSide != "top" {
+		t.Fatalf("portalView/sessionMenuSide dropped on the round trip: %s", rec.Body.String())
 	}
 	ws, ok := out.Data.Preferences.WorkspaceSettings["ws-1"]
 	if !ok {

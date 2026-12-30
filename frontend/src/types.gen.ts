@@ -51,6 +51,14 @@ export interface UserPreferences {
    * lowercase hex ("0xffeb"); applied client-side to guac sessions.
    */
   keyRemap?: { [key: string]: string };
+  /**
+   * PortalView is "cards" or "list"; empty is the portal's default.
+   */
+  portalView?: string;
+  /**
+   * SessionMenuSide is "right" or "top"; empty is the portal's default.
+   */
+  sessionMenuSide?: string;
 }
 /**
  * WorkspaceConnectionPrefs is the user's saved connection tuning for one
