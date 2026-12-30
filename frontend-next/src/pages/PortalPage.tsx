@@ -32,8 +32,10 @@ export function PortalPage() {
   );
 
   // Remote Workspaces is policy-gated: the tab only exists when the
-  // resolved policy (or the admin role) opts the user in.
-  const remoteEnabled = quota.data?.data.features?.remoteWorkspaces ?? false;
+  // resolved policy (or the admin role) opts the user in. Coming back from
+  // a machine shows it before the quota answers: the morph needs its card.
+  const remoteEnabled =
+    quota.data?.data.features?.remoteWorkspaces ?? (fromRemote && quota.isPending);
   const activeTab = tab === 'remote' && !remoteEnabled ? 'workspaces' : tab;
 
   const title = {

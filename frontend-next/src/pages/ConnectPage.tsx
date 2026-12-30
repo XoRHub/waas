@@ -159,6 +159,19 @@ function WorkspaceConnect({ id }: { id: string }) {
   // workspace that ran since and was suspended again.
   const refused = isDown && resuming === true && resume.isError;
 
+  // Each wait has its own clock: the page may have been open for long, on a
+  // desktop or on a suspended workspace.
+  const waiting = !isRunning && !isFailed && !suspended && !refused;
+  const [wasWaiting, setWasWaiting] = useState(waiting);
+  if (waiting !== wasWaiting) {
+    setWasWaiting(waiting);
+    if (waiting) {
+      // When the list said so; the Resume button may have set a later time.
+      setStartedAt(Math.max(startedAt, workspaces.dataUpdatedAt));
+      setTimedOut(false);
+    }
+  }
+
   // Resume a down workspace once per ask.
   useEffect(() => {
     if (resuming && isDown && !wokeRef.current && !resume.isPending) {
@@ -169,7 +182,7 @@ function WorkspaceConnect({ id }: { id: string }) {
 
   // While waking/starting, poll the workspace fast and enforce the timeout.
   useEffect(() => {
-    if (isRunning || isFailed || timedOut || suspended || refused) return;
+    if (!waiting || timedOut) return;
     if (!workspace) return;
     const timer = setInterval(() => {
       if (Date.now() - startedAt > WAKE_TIMEOUT_MS) {
@@ -179,7 +192,7 @@ function WorkspaceConnect({ id }: { id: string }) {
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, [isRunning, isFailed, timedOut, suspended, refused, workspace, workspaces, startedAt]);
+  }, [waiting, timedOut, workspace, workspaces, startedAt]);
 
   const retry = () => {
     setTimedOut(false);

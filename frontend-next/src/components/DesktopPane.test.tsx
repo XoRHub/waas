@@ -36,8 +36,22 @@ const guac = vi.hoisted(() => {
     width = 0;
     height = 0;
     scale = vi.fn();
-    // Images still being decoded hold the callback back.
-    flush = vi.fn((drawn: () => void) => drawn());
+    /** The size guacd sent: applied, like the rest, when its frame is drawn. */
+    sent = [0, 0];
+    /** Images still being decoded hold the frames back, until draw(). */
+    decoding = false;
+    private frames: (() => void)[] = [];
+    flush(drawn: () => void) {
+      const size = this.sent;
+      this.frames.push(() => {
+        [this.width, this.height] = size;
+        drawn();
+      });
+      if (!this.decoding) this.draw();
+    }
+    draw() {
+      for (const frame of this.frames.splice(0)) frame();
+    }
     onresize: ((width: number, height: number) => void) | null = null;
     getWidth() {
       return this.width;
@@ -69,8 +83,7 @@ const guac = vi.hoisted(() => {
     disconnect() {}
     /** The desktop's size, then the end of its first frame. */
     showFrame() {
-      this.display.width = 800;
-      this.display.height = 600;
+      this.display.sent = [800, 600];
       this.onsync?.();
     }
     sendMouseState() {}
@@ -746,16 +759,34 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     const client = guac.instances[0];
-    let drawn = () => {};
-    client.display.flush.mockImplementation((cb) => (drawn = cb));
 
     // The library's CONNECTED, then a keep-alive of a desktop without a size.
     act(() => client.onstatechange?.(3));
     act(() => client.onsync?.());
+    client.display.decoding = true;
+    act(() => client.showFrame());
     act(() => client.showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connecting');
 
-    act(() => drawn());
+    onStateChange.mockClear();
+    act(() => client.display.draw());
+    expect(onStateChange.mock.calls).toEqual([['connected']]);
+  });
+
+  // A static desktop sends one frame, then nothing: its size is still 0 when
+  // that frame's sync arrives, as long as an image is being decoded.
+  it('connects on a single frame whose image is still being decoded', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+    client.display.decoding = true;
+
+    act(() => client.showFrame());
+    expect(client.display.getWidth()).toBe(0);
+    act(() => client.display.draw());
+
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
   });
 
@@ -765,11 +796,10 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     const client = guac.instances[0];
-    let drawn = () => {};
-    client.display.flush.mockImplementation((cb) => (drawn = cb));
+    client.display.decoding = true;
     act(() => client.showFrame());
     act(() => client.onerror?.({ code: 0x0203 }));
-    act(() => drawn());
+    act(() => client.display.draw());
     expect(onStateChange).toHaveBeenLastCalledWith('failed');
   });
 

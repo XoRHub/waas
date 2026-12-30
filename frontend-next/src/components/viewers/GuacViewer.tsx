@@ -112,10 +112,12 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // that one comes before the frame's images are decoded.
     let shown = false;
     client.onsync = () => {
-      if (shown || client.getDisplay().getWidth() === 0) return;
-      shown = true;
-      client.getDisplay().flush(() => {
-        if (over) return;
+      if (shown) return;
+      const display = client.getDisplay();
+      display.flush(() => {
+        // The size too waits for the images: read here, not before the flush.
+        if (over || shown || display.getWidth() === 0) return;
+        shown = true;
         onStateChange('connected');
         rescale();
         // Prime the desktop with the current local clipboard, so the

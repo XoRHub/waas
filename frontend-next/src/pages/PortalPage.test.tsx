@@ -119,7 +119,7 @@ it('opens the split view', async () => {
   expect(screen.getByTestId('path')).toHaveTextContent('/view');
 });
 
-it('comes back from a remote machine to its tab', async () => {
+describe('back from a remote machine', () => {
   const Leave = () => {
     const navigate = useNavigate();
     return useLocation().state ? (
@@ -128,10 +128,32 @@ it('comes back from a remote machine to its tab', async () => {
       <button onClick={() => navigate('/', { state: { tab: 'remote' } })}>Leave</button>
     );
   };
-  apiMock.route('/api/v1/me/quota', { features: { remoteWorkspaces: true } });
-  renderWithProviders(<Leave />);
-  await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
-  await waitFor(() => expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page'));
+  // The morph needs the card at once: not after a quota long out of the cache.
+  it.each([
+    [true, 'Remote machines'],
+    [false, 'My workspaces'],
+  ])('shows its tab before the quota answers (policy: %s)', async (remoteWorkspaces, then) => {
+    let answer = () => {};
+    const routes = apiMock.api.get.getMockImplementation()!;
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/me/quota'
+        ? new Promise((resolve) => {
+            answer = () => resolve({ data: { features: { remoteWorkspaces } } });
+          })
+        : routes(path),
+    );
+    try {
+      renderWithProviders(<Leave />);
+      await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+      expect(title()).toHaveTextContent('Remote machines');
+      expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page');
+
+      await act(async () => answer());
+      await waitFor(() => expect(title()).toHaveTextContent(then));
+    } finally {
+      apiMock.api.get.mockImplementation(routes);
+    }
+  });
 });
 
 it('hides the remote machines the policy does not open', async () => {

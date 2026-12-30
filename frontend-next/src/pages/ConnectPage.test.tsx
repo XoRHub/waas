@@ -17,6 +17,7 @@ import type { ConnectionState } from '@/components/DesktopPane';
 import { PullDownTab } from '@/components/PullDownTab';
 import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
+import en from '@/i18n/locales/en.json';
 import { ConnectPage } from './ConnectPage';
 import type { AudioEnd } from '@/lib/kasmAudio';
 
@@ -281,6 +282,40 @@ describe('down workspace', () => {
 
     expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
     expect(apiMock.api.post).toHaveBeenCalledWith(resumePath);
+  });
+});
+
+// A page left open for long: the next wait is not as old as the page.
+describe('workspace starting again under the open page', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    apiMock.route('/api/v1/workspaces', [workspace]);
+  });
+  const become = (phase: string) => {
+    apiMock.route('/api/v1/workspaces', [{ ...workspace, phase }]);
+    fireEvent(window, new Event('visibilitychange'));
+  };
+
+  it.each(['Running', 'Paused'])('waits anew after a long time %s', async (before) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+    await screen.findByTestId('desktop-pane');
+    if (before === 'Paused') {
+      become('Paused');
+      await screen.findByText('“w1” has been suspended.');
+    }
+
+    vi.setSystemTime(Date.now() + 600_000);
+    become('Provisioning');
+    expect(await screen.findByText(en.connect.starting)).toBeInTheDocument();
+    // Past the first poll, which enforces the timeout.
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(screen.getByText(en.connect.starting)).toBeInTheDocument();
+    expect(screen.queryByText(en.connect.slow)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(screen.getByText(en.connect.slow)).toBeInTheDocument();
   });
 });
 
