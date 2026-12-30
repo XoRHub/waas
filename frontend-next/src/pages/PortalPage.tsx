@@ -39,7 +39,7 @@ export function PortalPage() {
       <header className="flex items-center justify-between bg-surface px-6 py-4 shadow-sm">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-3">
-            <div className="relative">
+            <div className="relative flex">
               <button
                 type="button"
                 onClick={() => {

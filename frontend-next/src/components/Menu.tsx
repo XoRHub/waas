@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useEscape } from '@/hooks/useEscape';
 
 /** The dropdown under a button, mounted while open; its parent is `relative`. */
@@ -45,6 +46,7 @@ export function MenuLink({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <a
       role="menuitem"
@@ -54,7 +56,7 @@ export function MenuLink({
       onClick={onClick}
       className={`flex justify-between gap-2 ${ITEM_CLASS}`}
     >
-      {children}
+      {children} <span className="sr-only">{t('app.newTab')}</span>
       <span aria-hidden="true">↗</span>
     </a>
   );

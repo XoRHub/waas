@@ -21,7 +21,7 @@ export function AdminLayout() {
       <aside className="flex w-56 flex-col gap-1 border-r border-line bg-surface p-4">
         {/* Logo centered above the title: the w-56 sidebar is too
             narrow for logo + title on one row without cropping. */}
-        <div className="relative mb-4 self-center">
+        <div className="relative mb-4 flex self-center">
           <button type="button" onClick={() => navigate('/')} aria-label={t('admin.backToPortal')}>
             <BrandLogo className="h-8" />
           </button>

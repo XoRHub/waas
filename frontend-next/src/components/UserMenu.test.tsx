@@ -10,8 +10,8 @@ it('links to the documentation and the issues in a new tab, above Sign out', asy
   renderWithProviders(<UserMenu />);
   await userEvent.click(screen.getByRole('button'));
 
-  const docs = screen.getByRole('menuitem', { name: 'Documentation' });
-  const issues = screen.getByRole('menuitem', { name: 'Report an issue' });
+  const docs = screen.getByRole('menuitem', { name: 'Documentation (opens in a new tab)' });
+  const issues = screen.getByRole('menuitem', { name: 'Report an issue (opens in a new tab)' });
   const signOut = screen.getByRole('menuitem', { name: 'Sign out' });
   expect(screen.getAllByRole('menuitem').slice(-3)).toEqual([docs, issues, signOut]);
   expect(docs).toHaveAttribute('href', 'https://xorhub.github.io/website/');
