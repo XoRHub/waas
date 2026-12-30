@@ -102,6 +102,11 @@
     "rememberChoice": "Se souvenir de mon choix",
     "deleteConfirm": "Supprimer cet espace de travail ? Cette action est irréversible depuis le portail.",
     "splitView": "Vue partagée",
+    "view": {
+      "label": "Affichage",
+      "cards": "Cartes",
+      "list": "Liste"
+    },
     "unfiled": "Non classés",
     "connectionSettings": "Réglages de connexion",
     "openInSplitView": "Ouvrir en vue partagée",

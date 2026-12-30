@@ -17,6 +17,7 @@ import {
   useWorkspaceAction,
   useWorkspaces,
 } from '@/hooks/useApi';
+import { useListView } from '@/hooks/useListView';
 import { effectivePhase } from '@/lib/lifecycle';
 import { openWorkspace } from '@/lib/openWorkspace';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
@@ -29,6 +30,7 @@ import type { Workspace, WorkspaceTemplate } from '@/types';
 export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
   const workspaces = useWorkspaces();
+  const list = useListView();
   // Card logos: the same template/catalog join as the create picker
   // (templateIcon). Both queries are best-effort — while loading or on
   // failure the cards degrade to the OS fallback, never block the grid.
@@ -38,7 +40,7 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   // Three distinct states: skeletons while fetching, an explicit error
   // with a retry, and a first-run empty state with a call to action.
   if (workspaces.isPending) {
-    return <SkeletonGrid />;
+    return <SkeletonGrid list={list} />;
   }
   if (workspaces.isError) {
     return (

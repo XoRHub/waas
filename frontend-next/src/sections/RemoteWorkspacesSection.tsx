@@ -10,6 +10,7 @@ import {
   useRemoteWorkspaces,
   useWakeRemoteWorkspace,
 } from '@/hooks/useApi';
+import { useListView } from '@/hooks/useListView';
 import { openWorkspace } from '@/lib/openWorkspace';
 import { targetFromRemote } from '@/lib/target';
 import { useAuthStore } from '@/stores/authStore';
@@ -27,8 +28,9 @@ export function RemoteWorkspacesSection({
 }) {
   const { t } = useTranslation();
   const remotes = useRemoteWorkspaces(true);
+  const list = useListView();
 
-  if (remotes.isPending) return <SkeletonGrid count={3} />;
+  if (remotes.isPending) return <SkeletonGrid count={3} list={list} />;
   if (remotes.isError) {
     return (
       <div className="rounded-card border border-error bg-error-bg p-6 text-center">

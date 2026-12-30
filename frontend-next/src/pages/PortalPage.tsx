@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductVersion } from '@/components/ProductVersion';
 import { UserMenu } from '@/components/UserMenu';
+import { ViewSwitch } from '@/components/ViewSwitch';
 import { CreateWorkspaceDialog } from '@/dialogs/CreateWorkspaceDialog';
 import { useQuota } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
@@ -83,6 +84,7 @@ export function PortalPage() {
           <h1 className="w-full text-3xl font-bold text-ink md:w-auto md:text-4xl">{title}</h1>
           {/* Narrow screens: after the gauges. */}
           <div className="order-last flex flex-wrap gap-3 md:order-none">
+            {activeTab !== 'volumes' && <ViewSwitch />}
             <button type="button" onClick={() => navigate('/view')} className="btn-outline py-2">
               {t('portal.splitView')}
             </button>

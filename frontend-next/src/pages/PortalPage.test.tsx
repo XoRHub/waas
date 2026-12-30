@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { servedProtocol } from '@/test/protocolMeta';
+import { useAuthStore } from '@/stores/authStore';
 import { PortalPage } from './PortalPage';
 
 const apiMock = createApiMock({
@@ -48,7 +50,10 @@ const create = (name: string) =>
     name,
   });
 
-beforeEach(() => signIn({ username: 'alice' }));
+beforeEach(() => {
+  apiMock.api.patch.mockReset();
+  signIn({ username: 'alice' });
+});
 
 it('names the page after the tab, and keeps the actions on every tab', async () => {
   await open(true);
@@ -97,4 +102,135 @@ it('hides the remote machines the policy does not open', async () => {
   await open(false);
   expect(tab('Volumes')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Remote machines' })).toBeNull();
+});
+
+describe('cards or list', () => {
+  const view = (name: string) =>
+    within(screen.getByRole('group', { name: 'Display' })).getByRole('button', { name });
+
+  it('remembers one choice for workspaces and remote machines, and keeps the other preferences', async () => {
+    signIn({ username: 'alice', preferences: { theme: 'dark' } });
+    apiMock.api.patch.mockImplementation(async (_path, input) => ({
+      data: { ...useAuthStore.getState().user, ...(input as object) },
+    }));
+    await open(true);
+    expect(view('Cards')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(view('Cards'));
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
+
+    await userEvent.click(view('List'));
+    expect(apiMock.api.patch).toHaveBeenCalledExactlyOnceWith('/api/v1/me', {
+      preferences: { theme: 'dark', portalView: 'list' },
+    });
+    await waitFor(() => expect(view('List')).toHaveAttribute('aria-pressed', 'true'));
+    expect(view('List')).toHaveFocus();
+
+    await userEvent.click(tab('Remote machines'));
+    expect(view('List')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(tab('Volumes'));
+    expect(screen.queryByRole('group', { name: 'Display' })).toBeNull();
+  });
+
+  // Every control (name, explanation, state), menu entry and text of a view.
+  const inventory = async () => {
+    const main = screen.getByRole('main');
+    const controls = within(main)
+      .getAllByRole('button')
+      .filter((b) => !b.closest('[aria-label="Display"]'))
+      .map((b) =>
+        [
+          b.getAttribute('aria-label') ?? b.textContent,
+          document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent,
+          b.getAttribute('aria-pressed'),
+          (b as HTMLButtonElement).disabled,
+        ].join(' / '),
+      );
+    const menus: string[] = [];
+    for (const trigger of within(main).getAllByRole('button', { name: /^Actions for/ })) {
+      await userEvent.click(trigger);
+      for (const item of screen.getAllByRole('menuitem'))
+        menus.push(
+          `${trigger.getAttribute('aria-label')}: ${item.textContent} ${item.matches(':disabled')}`,
+        );
+      await userEvent.keyboard('{Escape}');
+    }
+    const texts: string[] = [];
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) texts.push(walker.currentNode.textContent!);
+    return { controls: controls.sort(), menus, texts: texts.sort() };
+  };
+
+  it.each(['My workspaces', 'Remote machines'])(
+    'offers the same actions and notices in both views: %s',
+    async (name) => {
+      const phases = [
+        'Running',
+        'Provisioning',
+        'Pending',
+        'Paused',
+        'Stopped',
+        'Failed',
+        'Terminating',
+      ];
+      const protocols = [{ name: 'kasmvnc', default: true }, { name: 'vnc' }];
+      const ws = { templateRef: 'xfce', protocols, message: 'a message' };
+      apiMock.route('/api/v1/workspaces', [
+        ...phases.map((phase) => ({
+          ...ws,
+          id: phase,
+          name: phase,
+          phase,
+          paused: phase === 'Paused',
+        })),
+        { ...ws, id: 'drift', name: 'drift', phase: 'Running', templateDrifted: true },
+        {
+          ...ws,
+          id: 'files',
+          name: 'files',
+          phase: 'Running',
+          homeDeletionPending: true,
+          protocolSettingsIgnored: true,
+          nextTransition: { time: '2040-01-02T08:00:00Z', up: false },
+        },
+      ]);
+      apiMock.route('/api/v1/workspace-templates', [
+        {
+          name: 'xfce',
+          displayName: 'XFCE',
+          description: 'A desktop.',
+          limits: { cpu: '2', memory: '4Gi' },
+        },
+      ]);
+      const machine = { hostname: 'nas.lan', port: 22, protocol: 'ssh' };
+      apiMock.route('/api/v1/remote-workspaces', [
+        { ...machine, id: 'r1', name: 'NAS' },
+        {
+          ...machine,
+          id: 'r2',
+          name: 'Build',
+          macAddress: 'aa:bb:cc:dd:ee:ff',
+          credentialKeys: ['password'],
+          protocols,
+        },
+      ]);
+      apiMock.route('/api/v1/meta/protocols', [
+        { ...servedProtocol('kasmvnc'), experimental: true },
+      ]);
+      const preferences = { workspaceFolders: { files: 'API', r2: 'API' } };
+      signIn({ username: 'alice', preferences });
+      await open(true);
+      await userEvent.click(tab(name));
+      await screen.findAllByRole('button', { name: /^KasmVNC\s*Experimental$/ });
+      if (name === 'My workspaces') await screen.findAllByText('A desktop.');
+
+      const cards = await inventory();
+      expect(cards.menus.length).toBeGreaterThan(5);
+      const heading = screen.getByRole('heading', {
+        name: name === 'My workspaces' ? 'files' : 'Build',
+      });
+      act(() => useAuthStore.getState().setPreferences({ ...preferences, portalView: 'list' }));
+      expect(heading).not.toBeInTheDocument();
+      expect(await inventory()).toEqual(cards);
+    },
+  );
 });
