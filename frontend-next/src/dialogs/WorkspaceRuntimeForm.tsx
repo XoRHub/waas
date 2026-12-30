@@ -191,13 +191,9 @@ export function WorkspaceRuntimeForm({
     onApply(Object.keys(input).length > 0 ? input : null);
   };
 
-  const locked = (
-    <span className="text-xs text-slate-400 dark:text-slate-500">
-      🔒 {t('portal.runtime.locked')}
-    </span>
-  );
+  const locked = <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>;
   const rowSelect =
-    'rounded-md border border-slate-300 px-1 py-1.5 text-xs disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+    'rounded-md border border-line-strong px-1 py-1.5 text-xs disabled:opacity-50 bg-surface text-ink';
 
   const envEditable = canOverride('env');
   const selEditable = canOverride('nodeSelector');
@@ -228,9 +224,7 @@ export function WorkspaceRuntimeForm({
   const placementContent = (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('portal.runtime.nodeSelector')}
-        </span>
+        <span className="text-xs text-muted">{t('portal.runtime.nodeSelector')}</span>
         {!selEditable && placementEditable && locked}
       </div>
       <KeyValueEditor
@@ -243,9 +237,7 @@ export function WorkspaceRuntimeForm({
       />
 
       <div className="flex items-center gap-2 pt-1">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('portal.runtime.tolerations')}
-        </span>
+        <span className="text-xs text-muted">{t('portal.runtime.tolerations')}</span>
         {!tolEditable && placementEditable && locked}
       </div>
       {tolRows.map((tol, i) => (
@@ -344,7 +336,7 @@ export function WorkspaceRuntimeForm({
     <div className="space-y-3">
       {resEditable ? (
         <>
-          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm text-muted">
             <input
               type="checkbox"
               checked={customSizing}
@@ -372,15 +364,13 @@ export function WorkspaceRuntimeForm({
               />
             </>
           ) : (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              {t('portal.runtime.templateSizing')}
-            </p>
+            <p className="text-xs text-muted">{t('portal.runtime.templateSizing')}</p>
           )}
         </>
       ) : (
         // Same story as portal.fixedSizing at creation: display only,
         // never a payload — presence would count as an override.
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-muted">
           {t('portal.fixedSizing', {
             cpu: displayCpu(cpuBounds.initial),
             memory: displayMemory(memBounds.initial),
@@ -461,9 +451,7 @@ export function WorkspaceRuntimeForm({
           content: (
             <>
               {tab.content}
-              <p className="text-xs text-slate-400 dark:text-slate-500">
-                {t('portal.runtime.nothingEditable')}
-              </p>
+              <p className="text-xs text-muted">{t('portal.runtime.nothingEditable')}</p>
             </>
           ),
         }))

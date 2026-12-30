@@ -39,11 +39,11 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   }
   if (workspaces.isError) {
     return (
-      <div className="rounded-xl border border-red-200 bg-error-bg p-6 text-center dark:border-red-900/50">
-        <p className="text-sm text-red-700 dark:text-red-300">{t('portal.loadError')}</p>
+      <div className="rounded-xl border border-error bg-error-bg p-6 text-center">
+        <p className="text-sm text-error-fg">{t('portal.loadError')}</p>
         <button
           onClick={() => void workspaces.refetch()}
-          className="mt-3 rounded-md border border-red-300 px-4 py-1.5 text-sm text-red-700 hover:bg-surface dark:border-red-800 dark:text-red-300"
+          className="mt-3 rounded-md border border-error px-4 py-1.5 text-sm text-error-fg hover:bg-surface"
         >
           {t('app.retry')}
         </button>
@@ -53,10 +53,10 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   if (workspaces.data.data.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
-        <p className="text-slate-500 dark:text-slate-400">{t('portal.empty')}</p>
+        <p className="text-muted">{t('portal.empty')}</p>
         <button
           onClick={onCreate}
-          className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('portal.newWorkspace')}
         </button>
@@ -155,11 +155,9 @@ function WorkspaceCard({
           <>
             {/* Pause/resume denials (e.g. running workspace quota) would
                 otherwise be silent — the webhook message lands here. */}
-            {action.isError && (
-              <p className="text-xs text-red-600 dark:text-red-400">{action.error.message}</p>
-            )}
+            {action.isError && <p className="text-xs text-danger">{action.error.message}</p>}
             {nextTransitionLabel(workspace.nextTransition) && (
-              <p className="text-xs text-slate-400 dark:text-slate-500">
+              <p className="text-xs text-muted">
                 ⏰ {nextTransitionLabel(workspace.nextTransition)}
               </p>
             )}
@@ -178,7 +176,7 @@ function WorkspaceCard({
             <button
               onClick={onOpen}
               disabled={phase === 'Failed' || phase === 'Terminating'}
-              className="flex-1 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+              className="flex-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90 disabled:opacity-40"
             >
               {phase === 'Running'
                 ? t('portal.open')
@@ -198,7 +196,7 @@ function WorkspaceCard({
                 action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
               }}
               disabled={action.isPending || settling}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink hover:bg-soft disabled:opacity-40"
             >
               {workspace.paused ? t('portal.resume') : t('portal.pause')}
             </button>

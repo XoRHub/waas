@@ -8,39 +8,38 @@ export function QuotaBanner() {
   const q = quota.data.data;
 
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-white px-5 py-3 text-sm shadow-sm dark:bg-slate-800">
-      <span className="text-slate-500 dark:text-slate-400">
-        {t('portal.quotaPolicy')}{' '}
-        <span className="font-medium text-slate-800 dark:text-slate-100">{q.policy}</span>
+    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-surface px-5 py-3 text-sm shadow-sm">
+      <span className="text-muted">
+        {t('portal.quotaPolicy')} <span className="font-medium text-ink">{q.policy}</span>
       </span>
       {q.maxWorkspaces != null && (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-muted">
           {t('portal.quotaWorkspaces')}{' '}
-          <span className="font-medium text-slate-800 dark:text-slate-100">
+          <span className="font-medium text-ink">
             {q.usedWorkspaces}/{q.maxWorkspaces}
           </span>
         </span>
       )}
       {q.maxRunningWorkspaces != null && (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-muted">
           {t('portal.quotaRunning')}{' '}
-          <span className="font-medium text-slate-800 dark:text-slate-100">
+          <span className="font-medium text-ink">
             {q.runningWorkspaces}/{q.maxRunningWorkspaces}
           </span>
         </span>
       )}
       {q.limits?.memory && (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-muted">
           RAM{' '}
-          <span className="font-medium text-slate-800 dark:text-slate-100">
+          <span className="font-medium text-ink">
             {q.used?.memory ?? '0'} / {q.limits.memory}
           </span>
         </span>
       )}
       {q.limits?.cpu && (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-muted">
           CPU{' '}
-          <span className="font-medium text-slate-800 dark:text-slate-100">
+          <span className="font-medium text-ink">
             {q.used?.cpu ?? '0'} / {q.limits.cpu}
           </span>
         </span>
@@ -48,9 +47,9 @@ export function QuotaBanner() {
       {/* Storage used/limit is the SERVER's number (same computation as
           the admission enforcement), retained volumes included. */}
       {q.limits?.storage && (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-muted">
           {t('portal.quotaStorage')}{' '}
-          <span className="font-medium text-slate-800 dark:text-slate-100">
+          <span className="font-medium text-ink">
             {q.used?.storage ?? '0'} / {q.limits.storage}
           </span>
           {(q.retainedVolumes ?? 0) > 0 && (

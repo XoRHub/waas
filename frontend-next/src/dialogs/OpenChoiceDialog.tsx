@@ -20,30 +20,27 @@ export function OpenChoiceDialog({
       onClose={onClose}
       maxWidth="max-w-sm"
       footer={
-        <button
-          onClick={onClose}
-          className="text-sm text-slate-500 hover:underline dark:text-slate-400"
-        >
+        <button onClick={onClose} className="text-sm text-muted hover:underline">
           {t('app.cancel')}
         </button>
       }
     >
-      <p className="text-sm text-slate-500 dark:text-slate-400">{t('portal.openWhereHint')}</p>
+      <p className="text-sm text-muted">{t('portal.openWhereHint')}</p>
       <div className="grid grid-cols-2 gap-2">
         <button
           onClick={() => onChoice(false, remember)}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          className="rounded-md border border-line-strong px-3 py-2 text-sm text-ink hover:bg-soft"
         >
           {t('portal.openSameTab')}
         </button>
         <button
           onClick={() => onChoice(true, remember)}
-          className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('portal.openNewTab')}
         </button>
       </div>
-      <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+      <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         {t('portal.rememberChoice')}
       </label>
