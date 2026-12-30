@@ -1080,7 +1080,10 @@ export interface EvaluatedPolicy {
   selected: boolean;
 }
 /**
- * UserUsage is one row of the admin consumption view.
+ * UserUsage is one row of the admin consumption view. The limit fields
+ * carry the winning policy's values with the QuotaStatus semantics;
+ * maxWorkspaces, maxRunningWorkspaces and limits are absent when no
+ * policy matches (Policy is empty).
  */
 export interface UserUsage {
   userId: string;
@@ -1089,6 +1092,10 @@ export interface UserUsage {
   policy?: string;
   workspaces: number /* int */;
   used?: { [key: string]: string };
+  maxWorkspaces?: number /* int32 */;
+  maxRunningWorkspaces?: number /* int32 */;
+  runningWorkspaces: number /* int */;
+  limits?: { [key: string]: string }; // aggregate caps (cpu/memory/storage)
 }
 /**
  * SessionCapabilities is what the session may do, per clipboard,

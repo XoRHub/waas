@@ -853,7 +853,10 @@ type EvaluatedPolicy struct {
 	Selected bool   `json:"selected"`
 }
 
-// UserUsage is one row of the admin consumption view.
+// UserUsage is one row of the admin consumption view. The limit fields
+// carry the winning policy's values with the QuotaStatus semantics;
+// maxWorkspaces, maxRunningWorkspaces and limits are absent when no
+// policy matches (Policy is empty).
 type UserUsage struct {
 	UserID     string            `json:"userId"`
 	Username   string            `json:"username,omitempty"`
@@ -861,6 +864,11 @@ type UserUsage struct {
 	Policy     string            `json:"policy,omitempty"`
 	Workspaces int               `json:"workspaces"`
 	Used       map[string]string `json:"used,omitempty"`
+
+	MaxWorkspaces        *int32            `json:"maxWorkspaces,omitempty"`
+	MaxRunningWorkspaces *int32            `json:"maxRunningWorkspaces,omitempty"`
+	RunningWorkspaces    int               `json:"runningWorkspaces"`
+	Limits               map[string]string `json:"limits,omitempty"` // aggregate caps (cpu/memory/storage)
 }
 
 // SessionCapabilities is what the session may do, per clipboard,

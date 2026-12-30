@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -290,6 +292,87 @@ func TestEffectivePolicyFailsClosedWithoutAnyMatch(t *testing.T) {
 		t.Fatalf("quota must reflect the fail-closed state, got policy %q", quota.Policy)
 	}
 }
+
+// The admin usage rows carry the same limits as GET /me/quota, and none
+// for a user no policy matches.
+func TestAdminUsageLimitsMatchQuota(t *testing.T) {
+	p := pol("dev", 100, 5, group("dev"))
+	maxRunning := int32(2)
+	p.Spec.Limits.MaxRunningWorkspaces = &maxRunning
+	cpu := resource.MustParse("8")
+	p.Spec.Limits.Aggregate = &waasv1alpha2.AggregateCaps{CPU: &cpu}
+	svc := newGovernanceFixture(t, []model.User{
+		{ID: "u1", Username: "u1", Groups: []string{"dev"}},
+		{ID: "u2", Username: "u2"},
+	}, []waasv1alpha2.WorkspacePolicy{p})
+	ctx := context.Background()
+	// u1 also has a paused workspace; "deleted" has no user record left.
+	for _, w := range []struct {
+		name, owner string
+		paused      bool
+	}{{"ws-u1", "u1", false}, {"ws-u1-paused", "u1", true}, {"ws-u2", "u2", false}, {"ws-deleted", "deleted", false}} {
+		ws := &waasv1alpha2.Workspace{
+			ObjectMeta: metav1.ObjectMeta{Name: w.name, Namespace: testNS},
+			Spec:       waasv1alpha2.WorkspaceSpec{TemplateRef: "gone", Owner: w.owner, Paused: w.paused},
+		}
+		if err := svc.kube.Create(ctx, ws); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rows, err := svc.AdminUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("expected 3 rows, got %+v", rows)
+	}
+	for _, row := range rows {
+		// Quota 404s on a deleted owner: nothing to compare with.
+		if row.UserID == "deleted" {
+			if row.Username != "" || row.Policy != "" || row.MaxWorkspaces != nil || row.Workspaces != 1 {
+				t.Fatalf("unexpected deleted-owner row %+v", row)
+			}
+			continue
+		}
+		q, err := svc.Quota(ctx, Actor{ID: row.UserID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.Policy != q.Policy || !reflect.DeepEqual(row.MaxWorkspaces, q.MaxWorkspaces) ||
+			!reflect.DeepEqual(row.MaxRunningWorkspaces, q.MaxRunningWorkspaces) || !maps.Equal(row.Limits, q.Limits) {
+			t.Fatalf("%s: usage %+v diverges from quota %+v", row.UserID, row, q)
+		}
+		total := 1
+		if row.UserID == "u1" {
+			total = 2
+		}
+		if row.Workspaces != total || row.RunningWorkspaces != 1 {
+			t.Fatalf("%s: unexpected counts %+v", row.UserID, row)
+		}
+		// Quota reports no usage at all when no policy matches.
+		if q.Policy != "" && (row.Workspaces != q.UsedWorkspaces || row.RunningWorkspaces != q.RunningWorkspaces) {
+			t.Fatalf("%s: counts %+v diverge from quota %+v", row.UserID, row, q)
+		}
+		if matched := row.UserID == "u1"; matched != (row.MaxWorkspaces != nil && row.MaxRunningWorkspaces != nil && row.Limits != nil) {
+			t.Fatalf("%s: unexpected limits %+v", row.UserID, row)
+		}
+	}
+
+	// Any lookup failure other than "not found" must surface.
+	boom := errors.New("db down")
+	svc.users = failingUsers{UserRepository: svc.users, err: boom}
+	if _, err := svc.AdminUsage(ctx); !errors.Is(err, boom) {
+		t.Fatalf("expected the lookup error, got %v", err)
+	}
+}
+
+type failingUsers struct {
+	repository.UserRepository
+	err error
+}
+
+func (f failingUsers) FindByID(context.Context, string) (*model.User, error) { return nil, f.err }
 
 // TestQuotaFollowsGroupMirror is the regression test for the original bug:
 // stale/empty groups silently downgraded everyone to the default policy.
