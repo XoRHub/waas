@@ -6,7 +6,7 @@ import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { UpdateOverridesInput } from '@/hooks/useApi';
 import type { Workspace } from '@/types';
-import { parseMemory } from '@/lib/quantity';
+import { displayMemory, parseMemory } from '@/lib/quantity';
 import { WorkspaceRuntimeForm } from './WorkspaceRuntimeForm';
 
 const template = (allowedOverrides: string[]) => ({
@@ -280,7 +280,10 @@ describe('WorkspaceRuntimeForm', () => {
       fireEvent.change(cpu, { target: { value: '1100' } });
       await submit();
       expect(onApply.mock.lastCall?.[0]?.resources?.memory).toBe(resources.memory);
-      expect(memory).toHaveValue(String(parseMemory(resources.memory)));
+      expect(memory).toHaveAttribute(
+        'aria-valuetext',
+        displayMemory(parseMemory(resources.memory)),
+      );
     } finally {
       apiMock.route('/api/v1/me/quota', { policy: 'default' });
     }

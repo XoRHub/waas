@@ -224,20 +224,22 @@ export function NewWorkspacePage() {
   };
 
   const left = { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) };
-  // Limits that fit apply as is, and stay on the slider that did not move.
-  const limitsApply = limitsFit({ image, quota: q, limits: template?.limits, left });
   const { cpu: cpuBounds, memory: memBounds } = sizingBounds({
     image,
     quota: q,
-    current: limitsApply ? template?.limits : undefined,
+    // Each limit stays on its slider until that one moves, within its own caps.
+    current: template?.limits,
     requests: template?.requests,
     left,
   });
-  // Nothing is sent while no slider moved. Once one did, both are: a sizing
-  // replaces the template's whole block, and an amount left out would run
-  // without a limit. It sets requests = limits: the template's own requests,
-  // when lower, cannot be kept.
-  const keepTemplateSizing = limitsApply && draft.cpu === null && draft.memory === null;
+  // Nothing is sent while no slider moved and both limits fit. Otherwise both
+  // amounts are: a sizing replaces the template's whole block, and one left out
+  // would run without a limit. It sets requests = limits: the template's own
+  // requests, when lower, cannot be kept.
+  const keepTemplateSizing =
+    draft.cpu === null &&
+    draft.memory === null &&
+    limitsFit({ image, quota: q, limits: template?.limits, left });
 
   // The quota moves while the form is open: a move stays within today's bounds.
   const within = (v: number | null, b: SliderBounds) =>

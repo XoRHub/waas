@@ -6,7 +6,7 @@ import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
-import { displayMemory } from '@/lib/quantity';
+import { displayCpu, displayMemory } from '@/lib/quantity';
 import { useLocation, useNavigate } from 'react-router';
 import { NewWorkspacePage } from './NewWorkspacePage';
 
@@ -201,8 +201,8 @@ describe('NewWorkspacePage', () => {
       const form = await open(sizing);
       try {
         const [cpuSlider, memorySlider] = await form.sliders();
-        expect(cpuSlider).toHaveValue(String(cpu));
-        expect(memorySlider).toHaveValue(String(memory));
+        expect(cpuSlider).toHaveAttribute('aria-valuetext', `${displayCpu(cpu)} vCPU`);
+        expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(memory));
         expect(await form.create()).toBeUndefined();
       } finally {
         form.restore();
@@ -216,28 +216,31 @@ describe('NewWorkspacePage', () => {
         sized,
         { limits: { cpu: '3' }, used: { cpu: '2' } },
         {},
-        { cpu: '1', memory: '2Gi' },
+        { cpu: '1', memory: '4Gi' },
       ],
       [
         'the policy cap',
         sized,
         { perWorkspace: { memory: '1Gi' } },
         {},
-        { cpu: '1', memory: '1Gi' },
+        { cpu: '2', memory: '1Gi' },
       ],
-      ['the image max', sized, {}, { max: { cpu: '1' } }, { cpu: '1', memory: '2Gi' }],
-      ['the image min', sized, {}, { min: { cpu: '3' } }, { cpu: '3', memory: '2Gi' }],
+      ['the image max', sized, {}, { max: { cpu: '1' } }, { cpu: '1', memory: '4Gi' }],
+      ['the image min', sized, {}, { min: { cpu: '3' } }, { cpu: '3', memory: '4Gi' }],
       ['requests only, policy defaults', requests, {}, {}, { cpu: '1', memory: '2Gi' }],
       ['requests only', requests, { defaults: {} }, {}, { cpu: '2', memory: '4Gi' }],
-      ['one limit only', { limits: { memory: '4Gi' } }, {}, {}, { cpu: '1', memory: '2Gi' }],
-    ])('sends a sizing as usual with %s', async (_what, sizing, quota, image, sent) => {
-      const form = await open(sizing, quota, image);
-      try {
-        expect(await form.create()).toEqual(sent);
-      } finally {
-        form.restore();
-      }
-    });
+      ['one limit only', { limits: { memory: '4Gi' } }, {}, {}, { cpu: '1', memory: '4Gi' }],
+    ])(
+      'sends a sizing, each limit within its own caps, with %s',
+      async (_what, sizing, quota, image, sent) => {
+        const form = await open(sizing, quota, image);
+        try {
+          expect(await form.create()).toEqual(sent);
+        } finally {
+          form.restore();
+        }
+      },
+    );
 
     it.each([
       ['CPU', sized, {}, {}, 0, 1500, { cpu: '1500m', memory: '4Gi' }],
@@ -302,10 +305,30 @@ describe('NewWorkspacePage', () => {
       try {
         const sliders = await form.sliders();
         const other = sliders[1 - index];
-        const shown = other.getAttribute('value');
+        const shown = other.getAttribute('aria-valuetext');
         fireEvent.change(sliders[index], { target: { value: String(value) } });
-        expect(other).toHaveValue(shown);
+        expect(other).toHaveAttribute('aria-valuetext', shown);
         expect(await form.create()).toEqual(sent);
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('keeps the other limit when the quota drops after a move', async () => {
+      const form = await open(sized);
+      try {
+        const [cpuSlider, memorySlider] = await form.sliders();
+        fireEvent.change(cpuSlider, { target: { value: '1500' } });
+        apiMock.route('/api/v1/me/quota', {
+          policy: 'default',
+          defaults: { cpu: '1', memory: '2Gi' },
+          perWorkspace: { cpu: '1' },
+        });
+        // Back on the tab: the quota is read again.
+        fireEvent(window, new Event('visibilitychange'));
+        await waitFor(() => expect(cpuSlider).toHaveAttribute('max', '1000'));
+        expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(4 * gi));
+        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
       } finally {
         form.restore();
       }
