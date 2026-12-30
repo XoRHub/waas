@@ -6,14 +6,18 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
@@ -220,4 +224,160 @@ func TestUserDeleteRefusesTheCallersOwnAccount(t *testing.T) {
 		t.Fatal("the deleted account is still there")
 	}
 	status(t, svc.Delete(ctx, admin, "u-alice"), 404)
+}
+
+// A delete-home stamp left by a delete that failed must not outlive a later
+// keepVolume=true: the operator would erase the home on it. When it cannot be
+// removed, nothing is deleted.
+func TestKeepVolumeDeleteClearsALeftoverDeleteHomeStamp(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "marc"}}, nil)
+	actor := Actor{ID: "u1", Username: "marc", Role: "user"}
+	ws := seedWorkspace(t, f, "marc-box", "u1")
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationDeleteHome: "true"}
+	if err := f.kube.Update(ctx, ws); err != nil {
+		t.Fatal(err)
+	}
+	holdDeleted(t, f, "marc-box")
+
+	svc := NewWorkspaceService(&denyingUpdate{Client: f.kube, denial: "[Denied] no"}, testNS,
+		f.users, f.sessionsDB, f.auditSvc, f.signer, f.workspace.templates, "waas-test", time.Minute)
+	if err := svc.Delete(ctx, actor, string(ws.UID), true, false); !apierror.IsForbidden(err) {
+		t.Fatalf("a stamp that cannot be removed must refuse the delete, got %v", err)
+	}
+	if err := f.kube.Get(ctx, client.ObjectKeyFromObject(ws), ws); err != nil || !ws.DeletionTimestamp.IsZero() {
+		t.Fatalf("the workspace must not be deleted: %v", err)
+	}
+
+	if err := f.workspace.Delete(ctx, actor, string(ws.UID), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := deletedWorkspace(t, f, "marc-box").Annotations[waasv1alpha2.AnnotationDeleteHome]; ok {
+		t.Fatal("keepVolume=true must remove the leftover delete-home stamp")
+	}
+}
+
+// heldWorkspace seeds a workspace of u1 that stays readable once deleted,
+// and a service whose Delete calls go through onDelete.
+func heldWorkspace(t *testing.T, onDelete func(ctx context.Context, c client.WithWatch, ws client.Object, opts ...client.DeleteOption) error) (*remoteFixture, *WorkspaceService) {
+	t.Helper()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	seedOwnedWorkspace(t, f, "alices", "u1")
+	holdDeleted(t, f, "alices")
+	kube := interceptor.NewClient(f.kube.(client.WithWatch), interceptor.Funcs{
+		Delete: onDelete,
+		// The fake client ignores a canceled context, a cluster does not.
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	return f, NewWorkspaceService(kube, testNS, f.users, f.sessionsDB, f.auditSvc, f.signer,
+		f.workspace.templates, "waas-test", time.Minute)
+}
+
+func stampDeleteHome(t *testing.T, f *remoteFixture) {
+	t.Helper()
+	ws := &waasv1alpha2.Workspace{}
+	if err := f.kube.Get(context.Background(), client.ObjectKey{Namespace: testNS, Name: "alices"}, ws); err != nil {
+		t.Fatal(err)
+	}
+	// The counter makes every call a real change, so a new resourceVersion.
+	ws.Annotations = map[string]string{waasv1alpha2.AnnotationDeleteHome: "true", "test/rev": ws.ResourceVersion}
+	if err := f.kube.Update(context.Background(), ws); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An erase request that stamps the workspace between the check and the
+// delete of a keep request must not take the home with it.
+func TestKeepVolumeDeleteSeesAConcurrentDeleteHomeStamp(t *testing.T) {
+	alice := Actor{ID: "u1", Role: string(auth.RoleUser)}
+	for name, tc := range map[string]struct{ stamps, status int }{
+		"stamped once":           {1, 0},
+		"stamped at every retry": {1000, 409},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var f *remoteFixture
+			f, svc := heldWorkspace(t, func(ctx context.Context, c client.WithWatch, ws client.Object, opts ...client.DeleteOption) error {
+				if tc.stamps > 0 {
+					tc.stamps--
+					stampDeleteHome(t, f)
+				}
+				return c.Delete(ctx, ws, opts...)
+			})
+			err := svc.Delete(context.Background(), alice, "uid-alices", true, false)
+			if tc.status != 0 {
+				status(t, err, tc.status)
+				if len(auditDetails(t, f, "workspace.deleted")) != 0 {
+					t.Fatal("a refused deletion must leave no audit line")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := deletedWorkspace(t, f, "alices").Annotations[waasv1alpha2.AnnotationDeleteHome]; ok {
+				t.Fatal("keepVolume=true deleted a workspace stamped delete-home")
+			}
+		})
+	}
+}
+
+// A delete that fails takes its stamp back, even when the request is gone;
+// one that reached the cluster despite the error keeps it.
+func TestFailedDeleteRemovesItsDeleteHomeStamp(t *testing.T) {
+	alice := Actor{ID: "u1", Role: string(auth.RoleUser)}
+	for name, reached := range map[string]bool{"refused": false, "reached the cluster": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			boom := errors.New("boom")
+			f, svc := heldWorkspace(t, func(ctx context.Context, c client.WithWatch, ws client.Object, opts ...client.DeleteOption) error {
+				o := client.DeleteOptions{}
+				o.ApplyOptions(opts)
+				if o.Preconditions == nil || o.Preconditions.UID == nil || *o.Preconditions.UID != "uid-alices" {
+					t.Error("the delete must be bound to the workspace's UID")
+				}
+				if reached {
+					if err := c.Delete(ctx, ws, opts...); err != nil {
+						t.Error(err)
+					}
+				}
+				cancel()
+				return boom
+			})
+			if err := svc.Delete(ctx, alice, "uid-alices", false, false); !errors.Is(err, boom) {
+				t.Fatalf("want the delete's own error, got %v", err)
+			}
+			ws := &waasv1alpha2.Workspace{}
+			if err := f.kube.Get(context.Background(), client.ObjectKey{Namespace: testNS, Name: "alices"}, ws); err != nil {
+				t.Fatal(err)
+			}
+			if _, stamped := ws.Annotations[waasv1alpha2.AnnotationDeleteHome]; stamped != reached {
+				t.Fatalf("stamped = %t, want %t", stamped, reached)
+			}
+		})
+	}
+}
+
+// The operator may already have erased the home of a workspace being
+// deleted with it: a later keep request must not be audited as kept.
+func TestKeepVolumeOnATerminatingEraseIsNotAuditedAsKept(t *testing.T) {
+	ctx := context.Background()
+	alice := Actor{ID: "u1", Role: string(auth.RoleUser)}
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "alice"}}, nil)
+	seedOwnedWorkspace(t, f, "alices", "u1")
+	holdDeleted(t, f, "alices")
+	for _, keepVolume := range []bool{false, true} {
+		if err := f.workspace.Delete(ctx, alice, "uid-alices", keepVolume, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := strings.Join(auditDetails(t, f, "workspace.deleted"), "\n")
+	if strings.Contains(lines, "keepVolume=true") || !strings.Contains(lines, "keepVolume=unknown") {
+		t.Fatalf("audit lines = %q, want the second one keepVolume=unknown", lines)
+	}
 }
