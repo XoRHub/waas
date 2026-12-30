@@ -1,6 +1,6 @@
 # Per-component coverage (see docs/ci-github.md). Flags mirror the images
 # built by ci-images.yml (operator, api-server, wwt, waas-agent,
-# frontend) plus "shared", a Go module with no image of its own.
+# frontend, frontend-next) plus "shared", a Go module with no image of its own.
 #
 # carryforward: true is required because ci-go.yml/ci-frontend.yml only
 # test the modules a commit actually touched (see the `changes` job in
@@ -41,6 +41,9 @@ flags:
     carryforward: true
   frontend:
     paths: [frontend/src/]
+    carryforward: true
+  frontend-next:
+    paths: [frontend-next/src/]
     carryforward: true
   shared:
     paths: [shared/]

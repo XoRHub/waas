@@ -32,7 +32,7 @@
       "release-type": "simple",
       "include-component-in-tag": false,
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["helm/waas/"],
+      "exclude-paths": ["helm/waas/", "frontend-next/"],
       "extra-files": [{ "type": "generic", "path": "helm/waas/Chart.yaml" }]
     },
     "helm/waas": {

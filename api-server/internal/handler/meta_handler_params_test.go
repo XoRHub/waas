@@ -73,7 +73,9 @@ func TestMetaProtocolsFrontendFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden.Assert(t, "../../../frontend/src/test/protocolMeta.json", append(got, '\n'))
+	for _, portal := range []string{"frontend", "frontend-next"} {
+		golden.Assert(t, "../../../"+portal+"/src/test/protocolMeta.json", append(got, '\n'))
+	}
 }
 
 // The response shape is an API contract (ADR 0005 § 9, lot 2): each

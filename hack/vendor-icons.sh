@@ -25,5 +25,8 @@ curl -fsSL "$CDN/linux.svg" -o "$DEST/os-linux.svg"
 echo "  microsoft-windows -> os-windows"
 curl -fsSL "$CDN/microsoft-windows.svg" -o "$DEST/os-windows.svg"
 
+# frontend-next starts as a copy of the portal and needs the same fallbacks.
+cp "$DEST"/os-*.svg "$(dirname "$0")/../frontend-next/public/icons/"
+
 set -- "$DEST"/*.svg
 echo "done: $# icons in $DEST"

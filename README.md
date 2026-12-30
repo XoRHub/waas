@@ -50,6 +50,7 @@ Browser ── HTTPS/WSS ──> API Server (chi) ──> PostgreSQL (users, quo
 | WebSocket Proxy | `wwt/`             | Validates the JWT **before** opening any TCP connection to guacd.                                                                                                                         |
 | waas-agent | `waas-agent/` | Sidecar of KasmVNC workspaces: policy-gated file transfer over the session home and audio (playback, microphone) through its own PulseAudio, reached only through `wwt` (ADR 0003, 0004). Also the file transfer of the vnc linux desktops whose template declares it (ADR 0005). |
 | Frontend        | `frontend/`        | React 19 admin dashboard + user portal. Only ever talks to the API Server.                                                                                                                |
+| Frontend (next) | `frontend-next/`   | Portal redesign: starts as a copy of `frontend/`, built as a separate image, never released; runs only through the `frontend.image` chart value.                                           |
 | Shared          | `shared/`          | JWT claims & auth primitives shared by API Server and proxy; the waas-agent contract shared with the operator.                                                                       |
 | Helm chart      | `helm/waas/`       | Single-chart install: operator, API server, proxy, frontend, guacd, PostgreSQL — see [helm/waas/README.md](helm/waas/README.md).                                                          |
 

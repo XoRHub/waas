@@ -4,7 +4,9 @@ Monorepo: `operator/` (Go, controller-runtime), `api-server/` (Go, chi),
 `wwt/` (Go websocket proxy), `waas-agent/` (Go, workspace
 sidecar: file transfer and audio, injected on kasmvnc workloads and,
 files only, on the vnc ones whose template declares it),
-`frontend/` (React 19 + Vite), `shared/` (Go), `helm/waas/` (single chart). Architecture overview: [README](README.md).
+`frontend/` (React 19 + Vite), `frontend-next/` (a copy of it built as a
+separate image, never released; `frontend/` only takes security and
+blocking fixes, applied to both), `shared/` (Go), `helm/waas/` (single chart). Architecture overview: [README](README.md).
 
 ## Hard boundaries — never cross these
 
@@ -24,8 +26,9 @@ change — stop and ask, don't route around it.
 ## Generated code — regenerate, never hand-edit
 
 CRDs/RBAC/deepcopy (`operator/`, `helm/waas/crds/`),
-`frontend/src/types.gen.ts`, `operator/docs/guacd-parameters.md` and
-`crd-schemas/` are generated. CI fails on drift. After touching their sources:
+`frontend/src/types.gen.ts`, `frontend-next/src/types.gen.ts`,
+`operator/docs/guacd-parameters.md` and `crd-schemas/` are generated.
+CI fails on drift. After touching their sources:
 
 ```sh
 make generate manifests docs-params generate-types crd-schemas
@@ -36,8 +39,8 @@ make generate manifests docs-params generate-types crd-schemas
 Conventional Commits, atomic (one logical change, never a broken
 commit): `<type>(<scope>): <description>` — types `feat` `fix` `docs`
 `refactor` `chore` `ci` `style` `test`; scopes `operator` `api-server`
-`wwt` `frontend` `helm` `shared` `deps` (omit when none fits); `!` for
-breaking.
+`wwt` `frontend` `frontend-next` `helm` `shared` `deps` (omit when none
+fits); `!` for breaking.
 Real examples:
 
 ```
