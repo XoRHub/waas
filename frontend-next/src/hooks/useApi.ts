@@ -26,6 +26,7 @@ import type {
   User,
   UserPreferences,
   UserUsage,
+  VersionInfo,
   Workspace,
   WorkspaceSchedule,
   WorkspaceTemplate,
@@ -410,6 +411,16 @@ export function useProtocolMeta() {
   return useQuery({
     queryKey: ['protocol-meta'],
     queryFn: () => api.get<ProtocolMeta[]>('/api/v1/meta/protocols'),
+    staleTime: Infinity,
+  });
+}
+
+// Empty when the api-server runs outside the chart. Only changes with a
+// platform deployment.
+export function useVersion() {
+  return useQuery({
+    queryKey: ['version'],
+    queryFn: () => api.get<VersionInfo>('/api/v1/meta/version'),
     staleTime: Infinity,
   });
 }

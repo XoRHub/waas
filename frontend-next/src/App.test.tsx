@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { createApiMock } from '@/test/apiMock';
+import { signIn } from '@/test/render';
+import { App } from './App';
+
+const VERSION = '/api/v1/meta/version';
+const apiMock = createApiMock({
+  '/api/v1/auth/providers': { local: true, oidc: { enabled: false } },
+  [VERSION]: { version: '0.9.0' },
+});
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  get api() {
+    return apiMock.api;
+  },
+}));
+// Each test seeds the session itself; jsdom has no EventSource.
+vi.mock('@/hooks/useSessionBoot', () => ({ useSessionBoot: () => {} }));
+vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} }));
+vi.mock('@/pages/ConnectPage', () => ({ ConnectPage: () => 'session' }));
+vi.mock('@/pages/SplitViewPage', () => ({ SplitViewPage: () => 'session' }));
+
+function open(path: string) {
+  render(<App />);
+  act(() => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+}
+
+it('shows the footer but never asks for the version on the login page', async () => {
+  open('/login');
+  await screen.findByLabelText('Username');
+  expect(screen.getByRole('contentinfo')).toHaveTextContent('WaaS by XoRHub');
+  expect(apiMock.api.get).not.toHaveBeenCalledWith(VERSION);
+});
+
+it.each(['/', '/admin'])('shows the version and the footer on %s', async (path) => {
+  signIn({ username: 'root', role: 'admin' });
+  open(path);
+  expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+  expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+});
+
+it('shows the footer on the profile page', async () => {
+  signIn({ username: 'alice' });
+  open('/profile');
+  expect(await screen.findByRole('heading', { name: 'My profile' })).toBeInTheDocument();
+  expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+});
+
+it.each(['/workspaces/w1/connect', '/remote/r1/connect', '/view'])(
+  'leaves the session page %s without a footer',
+  async (path) => {
+    signIn({ username: 'alice' });
+    open(path);
+    expect(await screen.findByText('session')).toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).toBeNull();
+  },
+);

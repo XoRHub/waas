@@ -60,6 +60,7 @@ describe('ProtectedRoute', () => {
     renderAt('/');
     expect(screen.queryByText('login')).toBeNull();
     expect(screen.getByRole('button')).toBeTruthy();
+    expect(screen.getByRole('contentinfo')).toBeTruthy();
   });
 
   it('keeps a non-admin out of the admin console', () => {

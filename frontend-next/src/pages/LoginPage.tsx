@@ -68,7 +68,7 @@ export function LoginPage() {
   // Don't flash the local form while the providers request is in flight:
   // if the answer is local: false it would pop in and vanish.
   if (providers.isPending) {
-    return <div className="flex min-h-screen items-center justify-center app-background" />;
+    return <div className="flex-1" />;
   }
 
   // No fallback form here: providers and login are served by the same
@@ -76,7 +76,7 @@ export function LoginPage() {
   // OIDC-only deployment it would blame the user's credentials for it.
   if (providers.isError) {
     return (
-      <div className="flex min-h-screen items-center justify-center app-background">
+      <div className="flex flex-1 items-center justify-center">
         <div className="panel w-full max-w-sm space-y-4 p-8">
           <LoginHeading />
           <p className="text-sm text-danger">{t('app.error')}</p>
@@ -106,7 +106,7 @@ export function LoginPage() {
 
   if (!localEnabled) {
     return (
-      <div className="flex min-h-screen items-center justify-center app-background">
+      <div className="flex flex-1 items-center justify-center">
         <div className="panel w-full max-w-sm space-y-4 p-8">
           <LoginHeading />
           {notice}
@@ -122,7 +122,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center app-background">
+    <div className="flex flex-1 items-center justify-center">
       <form onSubmit={onSubmit} className="panel w-full max-w-sm space-y-4 p-8">
         <LoginHeading />
         <label className="block">
