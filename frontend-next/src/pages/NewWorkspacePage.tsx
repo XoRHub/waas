@@ -62,7 +62,6 @@ import {
 import {
   CPU_STEP,
   MEM_STEP,
-  keepStored,
   limitsFit,
   overCaps,
   sizingBounds,
@@ -225,22 +224,22 @@ export function NewWorkspacePage() {
   };
 
   const left = { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) };
-  const sized = sizingBounds({ image, quota: q, requests: template?.requests, left });
-  // Limits that fit apply as is while no slider moved: resending them would
-  // lower the template's limits to its requests (an override sets both to the
-  // same value). Once one moved, both sliders size the workspace as usual.
-  const keepTemplateSizing =
-    draft.cpu === null &&
-    draft.memory === null &&
-    limitsFit({ image, quota: q, limits: template?.limits, left });
-  const cpuBounds = keepTemplateSizing
-    ? keepStored(sized.cpu, template?.limits?.cpu, parseCpu)
-    : sized.cpu;
-  const memBounds = keepTemplateSizing
-    ? keepStored(sized.memory, template?.limits?.memory, parseMemory)
-    : sized.memory;
+  // Limits that fit apply as is, and stay on the slider that did not move.
+  const limitsApply = limitsFit({ image, quota: q, limits: template?.limits, left });
+  const { cpu: cpuBounds, memory: memBounds } = sizingBounds({
+    image,
+    quota: q,
+    current: limitsApply ? template?.limits : undefined,
+    requests: template?.requests,
+    left,
+  });
+  // Nothing is sent while no slider moved. Once one did, both are: a sizing
+  // replaces the template's whole block, and an amount left out would run
+  // without a limit. It sets requests = limits: the template's own requests,
+  // when lower, cannot be kept.
+  const keepTemplateSizing = limitsApply && draft.cpu === null && draft.memory === null;
 
-  // A move made on the wider template bounds is brought back within the usual ones.
+  // The quota moves while the form is open: a move stays within today's bounds.
   const within = (v: number | null, b: SliderBounds) =>
     v === null ? b.initial : Math.min(Math.max(v, b.min), b.max);
   const cpuValue = within(draft.cpu, cpuBounds);

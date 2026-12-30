@@ -240,21 +240,71 @@ describe('NewWorkspacePage', () => {
     });
 
     it.each([
-      ['both fit', sized, {}, 0, 1500, { cpu: '1500m', memory: '2Gi' }],
+      ['CPU', sized, {}, {}, 0, 1500, { cpu: '1500m', memory: '4Gi' }],
+      ['memory', sized, {}, {}, 1, 2 * gi, { cpu: '2', memory: '2Gi' }],
       [
-        'the other is over its cap',
+        'CPU, limits only and an image default',
+        { limits: sized.limits },
+        {},
+        { defaults: { memory: '1Gi' } },
+        0,
+        1500,
+        { cpu: '1500m', memory: '4Gi' },
+      ],
+      [
+        'CPU, no default at all',
+        sized,
+        { defaults: {} },
+        {},
+        0,
+        1500,
+        { cpu: '1500m', memory: '4Gi' },
+      ],
+      [
+        'CPU, the limits filling the quota',
+        sized,
+        { limits: { cpu: '4', memory: '8Gi' }, used: { cpu: '2', memory: '4Gi' } },
+        {},
+        0,
+        1500,
+        { cpu: '1500m', memory: '4Gi' },
+      ],
+      [
+        'CPU, limits above the uncapped range',
+        { limits: { cpu: '8', memory: '32Gi' } },
+        {},
+        {},
+        0,
+        6000,
+        { cpu: '6', memory: '32Gi' },
+      ],
+      [
+        'CPU, the memory limit over its cap',
         sized,
         { perWorkspace: { memory: '1Gi' } },
+        {},
         0,
         1500,
         { cpu: '1500m', memory: '1Gi' },
       ],
-      ['under the floor', tiny, { defaults: {} }, 1, gi, { cpu: '250m', memory: '1Gi' }],
-    ])('sends both once a slider moved: %s', async (_what, sizing, quota, index, value, sent) => {
-      const form = await open(sizing, quota);
+      ['memory, limits under the floor', tiny, {}, {}, 1, gi, { cpu: '100m', memory: '1Gi' }],
+      [
+        'memory, requests only',
+        requests,
+        { defaults: {} },
+        {},
+        1,
+        2 * gi,
+        { cpu: '2', memory: '2Gi' },
+      ],
+    ])('moves only %s', async (_what, sizing, quota, image, index, value, sent) => {
+      const form = await open(sizing, quota, image);
       try {
         const sliders = await form.sliders();
+        const other = sliders[1 - index];
+        const shown = other.getAttribute('value');
         fireEvent.change(sliders[index], { target: { value: String(value) } });
+        expect(other).toHaveValue(shown);
         expect(await form.create()).toEqual(sent);
       } finally {
         form.restore();

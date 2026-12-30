@@ -339,6 +339,30 @@ describe('WorkspaceRuntimeForm', () => {
     }
   });
 
+  it.each([
+    ['usual', {}, { cpu: '2', memory: '4Gi' }, '4Gi'],
+    ['under the slider floor', {}, { cpu: '100m', memory: '256Mi' }, '256Mi'],
+    ['above the uncapped range', {}, { cpu: '8', memory: '32Gi' }, '32Gi'],
+    ['over the policy cap', { memory: '1Gi' }, { cpu: '2', memory: '4Gi' }, '1Gi'],
+  ])(
+    'moving CPU keeps the template memory limit: %s',
+    async (_what, perWorkspace, limits, sent) => {
+      apiMock.route('/api/v1/workspace-templates', [{ ...template(['resources']), limits }]);
+      apiMock.route('/api/v1/me/quota', {
+        policy: 'default',
+        perWorkspace,
+        defaults: { memory: '2Gi' },
+      });
+      const onApply = renderForm(workspace(undefined));
+      await userEvent.click(await screen.findByRole('checkbox'));
+      const memory = screen.getByRole('slider', { name: /Memory/ });
+      await waitFor(() => expect(memory).toHaveValue(String(parseMemory(sent))));
+      fireEvent.change(screen.getByRole('slider', { name: /CPU/ }), { target: { value: '1500' } });
+      await submit();
+      expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '1500m', memory: sent } });
+    },
+  );
+
   it('a workspace polled while open neither counts as an edit nor gets overwritten', async () => {
     const onApply = vi.fn();
     const form = (ws: Workspace) => (

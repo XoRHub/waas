@@ -40,6 +40,14 @@ describe('sizingBounds', () => {
     expect(b.cpu.initial).toBe(1000);
   });
 
+  it('bounds the current sizing by the real caps only, not by the slider range', () => {
+    const at = (cpu: string, left = {}) => sizingBounds({ current: { cpu }, left }).cpu;
+    expect(at('100m')).toEqual({ min: 100, max: 4000, initial: 100 });
+    expect(at('8')).toEqual({ min: 250, max: 8000, initial: 8000 });
+    expect(at('8', { cpu: 2000 })).toEqual({ min: 250, max: 2000, initial: 2000 });
+    expect(at('?')).toEqual({ min: 250, max: 4000, initial: 250 });
+  });
+
   it('caps each resource at its own remaining room, never below the floor', () => {
     const b = sizingBounds({ left: { cpu: 1500, memory: -1 } });
     expect(b.cpu.max).toBe(1500);
