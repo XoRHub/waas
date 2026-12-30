@@ -422,6 +422,25 @@ describe('RemoteMachinePage', () => {
       expect(nameField()).toHaveValue('lab2');
     });
 
+    it('takes no edit while a save is in flight, and takes them again on refusal', async () => {
+      await show(lab);
+      await userEvent.type(nameField(), '2');
+      let fail = () => {};
+      apiMock.api.put.mockImplementationOnce(
+        () => new Promise((_, reject) => (fail = () => reject(new Error('denied by policy')))),
+      );
+      const fields = () => [
+        nameField(),
+        screen.getByRole('spinbutton', { name: /port/i }),
+        screen.getByLabelText('Password'),
+      ];
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => fields().forEach((field) => expect(field).toBeDisabled()));
+      fail();
+      await screen.findByRole('alert');
+      fields().forEach((field) => expect(field).toBeEnabled());
+    });
+
     it('compares with the machine as opened, whatever is polled meanwhile', async () => {
       await show(lab);
       apiMock.route('/api/v1/remote-workspaces', [{ ...lab, hostname: '10.0.0.9' }]);

@@ -244,200 +244,203 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
           />
         }
       >
-        <div className="max-w-2xl space-y-5 pb-8">
-          <label className="block">
-            <span className="text-sm text-muted">{t('remote.name')}</span>
-            <input
-              required
-              className="field mt-1"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm text-muted">{t('remote.hostname')}</span>
-            <input
-              required
-              className="field mt-1 font-mono text-sm"
-              placeholder="203.0.113.10"
-              value={hostname}
-              onChange={(e) => setHostname(e.target.value)}
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm text-muted">{t('remote.mac')}</span>
-            <input
-              className="field mt-1 font-mono text-sm"
-              placeholder="aa:bb:cc:dd:ee:ff"
-              value={macAddress}
-              onChange={(e) => setMacAddress(e.target.value)}
-            />
-            <span className="mt-0.5 block text-xs text-muted">{t('remote.macHint')}</span>
-          </label>
+        {/* An edit made during a save would be left behind with the page. */}
+        <fieldset disabled={save.isPending} className="contents">
+          <div className="max-w-2xl space-y-5 pb-8">
+            <label className="block">
+              <span className="text-sm text-muted">{t('remote.name')}</span>
+              <input
+                required
+                className="field mt-1"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <span className="text-sm text-muted">{t('remote.hostname')}</span>
+              <input
+                required
+                className="field mt-1 font-mono text-sm"
+                placeholder="203.0.113.10"
+                value={hostname}
+                onChange={(e) => setHostname(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <span className="text-sm text-muted">{t('remote.mac')}</span>
+              <input
+                className="field mt-1 font-mono text-sm"
+                placeholder="aa:bb:cc:dd:ee:ff"
+                value={macAddress}
+                onChange={(e) => setMacAddress(e.target.value)}
+              />
+              <span className="mt-0.5 block text-xs text-muted">{t('remote.macHint')}</span>
+            </label>
 
-          {/* One tab per endpoint the machine serves — the same tabs and
+            {/* One tab per endpoint the machine serves — the same tabs and
             registry-driven form as connection settings and the admin
             template editor. The owner may tune any non-platform param. */}
-          <fieldset className="space-y-3 rounded-lg border border-line p-3">
-            <legend className="px-1 text-sm text-muted">{t('portal.connection')}</legend>
-            <ProtocolTabs
-              protocols={names}
-              active={tab}
-              onSelect={setTab}
-              badge={(p) =>
-                protocols.find((x) => x.name === p)?.default ? (
-                  <span className="text-[10px]" title={t('portal.protocolDefault')}>
-                    ●
-                  </span>
-                ) : null
-              }
-              addable={unused}
-              onAdd={addProtocol}
-              onRemove={removeProtocol}
-            />
-            {current && (
-              <>
-                <div className="flex items-end gap-3">
-                  <label className="block w-28">
-                    <span className="text-xs text-muted">{t('portal.port')}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={65535}
-                      required
-                      className="field-sm mt-0.5"
-                      value={current.port || ''}
-                      onChange={(e) => patchCurrent({ port: Number(e.target.value) })}
-                    />
-                  </label>
-                  <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
-                    <input
-                      type="radio"
-                      name="remote-default-protocol"
-                      checked={!!current.default}
-                      onChange={() => setProtocols((prev) => makeDefaultProtocol(prev, tab))}
-                    />
-                    {t('portal.protocolDefault')}
-                  </label>
-                </div>
-                {metaOf(current.name)?.remoteSftp && (
-                  <div>
-                    <label className="flex items-center gap-1.5 text-sm text-muted">
+            <fieldset className="space-y-3 rounded-lg border border-line p-3">
+              <legend className="px-1 text-sm text-muted">{t('portal.connection')}</legend>
+              <ProtocolTabs
+                protocols={names}
+                active={tab}
+                onSelect={setTab}
+                badge={(p) =>
+                  protocols.find((x) => x.name === p)?.default ? (
+                    <span className="text-[10px]" title={t('portal.protocolDefault')}>
+                      ●
+                    </span>
+                  ) : null
+                }
+                addable={unused}
+                onAdd={addProtocol}
+                onRemove={removeProtocol}
+              />
+              {current && (
+                <>
+                  <div className="flex items-end gap-3">
+                    <label className="block w-28">
+                      <span className="text-xs text-muted">{t('portal.port')}</span>
                       <input
-                        type="checkbox"
-                        checked={!!current.files}
-                        onChange={(e) => patchCurrent({ files: e.target.checked || undefined })}
+                        type="number"
+                        min={1}
+                        max={65535}
+                        required
+                        className="field-sm mt-0.5"
+                        value={current.port || ''}
+                        onChange={(e) => patchCurrent({ port: Number(e.target.value) })}
                       />
-                      {t('remote.files')}
                     </label>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {t(
-                        metaOf(current.name)?.remoteSftpLogin
-                          ? 'remote.filesHintLogin'
-                          : 'remote.filesHint',
-                      )}
-                    </p>
-                    {current.files && metaOf(current.name)?.remoteSftpLogin && (
-                      <div className="mt-2 flex items-end gap-3">
-                        <label className="block w-28">
-                          <span className="text-xs text-muted">{t('remote.sftpPort')}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={65535}
-                            placeholder="22"
-                            className="field-sm mt-0.5"
-                            value={current.sftp?.port || ''}
-                            onChange={(e) =>
-                              patchCurrent({
-                                sftp: {
-                                  ...current.sftp,
-                                  port: Number(e.target.value) || undefined,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="block flex-1">
-                          <span className="text-xs text-muted">{t('remote.sftpHostKey')}</span>
-                          <input
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="203.0.113.10 ssh-ed25519 AAAA…"
-                            className="field-sm mt-0.5 font-mono text-xs"
-                            value={current.sftp?.hostKey ?? ''}
-                            onChange={(e) =>
-                              patchCurrent({
-                                sftp: { ...current.sftp, hostKey: e.target.value || undefined },
-                              })
-                            }
-                          />
-                        </label>
-                      </div>
-                    )}
-                    {current.files &&
-                      !(metaOf(current.name)?.remoteSftpLogin
-                        ? current.sftp?.hostKey
-                        : current.params?.['host-key']) && (
-                        <p className="mt-0.5 text-xs text-wait-fg">
-                          {t(
-                            metaOf(current.name)?.remoteSftpLogin
-                              ? 'remote.filesNoSftpHostKey'
-                              : 'remote.filesNoHostKey',
-                          )}
-                        </p>
-                      )}
+                    <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
+                      <input
+                        type="radio"
+                        name="remote-default-protocol"
+                        checked={!!current.default}
+                        onChange={() => setProtocols((prev) => makeDefaultProtocol(prev, tab))}
+                      />
+                      {t('portal.protocolDefault')}
+                    </label>
                   </div>
-                )}
-                <ProtocolParamsForm
-                  meta={metaData}
-                  protocol={current.name}
-                  values={current.params ?? {}}
-                  onChange={(name, value) => {
-                    const params = { ...current.params };
-                    if (value === '') delete params[name];
-                    else params[name] = value;
-                    patchCurrent({ params });
-                  }}
-                />
-              </>
-            )}
-          </fieldset>
-
-          <fieldset className="space-y-2 rounded-lg border border-line p-3">
-            <legend className="px-1 text-sm text-muted">{t('remote.credentials')}</legend>
-            <p className="text-xs text-muted">{t('remote.credentialsHint')}</p>
-            {hostMoved &&
-              remote?.credentialKeys?.some((k) =>
-                ['password', 'private-key', 'passphrase'].includes(k),
-              ) && <p className="text-xs text-wait-fg">{t('remote.hostMoved')}</p>}
-            {credField('username', t('remote.username'))}
-            {credField('password', t('remote.password'), 'password')}
-            {names.includes('ssh') && (
-              <>
-                {keyField('privateKey', t('remote.privateKey'))}
-                {credField('passphrase', t('remote.passphrase'), 'password')}
-              </>
-            )}
-          </fieldset>
-
-          {sftpLogin && (
-            <fieldset className="space-y-2 rounded-lg border border-line p-3">
-              <legend className="px-1 text-sm text-muted">{t('remote.sftpLogin')}</legend>
-              <p className="text-xs text-muted">{t('remote.sftpLoginHint')}</p>
-              {sftpMoved && remote?.credentialKeys?.some((k) => k.startsWith('sftp-')) && (
-                <p className="text-xs text-wait-fg">{t('remote.sftpLoginMoved')}</p>
+                  {metaOf(current.name)?.remoteSftp && (
+                    <div>
+                      <label className="flex items-center gap-1.5 text-sm text-muted">
+                        <input
+                          type="checkbox"
+                          checked={!!current.files}
+                          onChange={(e) => patchCurrent({ files: e.target.checked || undefined })}
+                        />
+                        {t('remote.files')}
+                      </label>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {t(
+                          metaOf(current.name)?.remoteSftpLogin
+                            ? 'remote.filesHintLogin'
+                            : 'remote.filesHint',
+                        )}
+                      </p>
+                      {current.files && metaOf(current.name)?.remoteSftpLogin && (
+                        <div className="mt-2 flex items-end gap-3">
+                          <label className="block w-28">
+                            <span className="text-xs text-muted">{t('remote.sftpPort')}</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={65535}
+                              placeholder="22"
+                              className="field-sm mt-0.5"
+                              value={current.sftp?.port || ''}
+                              onChange={(e) =>
+                                patchCurrent({
+                                  sftp: {
+                                    ...current.sftp,
+                                    port: Number(e.target.value) || undefined,
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="block flex-1">
+                            <span className="text-xs text-muted">{t('remote.sftpHostKey')}</span>
+                            <input
+                              autoComplete="off"
+                              spellCheck={false}
+                              placeholder="203.0.113.10 ssh-ed25519 AAAA…"
+                              className="field-sm mt-0.5 font-mono text-xs"
+                              value={current.sftp?.hostKey ?? ''}
+                              onChange={(e) =>
+                                patchCurrent({
+                                  sftp: { ...current.sftp, hostKey: e.target.value || undefined },
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
+                      {current.files &&
+                        !(metaOf(current.name)?.remoteSftpLogin
+                          ? current.sftp?.hostKey
+                          : current.params?.['host-key']) && (
+                          <p className="mt-0.5 text-xs text-wait-fg">
+                            {t(
+                              metaOf(current.name)?.remoteSftpLogin
+                                ? 'remote.filesNoSftpHostKey'
+                                : 'remote.filesNoHostKey',
+                            )}
+                          </p>
+                        )}
+                    </div>
+                  )}
+                  <ProtocolParamsForm
+                    meta={metaData}
+                    protocol={current.name}
+                    values={current.params ?? {}}
+                    onChange={(name, value) => {
+                      const params = { ...current.params };
+                      if (value === '') delete params[name];
+                      else params[name] = value;
+                      patchCurrent({ params });
+                    }}
+                  />
+                </>
               )}
-              {!sftpLoginSet && (
-                <p className="text-xs text-wait-fg">{t('remote.sftpLoginMissing')}</p>
-              )}
-              {credField('sftpUsername', t('remote.sftpUsername'))}
-              {credField('sftpPassword', t('remote.sftpPassword'), 'password')}
-              {keyField('sftpPrivateKey', t('remote.sftpPrivateKey'))}
-              {credField('sftpPassphrase', t('remote.sftpPassphrase'), 'password')}
             </fieldset>
-          )}
-        </div>
+
+            <fieldset className="space-y-2 rounded-lg border border-line p-3">
+              <legend className="px-1 text-sm text-muted">{t('remote.credentials')}</legend>
+              <p className="text-xs text-muted">{t('remote.credentialsHint')}</p>
+              {hostMoved &&
+                remote?.credentialKeys?.some((k) =>
+                  ['password', 'private-key', 'passphrase'].includes(k),
+                ) && <p className="text-xs text-wait-fg">{t('remote.hostMoved')}</p>}
+              {credField('username', t('remote.username'))}
+              {credField('password', t('remote.password'), 'password')}
+              {names.includes('ssh') && (
+                <>
+                  {keyField('privateKey', t('remote.privateKey'))}
+                  {credField('passphrase', t('remote.passphrase'), 'password')}
+                </>
+              )}
+            </fieldset>
+
+            {sftpLogin && (
+              <fieldset className="space-y-2 rounded-lg border border-line p-3">
+                <legend className="px-1 text-sm text-muted">{t('remote.sftpLogin')}</legend>
+                <p className="text-xs text-muted">{t('remote.sftpLoginHint')}</p>
+                {sftpMoved && remote?.credentialKeys?.some((k) => k.startsWith('sftp-')) && (
+                  <p className="text-xs text-wait-fg">{t('remote.sftpLoginMoved')}</p>
+                )}
+                {!sftpLoginSet && (
+                  <p className="text-xs text-wait-fg">{t('remote.sftpLoginMissing')}</p>
+                )}
+                {credField('sftpUsername', t('remote.sftpUsername'))}
+                {credField('sftpPassword', t('remote.sftpPassword'), 'password')}
+                {keyField('sftpPrivateKey', t('remote.sftpPrivateKey'))}
+                {credField('sftpPassphrase', t('remote.sftpPassphrase'), 'password')}
+              </fieldset>
+            )}
+          </div>
+        </fieldset>
       </FormPage>
       {guard.dialog}
     </>

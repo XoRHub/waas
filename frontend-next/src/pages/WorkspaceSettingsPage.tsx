@@ -236,6 +236,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
     );
   };
   const profileError = updateProfile.error?.message;
+  const saving = updateOverrides.isPending || updateProfile.isPending;
 
   // Something to choose about the connection, not only to read.
   const connectionChoice =
@@ -273,7 +274,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             }
             onCancel={() => toPortal('workspaces')}
             label={t('app.save')}
-            disabled={updateOverrides.isPending || updateProfile.isPending}
+            disabled={saving}
           />
         }
       >
@@ -390,7 +391,16 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
                 ),
               },
               ...runtime.tabs,
-            ]}
+              // An edit made during a save would be left behind with the page.
+              // The section buttons stay usable.
+            ].map((tab) => ({
+              ...tab,
+              content: (
+                <fieldset disabled={saving} className="contents">
+                  {tab.content}
+                </fieldset>
+              ),
+            }))}
             aside={
               <RightsPanel title={t('portal.settings.rights')} rights={rights} isAdmin={isAdmin} />
             }

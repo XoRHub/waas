@@ -541,6 +541,34 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
     expect(patched()).toEqual([OVERRIDES, ME]);
   });
 
+  it('takes no edit while a save is in flight, and takes them again on refusal', async () => {
+    await open();
+    await connection();
+    await editEnv();
+    let fail = () => {};
+    apiMock.api.patch.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('denied by policy')))),
+    );
+    const locked = async () => {
+      await section('Environment');
+      expect(screen.getByDisplayValue('http://proxy:31289')).toBeDisabled();
+      await section('Connection');
+      expect(screen.getByRole('radio', { name: /Connect with this protocol/ })).toBeDisabled();
+    };
+    await save();
+    await locked();
+    fail();
+    await screen.findByRole('alert');
+    expect(screen.getByRole('radio', { name: /Connect with this protocol/ })).toBeEnabled();
+
+    // The second half of a save, the profile, locks them too.
+    apiMock.api.patch.mockResolvedValueOnce({ data: {} });
+    apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
+    await save();
+    await waitFor(() => expect(patched()).toEqual([OVERRIDES, OVERRIDES, ME]));
+    await locked();
+  });
+
   it('a saved protocol no longer offered is no change', async () => {
     signIn({ username: 'marc', preferences: { workspaceSettings: { w1: { protocol: 'rdp' } } } });
     await show();
