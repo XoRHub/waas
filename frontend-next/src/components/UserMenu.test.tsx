@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
+import { createApiMock } from '@/test/apiMock';
 import { UserMenu } from './UserMenu';
+
+const apiMock = createApiMock({ '/api/v1/me/quota': { policy: '' } });
+vi.mock('@/lib/api', () => ({
+  get api() {
+    return apiMock.api;
+  },
+}));
 
 it('links to the documentation and the issues in a new tab, above Sign out', async () => {
   signIn({ username: 'alice' });
@@ -24,4 +32,20 @@ it('links to the documentation and the issues in a new tab, above Sign out', asy
   docs.addEventListener('click', (event) => event.preventDefault()); // jsdom cannot navigate
   await userEvent.click(docs);
   expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('shows the policy with the user, not as an entry, and nothing without one', async () => {
+  signIn({ username: 'alice' });
+  renderWithProviders(<UserMenu />);
+  await userEvent.click(screen.getByRole('button'));
+  expect(screen.getByRole('menu')).not.toHaveTextContent('Policy');
+  cleanup();
+
+  apiMock.route('/api/v1/me/quota', { policy: 'team' });
+  signIn({ username: 'alice' });
+  renderWithProviders(<UserMenu />);
+  await userEvent.click(screen.getByRole('button'));
+  expect(await screen.findByText('team')).toBeInTheDocument();
+  expect(screen.getByRole('menu')).toHaveTextContent('Policy: team');
+  expect(screen.queryByRole('menuitem', { name: /team/ })).toBeNull();
 });

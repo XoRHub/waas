@@ -1,8 +1,8 @@
 import { useVersion } from '@/hooks/useApi';
 
 /** The product version, right-aligned under the logo of a `relative` parent.
- * Out of the flow: its late arrival moves nothing. Never wider than the logo,
- * which a narrow header squeezes out. Signed-in pages only. */
+ * Out of the flow: its late arrival moves nothing. Never wider than the logo.
+ * Signed-in pages only. */
 export function ProductVersion() {
   const version = useVersion().data?.data.version;
   if (!version) return null;

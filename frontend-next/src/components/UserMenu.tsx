@@ -3,20 +3,21 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { Menu, MenuItem, MenuLink } from '@/components/Menu';
-import { useUpdateProfile } from '@/hooks/useApi';
+import { useQuota, useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
 
 const DOCS_URL = 'https://xorhub.github.io/website/';
 const ISSUES_URL = 'https://github.com/XoRHub/waas/issues';
 
-// Header avatar dropdown: profile, admin console (if admin), help, logout.
+// Header avatar dropdown: who you are and your policy, profile, admin console (if admin), help, logout.
 export function UserMenu() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const updateProfile = useUpdateProfile();
+  const policy = useQuota().data?.data.policy;
   const [open, setOpen] = useState(false);
 
   if (!user) return null;
@@ -51,6 +52,15 @@ export function UserMenu() {
       </button>
       {open && (
         <Menu onClose={() => setOpen(false)} className="mt-2 w-56">
+          <div className="border-b border-line px-4 py-2 text-sm break-words text-ink">
+            {/* The only place with the name on narrow screens. */}
+            <p className="font-semibold">{user.displayName || user.username}</p>
+            {policy && (
+              <p>
+                {t('portal.quotaPolicy')} <span className="font-semibold">{policy}</span>
+              </p>
+            )}
+          </div>
           <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
           <MenuItem onClick={toggleTheme}>
             {isDark ? t('profile.themeLight') : t('profile.themeDark')}
