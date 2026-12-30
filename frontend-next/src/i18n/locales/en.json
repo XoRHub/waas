@@ -260,6 +260,7 @@
   },
   "connect": {
     "connecting": "Connecting to your desktop…",
+    "slow": "This is taking longer than usual.",
     "connected": "Connected to your desktop.",
     "disconnected": "The connection was closed.",
     "openedElsewhere": "This desktop may have been opened in another tab or on another device.",

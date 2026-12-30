@@ -228,7 +228,7 @@ export function SplitViewPage() {
                 to the last connection): the user asks for it. */}
             {leaf.workspaceId &&
               (states[leaf.id] === 'disconnected' || states[leaf.id] === 'failed') && (
-                <div className="absolute inset-x-0 bottom-10 flex justify-center">
+                <div className="absolute inset-x-0 bottom-3 flex justify-center">
                   <button
                     onClick={() => handles.current.get(leaf.id)?.reconnect()}
                     className="btn-primary pointer-events-auto px-4 py-2"

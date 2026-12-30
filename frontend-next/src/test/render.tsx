@@ -1,8 +1,8 @@
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, use, useState, type ReactElement, type ReactNode } from 'react';
 import { afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider, useRouteError } from 'react-router';
 import '@testing-library/jest-dom/vitest';
 import i18n from '@/i18n';
 import { useAuthStore } from '@/stores/authStore';
@@ -16,6 +16,25 @@ afterEach(() => {
   cleanup();
   useAuthStore.setState({ user: null, saves: [], ready: false });
 });
+
+// A data router, like the app's: the cards read the view transition state,
+// which only exists there. It renders one page whatever the path.
+const Page = createContext<ReactNode>(null);
+const CurrentPage = () => use(Page);
+// The router's default error page would hide a render crash from the test.
+const Rethrow = () => {
+  throw useRouteError();
+};
+function TestRouter({ children }: { children: ReactNode }) {
+  const [router] = useState(() =>
+    createMemoryRouter([{ path: '*', element: <CurrentPage />, errorElement: <Rethrow /> }]),
+  );
+  return (
+    <Page value={children}>
+      <RouterProvider router={router} />
+    </Page>
+  );
+}
 
 /**
  * renderWithProviders wraps a component in the app's real providers
@@ -34,9 +53,9 @@ export function renderWithProviders(ui: ReactElement) {
   });
   return render(ui, {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MemoryRouter>
+      <TestRouter>
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-      </MemoryRouter>
+      </TestRouter>
     ),
   });
 }

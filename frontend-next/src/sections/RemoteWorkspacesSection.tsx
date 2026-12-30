@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
@@ -83,18 +82,11 @@ function RemoteCard({ remote, onEdit }: { remote: RemoteWorkspace; onEdit: () =>
 
   const target = targetFromRemote(remote);
 
-  const cardRef = useRef<HTMLDivElement>(null);
-  // Same card→connect morph as WorkspaceCard: tag only the clicked
-  // card right before a same-tab navigation (see WorkspacesSection).
-  const connect = () => {
-    const newTab = user?.preferences?.openWorkspaceInNewTab ?? false;
-    if (!newTab) cardRef.current?.style.setProperty('view-transition-name', 'workspace-open');
-    openWorkspace(target.connectUrl, newTab, navigate);
-  };
+  const connect = () =>
+    openWorkspace(target.connectUrl, user?.preferences?.openWorkspaceInNewTab ?? false, navigate);
 
   return (
     <SessionCard
-      ref={cardRef}
       target={target}
       specs={remote.macAddress && `WoL ${remote.macAddress}`}
       details={

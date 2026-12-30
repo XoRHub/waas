@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,14 +6,22 @@ import {
   type ConnectionState,
   type DesktopPaneHandle,
 } from '@/components/DesktopPane';
+import { TargetLogo } from '@/components/SessionCard';
+import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import { SessionOverlay } from '@/components/SessionOverlay';
 import {
+  useCatalog,
   useRemoteWorkspaces,
+  useTemplates,
   useWakeRemoteWorkspace,
   useWorkspaceAction,
   useWorkspaces,
 } from '@/hooks/useApi';
 import { useLatest } from '@/hooks/useLatest';
+import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
+import { canMorph } from '@/lib/openWorkspace';
+import { targetFromRemote, targetFromWorkspace, type SessionTarget } from '@/lib/target';
+import { templateIcon } from '@/lib/templates';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 
 // How long we wait for a woken workspace to become Running before giving
@@ -35,13 +43,32 @@ export function ConnectPage({ kind = 'workspace' }: { kind?: 'workspace' | 'remo
   return <WorkspaceConnect id={id} />;
 }
 
+// Back to the portal, on the tab of what was opened: the opening morph,
+// backwards.
+function useBack(kind: SessionTarget['kind']) {
+  const navigate = useNavigate();
+  return () =>
+    void navigate('/', {
+      viewTransition: canMorph(),
+      state: kind === 'remote' ? { tab: 'remote' } : undefined,
+    });
+}
+
+function OpenedLogo({ target }: { target: SessionTarget }) {
+  return <TargetLogo target={target} protocol={useProtocolSwitch(target).active} />;
+}
+const lookOf = (target: SessionTarget): SessionLoaderLook => ({
+  name: target.displayName,
+  logo: <OpenedLogo target={target} />,
+});
+
 // RemoteConnect drives an external machine. If the machine does not
 // answer and has a MAC address, it tries Wake-on-LAN once, waits for the
 // machine to boot, then retries the connection. Any other failure (a
 // session that ended, a dropped tunnel) must never power it back on.
 function RemoteConnect({ id }: { id: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const back = useBack('remote');
   const remotes = useRemoteWorkspaces(true);
   const wake = useWakeRemoteWorkspace();
   const [attempt, setAttempt] = useState(0);
@@ -69,18 +96,23 @@ function RemoteConnect({ id }: { id: string }) {
     });
   }, [remote, id, wake]);
 
-  if (remotes.isPending) return <WaitScreen title={t('connect.connecting')} />;
+  if (remotes.isPending) {
+    return <BootScreen phase="busy" text={t('connect.connecting')} onBack={back} />;
+  }
   if (!remote) {
+    return <BootScreen phase="error" text={t('connect.notFound')} onBack={back} />;
+  }
+  const look = lookOf(targetFromRemote(remote));
+  if (waking) {
     return (
-      <ErrorScreen
-        message={t('connect.notFound')}
-        actionLabel={t('connect.back')}
-        onAction={() => navigate('/')}
+      <BootScreen
+        {...look}
+        phase="busy"
+        text={t('remote.waking')}
+        detail={t('remote.wakeWaitHint')}
+        onBack={back}
       />
     );
-  }
-  if (waking) {
-    return <WaitScreen title={t('remote.waking')} subtitle={t('remote.wakeWaitHint')} />;
   }
   return (
     <DesktopView
@@ -89,6 +121,7 @@ function RemoteConnect({ id }: { id: string }) {
       kind="remote"
       workspace={undefined}
       remote={remote}
+      look={look}
       onUpstreamUnreachable={onUpstreamUnreachable}
     />
   );
@@ -100,8 +133,10 @@ function RemoteConnect({ id }: { id: string }) {
 // Otherwise a forgotten tab would undo every idle suspension.
 function WorkspaceConnect({ id }: { id: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const back = useBack('workspace');
   const workspaces = useWorkspaces();
+  const templates = useTemplates();
+  const catalog = useCatalog();
   const resume = useWorkspaceAction();
   const wokeRef = useRef(false);
   const [startedAt, setStartedAt] = useState(() => Date.now());
@@ -124,6 +159,19 @@ function WorkspaceConnect({ id }: { id: string }) {
   // workspace that ran since and was suspended again.
   const refused = isDown && resuming === true && resume.isError;
 
+  // Each wait has its own clock: the page may have been open for long, on a
+  // desktop or on a suspended workspace.
+  const waiting = !isRunning && !isFailed && !suspended && !refused;
+  const [wasWaiting, setWasWaiting] = useState(waiting);
+  if (waiting !== wasWaiting) {
+    setWasWaiting(waiting);
+    if (waiting) {
+      // When the list said so; the Resume button may have set a later time.
+      setStartedAt(Math.max(startedAt, workspaces.dataUpdatedAt));
+      setTimedOut(false);
+    }
+  }
+
   // Resume a down workspace once per ask.
   useEffect(() => {
     if (resuming && isDown && !wokeRef.current && !resume.isPending) {
@@ -134,7 +182,7 @@ function WorkspaceConnect({ id }: { id: string }) {
 
   // While waking/starting, poll the workspace fast and enforce the timeout.
   useEffect(() => {
-    if (isRunning || isFailed || timedOut || suspended || refused) return;
+    if (!waiting || timedOut) return;
     if (!workspace) return;
     const timer = setInterval(() => {
       if (Date.now() - startedAt > WAKE_TIMEOUT_MS) {
@@ -144,7 +192,7 @@ function WorkspaceConnect({ id }: { id: string }) {
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, [isRunning, isFailed, timedOut, suspended, refused, workspace, workspaces, startedAt]);
+  }, [waiting, timedOut, workspace, workspaces, startedAt]);
 
   const retry = () => {
     setTimedOut(false);
@@ -162,70 +210,81 @@ function WorkspaceConnect({ id }: { id: string }) {
 
   // Loading the list, or the workspace vanished.
   if (workspaces.isPending) {
-    return <WaitScreen title={t('connect.connecting')} />;
+    return <BootScreen phase="busy" text={t('connect.connecting')} onBack={back} />;
   }
   if (!workspace) {
+    return <BootScreen phase="error" text={t('connect.notFound')} onBack={back} />;
+  }
+
+  const template = templates.data?.data.find((tpl) => tpl.name === workspace.templateRef);
+  const target = targetFromWorkspace(
+    workspace,
+    template,
+    templateIcon(template, catalog.data?.data),
+  );
+  const look = { ...lookOf(target), onBack: back };
+  const name = target.displayName;
+
+  if (isRunning) {
     return (
-      <ErrorScreen
-        message={t('connect.notFound')}
-        actionLabel={t('connect.back')}
-        onAction={() => navigate('/')}
+      <DesktopView
+        key={id}
+        id={id}
+        kind="workspace"
+        workspace={workspace}
+        look={look}
+        since={startedAt}
       />
     );
   }
 
-  if (isRunning) {
-    return <DesktopView key={id} id={id} kind="workspace" workspace={workspace} />;
-  }
-
   if (refused) {
     return (
-      <ErrorScreen
-        message={t('connect.resumeRefused', { name: workspace.displayName || workspace.name })}
+      <BootScreen
+        {...look}
+        phase="error"
+        text={t('connect.resumeRefused', { name })}
         detail={resume.error.message}
-        actionLabel={t('app.retry')}
-        onAction={resumeNow}
-        secondaryLabel={t('connect.back')}
-        onSecondary={() => navigate('/')}
+        action={{ label: t('app.retry'), onClick: resumeNow }}
       />
     );
   }
   if (timedOut) {
     return (
-      <ErrorScreen
-        message={t('connect.wakeTimeout', { name: workspace.displayName || workspace.name })}
-        actionLabel={t('app.retry')}
-        onAction={retry}
-        secondaryLabel={t('connect.back')}
-        onSecondary={() => navigate('/')}
+      <BootScreen
+        {...look}
+        phase="error"
+        text={t('connect.wakeTimeout', { name })}
+        action={{ label: t('app.retry'), onClick: retry }}
       />
     );
   }
   if (isFailed) {
-    return (
-      <ErrorScreen
-        message={workspace.message || t('connect.failed')}
-        actionLabel={t('connect.back')}
-        onAction={() => navigate('/')}
-      />
-    );
+    return <BootScreen {...look} phase="error" text={workspace.message || t('connect.failed')} />;
   }
 
   if (suspended) {
     return (
-      <ErrorScreen
-        message={t('connect.suspended', { name: workspace.displayName || workspace.name })}
-        actionLabel={t('portal.resume')}
-        onAction={resumeNow}
-        secondaryLabel={t('connect.back')}
-        onSecondary={() => navigate('/')}
+      <BootScreen
+        {...look}
+        phase="off"
+        text={t('connect.suspended', { name })}
+        action={{ label: t('portal.resume'), onClick: resumeNow }}
       />
     );
   }
 
   // Down (being woken) or starting: waiting screen.
   const title = isDown || resume.isPending ? t('connect.waking') : t('connect.starting');
-  return <WaitScreen title={title} subtitle={t('connect.wakeHint')} />;
+  return (
+    <BootScreen
+      {...look}
+      phase="busy"
+      text={title}
+      detail={t('connect.wakeHint')}
+      since={startedAt}
+    />
+  );
 }
 
 // DesktopView is the actual desktop stream + overlay + leave bar.
@@ -234,16 +293,22 @@ function DesktopView({
   kind,
   workspace,
   remote,
+  look,
+  since,
   onUpstreamUnreachable,
 }: {
   id: string;
   kind: 'workspace' | 'remote';
   workspace: Workspace | undefined;
   remote?: RemoteWorkspace;
+  /** The name and logo of the loader. */
+  look: SessionLoaderLook;
+  /** When the page began to wait for this desktop. */
+  since?: number;
   onUpstreamUnreachable?: () => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const back = useBack(kind);
   const pane = useRef<DesktopPaneHandle>(null);
   const [state, setState] = useState<ConnectionState>('connecting');
   // What the live session allows, and its protocol (from /connect).
@@ -251,7 +316,12 @@ function DesktopView({
     capabilities: SessionCapabilities;
     protocol: string;
   } | null>(null);
-  const onStateChange = useCallback((s: ConnectionState) => setState(s), []);
+  // A later reconnection is a wait of its own.
+  const [opening, setOpening] = useState(true);
+  const onStateChange = useCallback((s: ConnectionState) => {
+    setState(s);
+    if (s !== 'connecting') setOpening(false);
+  }, []);
   // Session sound and microphone asked for, in memory only.
   const audioWish = useState(false);
   const micWish = useState(false);
@@ -276,14 +346,17 @@ function DesktopView({
     if (window.opener) {
       window.close();
     }
-    navigate('/');
+    back();
   };
 
   return (
-    // [view-transition-name:workspace-open] (also on WaitScreen and
-    // ErrorScreen — exactly one of the three renders at a time): the
-    // landing surface the tagged portal card morphs into.
-    <div className="dark relative h-screen bg-black [view-transition-name:workspace-open]">
+    // The whole page goes back into the card once the desktop fills it; until
+    // then the loader's small screen has the name.
+    <div
+      className={`relative h-screen overflow-hidden ${
+        state === 'connected' ? '[view-transition-name:workspace-open]' : ''
+      }`}
+    >
       <DesktopPane
         ref={pane}
         workspaceId={id}
@@ -301,6 +374,15 @@ function DesktopView({
             {t('connect.leave')}
           </button>
         }
+        // Retry is a fresh /connect: new session and token (a KasmVNC iframe
+        // cannot outlive its token's expiry on its own).
+        loader={{
+          ...look,
+          morph: true,
+          since: opening ? since : undefined,
+          onBack: back,
+          action: { label: t('app.retry'), onClick: () => pane.current?.reconnect() },
+        }}
       />
       {state === 'connected' && (
         <SessionOverlay
@@ -313,64 +395,15 @@ function DesktopView({
           micWish={micWish}
         />
       )}
-      {(state === 'disconnected' || state === 'failed') && (
-        <div className="absolute inset-x-0 bottom-10 flex justify-center">
-          {/* A fresh /connect: new session and token (a KasmVNC iframe
-              cannot outlive its token's expiry on its own). */}
-          <ScreenActions
-            actionLabel={t('app.retry')}
-            onAction={() => pane.current?.reconnect()}
-            secondaryLabel={t('connect.back')}
-            onSecondary={() => navigate('/')}
-          />
-        </div>
-      )}
     </div>
   );
 }
 
-function WaitScreen({ title, subtitle }: { title: string; subtitle?: string }) {
+// The loader alone, before there is anything to connect to.
+function BootScreen(props: ComponentProps<typeof SessionLoader>) {
   return (
-    <div className="dark flex h-screen flex-col items-center justify-center gap-4 bg-black text-ink [view-transition-name:workspace-open]">
-      <div className="h-10 w-10 animate-spin rounded-full border-2 border-line border-t-ink" />
-      <p className="text-sm">{title}</p>
-      {subtitle && <p className="max-w-sm text-center text-xs text-muted">{subtitle}</p>}
-    </div>
-  );
-}
-
-interface ScreenActionsProps {
-  actionLabel: string;
-  onAction: () => void;
-  secondaryLabel?: string;
-  onSecondary?: () => void;
-}
-
-function ScreenActions({ actionLabel, onAction, secondaryLabel, onSecondary }: ScreenActionsProps) {
-  return (
-    <div className="flex gap-2">
-      {secondaryLabel && onSecondary && (
-        <button onClick={onSecondary} className="btn-outline px-4 py-2">
-          {secondaryLabel}
-        </button>
-      )}
-      <button onClick={onAction} className="btn-primary px-4 py-2">
-        {actionLabel}
-      </button>
-    </div>
-  );
-}
-
-function ErrorScreen({
-  message,
-  detail,
-  ...actions
-}: ScreenActionsProps & { message: string; detail?: string }) {
-  return (
-    <div className="dark flex h-screen flex-col items-center justify-center gap-4 bg-black text-ink [view-transition-name:workspace-open]">
-      <p className="max-w-md text-center text-sm text-ink">{message}</p>
-      {detail && <p className="max-w-md break-words text-center text-xs text-muted">{detail}</p>}
-      <ScreenActions {...actions} />
+    <div className="relative h-screen">
+      <SessionLoader morph {...props} />
     </div>
   );
 }

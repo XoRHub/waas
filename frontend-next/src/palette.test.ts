@@ -25,7 +25,6 @@ const RAW_COLOR = new RegExp(
 const ALLOWED = [
   './components/DesktopPane.tsx: bg-black',
   './components/Dialog.tsx: bg-black/40',
-  './pages/ConnectPage.tsx: bg-black',
   './pages/SplitViewPage.tsx: bg-black',
 ];
 

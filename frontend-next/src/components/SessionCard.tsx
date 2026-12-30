@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useViewTransitionState } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
@@ -159,6 +160,29 @@ function Protocols({
   );
 }
 
+/** What a target shows on its drawn screen. Nothing says what runs on a
+ * registered machine: its protocol picks the drawing, not an OS logo. */
+export function TargetLogo({
+  target,
+  protocol,
+  size = 48,
+  className,
+}: {
+  target: SessionTarget;
+  protocol: string;
+  size?: number;
+  className?: string;
+}) {
+  return target.capabilities.hasPhase ? (
+    <AppIcon icon={target.icon} os={target.os} size={size} className={className} />
+  ) : (
+    <Icon
+      name={protocol === 'ssh' ? 'terminal' : 'screen'}
+      className={size < 48 ? 'size-6' : 'size-12'}
+    />
+  );
+}
+
 /**
  * THE portal card, for in-cluster and remote targets alike; a row when the
  * user picked the list. Both lay out the same pieces, so neither can do
@@ -179,12 +203,8 @@ export function SessionCard({
   onDelete,
   deletePending,
   deleteConfirm,
-  ref,
 }: {
   target: SessionTarget;
-  /** Root-element ref — the open flow tags the clicked card with a
-   * view-transition-name so it morphs into the connect screen. */
-  ref?: Ref<HTMLDivElement>;
   /** Effective lifecycle phase; only shown when capabilities.hasPhase. */
   phase?: EffectivePhase;
   /** Next to the state: the next planned change. */
@@ -211,6 +231,11 @@ export function SessionCard({
   // forget what is under way.
   const reload = useReloadWorkspace();
   const protocolSwitch = useProtocolSwitch(target);
+  // While a transition opens or leaves THIS target (the name must be unique
+  // per document): the card morphs into the connect screen, and back.
+  const morph = useViewTransitionState(target.connectUrl)
+    ? { viewTransitionName: 'workspace-open' }
+    : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const shownPhase = target.capabilities.hasPhase ? phase : undefined;
@@ -252,19 +277,12 @@ export function SessionCard({
     else closeMenu();
   };
 
-  // Nothing says what runs on a registered machine: its protocol picks the
-  // drawing, not an OS logo.
-  const logo = target.capabilities.hasPhase ? (
-    <AppIcon
-      icon={target.icon}
-      os={target.os}
+  const logo = (
+    <TargetLogo
+      target={target}
+      protocol={protocolSwitch.active}
       size={list ? 28 : notice ? 32 : 48}
       className={off ? 'opacity-50 grayscale' : ''}
-    />
-  ) : (
-    <Icon
-      name={protocolSwitch.active === 'ssh' ? 'terminal' : 'screen'}
-      className={list ? 'size-6' : 'size-12'}
     />
   );
 
@@ -356,7 +374,7 @@ export function SessionCard({
 
   if (list) {
     return (
-      <div ref={ref} className="session-row px-3.5 py-3 text-sm text-muted">
+      <div style={morph} className="session-row px-3.5 py-3 text-sm text-muted">
         <div
           className={`flex size-10 items-center justify-center rounded-control border border-line text-frame ${
             off ? 'bg-glass-idle' : 'bg-glass'
@@ -398,7 +416,7 @@ export function SessionCard({
 
   return (
     <div
-      ref={ref}
+      style={morph}
       className={`panel flex min-w-0 flex-col transition-shadow hover:shadow-card-hover motion-reduce:transition-none ${
         off ? 'shadow-card-idle' : ''
       } ${STAGES[tone]}`}

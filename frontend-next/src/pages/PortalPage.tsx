@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductVersion } from '@/components/ProductVersion';
@@ -25,11 +25,17 @@ export function PortalPage() {
   // Remote create/edit state lives here so the primary action button
   // stays in the same slot whatever the active tab.
   const [remoteEditing, setRemoteEditing] = useState<RemoteWorkspace | 'new' | null>(null);
-  const [tab, setTab] = useState<'workspaces' | 'remote' | 'volumes'>('workspaces');
+  // Leaving a remote machine comes back to its card.
+  const fromRemote = useLocation().state?.tab === 'remote';
+  const [tab, setTab] = useState<'workspaces' | 'remote' | 'volumes'>(
+    fromRemote ? 'remote' : 'workspaces',
+  );
 
   // Remote Workspaces is policy-gated: the tab only exists when the
-  // resolved policy (or the admin role) opts the user in.
-  const remoteEnabled = quota.data?.data.features?.remoteWorkspaces ?? false;
+  // resolved policy (or the admin role) opts the user in. Coming back from
+  // a machine shows it before the quota answers: the morph needs its card.
+  const remoteEnabled =
+    quota.data?.data.features?.remoteWorkspaces ?? (fromRemote && quota.isPending);
   const activeTab = tab === 'remote' && !remoteEnabled ? 'workspaces' : tab;
 
   const title = {

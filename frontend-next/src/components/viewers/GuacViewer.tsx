@@ -7,8 +7,7 @@ import { sftpFiles } from '@/lib/sftpFiles';
 import { useAuthStore } from '@/stores/authStore';
 import type { ViewerHandle, ViewerProps } from '@/components/viewers/types';
 
-// Guacamole.Client state 3 = CONNECTED, 5 = DISCONNECTED.
-const STATE_CONNECTED = 3;
+// Guacamole.Client state 5 = DISCONNECTED.
 const STATE_DISCONNECTED = 5;
 // Guacamole.Tunnel state 2 = CLOSED.
 const TUNNEL_CLOSED = 2;
@@ -93,7 +92,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     };
 
     // The remote size can change without a pane resize — guacd's first
-    // `size` instruction (width/height are still 0 at STATE_CONNECTED,
+    // `size` instruction (width/height are 0 until then,
     // see rescale() above) or a server-side RandR resize — so the
     // display's own resize hook must rescale too, not only the
     // ResizeObserver wired further down.
@@ -102,22 +101,36 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
     // The library follows an error with disconnect(), whose DISCONNECTED
     // must not overwrite `failed` (the pane's retry and message hang on it).
     let failed = false;
+    let over = false;
     const fail = () => {
       failed = true;
+      over = true;
       onStateChange('failed');
     };
 
-    client.onstatechange = (clientState) => {
-      if (clientState === STATE_CONNECTED) {
+    // Connected is the first frame drawn, not the library's CONNECTED state:
+    // that one comes before the frame's images are decoded.
+    let shown = false;
+    client.onsync = () => {
+      if (shown) return;
+      const display = client.getDisplay();
+      display.flush(() => {
+        // The size too waits for the images: read here, not before the flush.
+        if (over || shown || display.getWidth() === 0) return;
+        shown = true;
         onStateChange('connected');
         rescale();
         // Prime the desktop with the current local clipboard, so the
         // first in-session Ctrl+V pastes what the user last copied.
         clipboard.syncFromSystem();
-      }
-      if (clientState === STATE_DISCONNECTED && !failed) {
-        onStateChange('disconnected');
-      }
+        // Not before: while it connects, Tab must reach the loader's Back.
+        if (autoFocus) container.focus();
+      });
+    };
+    client.onstatechange = (clientState) => {
+      if (clientState !== STATE_DISCONNECTED) return;
+      over = true;
+      if (!failed) onStateChange('disconnected');
     };
     // Only a guacd `error` instruction speaks for the desktop host.
     client.onerror = (status) => {
@@ -207,9 +220,9 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       protocol: result.protocol,
       onResize: rescale,
     });
-    if (autoFocus) container.focus();
 
     return () => {
+      over = true;
       sessionResize.detach();
       clipboard.detach();
       // Release held keys on the desktop (and stop their auto-repeat) while the handlers are still bound.
@@ -225,6 +238,7 @@ export const GuacViewer = forwardRef<ViewerHandle, ViewerProps>(function GuacVie
       // DISCONNECTED synchronously, which must not reach the pane (dev
       // StrictMode remounts the viewer, a reconnect re-runs the attempt).
       client.onstatechange = null;
+      client.onsync = null;
       client.onerror = null;
       tunnel.onerror = null;
       client.disconnect();

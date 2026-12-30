@@ -1,13 +1,23 @@
 // @vitest-environment jsdom
-import { useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { ConnectionState } from '@/components/DesktopPane';
 import { PullDownTab } from '@/components/PullDownTab';
+import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
+import en from '@/i18n/locales/en.json';
 import { ConnectPage } from './ConnectPage';
 import type { AudioEnd } from '@/lib/kasmAudio';
 
@@ -42,7 +52,7 @@ vi.mock('@/lib/api', () => ({
 const route = vi.hoisted(() => ({ id: 'w1' }));
 
 // The page reads :id from the route; everything else from react-router
-// (MemoryRouter, useNavigate) stays real.
+// (the router, useNavigate) stays real.
 vi.mock('react-router', async (importOriginal) => {
   const mod = await importOriginal<typeof import('react-router')>();
   return { ...mod, useParams: () => ({ id: route.id }) };
@@ -64,18 +74,28 @@ const pane = vi.hoisted(() => ({
 }));
 vi.mock('@/components/DesktopPane', () => ({
   DesktopPane: ({
-    onStateChange,
+    onStateChange: report,
     onCapabilities,
     onUpstreamUnreachable,
     ref,
     tabActions,
+    loader,
   }: {
     tabActions?: ReactNode;
+    loader: SessionLoaderLook;
     onStateChange: (s: ConnectionState) => void;
     onUpstreamUnreachable?: () => void;
     onCapabilities: (caps: SessionCapabilities, protocol: string) => void;
     ref: Ref<unknown>;
   }) => {
+    const [state, setState] = useState<ConnectionState>('connecting');
+    const onStateChange = useCallback(
+      (s: ConnectionState) => {
+        setState(s);
+        report(s);
+      },
+      [report],
+    );
     useEffect(() => {
       onCapabilities(
         {
@@ -107,6 +127,11 @@ vi.mock('@/components/DesktopPane', () => ({
     }));
     return (
       <>
+        <SessionLoader
+          {...loader}
+          phase={state === 'connected' ? 'done' : state === 'connecting' ? 'busy' : 'error'}
+          text={state}
+        />
         <div data-testid="desktop-pane" />
         {pane.initial === 'connected' && (
           <PullDownTab actions={tabActions} warnings={[]} onDismiss={() => undefined} />
@@ -151,6 +176,33 @@ describe('closed/failed session', () => {
     expect(pane.reconnect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back to my workspaces' })).toBeNull();
+    pane.initial = 'connected';
+  });
+
+  it.each([
+    ['workspace', undefined],
+    ['remote', { tab: 'remote' }],
+  ] as const)('Back returns to the card of a %s', async (kind, state) => {
+    apiMock.route('/api/v1/remote-workspaces', [
+      { id: 'w1', name: 'pc', hostname: 'pc.lan', port: 22, protocol: 'ssh' },
+    ]);
+    pane.initial = 'failed';
+    signIn({ username: 'marc' });
+    let location: ReturnType<typeof useLocation>;
+    const Spy = () => {
+      location = useLocation();
+      return null;
+    };
+    renderWithProviders(
+      <>
+        <ConnectPage kind={kind} />
+        <Spy />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to my workspaces' }));
+    await waitFor(() => expect(location.key).not.toBe('default'));
+    expect(location!.pathname).toBe('/');
+    expect(location!.state ?? undefined).toEqual(state);
     pane.initial = 'connected';
   });
 });
@@ -230,6 +282,40 @@ describe('down workspace', () => {
 
     expect(await screen.findByText('Waking your workspace…')).toBeInTheDocument();
     expect(apiMock.api.post).toHaveBeenCalledWith(resumePath);
+  });
+});
+
+// A page left open for long: the next wait is not as old as the page.
+describe('workspace starting again under the open page', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    apiMock.route('/api/v1/workspaces', [workspace]);
+  });
+  const become = (phase: string) => {
+    apiMock.route('/api/v1/workspaces', [{ ...workspace, phase }]);
+    fireEvent(window, new Event('visibilitychange'));
+  };
+
+  it.each(['Running', 'Paused'])('waits anew after a long time %s', async (before) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
+    await screen.findByTestId('desktop-pane');
+    if (before === 'Paused') {
+      become('Paused');
+      await screen.findByText('“w1” has been suspended.');
+    }
+
+    vi.setSystemTime(Date.now() + 600_000);
+    become('Provisioning');
+    expect(await screen.findByText(en.connect.starting)).toBeInTheDocument();
+    // Past the first poll, which enforces the timeout.
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(screen.getByText(en.connect.starting)).toBeInTheDocument();
+    expect(screen.queryByText(en.connect.slow)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(screen.getByText(en.connect.slow)).toBeInTheDocument();
   });
 });
 
