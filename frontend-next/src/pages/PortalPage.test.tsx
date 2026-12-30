@@ -99,7 +99,9 @@ it('reuses a retained volume, once', async () => {
   try {
     await open(false);
     await userEvent.click(tab('Volumes'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Reuse home-desk' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Reuse home-desk (waas-alice)' }),
+    );
     const dialog = () => within(screen.getByRole('dialog', { name: 'New workspace' }));
     expect(dialog().getByText(/files of volume home-desk/)).toBeInTheDocument();
     await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));

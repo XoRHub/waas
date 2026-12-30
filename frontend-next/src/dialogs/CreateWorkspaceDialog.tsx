@@ -111,6 +111,10 @@ export function CreateWorkspaceDialog({
       ))
       ? chosenVolume.name
       : '';
+  // A preview still loading, or still the previous template's, cannot tell
+  // yet whether the choice may be sent.
+  const volumeUnchecked =
+    !!chosenVolume && !!template && (nsPreview.isPending || nsPreview.isPlaceholderData);
   const image = catalog.isSuccess
     ? catalog.data.data.find((img) => img.templates?.includes(templateRef))
     : undefined;
@@ -482,7 +486,7 @@ export function CreateWorkspaceDialog({
             error={create.error?.message}
             onCancel={onClose}
             label={t('app.create')}
-            disabled={create.isPending}
+            disabled={create.isPending || volumeUnchecked}
           />
         }
       >

@@ -49,7 +49,7 @@ const open = () => {
 };
 const cardOf = async (name: string) => within((await screen.findByText(name)).closest('.panel')!);
 const askDelete = async (name: string) => {
-  await userEvent.click(await screen.findByRole('button', { name: `Delete ${name}` }));
+  await userEvent.click(await screen.findByRole('button', { name: `Delete ${name} (waas-alice)` }));
   return within(screen.getByRole('dialog'));
 };
 
@@ -70,7 +70,9 @@ describe('retained volumes section', () => {
 
   it('hands the volume to reuse to the page', async () => {
     open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Reuse home-desk' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Reuse home-desk (waas-alice)' }),
+    );
     expect(onReuse).toHaveBeenCalledExactlyOnceWith(volumes[0]);
   });
 
@@ -79,7 +81,7 @@ describe('retained volumes section', () => {
 
     const dialog = await askDelete('home-desk');
     // The question names the volume about to go.
-    expect(dialog.getByText(/home-desk \(10 Gi\) is erased/)).toBeInTheDocument();
+    expect(dialog.getByText(/home-desk \(10 Gi\) in waas-alice is erased/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(apiMock.api.delete).not.toHaveBeenCalled();
@@ -89,9 +91,60 @@ describe('retained volumes section', () => {
     open();
 
     const dialog = await askDelete('home-old');
+    await userEvent.type(dialog.getByRole('textbox'), 'home-old');
     await userEvent.click(dialog.getByRole('button', { name: 'Delete the files' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(apiMock.api.delete.mock.calls).toEqual([['/api/v1/volumes/waas-alice/home-old']]);
+  });
+
+  it('asks for the exact name, again for each volume', async () => {
+    open();
+
+    let dialog = await askDelete('home-old');
+    const confirmButton = () => dialog.getByRole('button', { name: 'Delete the files' });
+    expect(confirmButton()).toBeDisabled();
+    await userEvent.type(dialog.getByRole('textbox'), 'home-ol{Enter}');
+    expect(confirmButton()).toBeDisabled();
+    expect(apiMock.api.delete).not.toHaveBeenCalled();
+    await userEvent.type(dialog.getByRole('textbox'), 'd');
+    expect(confirmButton()).toBeEnabled();
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    dialog = await askDelete('home-desk');
+    expect(dialog.getByRole('textbox')).toHaveValue('');
+    expect(confirmButton()).toBeDisabled();
+  });
+
+  it('tells same-named volumes apart by their namespace', async () => {
+    apiMock.route('/api/v1/volumes', [volumes[0], { ...volumes[0], namespace: 'waas-team' }]);
+    open();
+
+    expect(
+      await screen.findByRole('button', { name: 'Reuse home-desk (waas-team)' }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete home-desk (waas-team)' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('in waas-team is erased');
+  });
+
+  it('leaves the next dialog open when an earlier deletion ends', async () => {
+    let finish = () => {};
+    apiMock.api.delete.mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve({ data: {} }))),
+    );
+    open();
+
+    const first = await askDelete('home-old');
+    await userEvent.type(first.getByRole('textbox'), 'home-old');
+    await userEvent.click(first.getByRole('button', { name: 'Delete the files' }));
+    await userEvent.click(first.getByRole('button', { name: 'Cancel' }));
+    const next = await askDelete('home-desk');
+    await userEvent.type(next.getByRole('textbox'), 'home-desk');
+    finish();
+
+    await waitFor(() =>
+      expect(next.getByRole('button', { name: 'Delete the files' })).toBeEnabled(),
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent('home-desk');
   });
 
   it('stays open when the deletion fails', async () => {
@@ -99,6 +152,7 @@ describe('retained volumes section', () => {
     open();
 
     const dialog = await askDelete('home-old');
+    await userEvent.type(dialog.getByRole('textbox'), 'home-old');
     await userEvent.click(dialog.getByRole('button', { name: 'Delete the files' }));
     await waitFor(() =>
       expect(useErrorToastStore.getState().toast?.message).toBe('volume is in use'),

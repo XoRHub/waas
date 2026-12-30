@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
+import { useConfirmByName } from '@/hooks/useConfirmByName';
 import { volumeLabel } from '@/lib/quantity';
 import type { Workspace } from '@/types';
 
@@ -22,11 +23,11 @@ export function DeleteWorkspaceDialog({
 }) {
   const { t } = useTranslation();
   const [keepVolume, setKeepVolume] = useState(true);
-  const [typed, setTyped] = useState('');
   const vol = workspace.homeVolume;
   const name = workspace.displayName?.trim() || workspace.name;
+  const confirm = useConfirmByName(t('volumes.typeName'), name);
   const destroys = !!vol && !keepVolume;
-  const blocked = pending || (destroys && typed.trim() !== name);
+  const blocked = pending || (destroys && !confirm.confirmed);
 
   const choice = (keep: boolean, title: string, hint: string) => {
     const checked = keepVolume === keep;
@@ -43,7 +44,7 @@ export function DeleteWorkspaceDialog({
           checked={checked}
           onChange={() => {
             setKeepVolume(keep);
-            setTyped('');
+            confirm.reset();
           }}
           className={`focus-ring mt-0.5 size-4.5 shrink-0 ${keep ? '' : 'accent-danger'}`}
         />
@@ -86,20 +87,7 @@ export function DeleteWorkspaceDialog({
             t('volumes.deleteChoice'),
             t('volumes.deleteChoiceHint', { volume: volumeLabel(vol) }),
           )}
-          {destroys && (
-            <label className="block text-ink">
-              {t('volumes.typeName')}{' '}
-              <strong className="break-words whitespace-pre-wrap">{name}</strong>
-              <input
-                className="field mt-1.5"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </label>
-          )}
+          {destroys && confirm.field}
         </div>
       ) : (
         <p className="text-sm text-muted">{t('portal.deleteConfirm')}</p>

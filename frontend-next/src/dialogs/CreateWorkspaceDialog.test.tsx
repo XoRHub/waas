@@ -387,6 +387,33 @@ describe('CreateWorkspaceDialog', () => {
     }
   });
 
+  // Sent before the preview answers, the volume could reach another namespace.
+  it('holds Create while the namespace of the volume to reuse is unknown', async () => {
+    const reuse = { name: 'home-old', namespace: 'waas-marc', size: '5Gi', ownerId: 'u1' };
+    const answers: (() => void)[] = [];
+    apiMock.api.get.mockImplementation((path: string) =>
+      path.startsWith('/api/v1/workspaces/namespace-preview')
+        ? new Promise((resolve) =>
+            answers.push(() => resolve({ data: { namespace: 'waas-marc' } })),
+          )
+        : tableGet(path),
+    );
+    signIn({ username: 'marc' });
+    renderWithProviders(<CreateWorkspaceDialog reuse={reuse} onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Template' }));
+    await userEvent.click(await screen.findByRole('option', { name: /XFCE Desktop/ }));
+    const createButton = screen.getByRole('button', { name: 'Create' });
+    expect(createButton).toBeDisabled();
+    answers.at(-1)!();
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    // A new name asks again: the previous answer does not count.
+    await userEvent.type(screen.getByLabelText(/Display name/), 'x');
+    expect(createButton).toBeDisabled();
+    answers.at(-1)!();
+    await waitFor(() => expect(createButton).toBeEnabled());
+  });
+
   // The overhead is the template's own (waas-agent, its sidecars):
   // the server computes it, the dialog only subtracts it.
   it.each([

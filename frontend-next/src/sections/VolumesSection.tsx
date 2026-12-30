@@ -5,6 +5,7 @@ import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
 import { useDeleteVolume, useQuota, useVolumes } from '@/hooks/useApi';
+import { useConfirmByName } from '@/hooks/useConfirmByName';
 import { formatDateTime, formatDaysAgo } from '@/lib/datetime';
 import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume } from '@/types';
@@ -16,6 +17,8 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
   const volumes = useVolumes();
   const removeVolume = useDeleteVolume();
   const [deleting, setDeleting] = useState<RetainedVolume | null>(null);
+  const confirm = useConfirmByName(t('volumes.typeVolumeName'), deleting?.name ?? '');
+  const blocked = removeVolume.isPending || !confirm.confirmed;
 
   if (volumes.isPending) return <SkeletonGrid count={3} />;
   if (volumes.isError) {
@@ -67,15 +70,18 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
                 <button
                   type="button"
                   onClick={() => onReuse(v)}
-                  aria-label={t('volumes.reuseName', { name: v.name })}
+                  aria-label={t('volumes.reuseName', { name: v.name, namespace: v.namespace })}
                   className="btn-outline flex-1 py-2"
                 >
                   {t('volumes.reuse')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeleting(v)}
-                  aria-label={t('volumes.deleteName', { name: v.name })}
+                  onClick={() => {
+                    confirm.reset();
+                    setDeleting(v);
+                  }}
+                  aria-label={t('volumes.deleteName', { name: v.name, namespace: v.namespace })}
                   title={t('app.delete')}
                   className="btn-outline px-2.5 py-2 text-danger"
                 >
@@ -92,25 +98,41 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
             name: deleting.originWorkspace || deleting.name,
           })}
           onClose={() => setDeleting(null)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (blocked) return;
+            removeVolume.mutate(
+              { namespace: deleting.namespace, name: deleting.name },
+              {
+                // Another volume's dialog may be open by then.
+                onSuccess: () =>
+                  setDeleting((shown) =>
+                    shown?.namespace === deleting.namespace && shown.name === deleting.name
+                      ? null
+                      : shown,
+                  ),
+              },
+            );
+          }}
           danger
           footer={
             <DialogActions
               onCancel={() => setDeleting(null)}
               label={t('volumes.deleteVolume')}
-              onAction={() =>
-                removeVolume.mutate(
-                  { namespace: deleting.namespace, name: deleting.name },
-                  { onSuccess: () => setDeleting(null) },
-                )
-              }
-              disabled={removeVolume.isPending}
+              disabled={blocked}
               danger="destroy"
             />
           }
         >
-          <p className="text-sm break-words text-ink">
-            {t('volumes.deleteVolumeWarning', { volume: volumeLabel(deleting) })}
-          </p>
+          <div className="space-y-3 text-sm break-words text-ink">
+            <p>
+              {t('volumes.deleteVolumeWarning', {
+                volume: volumeLabel(deleting),
+                namespace: deleting.namespace,
+              })}
+            </p>
+            {confirm.field}
+          </div>
         </Dialog>
       )}
     </div>
