@@ -10,7 +10,7 @@ const TONES = {
   stop: ['bg-stop-bg text-stop-fg', 'bg-stop'],
   error: ['bg-error-bg text-error-fg', 'bg-error'],
 };
-type Tone = keyof typeof TONES;
+export type Tone = keyof typeof TONES;
 
 /** A state: its word, behind a small square of its color. */
 export function StateChip({ tone, children }: { tone: Tone; children: ReactNode }) {
@@ -40,11 +40,10 @@ const PHASE_TONES: Record<EffectivePhase, Tone> = {
   Terminating: 'stop',
 };
 
+/** The tone of a phase; one this portal does not know yet reads as stopped. */
+export const phaseTone = (phase: EffectivePhase): Tone => PHASE_TONES[phase] ?? 'stop';
+
 export function StatusBadge({ phase }: { phase: EffectivePhase }) {
   const { t } = useTranslation();
-  return (
-    <StateChip tone={PHASE_TONES[phase] ?? PHASE_TONES.Stopped}>
-      {t(`portal.phase.${phase}`)}
-    </StateChip>
-  );
+  return <StateChip tone={phaseTone(phase)}>{t(`portal.phase.${phase}`)}</StateChip>;
 }

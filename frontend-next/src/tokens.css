@@ -39,6 +39,16 @@
   --color-error-fg: var(--waas-error-fg);
   --color-error: var(--waas-error);
 
+  /* Workspace cards: the drawn screen (the same in both themes), the notices
+     on it, and the flask of an experimental protocol. */
+  --color-frame: var(--waas-frame);
+  --color-frame-idle: var(--waas-frame-idle);
+  --color-glass: var(--waas-glass);
+  --color-glass-idle: var(--waas-glass-idle);
+  --color-notice: var(--waas-notice);
+  --color-alert: var(--waas-alert);
+  --color-flask: var(--waas-flask);
+
   /* Quota gauges, by fill level: below 60 %, 60 %, 85 %, full. */
   --color-quota-1: var(--waas-ok);
   --color-quota-2: #e9b000;
@@ -94,6 +104,21 @@
   --waas-error-bg: #fbddd8;
   --waas-error-fg: #8e1f17;
   --waas-error: #d3392b;
+
+  /* Stage of a card, mixed so that it follows the colors an admin picks.
+     Waiting and error use their own state background. */
+  --waas-stage-ok: var(--waas-tint);
+  --waas-stage-remote: color-mix(in srgb, var(--waas-tint) 60%, var(--waas-surface));
+  --waas-stage-pause: color-mix(in srgb, var(--waas-pause-bg) 85%, var(--waas-surface));
+  --waas-stage-stop: color-mix(in srgb, var(--waas-stop-bg) 85%, var(--waas-surface));
+
+  --waas-frame: #25212e;
+  --waas-frame-idle: color-mix(in srgb, var(--waas-stop) 90%, var(--waas-glass));
+  --waas-glass: #ffffff;
+  --waas-glass-idle: #faf9fc;
+  --waas-notice: #ffd45c;
+  --waas-alert: #b3261e;
+  --waas-flask: var(--waas-accent);
 }
 
 /* Page level only: session menus are dark in both themes (a nested .dark),
@@ -129,4 +154,12 @@
   --waas-stop-fg: #cfc9da;
   --waas-error-bg: #55251f;
   --waas-error-fg: #ffb4a8;
+
+  --waas-stage-ok: color-mix(in srgb, var(--waas-primary) 24%, var(--waas-surface));
+  --waas-stage-remote: var(--waas-stage-ok);
+  --waas-stage-pause: color-mix(in srgb, var(--waas-pause-bg) 60%, var(--waas-surface));
+  --waas-stage-stop: color-mix(in srgb, var(--waas-stop-bg) 60%, var(--waas-surface));
+
+  --waas-glass-idle: #4a4458;
+  --waas-flask: color-mix(in srgb, var(--waas-accent) 55%, var(--waas-frame));
 }

@@ -61,12 +61,12 @@
     "displayName": "Display name (optional)",
     "phase": {
       "Pending": "Pending",
-      "Provisioning": "Preparing your desktop…",
+      "Provisioning": "Preparing…",
       "Running": "Ready",
       "Paused": "Paused",
       "Stopped": "Stopped",
       "Failed": "Unavailable",
-      "Terminating": "Shutting down…",
+      "Terminating": "Deleting…",
       "Pausing": "Pausing…",
       "Resuming": "Resuming…"
     },
@@ -137,6 +137,9 @@
     "addEnvVar": "Add variable",
     "port": "port",
     "wakeAndOpen": "Wake & open",
+    "resumeAndOpen": "Resume & open",
+    "seeProblem": "See the problem",
+    "cardMenu": "Actions for {{name}}",
     "useThisProtocol": "Connect with this protocol",
     "switchProtocolHint": "Switch the connection protocol",
     "namespacePreview": "Workloads namespace:",
@@ -153,17 +156,23 @@
       "age": "Age"
     },
     "drift": {
-      "badge": "update pending",
-      "full": "This workspace's configuration changed (template update or your own settings). The desktop will restart with the new version the next time it resumes — or now, by clicking this badge.",
-      "why": "The configuration of this workspace changed: its template was updated, or you changed its settings.",
-      "when": "It applies automatically at the next stop/start (pause/resume or scheduled downtime).",
+      "badge": "Update pending",
+      "whyLabel": "Why?",
+      "whenLabel": "When?",
+      "whatLabel": "What to do?",
+      "why": "The template of this workspace was updated, or you changed its settings.",
+      "when": "Automatically at the next stop/start (pause/resume or scheduled downtime).",
+      "what": "Nothing: it applies by itself.",
       "how": "Click to restart the desktop and apply it now.",
-      "homeDeletion": "Your home volume and all its data will be PERMANENTLY DELETED at the next pause (idle suspend included), scheduled stop or reload. Save what you need elsewhere first.",
+      "filesBadge": "Files to save",
+      "filesWhy": "The update of this workspace PERMANENTLY DELETES its home volume and all its data.",
+      "filesWhen": "At the next pause (idle suspend included), scheduled stop or reload.",
+      "filesWhat": "Copy the files you need elsewhere first.",
       "homeDeletionPauseConfirm": "Pause this workspace now? Its home volume and ALL its data will be PERMANENTLY DELETED. This cannot be undone.",
       "homeDeletionConfirm": "Restart the desktop now? Your home volume and ALL its data will be PERMANENTLY DELETED. This cannot be undone.",
       "reloadConfirm": "Restart the desktop now to apply the pending changes? Unsaved work in the current session will be lost."
     },
-    "experimentalHint": "This kind of desktop is still experimental: how it works may change.",
+    "experimentalHint": "Experimental protocol: how it works may still change.",
     "settingsIgnored": {
       "badge": "settings not applied",
       "full": "Some of your own display settings are not applied to this desktop: the right to set them was withdrawn, the template no longer opens them, or a value is out of its bounds. The desktop runs with the template's values instead."
@@ -782,6 +791,8 @@
     "downtime": "Downtime crons (one per line)",
     "nextUp": "next start {{when}}",
     "nextDown": "next stop {{when}}",
+    "cardUp": "starts {{when}}",
+    "cardDown": "stops {{when}}",
     "invalidCron": "Invalid cron expression: {{cron}}",
     "invalidTimezone": "Unknown IANA timezone"
   },

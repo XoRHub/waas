@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { targetFromRemote, targetFromWorkspace } from './target';
-import type { RemoteWorkspace, Workspace } from '@/types';
+import type { RemoteWorkspace, Workspace, WorkspaceTemplate } from '@/types';
 
 const ws = {
   id: 'w1',
@@ -66,6 +66,15 @@ describe('targetFromWorkspace', () => {
       reload: true,
     });
   });
+});
+
+it('names the template as users know it, its reference when it is not listed', () => {
+  const tpl = { displayName: 'XFCE desktop', description: 'Full desktop.' } as WorkspaceTemplate;
+  expect(targetFromWorkspace(ws, tpl)).toMatchObject({
+    subtitle: 'XFCE desktop',
+    description: 'Full desktop.',
+  });
+  expect(targetFromWorkspace(ws).subtitle).toBe('xfce');
 });
 
 describe('targetFromRemote', () => {

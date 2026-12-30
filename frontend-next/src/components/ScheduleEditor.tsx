@@ -153,16 +153,22 @@ export function ScheduleEditor({
   );
 }
 
-/** Human label for the next scheduled transition, in the viewer's locale. */
+const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
+
+/** Label for the next scheduled transition, in the viewer's locale. Further
+ * than six days away, a weekday alone would read as this week's: add the date. */
 export function useNextTransitionLabel() {
   const { t } = useTranslation();
   return (next: { time: string; up: boolean } | undefined): string | null => {
     if (!next) return null;
-    const when = new Date(next.time).toLocaleString(undefined, {
+    const at = new Date(next.time);
+    const far = at.getTime() - Date.now() > SIX_DAYS;
+    const when = at.toLocaleString(undefined, {
       weekday: 'short',
+      ...(far && { day: 'numeric', month: 'short' }),
       hour: '2-digit',
       minute: '2-digit',
     });
-    return next.up ? t('schedule.nextUp', { when }) : t('schedule.nextDown', { when });
+    return next.up ? t('schedule.cardUp', { when }) : t('schedule.cardDown', { when });
   };
 }

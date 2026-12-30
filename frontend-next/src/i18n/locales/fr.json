@@ -61,12 +61,12 @@
     "displayName": "Nom d'affichage (optionnel)",
     "phase": {
       "Pending": "En attente",
-      "Provisioning": "Préparation de votre bureau…",
+      "Provisioning": "Préparation…",
       "Running": "Prêt",
       "Paused": "En pause",
       "Stopped": "Arrêté",
       "Failed": "Indisponible",
-      "Terminating": "Arrêt en cours…",
+      "Terminating": "Suppression…",
       "Pausing": "Mise en pause…",
       "Resuming": "Reprise…"
     },
@@ -137,6 +137,9 @@
     "addEnvVar": "Ajouter une variable",
     "port": "port",
     "wakeAndOpen": "Réveiller et ouvrir",
+    "resumeAndOpen": "Reprendre et ouvrir",
+    "seeProblem": "Voir le problème",
+    "cardMenu": "Actions pour {{name}}",
     "useThisProtocol": "Se connecter avec ce protocole",
     "switchProtocolHint": "Basculer le protocole de connexion",
     "namespacePreview": "Namespace des workloads :",
@@ -153,17 +156,23 @@
       "age": "Âge"
     },
     "drift": {
-      "badge": "mise à jour en attente",
-      "full": "La configuration de ce workspace a changé (modèle mis à jour ou réglages modifiés). Le bureau redémarrera avec la nouvelle version à sa prochaine reprise — ou immédiatement, en cliquant sur ce badge.",
-      "why": "La configuration de ce workspace a changé : son modèle a été mis à jour, ou vous avez modifié ses réglages.",
-      "when": "Elle s'applique automatiquement au prochain arrêt/redémarrage (pause/reprise ou arrêt planifié).",
+      "badge": "Mise à jour en attente",
+      "whyLabel": "Pourquoi ?",
+      "whenLabel": "Quand ?",
+      "whatLabel": "Que faire ?",
+      "why": "Le modèle de cet espace a été mis à jour, ou vous avez changé ses réglages.",
+      "when": "Automatiquement au prochain arrêt/redémarrage (pause/reprise ou arrêt planifié).",
+      "what": "Rien : elle s'applique toute seule.",
       "how": "Cliquez pour redémarrer le bureau et l'appliquer maintenant.",
-      "homeDeletion": "Votre volume home et toutes ses données seront DÉFINITIVEMENT SUPPRIMÉS à la prochaine pause (suspension pour inactivité comprise), au prochain arrêt planifié ou reload. Sauvegardez ailleurs ce dont vous avez besoin.",
+      "filesBadge": "Fichiers à sauvegarder",
+      "filesWhy": "La mise à jour de cet espace SUPPRIME DÉFINITIVEMENT son volume personnel et toutes ses données.",
+      "filesWhen": "À la prochaine pause (même automatique), au prochain arrêt planifié ou redémarrage.",
+      "filesWhat": "Copiez d'abord ailleurs les fichiers dont vous avez besoin.",
       "homeDeletionPauseConfirm": "Mettre ce workspace en pause maintenant ? Son volume home et TOUTES ses données seront DÉFINITIVEMENT SUPPRIMÉS. Cette action est irréversible.",
       "homeDeletionConfirm": "Redémarrer le bureau maintenant ? Votre volume home et TOUTES ses données seront DÉFINITIVEMENT SUPPRIMÉS. Cette action est irréversible.",
       "reloadConfirm": "Redémarrer le bureau maintenant pour appliquer les changements en attente ? Le travail non sauvegardé de la session en cours sera perdu."
     },
-    "experimentalHint": "Ce type de bureau est encore expérimental : son fonctionnement peut changer.",
+    "experimentalHint": "Protocole expérimental : son fonctionnement peut encore changer.",
     "settingsIgnored": {
       "badge": "réglages non appliqués",
       "full": "Certains de vos réglages d'affichage ne sont pas appliqués à ce bureau : le droit de les définir a été retiré, le modèle ne les ouvre plus, ou une valeur sort de ses bornes. Le bureau utilise les valeurs du modèle à la place."
@@ -782,6 +791,8 @@
     "downtime": "Crons de downtime (un par ligne)",
     "nextUp": "prochain démarrage {{when}}",
     "nextDown": "prochain arrêt {{when}}",
+    "cardUp": "démarrage {{when}}",
+    "cardDown": "arrêt {{when}}",
     "invalidCron": "Expression cron invalide : {{cron}}",
     "invalidTimezone": "Timezone IANA inconnue"
   },
