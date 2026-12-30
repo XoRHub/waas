@@ -276,7 +276,7 @@ describe('TabbedPanels — sidebar', () => {
     const alpha = screen.getByRole('button', { name: 'Alpha' });
     const beta = screen.getByRole('button', { name: 'Beta' });
     expect(alpha).toHaveAttribute('aria-current', 'true');
-    expect(alpha).toHaveClass('bg-soft');
+    expect(alpha).toHaveClass('bg-tint');
     expect(beta).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('heading', { name: 'Alpha' }).parentElement?.textContent).toBe(
       'One/Alpha',
@@ -285,7 +285,7 @@ describe('TabbedPanels — sidebar', () => {
     await userEvent.click(beta);
     expect(beta).toHaveAttribute('aria-current', 'true');
     expect(alpha).not.toHaveAttribute('aria-current');
-    expect(alpha).not.toHaveClass('bg-soft');
+    expect(alpha).not.toHaveClass('bg-tint');
     expect(screen.getByRole('heading', { name: 'Beta' }).parentElement?.textContent).toBe(
       'Two/Beta',
     );

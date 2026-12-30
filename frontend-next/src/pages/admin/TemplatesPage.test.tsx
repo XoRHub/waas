@@ -720,7 +720,7 @@ describe('TemplatesPage container pills', () => {
     expect(pills[0]).not.toHaveAttribute('title');
     expect(pills[0]).toHaveClass('bg-tint');
     expect(pills[1]).toHaveClass('bg-soft');
-    expect(pills[2]).toHaveClass('bg-ok-bg');
+    expect(pills[2]).toHaveClass('bg-pause-bg');
     expect(pills[0].firstElementChild).toHaveAttribute(
       'title',
       `${p.sidecarKindSidecar}\nh:1\ncpu 50m · memory 32Mi`,

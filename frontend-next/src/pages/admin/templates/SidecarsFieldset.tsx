@@ -28,7 +28,6 @@ const box = 'min-w-0 space-y-3 rounded-lg border border-line p-3';
 const legend = 'flex items-center gap-2 px-1 text-sm font-medium text-ink';
 const label = 'text-xs font-medium text-muted';
 const caption = 'text-xs text-muted';
-const hint = 'text-xs text-muted';
 const link = 'text-sm text-primary hover:underline';
 
 type Row = ContainerRow & { open: boolean };
@@ -77,7 +76,7 @@ export function SidecarsFieldset({
 
   return (
     <div className="space-y-3">
-      <p className={hint}>{t('admin.templatesPage.sidecarsHint')}</p>
+      <p className={caption}>{t('admin.templatesPage.sidecarsHint')}</p>
       {windows && (
         <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWindows')}</p>
       )}
@@ -270,7 +269,7 @@ function ContainerFields({
             );
           })}
         </div>
-        <p className={hint}>{t('admin.templatesPage.sidecarTokensHint')}</p>
+        <p className={caption}>{t('admin.templatesPage.sidecarTokensHint')}</p>
 
         <div className="space-y-1">
           <span className={label}>{t('admin.templatesPage.resources')}</span>
@@ -285,7 +284,7 @@ function ContainerFields({
               }
             }}
           />
-          <p className={hint}>{t('admin.templatesPage.sidecarResourcesHint')}</p>
+          <p className={caption}>{t('admin.templatesPage.sidecarResourcesHint')}</p>
         </div>
 
         <EnvFieldset
@@ -293,7 +292,7 @@ function ContainerFields({
           env={c.env}
           onChange={(env) => set(['env'], env.length > 0 ? env : undefined)}
         />
-        <p className={hint}>{t('admin.templatesPage.sidecarEnvHint')}</p>
+        <p className={caption}>{t('admin.templatesPage.sidecarEnvHint')}</p>
 
         <fieldset className="min-w-0 space-y-2">
           <legend className={label}>{t('admin.templatesPage.sidecarMounts')}</legend>

@@ -330,7 +330,7 @@ export function TabbedPanels({
                   onClick={() => select(tab.id)}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
                     tab.id === effective
-                      ? 'bg-soft font-medium text-primary'
+                      ? 'bg-tint font-medium text-on-tint'
                       : `hover:bg-soft ${tab.locked ? 'text-muted' : 'text-ink'}`
                   }`}
                 >
