@@ -60,13 +60,11 @@ export function ProtocolsFieldset({
     : meta;
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="space-y-3 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">
         {t('admin.templatesPage.protocols')}
       </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.protocolsHint')}
-      </p>
+      <p className="text-xs text-muted">{t('admin.templatesPage.protocolsHint')}</p>
       <ProtocolTabs
         protocols={protocols.map((p) => p.name)}
         active={active}
@@ -87,12 +85,10 @@ export function ProtocolsFieldset({
         allowEmpty
       />
       {protocols.length === 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
-          {t('admin.templatesPage.noProtocolsYet')}
-        </p>
+        <p className="text-xs text-wait-fg">{t('admin.templatesPage.noProtocolsYet')}</p>
       )}
       {osRejected.length > 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-xs text-wait-fg">
           {t('admin.templatesPage.protocolsOsMismatch', {
             protocols: osRejected.join(', '),
             os,
@@ -102,16 +98,14 @@ export function ProtocolsFieldset({
       {currentProto ? (
         <div className="space-y-3">
           {protocolMetaOf(meta, currentProto.name)?.experimental && (
-            <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <p className="flex items-center gap-2 text-xs text-muted">
               <span className={AMBER_PILL_CLASS}>{t('admin.templatesPage.experimental')}</span>
               {t('admin.templatesPage.experimentalHint')}
             </p>
           )}
           <div className="flex items-end gap-3">
             <label className="block w-24">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('admin.templatesPage.port')}
-              </span>
+              <span className="text-xs text-muted">{t('admin.templatesPage.port')}</span>
               <input
                 type="number"
                 className={fieldSm}
@@ -122,7 +116,7 @@ export function ProtocolsFieldset({
                 required
               />
             </label>
-            <label className="flex items-center gap-1.5 pb-2 text-sm text-slate-600 dark:text-slate-300">
+            <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
               <input
                 type="radio"
                 name="default-protocol"
@@ -134,9 +128,7 @@ export function ProtocolsFieldset({
           </div>
 
           <label className="block">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('admin.templatesPage.credentialsSecret')}
-            </span>
+            <span className="text-xs text-muted">{t('admin.templatesPage.credentialsSecret')}</span>
             <input
               className={fieldSm}
               value={currentProto.credentialsSecretRef ?? ''}
@@ -146,14 +138,12 @@ export function ProtocolsFieldset({
           </label>
 
           {settings.length > 0 && (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              {t('admin.templatesPage.settingsHint')}
-            </p>
+            <p className="text-xs text-muted">{t('admin.templatesPage.settingsHint')}</p>
           )}
           {settings.length > 0 &&
             settings.some((s) => paramDelegated(currentProto.userParams, s.name, s.category)) &&
             !allowedFields?.includes('protocolParams') && (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-wait-fg">
                 {t('admin.templatesPage.settingsNeedOverride')}
               </p>
             )}
@@ -187,9 +177,7 @@ export function ProtocolsFieldset({
               return (
                 <label
                   className={`flex items-center gap-1 text-[11px] ${
-                    full
-                      ? 'font-medium text-blue-600 dark:text-blue-400'
-                      : 'text-slate-500 dark:text-slate-400'
+                    full ? 'font-medium text-primary' : 'text-muted'
                   }`}
                   title={t('admin.templatesPage.allowCategoryHint')}
                 >
@@ -230,11 +218,11 @@ export function ProtocolsFieldset({
               const level: 'locked' | 'user' =
                 viaCategory || currentProto.userParams?.includes(pm.name) ? 'user' : 'locked';
               return (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted">
                   <span
                     role="group"
                     aria-label={pm.name}
-                    className={`inline-flex divide-x divide-slate-300 overflow-hidden rounded border border-slate-300 dark:divide-slate-600 dark:border-slate-600 ${
+                    className={`inline-flex divide-x divide-line-strong overflow-hidden rounded border border-line-strong ${
                       viaCategory ? 'opacity-50' : ''
                     }`}
                     title={viaCategory ? t('admin.templatesPage.categoryAllowed') : undefined}
@@ -256,8 +244,8 @@ export function ProtocolsFieldset({
                         }
                         className={`px-1.5 py-0.5 text-[10px] ${
                           level === lvl
-                            ? 'bg-blue-600 font-medium text-white'
-                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
+                            ? 'bg-primary font-medium text-on-primary'
+                            : 'bg-surface text-muted hover:bg-soft'
                         } ${viaCategory ? 'cursor-not-allowed' : ''}`}
                       >
                         {t(`admin.templatesPage.override${lvl[0].toUpperCase()}${lvl.slice(1)}`)}
@@ -265,7 +253,7 @@ export function ProtocolsFieldset({
                     ))}
                   </span>
                   {pm.tier === 'advanced' && (
-                    <span className="rounded bg-amber-100 px-1 text-[10px] uppercase text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+                    <span className="rounded bg-wait-bg px-1 text-[10px] uppercase text-wait-fg">
                       {t('admin.templatesPage.advanced')}
                     </span>
                   )}

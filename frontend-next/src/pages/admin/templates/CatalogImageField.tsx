@@ -168,9 +168,7 @@ export function CatalogImageField({
   return (
     <div className="space-y-2">
       <div>
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.templatesPage.imageCatalog')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.templatesPage.imageCatalog')}</span>
         <div className="mt-1">
           <ImagePicker
             label={t('admin.templatesPage.imageCatalog')}
@@ -199,9 +197,7 @@ export function CatalogImageField({
             folded into the label text otherwise). aria-label on the
             input replaces the implicit label association. */}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('admin.templatesPage.image')}
-          </span>
+          <span className="text-sm text-muted">{t('admin.templatesPage.image')}</span>
           {selectedDiscovered?.recommended && onApplyRecommendation && (
             <button
               type="button"
@@ -212,7 +208,7 @@ export function CatalogImageField({
                 )
               }
               title={t('admin.templatesPage.applyRecommendationHint')}
-              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-on-primary hover:bg-primary/90"
             >
               <span aria-hidden="true">✨</span>
               {t('admin.templatesPage.applyRecommendation')}
@@ -240,7 +236,7 @@ export function CatalogImageField({
           <div
             role="listbox"
             aria-label={t('admin.templatesPage.image')}
-            className="mt-1 max-h-60 overflow-y-auto rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"
+            className="mt-1 max-h-60 overflow-y-auto rounded-lg bg-surface py-1 shadow-lg ring-1 ring-line"
           >
             {results.map(({ defaultRow: d, rows }) => (
               <ImageOptionCard
@@ -262,7 +258,7 @@ export function CatalogImageField({
               />
             ))}
             {results.length === 0 && (
-              <p className="px-2.5 py-1.5 text-sm text-slate-500 dark:text-slate-400">
+              <p className="px-2.5 py-1.5 text-sm text-muted">
                 {t('admin.templatesPage.imageSearchEmpty')}
               </p>
             )}
@@ -289,13 +285,11 @@ export function CatalogImageField({
           </select>
         )}
         {warning && (
-          <p id={warningId} className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+          <p id={warningId} className="mt-1 text-xs text-wait-fg">
             {warning}
           </p>
         )}
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          {t('admin.templatesPage.imageFreeHint')}
-        </p>
+        <p className="mt-1 text-xs text-muted">{t('admin.templatesPage.imageFreeHint')}</p>
       </div>
     </div>
   );

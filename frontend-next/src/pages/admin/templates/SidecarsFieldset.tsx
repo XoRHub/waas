@@ -24,13 +24,12 @@ import {
 } from './sidecars';
 import { setIn } from './tree';
 
-const box = 'min-w-0 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700';
-const legend =
-  'flex items-center gap-2 px-1 text-sm font-medium text-slate-700 dark:text-slate-200';
-const label = 'text-xs font-medium text-slate-600 dark:text-slate-300';
-const caption = 'text-xs text-slate-500 dark:text-slate-400';
-const hint = 'text-xs text-slate-400 dark:text-slate-500';
-const link = 'text-sm text-blue-600 hover:underline dark:text-blue-400';
+const box = 'min-w-0 space-y-3 rounded-lg border border-line p-3';
+const legend = 'flex items-center gap-2 px-1 text-sm font-medium text-ink';
+const label = 'text-xs font-medium text-muted';
+const caption = 'text-xs text-muted';
+const hint = 'text-xs text-muted';
+const link = 'text-sm text-primary hover:underline';
 
 type Row = ContainerRow & { open: boolean };
 
@@ -58,9 +57,7 @@ export function SidecarsFieldset({
 
   if (!workload) {
     return (
-      <p className="text-sm text-amber-700 dark:text-amber-300">
-        {t('admin.templatesPage.sidecarsWorkloadInvalid')}
-      </p>
+      <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWorkloadInvalid')}</p>
     );
   }
 
@@ -82,9 +79,7 @@ export function SidecarsFieldset({
     <div className="space-y-3">
       <p className={hint}>{t('admin.templatesPage.sidecarsHint')}</p>
       {windows && (
-        <p className="text-sm text-amber-700 dark:text-amber-300">
-          {t('admin.templatesPage.sidecarsWindows')}
-        </p>
+        <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWindows')}</p>
       )}
       {/* A disabled fieldset disables every control below and keeps
           them out of the form's validation. */}
@@ -168,7 +163,7 @@ function ContainerFields({
         </span>{' '}
         <span
           id={`${id}-kind`}
-          className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+          className="shrink-0 whitespace-nowrap rounded bg-soft px-1.5 py-0.5 text-xs font-normal text-muted"
         >
           {t(KIND_LABEL[row.kind])}
         </span>{' '}
@@ -176,7 +171,7 @@ function ContainerFields({
           type="button"
           aria-expanded={row.open}
           onClick={() => onOpen(!row.open)}
-          className="shrink-0 whitespace-nowrap text-xs font-normal text-blue-600 hover:underline dark:text-blue-400"
+          className="shrink-0 whitespace-nowrap text-xs font-normal text-primary hover:underline"
         >
           {row.open ? t('admin.templatesPage.sidecarCollapse') : t('app.edit')}{' '}
           <span className="sr-only">{name}</span>
@@ -185,7 +180,7 @@ function ContainerFields({
           type="button"
           onClick={onRemove}
           aria-label={t('admin.templatesPage.sidecarRemove', { name: removeName })}
-          className="shrink-0 whitespace-nowrap text-xs font-normal text-red-600 hover:underline"
+          className="shrink-0 whitespace-nowrap text-xs font-normal text-danger hover:underline"
         >
           {t('admin.templatesPage.sidecarRemoveShort')}
         </button>
@@ -196,7 +191,7 @@ function ContainerFields({
         </p>
       )}
       {duplicate && (
-        <p className="text-xs text-red-600">{t('admin.templatesPage.sidecarDuplicateName')}</p>
+        <p className="text-xs text-danger">{t('admin.templatesPage.sidecarDuplicateName')}</p>
       )}
 
       <div data-body hidden={!row.open} className="space-y-3">
@@ -267,7 +262,7 @@ function ContainerFields({
                   />
                 </label>
                 {!editable && (
-                  <p id={`${id}-${key}`} className="text-xs text-amber-700 dark:text-amber-300">
+                  <p id={`${id}-${key}`} className="text-xs text-wait-fg">
                     {t('admin.templatesPage.sidecarTokensYamlOnly')}
                   </p>
                 )}
@@ -346,7 +341,7 @@ function ContainerFields({
                 aria-label={t('admin.templatesPage.sidecarRemoveMount', {
                   name: mount.mountPath || mount.name,
                 })}
-                className="pb-2 text-sm text-red-600 hover:underline"
+                className="pb-2 text-sm text-danger hover:underline"
               >
                 ✕
               </button>

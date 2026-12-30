@@ -17,9 +17,7 @@ export function FleetPage() {
 
   const tabClass = (active: boolean) =>
     `rounded-md px-3 py-1.5 text-sm font-medium ${
-      active
-        ? 'bg-blue-600 text-white'
-        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
+      active ? 'bg-primary text-on-primary' : 'text-muted hover:bg-soft'
     }`;
 
   return (
@@ -76,12 +74,10 @@ function OwnerGroup({
 }) {
   const { t } = useTranslation();
   return (
-    <details open className="rounded-xl bg-white shadow-sm dark:bg-slate-800">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <details open className="rounded-xl bg-surface shadow-sm">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">
         {label}
-        <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
-          {t(countKey, { count })}
-        </span>
+        <span className="ml-2 text-xs font-normal text-muted">{t(countKey, { count })}</span>
       </summary>
       {children}
     </details>
@@ -131,9 +127,9 @@ function WorkspaceTable({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+    <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        <thead className="border-b border-line text-muted">
           <tr>
             <th className="px-4 py-3">{t('admin.fleetPage.workspace')}</th>
             <th className="px-4 py-3">{t('admin.fleetPage.template')}</th>
@@ -143,17 +139,14 @@ function WorkspaceTable({
             <th className="px-4 py-3">{t('app.actions')}</th>
           </tr>
         </thead>
-        <tbody className="text-slate-800 dark:text-slate-100">
+        <tbody className="text-ink">
           {items.map((ws) => (
-            <tr
-              key={ws.id}
-              className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-            >
+            <tr key={ws.id} className="border-b border-line last:border-0">
               <td className="px-4 py-3 font-medium">{ws.displayName || ws.name}</td>
               <td className="px-4 py-3">
                 {ws.templateRef}
                 {ws.homeVolume?.templateSize && (
-                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                  <span className="ml-2 rounded-full bg-wait-bg px-2 py-0.5 text-xs font-medium text-wait-fg">
                     {t('admin.fleetPage.oversizedVolume', {
                       size: ws.homeVolume.size,
                       templateSize: ws.homeVolume.templateSize,
@@ -173,7 +166,7 @@ function WorkspaceTable({
                 <button
                   onClick={() => remove.mutate({ id: ws.id, keepVolume: true })}
                   disabled={remove.isPending}
-                  className="text-sm text-red-600 hover:underline disabled:opacity-40"
+                  className="text-sm text-danger hover:underline disabled:opacity-40"
                 >
                   {t('app.delete')}
                 </button>
@@ -209,9 +202,9 @@ function RemoteFleet() {
           count={group.items.length}
           countKey="admin.fleetPage.workspaceCount"
         >
-          <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+          <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+              <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="px-4 py-3">{t('admin.fleetPage.remoteName')}</th>
                   <th className="px-4 py-3">{t('admin.fleetPage.target')}</th>
@@ -221,27 +214,24 @@ function RemoteFleet() {
                   <th className="px-4 py-3">{t('admin.fleetPage.lastConnection')}</th>
                 </tr>
               </thead>
-              <tbody className="text-slate-800 dark:text-slate-100">
+              <tbody className="text-ink">
                 {group.items.map((rw) => (
-                  <tr
-                    key={rw.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                  >
+                  <tr key={rw.id} className="border-b border-line last:border-0">
                     <td className="px-4 py-3 font-medium">{rw.name}</td>
                     <td className="px-4 py-3 font-mono text-xs">
                       {rw.hostname}:{rw.port}
                     </td>
                     <td className="px-4 py-3 uppercase">{rw.protocol}</td>
                     <td className="px-4 py-3 font-mono text-xs">
-                      {rw.macAddress || <span className="text-slate-400">—</span>}
+                      {rw.macAddress || <span className="text-muted">—</span>}
                     </td>
                     <td className="px-4 py-3">
                       {rw.activeNow ? (
-                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                        <span className="rounded-full bg-ok-bg px-2 py-0.5 text-xs font-medium text-ok-fg">
                           {t('admin.fleetPage.connected')}
                         </span>
                       ) : (
-                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                        <span className="rounded-full bg-stop-bg px-2 py-0.5 text-xs font-medium text-stop-fg">
                           {t('admin.fleetPage.idle')}
                         </span>
                       )}
@@ -250,7 +240,7 @@ function RemoteFleet() {
                       {rw.lastConnectedAt ? (
                         formatDateTime(rw.lastConnectedAt)
                       ) : (
-                        <span className="text-slate-400">{t('admin.fleetPage.never')}</span>
+                        <span className="text-muted">{t('admin.fleetPage.never')}</span>
                       )}
                     </td>
                   </tr>
@@ -289,9 +279,9 @@ function VolumesFleet() {
           count={group.items.length}
           countKey="admin.fleetPage.volumeCount"
         >
-          <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+          <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+              <thead className="border-b border-line text-muted">
                 <tr>
                   <th className="px-4 py-3">{t('volumes.name')}</th>
                   <th className="px-4 py-3">{t('admin.fleetPage.namespace')}</th>
@@ -301,11 +291,11 @@ function VolumesFleet() {
                   <th className="px-4 py-3">{t('app.actions')}</th>
                 </tr>
               </thead>
-              <tbody className="text-slate-800 dark:text-slate-100">
+              <tbody className="text-ink">
                 {group.items.map((v) => (
                   <tr
                     key={`${v.namespace}/${v.name}`}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-700"
+                    className="border-b border-line last:border-0"
                   >
                     <td className="px-4 py-3 font-medium">{v.name}</td>
                     <td className="px-4 py-3 font-mono text-xs">{v.namespace}</td>
@@ -320,7 +310,7 @@ function VolumesFleet() {
                           }
                         }}
                         disabled={remove.isPending}
-                        className="text-sm text-red-600 hover:underline disabled:opacity-40"
+                        className="text-sm text-danger hover:underline disabled:opacity-40"
                       >
                         {t('app.delete')}
                       </button>

@@ -98,10 +98,7 @@ export function TemplateDialog({
     );
   };
   const badge = (
-    <span
-      className="text-[10px] text-blue-600 dark:text-blue-400"
-      title={t('admin.templatesPage.prefillBadge')}
-    >
+    <span className="text-[10px] text-primary" title={t('admin.templatesPage.prefillBadge')}>
       ●
     </span>
   );

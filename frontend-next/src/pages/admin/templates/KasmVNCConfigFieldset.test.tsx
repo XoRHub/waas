@@ -191,8 +191,8 @@ describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
     );
     expect(last.value).toContain('keyboard:\n  ignore_numlock: true\n');
     expect(last.value).toContain('max_frame_rate: 30');
-    expect(rowOf('encoding.max_frame_rate')).toHaveClass('bg-blue-50');
-    expect(rowOf('desktop.allow_resize')).not.toHaveClass('bg-blue-50');
+    expect(rowOf('encoding.max_frame_rate')).toHaveClass('bg-soft');
+    expect(rowOf('desktop.allow_resize')).not.toHaveClass('bg-soft');
   });
 
   it('lets a list option be typed item by item, and keeps a null default out of the list', async () => {

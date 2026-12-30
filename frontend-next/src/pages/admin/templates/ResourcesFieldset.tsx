@@ -45,7 +45,7 @@ export function ResourcesFieldset({
         {(['limits', 'requests'] as const).flatMap((kind) =>
           (['cpu', 'memory'] as const).map((res) => (
             <label key={`${kind}-${res}`} className="block">
-              <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-xs text-muted">
                 {kind} {res}
               </span>
               {input(kind, res)}
@@ -57,20 +57,20 @@ export function ResourcesFieldset({
   }
 
   return (
-    <fieldset className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">
         {t('admin.templatesPage.resources')}
       </legend>
       <div className="grid grid-cols-2 gap-3">
         {(['requests', 'limits'] as const).map((kind) => (
           // A group per column: its name tells the two cpu / memory apart.
           <div key={kind} role="group" aria-label={kind} className="space-y-2">
-            <p aria-hidden="true" className="text-xs uppercase text-slate-400">
+            <p aria-hidden="true" className="text-xs uppercase text-muted">
               {kind}
             </p>
             {(['cpu', 'memory'] as const).map((res) => (
               <label key={res} className="block">
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{res}</span>
+                <span className="font-mono text-xs text-muted">{res}</span>
                 {input(kind, res)}
               </label>
             ))}

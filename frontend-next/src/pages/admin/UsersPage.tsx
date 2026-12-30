@@ -31,7 +31,7 @@ export function UsersPage() {
       <div className="flex justify-end">
         <button
           onClick={() => setCreating(true)}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('admin.usersPage.new')}
         </button>
@@ -47,9 +47,9 @@ export function UsersPage() {
       )}
 
       {users.isSuccess && (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-3">{t('admin.usersPage.username')}</th>
                 <th className="px-4 py-3">{t('admin.usersPage.role')}</th>
@@ -59,12 +59,9 @@ export function UsersPage() {
                 <th className="px-4 py-3">{t('app.actions')}</th>
               </tr>
             </thead>
-            <tbody className="text-slate-800 dark:text-slate-100">
+            <tbody className="text-ink">
               {users.data.data.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                >
+                <tr key={user.id} className="border-b border-line last:border-0">
                   <td className="px-4 py-3 font-medium">{user.username}</td>
                   <td className="px-4 py-3">{user.role}</td>
                   <td className="px-4 py-3">
@@ -73,14 +70,14 @@ export function UsersPage() {
                         {user.groups.map((g) => (
                           <span
                             key={g}
-                            className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-300"
+                            className="rounded bg-soft px-1.5 py-0.5 text-xs text-muted"
                           >
                             {g}
                           </span>
                         ))}
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-400">—</span>
+                      <span className="text-xs text-muted">—</span>
                     )}
                   </td>
                   <td className="px-4 py-3">{user.maxWorkspaces}</td>
@@ -91,7 +88,7 @@ export function UsersPage() {
                     <span className="flex gap-3">
                       <button
                         onClick={() => setEditing(user)}
-                        className="text-sm text-blue-600 hover:underline"
+                        className="text-sm text-primary hover:underline"
                       >
                         {t('app.edit')}
                       </button>
@@ -102,7 +99,7 @@ export function UsersPage() {
                               remove.mutate(user.id);
                             }
                           }}
-                          className="text-sm text-red-600 hover:underline"
+                          className="text-sm text-danger hover:underline"
                         >
                           {t('app.delete')}
                         </button>
@@ -143,8 +140,7 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
     update.mutate({ id: user.id, input: { role, maxWorkspaces, groups } }, { onSuccess: onClose });
   };
 
-  const field =
-    'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  const field = 'mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink';
   const report = effective.data?.data;
 
   return (
@@ -163,18 +159,14 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
       }
     >
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.role')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
         <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="user">user</option>
           <option value="admin">admin</option>
         </select>
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.maxWorkspaces')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.maxWorkspaces')}</span>
         <input
           type="number"
           min={0}
@@ -186,20 +178,18 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
       <GroupsPicker value={groups} onChange={setGroups} hint={t('admin.usersPage.groupsHint')} />
 
       {report && (
-        <div className="rounded-md bg-slate-50 p-3 text-sm dark:bg-slate-700/50">
-          <p className="font-medium text-slate-700 dark:text-slate-200">
+        <div className="rounded-md bg-soft p-3 text-sm">
+          <p className="font-medium text-ink">
             {t('admin.usersPage.effectivePolicy')}:{' '}
             {report.effective ? (
-              <span className="text-blue-600 dark:text-blue-400">
+              <span className="text-primary">
                 {report.effective.name} (priority {report.effective.priority})
               </span>
             ) : (
-              <span className="text-red-600 dark:text-red-400">
-                {t('admin.usersPage.noPolicy')}
-              </span>
+              <span className="text-danger">{t('admin.usersPage.noPolicy')}</span>
             )}
           </p>
-          <ul className="mt-1 space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <ul className="mt-1 space-y-0.5 text-xs text-muted">
             {report.evaluated.map((p) => (
               <li key={p.name}>
                 {p.selected ? '▶ ' : p.matched ? '✓ ' : '✗ '}
@@ -209,7 +199,7 @@ function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) 
             ))}
           </ul>
           {report.warnings?.map((warning) => (
-            <p key={warning} className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p key={warning} className="mt-1 text-xs text-wait-fg">
               ⚠ {warning}
             </p>
           ))}
@@ -240,8 +230,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
     );
   };
 
-  const field =
-    'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+  const field = 'mt-1 w-full rounded-md border border-line-strong px-3 py-2 bg-surface text-ink';
 
   return (
     <Dialog
@@ -258,9 +247,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.username')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.username')}</span>
         <input
           className={field}
           value={input.username}
@@ -269,9 +256,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.email')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.email')}</span>
         <input
           type="email"
           className={field}
@@ -280,9 +265,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.password')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.password')}</span>
         <input
           type="password"
           className={field}
@@ -292,9 +275,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.usersPage.role')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
         <select
           className={field}
           value={input.role}

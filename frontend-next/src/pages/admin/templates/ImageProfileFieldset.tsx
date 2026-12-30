@@ -50,7 +50,7 @@ export function ImageProfileFieldset({
   };
   const idInput = (key: 'uid' | 'gid', label: string) => (
     <label className="block">
-      <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <input
         type="number"
         className={`${fieldSm} font-mono`}
@@ -68,15 +68,13 @@ export function ImageProfileFieldset({
   );
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="space-y-2 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-medium text-ink">
         {t('admin.templatesPage.imageProfile')}
       </legend>
       <div className="grid grid-cols-3 gap-3">
         <label className="block">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {t('admin.templatesPage.imageProfileUser')}
-          </span>
+          <span className="text-xs text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
           <input
             className={`${fieldSm} font-mono`}
             pattern="[^\s:]{1,64}"
@@ -90,11 +88,11 @@ export function ImageProfileFieldset({
         {showIds && idInput('uid', t('admin.templatesPage.imageProfileUid'))}
         {showIds && idInput('gid', t('admin.templatesPage.imageProfileGid'))}
       </div>
-      <p id={hintId} className="text-xs text-slate-400 dark:text-slate-500">
+      <p id={hintId} className="text-xs text-muted">
         {t('admin.templatesPage.imageProfileHint')}
       </p>
       {withDefaultUser.length > 1 && (
-        <p id={defaultsId} className="text-xs text-slate-400 dark:text-slate-500">
+        <p id={defaultsId} className="text-xs text-muted">
           {t('admin.templatesPage.imageProfileDefaultUsers', {
             list: withDefaultUser
               .map((p) =>
@@ -108,7 +106,7 @@ export function ImageProfileFieldset({
         </p>
       )}
       {showIds && (
-        <p id={idHintId} className="text-xs text-slate-400 dark:text-slate-500">
+        <p id={idHintId} className="text-xs text-muted">
           {t('admin.templatesPage.imageProfileIdHint')}
         </p>
       )}

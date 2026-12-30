@@ -27,9 +27,7 @@ export function IdentityHeader({
   return (
     <div className="grid grid-cols-2 gap-3">
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.templatesPage.name')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.templatesPage.name')}</span>
         <input
           className={field}
           value={input.name}
@@ -40,9 +38,7 @@ export function IdentityHeader({
         />
       </label>
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.templatesPage.displayName')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.templatesPage.displayName')}</span>
         <input
           className={field}
           value={input.displayName}
@@ -114,9 +110,7 @@ export function IdentityFields({
     <>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('admin.templatesPage.os')}
-          </span>
+          <span className="text-sm text-muted">{t('admin.templatesPage.os')}</span>
           <select
             className={field}
             value={input.os}
@@ -135,8 +129,8 @@ export function IdentityFields({
         </label>
       </div>
 
-      <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+      <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm font-medium text-ink">
           {t('admin.templatesPage.homeVolumeGroup')}
         </legend>
         {!windows && (
@@ -146,17 +140,13 @@ export function IdentityFields({
               checked={persistent}
               onChange={(e) => setPersistent(e.target.checked)}
             />
-            <span className="text-sm text-slate-600 dark:text-slate-300">
-              {t('admin.templatesPage.homePersistent')}
-            </span>
+            <span className="text-sm text-muted">{t('admin.templatesPage.homePersistent')}</span>
           </label>
         )}
         {persistent ? (
           <>
             <label className="block">
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t('admin.templatesPage.homeSize')}
-              </span>
+              <span className="text-sm text-muted">{t('admin.templatesPage.homeSize')}</span>
               <input
                 className={field}
                 value={claim?.resources?.requests?.storage ?? ''}
@@ -170,9 +160,7 @@ export function IdentityFields({
               />
             </label>
             <label className="block">
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t('admin.templatesPage.storageClass')}
-              </span>
+              <span className="text-sm text-muted">{t('admin.templatesPage.storageClass')}</span>
               <input
                 className={field}
                 value={claim?.storageClassName ?? ''}
@@ -184,20 +172,18 @@ export function IdentityFields({
               />
             </label>
             {claimLocked && (
-              <p className="col-span-2 text-xs text-amber-700 dark:text-amber-300">
+              <p className="col-span-2 text-xs text-wait-fg">
                 {t('admin.templatesPage.homeClaimSpecLocked')}
               </p>
             )}
           </>
         ) : (
           <>
-            <p role="alert" className="col-span-2 text-xs text-amber-700 dark:text-amber-300">
+            <p role="alert" className="col-span-2 text-xs text-wait-fg">
               {t('admin.templatesPage.homeEphemeralWarning')}
             </p>
             <label className="block">
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t('admin.templatesPage.homeSizeLimit')}
-              </span>
+              <span className="text-sm text-muted">{t('admin.templatesPage.homeSizeLimit')}</span>
               <input
                 className={field}
                 value={input.homeVolume?.emptyDir?.sizeLimit ?? ''}
@@ -205,9 +191,7 @@ export function IdentityFields({
               />
             </label>
             <label className="block">
-              <span className="text-sm text-slate-600 dark:text-slate-300">
-                {t('admin.templatesPage.homeMedium')}
-              </span>
+              <span className="text-sm text-muted">{t('admin.templatesPage.homeMedium')}</span>
               <select
                 className={field}
                 value={input.homeVolume?.emptyDir?.medium ?? ''}
@@ -220,9 +204,7 @@ export function IdentityFields({
           </>
         )}
         <label className="block">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('admin.templatesPage.homeMountPath')}
-          </span>
+          <span className="text-sm text-muted">{t('admin.templatesPage.homeMountPath')}</span>
           <input
             className={`${field} font-mono`}
             value={input.homeVolume?.mountPath ?? ''}
@@ -231,7 +213,7 @@ export function IdentityFields({
             title={t('admin.templatesPage.homeMountPathInvalid')}
             placeholder={defaultHome}
           />
-          <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
+          <span className="mt-0.5 block text-xs text-muted">
             {t('admin.templatesPage.homeMountPathHint')}
           </span>
         </label>
@@ -247,9 +229,7 @@ export function IdentityFields({
       />
 
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.templatesPage.logo')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.templatesPage.logo')}</span>
         <input
           className={field}
           value={input.logo ?? ''}
@@ -266,9 +246,7 @@ export function IdentityFields({
       />
 
       <label className="block">
-        <span className="text-sm text-slate-600 dark:text-slate-300">
-          {t('admin.templatesPage.description')}
-        </span>
+        <span className="text-sm text-muted">{t('admin.templatesPage.description')}</span>
         <textarea
           className={field}
           value={input.description}

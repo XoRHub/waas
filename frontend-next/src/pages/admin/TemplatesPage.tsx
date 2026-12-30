@@ -37,7 +37,7 @@ export function TemplatesPage() {
       <div className="flex justify-end">
         <button
           onClick={() => setEditing({ isNew: true, input: EMPTY })}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary/90"
         >
           {t('admin.templatesPage.new')}
         </button>
@@ -58,9 +58,9 @@ export function TemplatesPage() {
       )}
 
       {templates.isSuccess && templates.data.data.length > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
+        <div className="overflow-x-auto rounded-xl bg-surface shadow-sm">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            <thead className="border-b border-line text-muted">
               <tr>
                 <th className="px-4 py-3">{t('admin.templatesPage.name')}</th>
                 <th className="px-4 py-3">{t('admin.templatesPage.displayName')}</th>
@@ -71,12 +71,9 @@ export function TemplatesPage() {
                 <th className="px-4 py-3">{t('app.actions')}</th>
               </tr>
             </thead>
-            <tbody className="text-slate-800 dark:text-slate-100">
+            <tbody className="text-ink">
               {templates.data.data.map((tpl) => (
-                <tr
-                  key={tpl.name}
-                  className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                >
+                <tr key={tpl.name} className="border-b border-line last:border-0">
                   <td className="px-4 py-3 font-mono text-xs">{tpl.name}</td>
                   <td className="px-4 py-3 font-medium">
                     {tpl.displayName}
@@ -92,9 +89,7 @@ export function TemplatesPage() {
                         <span
                           key={p.name}
                           className={`rounded px-1.5 py-0.5 text-xs uppercase ${
-                            p.default
-                              ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300'
-                              : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                            p.default ? 'bg-tint text-on-tint' : 'bg-soft text-muted'
                           }`}
                         >
                           {p.name}
@@ -112,7 +107,7 @@ export function TemplatesPage() {
                     <div className="flex gap-3">
                       <button
                         onClick={() => setEditing({ isNew: false, input: toInput(tpl) })}
-                        className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+                        className="text-sm text-primary hover:underline"
                       >
                         {t('app.edit')}
                       </button>
@@ -122,7 +117,7 @@ export function TemplatesPage() {
                             remove.mutate(tpl.name);
                           }
                         }}
-                        className="text-sm text-red-600 hover:underline"
+                        className="text-sm text-danger hover:underline"
                       >
                         {t('app.delete')}
                       </button>
@@ -157,7 +152,7 @@ function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverh
   return (
     <span
       title={t('admin.templatesPage.sidecarsFootprint')}
-      className="whitespace-nowrap rounded border border-slate-300 px-1.5 py-0.5 font-mono text-xs font-normal text-slate-600 dark:border-slate-600 dark:text-slate-300"
+      className="whitespace-nowrap rounded border border-line-strong px-1.5 py-0.5 font-mono text-xs font-normal text-muted"
     >
       {t('admin.templatesPage.sidecarsFootprintBadge', { value: parts.join(' · ') })}
     </span>
