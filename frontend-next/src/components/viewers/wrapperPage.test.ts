@@ -18,6 +18,22 @@ const setup = (marker = '#noVNC_container', attrs: Record<string, string> = {}) 
   const toPortal = vi.spyOn(portal, 'postMessage').mockImplementation(() => {});
   const frame = newFrame({ id: 'client', 'data-ready': marker, ...attrs });
   const client = frame.contentWindow! as Window & typeof globalThis;
+  // jsdom has no canvas contexts: the calls the clients draw with.
+  const paint = vi.fn();
+  class Context {
+    constructor(readonly canvas: HTMLCanvasElement) {}
+  }
+  class Context2D extends Context {}
+  class ContextGL extends Context {}
+  for (const name of ['drawImage', 'fillRect', 'putImageData', 'clearRect'])
+    Object.assign(Context2D.prototype, { [name]: paint });
+  Object.assign(ContextGL.prototype, { drawArrays: paint });
+  Object.assign(client, { CanvasRenderingContext2D: Context2D, WebGL2RenderingContext: ContextGL });
+  /** A drawing call of the client on one of its canvases. */
+  const draw = (canvas: HTMLCanvasElement, name: string, ...args: unknown[]) => {
+    const context = new (name === 'drawArrays' ? ContextGL : Context2D)(canvas);
+    (context as unknown as Record<string, (...a: unknown[]) => void>)[name](...args);
+  };
   const listeners: [string, EventListener][] = [];
   const addEventListener = (type: string, fn: EventListener) => {
     listeners.push([type, fn]);
@@ -45,7 +61,19 @@ const setup = (marker = '#noVNC_container', attrs: Record<string, string> = {}) 
   const stop = () => listeners.forEach(([type, fn]) => window.removeEventListener(type, fn));
   /** What was posted to the portal, the activity reports aside. */
   const posted = () => toPortal.mock.calls.filter(([msg]) => msg.waas !== 'active');
-  return { portal, toPortal, posted, frame, client, message, loadClient, press, stop };
+  return {
+    portal,
+    toPortal,
+    posted,
+    frame,
+    client,
+    paint,
+    draw,
+    message,
+    loadClient,
+    press,
+    stop,
+  };
 };
 
 describe('wrapper page script (wwt frame.js)', () => {
@@ -80,6 +108,91 @@ describe('wrapper page script (wwt frame.js)', () => {
     Object.defineProperty(page.frame, 'contentDocument', { get: () => null });
     page.frame.dispatchEvent(new Event('load'));
     expect(page.toPortal.mock.calls).toEqual([[{ waas: 'failed' }, origin]]);
+  });
+
+  describe("the desktop's first frame", () => {
+    const frames = () => page.posted().filter(([msg]) => msg.waas === 'frame');
+    /** A canvas of the client: KasmVNC's screen, unless put elsewhere. */
+    const canvasIn = (parent: Element, id = '') => {
+      const canvas = page.client.document.createElement('canvas');
+      canvas.id = id;
+      return parent.appendChild(canvas);
+    };
+    const screen = () =>
+      canvasIn(page.client.document.getElementById('noVNC_container') as HTMLElement);
+    const pixels = (...data: number[]) => ({ data: Uint8ClampedArray.from(data) });
+
+    it.each([
+      ['drawImage', {}],
+      ['fillRect', 0],
+      ['drawArrays', 0],
+      ['putImageData', pixels(0, 0, 0, 255, 0, 9, 0, 255)],
+    ])('is told once, when the KasmVNC client draws it with %s', (name, arg) => {
+      const proto = page.client.CanvasRenderingContext2D.prototype;
+      page.loadClient();
+      const canvas = screen();
+      expect(frames()).toEqual([]);
+      page.draw(canvas, name, arg, 1, 2);
+      page.draw(canvas, name, arg, 1, 2);
+      expect(frames()).toEqual([[{ waas: 'frame' }, origin]]);
+      // Every call went through, and the client has its own methods back.
+      expect(page.paint.mock.calls).toEqual([
+        [arg, 1, 2],
+        [arg, 1, 2],
+      ]);
+      expect(proto.drawImage).toBe(page.paint);
+    });
+
+    it('is not what the client draws elsewhere, clears, or puts back while still black', () => {
+      page.loadClient();
+      const canvas = screen();
+      page.draw(page.client.document.createElement('canvas'), 'drawImage', {});
+      page.draw(canvasIn(page.client.document.body), 'drawImage', {}); // its cursor
+      page.draw(canvas, 'clearRect', 0, 0, 1, 1);
+      page.draw(canvas, 'putImageData', pixels(0, 0, 0, 255), 0, 0);
+      expect(frames()).toEqual([]);
+      page.draw(canvas, 'drawImage', {});
+      expect(frames()).toHaveLength(1);
+    });
+
+    it('is told when it comes before the load event', () => {
+      const container = page.client.document.createElement('div');
+      container.id = 'noVNC_container';
+      page.client.document.body.appendChild(container);
+      page.draw(canvasIn(container), 'drawImage', {});
+      expect(page.posted()).toEqual([[{ waas: 'frame' }, origin]]);
+    });
+
+    it('is told when the Selkies client draws it on its canvas, or hides that canvas behind its video', async () => {
+      page.loadClient();
+      const canvas = canvasIn(page.client.document.body, 'videoCanvas');
+      canvas.style.display = 'block';
+      canvasIn(page.client.document.body, 'videoWorkerCanvas').style.display = 'none';
+      await Promise.resolve();
+      expect(frames()).toEqual([]);
+      canvas.style.display = 'none';
+      await Promise.resolve();
+      expect(frames()).toEqual([[{ waas: 'frame' }, origin]]);
+      page.draw(canvas, 'drawImage', {});
+      expect(frames()).toHaveLength(1);
+
+      page.stop();
+      document.body.replaceChildren();
+      page = setup('script');
+      page.loadClient();
+      page.draw(canvasIn(page.client.document.body, 'videoCanvas'), 'drawImage', {});
+      expect(frames()).toHaveLength(1);
+    });
+
+    it('is told again for the next document of the client', () => {
+      page.loadClient();
+      page.draw(screen(), 'drawImage', {});
+      const next = page.client.document.implementation.createHTMLDocument();
+      Object.defineProperty(page.frame, 'contentDocument', { get: () => next });
+      page.loadClient();
+      page.draw(canvasIn(next.getElementById('noVNC_container')!), 'drawImage', {});
+      expect(frames()).toHaveLength(2);
+    });
   });
 
   it('stops asking for the window of a client that never loads', () => {

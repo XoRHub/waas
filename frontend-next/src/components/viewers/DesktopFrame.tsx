@@ -9,10 +9,13 @@ import type { SessionCapabilities } from '@/types';
 // found. A page that says nothing is not the wrapper: an ingress 502/503,
 // wwt refusing a session that ended since its cookie was set.
 const SILENT_PAGE_MS = 3000;
+// How long after the connection the first frame is waited for: an older
+// wwt never tells it, and a browser draws nothing in a background tab.
+const FIRST_FRAME_MS = 10_000;
 
 /** What the wrapper page posts: the whole list, the rest is dropped. */
 interface FrameMessage {
-  waas?: 'ready' | 'failed' | 'active' | 'key' | 'client';
+  waas?: 'ready' | 'frame' | 'failed' | 'active' | 'key' | 'client';
   key?: unknown;
   action?: unknown;
   value?: unknown;
@@ -22,6 +25,11 @@ export interface DesktopFrameHandle {
   /** Hands the keyboard to the desktop client, the first time it is asked
    *  only: the desktop can repeat the message a viewer asks on. */
   focusOnce: () => void;
+  /** The client is connected: onDrawn follows, at the desktop's first frame
+   *  or without it after a while. */
+  awaitFrame: () => void;
+  /** The connection is lost: nothing to wait for any more. */
+  cancelFrameWait: () => void;
   /** Text for the desktop clipboard (the client's manual exchange). */
   sendClipboard: (text: string) => void;
 }
@@ -42,6 +50,8 @@ interface Props {
   features?: (string | false | undefined)[];
   /** The client's page loaded (not: the desktop is connected). */
   onReady?: () => void;
+  /** The desktop shows, as far as can be told (awaitFrame). */
+  onDrawn: () => void;
   /** What loaded is not the client. */
   onFailed: () => void;
   onActivity: () => void;
@@ -71,6 +81,8 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
   const answered = useRef(false);
   const silent = useRef<ReturnType<typeof setTimeout>>(undefined);
   const focused = useRef(false);
+  const drawn = useRef(false);
+  const undrawn = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const post = useCallback(
     (msg: object) => frameRef.current?.contentWindow?.postMessage(msg, origin),
@@ -83,6 +95,12 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       focused.current = true;
       frameRef.current?.focus();
     },
+    awaitFrame: () => {
+      clearTimeout(undrawn.current);
+      if (drawn.current) latest.current.onDrawn();
+      else undrawn.current = setTimeout(() => latest.current.onDrawn(), FIRST_FRAME_MS);
+    },
+    cancelFrameWait: () => clearTimeout(undrawn.current),
     sendClipboard: (text) => post({ waas: 'clipboard', text }),
   }));
 
@@ -126,6 +144,10 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
         tellBell();
         tellKeys();
         latest.current.onReady?.();
+      } else if (msg.waas === 'frame') {
+        drawn.current = true;
+        clearTimeout(undrawn.current);
+        latest.current.onDrawn();
       } else if (msg.waas === 'failed') {
         latest.current.onFailed();
       } else if (msg.waas === 'active') {
@@ -149,6 +171,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       window.removeEventListener('message', onMessage);
       unwatch();
       clearTimeout(silent.current);
+      clearTimeout(undrawn.current);
     };
   }, [origin, latest, post, tellRemap, tellBell]);
 
