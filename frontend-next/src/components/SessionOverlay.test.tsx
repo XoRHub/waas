@@ -13,8 +13,10 @@ import type {
   Workspace,
   WorkspaceConnectionPrefs,
 } from '@/types';
+import { watchTakenKeys } from '@/hooks/useEscape';
 import { CaptureRefused } from '@/lib/kasmAudio';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
+import { ErrorToast } from './ErrorToast';
 import { SessionOverlay } from './SessionOverlay';
 
 const audioMock = {
@@ -78,14 +80,18 @@ function Overlay({
   const audioWish = useState(false);
   const micWish = useState(false);
   return (
-    <SessionOverlay
-      {...props}
-      target={remote ? targetFromRemote(remote) : targetFromWorkspace(workspace!)}
-      remote={remote}
-      audioWish={audioWish}
-      micWish={micWish}
-      onLeave={onLeave}
-    />
+    <>
+      <SessionOverlay
+        {...props}
+        target={remote ? targetFromRemote(remote) : targetFromWorkspace(workspace!)}
+        remote={remote}
+        audioWish={audioWish}
+        micWish={micWish}
+        onLeave={onLeave}
+      />
+      {/* App-wide: the failures that outlive the menu. */}
+      <ErrorToast />
+    </>
   );
 }
 
@@ -202,6 +208,7 @@ describe('SessionOverlay activity', () => {
         readSessionId: () => null,
         readFiles: () => null,
         readRemoteClipboard: () => '',
+        watchRemoteClipboard: () => () => undefined,
       },
     } as unknown as React.RefObject<DesktopPaneHandle>;
     signIn({ username: 'marc' });
@@ -677,6 +684,7 @@ describe('SessionOverlay kasmvnc files', () => {
   const kasmPane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
@@ -865,6 +873,7 @@ describe('SessionOverlay kasmvnc audio', () => {
   const kasmPane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
@@ -1054,6 +1063,7 @@ describe('SessionOverlay state across closing the menu', () => {
   const pane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
@@ -1129,6 +1139,100 @@ describe('SessionOverlay state across closing the menu', () => {
     expect(stop).not.toHaveBeenCalled();
     expect(audioMock.startPlayback).toHaveBeenCalledOnce();
   });
+
+  it('keeps a half-built key remap rule', async () => {
+    await open('vnc');
+    await userEvent.selectOptions(screen.getByLabelText('Source key'), '0xffeb');
+    await userEvent.selectOptions(screen.getByLabelText('Send instead'), '0xffe9');
+
+    await closeAndReopen();
+
+    expect(screen.getByLabelText('Source key')).toHaveValue('0xffeb');
+    expect(screen.getByLabelText('Send instead')).toHaveValue('0xffe9');
+  });
+
+  describe('files', () => {
+    const upload =
+      vi.fn<(files: File[], dir: string) => Promise<{ stored: number; dir: string }>>();
+    const list = vi.fn((dir: string) =>
+      Promise.resolve(dir ? [{ name: 'notes.txt', dir: false }] : [{ name: 'srv', dir: true }]),
+    );
+    const transport = { sftp: true as const, list, upload };
+    const openInFolder = async () => {
+      signIn({ username: 'marc' });
+      const { container } = renderWithProviders(
+        <Overlay
+          remote={{
+            id: 'r1',
+            ownerId: 'u1',
+            name: 'box',
+            hostname: '203.0.113.10',
+            port: 22,
+            protocol: 'ssh',
+            createdAt: '',
+            updatedAt: '',
+          }}
+          protocol="ssh"
+          capabilities={{
+            clipboardCopy: true,
+            clipboardPaste: true,
+            ...noGrants,
+            fileUpload: true,
+          }}
+          pane={
+            {
+              current: { ...pane.current, readFiles: () => transport },
+            } as unknown as React.RefObject<DesktopPaneHandle>
+          }
+        />,
+      );
+      await userEvent.click(screen.getByTitle(/session menu/i));
+      await userEvent.click(await screen.findByText(/srv/));
+      await screen.findByText(/notes.txt/);
+      await userEvent.upload(
+        container.querySelector('input[type=file]') as HTMLInputElement,
+        new File(['hello'], 'a.txt'),
+      );
+    };
+    afterEach(() => {
+      upload.mockReset();
+      list.mockClear();
+    });
+
+    it('keeps the folder, the running upload and its result', async () => {
+      let stored: (done: { stored: number; dir: string }) => void = () => {};
+      upload.mockReturnValue(new Promise((resolve) => (stored = resolve)));
+      await openInFolder();
+
+      await closeAndReopen();
+
+      expect(await screen.findByText(/notes.txt/)).toBeInTheDocument();
+      // Still running: no second one on top.
+      expect(screen.getByLabelText('Uploading…')).toBeDisabled();
+      const listed = list.mock.calls.length;
+      stored({ stored: 1, dir: 'srv' });
+      expect(await screen.findByText('1 file uploaded')).toBeInTheDocument();
+      // The folder shown is read again, for the new file.
+      await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(listed));
+
+      await closeAndReopen();
+      expect(screen.getByText('1 file uploaded')).toBeInTheDocument();
+    });
+
+    it('shows an upload that fails once the menu is closed', async () => {
+      let fail: (status: number) => void = () => {};
+      upload.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await openInFolder();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'Session menu' })).toBeNull();
+
+      fail(413);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "File transfer failed: Too large for this workspace's upload limit",
+      );
+    });
+  });
 });
 
 describe('SessionOverlay place and keyboard', () => {
@@ -1139,6 +1243,7 @@ describe('SessionOverlay place and keyboard', () => {
       readSessionId: () => null,
       readFiles: () => null,
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       focusDesktop,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
@@ -1169,6 +1274,7 @@ describe('SessionOverlay place and keyboard', () => {
     vi.restoreAllMocks();
     focusDesktop.mockReset();
     onLeave.mockReset();
+    delete (navigator as { clipboard?: unknown }).clipboard;
     apiMock.api.post.mockReset();
   });
 
@@ -1212,6 +1318,82 @@ describe('SessionOverlay place and keyboard', () => {
     expect(focusDesktop).not.toHaveBeenCalled();
   });
 
+  // A press in a client's iframe never reaches this page as a focusin: the
+  // window loses the focus, then the document names the iframe.
+  const pressInIframe = () => {
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(screen.getByText('desktop'));
+    fireEvent.blur(window);
+  };
+
+  it("closes on a press in a client's iframe", async () => {
+    await open();
+    pressInIframe();
+    await waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it('stays open when the window alone loses the focus', async () => {
+    await open();
+    fireEvent.blur(window);
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(menu()).toBeInTheDocument();
+  });
+
+  it('leaves Escape to the desktop while pinned, unless the focus is in the menu', async () => {
+    let escape = false;
+    const unwatch = watchTakenKeys((taken) => (escape = taken.escape));
+    try {
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Keep the menu open' }));
+      expect(escape).toBe(true);
+
+      await userEvent.click(screen.getByText('desktop'));
+      expect(escape).toBe(false);
+      await userEvent.keyboard('{Escape}');
+      expect(menu()).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('heading', { name: 'Clipboard' }));
+      expect(escape).toBe(true);
+      pressInIframe();
+      await waitFor(() => expect(escape).toBe(false));
+      vi.restoreAllMocks();
+
+      // Closed from the desktop, then opened again: the menu has the focus.
+      await userEvent.click(screen.getByText('desktop'));
+      await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}');
+      expect(menu()).toBeNull();
+      await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}');
+      expect(menu()).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      expect(menu()).toBeNull();
+    } finally {
+      unwatch();
+    }
+  });
+
+  it('follows what the desktop copies while the menu is open', async () => {
+    let text = 'old';
+    let copied = () => {};
+    const live = pane.current as DesktopPaneHandle;
+    vi.spyOn(live, 'readRemoteClipboard').mockImplementation(() => text);
+    vi.spyOn(live, 'watchRemoteClipboard').mockImplementation((onChange) => {
+      copied = onChange;
+      return () => undefined;
+    });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+
+    text = 'new';
+    act(() => copied());
+
+    expect(screen.getByLabelText('Received from workspace')).toHaveValue('new');
+    // "Copied" was said of the old text.
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenLastCalledWith('new');
+  });
+
   it('leaves the session', async () => {
     await open();
     await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
@@ -1230,6 +1412,19 @@ describe('SessionOverlay place and keyboard', () => {
     apiMock.api.post.mockRejectedValueOnce(new Error('refused by the webhook'));
     await userEvent.click(pause);
     expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/pause');
+    expect(await screen.findByRole('alert')).toHaveTextContent('refused by the webhook');
+  });
+
+  it('shows a refused pause once the menu is closed', async () => {
+    let refuse: (e: Error) => void = () => {};
+    apiMock.api.post.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await userEvent.keyboard('{Escape}');
+    expect(menu()).toBeNull();
+
+    refuse(new Error('refused by the webhook'));
+
     expect(await screen.findByRole('alert')).toHaveTextContent('refused by the webhook');
   });
 });

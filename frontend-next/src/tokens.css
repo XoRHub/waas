@@ -121,7 +121,7 @@
   --waas-flask: var(--waas-accent);
 }
 
-/* Page level only: what lies over a desktop (the pull-down, the idle warning)
+/* Page level only: what lies over a desktop (the connect and idle warnings)
    is dark in both themes (a nested .dark), and its main buttons keep the
    primary color of the page. */
 .dark:where(:root) {

@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SessionFiles } from '@/components/SessionFiles';
 import { Section } from '@/components/sessionOverlay/Section';
@@ -11,12 +12,11 @@ export function FilesSection({
   transport,
   maxUploadBytes,
   onActivity,
-}: {
+  state,
+}: Pick<ComponentProps<typeof SessionFiles>, 'maxUploadBytes' | 'onActivity' | 'state'> & {
   section: Extract<MenuSection, { id: 'files' }>;
   protocol: string;
   transport: FilesTransport | null;
-  maxUploadBytes?: number;
-  onActivity: () => void;
 }) {
   const { t } = useTranslation();
   const controls = section.controls && !!transport;
@@ -30,6 +30,7 @@ export function FilesSection({
           canDownload={section.download}
           maxUploadBytes={maxUploadBytes}
           onActivity={onActivity}
+          state={state}
         />
       )}
       {section.unenforced && <UnenforcedWarning protocol={protocol} />}

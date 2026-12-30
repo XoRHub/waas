@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
-import type { FileEntry, FilesTransport } from '@/lib/sessionFiles';
+import type { FileEntry, FilesState, FilesTransport } from '@/lib/sessionFiles';
+import { useErrorToastStore } from '@/stores/errorToastStore';
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -51,6 +52,7 @@ export function SessionFiles({
   canDownload,
   maxUploadBytes,
   onActivity,
+  state: [{ dir, busy, uploaded, generation }, setState],
 }: {
   /** Stable for the session: a new one restarts the listing. */
   transport: FilesTransport;
@@ -60,10 +62,14 @@ export function SessionFiles({
   maxUploadBytes?: number;
   /** Feeds the session's idle timer while a transfer runs. */
   onActivity?: () => void;
+  /** The caller's: a transfer outlives this section, which the session menu
+   *  unmounts when it closes. */
+  state: [FilesState, Dispatch<SetStateAction<FilesState>>];
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(maxUploadBytes);
-  const [dir, setDir] = useState('');
+  const patch = (change: Partial<FilesState>) => setState((s) => ({ ...s, ...change }));
+  const setDir = (dir: string) => patch({ dir });
   // The last listing received, with the request it answers.
   const [listing, setListing] = useState<{
     transport: FilesTransport;
@@ -73,12 +79,6 @@ export function SessionFiles({
   } | null>(null);
   // Failures are kept as the status they came with and worded at render.
   const [error, setError] = useState<number | null>(null);
-  // Of the last transfer, either way.
-  const [uploadError, setUploadError] = useState<number | null>(null);
-  const [uploaded, setUploaded] = useState<number | null>(null);
-  const [busy, setBusy] = useState<'upload' | 'download' | null>(null);
-  // Bumped after an upload so the listing shows the new files.
-  const [generation, setGeneration] = useState(0);
 
   // null while the folder shown is loading or could not be listed: the
   // listing of another folder says nothing of it.
@@ -112,21 +112,23 @@ export function SessionFiles({
     };
   }, [transport, dir, generation]);
 
-  // Runs one transfer, its failure shown under the listing.
+  // Runs one transfer. Its failure goes to the toast: the menu may be
+  // closed by then.
   const transfer = async (kind: 'upload' | 'download', run: () => Promise<void>) => {
-    setBusy(kind);
-    setUploadError(null);
+    patch({ busy: kind });
+    useErrorToastStore.getState().dismiss();
     // A transfer in progress is not an idle session, however long it
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
       await run();
     } catch (e: unknown) {
-      setUploadError(typeof e === 'number' ? e : 0);
+      const reason = errorText(t, typeof e === 'number' ? e : 0);
+      useErrorToastStore.getState().show(t('overlay.filesTransferFailed', { reason }));
     } finally {
       clearInterval(keepActive);
       onActivity?.();
-      setBusy(null);
+      patch({ busy: null });
     }
   };
 
@@ -146,7 +148,7 @@ export function SessionFiles({
           : null;
       if (question && !window.confirm(question)) return;
     }
-    setUploaded(null);
+    patch({ uploaded: null });
     // What the cap bounds: the whole request, or each file over SFTP.
     const sizes = files.map((f) => f.size);
     const size = transport.sftp ? Math.max(...sizes) : sizes.reduce((n, s) => n + s, 0);
@@ -160,10 +162,13 @@ export function SessionFiles({
       const cap = transport.refresh ? caps?.fileUploadMaxBytes : limit;
       if (cap && size > cap) throw 413;
       const done = await transport.upload(files, dir);
-      setUploaded(done.stored);
       // Show where they landed.
-      setDir(done.dir);
-      setGeneration((g) => g + 1);
+      setState((s) => ({
+        ...s,
+        uploaded: done.stored,
+        dir: done.dir,
+        generation: s.generation + 1,
+      }));
     });
   };
 
@@ -266,7 +271,6 @@ export function SessionFiles({
           })}
         </p>
       )}
-      {uploadError !== null && <p className="text-muted">{errorText(t, uploadError)}</p>}
       <p className="text-muted">
         {t(
           `overlay.filesHint${transport.sftp ? 'Remote' : ''}${

@@ -31,7 +31,7 @@ export function ClipboardSection({
 }) {
   const { t } = useTranslation();
   const receivedId = useId();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string>();
   // A denied direction names its gate: the user's own disable-* connection
   // setting (undoable: re-enable there, reconnect) reads differently from
   // an admin policy denial — mislabeling one as the other was a bug.
@@ -123,13 +123,17 @@ export function ClipboardSection({
                     type="button"
                     onClick={() =>
                       void navigator.clipboard.writeText(received).then(
-                        () => setCopied(true),
+                        () => setCopied(received),
                         () => undefined, // refused: the text is there to select
                       )
                     }
                     className="btn font-semibold hover:bg-tint hover:text-on-tint"
                   >
-                    {t(copied ? 'overlay.clipboardCopied' : 'overlay.clipboardCopyReceived')}
+                    {t(
+                      copied === received
+                        ? 'overlay.clipboardCopied'
+                        : 'overlay.clipboardCopyReceived',
+                    )}
                   </button>
                 )}
               </div>

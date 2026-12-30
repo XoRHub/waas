@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
+import { NEW_KEY_RULE } from '@/lib/keyboard';
 import { useAuthProviders, useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
@@ -154,6 +155,7 @@ function PreferencesCard() {
   const user = useAuthStore((s) => s.user)!;
   const update = useUpdateProfile({ inlineError: true });
   const [saved, setSaved] = useState(false);
+  const keyRuleDraft = useState(NEW_KEY_RULE);
 
   const save = (prefs: Partial<NonNullable<typeof user.preferences>>) => {
     setSaved(false);
@@ -275,6 +277,7 @@ function PreferencesCard() {
           <KeyRemapEditor
             value={user.preferences?.keyRemap ?? {}}
             onChange={(keyRemap) => save({ keyRemap })}
+            draft={keyRuleDraft}
           />
         </div>
       </fieldset>

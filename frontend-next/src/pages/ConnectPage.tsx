@@ -134,7 +134,7 @@ function WorkspaceConnect({ id }: { id: string }) {
   const workspaces = useWorkspaces();
   const templates = useTemplates();
   const catalog = useCatalog();
-  const resume = useWorkspaceAction();
+  const resume = useWorkspaceAction({ inlineError: true });
   const wokeRef = useRef(false);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
@@ -275,7 +275,7 @@ function WorkspaceConnect({ id }: { id: string }) {
   );
 }
 
-// DesktopView is the actual desktop stream + overlay + leave bar.
+// DesktopView is the actual desktop stream + its session menu.
 function DesktopView({
   target,
   remote,
@@ -350,11 +350,6 @@ function DesktopView({
         // receive keystrokes on open is broken, not accessible.
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
-        tabActions={
-          <button onClick={leave} className="font-medium text-ink hover:underline">
-            {t('connect.leave')}
-          </button>
-        }
         // Retry is a fresh /connect: new session and token (a KasmVNC iframe
         // cannot outlive its token's expiry on its own).
         loader={{

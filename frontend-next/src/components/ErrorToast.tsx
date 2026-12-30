@@ -13,7 +13,7 @@ export function ErrorToast() {
   if (!toast) return null;
   return createPortal(
     // Top right, below the page header: the bottom and the top centre of a
-    // session belong to the idle warning and the pull-down tab. Keyed so a
+    // session belong to the idle warning and the connect warnings. Keyed so a
     // new failure is a new alert, announced again.
     <div
       key={toast.id}

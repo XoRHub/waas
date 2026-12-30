@@ -26,6 +26,7 @@ import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { runtimeSections, type RuntimeSection } from '@/dialogs/runtimeSections';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvRow } from '@/lib/envRows';
+import { confirmPause } from '@/lib/lifecycle';
 import { canOverrideField } from '@/lib/overrides';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
@@ -604,12 +605,7 @@ export function CreateWorkspaceDialog({
               setSlotDialogOpen(false);
               submitCreate(true);
             } else {
-              const sibling = runningWorkspaces.find((ws) => ws.id === choice.pauseId);
-              if (
-                sibling?.homeDeletionPending &&
-                !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
-              )
-                return;
+              if (!confirmPause(runningWorkspaces.find((ws) => ws.id === choice.pauseId))) return;
               // Chain: pause the chosen sibling, wait for its slot, then
               // create. A lost race (another tab grabbed the slot) surfaces
               // as the usual server denial in the create dialog footer.

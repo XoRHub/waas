@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useProtocolMeta,
@@ -9,12 +9,13 @@ import {
 } from '@/hooks/useApi';
 import { Icon } from '@/components/Icon';
 import { TargetLogo } from '@/components/SessionCard';
-import { agentFiles, type FilesTransport } from '@/lib/sessionFiles';
+import { agentFiles, FILES_AT_ROOT, type FilesTransport } from '@/lib/sessionFiles';
 import { watchActivity } from '@/components/viewers/activity';
 import { connectionKey } from '@/lib/connectionKey';
 import { allowedParams } from '@/lib/userParams';
 import { profileWithParams, remoteParamsInput } from '@/lib/sessionParams';
-import { bindKeyboardLock } from '@/lib/keyboard';
+import { bindKeyboardLock, NEW_KEY_RULE } from '@/lib/keyboard';
+import { confirmPause } from '@/lib/lifecycle';
 import { startMicrophone, startPlayback } from '@/lib/kasmAudio';
 import { useAudioLink, type AudioWish } from '@/hooks/useAudioLink';
 import { ClipboardSection } from '@/components/sessionOverlay/ClipboardSection';
@@ -86,9 +87,20 @@ export function SessionOverlay({
   const [pasteOn, setPasteOn] = useState<boolean | null>(null);
   const [paramDraft, setParamDraft] = useState<Record<string, string>>({});
   // Manual clipboard exchange (the only remote→local path without the
-  // Clipboard API). Refreshed each time the overlay opens.
-  const [receivedClip, setReceivedClip] = useState('');
+  // Clipboard API).
+  const receivedClip = useSyncExternalStore(
+    useCallback(
+      (onChange) => {
+        const { current } = pane;
+        return current ? current.watchRemoteClipboard(onChange) : () => undefined;
+      },
+      [pane],
+    ),
+    () => pane.current?.readRemoteClipboard() ?? '',
+  );
   const [clipDraft, setClipDraft] = useState('');
+  const keyRuleDraft = useState(NEW_KEY_RULE);
+  const files = useState(FILES_AT_ROOT);
   // The live session id the Files section and the kasmvnc audio links
   // address. Read at mount and at each menu toggle (the effect depends on
   // `open`). The overlay only exists while connected, so a reconnect
@@ -103,8 +115,6 @@ export function SessionOverlay({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSid(pane.current?.readSessionId() ?? null);
     setSftp(pane.current?.readFiles() ?? null);
-    if (!open) return;
-    setReceivedClip(pane.current?.readRemoteClipboard() ?? '');
   }, [open, pane, capabilities]);
   const isRemote = target.kind === 'remote';
   const workspaceId = isRemote ? '' : target.id;
@@ -113,22 +123,34 @@ export function SessionOverlay({
     setOpen(false);
     pane.current?.focusDesktop();
   };
-  useMenuShortcut(() => (open ? close() : setOpen(true)));
-  useEscape(open, close);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [focusInside, setFocusInside] = useState(true);
+  const toggle = () => {
+    if (open) return close();
+    setFocusInside(true);
+    setOpen(true);
+  };
+  useMenuShortcut(toggle);
+  // Beside a pinned menu the user works in the desktop: Escape is its key.
+  useEscape(open && (!pinned || focusInside), close);
   // The menu takes the keyboard, or Tab would stay the desktop's.
-  const focusOnMount = useCallback((node: HTMLDivElement | null) => node?.focus(), []);
   useEffect(() => {
-    if (!open || pinned) return;
-    const closeOnDesktop = () => {
-      if (document.activeElement?.closest('[role=application]')) setOpen(false);
+    if (open) menuRef.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const followFocus = () => {
+      const focused = document.activeElement;
+      setFocusInside(!!menuRef.current?.contains(focused));
+      if (!pinned && focused?.closest('[role=application]')) setOpen(false);
     };
     // A press in a client's iframe only tells this page that it lost the
     // focus, before naming the iframe.
-    const onBlur = () => setTimeout(closeOnDesktop);
-    document.addEventListener('focusin', closeOnDesktop);
+    const onBlur = () => setTimeout(followFocus);
+    document.addEventListener('focusin', followFocus);
     window.addEventListener('blur', onBlur);
     return () => {
-      document.removeEventListener('focusin', closeOnDesktop);
+      document.removeEventListener('focusin', followFocus);
       window.removeEventListener('blur', onBlur);
     };
   }, [open, pinned]);
@@ -261,6 +283,7 @@ export function SessionOverlay({
               updateRemap.mutate({ preferences: { ...user?.preferences, keyRemap } })
             }
             error={updateRemap.error}
+            draft={keyRuleDraft}
           />
         );
 
@@ -303,6 +326,7 @@ export function SessionOverlay({
             transport={isRemote ? sftp : agent}
             maxUploadBytes={capabilities?.fileUploadMaxBytes}
             onActivity={markActive}
+            state={files}
           />
         );
 
@@ -358,13 +382,7 @@ export function SessionOverlay({
         <button
           type="button"
           onClick={() => {
-            // Pausing is a boundary: it deletes a home awaiting deletion.
-            if (
-              target.homeDeletionPending &&
-              !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
-            )
-              return;
-            pause.mutate({ id: target.id, action: 'pause' });
+            if (confirmPause(target)) pause.mutate({ id: target.id, action: 'pause' });
           }}
           // The page follows once the workspace is down.
           disabled={pause.isPending || pause.isSuccess}
@@ -386,10 +404,10 @@ export function SessionOverlay({
   return (
     <div ref={watchMenu} className="contents">
       {/* Out of the way of the native menus: their handles are on the left
-          edge, the figures of Selkies and the pull-down at the top center. */}
+          edge, the figures of Selkies at the top center. */}
       <button
         type="button"
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={toggle}
         title={`${t('overlay.title')} (Ctrl+Alt+M)`}
         aria-label={t('overlay.title')}
         aria-expanded={open}
@@ -410,7 +428,7 @@ export function SessionOverlay({
 
       {open && (
         <div
-          ref={focusOnMount}
+          ref={menuRef}
           role="dialog"
           aria-label={t('overlay.title')}
           tabIndex={-1}
@@ -464,11 +482,6 @@ export function SessionOverlay({
             )}
             {sections.map(renderSection)}
           </div>
-          {pause.isError && (
-            <p role="alert" className="px-4.5 py-2 break-words text-danger">
-              {pause.error.message}
-            </p>
-          )}
           {!top && <div className="flex gap-2 border-t border-line p-4.5 pt-3">{actions}</div>}
         </div>
       )}

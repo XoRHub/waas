@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { InfoTip } from '@/components/InfoTip';
@@ -11,11 +12,10 @@ export function KeyRemapSection({
   section,
   value,
   onChange,
+  draft,
   error,
-}: {
+}: ComponentProps<typeof KeyRemapEditor> & {
   section: Extract<MenuSection, { id: 'keyRemap' }>;
-  value: Record<string, string>;
-  onChange: (value: Record<string, string>) => void;
   error: Error | null;
 }) {
   const { t } = useTranslation();
@@ -37,7 +37,7 @@ export function KeyRemapSection({
             {t('keyRemap.hint')}{' '}
             <InfoTip label={t('keyRemap.helpLabel')}>{t('keyRemap.help')}</InfoTip>
           </p>
-          <KeyRemapEditor value={value} onChange={onChange} />
+          <KeyRemapEditor value={value} onChange={onChange} draft={draft} />
           {error && <p className="text-danger">{error.message}</p>}
         </>
       )}

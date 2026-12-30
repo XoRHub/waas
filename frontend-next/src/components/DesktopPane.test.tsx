@@ -257,7 +257,13 @@ describe('DesktopPane', () => {
     act(() => guac.instances[0].showFrame());
 
     // Two status regions: the pane's own state (visually hidden once connected) first.
-    expect(screen.getAllByRole('status')[1].textContent).toContain('not applied: enable-audio');
+    const notice = screen.getAllByRole('status')[1];
+    expect(notice.textContent).toContain('not applied: enable-audio');
+    // Not the desktop's, and a press on it leaves the keyboard there.
+    expect(screen.getByRole('application').contains(notice)).toBe(false);
+    expect(fireEvent.mouseDown(notice)).toBe(false);
+    // Clear of the session menu's handle, on the top edge.
+    expect(notice.parentElement!.className).toContain('top-8');
     fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByRole('application'));
@@ -306,7 +312,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('connect.idleWarning');
-    // Outside the pane's stacking context, above the pull-down tab (z-20).
+    // Outside the pane's stacking context, above the connect warnings (z-20).
     expect(screen.getByRole('application').contains(alert)).toBe(false);
     expect(alert.className).toContain('z-30');
     expect(onStateChange).toHaveBeenLastCalledWith('connected');

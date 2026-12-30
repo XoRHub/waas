@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import type { Workspace } from '@/types';
 
 /**
@@ -36,3 +37,8 @@ const TRANSIENT = new Set<EffectivePhase>([
 export function isTransient(ws: Workspace): boolean {
   return TRANSIENT.has(effectivePhase(ws));
 }
+
+/** Whether to go on with a pause: it is a boundary, which deletes a home
+ * awaiting deletion, so the user is asked first. */
+export const confirmPause = (ws?: Pick<Workspace, 'homeDeletionPending'>) =>
+  !ws?.homeDeletionPending || window.confirm(i18n.t('portal.drift.homeDeletionPauseConfirm'));

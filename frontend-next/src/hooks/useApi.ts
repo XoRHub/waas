@@ -187,9 +187,10 @@ export function useWakeRemoteWorkspace() {
   });
 }
 
-export function useWorkspaceAction() {
+export function useWorkspaceAction({ inlineError = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: inlineError ? undefined : toastError,
     mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' }) =>
       api.post<Workspace>(`/api/v1/workspaces/${id}/${action}`),
     onSuccess: () => {
@@ -203,7 +204,7 @@ export function useWorkspaceAction() {
 // Pause, then wait until the operator reports the desktop stopped: until
 // then it still holds its running slot, and a start would be refused.
 export function usePauseAndWait() {
-  const pause = useWorkspaceAction();
+  const pause = useWorkspaceAction({ inlineError: true });
   return useMutation({
     mutationFn: async (id: string) => {
       await pause.mutateAsync({ id, action: 'pause' });

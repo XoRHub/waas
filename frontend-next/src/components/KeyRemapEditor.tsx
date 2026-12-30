@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import Guacamole from 'guacamole-common-js';
 import { useLatest } from '@/hooks/useLatest';
 import { addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
-import { charKeysym, KEYSYM_PRESETS, keysymHex, keysymName } from '@/lib/keyboard';
+import {
+  charKeysym,
+  KEYSYM_PRESETS,
+  keysymHex,
+  keysymName,
+  type NEW_KEY_RULE,
+} from '@/lib/keyboard';
 
 const CAPTURE = '__capture__';
 const KEYBOARD = '⌨';
@@ -178,13 +184,16 @@ function KeyPicker({
 export function KeyRemapEditor({
   value,
   onChange,
+  draft: [{ source, target }, setDraft],
 }: {
   value: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
+  /** The rule being built: the caller's, as the session menu unmounts this. */
+  draft: [typeof NEW_KEY_RULE, Dispatch<SetStateAction<typeof NEW_KEY_RULE>>];
 }) {
   const { t } = useTranslation();
-  const [source, setSource] = useState('');
-  const [target, setTarget] = useState(KEYSYM_PRESETS[0].keysym);
+  const setSource = (source: string) => setDraft((d) => ({ ...d, source }));
+  const setTarget = (target: string) => setDraft((d) => ({ ...d, target }));
 
   const rules = Object.entries(value);
 
