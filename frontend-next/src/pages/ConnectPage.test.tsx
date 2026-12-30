@@ -1,12 +1,5 @@
 // @vitest-environment jsdom
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useState,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,7 +7,6 @@ import { useLocation } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { ConnectionState } from '@/components/DesktopPane';
-import { PullDownTab } from '@/components/PullDownTab';
 import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import type { RemoteWorkspace, SessionCapabilities, Workspace } from '@/types';
 import en from '@/i18n/locales/en.json';
@@ -59,7 +51,7 @@ vi.mock('react-router', async (importOriginal) => {
 });
 
 // Stub the Guacamole canvas: report `pane.initial` (connected by default,
-// so the leave bar renders); reconnect() reads as connecting, like the
+// so the session menu renders); reconnect() reads as connecting, like the
 // real pane.
 const pane = vi.hoisted(() => ({
   initial: 'connected' as 'connected' | 'failed',
@@ -78,10 +70,8 @@ vi.mock('@/components/DesktopPane', () => ({
     onCapabilities,
     onUpstreamUnreachable,
     ref,
-    tabActions,
     loader,
   }: {
-    tabActions?: ReactNode;
     loader: SessionLoaderLook;
     onStateChange: (s: ConnectionState) => void;
     onUpstreamUnreachable?: () => void;
@@ -122,8 +112,10 @@ vi.mock('@/components/DesktopPane', () => ({
       readFiles: () => null,
       // Read when the menu opens.
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       // Fed by input in the session menu.
       markActive: () => undefined,
+      focusDesktop: () => undefined,
     }));
     return (
       <>
@@ -133,35 +125,30 @@ vi.mock('@/components/DesktopPane', () => ({
           text={state}
         />
         <div data-testid="desktop-pane" />
-        {pane.initial === 'connected' && (
-          <PullDownTab actions={tabActions} warnings={[]} onDismiss={() => undefined} />
-        )}
       </>
     );
   },
 }));
 
-describe('leave bar hit-box', () => {
-  // Regression guard: the full-width wrapper used to default to
-  // pointer-events auto and swallowed every click on the top band of the
-  // remote desktop (e.g. the XFCE Applications menu, top-left), because
-  // the label's translateY(-100%) hides it visually without shrinking
-  // the wrapper's hit-test box. Clicks must pass through everywhere
-  // except the pull-tab and the leave label itself.
-  it('lets clicks through the wrapper, keeps the tab and button interactive', async () => {
+describe('open session', () => {
+  it('is left from the session menu', async () => {
     signIn({ username: 'marc' });
-    renderWithProviders(<ConnectPage />);
-
-    const button = await screen.findByRole('button', { name: 'Leave session' });
-
-    const label = button.parentElement!;
-    const wrapper = label.parentElement!;
-    const pullTab = wrapper.firstElementChild!;
-
-    expect(wrapper.className).toContain('pointer-events-none');
-    expect(wrapper.className).toContain('inset-x-0');
-    expect(pullTab.className).toContain('pointer-events-auto');
-    expect(label.className).toContain('pointer-events-auto');
+    let location: ReturnType<typeof useLocation>;
+    const Spy = () => {
+      location = useLocation();
+      return null;
+    };
+    renderWithProviders(
+      <>
+        <ConnectPage />
+        <Spy />
+      </>,
+    );
+    await userEvent.click(await screen.findByTitle(/session menu/i));
+    // The menu's button is the only one.
+    await userEvent.click(screen.getByRole('button', { name: /leave/i }));
+    await waitFor(() => expect(location.key).not.toBe('default'));
+    expect(location!.pathname).toBe('/');
   });
 });
 

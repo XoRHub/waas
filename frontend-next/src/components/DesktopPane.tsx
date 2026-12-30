@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectionState, ViewerHandle } from '@/components/viewers/types';
@@ -16,8 +15,8 @@ import { api, ApiError } from '@/lib/api';
 import { connectionKey } from '@/lib/connectionKey';
 import { viewerComponentFor } from '@/components/viewers/viewerComponents';
 import { watchActivity } from '@/components/viewers/activity';
-import { PullDownTab } from '@/components/PullDownTab';
 import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
+import { WarningList } from '@/components/WarningList';
 import { useAuthStore } from '@/stores/authStore';
 import type { ConnectResult, SessionCapabilities, WorkspaceConnectionPrefs } from '@/types';
 
@@ -43,6 +42,8 @@ export interface DesktopPaneHandle {
   sendClipboard: (text: string) => void;
   /** Last text the desktop clipboard sent us (overlay manual fallback). */
   readRemoteClipboard: () => string;
+  /** Calls `onChange` at each such text; returns the stop function. */
+  watchRemoteClipboard: (onChange: () => void) => () => void;
   /** The live session id (null where the viewer has no portal-side
    *  route, or before it connected) — the overlay's Files section
    *  addresses the session's waas-agent with it. */
@@ -53,6 +54,8 @@ export interface DesktopPaneHandle {
   /** Input outside the pane that belongs to its session (the session
    *  menu, an upload in progress): feeds the pane's idle timer. */
   markActive: () => void;
+  /** Hands the keyboard to the desktop. */
+  focusDesktop: () => void;
 }
 
 /**
@@ -81,8 +84,6 @@ export const DesktopPane = forwardRef<
     autoFocus?: boolean;
     /** The session's sound is on (the session menu's switch). */
     sound?: boolean;
-    /** The page's own buttons, in the pull-down next to the warnings. */
-    tabActions?: ReactNode;
     /** What the page adds to the loader, its buttons included. */
     loader?: SessionLoaderLook;
   }
@@ -96,7 +97,6 @@ export const DesktopPane = forwardRef<
     onCapabilities,
     autoFocus,
     sound,
-    tabActions,
     loader,
   },
   ref,
@@ -165,7 +165,7 @@ export const DesktopPane = forwardRef<
     [setBoth],
   );
 
-  // A banner button unmounts focused: hand the keyboard back to the desktop
+  // A banner button or the session menu unmounts focused: hand the keyboard back to the desktop
   // (the viewer's iframe, whose page passes it on to what held it in the
   // client, else the pane guacd reads).
   const focusDesktop = () => {
@@ -180,9 +180,11 @@ export const DesktopPane = forwardRef<
     sendClipboard: (text) => viewerRef.current?.sendClipboard(text),
     // The bridge outlives the viewers: read it here.
     readRemoteClipboard: () => clipboard.readRemoteClipboard(),
+    watchRemoteClipboard: clipboard.watchRemoteClipboard,
     readSessionId: () => viewerRef.current?.readSessionId?.() ?? null,
     readFiles: () => viewerRef.current?.files ?? null,
     markActive,
+    focusDesktop,
   }));
 
   useEffect(() => {
@@ -325,8 +327,8 @@ export const DesktopPane = forwardRef<
       </div>
       {/* Outside the pane: its keys and pointer are not the desktop's (nor
           activity: a press that removed the warning would land its click on
-          the desktop underneath). Above the pull-down tab, and at the bottom
-          so as not to cover its actions. */}
+          the desktop underneath). Above the connect warnings, and at the
+          bottom so as not to cover them. */}
       {state === 'connected' && idleWarning && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keeps focus where it is
         <div
@@ -347,15 +349,22 @@ export const DesktopPane = forwardRef<
           </button>
         </div>
       )}
-      {state === 'connected' && (
-        <PullDownTab
-          actions={tabActions}
-          warnings={warnings}
-          onDismiss={() => {
-            focusDesktop();
-            setWarnings([]);
-          }}
-        />
+      {/* Below the top edge, where the session menu may have its handle. */}
+      {state === 'connected' && warnings.length > 0 && (
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: keeps focus where it is
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="dark absolute top-8 left-1/2 z-20 max-h-1/2 w-max max-w-[min(28rem,90%)] -translate-x-1/2 overflow-y-auto rounded-md shadow-lg"
+        >
+          <WarningList
+            title={t('connect.warnings')}
+            warnings={warnings}
+            onClose={() => {
+              focusDesktop();
+              setWarnings([]);
+            }}
+          />
+        </div>
       )}
     </>
   );

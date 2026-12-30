@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionCapabilities } from '@/types';
 import { ClipboardLockParams, ClipboardLockPolicy } from '@/types';
 import { protocolMeta } from '@/test/protocolMeta';
-import { menu, type MenuSection } from './menu';
+import { menu, nativeMenu, type MenuSection } from './menu';
 
 const caps = (over: Partial<SessionCapabilities> = {}): SessionCapabilities => ({
   clipboardCopy: true,
@@ -27,9 +27,9 @@ describe('menu', () => {
   it.each(['vnc', 'rdp', 'ssh'])('orders the guacd sections of %s', (protocol) => {
     expect(ids(menu(protocol, caps(), protocolMeta, inCluster))).toEqual([
       'view',
-      'keyRemap',
-      'protocolSwitch',
       'clipboard',
+      'protocolSwitch',
+      'keyRemap',
       'params',
     ]);
   });
@@ -38,13 +38,13 @@ describe('menu', () => {
     const all = caps({ fileUpload: true, audioPlayback: true });
     expect(ids(menu('kasmvnc', all, protocolMeta, inCluster))).toEqual([
       'view',
-      'keyRemap',
-      'protocolSwitch',
-      'clipboard',
       'files',
+      'clipboard',
       'audio',
-      'config',
+      'protocolSwitch',
+      'keyRemap',
       'params',
+      'config',
     ]);
   });
 
@@ -54,7 +54,7 @@ describe('menu', () => {
   it('orders the selkies sections: no portal-side files, audio or config', () => {
     const all = caps({ fileUpload: true, fileDownload: true, audioPlayback: true });
     const m = menu('selkies', all, protocolMeta, inCluster);
-    expect(ids(m)).toEqual(['view', 'keyRemap', 'protocolSwitch', 'clipboard', 'params']);
+    expect(ids(m)).toEqual(['view', 'clipboard', 'protocolSwitch', 'keyRemap', 'params']);
     expect(section(m, 'keyRemap')).toMatchObject({ state: 'unavailable' });
     expect(section(m, 'clipboard')).toMatchObject({
       live: false,
@@ -265,7 +265,7 @@ describe('menu', () => {
   describe('while the protocol metadata is unknown (loading, failed, cell missing)', () => {
     it('keeps the guacd remap and live clipboard toggles from the grants', () => {
       const m = menu('vnc', caps({ clipboardPaste: false }), undefined, inCluster);
-      expect(ids(m)).toEqual(['view', 'keyRemap', 'protocolSwitch', 'clipboard', 'params']);
+      expect(ids(m)).toEqual(['view', 'clipboard', 'protocolSwitch', 'keyRemap', 'params']);
       expect(section(m, 'keyRemap')).toEqual({ id: 'keyRemap', state: 'unknown' });
       expect(section(m, 'clipboard')).toEqual({
         id: 'clipboard',
@@ -279,7 +279,7 @@ describe('menu', () => {
 
     it('keeps the kasmvnc clipboard read-only and the granted sidecar sections, without remap', () => {
       const m = menu('kasmvnc', caps({ fileUpload: true }), [], inCluster);
-      expect(ids(m)).toEqual(['view', 'protocolSwitch', 'clipboard', 'files', 'config', 'params']);
+      expect(ids(m)).toEqual(['view', 'files', 'clipboard', 'protocolSwitch', 'params', 'config']);
       expect(section(m, 'clipboard')).toMatchObject({ state: 'unknown', live: false });
     });
 
@@ -291,6 +291,15 @@ describe('menu', () => {
         controls: false,
       });
     });
+  });
+
+  it.each([
+    ['selkies', undefined, 'Selkies'],
+    ['kasmvnc', { showSidebar: 'true' }, 'KasmVNC'],
+    ['kasmvnc', undefined, undefined],
+    ['vnc', undefined, undefined],
+  ])('knows the client drawing its own menu: %s %o', (protocol, extras, client) => {
+    expect(nativeMenu(protocol, caps({ extras }))).toBe(client);
   });
 
   it('falls back to unknown on a capability state it does not know', () => {

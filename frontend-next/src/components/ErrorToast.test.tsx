@@ -50,7 +50,7 @@ it('shows the failure until dismissed', async () => {
 });
 
 // The bottom centre of a session is the idle warning ("Stay connected"),
-// its top centre the pull-down tab, and a page's top its header.
+// its top centre the connect warnings, and a page's top its header.
 it('sits top right, below the header', () => {
   renderWithProviders(<ErrorToast />);
   act(() => useErrorToastStore.getState().show('volume is in use'));

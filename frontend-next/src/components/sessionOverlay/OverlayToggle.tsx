@@ -1,3 +1,4 @@
+import { Icon } from '@/components/Icon';
 import { LiveChip } from '@/components/ParamField';
 
 export function OverlayToggle({
@@ -16,20 +17,18 @@ export function OverlayToggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label
-      className={`flex items-center justify-between gap-2 rounded-md bg-surface/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-      title={allowed ? undefined : deniedReason}
-    >
-      <span className="flex items-center gap-1.5">
-        {label}
-        {live && allowed && <LiveChip />}
-        {!allowed && <span className="text-xs">🔒</span>}
+    <label className="flex min-h-9 items-center justify-between gap-3">
+      <span>
+        <span className="flex items-center gap-1.5 text-base">
+          {label}
+          {live && allowed && <LiveChip />}
+          {!allowed && <Icon name="lock" className="size-4" />}
+        </span>
+        {!allowed && <span className="block text-muted">{deniedReason}</span>}
       </span>
       <input
         type="checkbox"
-        className="accent-ok"
+        className="switch"
         checked={checked}
         disabled={!allowed}
         onChange={(e) => onChange(e.target.checked)}

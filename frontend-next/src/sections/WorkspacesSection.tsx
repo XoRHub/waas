@@ -18,7 +18,7 @@ import {
   useWorkspaces,
 } from '@/hooks/useApi';
 import { useListView } from '@/hooks/useListView';
-import { effectivePhase } from '@/lib/lifecycle';
+import { confirmPause, effectivePhase } from '@/lib/lifecycle';
 import { openWorkspace } from '@/lib/openWorkspace';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { workspaceSizing } from '@/lib/sizing';
@@ -96,7 +96,7 @@ function WorkspaceCard({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const action = useWorkspaceAction();
+  const action = useWorkspaceAction({ inlineError: true });
   const remove = useDeleteWorkspace();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
@@ -137,13 +137,7 @@ function WorkspaceCard({
   };
 
   const onToggle = () => {
-    // Pausing is a boundary: it deletes a home awaiting deletion.
-    if (
-      !workspace.paused &&
-      workspace.homeDeletionPending &&
-      !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
-    )
-      return false;
+    if (!workspace.paused && !confirmPause(workspace)) return false;
     action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
     return true;
   };
