@@ -152,6 +152,20 @@ describe('SelkiesViewer', () => {
     elsewhere.remove();
   });
 
+  it('shows the desktop 10 s after the client is ready when no first frame is told', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { frame, onStateChange } = mount();
+      await waitFor(() => expect(frame()).not.toBeNull());
+      await report(frame()!, 'ready');
+      expect(onStateChange).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(onStateChange).toHaveBeenCalledWith('connected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('fails on a page that is not the client instead of showing it as a desktop', async () => {
     const { frame, onStateChange, onEnd } = mount();
     await waitFor(() => expect(frame()).not.toBeNull());

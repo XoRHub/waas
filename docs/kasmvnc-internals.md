@@ -448,8 +448,9 @@ served from another origin than the portal's (§ Two hostnames).
   `failed` within 3 s is not the wrapper (an ingress error, a session
   that ended since its cookie was set): the pane shows the failure.
 - **Focus.** The portal only ever focuses its iframe, and by itself
-  only once per session (the first `connected`, the first `ready`) and
-  after one of its own banners. The page passes the focus it receives
+  only once per session (`frontend`: the first `connected`, the first
+  `ready`; `frontend-next`: the first frame, or its 10 s fallback, § First
+  frame) and after one of its own banners. The page passes the focus it receives
   on to the client, down to the element that last held the keyboard
   there, in a task of its own: Chrome drops a `focus()` made while the
   window's `focus` event is still being dispatched.

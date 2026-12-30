@@ -112,6 +112,7 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
     } else if (next === 'connected') {
       frameRef.current?.awaitFrame();
     } else if (next) {
+      frameRef.current?.cancelFrameWait();
       onStateChange(next);
     } else if (action === 'fullscreen' && value === 'Fullscreen clicked') {
       // Embedded KasmVNC asks its parent to perform fullscreen instead

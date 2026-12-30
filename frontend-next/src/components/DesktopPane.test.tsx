@@ -1089,6 +1089,24 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(container.querySelector('iframe')).toBeNull();
   });
 
+  it('shows the desktop 10 s after the connection when no first frame is told', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { onStateChange, fromClient } = await renderKasm();
+      fromClient({ action: 'connection_state', value: 'connected' });
+      // A connection lost in the meantime takes its wait with it.
+      fromClient({ action: 'connection_state', value: 'reconnecting' });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(onStateChange).not.toHaveBeenCalledWith('connected');
+
+      fromClient({ action: 'connection_state', value: 'connected' });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Files and sound ride the agent route's own cookie: left to expire,
   // they die a few minutes into the session.
   it.each(['fileUpload', 'fileDownload', 'audioPlayback', 'microphone'] as const)(
@@ -1249,13 +1267,10 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   });
 
   it('ignores messages from another window or another origin', async () => {
-    const { onStateChange, fromClient } = await renderKasm();
+    const { onStateChange, fromFrame } = await renderKasm();
 
-    fromClient({ action: 'connection_state', value: 'connected' }, { source: window });
-    fromClient(
-      { action: 'connection_state', value: 'connected' },
-      { origin: 'https://evil.example' },
-    );
+    fromFrame({ waas: 'frame' }, { source: window });
+    fromFrame({ waas: 'frame' }, { origin: 'https://evil.example' });
 
     expect(onStateChange).not.toHaveBeenCalledWith('connected');
   });

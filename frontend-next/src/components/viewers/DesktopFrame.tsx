@@ -28,6 +28,8 @@ export interface DesktopFrameHandle {
   /** The client is connected: onDrawn follows, at the desktop's first frame
    *  or without it after a while. */
   awaitFrame: () => void;
+  /** The connection is lost: nothing to wait for any more. */
+  cancelFrameWait: () => void;
   /** Text for the desktop clipboard (the client's manual exchange). */
   sendClipboard: (text: string) => void;
 }
@@ -98,6 +100,7 @@ export const DesktopFrame = forwardRef<DesktopFrameHandle, Props>(function Deskt
       if (drawn.current) latest.current.onDrawn();
       else undrawn.current = setTimeout(() => latest.current.onDrawn(), FIRST_FRAME_MS);
     },
+    cancelFrameWait: () => clearTimeout(undrawn.current),
     sendClipboard: (text) => post({ waas: 'clipboard', text }),
   }));
 
