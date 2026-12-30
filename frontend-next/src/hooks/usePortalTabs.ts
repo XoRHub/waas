@@ -15,7 +15,7 @@ export function useToPortal() {
  * policy (or the admin role) opts the user in. Someone already on it sees it
  * before the quota answers.
  */
-export function useRemoteEnabled(tab: PortalTab) {
+export function useRemoteEnabled(tab?: PortalTab) {
   const quota = useQuota();
   return quota.data?.data.features?.remoteWorkspaces ?? (tab === 'remote' && quota.isPending);
 }

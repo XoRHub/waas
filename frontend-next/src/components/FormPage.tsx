@@ -5,8 +5,9 @@ import { Icon } from '@/components/Icon';
 import { PortalHeader, type PortalTab } from '@/components/PortalHeader';
 import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 
-/** A page that is one form: the portal header, the way back to its tab, the
- * title, the fields, and the buttons, always in sight. */
+/** A page of settings: the portal header, the way back to its tab, the title,
+ * the fields, and the buttons, always in sight. It is one form, or holds its
+ * own when it has no `onSubmit`. */
 export function FormPage({
   tab,
   icon,
@@ -16,7 +17,8 @@ export function FormPage({
   children,
   ...form
 }: {
-  tab: 'workspaces' | 'remote';
+  /** Absent: a page of the account, under no tab. */
+  tab?: 'workspaces' | 'remote';
   icon?: ReactNode;
   title: string;
   /** After the title, on its line. */
@@ -36,6 +38,9 @@ export function FormPage({
     heading.current?.focus({ preventScroll: true });
   }, []);
 
+  // Typed as a form: without onSubmit, the other props of one are absent too.
+  const Panel = (form.onSubmit ? 'form' : 'div') as 'form';
+
   return (
     <div className="flex-1">
       <PortalHeader
@@ -44,7 +49,7 @@ export function FormPage({
         onSelect={(tab: PortalTab) => navigate('/', { state: { tab } })}
       />
       <main className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
-        <form {...form} className="panel">
+        <Panel {...form} className="panel">
           <div className="px-4 pt-6 sm:px-9 sm:pt-9">
             <button
               type="button"
@@ -52,7 +57,9 @@ export function FormPage({
               className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
             >
               <Icon name="chevron" className="size-5 rotate-90" />
-              {tab === 'remote' ? t('remote.tab') : t('portal.tabWorkspaces')}
+              {!tab && t('profile.backToPortal')}
+              {tab === 'workspaces' && t('portal.tabWorkspaces')}
+              {tab === 'remote' && t('remote.tab')}
             </button>
             <div className="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
               <div className="flex max-w-full items-center gap-4">
@@ -80,7 +87,7 @@ export function FormPage({
               </div>
             </div>
           )}
-        </form>
+        </Panel>
       </main>
     </div>
   );

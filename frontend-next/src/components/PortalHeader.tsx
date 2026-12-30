@@ -11,7 +11,8 @@ export function PortalHeader({
   remoteEnabled,
   onSelect,
 }: {
-  active: PortalTab;
+  /** Absent: on none of them. */
+  active?: PortalTab;
   remoteEnabled: boolean;
   onSelect: (tab: PortalTab) => void;
 }) {
