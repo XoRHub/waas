@@ -23,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
@@ -444,26 +445,41 @@ func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, k
 		return s.fetchByID(ctx, actor, id)
 	}
 	var ws *waasv1alpha2.Workspace
-	var err error
-	if keepVolume {
-		ws, err = fetch()
-	} else {
-		ws, err = retryUpdate(ctx, s.kube, "workspace", fetch, func(ws *waasv1alpha2.Workspace) error {
-			if ws.Annotations == nil {
-				ws.Annotations = map[string]string{}
-			}
-			ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
-			return nil
-		})
-		if err != nil {
-			err = s.refused(ctx, actor, id, err)
+	homeUnknown := false
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		var err error
+		if ws, err = fetch(); err != nil {
+			return err
 		}
+		stamped := ws.Annotations[waasv1alpha2.AnnotationDeleteHome] == "true"
+		// Already being deleted with its home: the operator may have erased it.
+		homeUnknown = homeUnknown || (keepVolume && stamped && !ws.DeletionTimestamp.IsZero())
+		// A delete that failed can leave its stamp behind, and the operator
+		// would still erase the home on it.
+		if stamped == keepVolume {
+			setDeleteHome(ws, !keepVolume)
+			if err := s.kube.Update(ctx, ws); err != nil {
+				return s.refused(ctx, actor, id, fmt.Errorf("updating workspace %s: %w", ws.Name, err))
+			}
+		}
+		only := client.Preconditions{UID: &ws.UID}
+		if keepVolume {
+			// An erase request may stamp the workspace since the read above.
+			only.ResourceVersion = &ws.ResourceVersion
+		}
+		if err := s.kube.Delete(ctx, ws, only); err != nil {
+			if !keepVolume {
+				s.dropDeleteHome(ctx, id)
+			}
+			return fmt.Errorf("deleting workspace %s: %w", ws.Name, err)
+		}
+		return nil
+	})
+	if apierrors.IsConflict(err) {
+		return apierror.Conflict("workspace was modified concurrently; retry the request")
 	}
 	if err != nil {
 		return err
-	}
-	if err := s.kube.Delete(ctx, ws); err != nil {
-		return fmt.Errorf("deleting workspace %s: %w", ws.Name, err)
 	}
 	// Close the workspace's open sessions NOW rather than leaving them
 	// "active" on a dead target. Failure is logged, not returned: the CR
@@ -478,11 +494,47 @@ func (s *WorkspaceService) Delete(ctx context.Context, actor Actor, id string, k
 			fmt.Sprintf("name=%s openSessions=%d", ws.Name, n))
 	}
 	detail := fmt.Sprintf("name=%s keepVolume=%t", ws.Name, keepVolume)
+	if homeUnknown {
+		detail = fmt.Sprintf("name=%s keepVolume=unknown", ws.Name)
+	}
 	if asAdmin {
 		detail += fmt.Sprintf(" owner=%s via=admin", ws.Spec.Owner)
 	}
 	s.audit.Record(ctx, actor, "workspace.deleted", "workspace", id, detail)
 	return nil
+}
+
+// setDeleteHome adds or removes the stamp the operator erases the home on.
+func setDeleteHome(ws *waasv1alpha2.Workspace, erase bool) {
+	if !erase {
+		delete(ws.Annotations, waasv1alpha2.AnnotationDeleteHome)
+		return
+	}
+	if ws.Annotations == nil {
+		ws.Annotations = map[string]string{}
+	}
+	ws.Annotations[waasv1alpha2.AnnotationDeleteHome] = "true"
+}
+
+// dropDeleteHome takes the stamp back after a failed delete, best-effort and
+// even when the request is gone. A workspace being deleted all the same keeps
+// it: the user asked for that erase.
+func (s *WorkspaceService) dropDeleteHome(ctx context.Context, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_, err := retryUpdate(ctx, s.kube, "workspace", func() (*waasv1alpha2.Workspace, error) {
+		ws, err := s.findByUID(ctx, id)
+		if err == nil && !ws.DeletionTimestamp.IsZero() {
+			return nil, apierror.NotFound("workspace is being deleted")
+		}
+		return ws, err
+	}, func(ws *waasv1alpha2.Workspace) error {
+		setDeleteHome(ws, false)
+		return nil
+	})
+	if err != nil && !apierror.IsNotFound(err) && !apierrors.IsNotFound(err) {
+		slog.Error("removing the delete-home stamp of a failed delete failed", "workspace", id, "error", err)
+	}
 }
 
 // paramRights is what the protocolParams right is judged on: the user as
