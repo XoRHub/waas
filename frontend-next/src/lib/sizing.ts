@@ -38,11 +38,9 @@ export const templateSizing = (tpl?: {
   limits?: Record<string, string>;
 }): Amounts => ({ ...tpl?.requests, ...tpl?.limits });
 
-// A workspace's own sizing, over its template's.
-export const workspaceSizing = (ws: Workspace, tpl?: WorkspaceTemplate): Amounts => ({
-  ...templateSizing(tpl),
-  ...ws.runtime?.resources,
-});
+// A workspace's own sizing replaces its template's whole block, as on the server.
+export const workspaceSizing = (ws: Workspace, tpl?: WorkspaceTemplate): Amounts =>
+  ws.runtime?.resources ?? templateSizing(tpl);
 
 // What the user did not touch is never resized: that value stays on the
 // slider even outside today's bounds (the server enforces the caps).

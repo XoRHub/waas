@@ -19,16 +19,12 @@ import {
 } from '@/hooks/useApi';
 import { effectivePhase } from '@/lib/lifecycle';
 import { openWorkspace } from '@/lib/openWorkspace';
-import { displayCpu, displayMemory, parseCpu, parseMemory } from '@/lib/quantity';
+import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { workspaceSizing } from '@/lib/sizing';
 import { targetFromWorkspace } from '@/lib/target';
 import { templateIcon } from '@/lib/templates';
 import { useAuthStore } from '@/stores/authStore';
 import type { Workspace, WorkspaceTemplate } from '@/types';
-
-// A quantity this parser does not know is shown as the server wrote it.
-const show = (q: string, parse: (q: string) => number, display: (n: number) => string) =>
-  Number.isNaN(parse(q)) ? q : display(parse(q));
 
 export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
@@ -153,9 +149,11 @@ function WorkspaceCard({
       workspace.homeDeletionPending &&
       !window.confirm(t('portal.drift.homeDeletionPauseConfirm'))
     )
-      return;
+      return false;
     action.mutate({ id: workspace.id, action: workspace.paused ? 'resume' : 'pause' });
+    return true;
   };
+  const mainButton = useRef<HTMLButtonElement>(null);
   const toggleDisabled = action.isPending || settling;
   const down = phase === 'Paused' || phase === 'Stopped';
   const failed = phase === 'Failed';
@@ -178,8 +176,8 @@ function WorkspaceCard({
         phase={phase}
         stateNote={nextTransitionLabel(workspace.nextTransition)}
         specs={[
-          cpu && show(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
-          memory && show(memory, parseMemory, displayMemory),
+          cpu && showQuantity(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
+          memory && showQuantity(memory, parseMemory, displayMemory),
         ]
           .filter(Boolean)
           .join(', ')}
@@ -211,6 +209,7 @@ function WorkspaceCard({
         buttons={
           <>
             <button
+              ref={mainButton}
               type="button"
               onClick={failed ? () => setEventsOpen(true) : onOpen}
               disabled={phase === 'Terminating'}
@@ -222,7 +221,10 @@ function WorkspaceCard({
             {!workspace.paused && !down && !failed && phase !== 'Terminating' && (
               <button
                 type="button"
-                onClick={onToggle}
+                // Pausing unmounts this button: keep the focus on the card.
+                onClick={() => {
+                  if (onToggle()) mainButton.current?.focus();
+                }}
                 disabled={toggleDisabled}
                 aria-label={t('portal.pause')}
                 title={t('portal.pause')}

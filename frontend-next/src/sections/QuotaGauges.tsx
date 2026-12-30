@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuota } from '@/hooks/useApi';
-import { parseCpu, parseMemory } from '@/lib/quantity';
+import { parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 
 const inCores = (q: string) => parseCpu(q) / 1000;
 const inGi = (q: string) => parseMemory(q) / parseMemory('1Gi');
@@ -26,19 +26,24 @@ const fillColor = (ratio: number) => {
 function Gauge({ label, used, limit, parse, unit = '' }: GaugeProps) {
   const { t } = useTranslation();
   const max = limit == null ? NaN : parse(limit);
-  const show = (q: string, suffix: string) => {
-    const n = parse(q);
-    // A quantity this parser does not know is shown as the server wrote it.
-    return Number.isNaN(n) ? q : `${Math.round(n * 100) / 100}${suffix}`;
-  };
+  const show = (q: string, suffix: string) =>
+    showQuantity(q, parse, (n) => `${Math.round(n * 100) / 100}${suffix}`);
   // The limit carries the unit for both, when it has one.
   const value = `${show(used, Number.isNaN(max) ? unit : '')} / ${
-    limit == null ? t('portal.quotaUnlimited') : show(limit, unit)
+    limit == null ? '∞' : show(limit, unit)
   }`;
   const text = (
     <div className="flex flex-col text-sm sm:flex-row sm:flex-wrap sm:justify-between sm:gap-x-2">
       <span>{label}</span>
-      <span className="font-semibold">{value}</span>
+      {limit == null ? (
+        // The sign is for the eyes; screen readers get the word.
+        <span className="font-semibold">
+          <span aria-hidden="true">{value}</span>
+          <span className="sr-only">{value.replace('∞', t('portal.quotaUnlimited'))}</span>
+        </span>
+      ) : (
+        <span className="font-semibold">{value}</span>
+      )}
     </div>
   );
 

@@ -85,10 +85,17 @@ describe('workspace card', () => {
     limits: { memory: '4Gi' },
   };
 
-  it("shows the template's name and sizing, the workspace's own sizing first", async () => {
+  it("shows the template's name, and the workspace's own sizing over the template's", async () => {
     await show({ phase: 'Running', runtime: { resources: { cpu: '1500m' } } }, [template]);
     expect(await screen.findByText('XFCE desktop')).toBeInTheDocument();
-    expect(screen.getByText('1.5 vCPU, 4 Gi')).toBeInTheDocument();
+    // The override replaces the whole block: no memory from the template.
+    expect(screen.getByText('1.5 vCPU')).toBeInTheDocument();
+  });
+
+  it('keeps the focus on the card when its pause button goes away', async () => {
+    await show({ phase: 'Running' });
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.getByRole('button', { name: 'Open desktop' })).toHaveFocus();
   });
 
   it('invents no sizing when the template is unknown', async () => {

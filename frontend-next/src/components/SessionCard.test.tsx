@@ -60,6 +60,13 @@ describe('SessionCard description', () => {
   it('shows the template description, or nothing', () => {
     renderCard(target({ description: 'Full XFCE desktop.' }));
     expect(screen.getByText('Full XFCE desktop.')).toHaveAttribute('title', 'Full XFCE desktop.');
+    cleanup();
+    renderCard(target());
+    expect(screen.queryByText('Full XFCE desktop.')).toBeNull();
+    // Nothing takes its place under the title.
+    expect(screen.getByRole('heading').parentElement!.nextElementSibling).not.toHaveClass(
+      'truncate',
+    );
   });
 });
 
@@ -110,8 +117,29 @@ describe('SessionCard protocols', () => {
 
     const badge = await screen.findByRole('button', { name: /^KasmVNC\s*Experimental$/ });
     expect(badge).toHaveAccessibleDescription(en.portal.experimentalHint);
-    // jsdom applies no CSS: assert the variant that reveals the bubble.
-    expect(screen.getByRole('tooltip').className).toContain('group-has-[:focus-visible]:block');
+    // jsdom applies no CSS: assert the class that shows the bubble.
+    const bubble = screen.getByRole('tooltip');
+    expect(bubble).toHaveClass('hidden');
+    for (let i = 0; i < 5 && document.activeElement !== badge; i++) await userEvent.tab();
+    expect(bubble).toHaveClass('block');
+    await userEvent.keyboard('{Escape}');
+    expect(bubble).toHaveClass('hidden');
+    expect(badge).toHaveFocus();
+  });
+
+  it('toggles the explanation on tap, and closes it on a tap elsewhere', async () => {
+    renderCard(target({ templateDrifted: false, protocolSettingsIgnored: true }));
+    const badge = screen.getByRole('button', { name: en.portal.settingsIgnored.badge });
+    const bubble = screen.getByRole('tooltip');
+    const tap = (on: Element) => userEvent.pointer({ keys: '[TouchA]', target: on });
+
+    await tap(badge);
+    expect(bubble).toHaveClass('block');
+    await tap(badge);
+    expect(bubble).toHaveClass('hidden');
+    await tap(badge);
+    await tap(screen.getByRole('heading'));
+    expect(bubble).toHaveClass('hidden');
   });
 
   it('ignores the flag of an inactive protocol', async () => {

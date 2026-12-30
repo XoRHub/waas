@@ -18,7 +18,14 @@ import {
   parseCpu,
   parseMemory,
 } from '@/lib/quantity';
-import { CPU_STEP, MEM_STEP, keepStored, sizingBounds, workspaceSizing } from '@/lib/sizing';
+import {
+  CPU_STEP,
+  MEM_STEP,
+  keepStored,
+  sizingBounds,
+  templateSizing,
+  workspaceSizing,
+} from '@/lib/sizing';
 import { useAuthStore } from '@/stores/authStore';
 import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
@@ -117,12 +124,16 @@ export function WorkspaceRuntimeForm({
   const remaining = (kind: 'cpu' | 'memory', parse: (s: string) => number, current?: string) => {
     const limit = q?.limits?.[kind];
     if (!limit) return undefined;
-    return parse(limit) - parse(q?.used?.[kind] ?? '0') + (current ? parse(current) : 0);
+    // An amount the sizing leaves out is counted at the image default.
+    const counted = current ?? image?.defaults?.[kind];
+    return parse(limit) - parse(q?.used?.[kind] ?? '0') + (counted ? parse(counted) : 0);
   };
   const sized = sizingBounds({
     image,
     quota: q,
     current: { cpu: currentCpu, memory: currentMem },
+    // Last resort for an amount the workspace's own sizing leaves out.
+    requests: templateSizing(template),
     left: {
       cpu: remaining('cpu', parseCpu, currentCpu),
       memory: remaining('memory', parseMemory, currentMem),

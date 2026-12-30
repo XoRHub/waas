@@ -57,3 +57,13 @@ export function displayMemory(bytes: number): string {
   const gi = bytes / MEMORY_UNITS.Gi;
   return `${Math.round(gi * 10) / 10} Gi`;
 }
+
+/** A quantity the parser does not know is shown as the server wrote it. */
+export function showQuantity(
+  q: string,
+  parse: (q: string) => number,
+  display: (n: number) => string,
+): string {
+  const n = parse(q);
+  return Number.isNaN(n) ? q : display(n);
+}

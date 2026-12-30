@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
+import { Hint } from '@/components/InfoTip';
 import { Menu, MenuItem } from '@/components/Menu';
 import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
@@ -20,29 +21,6 @@ const STAGES: Record<Tone | 'remote', string> = {
   error: '[--stage:var(--waas-error-bg)]',
   remote: '[--stage:var(--waas-stage-remote)]',
 };
-
-/**
- * A button explaining itself in a bubble, under the nearest relative box so
- * that it never overflows the card. focus-visible: a mouse click leaves
- * nothing open; touch has no hover, so there a tap opens it.
- */
-function Hint({ tip, children, ...button }: { tip: ReactNode } & ComponentProps<'button'>) {
-  const id = useId();
-  return (
-    <span className="group contents">
-      <button type="button" aria-describedby={id} {...button}>
-        {children}
-      </button>
-      <span
-        id={id}
-        role="tooltip"
-        className="pointer-events-none absolute inset-x-2 top-full z-30 mt-1 hidden space-y-1 rounded-md bg-ink px-3 py-2 text-left text-sm font-normal text-surface shadow-lg group-hover:block group-has-[:focus-visible]:block pointer-coarse:group-focus-within:block"
-      >
-        {tip}
-      </span>
-    </span>
-  );
-}
 
 /** The notice across the foot of the stage: why, when, what to do. The
  * deletion of the home volume outranks the update that causes it. */
@@ -109,7 +87,6 @@ function Protocols({ target }: { target: SessionTarget }) {
     <div
       role="group"
       aria-label={t('portal.protocol')}
-      title={several ? t('portal.switchProtocolHint') : undefined}
       className="ml-auto flex flex-wrap items-center justify-end gap-1"
     >
       {target.protocols.map(({ name }) => {
@@ -141,6 +118,7 @@ function Protocols({ target }: { target: SessionTarget }) {
             type="button"
             aria-pressed={name === active}
             onClick={() => switchTo(name)}
+            title={name === active ? undefined : t('portal.switchProtocolHint')}
             disabled={pending}
             className={`focus-ring ${
               name === active

@@ -59,6 +59,8 @@ const submit = async () => userEvent.click(screen.getByRole('button', { name: 'A
 describe('WorkspaceRuntimeForm', () => {
   beforeEach(() => {
     signIn({ username: 'marc' });
+    apiMock.route('/api/v1/catalog', []);
+    apiMock.route('/api/v1/me/quota', { policy: 'default' });
     apiMock.route('/api/v1/workspace-templates', [
       template(['env', 'nodeSelector', 'tolerations', 'resources', 'metadata', 'schedule']),
     ]);
@@ -231,6 +233,24 @@ describe('WorkspaceRuntimeForm', () => {
     fireEvent.change(memory, { target: { value: String(1024 ** 3) } });
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '350m', memory: '1Gi' } });
+  });
+
+  it('starts an amount the stored sizing leaves out at the template value, within quota', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      { ...template(['resources']), requests: { memory: '2Gi' } },
+    ]);
+    apiMock.route('/api/v1/catalog', [{ templates: ['xfce'], defaults: { memory: '4Gi' } }]);
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { memory: '8Gi' },
+      used: { memory: '8Gi' },
+    });
+    renderForm(workspace({ resources: { cpu: '1' } }));
+
+    // The quota counts the image default for it: that room is given back.
+    const memory = await screen.findByRole('slider', { name: /Memory/ });
+    await waitFor(() => expect(memory).toHaveValue(String(parseMemory('4Gi'))));
+    expect(memory).toHaveAttribute('max', String(parseMemory('4Gi')));
   });
 
   it('an env-only edit leaves off-step sizing alone', async () => {

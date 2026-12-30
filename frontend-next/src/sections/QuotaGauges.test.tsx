@@ -74,10 +74,12 @@ it('has one segment per unit up to 12, a single bar above or for a fraction', as
   expect(fills(await gauge('Memory'))).toHaveLength(1);
 });
 
-it('says unlimited, without a gauge, when the policy sets no limit', async () => {
+it('shows ∞, read as unlimited, without a gauge, when the policy sets no limit', async () => {
   open({ usedWorkspaces: 3, used: { storage: '52Gi' } });
-  expect(await screen.findByText('3 / unlimited')).toBeInTheDocument();
-  expect(screen.getByText('52 Gi / unlimited')).toBeInTheDocument();
+  expect(await screen.findByText('3 / ∞')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getByText('52 Gi / ∞')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getByText('3 / unlimited')).toHaveClass('sr-only');
+  expect(screen.getByText('52 Gi / unlimited')).toHaveClass('sr-only');
   expect(screen.queryByRole('meter')).toBeNull();
 });
 
