@@ -16,16 +16,27 @@ export interface SliderBounds {
 
 // clampRange derives one slider's bounds: min from the image, max from
 // min(image.max, policy.perWorkspace, remaining aggregate), initial from the
-// first defined default (then clamped).
+// current value, else the first defined default (then clamped). The floor and
+// the uncapped range are a UI choice, not a bound: a current value widens them.
 // Never snapped to the slider step: that would resize a 350m workspace to 250m.
 export function clampRange(
-  candidates: { min?: number; maxes: (number | undefined)[]; defaults: (number | undefined)[] },
+  candidates: {
+    min?: number;
+    maxes: (number | undefined)[];
+    current?: number;
+    defaults: (number | undefined)[];
+  },
   floor: number,
 ): SliderBounds {
-  const min = candidates.min ?? floor;
+  const current = Number.isNaN(candidates.current) ? undefined : candidates.current;
+  const min = candidates.min ?? Math.min(floor, current ?? floor);
   const maxes = candidates.maxes.filter((v): v is number => v !== undefined && !Number.isNaN(v));
-  const max = maxes.length > 0 ? Math.max(min, Math.min(...maxes)) : min * 16;
-  const preferred = candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
+  const max =
+    maxes.length > 0
+      ? Math.max(min, Math.min(...maxes))
+      : Math.max((candidates.min ?? floor) * 16, current ?? 0);
+  const preferred =
+    current ?? candidates.defaults.find((v) => v !== undefined && !Number.isNaN(v)) ?? min;
   const initial = Math.min(Math.max(preferred, min), max);
   return { min, max, initial };
 }
@@ -117,8 +128,8 @@ export function sizingBounds({
       {
         min: read(image?.min?.[kind]),
         maxes: [read(image?.max?.[kind]), read(quota?.perWorkspace?.[kind]), left[kind]],
+        current: read(current?.[kind]),
         defaults: [
-          read(current?.[kind]),
           read(image?.defaults?.[kind]),
           read(quota?.defaults?.[kind]),
           read(requests?.[kind]),
