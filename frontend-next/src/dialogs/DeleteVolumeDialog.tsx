@@ -4,6 +4,7 @@ import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
 import type { useDeleteVolume } from '@/hooks/useApi';
 import { useConfirmByName } from '@/hooks/useConfirmByName';
+import { ownerFullLabel } from '@/lib/owner';
 import { volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume } from '@/types';
 
@@ -58,7 +59,7 @@ export function DeleteVolumeDialog({
           })}
         </p>
         {volume.ownerUsername && (
-          <p>{t('volumes.deleteVolumeOwner', { owner: volume.ownerUsername })}</p>
+          <p>{t('volumes.deleteVolumeOwner', { owner: ownerFullLabel(volume) })}</p>
         )}
         {confirm.field}
       </div>

@@ -244,13 +244,15 @@ type Workspace struct {
 	OwnerID     string `json:"ownerId"`
 	// OwnerUsername is resolved for admin listings only (the fleet view
 	// groups by owner); best-effort — empty when the owner is gone.
-	OwnerUsername string    `json:"ownerUsername,omitempty"`
-	Phase         string    `json:"phase"`
-	OS            string    `json:"os,omitempty"`
-	Protocol      string    `json:"protocol,omitempty"`
-	Paused        bool      `json:"paused"`
-	Message       string    `json:"message,omitempty"`
-	CreatedAt     time.Time `json:"createdAt"`
+	OwnerUsername string `json:"ownerUsername,omitempty"`
+	// OwnerDisplayName follows OwnerUsername; empty too when unset.
+	OwnerDisplayName string    `json:"ownerDisplayName,omitempty"`
+	Phase            string    `json:"phase"`
+	OS               string    `json:"os,omitempty"`
+	Protocol         string    `json:"protocol,omitempty"`
+	Paused           bool      `json:"paused"`
+	Message          string    `json:"message,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
 	// Namespace is where the workloads run (empty = platform namespace)
 	// and WorkloadName the frozen Deployment/Service name — display-only.
 	Namespace    string `json:"namespace,omitempty"`
@@ -342,9 +344,11 @@ type RetainedVolume struct {
 	OwnerID   string `json:"ownerId"`
 	// OwnerUsername is resolved for admin listings only (the fleet view
 	// groups by owner); best-effort — empty when the owner is gone.
-	OwnerUsername   string     `json:"ownerUsername,omitempty"`
-	OriginWorkspace string     `json:"originWorkspace,omitempty"`
-	RetainedAt      *time.Time `json:"retainedAt,omitempty"`
+	OwnerUsername string `json:"ownerUsername,omitempty"`
+	// OwnerDisplayName follows OwnerUsername; empty too when unset.
+	OwnerDisplayName string     `json:"ownerDisplayName,omitempty"`
+	OriginWorkspace  string     `json:"originWorkspace,omitempty"`
+	RetainedAt       *time.Time `json:"retainedAt,omitempty"`
 }
 
 // ScheduledTransition is the next planned up/down change of a workspace.
@@ -356,18 +360,20 @@ type ScheduledTransition struct {
 // RemoteWorkspaceAdmin is one row of the admin fleet's remote-workspaces
 // tab: metadata + owner + last connection (never credentials).
 type RemoteWorkspaceAdmin struct {
-	ID              string     `json:"id"`
-	OwnerID         string     `json:"ownerId"`
-	OwnerUsername   string     `json:"ownerUsername,omitempty"`
-	Name            string     `json:"name"`
-	Hostname        string     `json:"hostname"`
-	Port            int32      `json:"port"`
-	Protocol        string     `json:"protocol"`
-	MACAddress      string     `json:"macAddress,omitempty"`
-	HasCredentials  bool       `json:"hasCredentials"`
-	LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
-	ActiveNow       bool       `json:"activeNow"`
-	CreatedAt       time.Time  `json:"createdAt"`
+	ID            string `json:"id"`
+	OwnerID       string `json:"ownerId"`
+	OwnerUsername string `json:"ownerUsername,omitempty"`
+	// OwnerDisplayName follows OwnerUsername; empty when unset.
+	OwnerDisplayName string     `json:"ownerDisplayName,omitempty"`
+	Name             string     `json:"name"`
+	Hostname         string     `json:"hostname"`
+	Port             int32      `json:"port"`
+	Protocol         string     `json:"protocol"`
+	MACAddress       string     `json:"macAddress,omitempty"`
+	HasCredentials   bool       `json:"hasCredentials"`
+	LastConnectedAt  *time.Time `json:"lastConnectedAt,omitempty"`
+	ActiveNow        bool       `json:"activeNow"`
+	CreatedAt        time.Time  `json:"createdAt"`
 }
 
 // WorkspaceProtocol is one connection option of a workspace.

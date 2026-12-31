@@ -72,7 +72,7 @@ func (h *WorkspaceHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdminList handles GET /api/v1/admin/workspaces — every user's
-// workspaces, OwnerUsername resolved (the fleet view groups by owner).
+// workspaces, owner names resolved (the fleet view groups by owner).
 func (h *WorkspaceHandler) AdminList(w http.ResponseWriter, r *http.Request) {
 	workspaces, err := h.svc.List(r.Context(), middleware.Actor(r), true)
 	if err != nil {

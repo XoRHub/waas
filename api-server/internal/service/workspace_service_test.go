@@ -342,14 +342,14 @@ func seedOwnedWorkspace(t *testing.T, f *remoteFixture, name, owner string) {
 // TestListResolvesOwnerUsernamesForAdmins pins the two listing scopes.
 // Fleet listing (all=true, /admin route): every workspace, OwnerUsername
 // resolved per row (best-effort — a deleted owner leaves it empty
-// without failing the List). Personal listing (all=false): the actor's
+// without failing the List), OwnerDisplayName following it. Personal listing (all=false): the actor's
 // OWN rows only — an admin's role never widens their "My Workspaces"
-// page — and no username enrichment.
+// page — and no owner-name enrichment.
 func TestListResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{
 		{ID: "admin1", Username: "boss", Role: auth.RoleAdmin},
-		{ID: "u1", Username: "alice"},
+		{ID: "u1", Username: "alice", DisplayName: "Alice Martin"},
 	}, nil)
 
 	seedOwnedWorkspace(t, f, "ws-admin", "admin1")
@@ -372,11 +372,31 @@ func TestListResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	if got := byName["ws-alice"].OwnerUsername; got != "alice" {
 		t.Fatalf("ws-alice owner username: want %q, got %q", "alice", got)
 	}
+	if got := byName["ws-alice"].OwnerDisplayName; got != "Alice Martin" {
+		t.Fatalf("ws-alice owner display name: got %q", got)
+	}
+	if got := byName["ws-admin"].OwnerDisplayName; got != "" {
+		t.Fatalf("owner without a display name must leave it empty, got %q", got)
+	}
 	if got := byName["ws-admin"].OwnerUsername; got != "boss" {
 		t.Fatalf("ws-admin owner username: want %q, got %q", "boss", got)
 	}
 	if got := byName["ws-orphan"].OwnerUsername; got != "" {
 		t.Fatalf("deleted owner must leave OwnerUsername empty, got %q", got)
+	}
+	if got := byName["ws-orphan"].OwnerDisplayName; got != "" {
+		t.Fatalf("deleted owner must leave OwnerDisplayName empty, got %q", got)
+	}
+
+	// The remote-workspaces tab of the same fleet.
+	if _, err := f.remote.Create(ctx, Actor{ID: "u1", Username: "alice", Role: string(auth.RoleAdmin)},
+		RemoteWorkspaceInput{Name: "lab", Hostname: "10.0.0.5", Port: 22, Protocol: "ssh"}); err != nil {
+		t.Fatalf("seeding remote workspace: %v", err)
+	}
+	remotes, err := f.remote.AdminList(ctx)
+	if err != nil || len(remotes) != 1 || remotes[0].OwnerUsername != "alice" ||
+		remotes[0].OwnerDisplayName != "Alice Martin" {
+		t.Fatalf("remote AdminList owner names: %+v, %v", remotes, err)
 	}
 
 	// The ADMIN's personal listing: own rows only — the fix's core
@@ -388,8 +408,11 @@ func TestListResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	if len(rows) != 1 || rows[0].Name != "ws-admin" {
 		t.Fatalf("admin's personal listing must only carry their own workspace, got %+v", rows)
 	}
+	if rows[0].OwnerUsername != "" || rows[0].OwnerDisplayName != "" {
+		t.Fatalf("admin's personal rows must not carry owner names, got %+v", rows[0])
+	}
 
-	// Non-admin: own rows only, no username enrichment (the caller knows
+	// Non-admin: own rows only, no owner-name enrichment (the caller knows
 	// their own name; skipping the lookup is deliberate).
 	alice := Actor{ID: "u1", Username: "alice", Role: "user"}
 	rows, err = f.workspace.List(ctx, alice, false)
@@ -399,8 +422,8 @@ func TestListResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	if len(rows) != 1 || rows[0].Name != "ws-alice" {
 		t.Fatalf("alice must see only her workspace, got %+v", rows)
 	}
-	if rows[0].OwnerUsername != "" {
-		t.Fatalf("personal rows must not carry OwnerUsername, got %q", rows[0].OwnerUsername)
+	if rows[0].OwnerUsername != "" || rows[0].OwnerDisplayName != "" {
+		t.Fatalf("personal rows must not carry owner names, got %+v", rows[0])
 	}
 }
 
@@ -587,13 +610,13 @@ func TestAdminDeleteWorksAcrossOwners(t *testing.T) {
 
 // TestListRetainedVolumesResolvesOwnerUsernamesForAdmins mirrors the
 // workspace-list contract on the volumes side of the fleet: the admin
-// listing (all=true) carries OwnerUsername best-effort, the personal
+// listing (all=true) carries the owner names best-effort, the personal
 // listing never pays the lookup.
 func TestListRetainedVolumesResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	ctx := context.Background()
 	f := newRemoteFixture(t, []model.User{
 		{ID: "admin1", Username: "boss", Role: auth.RoleAdmin},
-		{ID: "u1", Username: "alice"},
+		{ID: "u1", Username: "alice", DisplayName: "Alice Martin"},
 	}, nil)
 
 	seed := func(name, owner string) {
@@ -630,11 +653,17 @@ func TestListRetainedVolumesResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	if got := byName["home-alice"].OwnerUsername; got != "alice" {
 		t.Fatalf("home-alice owner username: want %q, got %q", "alice", got)
 	}
+	if got := byName["home-alice"].OwnerDisplayName; got != "Alice Martin" {
+		t.Fatalf("home-alice owner display name: got %q", got)
+	}
 	if got := byName["home-orphan"].OwnerUsername; got != "" {
 		t.Fatalf("deleted owner must leave OwnerUsername empty, got %q", got)
 	}
+	if got := byName["home-orphan"].OwnerDisplayName; got != "" {
+		t.Fatalf("deleted owner must leave OwnerDisplayName empty, got %q", got)
+	}
 
-	// Personal listing: own volumes only, no username enrichment.
+	// Personal listing: own volumes only, no owner-name enrichment.
 	alice := Actor{ID: "u1", Username: "alice", Role: "user"}
 	rows, err = f.workspace.ListRetainedVolumes(ctx, alice, false)
 	if err != nil {
@@ -643,8 +672,8 @@ func TestListRetainedVolumesResolvesOwnerUsernamesForAdmins(t *testing.T) {
 	if len(rows) != 1 || rows[0].Name != "home-alice" {
 		t.Fatalf("alice must see only her volume, got %+v", rows)
 	}
-	if rows[0].OwnerUsername != "" {
-		t.Fatalf("personal rows must not carry OwnerUsername, got %q", rows[0].OwnerUsername)
+	if rows[0].OwnerUsername != "" || rows[0].OwnerDisplayName != "" {
+		t.Fatalf("personal rows must not carry owner names, got %+v", rows[0])
 	}
 }
 

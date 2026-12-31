@@ -15,6 +15,7 @@ import {
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { formatDate, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
+import { ownerFullLabel, ownerLabel } from '@/lib/owner';
 import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume, Workspace } from '@/types';
 
@@ -64,9 +65,6 @@ export function FleetPage() {
   );
 }
 
-const ownerOf = (item: { ownerId: string; ownerUsername?: string }) =>
-  item.ownerUsername || item.ownerId;
-
 /** Case and accents aside: "Zoé" is found by "zoe". */
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -80,9 +78,18 @@ function DateCell({ iso }: { iso: string }) {
   );
 }
 
+/** The username on hover: two people can share a display name. */
+function OwnerCell({ item }: { item: Parameters<typeof ownerLabel>[0] }) {
+  return (
+    <td title={item.ownerDisplayName ? item.ownerUsername : undefined}>
+      <span className="block max-w-48 truncate">{ownerLabel(item)}</span>
+    </td>
+  );
+}
+
 // FleetList is the one dense list of every tab: search by name or person,
 // one line per object, sorted by owner then name.
-function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
+function FleetList<T extends Parameters<typeof ownerLabel>[0]>({
   query,
   empty,
   nameOf,
@@ -98,7 +105,7 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
   keep?: (item: T) => boolean;
   filters?: ReactNode;
   columns: string[];
-  row: (item: T, owner: string) => ReactNode;
+  row: (item: T) => ReactNode;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -114,9 +121,17 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
     .filter(
       (item) =>
         (keep?.(item) ?? true) &&
-        [nameOf(item), ownerOf(item)].some((text) => fold(text).includes(q)),
+        [nameOf(item), ownerLabel(item), item.ownerUsername ?? ''].some((text) =>
+          fold(text).includes(q),
+        ),
     )
-    .sort((a, b) => ownerOf(a).localeCompare(ownerOf(b)) || nameOf(a).localeCompare(nameOf(b)));
+    // The id keeps each of two namesakes' rows together.
+    .sort(
+      (a, b) =>
+        ownerLabel(a).localeCompare(ownerLabel(b)) ||
+        a.ownerId.localeCompare(b.ownerId) ||
+        nameOf(a).localeCompare(nameOf(b)),
+    );
 
   return (
     <>
@@ -156,7 +171,7 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
                 </th>
               </tr>
             </thead>
-            <tbody>{shown.map((item) => row(item, ownerOf(item)))}</tbody>
+            <tbody>{shown.map((item) => row(item))}</tbody>
           </table>
         </div>
       )}
@@ -231,7 +246,7 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
           t('admin.fleetPage.phase'),
           t('admin.fleetPage.created'),
         ]}
-        row={(ws, owner) => (
+        row={(ws) => (
           <tr key={ws.id} className="border-t border-line">
             <td>
               <span className="block font-bold">{nameOf(ws)}</span>
@@ -245,7 +260,7 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
                 </span>
               )}
             </td>
-            <td>{owner}</td>
+            <OwnerCell item={ws} />
             {/* Resolved (frozen) workload namespace; empty = platform ns (legacy). */}
             <td className="font-mono text-xs">{ws.namespace || '—'}</td>
             <td>
@@ -254,7 +269,10 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
             <DateCell iso={ws.createdAt} />
             <td>
               <DeleteButton
-                label={t('admin.fleetPage.deleteName', { name: nameOf(ws), owner })}
+                label={t('admin.fleetPage.deleteName', {
+                  name: nameOf(ws),
+                  owner: ownerFullLabel(ws),
+                })}
                 disabled={remove.isPending || effectivePhase(ws) === 'Terminating'}
                 onClick={() => setDeleting(ws)}
               />
@@ -288,7 +306,7 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
           }
         >
           <div className="space-y-3 text-sm break-words text-ink">
-            <p>{t('admin.fleetPage.deleteWarning', { owner: ownerOf(deleting) })}</p>
+            <p>{t('admin.fleetPage.deleteWarning', { owner: ownerFullLabel(deleting) })}</p>
             <p>
               {deleting.homeVolume
                 ? t('admin.fleetPage.volumeKept', { volume: volumeLabel(deleting.homeVolume) })
@@ -318,10 +336,10 @@ function RemoteFleet({ query }: { query: ReturnType<typeof useAdminRemoteWorkspa
         t('admin.fleetPage.state'),
         t('admin.fleetPage.lastConnection'),
       ]}
-      row={(rw, owner) => (
+      row={(rw) => (
         <tr key={rw.id} className="border-t border-line">
           <td className="font-bold">{rw.name}</td>
-          <td>{owner}</td>
+          <OwnerCell item={rw} />
           <td className="font-mono text-xs">
             {rw.hostname}:{rw.port}
           </td>
@@ -369,10 +387,10 @@ function VolumesFleet({ query }: { query: ReturnType<typeof useAdminVolumes> }) 
           t('volumes.origin'),
           t('volumes.retainedAt'),
         ]}
-        row={(v, owner) => (
+        row={(v) => (
           <tr key={`${v.namespace}/${v.name}`} className="border-t border-line">
             <td className="font-bold">{v.name}</td>
-            <td>{owner}</td>
+            <OwnerCell item={v} />
             <td className="font-mono text-xs">{v.namespace}</td>
             <td>{showQuantity(v.size, parseMemory, displayMemory)}</td>
             <td>{v.originWorkspace || '—'}</td>

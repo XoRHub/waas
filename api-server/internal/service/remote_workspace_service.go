@@ -637,22 +637,18 @@ func (s *RemoteWorkspaceService) AdminList(ctx context.Context) ([]model.RemoteW
 	if err != nil {
 		return nil, err
 	}
-	usernames := map[string]string{}
+	ownerOf := ownerLookup(ctx, s.users)
 	out := make([]model.RemoteWorkspaceAdmin, 0, len(all))
 	for i := range all {
 		rw := &all[i]
-		name, ok := usernames[rw.OwnerID]
-		if !ok {
-			if u, err := s.users.FindByID(ctx, rw.OwnerID); err == nil {
-				name = u.Username
-			}
-			usernames[rw.OwnerID] = name
-		}
 		row := model.RemoteWorkspaceAdmin{
-			ID: rw.ID, OwnerID: rw.OwnerID, OwnerUsername: name,
+			ID: rw.ID, OwnerID: rw.OwnerID,
 			Name: rw.Name, Hostname: rw.Hostname, Port: rw.Port, Protocol: rw.Protocol,
 			MACAddress: rw.MACAddress, HasCredentials: len(rw.CredentialKeys) > 0,
 			CreatedAt: rw.CreatedAt,
+		}
+		if u := ownerOf(rw.OwnerID); u != nil {
+			row.OwnerUsername, row.OwnerDisplayName = u.Username, u.DisplayName
 		}
 		if act, ok := activity[rw.ID]; ok {
 			t := act.LastActivity
