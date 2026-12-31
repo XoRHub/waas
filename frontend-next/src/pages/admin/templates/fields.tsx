@@ -1,4 +1,5 @@
 import { cloneElement, useId, type ReactElement, type ReactNode } from 'react';
+import { toggleGroup } from '@/components/GroupsPicker';
 
 /** Label + control + hint, laid out like ParamField (which can't host
  * a friendly label: its label IS the parameter name). A labelled group,
@@ -92,6 +93,78 @@ export function Field({
           {hint}
         </p>
       )}
+    </div>
+  );
+}
+
+/** Known choices, then the ones a stored object holds beyond them: shown,
+ * so that they can be seen and dropped. */
+export const withStored = (known: string[], stored: string[]) => [
+  ...new Set([...known, ...stored]),
+];
+
+/** Several choices of a list, each a checkbox. */
+export function Checks({
+  options,
+  value,
+  onChange,
+  label = (option) => option,
+  title,
+}: {
+  options: string[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  label?: (option: string) => string;
+  /** What an option means, on hover. */
+  title?: (option: string) => string | undefined;
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-2">
+      {options.map((option) => (
+        <label
+          key={option}
+          title={title?.(option)}
+          className="flex items-center gap-2 text-sm text-ink"
+        >
+          <input
+            type="checkbox"
+            checked={value.includes(option)}
+            onChange={() => onChange(toggleGroup(value, option))}
+          />
+          {label(option)}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** Kubernetes quantities side by side, each under its name. */
+export function Quantities<K extends string>({
+  fields,
+  value,
+  onChange,
+}: {
+  fields: readonly (readonly [key: K, label: string, placeholder: string])[];
+  value: Partial<Record<K, string>> | undefined;
+  onChange: (value: Partial<Record<K, string>>) => void;
+}) {
+  return (
+    <div
+      className={`grid grid-cols-2 gap-3 ${fields.length > 2 ? 'max-w-xl sm:grid-cols-3' : 'max-w-sm'}`}
+    >
+      {fields.map(([key, label, placeholder]) => (
+        <label key={key} className="block">
+          <span className="text-xs text-muted">{label}</span>
+          <input
+            className="field-sm mt-0.5 font-mono"
+            value={value?.[key] ?? ''}
+            placeholder={placeholder}
+            onChange={(e) =>
+              onChange({ ...value, [key]: e.target.value } as Partial<Record<K, string>>)
+            }
+          />
+        </label>
+      ))}
     </div>
   );
 }

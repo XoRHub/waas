@@ -1,10 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import { ButtonSwitch } from '@/components/ButtonSwitch';
-import { GroupsPicker, toggleGroup } from '@/components/GroupsPicker';
+import { GroupsPicker } from '@/components/GroupsPicker';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import { protocolLabel } from '@/lib/viewers/registry';
 import type { ProtocolMeta } from '@/types';
-import { FIELD_HINT, FIELD_LABEL, FIELD_ROW, Field, FieldGroup } from '../templates/fields';
+import {
+  Checks,
+  FIELD_HINT,
+  FIELD_LABEL,
+  FIELD_ROW,
+  Field,
+  FieldGroup,
+  Quantities,
+  withStored,
+} from '../templates/fields';
 import type { ImageInput } from './imageYaml';
 
 // The blocks of the image form: its steps and its tabs lay the same ones
@@ -20,10 +29,6 @@ const REGISTRY_TYPES: Record<string, string> = { kasm: 'Kasm', linuxserver: 'Lin
 const TAG_POLICIES = ['digest', 'tag', 'any'];
 const ARCHITECTURES = ['amd64', 'arm64'];
 
-/** Known choices, then the ones a stored image holds beyond them: shown,
- * so that they can be seen and dropped. */
-const withStored = (known: string[], stored: string[]) => [...new Set([...known, ...stored])];
-
 /** Where the list of a catalog is read from, as one choice. */
 const sourceOf = (catalog?: Catalog) => {
   const from = catalog?.from;
@@ -32,33 +37,6 @@ const sourceOf = (catalog?: Catalog) => {
   if (from.configMapKeyRef) return 'configMap';
   return from.secretKeyRef ? 'secret' : 'url';
 };
-
-function Checks({
-  options,
-  value,
-  onChange,
-  label = (option) => option,
-}: {
-  options: string[];
-  value: string[];
-  onChange: (value: string[]) => void;
-  label?: (option: string) => string;
-}) {
-  return (
-    <div className="flex flex-wrap gap-x-5 gap-y-2">
-      {options.map((option) => (
-        <label key={option} className="flex items-center gap-2 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={value.includes(option)}
-            onChange={() => onChange(toggleGroup(value, option))}
-          />
-          {label(option)}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 /** One image or a catalog, its reference, the list of a catalog and the
  * secret of the registry. */
@@ -380,21 +358,14 @@ export function SizeFields({ input, onPatch }: Props) {
           label={t(`admin.imagesPage.${label}`)}
           hint={key === 'defaults' ? t('admin.imagesPage.sizeDefaultHint') : undefined}
         >
-          <div className="grid max-w-sm grid-cols-2 gap-3">
-            {(['cpu', 'memory'] as const).map((resource) => (
-              <label key={resource} className="block">
-                <span className="text-xs text-muted">{t(`portal.${resource}`)}</span>
-                <input
-                  className="field-sm mt-0.5 font-mono"
-                  value={input[key]?.[resource] ?? ''}
-                  placeholder={resource === 'cpu' ? '2' : '4Gi'}
-                  onChange={(e) =>
-                    onPatch({ [key]: { ...input[key], [resource]: e.target.value } })
-                  }
-                />
-              </label>
-            ))}
-          </div>
+          <Quantities
+            fields={[
+              ['cpu', t('portal.cpu'), '2'],
+              ['memory', t('portal.memory'), '4Gi'],
+            ]}
+            value={input[key]}
+            onChange={(size) => onPatch({ [key]: size })}
+          />
         </FieldGroup>
       ))}
       <p className="text-xs text-muted">{t('admin.imagesPage.sizeHint')}</p>

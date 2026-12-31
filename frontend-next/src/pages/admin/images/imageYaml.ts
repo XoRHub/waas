@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
-import { isMapping, requiredIssue, shapeIssues, type Keys } from '@/lib/yamlShape';
+import { clean, isMapping, requiredIssue, shapeIssues, type Keys } from '@/lib/yamlShape';
 import type { CatalogImage } from '@/types';
 
 /**
@@ -25,27 +25,6 @@ export function toInput(image: CatalogImage): ImageInput {
   void _d;
   void _c;
   return catalogSource ? { ...input, catalog: catalogSource } : input;
-}
-
-/**
- * An image without what says nothing: here an empty text, list or mapping
- * is the key left out, for the server too. The fields of the form and the
- * keys of the scaffold are left empty that way.
- */
-export function clean<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(clean) as T;
-  if (!isMapping(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .map(([key, v]) => [key, clean(v)] as const)
-      .filter(
-        ([, v]) =>
-          v != null &&
-          v !== '' &&
-          !(Array.isArray(v) && v.length === 0) &&
-          !(isMapping(v) && Object.keys(v).length === 0),
-      ),
-  ) as T;
 }
 
 const size = { cpu: 'string', memory: 'string' } as const;

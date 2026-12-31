@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
-/** The server's warnings on a request that succeeded, until dismissed. */
+/** Warnings under their title: the server's on a request that succeeded,
+ * until dismissed (`onClose`), or the ones of what is about to be saved. */
 export function WarningList({
   title,
   warnings,
@@ -8,7 +9,7 @@ export function WarningList({
 }: {
   title: string;
   warnings: string[];
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -18,9 +19,11 @@ export function WarningList({
     >
       <div className="flex items-start justify-between gap-3">
         <p className="font-medium">{title}</p>
-        <button type="button" onClick={onClose} className="text-xs underline">
-          {t('app.close')}
-        </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className="text-xs underline">
+            {t('app.close')}
+          </button>
+        )}
       </div>
       <ul className="mt-1 list-disc pl-5">
         {warnings.map((warning, i) => (

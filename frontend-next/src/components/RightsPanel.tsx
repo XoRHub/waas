@@ -3,7 +3,23 @@ import { Icon } from '@/components/Icon';
 
 export const panelHeading = 'mb-2.5 text-sm font-bold text-ink';
 
-/** What the template and the policy let the user change. */
+/** A right, granted or refused: the mark, and its words for who cannot see
+ * it. */
+export function Right({ label, on }: { label: string; on: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${on ? 'text-ink' : 'text-muted'}`}>
+      <Icon name={on ? 'check' : 'close'} className={`size-4.5 ${on ? 'text-primary' : ''}`} />
+      <span>
+        <span className="sr-only">{t(on ? 'app.granted' : 'app.refused')} </span>
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/** What the template and the policy let the user change. A right is a line
+ * that holds, or one said granted or refused. */
 export function RightsPanel({
   title,
   rights,
@@ -11,7 +27,7 @@ export function RightsPanel({
   note,
 }: {
   title: string;
-  rights: string[];
+  rights: (string | { label: string; on: boolean })[];
   isAdmin?: boolean;
   /** In place of the sentence about the reader's own rights. */
   note?: string;
@@ -25,8 +41,14 @@ export function RightsPanel({
           {rights.map((right, i) => (
             // Two templates may share a display name.
             <li key={i} className="flex items-center gap-2">
-              <Icon name="check" className="size-4.5 text-primary" />
-              {right}
+              {typeof right === 'string' ? (
+                <>
+                  <Icon name="check" className="size-4.5 text-primary" />
+                  {right}
+                </>
+              ) : (
+                <Right {...right} />
+              )}
             </li>
           ))}
         </ul>
