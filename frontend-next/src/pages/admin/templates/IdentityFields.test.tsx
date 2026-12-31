@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
+import { StepButtons } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
@@ -40,19 +41,24 @@ const stored = (): NonNullable<TemplateInput['homeVolume']> => ({
 
 const renderGeneral = (homeVolume?: TemplateInput['homeVolume']) => {
   signIn({ username: 'admin', role: 'admin' });
+  // A new template: its home volume is asked for with its size.
   renderWithProviders(
-    <TemplateEditor
-      isNew
-      initial={{
-        name: 'tpl1',
-        displayName: 'Tpl 1',
-        os: 'linux',
-        image: 'img:1',
-        protocols: [{ name: 'vnc', port: 5901, default: true }],
-        homeVolume,
-      }}
-      onClose={() => {}}
-    />,
+    <>
+      <TemplateEditor
+        isNew
+        initial={{
+          name: 'tpl1',
+          displayName: 'Tpl 1',
+          os: 'linux',
+          image: 'img:1',
+          protocols: [{ name: 'vnc', port: 5901, default: true }],
+          homeVolume,
+        }}
+        onClose={() => {}}
+      />
+      <StepButtons names={{ [labels.tabRights]: 'access', 'to check': 'check' }} />
+    </>,
+    '/?step=size',
   );
   const group = within(screen.getByRole('group', { name: labels.homeVolumeGroup }));
   return {
@@ -62,9 +68,15 @@ const renderGeneral = (homeVolume?: TemplateInput['homeVolume']) => {
   };
 };
 
+/** Creates the template from its last step. */
+const create = async () => {
+  await userEvent.click(screen.getByRole('button', { name: 'to check' }));
+  await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+};
+
 /** Saves and returns the homeVolume the dialog posts. */
 const savedHomeVolume = async () => {
-  await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+  await create();
   await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
   const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
   return calls[calls.length - 1][1].homeVolume;
@@ -179,7 +191,7 @@ describe('the persistent home checkbox', () => {
 
 describe('the allowed groups field of the Rights tab', () => {
   const savedGroups = async () => {
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await create();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     return calls[calls.length - 1][1].allowedGroups;
@@ -195,6 +207,7 @@ describe('the allowed groups field of the Rights tab', () => {
     await userEvent.click(screen.getByRole('button', { name: en.admin.usersPage.addGroup }));
     expect(await savedGroups()).toEqual(['team-a']);
 
+    await userEvent.click(screen.getByRole('button', { name: labels.tabRights }));
     await userEvent.click(screen.getByRole('button', { name: 'team-a ✕' }));
     apiMock.api.post.mockClear();
     expect(await savedGroups()).toBeUndefined();

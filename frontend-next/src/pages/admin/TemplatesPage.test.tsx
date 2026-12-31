@@ -4,6 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
+import { StepButtons } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
@@ -54,10 +55,40 @@ const touch = () =>
 
 const renderDialog = async (input: TemplateInput, isNew = true) => {
   signIn({ username: 'admin', role: 'admin' });
-  renderWithProviders(<TemplateEditor isNew={isNew} initial={input} onClose={() => {}} />);
+  renderWithProviders(
+    <>
+      <TemplateEditor isNew={isNew} initial={input} onClose={() => {}} />
+      {/* A new template is asked for in steps: the tests go to the one that
+          holds a tab's fields as they would to the tab. */}
+      {isNew && (
+        <StepButtons
+          names={{
+            [en.admin.templatesPage.tabGeneral]: 'desktop',
+            [en.admin.templatesPage.tabConnection]: 'connection',
+            'to check': 'check',
+          }}
+        />
+      )}
+    </>,
+  );
   // Everything these tests exercise (protocol picker, kasmvnc config
   // editor) lives in the Connection tab.
   await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }));
+};
+/** The YAML view of the KasmVNC settings: the page has another YAML button
+ * before it, for the whole template. */
+const kasmvncYamlTab = () =>
+  waitFor(() => {
+    const found = screen.getAllByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml });
+    expect(found).toHaveLength(2);
+    return found[1];
+  });
+/** Saves from where the test stands: a new template is created from its
+ * last step. */
+const save = async () => {
+  const last = screen.queryByRole('button', { name: 'to check' });
+  if (last) await userEvent.click(last);
+  await userEvent.click(screen.getByRole('button', { name: last ? en.app.create : en.app.save }));
 };
 
 describe('TemplateEditor kasmvnc config field', () => {
@@ -94,16 +125,14 @@ describe('TemplateEditor kasmvnc config field', () => {
   it('round-trips the value and submits it', async () => {
     await renderDialog(base('kasmvnc', 'desktop:\n  resolution:\n    width: 800'));
     // The raw YAML editor sits behind its own tab (hidden panels cannot be focused).
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
-    );
+    await userEvent.click(await kasmvncYamlTab());
     const area = (await screen.findByPlaceholderText(/resolution/)) as HTMLTextAreaElement;
     // Reloads the saved value.
     expect(area.value).toContain('width: 800');
 
     await userEvent.clear(area);
     await userEvent.type(area, 'logging:\n  level: info');
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -120,7 +149,7 @@ describe('TemplateEditor kasmvnc config field', () => {
     });
     expect(checkbox).toBeChecked();
     await userEvent.click(checkbox);
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -136,7 +165,7 @@ describe('TemplateEditor kasmvnc config field', () => {
         name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
       }),
     );
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({
@@ -152,7 +181,7 @@ describe('TemplateEditor kasmvnc config field', () => {
         name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
       }),
     );
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols?.[0].options).toEqual({ showSidebar: 'true' });
@@ -177,9 +206,7 @@ describe('TemplateEditor kasmvnc config field', () => {
 
   it('flags a non-mapping config live in the YAML editor', async () => {
     await renderDialog(base('kasmvnc'));
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
-    );
+    await userEvent.click(await kasmvncYamlTab());
     const area = await screen.findByPlaceholderText(/resolution/);
     // A sequence parses fine as YAML but is not a mapping.
     await userEvent.type(area, '- item');
@@ -242,7 +269,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     );
   };
   const savedProtocols = async () => {
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     return calls[calls.length - 1][1].protocols;
@@ -328,7 +355,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
     expect(screen.getByPlaceholderText('/home/kasm-user')).toHaveValue('');
     expect(screen.queryByPlaceholderText('/home/waas_user')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls[calls.length - 1][1].homeVolume).toBeUndefined();
@@ -348,7 +375,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await renderDialog({ ...withProtocols(), homeVolume: { mountPath: '/home/custom' } });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: /^kasmvnc/ }));
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls[calls.length - 1][1].homeVolume).toEqual({ mountPath: '/home/custom' });
@@ -398,7 +425,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols).toEqual([{ name: 'vnc', port: 5999, default: true }]);
@@ -439,7 +466,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await userEvent.click(
       await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'VNC')),
     );
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols?.map((p) => [p.name, p.default])).toEqual([
@@ -467,7 +494,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // the save is held back, from any tab, and lands on the Protocols one.
     const saves = apiMock.api.post.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     expect(apiMock.api.post.mock.calls).toHaveLength(saves);
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeVisible();
 
@@ -485,7 +512,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
 
     // The save must not smuggle the removed entry's config along, nor the
     // pre-v1alpha2 top-level field (the server refuses it).
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post.mock.calls).toHaveLength(saves + 1));
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     const payload = calls[calls.length - 1][1];
@@ -510,7 +537,7 @@ describe('TemplateEditor while the registry is loading or failed', () => {
     );
     await renderDialog(base('vnc'));
     expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(5901);
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
@@ -531,11 +558,10 @@ describe('TemplatesPage edit round-trip', () => {
     signIn({ username: 'admin', role: 'admin' });
     renderAdmin();
     await userEvent.click(await screen.findByRole('link', { name: en.admin.templatesPage.new }));
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
-    );
-    expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
-    expect(screen.queryByRole('spinbutton', { name: en.admin.templatesPage.port })).toBeNull();
+    // The Connection step, still ahead.
+    const connection = document.querySelector<HTMLElement>('[data-step="connection"]')!;
+    expect(within(connection).getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
+    expect(connection.querySelector('input[type="number"]')).toBeNull();
   });
 
   it('carries the sidebar opt-in from the API projection into the editor', async () => {
@@ -616,9 +642,7 @@ describe('TemplatesPage config round-trip', () => {
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
     );
-    await userEvent.click(
-      await screen.findByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
-    );
+    await userEvent.click(await kasmvncYamlTab());
     const area = (await screen.findByPlaceholderText(/resolution/)) as HTMLTextAreaElement;
     expect(area.value).toContain('level: info');
   });
@@ -663,7 +687,7 @@ describe('TemplatesPage imageProfile round-trip', () => {
     ).toHaveAttribute('placeholder', 'kasm_user');
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
     await touch();
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
+    await save();
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
     const calls = apiMock.api.put.mock.calls as unknown as Array<[string, TemplateInput]>;
     expect(calls.at(-1)?.[1].imageProfile).toEqual(imageProfile);

@@ -65,6 +65,13 @@ describe('ScheduleEditor', () => {
     expect(screen.getByDisplayValue('0 7 * * *')).toBeInTheDocument();
   });
 
+  it('shows a cron given with a space around it, as it is', () => {
+    renderWithProviders(
+      <ScheduleEditor value={{ uptime: ['0 8 * * 1-5 \n'] }} onChange={vi.fn()} />,
+    );
+    expect(screen.getByPlaceholderText('0 8 * * 1-5')).toHaveValue('0 8 * * 1-5 \n');
+  });
+
   it('emptying every field reports no schedule at all', async () => {
     const onChange = vi.fn();
     renderWithProviders(

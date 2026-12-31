@@ -8,6 +8,18 @@ import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@
 import type { ProtocolMeta } from '@/types';
 import { Field } from './fields';
 
+/** What choosing an experimental protocol means. A notice, never a gate:
+ * the save goes through. */
+export function ExperimentalNotice({ protocol }: { protocol: string }) {
+  const { t } = useTranslation();
+  return (
+    <p className="flex items-start gap-2.5 rounded-control bg-wait-bg px-3.5 py-2.5 text-sm text-wait-fg">
+      <Icon name="alert" className="mt-0.5 size-4.5" />
+      {t('admin.templatesPage.experimentalHint', { protocol: protocolLabel(protocol) })}
+    </p>
+  );
+}
+
 /**
  * The protocols section of the template editor: one tab per configured
  * protocol (port, default radio, credentials secret, registry-driven
@@ -110,14 +122,8 @@ export function ProtocolsFieldset({
       )}
       {currentProto ? (
         <div className="space-y-3">
-          {/* A notice, never a gate: the save goes through. */}
           {protocolMetaOf(meta, currentProto.name)?.experimental && (
-            <p className="flex items-start gap-2.5 rounded-control bg-wait-bg px-3.5 py-2.5 text-sm text-wait-fg">
-              <Icon name="alert" className="mt-0.5 size-4.5" />
-              {t('admin.templatesPage.experimentalHint', {
-                protocol: protocolLabel(currentProto.name),
-              })}
-            </p>
+            <ExperimentalNotice protocol={currentProto.name} />
           )}
           <Field label={t('admin.templatesPage.port')}>
             <input

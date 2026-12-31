@@ -16,6 +16,7 @@ import { setHomeVolumeKey } from './homeVolume';
 export function IdentityFields({
   input,
   isNew,
+  part,
   defaultHome,
   confirmEphemeral,
   claimLocked,
@@ -28,6 +29,9 @@ export function IdentityFields({
   input: TemplateInput;
   /** The name of a stored template is fixed. */
   isNew: boolean;
+  /** One half alone, where the creation asks for them in two steps: what
+   *  names the template, or its home volume. Absent: both. */
+  part?: 'identity' | 'home';
   /** Where the home volume lands when the mount path is left empty. */
   defaultHome: string;
   /** The stored template keeps a persistent home: dropping it deletes
@@ -65,7 +69,7 @@ export function IdentityFields({
     });
   };
 
-  return (
+  const identity = (
     <>
       <CatalogImageField
         image={input.image}
@@ -127,89 +131,96 @@ export function IdentityFields({
           placeholder={t('admin.templatesPage.logoHint')}
         />
       </Field>
-
-      <fieldset className="min-w-0 space-y-4 border-t border-line pt-5">
-        <legend className="text-[17px] font-bold text-ink">
-          {t('admin.templatesPage.homeVolumeGroup')}
-        </legend>
-        {!windows && (
-          <label className="flex items-center gap-2 sm:ml-[12.5rem]">
-            <input
-              type="checkbox"
-              checked={persistent}
-              onChange={(e) => setPersistent(e.target.checked)}
-            />
-            <span className="text-sm text-ink">{t('admin.templatesPage.homePersistent')}</span>
-          </label>
-        )}
-        {persistent ? (
-          <>
-            <Field label={t('admin.templatesPage.homeSize')}>
-              <input
-                className="field max-w-sm"
-                value={claim?.resources?.requests?.storage ?? ''}
-                disabled={claimLocked}
-                onChange={(e) =>
-                  setHome(
-                    ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
-                    e.target.value,
-                  )
-                }
-              />
-            </Field>
-            <Field label={t('admin.templatesPage.storageClass')}>
-              <input
-                className="field max-w-sm"
-                value={claim?.storageClassName ?? ''}
-                disabled={claimLocked}
-                onChange={(e) =>
-                  setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
-                }
-                placeholder={t('admin.templatesPage.storageClassDefault')}
-              />
-            </Field>
-            {claimLocked && (
-              <p className="text-xs text-wait-fg">{t('admin.templatesPage.homeClaimSpecLocked')}</p>
-            )}
-          </>
-        ) : (
-          <>
-            <p role="alert" className="text-xs text-wait-fg">
-              {t('admin.templatesPage.homeEphemeralWarning')}
-            </p>
-            <Field label={t('admin.templatesPage.homeSizeLimit')}>
-              <input
-                className="field max-w-sm"
-                value={input.homeVolume?.emptyDir?.sizeLimit ?? ''}
-                onChange={(e) => setHome(['emptyDir', 'sizeLimit'], e.target.value)}
-              />
-            </Field>
-            <Field label={t('admin.templatesPage.homeMedium')}>
-              <select
-                className="field max-w-sm"
-                value={input.homeVolume?.emptyDir?.medium ?? ''}
-                onChange={(e) => setHome(['emptyDir', 'medium'], e.target.value)}
-              >
-                <option value="">{t('admin.templatesPage.homeMediumDisk')}</option>
-                <option value="Memory">{t('admin.templatesPage.homeMediumMemory')}</option>
-              </select>
-            </Field>
-          </>
-        )}
-        <Field
-          label={t('admin.templatesPage.homeMountPath')}
-          hint={t('admin.templatesPage.homeMountPathHint')}
-        >
+    </>
+  );
+  const home = (
+    <fieldset className="min-w-0 space-y-4 border-t border-line pt-5">
+      <legend className="text-[17px] font-bold text-ink">
+        {t('admin.templatesPage.homeVolumeGroup')}
+      </legend>
+      {!windows && (
+        <label className="flex items-center gap-2 sm:ml-[12.5rem]">
           <input
-            className="field max-w-sm font-mono"
-            value={input.homeVolume?.mountPath ?? ''}
-            onChange={(e) => setHome(['mountPath'], e.target.value)}
-            pattern={HOME_MOUNT_PATH_PATTERN}
-            title={t('admin.templatesPage.homeMountPathInvalid')}
-            placeholder={defaultHome}
+            type="checkbox"
+            checked={persistent}
+            onChange={(e) => setPersistent(e.target.checked)}
           />
-        </Field>
-      </fieldset>
+          <span className="text-sm text-ink">{t('admin.templatesPage.homePersistent')}</span>
+        </label>
+      )}
+      {persistent ? (
+        <>
+          <Field label={t('admin.templatesPage.homeSize')}>
+            <input
+              className="field max-w-sm"
+              value={claim?.resources?.requests?.storage ?? ''}
+              disabled={claimLocked}
+              onChange={(e) =>
+                setHome(
+                  ['volumeClaimTemplate', 'spec', 'resources', 'requests', 'storage'],
+                  e.target.value,
+                )
+              }
+            />
+          </Field>
+          <Field label={t('admin.templatesPage.storageClass')}>
+            <input
+              className="field max-w-sm"
+              value={claim?.storageClassName ?? ''}
+              disabled={claimLocked}
+              onChange={(e) =>
+                setHome(['volumeClaimTemplate', 'spec', 'storageClassName'], e.target.value)
+              }
+              placeholder={t('admin.templatesPage.storageClassDefault')}
+            />
+          </Field>
+          {claimLocked && (
+            <p className="text-xs text-wait-fg">{t('admin.templatesPage.homeClaimSpecLocked')}</p>
+          )}
+        </>
+      ) : (
+        <>
+          <p role="alert" className="text-xs text-wait-fg">
+            {t('admin.templatesPage.homeEphemeralWarning')}
+          </p>
+          <Field label={t('admin.templatesPage.homeSizeLimit')}>
+            <input
+              className="field max-w-sm"
+              value={input.homeVolume?.emptyDir?.sizeLimit ?? ''}
+              onChange={(e) => setHome(['emptyDir', 'sizeLimit'], e.target.value)}
+            />
+          </Field>
+          <Field label={t('admin.templatesPage.homeMedium')}>
+            <select
+              className="field max-w-sm"
+              value={input.homeVolume?.emptyDir?.medium ?? ''}
+              onChange={(e) => setHome(['emptyDir', 'medium'], e.target.value)}
+            >
+              <option value="">{t('admin.templatesPage.homeMediumDisk')}</option>
+              <option value="Memory">{t('admin.templatesPage.homeMediumMemory')}</option>
+            </select>
+          </Field>
+        </>
+      )}
+      <Field
+        label={t('admin.templatesPage.homeMountPath')}
+        hint={t('admin.templatesPage.homeMountPathHint')}
+      >
+        <input
+          className="field max-w-sm font-mono"
+          value={input.homeVolume?.mountPath ?? ''}
+          onChange={(e) => setHome(['mountPath'], e.target.value)}
+          pattern={HOME_MOUNT_PATH_PATTERN}
+          title={t('admin.templatesPage.homeMountPathInvalid')}
+          placeholder={defaultHome}
+        />
+      </Field>
+    </fieldset>
+  );
+  return (
+    <>
+      {part !== 'home' && identity}
+      {part !== 'identity' && home}
     </>
   );
 }

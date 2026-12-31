@@ -215,7 +215,7 @@ function ContainerFields({
   // key is carried as received.
   const set = (path: string[], value: unknown) =>
     onRow({ ...row, container: setIn(c, path, value) ?? {} });
-  const mounts = c.volumeMounts ?? [];
+  const mounts = Array.isArray(c.volumeMounts) ? c.volumeMounts : [];
   const setMounts = (next: VolumeMount[]) =>
     set(['volumeMounts'], next.length > 0 ? next : undefined);
 

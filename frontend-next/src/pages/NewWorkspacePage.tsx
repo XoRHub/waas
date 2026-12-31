@@ -8,7 +8,6 @@ import {
 } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CancelButton, ignoreDoubleClick } from '@/components/DialogActions';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { FormPage } from '@/components/FormPage';
 import { MetadataEditor } from '@/components/MetadataEditor';
@@ -20,7 +19,9 @@ import {
   delegatedSettings,
 } from '@/components/ProtocolTabs';
 import { ResourceSlider } from '@/components/ResourceSlider';
+import { ReviewList } from '@/components/ReviewList';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
+import { StepActions } from '@/components/StepActions';
 import { Stepper } from '@/components/Stepper';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
 import {
@@ -37,6 +38,7 @@ import {
 } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
+import { useStepParam, useStepTitle } from '@/hooks/useSteps';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
@@ -47,7 +49,7 @@ import { QuotaWith } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
-import { canOverrideField, sameOverride } from '@/lib/overrides';
+import { RIGHT_GROUPS, canOverrideField, sameOverride } from '@/lib/overrides';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
@@ -140,12 +142,7 @@ export function NewWorkspacePage() {
   const templateRef = choice.template;
   const [volumeNamespace, volumeName] = choice.volume.split('/');
   const chosenVolume = volumeName ? { namespace: volumeNamespace, name: volumeName } : undefined;
-  const goTo = (step: Step) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('step', step);
-      return next;
-    });
+  const [requested, goTo] = useStepParam(STEPS);
 
   const [displayName, setDisplayName] = useState('');
   const [drafts, setDrafts] = useState(() => emptyDraft(templateRef));
@@ -643,23 +640,13 @@ export function NewWorkspacePage() {
     check: true,
   };
   const steps = STEPS.filter((s) => !template || offered[s]);
-  const requested = STEPS.find((s) => s === params.get('step')) ?? 'desktop';
   const waiting = loading && requested !== 'desktop';
   const step: Step = !template
     ? 'desktop'
     : STEPS.slice(STEPS.indexOf(requested)).find((s) => offered[s])!;
   const position = steps.indexOf(step);
 
-  // Each step starts at its title, at the top of the page. Not when the focus
-  // was sent to a field of the step (an invalid one).
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (waiting) return;
-    const at = document.activeElement?.closest<HTMLElement>('[data-step]')?.dataset.step;
-    if (at === step) return;
-    document.documentElement.scrollTop = 0;
-    title.current?.focus({ preventScroll: true });
-  }, [step, waiting]);
+  const title = useStepTitle(step, waiting);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -844,14 +831,7 @@ export function NewWorkspacePage() {
     : [];
   const checkContent = (
     <div className="space-y-5">
-      <dl className="divide-y divide-line text-sm">
-        {review.map(([label, value]) => (
-          <div key={label} className="gap-4 py-2.5 sm:flex">
-            <dt className="shrink-0 font-semibold text-ink sm:w-44">{label}</dt>
-            <dd className="min-w-0 break-words text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <ReviewList rows={review} />
       {/* Nothing to choose about it: the options step has been skipped, or
           would have shown it. */}
       {tplProtocols.length > 0 && !offered.options && (
@@ -865,14 +845,12 @@ export function NewWorkspacePage() {
     </div>
   );
 
-  const rights = [
-    [t('portal.runtime.resources'), resizable],
-    [t('portal.runtime.schedule'), canOverride('schedule')],
-    [t('portal.settingsTabConnection'), connectionChoice],
-    [t('portal.runtime.environment'), canOverride('env')],
-    [t('portal.runtime.metadata'), canOverride('metadata')],
-    [t('portal.runtime.placement'), canOverride('nodeSelector') || canOverride('tolerations')],
-  ].flatMap(([label, allowed]) => (allowed ? [label as string] : []));
+  // The connection counts when there is something to choose about it.
+  const rights = RIGHT_GROUPS.flatMap(([label, fields]) =>
+    (label === 'portal.settingsTabConnection' ? connectionChoice : fields.some(canOverride))
+      ? [t(label)]
+      : [],
+  );
 
   return (
     <>
@@ -882,36 +860,16 @@ export function NewWorkspacePage() {
         onSubmit={onSubmit}
         onInvalidCapture={onInvalidCapture}
         footer={
-          <>
-            <p className="mr-auto text-sm text-muted max-sm:sr-only">
-              {t('portal.create.progress', { step: position + 1, total: steps.length })}
-            </p>
-            {step === 'check' && create.error && (
-              <p role="alert" className="order-first w-full text-sm text-danger">
-                {create.error.message}
-              </p>
-            )}
-            {/* Opened with a volume to reuse: from the volumes. */}
-            <CancelButton onClick={() => toPortal(opened.volume ? 'volumes' : undefined)} />
-            {position > 0 && (
-              <button
-                type="button"
-                onClick={() => goTo(steps[position - 1])}
-                className="btn-outline px-4 py-2"
-              >
-                {t('portal.create.back')}
-              </button>
-            )}
-            <button
-              type="submit"
-              disabled={blocked}
-              // Create takes the place of Continue: a double click must not reach it.
-              onClick={ignoreDoubleClick}
-              className="btn-primary px-4 py-2"
-            >
-              {step === 'check' ? t('app.create') : t('portal.create.continue')}
-            </button>
-          </>
+          <StepActions
+            position={position}
+            total={steps.length}
+            error={step === 'check' ? create.error?.message : undefined}
+            // Opened with a volume to reuse: from the volumes.
+            onCancel={() => toPortal(opened.volume ? 'volumes' : undefined)}
+            onBack={position > 0 ? () => goTo(steps[position - 1]) : undefined}
+            label={step === 'check' ? t('app.create') : t('portal.create.continue')}
+            disabled={blocked}
+          />
         }
       >
         <div className="border-b border-line pb-5">

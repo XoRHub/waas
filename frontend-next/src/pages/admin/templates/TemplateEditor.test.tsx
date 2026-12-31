@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
+import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
+import { StepButtons } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
@@ -94,17 +96,36 @@ const entry = (label: string) =>
   screen.getByRole('button', {
     name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
   });
+
+// A new template is asked for in steps, and only the steps passed are
+// offered again: the tests reach one by its address, as a reload would.
+const STEPS = ['desktop', 'connection', 'size', 'containers', 'access', 'options', 'check'];
+const STEP_OF: Record<string, string> = {
+  [en.admin.templatesPage.tabGeneral]: 'desktop',
+  [en.admin.templatesPage.tabConnection]: 'connection',
+  [en.admin.templatesPage.tabAdvanced]: 'options',
+};
+const renderNew = (input: TemplateInput, path = '/') =>
+  renderWithProviders(
+    <>
+      <TemplateEditor isNew initial={input} onClose={() => {}} />
+      <StepButtons names={Object.fromEntries(STEPS.map((id) => [`to ${id}`, id]))} />
+    </>,
+    path,
+  );
+const toStep = (id: string) =>
+  userEvent.click(screen.getAllByRole('button', { name: `to ${id}` }).at(-1)!);
+/** A tab of a stored template, or the step of a new one that holds it. */
 const openSection = async (label: string) => {
-  await userEvent.click(entry(label));
+  if (screen.queryAllByRole('button', { name: /^to / }).length > 0) await toStep(STEP_OF[label]);
+  else await userEvent.click(entry(label));
 };
 
-const openProtocolsTab = async () => {
-  await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }));
-};
+const openProtocolsTab = () => openSection(en.admin.templatesPage.tabConnection);
 
 describe('TemplateEditor — apply catalog recommendation', () => {
   it('prefills the workload YAML/env', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -132,7 +153,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
   });
 
   it('the pick adds the OS-allowed image protocols on a new template, dropping rdp (OS rule) and kasmvnc (exclusivity); the button filters the hints to them', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -165,7 +186,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
 
   it('adds no protocol without the registry, on pick or on apply (no portless entry); hints of the OS protocols still apply', async () => {
     apiMock.route('/api/v1/meta/protocols', []);
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -193,7 +214,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
       '/api/v1/meta/protocols',
       protocolMeta.map((p) => (p.name === 'vnc' ? { ...p, exclusive: true } : p)),
     );
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -210,7 +231,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
   });
 
   it('still fills the protocols and the env of a template left without protocols', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     // The reference is typed, not picked: the button shows (it follows
     // the field value) while the protocol list is still empty.
@@ -260,7 +281,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
   });
 
   it('adopts a suggestion on click: real row, description as value placeholder', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -292,7 +313,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
       ...initial,
       env: [{ name: 'WAAS_VNC_RESOLUTION', value: '1280x720' }],
     };
-    renderWithProviders(<TemplateEditor isNew initial={initialWithEnv} onClose={() => {}} />);
+    renderNew(initialWithEnv);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -324,7 +345,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     ['is a list', '- name: sidecar\n'],
     ['is a scalar', 'later\n'],
   ])('leaves a workload YAML that %s alone, and says why', async (_what, broken) => {
-    renderWithProviders(<TemplateEditor isNew initial={withVnc} onClose={() => {}} />);
+    renderNew(withVnc);
     const workload = () =>
       document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement;
     fireEvent.change(workload(), { target: { value: broken } });
@@ -350,7 +371,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
 
 describe('TemplateEditor — env suggestions vs existing entries', () => {
   it('drops a suggestion once another control wrote the same env name', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -382,7 +403,7 @@ describe('TemplateEditor — Selkies settings fieldset', () => {
       ...initial,
       protocols: [{ name, port: 3001, default: true }],
     };
-    renderWithProviders(<TemplateEditor isNew initial={input} onClose={() => {}} />);
+    renderNew(input);
     await openProtocolsTab();
     expect(screen.queryAllByText(legend).length > 0).toBe(shown);
   });
@@ -415,7 +436,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
   };
 
   it('fills a new template from the picked image, without any recommendation', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
     expect(
@@ -427,7 +448,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
   });
 
   it('keeps the protocols it filled when another image is picked afterwards', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
     await userEvent.clear(imageInput());
@@ -449,7 +470,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
         protocols: ['kasmvnc'],
       },
     ]);
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -484,7 +505,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
   });
 
   it('adds nothing for a typed reference, a catalog one included', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await openCatalog();
     for (const value of ['ghcr.io/acme/chromium:126', 'docker.io/acme/other:1']) {
       fireEvent.change(imageInput(), { target: { value } });
@@ -507,13 +528,7 @@ describe('TemplateEditor — identity prefill on catalog selection', () => {
     screen.getByRole('textbox', { name: en.admin.templatesPage.description });
 
   it('fills empty displayName/description from the discovered image', async () => {
-    renderWithProviders(
-      <TemplateEditor
-        isNew
-        initial={{ ...initial, displayName: '', description: '' }}
-        onClose={() => {}}
-      />,
-    );
+    renderNew({ ...initial, displayName: '', description: '' });
     await selectFirefox();
     expect(displayNameInput()).toHaveValue('Firefox');
     expect(descriptionInput()).toHaveValue(
@@ -524,9 +539,7 @@ describe('TemplateEditor — identity prefill on catalog selection', () => {
   it('never overwrites a field the admin filled; each field decided independently', async () => {
     // displayName already typed, description still empty: only the
     // description is prefilled.
-    renderWithProviders(
-      <TemplateEditor isNew initial={{ ...initial, description: '' }} onClose={() => {}} />,
-    );
+    renderNew({ ...initial, description: '' });
     await selectFirefox();
     expect(displayNameInput()).toHaveValue('My Template');
     expect(descriptionInput()).toHaveValue(
@@ -535,13 +548,7 @@ describe('TemplateEditor — identity prefill on catalog selection', () => {
   });
 
   it('leaves both fields untouched when the admin filled them', async () => {
-    renderWithProviders(
-      <TemplateEditor
-        isNew
-        initial={{ ...initial, description: 'Hand-written description.' }}
-        onClose={() => {}}
-      />,
-    );
+    renderNew({ ...initial, description: 'Hand-written description.' });
     await selectFirefox();
     expect(displayNameInput()).toHaveValue('My Template');
     expect(descriptionInput()).toHaveValue('Hand-written description.');
@@ -552,7 +559,7 @@ describe('TemplateEditor — sectioned form', () => {
   const tp = en.admin.templatesPage;
 
   it('lists the seven tabs, opened on General, every former section under one of them', () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={initial} onClose={() => {}} />);
 
     expect([...document.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)).toEqual([
       tp.tabGeneral,
@@ -577,7 +584,7 @@ describe('TemplateEditor — sectioned form', () => {
   });
 
   it('a catalog prefill marks the Advanced tab with ●, then its two sections until the tab is left', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={initial} onClose={() => {}} />);
 
     const advanced = () => entry(tp.tabAdvanced);
     const marked = () =>
@@ -638,7 +645,7 @@ describe('TemplateEditor — sectioned form', () => {
 
   it('a submit with invalid workload YAML jumps to the Advanced tab, where its editor is', async () => {
     renderWithProviders(
-      <TemplateEditor isNew initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
+      <TemplateEditor isNew={false} initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
     );
 
     // Type broken YAML into the (hidden) workload editor, then submit
@@ -659,13 +666,16 @@ describe('TemplateEditor — sectioned form', () => {
 
   it('a submit without any protocol jumps to the Connection tab', async () => {
     renderWithProviders(
-      <TemplateEditor isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
+      <TemplateEditor isNew={false} initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
     );
-    const saves = apiMock.api.post.mock.calls.length;
+    apiMock.api.put.mockClear();
+    // Something to save: a stored template left as it is has nothing.
+    fireEvent.change(screen.getByLabelText(tp.description), { target: { value: 'mine' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(apiMock.api.post.mock.calls).toHaveLength(saves);
+    expect(apiMock.api.put).not.toHaveBeenCalled();
     expect(entry(tp.tabConnection)).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText(tp.noProtocolsYet)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(tp.protocolRequired);
   });
 
   // The agent block is hidden on windows (a VM has no sidecar): one
@@ -680,14 +690,12 @@ describe('TemplateEditor — sectioned form', () => {
     const saved = () =>
       (apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>).at(-1)![1];
 
-    renderWithProviders(<TemplateEditor isNew initial={input} onClose={() => {}} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    renderNew(input, '/?step=check');
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
     expect(saved().protocols?.[0].agent).toEqual(agent);
 
-    renderWithProviders(
-      <TemplateEditor isNew initial={{ ...input, os: 'windows' }} onClose={() => {}} />,
-    );
-    await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);
+    renderNew({ ...input, os: 'windows' }, '/?step=check');
+    await userEvent.click(screen.getAllByRole('button', { name: en.app.create }).at(-1)!);
     expect(saved().protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
   });
 });
@@ -701,7 +709,7 @@ describe('TemplateEditor — architecture nodeSelector prefill', () => {
   };
 
   it('stamps kubernetes.io/arch on single-arch selection and drops it on a multi-arch one', async () => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -723,7 +731,7 @@ describe('TemplateEditor — architecture nodeSelector prefill', () => {
       ...initial,
       workload: { nodeSelector: { zone: 'eu-west' } },
     };
-    renderWithProviders(<TemplateEditor isNew initial={withWorkload} onClose={() => {}} />);
+    renderNew(withWorkload);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -746,7 +754,7 @@ describe('TemplateEditor — architecture nodeSelector prefill', () => {
     ['a scalar', 'later\n', 'later\n'],
     ['a comment alone', '# nothing yet\n', 'nodeSelector:\n  kubernetes.io/arch: amd64\n'],
   ])('picking a single-arch image over a workload that is %s', async (_what, text, after) => {
-    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    renderNew(initial);
     fireEvent.change(document.querySelector('[data-sub="workload"] textarea')!, {
       target: { value: text },
     });
@@ -835,5 +843,492 @@ describe('TemplateEditor — home PVC spec YAML', () => {
     expect(yaml().value).toContain('storageClassName: fast');
     expect(size()).toBeEnabled();
     confirm.mockRestore();
+  });
+});
+
+describe('TemplateEditor — a new template, step by step', () => {
+  const tp = en.admin.templatesPage;
+  const next = () =>
+    userEvent.click(screen.getByRole('button', { name: en.portal.create.continue }));
+  const at = (id: keyof typeof tp.stepTitle) =>
+    expect(screen.getByRole('heading', { level: 2, name: tp.stepTitle[id] })).toBeInTheDocument();
+  const workload = () =>
+    document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement;
+
+  it('walks the seven steps, each checking its own before Continue, and keeps the values on the way back', async () => {
+    apiMock.api.post.mockClear();
+    renderNew({ name: '', displayName: '', os: 'linux', image: '' });
+    expect(
+      [...document.querySelectorAll('[data-step]')].map((el) => el.getAttribute('data-step')),
+    ).toEqual(STEPS);
+
+    // Desktop owns the required names: nothing of a later step is asked yet.
+    await next();
+    at('desktop');
+    expect(screen.getByLabelText(tp.displayName)).toBeInvalid();
+    fireEvent.change(screen.getByRole('textbox', { name: tp.image }), {
+      target: { value: 'img:1' },
+    });
+    fireEvent.change(screen.getByLabelText(tp.displayName), { target: { value: 'Fresh' } });
+    fireEvent.change(screen.getByLabelText(tp.name), { target: { value: 'fresh' } });
+    await next();
+    at('connection');
+
+    // Connection owns the protocol the server requires.
+    await next();
+    at('connection');
+    expect(screen.getByRole('alert')).toHaveTextContent(tp.protocolRequired);
+    await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await next();
+    at('size');
+    await next();
+    at('containers');
+    await next();
+    at('access');
+    await next();
+    at('options');
+
+    // Options owns the texts of the advanced sections.
+    fireEvent.change(workload(), { target: { value: '{bad' } });
+    await next();
+    at('options');
+    expect(screen.getByText(tp.workloadInvalid)).toBeVisible();
+    fireEvent.change(workload(), { target: { value: 'nodeSelector:\n  disk: ssd\n' } });
+    await next();
+    at('check');
+    const summary = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
+    expect(summary.getByText('img:1')).toBeVisible();
+    expect(summary.getByText('fresh')).toBeVisible();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+
+    // Back, by the button or by a step already passed: nothing typed is lost.
+    await userEvent.click(screen.getByRole('button', { name: en.portal.create.back }));
+    at('options');
+    expect(workload()).toHaveValue('nodeSelector:\n  disk: ssd\n');
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(`${tp.steps.desktop}$`) }));
+    at('desktop');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('Fresh');
+
+    await toStep('check');
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    expect(apiMock.api.post.mock.calls.at(-1)![1]).toMatchObject({
+      name: 'fresh',
+      displayName: 'Fresh',
+      image: 'img:1',
+      protocols: [{ name: 'vnc', port: 5901 }],
+      workload: { nodeSelector: { disk: 'ssd' } },
+    });
+  });
+
+  it('the last step sends back to the step whose field is wrong, wherever it was reached from', async () => {
+    apiMock.api.post.mockClear();
+    renderNew({ ...withVnc, displayName: '', image: 'img:1' }, '/?step=check');
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    at('desktop');
+    expect(screen.getByLabelText(tp.displayName)).toBeVisible();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+  });
+
+  it('holds every section of the tabs, the schedule and the advanced ones under Options', () => {
+    renderNew(initial);
+    const options = document.querySelector('[data-step="options"]')!;
+    expect(
+      [...options.querySelectorAll('[data-sub]')].map((sub) => sub.getAttribute('data-sub')),
+    ).toEqual(['schedule', 'environment', 'workload', 'placement', 'homeVolume', 'imageProfile']);
+    // The home volume is asked with the size, not with the names.
+    const step = (id: string) =>
+      within(document.querySelector<HTMLElement>(`[data-step="${id}"]`)!);
+    expect(step('size').getByLabelText(tp.homeMountPath)).toBeInTheDocument();
+    expect(step('desktop').queryByLabelText(tp.homeMountPath)).toBeNull();
+    expect(step('desktop').getByLabelText(tp.displayName)).toBeInTheDocument();
+    expect(step('size').queryByLabelText(tp.displayName)).toBeNull();
+  });
+
+  it('repeats on the last step that a protocol is experimental, from the registry flag', async () => {
+    // A served flag, not a list of names: a protocol that graduates loses it.
+    apiMock.route(
+      '/api/v1/meta/protocols',
+      protocolMeta.map((p) => ({ ...p, experimental: p.name === 'vnc' })),
+    );
+    renderNew(
+      {
+        ...initial,
+        image: 'img:1',
+        protocols: [
+          { name: 'vnc', port: 5901, default: true },
+          { name: 'kasmvnc', port: 6901 },
+        ],
+      },
+      '/?step=check',
+    );
+    const summary = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
+    expect(await summary.findByText(/^VNC is experimental/)).toBeVisible();
+    expect(summary.queryByText(/^KasmVNC is experimental/)).toBeNull();
+  });
+
+  it('previews on the access step what the user will be able to change', async () => {
+    apiMock.route('/api/v1/meta/override-fields', [
+      { name: 'resources', description: '' },
+      { name: 'brandNew', description: '' },
+    ]);
+    renderNew(withVnc, '/?step=access');
+    const preview = () =>
+      within(screen.getByRole('heading', { name: tp.rightsPreview }).closest('section')!);
+    expect(preview().getByText(tp.rightsPreviewNone)).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'resources' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'brandNew' }));
+    expect(preview().getByText(en.portal.runtime.resources)).toBeInTheDocument();
+    // A field the portal has no words for yet keeps its name.
+    expect(preview().getByText('brandNew')).toBeInTheDocument();
+    expect(preview().getByText(tp.rightsPreviewNote)).toBeInTheDocument();
+
+    await toStep('size');
+    expect(screen.queryByRole('heading', { name: tp.rightsPreview })).toBeNull();
+  });
+});
+
+describe('TemplateEditor — the whole template as YAML', () => {
+  const tp = en.admin.templatesPage;
+  // Every field of the payload, those the form has no control for included
+  // (a config on vnc, podSecurity, the claim metadata and access modes, a
+  // Secret reference, the ports of a sidecar).
+  const rich: TemplateInput = {
+    name: 'rich',
+    displayName: 'Rich',
+    description: 'Every field',
+    logo: 'file:logo.png',
+    allowedGroups: ['team-a', 'team-b'],
+    os: 'linux',
+    image: 'img:1',
+    requests: { cpu: '500m' },
+    limits: { cpu: '2', memory: '4Gi' },
+    env: [
+      { name: 'A', value: '1' },
+      { name: 'TOKEN', valueFrom: { secretKeyRef: { name: 'tokens', key: 'api' } } },
+    ],
+    workload: {
+      kind: 'StatefulSet',
+      nodeSelector: { disk: 'ssd' },
+      securityContext: { readOnlyRootFilesystem: true },
+      sidecars: [{ name: 'proxy', image: 'proxy:1', ports: [{ containerPort: 8080 }] }],
+    },
+    protocols: [
+      {
+        name: 'vnc',
+        port: 5901,
+        default: true,
+        params: { 'color-depth': '24' },
+        userParams: ['cat:audio'],
+        credentialsSecretRef: 'vnc-creds',
+        exposeAudioPort: true,
+        config: 'first: 1\nsecond: "two"\n',
+        options: { 'local-cursor': 'true' },
+        agent: {
+          enabled: true,
+          resources: { requests: { cpu: '10m' }, limits: { memory: '64Mi' } },
+          files: { maxUploadSize: '2Gi' },
+        },
+      },
+    ],
+    overrides: { allowedFields: ['resources'], owner: 'alice' },
+    schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5'], downtime: ['0 19 * * 1-5'] },
+    placement: {
+      namespace: 'waas-{user}',
+      namespaceLabels: { team: 'a' },
+      namespaceAnnotations: { note: 'kept' },
+      cleanup: 'Delete',
+      podSecurity: { enforce: 'baseline', warn: 'restricted' },
+    },
+    homeVolume: {
+      mountPath: '/data',
+      volumeClaimTemplate: {
+        metadata: { labels: { backup: 'yes' } },
+        spec: { accessModes: ['ReadWriteOnce'], resources: { requests: { storage: '20Gi' } } },
+      },
+    },
+    imageProfile: { user: 'dev', uid: 1001, gid: 1002 },
+  };
+
+  const open = (input = rich) => {
+    apiMock.api.put.mockClear();
+    renderWithProviders(<TemplateEditor isNew={false} initial={input} onClose={() => {}} />);
+  };
+  const mode = (name: string) =>
+    userEvent.click(
+      within(screen.getByRole('group', { name: tp.mode })).getByRole('button', { name }),
+    );
+  const editor = () => screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
+  const type = (value: string) => fireEvent.change(editor(), { target: { value } });
+  const saveButton = () => screen.getByRole('button', { name: en.app.save });
+  const saved = () => apiMock.api.put.mock.calls.at(-1)?.[1] as TemplateInput;
+
+  it('shows the payload the form saves, every field of it, and changes nothing by itself', async () => {
+    open();
+    await mode('YAML');
+    expect(parseYamlText(editor().value)).toEqual(rich);
+    expect(saveButton()).toBeDisabled();
+
+    await mode(tp.modeForm);
+    expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('keeps the values both ways, and loses no field on the way to the save', async () => {
+    open();
+    await mode('YAML');
+    type(editor().value.replace('Every field', 'Typed in YAML'));
+    await mode(tp.modeForm);
+    expect(screen.getByLabelText(tp.description)).toHaveValue('Typed in YAML');
+
+    fireEvent.change(screen.getByLabelText(tp.displayName), { target: { value: 'Richer' } });
+    await mode('YAML');
+    const changed = { ...rich, description: 'Typed in YAML', displayName: 'Richer' };
+    expect(parseYamlText(editor().value)).toEqual(changed);
+
+    await mode(tp.modeForm);
+    await userEvent.click(saveButton());
+    expect(saved()).toEqual(changed);
+  });
+
+  it('saves from the YAML itself, by the rules of the form', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    open();
+    await mode('YAML');
+
+    // No protocol: the server would refuse it.
+    type(yamlText({ ...rich, protocols: [] }));
+    await userEvent.click(saveButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(tp.protocolRequired);
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+
+    // The stored template keeps a persistent home: dropping it asks first.
+    type(yamlText({ ...rich, homeVolume: { enabled: false } }));
+    await userEvent.click(saveButton());
+    expect(confirm).toHaveBeenCalledWith(tp.homeDisableConfirm);
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await userEvent.click(saveButton());
+    expect(saved().homeVolume).toEqual({ enabled: false });
+    confirm.mockRestore();
+
+    // A windows VM always boots with its volume.
+    type(
+      yamlText({
+        ...rich,
+        os: 'windows',
+        protocols: withVnc.protocols,
+        homeVolume: { enabled: false },
+      }),
+    );
+    expect(screen.getByText('homeVolume.enabled: not on a Windows template')).toBeInTheDocument();
+  });
+
+  it('reads a key left empty as one left out, at any depth of what it knows', async () => {
+    open();
+    await mode('YAML');
+    type(
+      yamlText({
+        ...rich,
+        logo: null,
+        protocols: [{ name: 'vnc', port: 5901, agent: null, params: { depth: null } }],
+        placement: { namespace: null, namespaceLabels: { team: null } },
+        // A passthrough is the server's to read.
+        workload: { kind: null, nodeSelector: { disk: null } },
+      }),
+    );
+    await userEvent.click(saveButton());
+    expect(saved()).toEqual({
+      ...rich,
+      logo: undefined,
+      protocols: [{ name: 'vnc', port: 5901, params: {} }],
+      placement: { namespaceLabels: {} },
+      workload: { nodeSelector: { disk: null } },
+    });
+  });
+
+  it('a change undone in the YAML is no change', async () => {
+    open();
+    await mode('YAML');
+    type(editor().value.replace('Every field', 'Typed in YAML'));
+    await mode(tp.modeForm);
+    expect(saveButton()).toBeEnabled();
+    await mode('YAML');
+    type(editor().value.replace('Typed in YAML', 'Every field'));
+    await mode(tp.modeForm);
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('draws the form of what a passthrough holds, or says it cannot and keeps the text', async () => {
+    open();
+    await mode('YAML');
+    const sidecar = (more: object) =>
+      yamlText({
+        ...rich,
+        schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5 '] },
+        workload: { sidecars: [{ name: 'proxy', image: 'proxy:1', ...more }] },
+      });
+    type(sidecar({ volumeMounts: { name: 'home' } }));
+    await mode(tp.modeForm);
+    expect(screen.getByPlaceholderText('0 8 * * 1-5')).toHaveValue('0 8 * * 1-5 ');
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mode('YAML');
+    type(sidecar({ env: 5 }));
+    await mode(tp.modeForm);
+    expect(screen.getByRole('alert')).toHaveTextContent(tp.yaml.formBroken);
+    await mode('YAML');
+    expect(parseYamlText(editor().value).workload.sidecars[0].env).toBe(5);
+    type(sidecar({}));
+    await mode(tp.modeForm);
+    expect(screen.getByLabelText(tp.description)).toBeInTheDocument();
+    logged.mockRestore();
+  });
+
+  it.each<[string, (text: string) => string, string | undefined]>([
+    ['an unknown key', (text) => `${text}colour: red\n`, 'colour: unknown key'],
+    [
+      'an unknown key further down',
+      (text) => text.replace('podSecurity:', 'podSecurty:'),
+      'placement.podSecurty: unknown key',
+    ],
+    [
+      'a value of the wrong type',
+      (text) => text.replace('port: 5901', 'port: "5901"'),
+      'protocols[0].port: must be a number',
+    ],
+    ['a required key left out', (text) => text.replace('image: img:1\n', ''), 'image: required'],
+    [
+      'a required text left empty',
+      (text) => text.replace('name: A', 'name: ""'),
+      'env[0].name: required',
+    ],
+    [
+      'an empty list item',
+      (text) => text.replace('  - team-a\n', '  -\n'),
+      'allowedGroups[0]: empty list item',
+    ],
+    [
+      'what is no number',
+      (text) => text.replace('uid: 1001', 'uid: .nan'),
+      'imageProfile.uid: must be a number',
+    ],
+    ['a key of every object', (text) => `${text}constructor: {}\n`, 'constructor: unknown key'],
+    [
+      'an unknown key of the workload',
+      (text) => text.replace('nodeSelector:', 'nodeSelctor:'),
+      'workload.nodeSelctor: unknown key',
+    ],
+    [
+      'a merge key, in a passthrough too',
+      (text) => text.replace('disk: ssd', '<<: { disk: ssd }'),
+      tp.yaml.mergeKey.replace('{{field}}', 'workload.nodeSelector.<<'),
+    ],
+    [
+      'a container without image',
+      (text) => text.replace('      image: proxy:1\n', ''),
+      'workload.sidecars[0].image: required',
+    ],
+    [
+      'two containers of one name',
+      (text) =>
+        text.replace('  sidecars:', '  initContainers: [{ name: proxy, image: i }]\n  sidecars:'),
+      `proxy: ${tp.sidecarDuplicateName}`,
+    ],
+    [
+      'an agent on windows',
+      (text) => text.replace('os: linux', 'os: windows'),
+      'protocols[0].agent: not on a Windows template',
+    ],
+    [
+      'a workload the form refuses',
+      (text) => text.replace('kind: StatefulSet', 'kind: Job'),
+      en.admin.templatesPage.workloadKindInvalid.replace('{{kind}}', 'Job'),
+    ],
+    [
+      'another name',
+      (text) => text.replace('name: rich', 'name: other'),
+      en.admin.templatesPage.yaml.nameFixed.replace('{{name}}', 'rich'),
+    ],
+    ['YAML that does not parse', () => 'name: rich\n  bad: [', undefined],
+  ])(
+    '%s is said, holds the switch back and the save, and keeps the text',
+    async (_what, change, message) => {
+      open();
+      await mode('YAML');
+      const text = change(editor().value);
+      expect(text).not.toBe(editor().value);
+      type(text);
+      if (message) expect(screen.getByText(message)).toBeInTheDocument();
+
+      await mode(tp.modeForm);
+      expect(editor()).toHaveValue(text);
+      expect(screen.getByRole('alert')).toHaveTextContent(tp.yaml.fix.replace(' {{issue}}', ''));
+      if (message) expect(screen.getByRole('alert')).toHaveTextContent(message);
+
+      await userEvent.click(saveButton());
+      expect(apiMock.api.put).not.toHaveBeenCalled();
+      expect(editor()).toHaveValue(text);
+    },
+  );
+
+  it('a text of the form that does not read has no YAML to become: it is shown instead', async () => {
+    open();
+    fireEvent.change(document.querySelector('[data-sub="workload"] textarea')!, {
+      target: { value: '{bad' },
+    });
+    await mode('YAML');
+    expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
+    expect(entry(tp.tabAdvanced)).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText(tp.workloadInvalid)).toBeVisible();
+  });
+
+  it('offers the steps or the YAML on a new template, the values kept', async () => {
+    apiMock.api.post.mockClear();
+    renderNew({ ...withVnc, image: 'img:1' });
+    await mode('YAML');
+    expect(screen.queryByRole('navigation')).toBeNull();
+    type(editor().value.replace('My Template', 'Named in YAML'));
+    await mode(tp.modeSteps);
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('Named in YAML');
+
+    // The name of a new template is still to choose, in YAML too.
+    await mode('YAML');
+    type(editor().value.replace('name: my-template', 'name: other'));
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    expect(apiMock.api.post.mock.calls.at(-1)![1]).toMatchObject({
+      name: 'other',
+      displayName: 'Named in YAML',
+    });
+  });
+
+  const blank = { ...withVnc, name: '', displayName: '', image: '' };
+  const missing = () => screen.queryByText('name: required');
+
+  it('holds the issues of a new template until its YAML is edited', async () => {
+    renderNew(blank);
+    await mode('YAML');
+    expect(missing()).toBeNull();
+
+    type(`${editor().value}\n`);
+    expect(missing()).toBeInTheDocument();
+  });
+
+  it('refuses to create an untouched new template, and then says why', async () => {
+    apiMock.api.post.mockClear();
+    renderNew(blank);
+    await mode('YAML');
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    expect(missing()).toBeInTheDocument();
+  });
+
+  it('goes back to the steps from an untouched new template', async () => {
+    renderNew(blank);
+    await mode('YAML');
+    await mode(tp.modeSteps);
+    expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
   });
 });
