@@ -12,6 +12,7 @@ import { useListView } from '@/hooks/useListView';
 import { openWorkspace } from '@/lib/openWorkspace';
 import { targetFromRemote } from '@/lib/target';
 import { useAuthStore } from '@/stores/authStore';
+import { toastSuccess } from '@/stores/toastStore';
 import type { RemoteWorkspace } from '@/types';
 
 // RemoteWorkspacesSection: machines OUTSIDE the cluster reachable through
@@ -97,7 +98,9 @@ function RemoteCard({ remote }: { remote: RemoteWorkspace }) {
           {target.capabilities.wake && (
             <button
               type="button"
-              onClick={() => wake.mutate(remote.id)}
+              onClick={() =>
+                wake.mutate(remote.id, { onSuccess: () => toastSuccess(t('toast.wakeSent')) })
+              }
               disabled={wake.isPending}
               aria-label={t('remote.wake')}
               title={t('remote.wakeHint')}

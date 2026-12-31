@@ -11,6 +11,7 @@ import {
 } from '@/hooks/useApi';
 import { fold } from '@/lib/fuzzy';
 import { protocolMetaOf } from '@/lib/viewers/registry';
+import { toastSuccess } from '@/stores/toastStore';
 import type { CatalogImage } from '@/types';
 import { imagePath } from './ImagePage';
 import { SyncStatus } from './images/SyncStatus';
@@ -97,7 +98,17 @@ export function ImagesPage() {
                         aria-disabled={toggle.isPending}
                         onChange={() => {
                           if (toggle.isPending) return;
-                          toggle.mutate({ name: img.name, enabled: !img.enabled });
+                          toggle.mutate(
+                            { name: img.name, enabled: !img.enabled },
+                            {
+                              onSuccess: () =>
+                                toastSuccess(
+                                  t(`toast.${img.enabled ? 'imageDisabled' : 'imageEnabled'}`, {
+                                    name: img.displayName,
+                                  }),
+                                ),
+                            },
+                          );
                         }}
                       />
                     </td>

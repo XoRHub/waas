@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { useToastStore } from '@/stores/toastStore';
 import { ImagesPage } from './ImagesPage';
 
 const apiMock = createApiMock({
@@ -57,7 +57,7 @@ beforeEach(() => {
   apiMock.api.put.mockClear();
   apiMock.api.delete.mockClear();
 });
-afterEach(() => useErrorToastStore.getState().dismiss());
+afterEach(() => useToastStore.getState().dismiss());
 
 const renderPage = () => {
   signIn({ username: 'root', role: 'admin' });
@@ -105,6 +105,13 @@ describe('enable switch', () => {
     expect((toggle as HTMLInputElement).checked).toBe(on);
     await userEvent.click(toggle);
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledWith(path));
+    // Said once the server did it, by the name the admin reads.
+    await waitFor(() =>
+      expect(useToastStore.getState().toast).toMatchObject({
+        message: `${name} is ${on ? 'disabled' : 'enabled'}`,
+        tone: 'success',
+      }),
+    );
   });
 
   it('is inert but keeps focus while pending, and a failure is shown', async () => {
@@ -123,7 +130,7 @@ describe('enable switch', () => {
     fail(new Error('forbidden'));
     await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'false'));
     expect(toggle).toBeChecked();
-    expect(useErrorToastStore.getState().toast?.message).toBe('forbidden');
+    expect(useToastStore.getState().toast?.message).toBe('forbidden');
   });
 
   it('stays pending until the list is refetched', async () => {
@@ -215,7 +222,7 @@ describe('catalog delete', () => {
     apiMock.api.delete.mockRejectedValueOnce(new Error('forbidden'));
     const dialog = await openDelete();
     await userEvent.click(within(dialog).getByRole('button', { name: en.app.delete }));
-    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe('forbidden'));
+    await waitFor(() => expect(useToastStore.getState().toast?.message).toBe('forbidden'));
     expect(dialog).toBeInTheDocument();
   });
 

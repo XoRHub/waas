@@ -16,7 +16,7 @@ import type {
 import { watchTakenKeys } from '@/hooks/useEscape';
 import { CaptureRefused } from '@/lib/kasmAudio';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
-import { ErrorToast } from './ErrorToast';
+import { Toast } from './Toast';
 import { SessionOverlay } from './SessionOverlay';
 
 const audioMock = {
@@ -90,7 +90,7 @@ function Overlay({
         onLeave={onLeave}
       />
       {/* App-wide: the failures that outlive the menu. */}
-      <ErrorToast />
+      <Toast />
     </>
   );
 }

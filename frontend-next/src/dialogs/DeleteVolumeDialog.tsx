@@ -14,10 +14,13 @@ export function DeleteVolumeDialog({
   volume,
   remove,
   setDeleting,
+  onDeleted,
 }: {
   volume: RetainedVolume;
   remove: ReturnType<typeof useDeleteVolume>;
   setDeleting: Dispatch<SetStateAction<RetainedVolume | null>>;
+  /** Once the server deleted it: what the caller has to say of it. */
+  onDeleted?: () => void;
 }) {
   const { t } = useTranslation();
   const confirm = useConfirmByName(t('volumes.typeVolumeName'), volume.name);
@@ -34,10 +37,12 @@ export function DeleteVolumeDialog({
           { namespace: volume.namespace, name: volume.name },
           {
             // Another volume's dialog may be open by then.
-            onSuccess: () =>
+            onSuccess: () => {
               setDeleting((shown) =>
                 shown?.namespace === volume.namespace && shown.name === volume.name ? null : shown,
-              ),
+              );
+              onDeleted?.();
+            },
           },
         );
       }}

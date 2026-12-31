@@ -18,6 +18,7 @@ import { sameOverride } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { targetFromRemote } from '@/lib/target';
 import { defaultPort } from '@/lib/viewers/registry';
+import { toastSuccess } from '@/stores/toastStore';
 import type { RemoteProtocol, RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 
 /** Registers a machine, or edits the one of the address. */
@@ -194,6 +195,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
           guard.release();
           // Back must not reopen a form ready to add it again.
           toPortal('remote', { replace: true });
+          toastSuccess(t(remote ? 'toast.remoteSaved' : 'toast.remoteAdded'));
         },
         onError: () => (sent.current = false),
       },
@@ -241,6 +243,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
             onCancel={() => toPortal('remote')}
             label={remote ? t('app.save') : t('app.create')}
             disabled={save.isPending}
+            changed={changed}
           />
         }
       >

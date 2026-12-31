@@ -19,7 +19,7 @@ import {
   delegatedSettings,
 } from '@/components/ProtocolTabs';
 import { ResourceSlider } from '@/components/ResourceSlider';
-import { ReviewList } from '@/components/ReviewList';
+import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { StepActions } from '@/components/StepActions';
 import { Stepper } from '@/components/Stepper';
@@ -770,68 +770,82 @@ export function NewWorkspacePage() {
     ),
     ...Object.keys(cleanedByProto[effectiveProtocol] ?? {}),
   ];
-  const review: [string, ReactNode][] = template
+  // A step that is not offered has nothing to change: no way back to it.
+  const group = (id: Step, rows: ReviewGroup['rows']): ReviewGroup => ({
+    title: t(`portal.create.steps.${id}`),
+    onEdit: offered[id] ? () => goTo(id) : undefined,
+    rows,
+  });
+  const review: ReviewGroup[] = template
     ? [
-        [t('portal.template'), template.displayName],
-        [t('portal.create.name'), displayName || t('portal.create.nameAuto')],
-        [
-          t('portal.create.steps.files'),
-          !persistentHome
-            ? t('portal.create.noHome')
-            : homeVolume
-              ? volumeLabel(attached ?? { name: homeVolume })
-              : t('portal.create.emptyHome', { size: showHomeSize }),
-        ],
-        [
-          t('portal.create.steps.size'),
-          // No "resources" right: the sizing is the template's and the
-          // payload OMITS it, sending it would count as an override.
-          resizable
-            ? sizeText
-            : t('portal.fixedSizing', {
-                cpu: displayCpu(cpuAmount),
-                memory: displayMemory(memAmount),
-              }),
-        ],
-        ...(effectiveProtocol
-          ? ([
-              [
-                t('portal.protocol'),
-                <>
-                  {protocolLabel(effectiveProtocol)}
-                  {changedSettings.length > 0 && (
-                    <span className="block text-muted">
-                      {t('portal.create.settingsChanged', { names: changedSettings.join(', ') })}
-                    </span>
-                  )}
-                </>,
-              ],
-            ] as [string, ReactNode][])
-          : []),
-        ...(input.overrides?.schedule || template.schedule
-          ? ([
-              [
-                t('portal.runtime.schedule'),
-                input.overrides?.schedule
-                  ? t('portal.create.scheduleCustom')
-                  : t('portal.create.scheduleTemplate'),
-              ],
-            ] as [string, ReactNode][])
-          : []),
-        ...(
+        group('desktop', [
+          [t('portal.template'), template.displayName],
+          [t('portal.create.name'), displayName || t('portal.create.nameAuto')],
+        ]),
+        group('files', [
           [
-            [t('portal.runtime.environment'), input.overrides?.env?.map((e) => e.name)],
-            [t('portal.runtime.labels'), Object.keys(input.overrides?.labels ?? {})],
-            [t('portal.runtime.annotations'), Object.keys(input.overrides?.annotations ?? {})],
-          ] as [string, string[] | undefined][]
-        ).flatMap(([label, names]): [string, ReactNode][] =>
-          names?.length ? [[label, names.join(', ')]] : [],
-        ),
+            t('portal.create.steps.files'),
+            !persistentHome
+              ? t('portal.create.noHome')
+              : homeVolume
+                ? volumeLabel(attached ?? { name: homeVolume })
+                : t('portal.create.emptyHome', { size: showHomeSize }),
+          ],
+        ]),
+        group('size', [
+          [
+            t('portal.create.steps.size'),
+            // No "resources" right: the sizing is the template's and the
+            // payload OMITS it, sending it would count as an override.
+            resizable
+              ? sizeText
+              : t('portal.fixedSizing', {
+                  cpu: displayCpu(cpuAmount),
+                  memory: displayMemory(memAmount),
+                }),
+          ],
+        ]),
+        group('options', [
+          ...(effectiveProtocol
+            ? ([
+                [
+                  t('portal.protocol'),
+                  <>
+                    {protocolLabel(effectiveProtocol)}
+                    {changedSettings.length > 0 && (
+                      <span className="block text-muted">
+                        {t('portal.create.settingsChanged', { names: changedSettings.join(', ') })}
+                      </span>
+                    )}
+                  </>,
+                ],
+              ] as [string, ReactNode][])
+            : []),
+          ...(input.overrides?.schedule || template.schedule
+            ? ([
+                [
+                  t('portal.runtime.schedule'),
+                  input.overrides?.schedule
+                    ? t('portal.create.scheduleCustom')
+                    : t('portal.create.scheduleTemplate'),
+                ],
+              ] as [string, ReactNode][])
+            : []),
+          ...(
+            [
+              [t('portal.runtime.environment'), input.overrides?.env?.map((e) => e.name)],
+              [t('portal.runtime.labels'), Object.keys(input.overrides?.labels ?? {})],
+              [t('portal.runtime.annotations'), Object.keys(input.overrides?.annotations ?? {})],
+            ] as [string, string[] | undefined][]
+          ).flatMap(([label, names]): [string, ReactNode][] =>
+            names?.length ? [[label, names.join(', ')]] : [],
+          ),
+        ]),
       ]
     : [];
   const checkContent = (
     <div className="space-y-5">
-      <ReviewList rows={review} />
+      <ReviewList groups={review} />
       {/* Nothing to choose about it: the options step has been skipped, or
           would have shown it. */}
       {tplProtocols.length > 0 && !offered.options && (

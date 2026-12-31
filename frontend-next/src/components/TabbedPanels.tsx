@@ -20,6 +20,9 @@ export interface PanelTab {
   badge?: ReactNode;
   /** Count pill after the label (e.g. number of rows inside); nothing when 0. */
   count?: number;
+  /** Holds a change not saved yet: a dot on the tab, until it is saved or
+   *  undone. */
+  changed?: boolean;
   content: ReactNode;
 }
 
@@ -245,6 +248,17 @@ export function TabbedPanels({
                   <span className="rounded-full bg-line px-1.5 text-xs text-ink">{tab.count}</span>
                 </>
               ) : null}
+              {tab.changed && (
+                <>
+                  {/* A real space: the accessible name reads "Label changed". */}{' '}
+                  <span
+                    role="img"
+                    aria-label={t('tabs.changed')}
+                    title={t('tabs.changed')}
+                    className="size-2 shrink-0 rounded-xs bg-primary"
+                  />
+                </>
+              )}
             </button>
           ))}
         </div>

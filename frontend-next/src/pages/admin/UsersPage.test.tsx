@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { useToastStore } from '@/stores/toastStore';
 import type { User } from '@/types';
 import { UsersPage } from './UsersPage';
 
@@ -86,7 +86,7 @@ describe('admin users page', () => {
 
     await userEvent.click(within(await rowOf('alice')).getByRole('button', { name: 'Delete' }));
 
-    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe(refusal));
+    await waitFor(() => expect(useToastStore.getState().toast?.message).toBe(refusal));
   });
 
   it('saves an edit with the complete group list, not a diff', async () => {

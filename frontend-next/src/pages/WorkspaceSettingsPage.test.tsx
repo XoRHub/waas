@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { address, browserBack, leftTo, poll, portalTab, renderPage } from '@/test/page';
+import { address, browserBack, leftTo, poll, portalTab, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
+import en from '@/i18n/locales/en.json';
 import { createApiMock } from '@/test/apiMock';
+import { useToastStore } from '@/stores/toastStore';
 import type { Workspace } from '@/types';
 import { WorkspaceSettingsPage } from './WorkspaceSettingsPage';
 
@@ -421,7 +423,7 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
     await show();
   };
   const section = async (name: string) =>
-    userEvent.click(await screen.findByRole('button', { name }));
+    userEvent.click(await screen.findByRole('button', { name: tabName(name) }));
   const editEnv = async (text = '9') => {
     await section('Environment');
     await userEvent.type(screen.getByDisplayValue(/^http:/), text);
@@ -440,13 +442,14 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
   const accept = () => refuse('');
   beforeEach(accept);
 
+  // The word of the save says when it applies; nothing sent, nothing said.
   it.each([
-    ['the connection', [connection], [ME]],
-    ['the workspace', [editEnv], [OVERRIDES]],
-    ['both, the workspace first', [connection, editEnv], [OVERRIDES, ME]],
-    ['both, from Connection', [editEnv, connection], [OVERRIDES, ME]],
-    ['nothing', [], []],
-  ])('saves what changed, without asking: %s', async (_what, edits, paths) => {
+    ['the connection', [connection], [ME], en.toast.settingsNextConnection],
+    ['the workspace', [editEnv], [OVERRIDES], en.toast.settingsRestart],
+    ['both, the workspace first', [connection, editEnv], [OVERRIDES, ME], en.toast.settingsRestart],
+    ['both, from Connection', [editEnv, connection], [OVERRIDES, ME], en.toast.settingsRestart],
+    ['nothing', [], [], undefined],
+  ])('saves what changed, without asking: %s', async (_what, edits, paths, word) => {
     const confirm = vi.spyOn(window, 'confirm');
     confirm.mockClear();
     await open();
@@ -455,6 +458,46 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
     await leftTo('/');
     expect(patched()).toEqual(paths);
     expect(confirm).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toast?.message).toBe(word);
+  });
+
+  it('says a workspace that is down takes the change at its next start', async () => {
+    signIn({ username: 'marc' });
+    await show({ ...workspace, phase: 'Paused', paused: true } as Workspace);
+    await editEnv();
+    await save();
+    await leftTo('/');
+    expect(useToastStore.getState().toast).toMatchObject({
+      message: en.toast.settingsNextStart,
+      tone: 'success',
+    });
+  });
+
+  it('marks the sections holding a change, and the footer, until it is undone', async () => {
+    const tabOf = (name: string) => screen.getByRole('button', { name: tabName(name) });
+    await open();
+    await section('Environment');
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+    await userEvent.type(screen.getByDisplayValue(/^http:/), '9');
+    expect(tabOf('Environment')).toHaveAccessibleName('Environment changed');
+    expect(tabOf('Connection')).toHaveAccessibleName('Connection');
+    expect(screen.getByText(en.app.unsaved)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByDisplayValue(/^http:/), '{Backspace}');
+    expect(tabOf('Environment')).toHaveAccessibleName('Environment');
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+
+    await connection();
+    expect(tabOf('Connection')).toHaveAccessibleName('Connection changed');
+  });
+
+  it('says nothing of a save the server refused', async () => {
+    await open();
+    await editEnv();
+    refuse(OVERRIDES);
+    await save();
+    await screen.findByRole('alert');
+    expect(useToastStore.getState().toast).toBeNull();
   });
 
   it('a refused workspace change leaves the profile unsaved and everything on screen', async () => {

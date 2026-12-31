@@ -411,7 +411,7 @@ describe('NewWorkspacePage', () => {
       await goTo('Files');
       await pick(/home-old/);
 
-      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
       await pick(/KDE Desktop/);
       await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
       if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
@@ -485,7 +485,7 @@ describe('NewWorkspacePage', () => {
     // A new name asks again: the previous answer does not count, not even
     // when the browser goes straight back to Check.
     await goTo('Check');
-    await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
     await userEvent.type(screen.getByLabelText(/Display name/), 'x');
     expect(action()).toBeDisabled();
     await browserBack();
@@ -613,7 +613,7 @@ describe('NewWorkspacePage', () => {
     await pick(/XFCE Desktop/);
     // 'resources' only: a Size step, and no options.
     await goTo('Check');
-    expect(screen.getByRole('button', { name: /Size/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^\d ?Size$/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Metadata' })).toBeNull();
 
     apiMock.route('/api/v1/workspace-templates', [
@@ -631,7 +631,7 @@ describe('NewWorkspacePage', () => {
 
     // metadata only: no Size step, and Metadata is the single override entry.
     await goTo('Options');
-    expect(screen.queryByRole('button', { name: /Size/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^\d ?Size$/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
     await userEvent.type(screen.getByPlaceholderText('key'), 'team');
@@ -669,7 +669,7 @@ describe('NewWorkspacePage', () => {
       await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
       await userEvent.type(screen.getByPlaceholderText('key'), 'team');
 
-      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
       await pick(/KDE Desktop/);
       await goTo('Options');
       expect(screen.queryByDisplayValue('team')).toBeNull();
@@ -962,11 +962,24 @@ describe('steps and address', () => {
     expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
   });
 
+  it('goes back from Check to a step by its Edit link, what was entered kept', async () => {
+    openPage();
+    await pick(/XFCE Desktop/);
+    await userEvent.type(screen.getByLabelText(/Display name/), 'box');
+    await goTo('Check');
+    const desktop = within(screen.getByRole('region', { name: 'Desktop' }));
+    expect(desktop.getByText('box')).toBeInTheDocument();
+    await userEvent.click(desktop.getByRole('button', { name: 'Edit Desktop' }));
+    await waitFor(() => expect(step()).toBe('Desktop'));
+    expect(screen.getByLabelText(/Display name/)).toHaveValue('box');
+    expect(screen.getByRole('radio', { name: /XFCE Desktop/ })).toBeChecked();
+  });
+
   it('keeps the template when the browser goes back', async () => {
     openPage();
     await pick(/XFCE Desktop/);
     await goTo('Size');
-    await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
     await pick(/KDE Plasma/);
     await browserBack();
     await waitFor(() => expect(address()).toBe('/workspaces/new?template=kde&step=size'));
@@ -1085,7 +1098,7 @@ describe('steps and address', () => {
       await pick(/XFCE Desktop/);
       await goTo('Options');
       await userEvent.type(screen.getByRole('spinbutton'), '99');
-      await userEvent.click(screen.getByRole('button', { name: /Desktop/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
       await waitFor(() => expect(step()).toBe('Desktop'));
       await userEvent.click(action());
       await waitFor(() => expect(step()).toBe('Options'));

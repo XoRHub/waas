@@ -4,7 +4,7 @@ import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
 import { applyChange } from '@/lib/preferences';
 import { useAuthStore, type ProfileSave } from '@/stores/authStore';
-import { toastError } from '@/stores/errorToastStore';
+import { toastError, toastSuccess } from '@/stores/toastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
   WorkspaceEventsPayload,
@@ -158,6 +158,8 @@ export function useRemoteWorkspaces(enabled: boolean) {
 // to the form leaves it to them; every other one sends it to the error
 // toast (`onError: toastError`), which also outlives the caller. A hook
 // with callers of both kinds takes `inlineError` from those that render it.
+// A success whose word is the same for every caller is said here too
+// (toastSuccess); one that depends on what the caller knows is said there.
 export function useSaveRemoteWorkspace({ inlineError = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -175,7 +177,10 @@ export function useDeleteRemoteWorkspace() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/remote-workspaces/${id}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['remote-workspaces'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['remote-workspaces'] });
+      toastSuccess(i18n.t('toast.remoteDeleted'));
+    },
   });
 }
 
@@ -228,7 +233,10 @@ export function useReloadWorkspace() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.post<Workspace>(`/api/v1/workspaces/${id}/reload`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      toastSuccess(i18n.t('toast.updateApplied'));
+    },
   });
 }
 
@@ -343,7 +351,10 @@ export function useAdminDeleteVolume() {
     onError: toastError,
     mutationFn: ({ namespace, name }: { namespace: string; name: string }) =>
       api.delete<void>(`/api/v1/admin/volumes/${namespace}/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] });
+      toastSuccess(i18n.t('toast.volumeDeleted'));
+    },
   });
 }
 
@@ -498,7 +509,10 @@ export function useDeleteTemplate() {
   return useMutation({
     onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/workspace-templates/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] });
+      toastSuccess(i18n.t('toast.templateDeleted'));
+    },
   });
 }
 
@@ -526,7 +540,14 @@ export function useUpdateProfile({ inlineError = false } = {}) {
     // save would move to the new scope and strand those queued behind it.
     mutationKey: ['profile', session],
     scope: { id: `profile-${session}` },
-    mutationFn: async ({ input, save }: { input: UpdateProfileInput; save: ProfileSave }) => {
+    mutationFn: async ({
+      input,
+      save,
+    }: {
+      input: UpdateProfileInput;
+      save: ProfileSave;
+      said?: string;
+    }) => {
       const { epoch, savedPreferences } = useAuthStore.getState();
       // Queued before a sign-out: not to be sent for whoever is there now.
       if (epoch !== save.epoch)
@@ -543,7 +564,7 @@ export function useUpdateProfile({ inlineError = false } = {}) {
       useAuthStore.getState().endSave(save);
       if (!inlineError) toastError(error);
     },
-    onSuccess: (res, { save }) => {
+    onSuccess: (res, { save, said }) => {
       // A password change revokes every session of the account, this
       // browser's included: the server says so in the response and the
       // api layer has already signed us out. Do not put the user back
@@ -557,13 +578,19 @@ export function useUpdateProfile({ inlineError = false } = {}) {
       }
       endSave(save, answer);
       if (answer) broadcastPreferences(answer);
+      if (answer && said) toastSuccess(said);
     },
   });
-  const mutate = (input: UpdateProfileInput, options?: Parameters<typeof mutation.mutate>[1]) => {
+  /** `said`: the word of its success, for a caller that may be gone by then
+   * (a card the save moves to another folder). */
+  const mutate = (
+    input: UpdateProfileInput,
+    options?: Parameters<typeof mutation.mutate>[1] & { said?: string },
+  ) => {
     const { epoch, startSave } = useAuthStore.getState();
     const save = { epoch, before: seen, after: input.preferences ?? seen };
     startSave(save);
-    mutation.mutate({ input, save }, options);
+    mutation.mutate({ input, save, said: options?.said }, options);
   };
   return { ...mutation, mutate };
 }
@@ -591,7 +618,10 @@ export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateUserInput) => api.post<User>('/api/v1/users', input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      toastSuccess(i18n.t('toast.userCreated'));
+    },
   });
 }
 
@@ -600,7 +630,10 @@ export function useDeleteUser() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/users/${id}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      toastSuccess(i18n.t('toast.userDeleted'));
+    },
   });
 }
 
@@ -621,6 +654,7 @@ export function useUpdateUser() {
     onSuccess: (_res, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ['users'] });
       void queryClient.invalidateQueries({ queryKey: ['effective-policy', id] });
+      toastSuccess(i18n.t('toast.saved'));
     },
   });
 }
@@ -717,6 +751,7 @@ export function useSyncImage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => api.post<CatalogImage>(`/api/v1/admin/images/${name}/sync`),
+    onSuccess: () => toastSuccess(i18n.t('toast.catalogSynced')),
     // A failed sync changes the stored status too.
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
@@ -733,6 +768,7 @@ export function useDeleteImage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+      toastSuccess(i18n.t('toast.imageDeleted'));
     },
   });
 }
@@ -758,7 +794,10 @@ export function useDeletePolicy() {
   return useMutation({
     onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/admin/policies/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-policies'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-policies'] });
+      toastSuccess(i18n.t('toast.policyDeleted'));
+    },
   });
 }
 

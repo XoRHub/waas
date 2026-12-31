@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { ApiError } from '@/lib/api';
-import { useDeleteVolume, useUpdateProfile } from '@/hooks/useApi';
+import { useDeleteTemplate, useDeleteVolume, useUpdateProfile } from '@/hooks/useApi';
 import { useAuthStore } from '@/stores/authStore';
-import { errorToastMutationCache, useErrorToastStore } from '@/stores/errorToastStore';
-import { ErrorToast } from './ErrorToast';
+import { toastMutationCache, toastSuccess, useToastStore } from '@/stores/toastStore';
+import { SUCCESS_MS, Toast } from './Toast';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -22,24 +22,24 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 
 // The app's client: a mutation that starts takes the last failure away.
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ mutationCache: errorToastMutationCache() })}>
+  <QueryClientProvider client={new QueryClient({ mutationCache: toastMutationCache() })}>
     {children}
   </QueryClientProvider>
 );
 
-const shown = () => useErrorToastStore.getState().toast?.message;
+const shown = () => useToastStore.getState().toast?.message;
 
 afterEach(() => {
-  useErrorToastStore.getState().dismiss();
+  useToastStore.getState().dismiss();
   apiMock.api.delete.mockReset();
   apiMock.api.patch.mockReset();
 });
 
 it('shows the failure until dismissed', async () => {
-  renderWithProviders(<ErrorToast />);
+  renderWithProviders(<Toast />);
   expect(screen.queryByRole('alert')).toBeNull();
 
-  act(() => useErrorToastStore.getState().show('volume is in use'));
+  act(() => useToastStore.getState().show('volume is in use'));
   expect(screen.getByRole('alert')).toHaveTextContent('volume is in use');
 
   const close = screen.getByRole('button', { name: 'Close' });
@@ -52,8 +52,8 @@ it('shows the failure until dismissed', async () => {
 // The bottom centre of a session is the idle warning ("Stay connected"),
 // its top centre the connect warnings, and a page's top its header.
 it('sits top right, below the header', () => {
-  renderWithProviders(<ErrorToast />);
-  act(() => useErrorToastStore.getState().show('volume is in use'));
+  renderWithProviders(<Toast />);
+  act(() => useToastStore.getState().show('volume is in use'));
   const classes = screen.getByRole('alert').className.split(' ');
   expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-20']));
   expect(classes.filter((c) => /^(bottom-|left-|-translate-x)/.test(c))).toEqual([]);
@@ -61,10 +61,10 @@ it('sits top right, below the header', () => {
 
 // The same failure twice is two failures: a new alert, announced again.
 it('replaces the alert by a new one on each failure, same message or not', () => {
-  renderWithProviders(<ErrorToast />);
-  act(() => useErrorToastStore.getState().show('volume is in use'));
+  renderWithProviders(<Toast />);
+  act(() => useToastStore.getState().show('volume is in use'));
   const first = screen.getByRole('alert');
-  act(() => useErrorToastStore.getState().show('volume is in use'));
+  act(() => useToastStore.getState().show('volume is in use'));
   expect(screen.getByRole('alert')).not.toBe(first);
   expect(first).not.toBeInTheDocument();
 });
@@ -105,7 +105,7 @@ it('leaves a 401 to the sign-out it causes', async () => {
 
 it('goes away when the user is signed out', () => {
   signIn({ username: 'marc' });
-  useErrorToastStore.getState().show('volume is in use');
+  useToastStore.getState().show('volume is in use');
   // Not every change of the auth store is a sign-out.
   useAuthStore.getState().setPreferences({ theme: 'dark' });
   expect(shown()).toBe('volume is in use');
@@ -115,8 +115,88 @@ it('goes away when the user is signed out', () => {
 });
 
 it('goes away when the next mutation starts', async () => {
-  useErrorToastStore.getState().show('volume is in use');
+  useToastStore.getState().show('volume is in use');
   const { result } = renderHook(() => useDeleteVolume(), { wrapper });
   result.current.mutate({ namespace: 'waas-marc', name: 'home-old' });
   await waitFor(() => expect(shown()).toBeUndefined());
+});
+
+// ---- The word that an action went through ----
+
+it('says a success politely, takes no click nor focus, and leaves on its own', () => {
+  vi.useFakeTimers();
+  try {
+    renderWithProviders(<Toast />);
+    // The live region is there before what it reads out.
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+
+    act(() => toastSuccess('Template deleted'));
+    expect(region).toHaveTextContent('Template deleted');
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Over a running desktop: nothing to click or to focus, and clicks go through.
+    expect(within(region).queryByRole('button')).toBeNull();
+    expect(region).toHaveClass('pointer-events-none', 'top-20', 'right-4');
+
+    act(() => void vi.advanceTimersByTime(SUCCESS_MS - 1));
+    expect(region).toHaveTextContent('Template deleted');
+    act(() => void vi.advanceTimersByTime(1));
+    expect(region).toBeEmptyDOMElement();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('a failure does not leave on its own', () => {
+  vi.useFakeTimers();
+  try {
+    renderWithProviders(<Toast />);
+    act(() => useToastStore.getState().show('volume is in use'));
+    act(() => void vi.advanceTimersByTime(SUCCESS_MS * 10));
+    expect(screen.getByRole('alert')).toHaveTextContent('volume is in use');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('a success never takes the place of a failure, a failure takes its place at once', () => {
+  renderWithProviders(<Toast />);
+  act(() => useToastStore.getState().show('volume is in use'));
+  act(() => toastSuccess('Saved'));
+  expect(screen.getByRole('alert')).toHaveTextContent('volume is in use');
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+  act(() => useToastStore.getState().dismiss());
+  act(() => toastSuccess('Saved'));
+  expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  act(() => useToastStore.getState().show('denied'));
+  expect(screen.getByRole('alert')).toHaveTextContent('denied');
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+});
+
+it('a success is said once the server answered, not before, and outlives the next mutation', async () => {
+  let answer = () => {};
+  apiMock.api.delete.mockImplementationOnce(
+    () => new Promise((resolve) => (answer = () => resolve({ data: undefined }))),
+  );
+  const { result } = renderHook(() => useDeleteTemplate(), { wrapper });
+  result.current.mutate('xfce');
+  await waitFor(() => expect(apiMock.api.delete).toHaveBeenCalled());
+  expect(shown()).toBeUndefined();
+  answer();
+  await waitFor(() => expect(shown()).toBe('Template deleted'));
+  expect(useToastStore.getState().toast?.tone).toBe('success');
+
+  // A save that follows another must not take its word away.
+  apiMock.api.delete.mockImplementationOnce(() => new Promise(() => {}));
+  result.current.mutate('kde');
+  await waitFor(() => expect(apiMock.api.delete).toHaveBeenCalledTimes(2));
+  expect(shown()).toBe('Template deleted');
+});
+
+it('a success goes away with the session too', () => {
+  signIn({ username: 'marc' });
+  toastSuccess('Saved');
+  useAuthStore.getState().clearLocal('rejected');
+  expect(shown()).toBeUndefined();
 });

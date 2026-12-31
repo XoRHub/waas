@@ -6,7 +6,8 @@ import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
 import { formatDateTime } from '@/lib/datetime';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
+import { useToastStore } from '@/stores/toastStore';
 import type { RetainedVolume } from '@/types';
 import { VolumesSection } from './VolumesSection';
 
@@ -95,6 +96,14 @@ describe('retained volumes section', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Delete the files' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(apiMock.api.delete.mock.calls).toEqual([['/api/v1/volumes/waas-alice/home-old']]);
+    // What it gives back, as the card showed its size.
+    expect(useToastStore.getState().toast).toMatchObject({
+      message: en.toast.volumeFreed.replace(
+        '{{size}}',
+        showQuantity('5Gi', parseMemory, displayMemory),
+      ),
+      tone: 'success',
+    });
   });
 
   it('asks for the exact name, again for each volume', async () => {
@@ -154,9 +163,7 @@ describe('retained volumes section', () => {
     const dialog = await askDelete('home-old');
     await userEvent.type(dialog.getByRole('textbox'), 'home-old');
     await userEvent.click(dialog.getByRole('button', { name: 'Delete the files' }));
-    await waitFor(() =>
-      expect(useErrorToastStore.getState().toast?.message).toBe('volume is in use'),
-    );
+    await waitFor(() => expect(useToastStore.getState().toast?.message).toBe('volume is in use'));
     expect(dialog.getByRole('button', { name: 'Delete the files' })).toBeEnabled();
   });
 

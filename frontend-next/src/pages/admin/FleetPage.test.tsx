@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { RemoteWorkspaceAdmin, RetainedVolume, Workspace } from '@/types';
-import { ErrorToast } from '@/components/ErrorToast';
+import { Toast } from '@/components/Toast';
 import { FleetPage } from './FleetPage';
 
 const ws = (over: Partial<Workspace> & { id: string; name: string; ownerId: string }): Workspace =>
@@ -110,7 +110,7 @@ const show = async () => {
   renderWithProviders(
     <>
       <FleetPage />
-      <ErrorToast />
+      <Toast />
     </>,
   );
   await screen.findByText('alice-two');
@@ -179,7 +179,7 @@ describe('admin fleet', () => {
     expect(rows()).toEqual(['orphanxfce']);
 
     await userEvent.type(search, 'zzz');
-    expect(screen.getByRole('status')).toHaveTextContent('No match.');
+    expect(screen.getByText('No match.')).toHaveRole('status');
   });
 
   it('filters by state, every phase staying under All', async () => {
@@ -190,7 +190,7 @@ describe('admin fleet', () => {
     await click('Paused or stopped');
     expect(rows()).toEqual(['alice-onexfce', 'orphanxfce']);
     await click('Unavailable');
-    expect(screen.getByRole('status')).toHaveTextContent('No match.');
+    expect(screen.getByText('No match.')).toHaveRole('status');
     await click('All');
     expect(rows()).toHaveLength(4);
   });
