@@ -130,6 +130,17 @@ describe('useEvents on a workspace change', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['workspace-events'] });
     invalidate.mockRestore();
   });
+
+  it('refreshes the admin fleet', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: 'workspaces' });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin-workspaces'] });
+    invalidate.mockRestore();
+  });
 });
 
 describe('useEvents backoff', () => {

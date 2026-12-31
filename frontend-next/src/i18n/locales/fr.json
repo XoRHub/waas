@@ -535,7 +535,8 @@
       "filterDown": "En pause ou arrêtés",
       "filterFailed": "Indisponibles",
       "deleteName": "Supprimer {{name}} ({{owner}})",
-      "deleteWarning": "Cet espace appartient à {{owner}}. Son volume personnel est conservé et reste disponible dans les volumes conservés."
+      "deleteWarning": "Cet espace appartient à {{owner}}.",
+      "volumeKept": "Son volume personnel {{volume}} est conservé et reste disponible dans les volumes conservés."
     },
     "templatesPage": {
       "new": "Nouveau modèle",
@@ -1068,6 +1069,7 @@
     "typeName": "Pour confirmer, saisissez le nom de l’espace :",
     "typeVolumeName": "Pour confirmer, saisissez le nom du volume :",
     "deleteVolumeTitle": "Supprimer les fichiers de « {{name}} » ?",
+    "deleteVolumeOwner": "Ce volume appartient à {{owner}}.",
     "deleteVolumeWarning": "Le volume {{volume}} de {{namespace}} est effacé. Ses fichiers sont définitivement perdus.",
     "deleteVolume": "Supprimer les fichiers"
   },

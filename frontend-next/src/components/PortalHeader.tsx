@@ -39,7 +39,7 @@ export function PortalHeader({
   );
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:justify-start md:px-10">
+    <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:px-10 lg:justify-start">
       <div className="relative flex shrink-0">
         <button
           type="button"
@@ -51,14 +51,15 @@ export function PortalHeader({
         </button>
         <ProductVersion />
       </div>
-      {/* Narrow screens: a line of its own, under the logo and the account. */}
-      <nav className="order-last flex w-full flex-wrap md:order-none md:w-auto">
+      {/* Below lg the admin's four tabs do not fit: a line of their own, under the logo
+          and the account. */}
+      <nav className="order-last flex w-full flex-wrap lg:order-none lg:w-auto">
         {tabButton('workspaces', t('portal.tabWorkspaces'))}
         {remoteEnabled && tabButton('remote', t('remote.tab'))}
         {tabButton('volumes', t('volumes.tab'))}
         {isAdmin && tabButton('admin', t('admin.title'), () => void navigate('/admin'))}
       </nav>
-      <div className="md:ml-auto">
+      <div className="lg:ml-auto">
         <UserMenu />
       </div>
     </header>

@@ -535,7 +535,8 @@
       "filterDown": "Paused or stopped",
       "filterFailed": "Unavailable",
       "deleteName": "Delete {{name}} ({{owner}})",
-      "deleteWarning": "This workspace belongs to {{owner}}. Its home volume is kept and stays available in the retained volumes."
+      "deleteWarning": "This workspace belongs to {{owner}}.",
+      "volumeKept": "Its home volume {{volume}} is kept and stays available in the retained volumes."
     },
     "templatesPage": {
       "new": "New template",
@@ -1068,6 +1069,7 @@
     "typeName": "To confirm, type the workspace name:",
     "typeVolumeName": "To confirm, type the volume name:",
     "deleteVolumeTitle": "Delete the files of “{{name}}”?",
+    "deleteVolumeOwner": "This volume belongs to {{owner}}.",
     "deleteVolumeWarning": "Volume {{volume}} in {{namespace}} is erased. Its files are lost for good.",
     "deleteVolume": "Delete the files"
   },

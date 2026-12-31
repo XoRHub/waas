@@ -161,7 +161,7 @@ describe('admin fleet', () => {
 
     await click('Delete alice-two (alice)');
     expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice');
-    expect(screen.getByRole('dialog')).toHaveTextContent('home volume is kept');
+    expect(screen.getByRole('dialog')).toHaveTextContent('home volume home-two (50 Gi) is kept');
     await userEvent.click(inDialog().getByRole('button', { name: 'Cancel' }));
     expect(apiMock.api.delete).not.toHaveBeenCalled();
 
@@ -184,6 +184,39 @@ describe('admin fleet', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('promises a kept volume only to a workspace that has one', async () => {
+    await show();
+    await click('Delete alice-one (alice)');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Delete this workspace?');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('is kept');
+  });
+
+  it('keeps a terminating workspace under All only, not deletable', async () => {
+    apiMock.route('/api/v1/admin/workspaces', [
+      ...fleet,
+      ws({ id: 'w-end', name: 'zoé', ownerId: 'u-zoe', phase: 'Terminating' }),
+    ]);
+    await show();
+
+    expect(screen.getByRole('button', { name: 'Delete zoé (u-zoe)' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('searchbox'), 'ZOE');
+    expect(rows()).toEqual(['zoéxfce']);
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await click('Paused or stopped');
+    expect(rows()).toEqual(['alice-onexfce', 'orphanxfce']);
+    apiMock.route('/api/v1/admin/workspaces', fleet);
+  });
+
+  it('says a refresh failed, rows still shown', async () => {
+    await show();
+    apiMock.api.get.mockRejectedValueOnce(new Error('down'));
+    await click('Delete alice-two (alice)');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(rows()).toHaveLength(4);
+  });
+
   it('lists remote machines, with no delete', async () => {
     await show();
     await click(/^Remote machines/);
@@ -200,9 +233,22 @@ describe('admin fleet', () => {
     await click('Delete home-alice (waas-alice)');
     const confirm = inDialog().getByRole('button', { name: 'Delete the files' });
     expect(confirm).toBeDisabled();
+    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice');
     await userEvent.type(inDialog().getByRole('textbox'), 'home-alice');
     await userEvent.click(confirm);
 
     expect(apiMock.api.delete).toHaveBeenCalledWith('/api/v1/admin/volumes/waas-alice/home-alice');
+  });
+
+  it('shows why a volume delete failed, dialog still open', async () => {
+    apiMock.api.delete.mockRejectedValueOnce(new Error('volume in use'));
+    await show();
+    await click(/^Retained volumes/);
+    await click('Delete home-alice (waas-alice)');
+    await userEvent.type(inDialog().getByRole('textbox'), 'home-alice');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the files' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('volume in use');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

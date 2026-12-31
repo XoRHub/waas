@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalHeader } from '@/components/PortalHeader';
 import { useEvents } from '@/hooks/useEvents';
@@ -7,8 +7,8 @@ import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 const SECTIONS = [
   ['/admin', 'admin.fleet'],
   ['/admin/templates', 'admin.templates'],
-  ['/admin/users', 'admin.users'],
   ['/admin/governance', 'admin.governance'],
+  ['/admin/users', 'admin.users'],
   ['/admin/audit', 'admin.audit'],
 ] as const;
 
@@ -17,6 +17,9 @@ export function AdminLayout() {
   const toPortal = useToPortal();
   const remoteEnabled = useRemoteEnabled();
   useEvents(); // live fleet updates (SSE), polling as fallback
+  const path = useLocation().pathname.replace(/\/$/, '');
+  // The fleet page titles itself, inside its panel.
+  const title = SECTIONS.slice(1).find(([to]) => to === path)?.[1];
 
   return (
     <div className="flex-1">
@@ -43,6 +46,7 @@ export function AdminLayout() {
           ))}
         </nav>
         <main className="min-w-0 flex-1">
+          {title && <h1 className="mb-4 text-3xl font-bold text-ink">{t(title)}</h1>}
           <Outlet />
         </main>
       </div>

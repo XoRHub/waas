@@ -57,6 +57,9 @@ export function DeleteVolumeDialog({
             namespace: volume.namespace,
           })}
         </p>
+        {volume.ownerUsername && (
+          <p>{t('volumes.deleteVolumeOwner', { owner: volume.ownerUsername })}</p>
+        )}
         {confirm.field}
       </div>
     </Dialog>

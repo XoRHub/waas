@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/authStore';
 // Partial keys match by prefix (react-query), so parameterized queries
 // like ['effective-policy', userId] are covered by their family key.
 const INVALIDATIONS: Record<string, string[][]> = {
-  workspaces: [['workspaces'], ['workspace-events'], ['quota']],
+  workspaces: [['workspaces'], ['admin-workspaces'], ['workspace-events'], ['quota']],
   'remote-workspaces': [['remote-workspaces'], ['admin-remote-workspaces']],
   templates: [['workspace-templates'], ['catalog']],
   // Images and policies decide which templates a user may see (#342).

@@ -14,8 +14,8 @@ import {
 } from '@/hooks/useApi';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { formatDate, formatDateTime } from '@/lib/datetime';
-import { fuzzyScore } from '@/lib/fuzzy';
 import { effectivePhase } from '@/lib/lifecycle';
+import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume, Workspace } from '@/types';
 
 type Tab = 'workspaces' | 'remote' | 'volumes';
@@ -67,6 +67,19 @@ export function FleetPage() {
 const ownerOf = (item: { ownerId: string; ownerUsername?: string }) =>
   item.ownerUsername || item.ownerId;
 
+/** Case and accents aside: "Zoé" is found by "zoe". */
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** The day in the table, the full instant on hover. */
+function DateCell({ iso }: { iso: string }) {
+  const { i18n } = useTranslation();
+  return (
+    <td className="whitespace-nowrap" title={formatDateTime(iso)}>
+      {formatDate(iso, i18n.language)}
+    </td>
+  );
+}
+
 // FleetList is the one dense list of every tab: search by name or person,
 // one line per object, sorted by owner then name.
 function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
@@ -78,7 +91,7 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
   columns,
   row,
 }: {
-  query: { data?: { data: T[] }; isPending: boolean };
+  query: { data?: { data: T[] }; isPending: boolean; isError: boolean };
   empty: string;
   nameOf: (item: T) => string;
   /** The status filter, and its buttons. */
@@ -96,17 +109,22 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
   const items = query.data.data;
   if (items.length === 0) return <p className="text-muted">{empty}</p>;
 
-  const q = search.trim();
+  const q = fold(search.trim());
   const shown = items
     .filter(
       (item) =>
         (keep?.(item) ?? true) &&
-        [nameOf(item), ownerOf(item)].some((text) => fuzzyScore(text, q) !== null),
+        [nameOf(item), ownerOf(item)].some((text) => fold(text).includes(q)),
     )
     .sort((a, b) => ownerOf(a).localeCompare(ownerOf(b)) || nameOf(a).localeCompare(nameOf(b)));
 
   return (
     <>
+      {query.isError && (
+        <p role="alert" className="mb-3 text-danger">
+          {t('app.error')}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <input
           type="search"
@@ -173,7 +191,7 @@ function DeleteButton({
 // strictly the caller's own rows, whatever the role — only
 // /api/v1/admin/workspaces carries the whole fleet (with ownerUsername).
 function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspaces> }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const remove = useAdminDeleteWorkspace();
   const [filter, setFilter] = useState(FILTERS[0]);
   const [deleting, setDeleting] = useState<Workspace | null>(null);
@@ -185,7 +203,12 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
         query={query}
         empty={t('admin.fleetPage.empty')}
         nameOf={nameOf}
-        keep={(ws) => filter.tones?.includes(phaseTone(effectivePhase(ws))) ?? true}
+        keep={(ws) => {
+          if (!filter.tones) return true;
+          const phase = effectivePhase(ws);
+          // Toned as stopped, but on its way out: only under "All".
+          return phase !== 'Terminating' && filter.tones.includes(phaseTone(phase));
+        }}
         filters={
           <div role="group" aria-label={t('admin.fleetPage.phase')} className="flex flex-wrap">
             {FILTERS.map((f) => (
@@ -228,11 +251,11 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
             <td>
               <StatusBadge phase={effectivePhase(ws)} />
             </td>
-            <td className="whitespace-nowrap">{formatDate(ws.createdAt, i18n.language)}</td>
+            <DateCell iso={ws.createdAt} />
             <td>
               <DeleteButton
                 label={t('admin.fleetPage.deleteName', { name: nameOf(ws), owner })}
-                disabled={remove.isPending}
+                disabled={remove.isPending || effectivePhase(ws) === 'Terminating'}
                 onClick={() => setDeleting(ws)}
               />
             </td>
@@ -264,9 +287,14 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
             />
           }
         >
-          <p className="text-sm break-words text-ink">
-            {t('admin.fleetPage.deleteWarning', { owner: ownerOf(deleting) })}
-          </p>
+          <div className="space-y-3 text-sm break-words text-ink">
+            <p>{t('admin.fleetPage.deleteWarning', { owner: ownerOf(deleting) })}</p>
+            <p>
+              {deleting.homeVolume
+                ? t('admin.fleetPage.volumeKept', { volume: volumeLabel(deleting.homeVolume) })
+                : t('portal.deleteConfirm')}
+            </p>
+          </div>
         </Dialog>
       )}
     </>
@@ -308,13 +336,11 @@ function RemoteFleet({ query }: { query: ReturnType<typeof useAdminRemoteWorkspa
               <StateChip tone="stop">{t('admin.fleetPage.idle')}</StateChip>
             )}
           </td>
-          <td>
-            {rw.lastConnectedAt ? (
-              formatDateTime(rw.lastConnectedAt)
-            ) : (
-              <span className="text-muted">{t('admin.fleetPage.never')}</span>
-            )}
-          </td>
+          {rw.lastConnectedAt ? (
+            <DateCell iso={rw.lastConnectedAt} />
+          ) : (
+            <td className="text-muted">{t('admin.fleetPage.never')}</td>
+          )}
           <td />
         </tr>
       )}
@@ -348,9 +374,9 @@ function VolumesFleet({ query }: { query: ReturnType<typeof useAdminVolumes> }) 
             <td className="font-bold">{v.name}</td>
             <td>{owner}</td>
             <td className="font-mono text-xs">{v.namespace}</td>
-            <td>{v.size}</td>
+            <td>{showQuantity(v.size, parseMemory, displayMemory)}</td>
             <td>{v.originWorkspace || '—'}</td>
-            <td>{formatDateTime(v.retainedAt)}</td>
+            {v.retainedAt ? <DateCell iso={v.retainedAt} /> : <td>—</td>}
             <td>
               <DeleteButton
                 label={t('volumes.deleteName', { name: v.name, namespace: v.namespace })}
