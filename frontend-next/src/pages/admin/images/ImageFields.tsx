@@ -83,7 +83,7 @@ export function SourceFields({ input, onPatch }: Props) {
           ? undefined
           : {
               from: kind.startsWith('registry:')
-                ? { registryAPI: { ...registryAPI, type: kind.slice(9) } }
+                ? { registryAPI: { type: kind.slice(9) } }
                 : kind === 'configMap'
                   ? { configMapKeyRef: { name: '' } }
                   : kind === 'secret'
@@ -166,7 +166,7 @@ export function SourceFields({ input, onPatch }: Props) {
           </Field>
           {catalog && source === 'url' && (
             <>
-              {text(tp('listUrl'), catalog.from.url, (url) => setFrom({ url }), {
+              {text(tp('listUrl'), catalog.from.url, (url) => setFrom({ url: url.trim() }), {
                 required: true,
                 placeholder: 'https://example.com/catalog.yaml',
               })}

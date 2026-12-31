@@ -111,6 +111,8 @@ export const imageValidator =
       ...((image.image === undefined) === (image.registry === undefined)
         ? [say('oneOf', { fields: 'image, registry' })]
         : []),
+      // Left out, the server would enable a stored image that was disabled.
+      ...(fixedName !== undefined && image.enabled === undefined ? [requiredIssue('enabled')] : []),
       ...(image.catalog && Object.keys(from).length !== 1
         ? [
             say('oneOf', {
@@ -118,9 +120,15 @@ export const imageValidator =
             }),
           ]
         : []),
-      ...(from.registryAPI && !from.registryAPI.type
-        ? [requiredIssue('catalog.from.registryAPI.type')]
-        : []),
+      ...(
+        [
+          ['url', from.url !== undefined && !from.url.trim()],
+          ['configMapKeyRef.name', from.configMapKeyRef && !from.configMapKeyRef.name],
+          ['secretKeyRef.name', from.secretKeyRef && !from.secretKeyRef.name],
+          ['secretKeyRef.key', from.secretKeyRef && !from.secretKeyRef.key],
+          ['registryAPI.type', from.registryAPI && !from.registryAPI.type],
+        ] as const
+      ).flatMap(([field, missing]) => (missing ? [requiredIssue(`catalog.from.${field}`)] : [])),
       ...(image.catalog?.auth && from.url === undefined ? [say('authNeedsUrl')] : []),
     ];
   };
@@ -133,6 +141,6 @@ export function readImage(
   const { value, issues } = parseYaml(text, validate);
   if (issues.length > 0) return { issues };
   const image = clean(value as Partial<ImageInput>);
-  // Left out, the server enables it.
+  // Left out, a new image is enabled (a stored one is refused above).
   return { value: { ...image, enabled: image.enabled ?? true } as ImageInput, issues };
 }

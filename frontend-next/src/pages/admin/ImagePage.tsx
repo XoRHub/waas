@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useTemplates } from '@/hooks/useApi';
@@ -26,15 +27,19 @@ function ImageOf({ name }: { name?: string }) {
   const images = useAdminImages();
   const templates = useTemplates();
   const { opened, fresh } = useOpenedItem(images, name);
+  // The save is a PUT: creating over an unread list could replace an image.
+  // Latched: a later failed read must not close the form.
+  const [listed, setListed] = useState(false);
+  if (fresh && !listed) setListed(true);
   const toList = () => void navigate(LIST);
   const catalog = images.data?.data ?? [];
 
-  if (name !== undefined && !opened)
+  if (name === undefined ? !listed : !opened)
     return (
       <ItemStatus
         back={t('admin.images')}
         onBack={toList}
-        name={name}
+        name={name ?? t('governance.newImage')}
         list={images}
         fresh={fresh}
         notFound={t('admin.imagesPage.notFound')}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useKnownGroups } from '@/hooks/useApi';
 
@@ -40,6 +40,9 @@ export function GroupsPicker({
     onChange(addGroup(value, newGroup));
     setNewGroup('');
   };
+  // A click on a button of the picker leaves the input focused: the blur
+  // would add the draft and move the button from under the pointer.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return (
     <div>
@@ -50,6 +53,7 @@ export function GroupsPicker({
             <button
               key={g}
               type="button"
+              onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
               className="chip bg-tint text-on-tint hover:bg-tint/80"
             >
@@ -64,6 +68,7 @@ export function GroupsPicker({
             <button
               key={g}
               type="button"
+              onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
               className="chip border border-line-strong text-muted hover:bg-soft"
             >
@@ -78,6 +83,8 @@ export function GroupsPicker({
           placeholder={t('admin.usersPage.addGroupPlaceholder')}
           value={newGroup}
           onChange={(e) => setNewGroup(e.target.value)}
+          // A group typed and not added would be dropped by the save.
+          onBlur={() => newGroup.trim() && submitNew()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -85,7 +92,7 @@ export function GroupsPicker({
             }
           }}
         />
-        <button type="button" onClick={submitNew} className="btn-outline">
+        <button type="button" onMouseDown={keepFocus} onClick={submitNew} className="btn-outline">
           {t('admin.usersPage.addGroup')}
         </button>
       </div>

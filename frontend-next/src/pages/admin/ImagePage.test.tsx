@@ -43,15 +43,16 @@ catalog: # leave empty for none
 `;
 
 const IMAGES = '/api/v1/admin/images';
+const TEMPLATES = '/api/v1/workspace-templates';
+const templates = [
+  { name: 't1', displayName: 'Kasm terminal', image: 'docker.io/kasmweb/terminal:1' },
+  { name: 't2', displayName: 'Ubuntu 24', image: 'registry.example/ubuntu:24.04' },
+  { name: 't3', displayName: 'Elsewhere', image: 'docker.io/kasmweb-evil/x:1' },
+];
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': protocolMeta,
   '/api/v1/meta/scaffold/workspaceimage': { scaffold },
   '/api/v1/admin/groups': ['devs', 'ops'],
-  '/api/v1/workspace-templates': [
-    { name: 't1', displayName: 'Kasm terminal', image: 'docker.io/kasmweb/terminal:1' },
-    { name: 't2', displayName: 'Ubuntu 24', image: 'registry.example/ubuntu:24.04' },
-    { name: 't3', displayName: 'Elsewhere', image: 'docker.io/kasmweb-evil/x:1' },
-  ],
 });
 vi.mock('@/lib/api', () => ({
   get api() {
@@ -122,12 +123,13 @@ const edit = async (name = 'kasm') => {
 };
 const create = async (step = '') => {
   renderPage(`${LIST}/new`, <ImagePage />, [LIST, `${LIST}/new${step}`]);
-  await screen.findByRole('heading', { level: 1, name: en.governance.newImage });
+  await screen.findByRole('group', { name: en.admin.editor.mode });
 };
 
 beforeEach(() => {
   apiMock.api.put.mockClear();
   apiMock.route(IMAGES, [rich, single]);
+  apiMock.route(TEMPLATES, templates);
   signIn({ username: 'admin', role: 'admin' });
 });
 
@@ -290,6 +292,37 @@ describe('a stored image', () => {
     expect(panel).toHaveTextContent(ip.usedByDisabled);
   });
 
+  it('lists two templates of one display name, both', async () => {
+    const error = vi.spyOn(console, 'error');
+    apiMock.route(TEMPLATES, [templates[0], { ...templates[0], name: 't4' }]);
+    await edit();
+    expect(await screen.findAllByText('Kasm terminal')).toHaveLength(2);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('drops the address and channel of a registry when its type changes', async () => {
+    await edit();
+    await tab(ip.tabSource);
+    await userEvent.selectOptions(field(ip.listSource), 'registry:linuxserver');
+    await userEvent.click(saveButton());
+    await leftTo(LIST);
+    expect(put()[1]).toEqual({
+      ...sent,
+      catalog: { from: { registryAPI: { type: 'linuxserver' } } },
+    });
+  });
+
+  it('refuses a list address of spaces only', async () => {
+    await edit();
+    await tab(ip.tabSource);
+    await userEvent.selectOptions(field(ip.listSource), 'url');
+    await userEvent.type(field(ip.listUrl), '   ');
+    expect(field(ip.listUrl)).toBeInvalid();
+    await userEvent.click(saveButton());
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
   it.each([
     [
       'url',
@@ -428,6 +461,36 @@ describe('an image as YAML', () => {
       field1(en.admin.editor.emptyItem, 'protocols[1]'),
     ],
     ['another name', over({ name: 'other' }), ip.yaml.nameFixed.replace('{{name}}', 'kasm')],
+    [
+      'a configMap without its name',
+      over({ catalog: { from: { configMapKeyRef: { key: 'k' } } } }),
+      en.admin.editor.required.replace('{{field}}', 'catalog.from.configMapKeyRef.name'),
+    ],
+    [
+      'a secret without its name',
+      over({ catalog: { from: { secretKeyRef: { key: 'k' } } } }),
+      en.admin.editor.required.replace('{{field}}', 'catalog.from.secretKeyRef.name'),
+    ],
+    [
+      'a secret without its key',
+      over({ catalog: { from: { secretKeyRef: { name: 's' } } } }),
+      en.admin.editor.required.replace('{{field}}', 'catalog.from.secretKeyRef.key'),
+    ],
+    [
+      'a blank list address',
+      over({ catalog: { from: { url: '  ' } } }),
+      en.admin.editor.required.replace('{{field}}', 'catalog.from.url'),
+    ],
+    [
+      'an empty enabled',
+      over({ enabled: null }),
+      en.admin.editor.required.replace('{{field}}', 'enabled'),
+    ],
+    [
+      'no enabled',
+      over({ enabled: undefined }),
+      en.admin.editor.required.replace('{{field}}', 'enabled'),
+    ],
     ['two sources', over({ image: 'a:1' }), ip.yaml.oneOf.replace('{{fields}}', 'image, registry')],
     [
       'an auth without its address',
@@ -529,6 +592,28 @@ describe('a new image', () => {
       ip.nameTaken.replace('{{name}}', 'kasm'),
     );
     expect(apiMock.api.put).not.toHaveBeenCalled();
+    // Said of what was typed then, not of what is typed since.
+    typeYaml(yamlText({ name: 'kasm2' }));
+    expect(screen.queryByText(ip.nameTaken.replace('{{name}}', 'kasm'))).toBeNull();
+  });
+
+  it('cannot create before the list is read, and offers to read it again', async () => {
+    const table = apiMock.api.get.getMockImplementation()!;
+    apiMock.api.get.mockImplementation((path: string) =>
+      path === IMAGES ? Promise.reject(new Error('down')) : table(path),
+    );
+    try {
+      renderPage(`${LIST}/new`, <ImagePage />, `${LIST}/new`);
+      const retry = await screen.findByRole('button', { name: en.app.retry });
+      expect(screen.getByRole('alert')).toHaveTextContent(en.app.error);
+      expect(screen.queryByRole('button', { name: en.app.create })).toBeNull();
+      expect(screen.queryByRole('button', { name: en.portal.create.continue })).toBeNull();
+      apiMock.api.get.mockImplementation(table);
+      await userEvent.click(retry);
+      expect(await screen.findByRole('button', { name: en.portal.create.continue })).toBeEnabled();
+    } finally {
+      apiMock.api.get.mockImplementation(table);
+    }
   });
 
   it('starts its YAML from the keys of the scaffold, quiet until typed in', async () => {

@@ -22,8 +22,9 @@ export function RightsPanel({
       <h2 className={panelHeading}>{title}</h2>
       {rights.length > 0 && (
         <ul className="mb-3 space-y-1.5 rounded-control bg-soft px-4 py-3 text-ink">
-          {rights.map((right) => (
-            <li key={right} className="flex items-center gap-2">
+          {rights.map((right, i) => (
+            // Two templates may share a display name.
+            <li key={i} className="flex items-center gap-2">
               <Icon name="check" className="size-4.5 text-primary" />
               {right}
             </li>

@@ -84,7 +84,8 @@ export function ImageEditor({
   const position = STEPS.indexOf(step);
   const [section, setSection] = useState('image');
   const [protocolMissing, setProtocolMissing] = useState(false);
-  const [refused, setRefused] = useState('');
+  // The name refused, and what was typed then: editing either drops it.
+  const [taking, setTaking] = useState<{ name: string; typed: string }>();
 
   const validateYaml = useMemo(
     () => imageValidator(isNew ? undefined : initial.name),
@@ -111,6 +112,9 @@ export function ImageEditor({
     yaml.close();
   };
 
+  const typed = yaml.on ? yaml.text : input.name;
+  const refused = taking?.typed === typed ? tp('nameTaken', { name: taking.name }) : '';
+
   const changed = comparable(input) !== comparable(initial) || yaml.changed;
   const guard = useLeaveGuard({
     changed,
@@ -121,10 +125,10 @@ export function ImageEditor({
   const send = ({ name, ...body }: ImageInput) => {
     // The save is a PUT: it would replace the image of that name.
     if (isNew && taken.includes(name)) {
-      setRefused(tp('nameTaken', { name }));
+      setTaking({ name, typed });
       return;
     }
-    setRefused('');
+    setTaking(undefined);
     save.mutate(
       { name, body },
       {
@@ -290,7 +294,7 @@ export function ImageEditor({
               />
             </Beside>
           )}
-          {/* Mounted behind the YAML: a group being typed is found again. */}
+          {/* Mounted behind the YAML: the form is found as it was. */}
           <div hidden={yaml.on}>
             {stepped ? (
               <StepPanels

@@ -7,8 +7,6 @@ import { YamlEditor, parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { useScaffold, type OverrideFieldMeta } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 
-type Kind = 'workspacepolicy';
-
 // deepMerge fills missing keys of `over` from `base` (the schema
 // scaffold), so an edited object shows EVERY field — populated values win,
 // absent ones fall back to the scaffold placeholder. Arrays and scalars
@@ -42,7 +40,6 @@ export function deepMerge(base: unknown, over: unknown): unknown {
 // directly (no GitOps round-trip; if ArgoCD manages these objects, Git
 // wins on the next sync).
 export function GovernanceEditor({
-  kind,
   title,
   name: initialName,
   isNew,
@@ -54,7 +51,6 @@ export function GovernanceEditor({
   error,
   onClose,
 }: {
-  kind: Kind;
   title: string;
   name: string;
   isNew: boolean;
@@ -70,7 +66,7 @@ export function GovernanceEditor({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const scaffold = useScaffold(kind);
+  const scaffold = useScaffold('workspacepolicy');
   const [name, setName] = useState(initialName);
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
