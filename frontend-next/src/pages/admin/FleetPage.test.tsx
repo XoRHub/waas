@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { RemoteWorkspaceAdmin, RetainedVolume, Workspace } from '@/types';
+import { ErrorToast } from '@/components/ErrorToast';
 import { FleetPage } from './FleetPage';
 
 const ws = (over: Partial<Workspace> & { id: string; name: string; ownerId: string }): Workspace =>
@@ -18,17 +19,24 @@ const ws = (over: Partial<Workspace> & { id: string; name: string; ownerId: stri
 
 const fleet = [
   ws({ id: 'w-mine', name: 'admin-desk', ownerId: 'admin1', ownerUsername: 'boss' }),
-  ws({ id: 'w-a1', name: 'alice-one', ownerId: 'u-alice', ownerUsername: 'alice' }),
+  ws({
+    id: 'w-a1',
+    name: 'alice-one',
+    ownerId: 'u-alice',
+    ownerUsername: 'alice',
+    phase: 'Stopped',
+  }),
   ws({
     id: 'w-a2',
     name: 'alice-two',
     ownerId: 'u-alice',
     ownerUsername: 'alice',
+    phase: 'Provisioning',
     homeVolume: { name: 'home-two', size: '50Gi', templateSize: '10Gi' },
   }),
-  // Owner deleted since: no ownerUsername — the group header falls back
-  // to the raw id.
-  ws({ id: 'w-ghost', name: 'orphan', ownerId: 'ghost-uuid' }),
+  // Owner deleted since: no ownerUsername — the owner column falls
+  // back to the raw id.
+  ws({ id: 'w-ghost', name: 'orphan', ownerId: 'ghost-uuid', phase: 'Paused', paused: true }),
 ];
 
 const remotes: RemoteWorkspaceAdmin[] = [
@@ -82,73 +90,165 @@ vi.mock('@/lib/api', () => ({
 }));
 
 const signInAdmin = () => signIn({ id: 'admin1', username: 'boss', role: 'admin' });
+beforeEach(() => vi.clearAllMocks());
 
-describe('admin fleet grouped by owner', () => {
-  it('groups every workspace by username (admin included), id as fallback', async () => {
-    signInAdmin();
-    renderWithProviders(<FleetPage />);
+const rows = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell')[0].textContent);
 
-    // The admin's own workspaces form an ordinary group like any other.
-    const bossGroup = (await screen.findByText('boss')).closest('details')!;
-    expect(within(bossGroup).getByText('admin-desk')).toBeInTheDocument();
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const inDialog = () => within(screen.getByRole('dialog'));
 
-    const aliceGroup = screen.getByText('alice').closest('details')!;
-    expect(within(aliceGroup).getByText('alice-one')).toBeInTheDocument();
-    expect(within(aliceGroup).getByText('alice-two')).toBeInTheDocument();
+const show = async () => {
+  signInAdmin();
+  renderWithProviders(
+    <>
+      <FleetPage />
+      <ErrorToast />
+    </>,
+  );
+  await screen.findByText('alice-two');
+};
 
-    // Deleted owner: raw id as the group label.
-    const ghostGroup = screen.getByText('ghost-uuid').closest('details')!;
-    expect(within(ghostGroup).getByText('orphan')).toBeInTheDocument();
+describe('admin fleet', () => {
+  it('lists one line per workspace, sorted by owner then name, with tab counts', async () => {
+    await show();
+    // alice, boss, then the deleted owner under its raw id.
+    expect(rows()).toEqual([
+      'alice-onexfce',
+      'alice-twoxfcevolume 50Gi > template 10Gi',
+      'admin-deskxfce',
+      'orphanxfce',
+    ]);
+    expect(screen.getByRole('cell', { name: 'ghost-uuid' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Workspaces 4' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Remote machines 2' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Retained volumes 2' })).toBeInTheDocument();
   });
 
-  it('flags only the volume larger than its template', async () => {
-    signInAdmin();
-    renderWithProviders(<FleetPage />);
+  it('searches by name or person', async () => {
+    await show();
+    const search = screen.getByRole('searchbox');
 
-    const row = (await screen.findByText('alice-two')).closest('tr')!;
-    expect(within(row).getByText('volume 50Gi > template 10Gi')).toBeInTheDocument();
-    expect(screen.getAllByText(/> template/)).toHaveLength(1);
+    await userEvent.type(search, 'boss');
+    expect(rows()).toEqual(['admin-deskxfce']);
+
+    await userEvent.clear(search);
+    await userEvent.type(search, 'orphan');
+    expect(rows()).toEqual(['orphanxfce']);
+
+    await userEvent.type(search, 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent('No match.');
   });
 
-  it('deletes (volume retained) from inside a group', async () => {
-    signInAdmin();
-    renderWithProviders(<FleetPage />);
+  it('filters by state, every phase staying under All', async () => {
+    await show();
 
-    const row = (await screen.findByText('alice-two')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    await click('Ready');
+    expect(rows()).toEqual(['admin-deskxfce']);
+    await click('Paused or stopped');
+    expect(rows()).toEqual(['alice-onexfce', 'orphanxfce']);
+    await click('Unavailable');
+    expect(screen.getByRole('status')).toHaveTextContent('No match.');
+    await click('All');
+    expect(rows()).toHaveLength(4);
+  });
 
+  it('confirms before deleting a workspace, and keeps its volume', async () => {
+    await show();
+
+    await click('Delete alice-two (alice)');
+    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice');
+    expect(screen.getByRole('dialog')).toHaveTextContent('home volume home-two (50 Gi) is kept');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Cancel' }));
+    expect(apiMock.api.delete).not.toHaveBeenCalled();
+
+    await click('Delete alice-two (alice)');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
     expect(apiMock.api.delete).toHaveBeenCalledWith(
       '/api/v1/admin/workspaces/w-a2?keepVolume=true',
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('groups remote workspaces by owner too', async () => {
-    signInAdmin();
-    renderWithProviders(<FleetPage />);
+  it('shows why a delete failed, dialog still open', async () => {
+    apiMock.api.delete.mockRejectedValueOnce(new Error('webhook says no'));
+    await show();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remote workspaces' }));
+    await click('Delete alice-two (alice)');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
 
-    const aliceGroup = (await screen.findByText('alice')).closest('details')!;
-    expect(within(aliceGroup).getByText('alice-lab')).toBeInTheDocument();
-
-    const ghostGroup = screen.getByText('ghost-uuid').closest('details')!;
-    expect(within(ghostGroup).getByText('orphan-remote')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('webhook says no');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('groups volumes by owner and deletes after confirmation', async () => {
-    signInAdmin();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderWithProviders(<FleetPage />);
+  it('promises a kept volume only to a workspace that has one', async () => {
+    await show();
+    await click('Delete alice-one (alice)');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Delete this workspace?');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('is kept');
+  });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Volumes' }));
+  it('keeps a terminating workspace under All only, not deletable', async () => {
+    apiMock.route('/api/v1/admin/workspaces', [
+      ...fleet,
+      ws({ id: 'w-end', name: 'zoé', ownerId: 'u-zoe', phase: 'Terminating' }),
+    ]);
+    await show();
 
-    const aliceGroup = (await screen.findByText('alice')).closest('details')!;
-    const row = within(aliceGroup).getByText('home-alice').closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('button', { name: 'Delete zoé (u-zoe)' })).toBeDisabled();
+    await userEvent.type(screen.getByRole('searchbox'), 'ZOE');
+    expect(rows()).toEqual(['zoéxfce']);
+    await userEvent.clear(screen.getByRole('searchbox'));
+    await click('Paused or stopped');
+    expect(rows()).toEqual(['alice-onexfce', 'orphanxfce']);
+    apiMock.route('/api/v1/admin/workspaces', fleet);
+  });
+
+  it('says a refresh failed, rows still shown', async () => {
+    await show();
+    apiMock.api.get.mockRejectedValueOnce(new Error('down'));
+    await click('Delete alice-two (alice)');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('lists remote machines, with no delete', async () => {
+    await show();
+    await click(/^Remote machines/);
+
+    expect(rows()).toEqual(['alice-lab', 'orphan-remote']);
+    expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
+  });
+
+  it('deletes a volume only once its name is typed', async () => {
+    await show();
+    await click(/^Retained volumes/);
+
+    expect(rows()).toEqual(['home-alice', 'home-orphan']);
+    await click('Delete home-alice (waas-alice)');
+    const confirm = inDialog().getByRole('button', { name: 'Delete the files' });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice');
+    await userEvent.type(inDialog().getByRole('textbox'), 'home-alice');
+    await userEvent.click(confirm);
 
     expect(apiMock.api.delete).toHaveBeenCalledWith('/api/v1/admin/volumes/waas-alice/home-alice');
+  });
 
-    expect(screen.getByText('ghost-uuid').closest('details')).not.toBeNull();
-    expect(screen.getByText('home-orphan')).toBeInTheDocument();
+  it('shows why a volume delete failed, dialog still open', async () => {
+    apiMock.api.delete.mockRejectedValueOnce(new Error('volume in use'));
+    await show();
+    await click(/^Retained volumes/);
+    await click('Delete home-alice (waas-alice)');
+    await userEvent.type(inDialog().getByRole('textbox'), 'home-alice');
+    await userEvent.click(inDialog().getByRole('button', { name: 'Delete the files' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('volume in use');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

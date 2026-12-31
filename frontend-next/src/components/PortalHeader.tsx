@@ -1,27 +1,35 @@
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ProductVersion } from '@/components/ProductVersion';
 import { UserMenu } from '@/components/UserMenu';
+import { useAuthStore } from '@/stores/authStore';
 
 export type PortalTab = 'workspaces' | 'remote' | 'volumes';
 
-/** The header of the user pages: logo, tabs, account. */
+/** The header of every page: logo, tabs, account. */
 export function PortalHeader({
   active,
   remoteEnabled,
   onSelect,
 }: {
   /** Absent: on none of them. */
-  active?: PortalTab;
+  active?: PortalTab | 'admin';
   remoteEnabled: boolean;
   onSelect: (tab: PortalTab) => void;
 }) {
   const { t } = useTranslation();
-  const tabButton = (id: PortalTab, label: string) => (
+  const navigate = useNavigate();
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+  const tabButton = (
+    id: PortalTab | 'admin',
+    label: string,
+    onClick = () => onSelect(id as PortalTab),
+  ) => (
     <button
       type="button"
       aria-current={active === id ? 'page' : undefined}
-      onClick={() => onSelect(id)}
+      onClick={onClick}
       className={`focus-ring border-b-3 px-3 py-2.5 text-ink ${
         active === id ? 'border-primary font-bold' : 'border-transparent hover:border-line-strong'
       }`}
@@ -31,7 +39,7 @@ export function PortalHeader({
   );
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:justify-start md:px-10">
+    <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:px-10 lg:justify-start">
       <div className="relative flex shrink-0">
         <button
           type="button"
@@ -43,13 +51,15 @@ export function PortalHeader({
         </button>
         <ProductVersion />
       </div>
-      {/* Narrow screens: a line of its own, under the logo and the account. */}
-      <nav className="order-last flex w-full flex-wrap md:order-none md:w-auto">
+      {/* Below lg the admin's four tabs do not fit: a line of their own, under the logo
+          and the account. */}
+      <nav className="order-last flex w-full flex-wrap lg:order-none lg:w-auto">
         {tabButton('workspaces', t('portal.tabWorkspaces'))}
         {remoteEnabled && tabButton('remote', t('remote.tab'))}
         {tabButton('volumes', t('volumes.tab'))}
+        {isAdmin && tabButton('admin', t('admin.title'), () => void navigate('/admin'))}
       </nav>
-      <div className="md:ml-auto">
+      <div className="lg:ml-auto">
         <UserMenu />
       </div>
     </header>

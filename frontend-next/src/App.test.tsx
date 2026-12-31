@@ -44,6 +44,28 @@ it.each(['/', '/admin'])('shows the version and the footer on %s', async (path) 
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
 });
 
+it.each([
+  ['admin', 1],
+  ['user', 0],
+] as const)('shows the Administration header tab to a %s: %i', async (role, count) => {
+  signIn({ username: 'root', role });
+  open('/');
+  await screen.findByRole('button', { name: 'Volumes' });
+  expect(screen.queryAllByRole('button', { name: 'Administration' })).toHaveLength(count);
+});
+
+it.each([
+  ['/admin/templates', 'Templates'],
+  ['/admin/governance', 'Governance'],
+  ['/admin/users', 'Users'],
+  ['/admin/audit', 'Audit trail'],
+])('titles the admin page %s', async (path, name) => {
+  signIn({ username: 'root', role: 'admin' });
+  open(path);
+  expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+});
+
 it('shows the footer on the profile page', async () => {
   signIn({ username: 'alice' });
   open('/profile');
