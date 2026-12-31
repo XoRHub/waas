@@ -23,6 +23,7 @@ import { WorkspaceSettingsPage } from '@/pages/WorkspaceSettingsPage';
 import { AdminLayout } from '@/pages/admin/AdminLayout';
 import { FleetPage } from '@/pages/admin/FleetPage';
 import { TemplatesPage } from '@/pages/admin/TemplatesPage';
+import { TemplatePage } from '@/pages/admin/TemplatePage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { GovernancePage } from '@/pages/admin/GovernancePage';
 import { AuditPage } from '@/pages/admin/AuditPage';
@@ -80,6 +81,8 @@ const router = createBrowserRouter(
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<FleetPage />} />
             <Route path="templates" element={<TemplatesPage />} />
+            <Route path="templates/new" element={<TemplatePage />} />
+            <Route path="templates/:name" element={<TemplatePage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="governance" element={<GovernancePage />} />
             <Route path="audit" element={<AuditPage />} />

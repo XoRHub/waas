@@ -240,11 +240,10 @@ export function SelkiesSettingsFieldset({
   };
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">{tr('legend')}</legend>
+    <fieldset className="space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">{tr('legend')}</legend>
       <p className="text-xs text-muted">{tr('hint')}</p>
       <TabbedPanels
-        variant="inline"
         tabs={GROUPS.map(({ id, settings }) => ({
           id: `selkies-${id}`,
           label: tr(`groups.${id}`),

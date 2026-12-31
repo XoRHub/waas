@@ -43,7 +43,7 @@ export function findDiscovered(catalog: CatalogImage[] | undefined, image: strin
  * logo.
  */
 export function templateIcon(
-  tpl: WorkspaceTemplate | undefined,
+  tpl: Pick<WorkspaceTemplate, 'logo' | 'image'> | undefined,
   catalog: CatalogImage[] | undefined,
 ): string | undefined {
   if (!tpl) return undefined;

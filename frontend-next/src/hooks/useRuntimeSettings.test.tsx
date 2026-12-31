@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { renderWithProviders, signIn } from '@/test/render';
@@ -97,14 +97,12 @@ describe('useRuntimeSettings', () => {
   });
 
   it('a forbidden section is absent, a stored-but-forbidden one greyed', async () => {
-    // Everything delegated: one navigation.
+    // Everything delegated: one tab row.
     const { unmount } = renderWithProviders(
       <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
     );
     const entries = () =>
-      within(screen.getByRole('navigation', { name: 'Sections' }))
-        .getAllByRole('button')
-        .map((button) => button.textContent);
+      Array.from(document.querySelectorAll('[data-tab]'), (button) => button.textContent);
     await waitFor(() =>
       expect(entries()).toEqual([
         'Resources',
@@ -127,7 +125,7 @@ describe('useRuntimeSettings', () => {
     // loaded: move off it to see its resting look.)
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     const locked = screen.getByRole('button', { name: /^Node placement/ });
-    expect(locked.className).toContain('text-muted');
+    expect(locked.className).toContain('bg-soft');
     await userEvent.click(locked);
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
   });

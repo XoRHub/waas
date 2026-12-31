@@ -56,10 +56,8 @@ export function ResourcesFieldset({
   }
 
   return (
-    <fieldset className="rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">
-        {t('admin.templatesPage.resources')}
-      </legend>
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{t('admin.templatesPage.resources')}</legend>
       <div className="grid grid-cols-2 gap-3">
         {(['requests', 'limits'] as const).map((kind) => (
           // A group per column: its name tells the two cpu / memory apart.

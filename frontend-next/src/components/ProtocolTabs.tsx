@@ -58,7 +58,8 @@ export function ProtocolTabs({
   protocols: string[];
   active: string;
   onSelect: (protocol: string) => void;
-  /** Optional marker rendered inside a tab (e.g. ● on the chosen one). */
+  /** Optional marker rendered inside a tab (e.g. ● on the chosen one),
+   * and next to a protocol of the "+" menu. */
   badge?: (protocol: string) => ReactNode;
   /** Optional element after the tabs. */
   trailing?: ReactNode;
@@ -164,9 +165,10 @@ export function ProtocolTabs({
                     setMenuOpen(false);
                     onAdd(p);
                   }}
-                  className="px-3 py-1.5 text-left text-sm uppercase text-ink hover:bg-soft"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-left text-sm uppercase text-ink hover:bg-soft"
                 >
                   {p}
+                  {badge?.(p)}
                 </button>
               ))}
             </span>

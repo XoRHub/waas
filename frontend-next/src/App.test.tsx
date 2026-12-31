@@ -56,6 +56,9 @@ it.each([
 
 it.each([
   ['/admin/templates', 'Templates'],
+  ['/admin/templates/new', 'New template'],
+  // A template's own page, titled by its name until it is read.
+  ['/admin/templates/dev-tools', 'dev-tools'],
   ['/admin/governance', 'Governance'],
   ['/admin/users', 'Users'],
   ['/admin/audit', 'Audit trail'],
@@ -65,6 +68,17 @@ it.each([
   expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 });
+
+it.each(['/admin/templates/new', '/admin/templates/dev-tools'])(
+  'keeps %s from a user who is no admin',
+  async (path) => {
+    signIn({ username: 'alice' });
+    open(path);
+    await screen.findByRole('button', { name: 'Volumes' });
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByRole('heading', { name: 'New template' })).toBeNull();
+  },
+);
 
 it('shows the footer on the profile page', async () => {
   signIn({ username: 'alice' });

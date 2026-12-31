@@ -18,7 +18,7 @@ export function EnvFieldset({
   onAdopt?: (name: string) => void;
   /** Per-name placeholder for the value input (hint descriptions). */
   valuePlaceholders?: Record<string, string>;
-  /** No border, small label, no hint (the caller's own): for a block nested in another bordered one. */
+  /** Small label, no hint (the caller's own): for a block nested in a container's fields. */
   bare?: boolean;
 }) {
   const { t } = useTranslation();
@@ -28,10 +28,10 @@ export function EnvFieldset({
     // min-w-0 overrides the fieldset default min-inline-size:
     // min-content — the nowrap (truncate) suggestion text would
     // otherwise widen the whole fieldset to the untruncated line and
-    // push the dialog into horizontal scroll.
-    <fieldset className={`min-w-0 space-y-2 ${bare ? '' : 'rounded-lg border border-line p-3'}`}>
+    // push the page into horizontal scroll.
+    <fieldset className="min-w-0 space-y-2">
       <legend
-        className={bare ? 'text-xs font-medium text-muted' : 'px-1 text-sm font-medium text-ink'}
+        className={bare ? 'text-xs font-medium text-muted' : 'mb-2 text-[17px] font-bold text-ink'}
       >
         {t('admin.templatesPage.env')}
       </legend>
@@ -100,7 +100,7 @@ function EnvRow({
 
   return (
     <div className="flex items-end gap-2">
-      <label className="block flex-1">
+      <label className="block min-w-0 flex-1">
         <span className="text-xs text-muted">name</span>
         <input
           className="field-sm mt-0.5"
@@ -125,7 +125,7 @@ function EnvRow({
       </label>
       {fromSecret ? (
         <>
-          <label className="block flex-1">
+          <label className="block min-w-0 flex-1">
             <span className="text-xs text-muted">secret</span>
             <input
               className="field-sm mt-0.5"
@@ -144,7 +144,7 @@ function EnvRow({
               required
             />
           </label>
-          <label className="block flex-1">
+          <label className="block min-w-0 flex-1">
             <span className="text-xs text-muted">key</span>
             <input
               className="field-sm mt-0.5"
@@ -165,7 +165,7 @@ function EnvRow({
           </label>
         </>
       ) : (
-        <label className="block flex-1">
+        <label className="block min-w-0 flex-1">
           <span className="text-xs text-muted">value</span>
           <input
             className="field-sm mt-0.5"

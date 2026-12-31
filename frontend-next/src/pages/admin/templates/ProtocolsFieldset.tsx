@@ -1,17 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
+import { Icon } from '@/components/Icon';
 import { delegatedSettings, ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
-import { protocolMetaOf } from '@/lib/viewers/registry';
+import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ProtocolMeta } from '@/types';
+import { Field } from './fields';
 
 /**
  * The protocols section of the template editor: one tab per configured
  * protocol (port, default radio, credentials secret, registry-driven
  * params with the admin delegation toggles). The protocol LIST and its
  * invariants (unique names, kasmvnc exclusivity, one default) are owned
- * by TemplateDialog — this component only renders and reports edits.
+ * by TemplateEditor — this component only renders and reports edits.
  */
 export function ProtocolsFieldset({
   protocols,
@@ -33,7 +35,7 @@ export function ProtocolsFieldset({
   onSelect: (name: string) => void;
   /** The template's OS, named in the OS-rule warning below. */
   os: string;
-  /** Configured protocols the OS-bound rule rejects (TemplateDialog
+  /** Configured protocols the OS-bound rule rejects (TemplateEditor
    * decides; this only tells the admin which tabs to remove). */
   osRejected: string[];
   /** The template's overrides.allowedFields: delegated settings need
@@ -44,7 +46,7 @@ export function ProtocolsFieldset({
   addable: string[];
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;
-  /** Patch the ACTIVE protocol entry (dialog state stays authoritative). */
+  /** Patch the ACTIVE protocol entry (the editor state stays authoritative). */
   onPatchActive: (patch: Partial<TemplateProtocolInput>) => void;
   /** Make the active protocol the template default. */
   onMakeDefault: () => void;
@@ -59,8 +61,8 @@ export function ProtocolsFieldset({
     : meta;
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">
+    <fieldset className="space-y-3 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.protocols')}
       </legend>
       <p className="text-xs text-muted">{t('admin.templatesPage.protocolsHint')}</p>
@@ -68,17 +70,29 @@ export function ProtocolsFieldset({
         protocols={protocols.map((p) => p.name)}
         active={active}
         onSelect={onSelect}
-        badge={(p) =>
-          protocols.find((x) => x.name === p)?.default ? (
-            <span className="text-[10px]" title={t('portal.protocolDefault')}>
-              ●
-            </span>
-          ) : null
-        }
+        badge={(p) => (
+          <>
+            {protocols.find((x) => x.name === p)?.default && (
+              <span className="text-[10px]" title={t('portal.protocolDefault')}>
+                ●
+              </span>
+            )}
+            {/* Next to the choice, configured or still to add; the flag is
+                the registry's, so a protocol that graduates loses it. */}
+            {protocolMetaOf(meta, p)?.experimental && (
+              <>
+                {/* A real space: the accessible name reads "kasmvnc Experimental". */}{' '}
+                <span className={`${AMBER_PILL_CLASS} normal-case`}>
+                  {t('admin.templatesPage.experimental')}
+                </span>
+              </>
+            )}
+          </>
+        )}
         addable={addable}
         onAdd={onAdd}
         onRemove={onRemove}
-        // Zero protocols cannot be saved (TemplateDialog holds it back),
+        // Zero protocols cannot be saved (TemplateEditor holds it back),
         // but the state must be reachable: it is the only way out of a
         // kasmvnc-only template, whose exclusivity blocks any addition.
         allowEmpty
@@ -96,45 +110,43 @@ export function ProtocolsFieldset({
       )}
       {currentProto ? (
         <div className="space-y-3">
+          {/* A notice, never a gate: the save goes through. */}
           {protocolMetaOf(meta, currentProto.name)?.experimental && (
-            <p className="flex items-center gap-2 text-xs text-muted">
-              <span className={AMBER_PILL_CLASS}>{t('admin.templatesPage.experimental')}</span>
-              {t('admin.templatesPage.experimentalHint')}
+            <p className="flex items-start gap-2.5 rounded-control bg-wait-bg px-3.5 py-2.5 text-sm text-wait-fg">
+              <Icon name="alert" className="mt-0.5 size-4.5" />
+              {t('admin.templatesPage.experimentalHint', {
+                protocol: protocolLabel(currentProto.name),
+              })}
             </p>
           )}
-          <div className="flex items-end gap-3">
-            <label className="block w-24">
-              <span className="text-xs text-muted">{t('admin.templatesPage.port')}</span>
-              <input
-                type="number"
-                className="field-sm mt-0.5"
-                value={currentProto.port || ''}
-                min={1}
-                max={65535}
-                onChange={(e) => onPatchActive({ port: Number(e.target.value) })}
-                required
-              />
-            </label>
-            <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
-              <input
-                type="radio"
-                name="default-protocol"
-                checked={!!currentProto.default}
-                onChange={onMakeDefault}
-              />
-              {t('portal.protocolDefault')}
-            </label>
-          </div>
-
-          <label className="block">
-            <span className="text-xs text-muted">{t('admin.templatesPage.credentialsSecret')}</span>
+          <Field label={t('admin.templatesPage.port')}>
             <input
-              className="field-sm mt-0.5"
+              type="number"
+              className="field w-28"
+              value={currentProto.port || ''}
+              min={1}
+              max={65535}
+              onChange={(e) => onPatchActive({ port: Number(e.target.value) })}
+              required
+            />
+          </Field>
+          <label className="flex items-center gap-2 text-sm text-ink sm:ml-[12.5rem]">
+            <input
+              type="radio"
+              name="default-protocol"
+              checked={!!currentProto.default}
+              onChange={onMakeDefault}
+            />
+            {t('portal.protocolDefault')}
+          </label>
+          <Field label={t('admin.templatesPage.credentialsSecret')}>
+            <input
+              className="field max-w-sm"
               value={currentProto.credentialsSecretRef ?? ''}
               onChange={(e) => onPatchActive({ credentialsSecretRef: e.target.value })}
               placeholder={t('admin.templatesPage.credentialsSecretHint')}
             />
-          </label>
+          </Field>
 
           {settings.length > 0 && (
             <p className="text-xs text-muted">{t('admin.templatesPage.settingsHint')}</p>

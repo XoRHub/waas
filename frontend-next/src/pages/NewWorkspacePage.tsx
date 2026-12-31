@@ -958,7 +958,7 @@ export function NewWorkspacePage() {
                 {section(
                   'options',
                   // Keyed: the editors hold drafts of their own.
-                  <TabbedPanels key={templateRef} tabs={sections} variant="inline" />,
+                  <TabbedPanels key={templateRef} tabs={sections} />,
                 )}
                 {section('check', checkContent)}
               </>

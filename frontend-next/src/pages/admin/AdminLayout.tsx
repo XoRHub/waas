@@ -28,7 +28,7 @@ export function AdminLayout() {
       <div className="flex flex-col gap-4 px-3 py-6 sm:px-5 md:px-10 md:py-9 lg:flex-row lg:items-start lg:gap-6">
         <nav
           aria-label={t('admin.title')}
-          className="panel flex shrink-0 flex-wrap gap-1 p-2.5 lg:w-52 lg:flex-col"
+          className="panel flex shrink-0 flex-wrap gap-1 p-2.5 lg:sticky lg:top-6 lg:w-52 lg:flex-col"
         >
           {SECTIONS.map(([to, label]) => (
             <NavLink

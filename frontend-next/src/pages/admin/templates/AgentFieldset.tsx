@@ -22,9 +22,19 @@ function prune(agent: ProtocolAgent): ProtocolAgent | undefined {
 }
 
 /**
+ * Whether the waas-agent runs for a protocol entry. Opt-in (vnc): once the
+ * block is declared, an empty one included; elsewhere unless the block turns
+ * it off. Never on a protocol whose served entry lists no agent feature.
+ */
+export const agentEnabled = (agent: ProtocolAgent | undefined, meta: ProtocolMeta | undefined) =>
+  (meta?.agentFeatures ?? []).length > 0 &&
+  agent?.enabled !== false &&
+  (!meta?.agentOptIn || agent !== undefined);
+
+/**
  * A protocol entry's waas-agent block, for a protocol whose served
  * registry entry lists agent features (the webhook refuses the block
- * elsewhere, and on a windows template: the dialog shows none there);
+ * elsewhere, and on a windows template: the form shows none there);
  * nothing is shown otherwise, cached pre-agent body included.
  * The placeholders are the served defaults. The server stays the gate.
  */
@@ -42,18 +52,16 @@ export function AgentFieldset({
   const uploadHintId = useId();
   const features = meta?.agentFeatures ?? [];
   if (features.length === 0) return null;
-  // Opt-in (vnc): the agent runs once the block is declared, an
-  // empty one included; elsewhere it runs unless the block turns it off.
   const optIn = !!meta?.agentOptIn;
-  const enabled = agent?.enabled !== false && (!optIn || agent !== undefined);
+  const enabled = agentEnabled(agent, meta);
   const defaults = meta?.agentDefaults;
   const patch = (p: Partial<ProtocolAgent>) =>
     onChange(prune({ ...agent, ...p }) ?? (optIn ? {} : undefined));
 
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
-    <fieldset className="relative space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">
+    <fieldset className="relative space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.agent')}
       </legend>
       <div className="flex items-center gap-2 text-sm">
