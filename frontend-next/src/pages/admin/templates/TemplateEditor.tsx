@@ -46,6 +46,7 @@ import type {
   WorkspaceTemplate,
 } from '@/types';
 import { agentEnabled } from './AgentFieldset';
+import type { PickedImage } from './CatalogImageField';
 import { EnvFieldset } from './EnvFieldset';
 import { setHomeVolumeKey } from './homeVolume';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
@@ -126,6 +127,8 @@ export function TemplateEditor({
 }: {
   isNew: boolean;
   initial: TemplateInput;
+  /** A catalog image a new template starts from. */
+  picked?: PickedImage;
   /** What runs beside the desktop of the stored template, as the server
    * counted it. */
   overhead?: WorkspaceTemplate['sidecarOverhead'];
@@ -135,6 +138,8 @@ export function TemplateEditor({
 }) {
   const { t } = useTranslation();
   const [initial] = useState(props.initial);
+  // Held here, taken once: the form remounted (YAML) must not pick it again.
+  const [picked, setPicked] = useState(props.picked);
   const save = useSaveTemplate();
   const images = useAdminImages();
   const meta = useProtocolMeta();
@@ -605,6 +610,9 @@ export function TemplateEditor({
       onApplyRecommendation={applyRecommendation}
       onArchitectures={applyArchitectures}
       onIdentity={prefillIdentity}
+      // The protocols of the pick wait for the registry.
+      picked={meta.isPending ? undefined : picked}
+      onPicked={() => setPicked(undefined)}
     />
   );
   const connection = (

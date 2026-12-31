@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImagePicker } from '@/components/ImagePicker';
 import { ImageOptionCard } from '@/components/ImageOptionCard';
@@ -12,6 +12,12 @@ import type { CatalogImage, DeploymentRecommendation, DiscoveredImage } from '@/
  * selection without touching the image value. Cannot collide with a
  * catalog name (K8s names never start with an underscore). */
 const NONE = '__none__';
+
+/** An image chosen outside the field, by its catalog and reference. */
+export interface PickedImage {
+  catalog: string;
+  image: string;
+}
 
 /** Everything a discovered entry can be searched by, in one string. */
 function searchText(d: DiscoveredImage): string {
@@ -41,6 +47,8 @@ export function CatalogImageField({
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
+  picked,
+  onPicked,
 }: {
   image: string;
   onChange: (image: string) => void;
@@ -72,6 +80,10 @@ export function CatalogImageField({
    * typing or on a single-image catalog: neither carries discovered
    * metadata. */
   onIdentity?: (displayName: string, description: string) => void;
+  /** Picked once the catalogs are read, as a click on its card, then
+   * reported through onPicked. Only what an enabled catalog lists is taken. */
+  picked?: PickedImage;
+  onPicked?: () => void;
 }) {
   const { t } = useTranslation();
   const images = useAdminImages();
@@ -147,9 +159,37 @@ export function CatalogImageField({
     .filter(Boolean)
     .join(' ');
 
-  const archsOf = (d: DiscoveredImage) => orEntry(d.architectures, selected?.architectures);
+  const archsOf = (d: DiscoveredImage, catalog = selected) =>
+    orEntry(d.architectures, catalog?.architectures);
 
-  const protocolsOf = (d: DiscoveredImage) => orEntry(d.protocols, selected?.protocols);
+  const protocolsOf = (d: DiscoveredImage, catalog = selected) =>
+    orEntry(d.protocols, catalog?.protocols);
+
+  /** What picking a card writes. */
+  const fill = (d: DiscoveredImage, catalog = selected) => {
+    onChange(d.image);
+    onProtocols?.(protocolsOf(d, catalog));
+    onArchitectures?.(archsOf(d, catalog));
+    onIdentity?.(d.displayName ?? '', d.description ?? '');
+  };
+
+  // Kept past onPicked, for the notice; it arrives late (the registry is read first).
+  const [asked, setAsked] = useState(picked);
+  if (picked && picked !== asked) setAsked(picked);
+  const read = images.data !== undefined || images.isError;
+  const lookUp = (choice?: PickedImage) => {
+    const catalog = catalogs.find((c) => c.name === choice?.catalog);
+    const row = catalog?.discovered?.find((d) => d.image === choice?.image);
+    return catalog && row ? { catalog, row } : undefined;
+  };
+  const found = read ? lookUp(picked) : undefined;
+  // Adjusted while rendering: the catalog is browsed, as after a click.
+  if (found && catalogName !== found.catalog.name) setCatalogName(found.catalog.name);
+  useEffect(() => {
+    if (!picked || !read) return;
+    if (found) fill(found.row, found.catalog);
+    onPicked?.();
+  });
 
   const versionLabel = (d: DiscoveredImage) => {
     const markers = [
@@ -244,10 +284,7 @@ export function CatalogImageField({
                 profile={d.profile}
                 selected={rows.some((r) => r.image === image)}
                 onSelect={() => {
-                  onChange(d.image);
-                  onProtocols?.(protocolsOf(d));
-                  onArchitectures?.(archsOf(d));
-                  onIdentity?.(d.displayName ?? '', d.description ?? '');
+                  fill(d);
                   setOpen(false);
                 }}
               />
@@ -278,6 +315,11 @@ export function CatalogImageField({
               </option>
             ))}
           </select>
+        )}
+        {read && asked && !image && !lookUp(asked) && (
+          <p role="alert" className="mt-1 text-xs text-wait-fg">
+            {t('admin.templatesPage.imagePickMissing')}
+          </p>
         )}
         {warning && (
           <p id={warningId} className="mt-1 text-xs text-wait-fg">

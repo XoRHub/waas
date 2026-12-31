@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useTemplates, type TemplateInput } from '@/hooks/useApi';
 import type { WorkspaceTemplate } from '@/types';
@@ -9,6 +9,10 @@ const LIST = '/admin/templates';
 
 /** Where a template is edited. */
 export const templatePath = itemPath(LIST);
+
+/** The creation page, started from an image a catalog lists. */
+export const templateFromImagePath = (catalog: string, image: string) =>
+  `${templatePath()}?${new URLSearchParams({ catalog, image })}`;
 
 const EMPTY: TemplateInput = {
   name: '',
@@ -32,6 +36,9 @@ function TemplateOf({ name }: { name?: string }) {
   const navigate = useNavigate();
   const templates = useTemplates();
   const { opened, fresh } = useOpenedItem(templates, name);
+  const [search] = useSearchParams();
+  const catalog = search.get('catalog');
+  const image = search.get('image');
 
   // What the server said of a save is shown by the list; back from there
   // must not reopen what was just saved.
@@ -53,6 +60,7 @@ function TemplateOf({ name }: { name?: string }) {
     <TemplateEditor
       isNew={!opened}
       initial={opened ? toInput(opened) : EMPTY}
+      picked={!opened && catalog && image ? { catalog, image } : undefined}
       overhead={opened?.sidecarOverhead}
       onClose={toList}
     />

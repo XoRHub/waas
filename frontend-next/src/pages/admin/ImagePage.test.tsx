@@ -445,6 +445,38 @@ describe('what the sync of a catalog found', () => {
     expect(list().getByRole('status')).toHaveTextContent(ip.noMatch);
   });
 
+  it('opens the creation of a template from a row, by click or keyboard', async () => {
+    const to = `/admin/templates/new?${new URLSearchParams({ catalog: 'kasm', image: found[0].image })}`;
+    const name = ip.createFrom.replace('{{name}}', 'Terminal');
+    await open({ ...rich, enabled: true, discovered: found });
+    await userEvent.click(within(rows()[0]).getByText(found[0].image));
+    await leftTo(to);
+    cleanup();
+    await open({ ...rich, enabled: true, discovered: found });
+    const link = list().getByRole('link', { name });
+    expect(link).toHaveAttribute('href', to);
+    link.focus();
+    await userEvent.keyboard('{Enter}');
+    await leftTo(to);
+  });
+
+  it('asks before leaving unsaved changes for a new template', async () => {
+    await open({ ...rich, enabled: true, discovered: found });
+    await tab(ip.tabImage);
+    await userEvent.type(field(ip.description), '!');
+    await tab(ip.tabFound);
+    await userEvent.click(within(rows()[0]).getByRole('link'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(en.app.leaveHint);
+    expect(address()).toBe(`${LIST}/kasm`);
+  });
+
+  it('offers no template from a disabled catalog', async () => {
+    await open();
+    expect(list().queryByRole('link')).toBeNull();
+    await userEvent.click(within(rows()[0]).getByText(found[0].image));
+    expect(address()).toBe(`${LIST}/kasm`);
+  });
+
   it('does not save on Enter in its search', async () => {
     await open();
     await tab(ip.tabImage);

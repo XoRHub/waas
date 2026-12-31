@@ -399,6 +399,48 @@ describe('TemplatePage', () => {
     expect(await leaveDialog()).toBeInTheDocument();
   });
 
+  const catalog = {
+    name: 'cat',
+    displayName: 'Cat',
+    enabled: true,
+    protocols: ['kasmvnc'],
+    discovered: [
+      {
+        image: 'reg/firefox:2',
+        displayName: 'Fire Fox',
+        description: 'A browser',
+        architectures: ['arm64'],
+      },
+    ],
+  };
+  const fromImage = (image: string) =>
+    `${LIST}/new?${new URLSearchParams({ catalog: 'cat', image })}`;
+
+  it('starts a new template from a catalog image, as its pick in the field does', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, fromImage('reg/firefox:2')]);
+    await waitFor(() => expect(nameField()).toHaveValue('fire-fox'));
+    expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('Fire Fox');
+    expect(description()).toHaveValue('A browser');
+    await mode('YAML');
+    expect(parseYamlText(yamlEditor().value)).toMatchObject({
+      os: 'linux',
+      protocols: [{ name: 'kasmvnc' }],
+      workload: { nodeSelector: { 'kubernetes.io/arch': 'arm64' } },
+    });
+    // Like a pick, it is something to lose.
+    await browserBack();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('takes nothing from the address that no enabled catalog lists', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('evil/image:1'));
+    expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+  });
+
   // "new" is a name the server accepts: its editor is not the creation page.
   it('edits a template named "new" at an address of its own', async () => {
     expect(templatePath()).toBe(`${LIST}/new`);

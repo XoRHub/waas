@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router';
 import { AppIcon, ProfileBadge } from '@/components/ImageOptionCard';
 import { useSyncImage } from '@/hooks/useApi';
 import { discoveredTitle, groupDiscovered, orEntry, versionMarkers } from '@/lib/catalogVersions';
@@ -7,6 +8,7 @@ import { fold } from '@/lib/fuzzy';
 import { protocolLabel } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
 import { DenseTable, SearchField } from '../shared';
+import { templateFromImagePath } from '../TemplatePage';
 import { SyncStatus } from './SyncStatus';
 
 /** What the last sync of a catalog found, one line per entry. Read only:
@@ -21,6 +23,7 @@ export const FoundImages = memo(function FoundImages({
 }) {
   const { t } = useTranslation();
   const sync = useSyncImage();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const groups = groupDiscovered(image.discovered ?? []);
   const q = fold(search.trim());
@@ -43,6 +46,8 @@ export const FoundImages = memo(function FoundImages({
         </p>
       ) : (
         <>
+          {/* A disabled catalog offers nothing, as in the template editor. */}
+          {image.enabled && <p className="text-xs text-muted">{t('admin.imagesPage.foundHint')}</p>}
           <SearchField label={t('admin.imagesPage.search')} value={search} onChange={setSearch} />
           <p role="status" className="text-xs text-muted">
             {shown.length === 0
@@ -67,13 +72,34 @@ export const FoundImages = memo(function FoundImages({
                   const protocols = orEntry(d.protocols, image.protocols);
                   const version = d.version || '—';
                   const markers = versionMarkers(d, t);
+                  const to = image.enabled ? templateFromImagePath(image.name, d.image) : undefined;
                   return (
-                    <tr key={d.image} className="border-t border-line align-top">
+                    <tr
+                      key={d.image}
+                      className={`border-t border-line align-top ${to ? 'cursor-pointer hover:bg-hover' : ''}`}
+                      // The link is the keyboard's way; a text being selected is not a click.
+                      onClick={(e) => {
+                        if (!to || (e.target as Element).closest('a')) return;
+                        if (!window.getSelection()?.toString()) void navigate(to);
+                      }}
+                    >
                       <td className="min-w-48">
                         <div className="flex gap-2">
                           <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
                           <div className="min-w-0">
-                            <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
+                            {to ? (
+                              <Link
+                                to={to}
+                                aria-label={t('admin.imagesPage.createFrom', {
+                                  name: discoveredTitle(d),
+                                })}
+                                className="mr-1.5 font-bold hover:underline"
+                              >
+                                {discoveredTitle(d)}
+                              </Link>
+                            ) : (
+                              <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
+                            )}
                             <ProfileBadge profile={d.profile} />
                             {d.description && (
                               <span className="line-clamp-2 max-w-xs text-xs text-muted">
