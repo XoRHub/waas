@@ -927,19 +927,29 @@
       "next": "Suivant",
       "noMatch": "Aucune entrée ne correspond aux filtres."
     },
-    "governance": "Gouvernance"
+    "images": "Images",
+    "policies": "Politiques",
+    "imagesPage": {
+      "intro": "Le catalogue des images autorisées. Une image désactivée ne peut plus servir à créer un espace.",
+      "search": "Rechercher une image",
+      "noMatch": "Aucune image ne correspond à la recherche.",
+      "access": "Accès",
+      "enabled": "Activée",
+      "enabledSwitch": "Activée : {{name}}",
+      "sync": "Synchroniser : {{name}}",
+      "singleImage": "Image seule",
+      "edit": "Modifier {{name}}",
+      "delete": "Supprimer {{name}}",
+      "deleteTitle": "Supprimer {{name}} ?"
+    },
+    "policiesPage": {
+      "intro": "Ce que chaque utilisateur ou groupe a le droit de faire. Quand plusieurs politiques correspondent à une personne, celle de plus haute priorité s’applique, en entier."
+    }
   },
   "governance": {
-    "catalog": "Catalogue d'images",
     "image": "Image",
-    "reference": "Référence",
     "protocols": "Protocoles",
     "groups": "Groupes",
-    "status": "État",
-    "enabled": "Activée",
-    "disabled": "Désactivée",
-    "enable": "Activer",
-    "disable": "Désactiver",
     "everyone": "Tout le monde",
     "noImages": "Aucune entrée au catalogue.",
     "policies": "Politiques",
@@ -961,7 +971,7 @@
     "gitopsNote": "Les modifications éditent directement les CRD du cluster ; Git ne fait que les amorcer (selfHeal ArgoCD désactivé pour ces kinds).",
     "newImage": "Nouvelle image",
     "editImage": "Modifier l'image",
-    "newPolicy": "Nouvelle policy",
+    "newPolicy": "Nouvelle politique",
     "name": "Nom",
     "invalidName": "Le nom doit être un label DNS-1123 minuscule (a-z, 0-9, -).",
     "allowedFields": "Champs overridables (allowlist)",
@@ -972,7 +982,7 @@
     "syncEntries_one": "{{count}} entrée",
     "syncEntries_other": "{{count}} entrées",
     "syncFailed": "Échec de la dernière synchronisation",
-    "deleteImageConfirm": "Supprimer cette entrée du catalogue ? Les modèles et espaces qui s'appuient dessus perdent leur approbation.",
+    "deleteImageConfirm": "Les modèles sont conservés et les espaces en cours d’exécution continuent de tourner. Sauf si une autre entrée du catalogue couvre leur image, les modèles qui l’utilisent ne peuvent plus créer d’espaces, et les planifications ne démarrent plus leurs espaces arrêtés.",
     "deletePolicyConfirm": "Supprimer cette politique ? Les utilisateurs concernés retombent sur la politique suivante — ou sont refusés si aucune ne correspond.",
     "validation": {
       "policyMustBeMapping": "la politique doit être un mapping YAML",

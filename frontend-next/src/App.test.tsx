@@ -59,7 +59,8 @@ it.each([
   ['/admin/templates/new', 'New template'],
   // A template's own page, titled by its name until it is read.
   ['/admin/templates/dev-tools', 'dev-tools'],
-  ['/admin/governance', 'Governance'],
+  ['/admin/images', 'Images'],
+  ['/admin/policies', 'Policies'],
   ['/admin/users', 'Users'],
   ['/admin/audit', 'Audit trail'],
 ])('titles the admin page %s', async (path, name) => {
@@ -109,3 +110,10 @@ it.each(['/workspaces/w1/connect', '/remote/r1/connect', '/view'])(
     expect(screen.queryByRole('contentinfo')).toBeNull();
   },
 );
+
+it('sends the former Governance page to Images', async () => {
+  signIn({ username: 'root', role: 'admin' });
+  open('/admin/governance');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Images' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/admin/images');
+});

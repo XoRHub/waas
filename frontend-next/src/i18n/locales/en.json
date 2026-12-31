@@ -927,19 +927,29 @@
       "next": "Next",
       "noMatch": "No entries match the filters."
     },
-    "governance": "Governance"
+    "images": "Images",
+    "policies": "Policies",
+    "imagesPage": {
+      "intro": "The catalog of approved images. A disabled image can no longer be used to create a workspace.",
+      "search": "Search images",
+      "noMatch": "No image matches your search.",
+      "access": "Access",
+      "enabled": "Enabled",
+      "enabledSwitch": "Enabled: {{name}}",
+      "sync": "Sync now: {{name}}",
+      "singleImage": "Single image",
+      "edit": "Edit {{name}}",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete {{name}}?"
+    },
+    "policiesPage": {
+      "intro": "What each user or group may do. When several policies match someone, the one with the highest priority applies, as a whole."
+    }
   },
   "governance": {
-    "catalog": "Image catalog",
     "image": "Image",
-    "reference": "Reference",
     "protocols": "Protocols",
     "groups": "Groups",
-    "status": "Status",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "enable": "Enable",
-    "disable": "Disable",
     "everyone": "Everyone",
     "noImages": "No catalog entries yet.",
     "policies": "Policies",
@@ -972,7 +982,7 @@
     "syncEntries_one": "{{count}} entry",
     "syncEntries_other": "{{count}} entries",
     "syncFailed": "Last sync failed",
-    "deleteImageConfirm": "Delete this catalog entry? Templates and workspaces built on it lose their approval.",
+    "deleteImageConfirm": "Templates are kept and running workspaces keep running. Unless another catalog entry covers their image, templates using it can no longer create workspaces, and schedules no longer start their stopped ones.",
     "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches.",
     "validation": {
       "policyMustBeMapping": "the policy must be a YAML mapping",

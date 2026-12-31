@@ -1,5 +1,11 @@
 import { useEffect } from 'react';
-import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Route,
+  RouterProvider,
+} from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorToast } from '@/components/ErrorToast';
 import { PageFrame } from '@/components/PageFrame';
@@ -25,7 +31,8 @@ import { FleetPage } from '@/pages/admin/FleetPage';
 import { TemplatesPage } from '@/pages/admin/TemplatesPage';
 import { TemplatePage } from '@/pages/admin/TemplatePage';
 import { UsersPage } from '@/pages/admin/UsersPage';
-import { GovernancePage } from '@/pages/admin/GovernancePage';
+import { ImagesPage } from '@/pages/admin/ImagesPage';
+import { PoliciesPage } from '@/pages/admin/PoliciesPage';
 import { AuditPage } from '@/pages/admin/AuditPage';
 
 const queryClient = new QueryClient({
@@ -84,7 +91,9 @@ const router = createBrowserRouter(
             <Route path="templates/new" element={<TemplatePage />} />
             <Route path="templates/:name" element={<TemplatePage />} />
             <Route path="users" element={<UsersPage />} />
-            <Route path="governance" element={<GovernancePage />} />
+            <Route path="images" element={<ImagesPage />} />
+            <Route path="policies" element={<PoliciesPage />} />
+            <Route path="governance" element={<Navigate to="/admin/images" replace />} />
             <Route path="audit" element={<AuditPage />} />
           </Route>
         </Route>

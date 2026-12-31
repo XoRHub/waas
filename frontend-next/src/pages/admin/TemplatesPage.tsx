@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Dialog } from '@/components/Dialog';
-import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
-import { ExperimentalMark, PROTOCOL_BADGE } from '@/components/ProtocolBadge';
+import { ExperimentalLegend, ProtocolBadges } from '@/components/ProtocolBadge';
 import { ViewSwitch } from '@/components/ViewSwitch';
 import { WarningList } from '@/components/WarningList';
 import { useAdminImages, useDeleteTemplate, useProtocolMeta, useTemplates } from '@/hooks/useApi';
@@ -14,8 +12,8 @@ import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quan
 import { describeSchedule } from '@/lib/schedule';
 import { overheadSizing, templateSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
-import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
-import { AdminPanel, DeleteButton, DenseTable, SearchField, fold } from './shared';
+import { protocolMetaOf } from '@/lib/viewers/registry';
+import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField, fold } from './shared';
 import { templatePath } from './TemplatePage';
 import { ContainerPills } from './templates/ContainerPills';
 import { asWorkload, readRows } from './templates/sidecars';
@@ -92,12 +90,7 @@ export function TemplatesPage() {
               />
               <ViewSwitch preference="adminTemplatesView" />
             </div>
-            {experimental && (
-              <p className="flex items-center gap-2 text-sm text-muted">
-                <Icon name="flask" className="size-4 text-wait-fg" />
-                {t('admin.templatesPage.experimentalLegend')}
-              </p>
-            )}
+            {experimental && <ExperimentalLegend />}
             {shown.length === 0 ? (
               <p role="status" className="text-muted">
                 {t('admin.templatesPage.noMatch')}
@@ -130,27 +123,18 @@ export function TemplatesPage() {
       </div>
 
       {deleting && (
-        <Dialog
+        <DeleteDialog
           title={t('admin.templatesPage.deleteTitle', { name: deleting.displayName })}
+          warning={t('admin.templatesPage.deleteWarning')}
+          pending={remove.isPending}
           onClose={() => setDeleting(null)}
-          footer={
-            <DialogActions
-              onCancel={() => setDeleting(null)}
-              label={t('app.delete')}
-              onAction={() =>
-                remove.mutate(deleting.name, {
-                  // Another template's dialog may be open by then.
-                  onSuccess: () =>
-                    setDeleting((open) => (open?.name === deleting.name ? null : open)),
-                })
-              }
-              disabled={remove.isPending}
-              danger
-            />
+          onDelete={() =>
+            remove.mutate(deleting.name, {
+              // Another template's dialog may be open by then.
+              onSuccess: () => setDeleting((open) => (open?.name === deleting.name ? null : open)),
+            })
           }
-        >
-          <p className="text-sm break-words text-ink">{t('admin.templatesPage.deleteWarning')}</p>
-        </Dialog>
+        />
       )}
     </AdminPanel>
   );
@@ -163,24 +147,6 @@ interface ItemProps {
   editPath: string;
   onDelete: () => void;
   deletePending: boolean;
-}
-
-function Protocols({ tpl, meta }: Pick<ItemProps, 'tpl' | 'meta'>) {
-  return (
-    <span className="flex flex-wrap gap-1">
-      {(tpl.protocols ?? []).map((p) => (
-        <span
-          key={p.name}
-          className={`${PROTOCOL_BADGE} ${p.default ? 'bg-ink text-surface' : 'bg-soft text-muted'}`}
-        >
-          {protocolLabel(p.name)}
-          {protocolMetaOf(meta, p.name)?.experimental && (
-            <ExperimentalMark className={p.default ? 'text-flask' : 'text-wait-fg'} />
-          )}
-        </span>
-      ))}
-    </span>
-  );
 }
 
 /** Who may use it, as the template says it (the image's groups apply too). */
@@ -244,7 +210,7 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
           {tpl.description || t('admin.templatesPage.noDescription')}
         </p>
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
-          <Protocols tpl={tpl} meta={meta} />
+          <ProtocolBadges protocols={tpl.protocols} meta={meta} />
           <span>{showSizing(templateSizing(tpl))}</span>
         </div>
         {/* Above the stretched button, for their tooltips. */}
@@ -296,7 +262,7 @@ function TemplateRow({ tpl, icon, meta, editPath, onDelete, deletePending }: Ite
       </td>
       <td className="capitalize">{tpl.os}</td>
       <td>
-        <Protocols tpl={tpl} meta={meta} />
+        <ProtocolBadges protocols={tpl.protocols} meta={meta} />
       </td>
       <td className="whitespace-nowrap">
         <span className="block">{showSizing(templateSizing(tpl))}</span>

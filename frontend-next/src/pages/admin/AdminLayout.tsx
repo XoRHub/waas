@@ -7,7 +7,8 @@ import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 const SECTIONS = [
   ['/admin', 'admin.fleet'],
   ['/admin/templates', 'admin.templates'],
-  ['/admin/governance', 'admin.governance'],
+  ['/admin/images', 'admin.images'],
+  ['/admin/policies', 'admin.policies'],
   ['/admin/users', 'admin.users'],
   ['/admin/audit', 'admin.audit'],
 ] as const;
@@ -18,8 +19,8 @@ export function AdminLayout() {
   const remoteEnabled = useRemoteEnabled();
   useEvents(); // live fleet updates (SSE), polling as fallback
   const path = useLocation().pathname.replace(/\/$/, '');
-  // The fleet and templates pages title themselves, inside their panel.
-  const title = SECTIONS.slice(2).find(([to]) => to === path)?.[1];
+  // Fleet, templates, images and policies title themselves, inside their panel.
+  const title = SECTIONS.slice(4).find(([to]) => to === path)?.[1];
 
   return (
     <div className="flex-1">
