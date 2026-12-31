@@ -189,6 +189,8 @@ jobs:
               - 'frontend-next/**'
               - 'operator/pkg/params/settings.go'
               - 'wwt/internal/gateway/frame.js'
+              # A portal test wants a label for every recorded audit action.
+              - 'api-server/internal/**'
             helm:
               - *tooling
               - 'helm/**'

@@ -5,6 +5,7 @@ import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
 import { StateChip } from '@/components/StatusBadge';
 import type { useAdminDeleteWorkspace } from '@/hooks/useApi';
+import { actionLabel } from '@/lib/audit';
 import { formatDate, formatDateTime } from '@/lib/datetime';
 import { ownerFullLabel } from '@/lib/owner';
 import { volumeLabel } from '@/lib/quantity';
@@ -150,6 +151,18 @@ export function DeleteDialog({
     >
       <p className="text-sm break-words text-ink">{warning}</p>
     </Dialog>
+  );
+}
+
+/** What an audit entry records: in words, then its code. */
+export function ActionName({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const label = actionLabel(t, code);
+  return (
+    <>
+      <span className="font-bold">{label}</span>
+      {label !== code && <span className="ml-1.5 font-mono text-xs text-muted">{code}</span>}
+    </>
   );
 }
 

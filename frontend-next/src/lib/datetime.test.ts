@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatAgo, formatDaysAgo } from './datetime';
+import { dayBound, formatAgo, formatDaysAgo, formatWhen } from './datetime';
 
 it.each([
   [-1, 'today'],
@@ -27,4 +27,21 @@ it.each([
 it('speaks the language of the page', () => {
   const iso = new Date(Date.now() - 23.5 * 86_400_000).toISOString();
   expect(formatDaysAgo(iso, 'fr')).toBe('il y a 23 jours');
+});
+
+it('covers the whole of a day where the reader is', () => {
+  expect(dayBound('2026-03-29')).toBe(new Date(2026, 2, 29).toISOString());
+  expect(dayBound('2026-03-29', true)).toBe(new Date(2026, 2, 30, 0, 0, 0, -1).toISOString());
+  expect(dayBound('')).toBeUndefined();
+  expect(dayBound('yesterday')).toBeUndefined();
+  expect(dayBound('2026-13-40', true)).toBeUndefined();
+});
+
+it.each([
+  [new Date(2026, 11, 30, 9, 42), /^Aujourd’hui, 09:42$/],
+  [new Date(2026, 11, 29, 20, 0), /^Hier, 20:00$/],
+  [new Date(2026, 11, 24, 15, 40), /^24 déc\. 2026, 15:40$/],
+])('dates %s', (at, text) => {
+  const now = new Date(2026, 11, 30, 10, 0);
+  expect(formatWhen(at.toISOString(), 'fr', now)).toMatch(text);
 });

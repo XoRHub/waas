@@ -1,168 +1,245 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
-import { useAuditLogs, useUser } from '@/hooks/useApi';
-import { formatDateTime } from '@/lib/datetime';
+import { useAuditLogs, useUser, useUsers } from '@/hooks/useApi';
+import { AUDIT_GROUPS, actionLabel, detailName, systemActor } from '@/lib/audit';
+import { dayBound, formatDateTime, formatWhen } from '@/lib/datetime';
+import type { AuditLog, User } from '@/types';
 import { nameOf } from './UsersPage';
+import { ActionName, AdminPanel, DenseTable } from './shared';
 
 const PAGE_SIZE = 25;
 
-interface Filters {
-  actor: string;
-  action: string;
-  from: string;
-  to: string;
+/** A field bound to the address: while it has the focus it shows what was
+ * typed, the address being written a render late. */
+function useDraft(saved: string, save: (value: string) => void) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return {
+    value: draft ?? saved,
+    onChange: (e: { target: { value: string } }) => {
+      setDraft(e.target.value);
+      save(e.target.value);
+    },
+    onBlur: () => setDraft(null),
+  };
 }
 
-const emptyFilters: Filters = { actor: '', action: '', from: '', to: '' };
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="max-w-60 flex-[1_1_9rem] text-sm font-bold text-ink">
+      <span className="mb-1 block">{label}</span>
+      {children}
+    </label>
+  );
+}
 
 export function AuditPage() {
-  const { t } = useTranslation();
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-  // The page of an account leads here: that filter lives in the address.
-  const [asked, setAsked] = useSearchParams();
-  const actorId = asked.get('actorId') ?? undefined;
+  const { t, i18n } = useTranslation();
+  const tp = (key: string, params?: Record<string, string | number>) =>
+    t(`admin.auditPage.${key}`, params ?? {});
+  const [params, setParams] = useSearchParams();
+  const actor = params.get('actor') ?? '';
+  const actorId = params.get('actorId') ?? undefined;
+  const action = params.get('action') ?? '';
+  const from = params.get('from') ?? '';
+  const to = params.get('to') ?? '';
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
+
+  // Any filter change restarts from page 1.
+  const write = (patch: Record<string, string>) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('page');
+        for (const [key, value] of Object.entries(patch)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  const actorField = useDraft(actor, (value) => write({ actor: value }));
+  const fromField = useDraft(from, (value) => write({ from: value }));
+  const toField = useDraft(to, (value) => write({ to: value }));
+
   const account = useUser(actorId).data?.data;
-  const audit = useAuditLogs({ page, pageSize: PAGE_SIZE, ...filters, actorId });
+  // Best-effort, for names: an account that is not there keeps its sign-in one.
+  const accounts = new Map(useUsers().data?.data.map((user) => [user.id, user]));
+  const audit = useAuditLogs({
+    page,
+    pageSize: PAGE_SIZE,
+    actor,
+    actorId,
+    action,
+    // Instants: a plain date would be the server's day, not the admin's.
+    from: dayBound(from),
+    to: dayBound(to, true),
+  });
 
-  // Any filter change restarts from page 1; the filters themselves are
-  // kept across page moves (they live in the same query).
-  const setFilter = (patch: Partial<Filters>) => {
-    setFilters((f) => ({ ...f, ...patch }));
-    setPage(1);
-  };
-  const dropAccount = () => {
-    setAsked({}, { replace: true });
-    setPage(1);
-  };
-
-  if (audit.isPending) {
-    return <p className="wallpaper-note">{t('app.loading')}</p>;
-  }
-  if (audit.isError) {
-    return <p className="wallpaper-note text-danger">{t('app.error')}</p>;
-  }
-
-  const entries = audit.data.data;
-  const total = audit.data.meta?.total ?? entries.length;
+  const entries = audit.data?.data;
+  const total = audit.data?.meta?.total ?? entries?.length ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const hasFilters = Boolean(
-    actorId || filters.actor || filters.action || filters.from || filters.to,
-  );
+  const hasFilters = Boolean(actorId || actor || action || from || to);
+  const known = AUDIT_GROUPS.some((g) => action === `${g.group}.` || g.actions.includes(action));
 
   return (
-    <div className="space-y-3">
-      <div className="panel flex flex-wrap items-center gap-2 p-3">
+    <AdminPanel title={t('admin.audit')} intro={tp('intro')}>
+      <div className="mt-6 space-y-3">
         {actorId && (
-          <button type="button" className="chip bg-tint text-on-tint" onClick={dropAccount}>
-            {t('admin.auditPage.account', { name: account ? nameOf(account) : actorId })}
+          <button
+            type="button"
+            className="chip focus-ring bg-tint text-on-tint"
+            onClick={() => write({ actorId: '' })}
+          >
+            {tp('account', { name: account ? nameOf(account) : actorId })}
             <Icon name="close" className="size-4" />
-            <span className="sr-only">{t('admin.auditPage.removeAccount')}</span>
+            <span className="sr-only">{tp('removeAccount')}</span>
           </button>
         )}
-        <input
-          className="field-sm w-auto"
-          placeholder={t('admin.auditPage.filterActor')}
-          value={filters.actor}
-          onChange={(e) => setFilter({ actor: e.target.value })}
-        />
-        <input
-          className="field-sm w-auto"
-          placeholder={t('admin.auditPage.filterAction')}
-          value={filters.action}
-          onChange={(e) => setFilter({ action: e.target.value })}
-        />
-        <label className="flex items-center gap-1 text-sm text-muted">
-          {t('admin.auditPage.filterFrom')}
-          <input
-            type="date"
-            className="field-sm w-auto"
-            value={filters.from}
-            onChange={(e) => setFilter({ from: e.target.value })}
-          />
-        </label>
-        <label className="flex items-center gap-1 text-sm text-muted">
-          {t('admin.auditPage.filterTo')}
-          <input
-            type="date"
-            className="field-sm w-auto"
-            value={filters.to}
-            onChange={(e) => setFilter({ to: e.target.value })}
-          />
-        </label>
-        {hasFilters && (
-          <button
-            type="button"
-            className="text-sm text-primary hover:underline"
-            onClick={() => {
-              setFilter(emptyFilters);
-              dropAccount();
-            }}
-          >
-            {t('admin.auditPage.clearFilters')}
-          </button>
-        )}
-      </div>
-
-      {entries.length === 0 ? (
-        <p className="wallpaper-note">
-          {hasFilters ? t('admin.auditPage.noMatch') : t('admin.auditPage.empty')}
-        </p>
-      ) : (
-        <div className="panel overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-muted">
-              <tr>
-                <th className="px-4 py-3">{t('admin.auditPage.when')}</th>
-                <th className="px-4 py-3">{t('admin.auditPage.actor')}</th>
-                <th className="px-4 py-3">{t('admin.auditPage.action')}</th>
-                <th className="px-4 py-3">{t('admin.auditPage.resource')}</th>
-                <th className="px-4 py-3">{t('admin.auditPage.ip')}</th>
-              </tr>
-            </thead>
-            <tbody className="text-ink">
-              {entries.map((entry) => (
-                <tr key={entry.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {formatDateTime(entry.occurredAt)}
-                  </td>
-                  <td className="px-4 py-3">{entry.actorUsername || entry.actorId || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{entry.action}</td>
-                  <td className="px-4 py-3">
-                    {entry.resourceType}
-                    {entry.detail ? ` · ${entry.detail}` : ''}
-                  </td>
-                  <td className="px-4 py-3">{entry.clientIp || '—'}</td>
-                </tr>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={tp('person')}>
+            <input
+              type="search"
+              className="field-sm font-normal"
+              placeholder={tp('personHint')}
+              {...actorField}
+            />
+          </Field>
+          <Field label={tp('type')}>
+            <select
+              className="field-sm font-normal"
+              value={action}
+              onChange={(e) => write({ action: e.target.value })}
+            >
+              <option value="">{tp('allTypes')}</option>
+              {/* A prefix from the address that the list does not offer. */}
+              {action && !known && <option value={action}>{action}</option>}
+              {AUDIT_GROUPS.map(({ group, actions }) => (
+                <optgroup key={group} label={t(`audit.group.${group}`)}>
+                  <option value={`${group}.`}>
+                    {tp('allOfGroup', { group: t(`audit.group.${group}`) })}
+                  </option>
+                  {actions.map((code) => (
+                    <option key={code} value={code}>
+                      {actionLabel(t, code)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </Field>
+          <Field label={tp('filterFrom')}>
+            <input type="date" className="field-sm font-normal" {...fromField} />
+          </Field>
+          <Field label={tp('filterTo')}>
+            <input type="date" className="field-sm font-normal" {...toField} />
+          </Field>
+          {hasFilters && (
+            <button
+              type="button"
+              className="btn text-primary hover:underline"
+              onClick={() => setParams({}, { replace: true })}
+            >
+              {tp('clearFilters')}
+            </button>
+          )}
         </div>
-      )}
 
-      <div className="panel flex items-center justify-between p-3 text-sm text-muted">
-        <span>{t('admin.auditPage.pageOf', { page, pages, total })}</span>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            className="btn-outline"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+        {audit.isPending && <p className="text-muted">{t('app.loading')}</p>}
+        {audit.isError && (
+          <p role="alert" className="text-danger">
+            {t('app.error')}
+          </p>
+        )}
+        {entries?.length === 0 && (
+          <p role="status" className="py-4 text-muted">
+            {tp(hasFilters ? 'noMatch' : 'empty')}
+          </p>
+        )}
+        {!!entries?.length && (
+          <DenseTable
+            actions={false}
+            columns={[tp('when'), tp('who'), tp('action'), tp('resource'), tp('ip')]}
           >
-            {t('admin.auditPage.prev')}
-          </button>
-          <button
-            type="button"
-            disabled={page >= pages}
-            className="btn-outline"
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-          >
-            {t('admin.auditPage.next')}
-          </button>
-        </div>
+            {entries.map((entry) => (
+              <tr key={entry.id} className="border-t border-line align-top">
+                <td className="whitespace-nowrap" title={formatDateTime(entry.occurredAt)}>
+                  {formatWhen(entry.occurredAt, i18n.language)}
+                </td>
+                <Who entry={entry} accounts={accounts} />
+                <td className="min-w-44">
+                  <ActionName code={entry.action} />
+                </td>
+                <OnWhat entry={entry} accounts={accounts} />
+                <td className="font-mono text-xs">{entry.clientIp || '—'}</td>
+              </tr>
+            ))}
+          </DenseTable>
+        )}
+
+        {total > 0 && (
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 text-sm">
+            <span className="mr-auto text-muted">
+              {tp('pageOf', { count: total, page, pages })}
+            </span>
+            <button
+              type="button"
+              disabled={page <= 1}
+              className="btn-outline"
+              // Past the end (an old address), back to the last one.
+              onClick={() => write({ page: String(Math.min(page - 1, pages)) })}
+            >
+              {tp('prev')}
+            </button>
+            <button
+              type="button"
+              disabled={page >= pages}
+              className="btn-outline"
+              onClick={() => write({ page: String(page + 1) })}
+            >
+              {tp('next')}
+            </button>
+          </div>
+        )}
       </div>
-    </div>
+    </AdminPanel>
+  );
+}
+
+interface EntryProps {
+  entry: AuditLog;
+  accounts: Map<string, User>;
+}
+
+function Who({ entry, accounts }: EntryProps) {
+  const { t } = useTranslation();
+  const system = systemActor(entry);
+  const account = accounts.get(entry.actorId ?? '');
+  const recorded = entry.actorUsername || entry.actorId || '—';
+  const name = system ? t(`admin.auditPage.${system}`) : account ? nameOf(account) : recorded;
+  return (
+    <td className="min-w-32 break-words" title={entry.actorId || entry.actorUsername}>
+      {name}
+      {!system && name !== recorded && <span className="block text-xs text-muted">{recorded}</span>}
+    </td>
+  );
+}
+
+function OnWhat({ entry, accounts }: EntryProps) {
+  const { t } = useTranslation();
+  const account = entry.resourceType === 'user' && accounts.get(entry.resourceId ?? '');
+  const type = t(`audit.resource.${entry.resourceType}`, { defaultValue: entry.resourceType });
+  const name = account ? nameOf(account) : detailName(entry) || entry.resourceId;
+  return (
+    <td className="max-w-sm min-w-56 wrap-anywhere" title={entry.resourceId}>
+      {name || type}
+      {(name || entry.detail) && (
+        <span className="block text-xs text-muted">
+          {[name && type, entry.detail].filter(Boolean).join(' · ')}
+        </span>
+      )}
+    </td>
   );
 }

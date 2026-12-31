@@ -11,6 +11,20 @@ const entry = (action: string) => [
   { id: action, occurredAt: '2026-07-10T08:00:00Z', action, resourceType: 'user' },
 ];
 const apiMock = createApiMock({
+  '/api/v1/users?page_size=200': [{ id: 'u-bob', username: 'bob', displayName: 'Bob Martin' }],
+  '/api/v1/audit-logs?page=1&page_size=25&action=workspace.': [
+    {
+      id: '1',
+      occurredAt: '2026-07-10T08:00:00Z',
+      actorId: 'u-bob',
+      actorUsername: 'bob',
+      action: 'workspace.paused',
+      resourceType: 'workspace',
+      resourceId: 'uid-1',
+      detail: 'name=dev-1',
+      clientIp: '10.0.0.1',
+    },
+  ],
   '/api/v1/audit-logs?page=1&page_size=25&actorId=u-alice': entry('user.login'),
   '/api/v1/audit-logs?page=1&page_size=25': entry('user.created'),
   '/api/v1/users/u-alice': { id: 'u-alice', username: 'alice' },
@@ -37,3 +51,13 @@ it.each([en.admin.auditPage.removeAccount, en.admin.auditPage.clearFilters])(
     expect(screen.queryByRole('button', { name: /Account:/ })).toBeNull();
   },
 );
+
+it('names who and on what, keeping the raw ids, and filters from the address', async () => {
+  renderPage('/admin/audit', <AuditPage />, '/admin/audit?action=workspace.');
+
+  expect(await screen.findByText('Workspace paused', { selector: 'span' })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: /Bob Martin/ })).toHaveAttribute('title', 'u-bob');
+  expect(screen.getByRole('cell', { name: /^dev-1/ })).toHaveAttribute('title', 'uid-1');
+  expect(screen.getByRole('combobox')).toHaveValue('workspace.');
+  expect(screen.getByText('1 action, page 1 of 1')).toBeInTheDocument();
+});

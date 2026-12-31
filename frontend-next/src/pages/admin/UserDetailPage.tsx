@@ -44,6 +44,7 @@ import {
   whoLine,
 } from './policies/summary';
 import {
+  ActionName,
   AdminDeleteWorkspaceDialog,
   DateCell,
   DeleteButton,
@@ -481,8 +482,10 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                         >
                           <span className="text-muted">{formatDateTime(entry.occurredAt)}</span>
                           <span className="min-w-0 break-words">
-                            <span className="font-mono text-xs font-bold">{entry.action}</span>{' '}
-                            {entry.resourceType}
+                            <ActionName code={entry.action} />{' '}
+                            {t(`audit.resource.${entry.resourceType}`, {
+                              defaultValue: entry.resourceType,
+                            })}
                             {entry.detail ? ` · ${entry.detail}` : ''}
                           </span>
                         </li>

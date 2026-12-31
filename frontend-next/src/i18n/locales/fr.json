@@ -974,23 +974,31 @@
       "overridesAdmin": "Tout (administrateur)"
     },
     "auditPage": {
+      "intro": "Qui a fait quoi, quand, et depuis quelle adresse.",
       "when": "Quand",
-      "actor": "Acteur",
+      "who": "Qui",
       "action": "Action",
-      "resource": "Ressource",
-      "ip": "IP",
-      "empty": "Aucune entrée d'audit.",
-      "filterActor": "Acteur…",
-      "filterAction": "Préfixe d'action (ex. workspace.)",
+      "resource": "Sur quoi",
+      "ip": "Adresse IP",
+      "empty": "Aucune entrée d’audit.",
+      "person": "Personne",
+      "personHint": "Identifiant de connexion",
+      "type": "Type d’action",
+      "allTypes": "Toutes",
+      "allOfGroup": "Tout : {{group}}",
       "filterFrom": "Du",
       "filterTo": "Au",
       "clearFilters": "Effacer",
-      "pageOf": "Page {{page}} / {{pages}} — {{total}} entrées",
+      "pageOf_one": "{{count}} action, page {{page}} sur {{pages}}",
+      "pageOf_other": "{{count}} actions, page {{page}} sur {{pages}}",
       "prev": "Précédent",
       "next": "Suivant",
-      "noMatch": "Aucune entrée ne correspond aux filtres.",
+      "noMatch": "Aucune action ne correspond à ces filtres.",
       "account": "Compte : {{name}}",
-      "removeAccount": "(retirer ce filtre)"
+      "removeAccount": "(retirer ce filtre)",
+      "idleSweeper": "WaaS (mise en veille)",
+      "sessionSweeper": "WaaS (nettoyage des sessions)",
+      "system": "WaaS (démarrage)"
     },
     "images": "Images",
     "policies": "Politiques",
@@ -1524,6 +1532,95 @@
     },
     "keyboard": {
       "raw_keyboard": "Clavier brut"
+    }
+  },
+  "audit": {
+    "action": {
+      "user": {
+        "logged_in": "Connexion",
+        "logged_out": "Déconnexion",
+        "login_failed": "Connexion refusée",
+        "created": "Compte créé",
+        "updated": "Compte modifié",
+        "profile_updated": "Profil modifié",
+        "deleted": "Compte supprimé",
+        "provisioned_oidc": "Compte créé par le SSO",
+        "role_synced_oidc": "Rôle synchronisé par le SSO",
+        "sso_linked": "Compte lié au SSO",
+        "sso_link_conflict": "SSO refusé : conflit de compte",
+        "sso_placement_conflict": "SSO refusé : conflit d’espace de noms"
+      },
+      "session": {
+        "started": "Session ouverte",
+        "stream_ended": "Flux de session terminé",
+        "orphan_ended": "Session orpheline fermée",
+        "ended_with_workspace": "Sessions fermées par suppression"
+      },
+      "workspace": {
+        "created": "Espace créé",
+        "deleted": "Espace supprimé",
+        "paused": "Espace mis en pause",
+        "resumed": "Espace repris",
+        "auto_paused": "Mise en pause automatique",
+        "reloaded": "Espace rechargé",
+        "resized": "Écran redimensionné",
+        "overrides_applied": "Réglages personnalisés appliqués",
+        "overrides_updated": "Réglages modifiés",
+        "denied": "Demande refusée"
+      },
+      "remote_workspace": {
+        "created": "Machine ajoutée",
+        "updated": "Machine modifiée",
+        "deleted": "Machine supprimée",
+        "woke": "Machine réveillée"
+      },
+      "volume": {
+        "deleted": "Volume supprimé"
+      },
+      "workspace_template": {
+        "created": "Modèle créé",
+        "updated": "Modèle modifié",
+        "deleted": "Modèle supprimé"
+      },
+      "policy": {
+        "created": "Politique créée",
+        "updated": "Politique modifiée",
+        "deleted": "Politique supprimée"
+      },
+      "catalog": {
+        "image_created": "Image ajoutée",
+        "image_updated": "Image modifiée",
+        "image_toggled": "Image activée ou désactivée",
+        "image_synced": "Synchronisation du catalogue",
+        "image_deleted": "Image supprimée"
+      },
+      "branding": {
+        "updated": "Apparence modifiée",
+        "image_uploaded": "Image d’apparence envoyée",
+        "image_deleted": "Image d’apparence supprimée"
+      }
+    },
+    "group": {
+      "user": "Comptes et connexions",
+      "session": "Sessions",
+      "workspace": "Espaces",
+      "remote_workspace": "Machines distantes",
+      "volume": "Volumes",
+      "workspace_template": "Modèles",
+      "policy": "Politiques",
+      "catalog": "Images",
+      "branding": "Apparence"
+    },
+    "resource": {
+      "user": "Compte",
+      "session": "Session",
+      "workspace": "Espace",
+      "remote_workspace": "Machine distante",
+      "volume": "Volume",
+      "workspace_template": "Modèle",
+      "workspacepolicy": "Politique",
+      "workspaceimage": "Image",
+      "branding": "Apparence"
     }
   }
 }
