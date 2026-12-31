@@ -438,16 +438,19 @@ export function TemplateEditor({
             active={section}
             onSelect={selectSection}
             aside={
-              <CardPreview
-                title={t('admin.templatesPage.preview')}
-                label={input.displayName || t('admin.templatesPage.previewLabel')}
-                icon={templateIcon(input, images.data?.data)}
-                os={input.os}
-                name={t('admin.templatesPage.previewName')}
-                description={input.description}
-                size={showSizing(templateSizing(input))}
-                protocol={(protocols.find((p) => p.default) ?? protocols[0])?.name ?? ''}
-              />
+              // Its column width also under the form, and in view beside it.
+              <div className="max-w-[236px] xl:sticky xl:top-5 xl:self-start">
+                <CardPreview
+                  title={t('admin.templatesPage.preview')}
+                  label={input.displayName || t('admin.templatesPage.previewLabel')}
+                  icon={templateIcon(input, images.data?.data)}
+                  os={input.os}
+                  name={t('admin.templatesPage.previewName')}
+                  description={input.description}
+                  size={showSizing(templateSizing(input))}
+                  protocol={(protocols.find((p) => p.default) ?? protocols[0])?.name ?? ''}
+                />
+              </div>
             }
             tabs={[
               {
