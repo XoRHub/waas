@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { createApiMock } from '@/test/apiMock';
 import { signIn } from '@/test/render';
+import { applyTheme } from '@/lib/theme';
+import { useAuthStore } from '@/stores/authStore';
 import { App } from './App';
 
 const VERSION = '/api/v1/meta/version';
@@ -116,4 +118,57 @@ it('sends the former Governance page to Images', async () => {
   open('/admin/governance');
   expect(await screen.findByRole('heading', { level: 1, name: 'Images' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/admin/images');
+});
+
+it('looks as the product does when the appearance cannot be read', async () => {
+  signIn({ username: 'alice' });
+  open('/');
+  expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+  await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/branding'));
+  expect(document.title).toBe('WaaS');
+  expect(document.documentElement.style.getPropertyValue('--waas-primary')).toBe('');
+  expect(document.querySelector('header img')).toHaveAttribute('src', '/logos/waas-light.svg');
+});
+
+// Last: the app's query client keeps this appearance for whatever follows.
+it('wears the appearance the admin set, and the product\u2019s own again without it', async () => {
+  const logo = '/api/v1/branding/images/logo-light?v=0a1b';
+  apiMock.route('/api/v1/branding', {
+    productName: 'Bureau ACME',
+    logoHeight: 40,
+    colors: { light: { primary: '#0a2a66' }, dark: { primary: '#ffd45c' } },
+    cornerStyle: 'round',
+    login: { layout: 'split', title: '', subtitle: '' },
+    images: { 'logo-light': logo },
+  });
+  signIn({ username: 'alice' });
+  open('/');
+
+  // Under a logo that is not the product's, the version says whose it is.
+  expect(await screen.findByText('WaaS v0.9.0')).toBeInTheDocument();
+  const root = document.documentElement;
+  expect(document.title).toBe('Bureau ACME');
+  expect(root.style.getPropertyValue('--waas-primary')).toBe('#0a2a66');
+  expect(root.style.getPropertyValue('--waas-on-primary')).toBe('#ffffff');
+  expect(root.style.getPropertyValue('--waas-radius-card')).toBe('18px');
+  const logos = [...document.querySelectorAll('header img')];
+  expect(logos.map((img) => img.getAttribute('src'))).toEqual([logo, logo]);
+  expect(logos[0]).toHaveStyle({ height: '40px' });
+  expect(screen.getByRole('contentinfo')).toHaveTextContent('WaaS by XoRHub');
+  expect(screen.getByRole('contentinfo').querySelector('img')).toHaveAttribute(
+    'src',
+    '/logos/xorhub-waas-light.svg',
+  );
+
+  // The other theme has its own colors.
+  act(() => applyTheme('dark'));
+  await waitFor(() => expect(root.style.getPropertyValue('--waas-primary')).toBe('#ffd45c'));
+  act(() => applyTheme('light'));
+
+  // Signed out: the public read fails here, the last appearance stays.
+  act(() => useAuthStore.getState().clearLocal('no-session'));
+  await screen.findByLabelText('Username');
+  expect(document.title).toBe('Bureau ACME');
+
+  localStorage.removeItem('waas-branding');
 });

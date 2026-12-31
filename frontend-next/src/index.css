@@ -32,12 +32,14 @@ body {
 
 /* Brand wallpaper behind every page; an open session covers it. Opaque surfaces
    (cards, headers, the admin sidebar) sit above it. Fixed: it fills the
-   screen whatever the length of the page. */
+   screen whatever the length of the page. --waas-wallpaper is the image an
+   admin uploaded for the theme of the page, when there is one. */
 .app-background {
-  background: var(--waas-canvas) url('/images/wallpaper-light.svg') center / cover fixed;
+  background: var(--waas-canvas) var(--waas-wallpaper, url('/images/wallpaper-light.svg')) center /
+    cover fixed;
 }
 .dark .app-background {
-  background-image: url('/images/wallpaper-dark.svg');
+  background-image: var(--waas-wallpaper, url('/images/wallpaper-dark.svg'));
 }
 
 /* A line of text (loading, empty, error, hint) that no card holds: the
@@ -53,7 +55,7 @@ body {
 }
 /* The transparent border keeps every button the same height in a row. */
 @utility btn {
-  @apply focus-ring rounded-control border border-transparent px-3 py-1.5 text-sm disabled:opacity-50;
+  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-sm disabled:opacity-50;
 }
 @utility btn-primary {
   @apply btn bg-primary text-on-primary hover:bg-primary/90;
@@ -85,9 +87,10 @@ body {
 }
 
 /* A checkbox drawn as a switch. Native again where the colors are forced: the
-   knob is a background, which they drop. */
+   knob is a background, which they drop. --waas-switch-knob is set when an
+   admin's primary color would hide the knob of a switch that is on. */
 @utility switch {
-  @apply focus-ring relative h-6 w-10.5 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:bg-surface before:transition-transform checked:bg-primary checked:before:translate-x-4.5 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto forced-colors:before:hidden;
+  @apply focus-ring relative h-6 w-10.5 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:bg-surface before:transition-transform checked:bg-primary checked:before:translate-x-4.5 checked:before:bg-[var(--waas-switch-knob,var(--waas-surface))] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto forced-colors:before:hidden;
 }
 
 /* The buttons of a form page stay at the foot of the screen: a field reached
@@ -164,7 +167,7 @@ html:has(.form-page-footer) {
 @keyframes session-desktop {
   from {
     transform: scale(var(--frame-scale));
-    border-radius: calc(var(--radius-menu) / var(--frame-scale));
+    border-radius: calc(var(--waas-radius-menu) / var(--frame-scale));
   }
 }
 @media (prefers-reduced-motion: reduce) {

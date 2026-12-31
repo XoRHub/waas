@@ -3,27 +3,36 @@ import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
-import { useAuthProviders, useLogin } from '@/hooks/useApi';
+import { useAuthProviders, useBranding, useLogin } from '@/hooks/useApi';
 import { useAuthStore } from '@/stores/authStore';
 import { isUnauthorized } from '@/stores/toastStore';
 
 // The one panel every state of the page shows. On wide screens a drawn
-// desktop sits next to it and runs off the right edge.
+// desktop sits next to it and runs off the right edge, or behind it when
+// the admin chose the centered layout. Their texts replace ours.
 function LoginPanel({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const { layout, title, subtitle } = useBranding().login;
+  const centered = layout === 'centered';
   return (
-    <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 py-8 lg:justify-start lg:px-14">
+    <div
+      className={`relative flex flex-1 items-center justify-center overflow-hidden px-4 py-8 ${
+        centered ? '' : 'lg:justify-start lg:px-14'
+      }`}
+    >
       <div
         aria-hidden
-        className="absolute left-[572px] top-1/2 hidden aspect-[8/5] w-[72vw] -translate-y-1/2 overflow-hidden rounded-card bg-[url('/images/wallpaper-dark.svg')] bg-cover shadow-card lg:block"
+        className={`absolute top-1/2 hidden aspect-[8/5] -translate-y-1/2 overflow-hidden rounded-card bg-[url('/images/wallpaper-dark.svg')] bg-cover shadow-card lg:block ${
+          centered ? 'left-1/2 w-[min(1180px,86%)] -translate-x-1/2' : 'left-[572px] w-[72vw]'
+        }`}
       >
         <img src="/images/desktop.svg" alt="" />
       </div>
       <div className="panel relative w-full max-w-[430px] space-y-6 p-6 sm:p-9">
         <BrandLogo className="h-9" />
         <div className="space-y-2">
-          <h1 className="text-3xl font-bold text-ink">{t('login.title')}</h1>
-          <p className="text-muted">{t('login.description')}</p>
+          <h1 className="text-3xl font-bold break-words text-ink">{title || t('login.title')}</h1>
+          <p className="break-words text-muted">{subtitle || t('login.description')}</p>
         </div>
         {children}
       </div>

@@ -55,11 +55,11 @@ export function EnvFieldset({
               ? `${s.description}\n\n${t('admin.templatesPage.envSuggestionTooltip')}`
               : t('admin.templatesPage.envSuggestionTooltip')
           }
-          className="flex w-full flex-col gap-0.5 rounded-md border border-dashed border-line-strong px-2 py-1.5 text-left opacity-50 transition-opacity hover:opacity-100"
+          className="flex w-full flex-col gap-0.5 rounded-control border border-dashed border-line-strong px-2 py-1.5 text-left opacity-50 transition-opacity hover:opacity-100"
         >
           <span className="flex w-full items-center gap-2">
             <span className="min-w-0 truncate font-mono text-xs text-ink">{s.name}</span>
-            <span className="ml-auto shrink-0 text-xs font-medium text-primary">
+            <span className="ml-auto shrink-0 text-xs font-medium text-primary-ink">
               + {t('admin.templatesPage.envSuggestionAdopt')}
             </span>
           </span>
@@ -74,7 +74,7 @@ export function EnvFieldset({
       <button
         type="button"
         onClick={() => onChange([...vars, { name: '', value: '' }])}
-        className="text-sm text-primary hover:underline"
+        className="text-sm text-primary-ink hover:underline"
       >
         + {t('admin.templatesPage.addEnv')}
       </button>

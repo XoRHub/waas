@@ -12,7 +12,7 @@ export const successMs = (message: string) => Math.max(SUCCESS_MS, message.lengt
 // Top right, below the page header: the bottom and the top centre of a
 // session belong to the idle warning and the connect warnings.
 const PLACE = 'fixed right-4 top-20 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md';
-const BOX = 'rounded-md px-4 py-3 text-sm shadow-lg';
+const BOX = 'rounded-control px-4 py-3 text-sm shadow-lg';
 
 /**
  * Shows the message held by the toast store. A failure stays until dismissed

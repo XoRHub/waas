@@ -1,7 +1,14 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
+import { normalizeBranding, storeBranding, storedBranding } from '@/lib/branding';
 import { applyChange } from '@/lib/preferences';
 import { useAuthStore, type ProfileSave } from '@/stores/authStore';
 import { toastError, toastSuccess } from '@/stores/toastStore';
@@ -10,6 +17,7 @@ import type {
   WorkspaceEventsPayload,
   AuditLog,
   AuthProviders,
+  Branding,
   CatalogImage,
   EffectivePolicy,
   EnvVar,
@@ -122,6 +130,36 @@ export function useAuthProviders() {
     queryFn: () => api.get<AuthProviders>('/api/v1/auth/providers'),
     staleTime: Infinity,
   });
+}
+
+const BRANDING_FRESH = 5 * 60_000;
+
+/**
+ * The instance appearance, never missing: the last one read in this
+ * browser (the portal's own without one) until the server answers, and for
+ * good when it does not. A visitor is sent the public part only; signing
+ * in or out keeps what shows until the other read answers. Read again
+ * every five minutes and when the tab comes back, for an announcement to
+ * reach the tabs left open. Nothing is kept of the other side of the
+ * sign-in (gcTime): what it held may have changed since.
+ */
+export function useBranding(): Branding {
+  const signedIn = useAuthStore((s) => s.user !== null);
+  const { data } = useQuery({
+    queryKey: ['branding', signedIn],
+    queryFn: async () => {
+      const { data } = await api.get<unknown>(`/api/v1/branding${signedIn ? '' : '/public'}`);
+      const branding = normalizeBranding(data);
+      storeBranding(branding);
+      return branding;
+    },
+    staleTime: BRANDING_FRESH,
+    gcTime: 0,
+    refetchInterval: BRANDING_FRESH,
+    refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
+  });
+  return data ?? storedBranding();
 }
 
 export function useCreateWorkspace() {

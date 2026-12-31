@@ -140,7 +140,7 @@ export function AuditPage() {
           {hasFilters && (
             <button
               type="button"
-              className="btn text-primary hover:underline"
+              className="btn text-primary-ink hover:underline"
               onClick={() => setParams({}, { replace: true })}
             >
               {tp('clearFilters')}

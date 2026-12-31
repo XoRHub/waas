@@ -256,7 +256,7 @@ export function SelkiesSettingsFieldset({
                     href={HARDENING_DOC}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-primary underline"
+                    className="text-primary-ink underline"
                   >
                     {tr('hardeningDocLink')}
                   </a>
@@ -268,7 +268,7 @@ export function SelkiesSettingsFieldset({
         }))}
       />
       <Row label={tr('managed')}>
-        <span className="mt-0.5 block rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
+        <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           <span aria-hidden="true">🔒</span> {tr('managedHint')}
         </span>
       </Row>

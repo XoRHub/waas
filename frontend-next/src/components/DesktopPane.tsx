@@ -354,7 +354,7 @@ export const DesktopPane = forwardRef<
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: keeps focus where it is
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className="dark absolute top-8 left-1/2 z-20 max-h-1/2 w-max max-w-[min(28rem,90%)] -translate-x-1/2 overflow-y-auto rounded-md shadow-lg"
+          className="dark absolute top-8 left-1/2 z-20 max-h-1/2 w-max max-w-[min(28rem,90%)] -translate-x-1/2 overflow-y-auto rounded-control shadow-lg"
         >
           <WarningList
             title={t('connect.warnings')}

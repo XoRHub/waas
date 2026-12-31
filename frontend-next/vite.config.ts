@@ -20,6 +20,9 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     // The default 5 s is too short for the dialog tests on a loaded machine.
     testTimeout: 15000,
+    // Style sheets are emptied in tests, but for the tokens: a test reads
+    // them (?raw) against the copy lib/branding.ts holds.
+    css: { include: /tokens\.css/ },
   },
   server: {
     // Tests read the settings catalogue, the wrapper page's script and the

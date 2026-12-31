@@ -13,7 +13,7 @@ import { FormPage } from '@/components/FormPage';
 import { InfoTip } from '@/components/InfoTip';
 import { KeyRemapEditor } from '@/components/KeyRemapEditor';
 import { NEW_KEY_RULE } from '@/lib/keyboard';
-import { useAuthProviders, useUpdateProfile } from '@/hooks/useApi';
+import { useAuthProviders, useBranding, useUpdateProfile } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
@@ -396,6 +396,7 @@ function Password({
   draft: Draft<typeof NO_PASSWORD>;
 }) {
   const { t } = useTranslation();
+  const product = useBranding().productName;
   const mismatchId = useId();
   // A password is offered only where it signs in: an account provisioned
   // by SSO has none, and with local login off nobody uses one. A local
@@ -407,7 +408,7 @@ function Password({
   if (!user.hasPassword || !localLogin)
     return (
       <Section title={t('profile.password')}>
-        <p className="text-sm text-muted">{t('profile.ssoPassword')}</p>
+        <p className="text-sm text-muted">{t('profile.ssoPassword', { product })}</p>
       </Section>
     );
 
