@@ -34,6 +34,7 @@ import { UsersPage } from '@/pages/admin/UsersPage';
 import { ImagesPage } from '@/pages/admin/ImagesPage';
 import { ImagePage } from '@/pages/admin/ImagePage';
 import { PoliciesPage } from '@/pages/admin/PoliciesPage';
+import { PolicyPage } from '@/pages/admin/PolicyPage';
 import { AuditPage } from '@/pages/admin/AuditPage';
 
 const queryClient = new QueryClient({
@@ -96,6 +97,8 @@ const router = createBrowserRouter(
             <Route path="images/new" element={<ImagePage />} />
             <Route path="images/:name" element={<ImagePage />} />
             <Route path="policies" element={<PoliciesPage />} />
+            <Route path="policies/new" element={<PolicyPage />} />
+            <Route path="policies/:name" element={<PolicyPage />} />
             <Route path="governance" element={<Navigate to="/admin/images" replace />} />
             <Route path="audit" element={<AuditPage />} />
           </Route>

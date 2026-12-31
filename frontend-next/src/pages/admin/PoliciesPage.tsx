@@ -1,284 +1,121 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import i18n from '@/i18n';
-import {
-  useAdminPolicies,
-  useAdminUsage,
-  useDeletePolicy,
-  useOverrideFields,
-  useUpsertPolicy,
-} from '@/hooks/useApi';
-import type { YamlIssue } from '@/components/YamlEditor';
-import { parseCpu, parseMemory } from '@/lib/quantity';
+import { Icon } from '@/components/Icon';
+import { Right } from '@/components/RightsPanel';
+import { useAdminPolicies, useAdminUsage, useDeletePolicy } from '@/hooks/useApi';
 import type { PolicyModel } from '@/types';
-import { GovernanceEditor } from './GovernanceEditor';
-import { AdminPanel } from './shared';
+import { policyPath } from './PolicyPage';
+import { byResolution, forEveryone, limitsLine, rightsOf, whoLine } from './policies/summary';
+import { AdminPanel, DeleteButton, DeleteDialog } from './shared';
 
-// Policies are edited as YAML — the shape is exactly the PUT /admin/policies
-// payload — which keeps this page honest with the API instead of hiding
-// fields behind a partial form.
 export function PoliciesPage() {
   const { t } = useTranslation();
+  const tp = (key: string, params?: Record<string, string>) =>
+    t(`admin.policiesPage.${key}`, params ?? {});
   const policies = useAdminPolicies();
-  const upsert = useUpsertPolicy();
   const remove = useDeletePolicy();
-  const overrideFields = useOverrideFields();
-  const [editing, setEditing] = useState<PolicyModel | 'new' | null>(null);
-  const validate = useMemo(
-    () => makeValidatePolicy(overrideFields.data?.data.map((f) => f.name)),
-    [overrideFields.data],
-  );
+  const [deleting, setDeleting] = useState<PolicyModel | null>(null);
+
+  // As the server resolves them: the first that matches someone applies.
+  const items = policies.data?.data.slice().sort(byResolution);
+  // It matches everyone: none after it is ever reached.
+  const fallback = items?.findIndex(forEveryone) ?? -1;
+  const unreached = items?.slice(fallback + 1).map((policy) => policy.name) ?? [];
 
   return (
     <AdminPanel
       title={t('admin.policies')}
-      intro={t('admin.policiesPage.intro')}
+      intro={tp('intro')}
       action={
-        <button type="button" onClick={() => setEditing('new')} className="btn-outline py-2">
+        <Link to={policyPath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('governance.newPolicy')}
-        </button>
+        </Link>
       }
     >
-      {policies.isPending && <p className="text-muted">{t('app.loading')}</p>}
-      {policies.isError && <p className="text-danger">{t('app.error')}</p>}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        {policies.isSuccess &&
-          policies.data.data
-            .slice()
-            .sort((a, b) => b.priority - a.priority)
-            .map((pol) => (
-              <div key={pol.name} className="panel border border-line p-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-medium text-ink">{pol.name}</h2>
-                  <span className="text-xs text-muted">
-                    {t('governance.priority')} {pol.priority}
-                  </span>
-                </div>
-                <dl className="mt-2 space-y-1 text-xs text-muted">
-                  <div>
-                    <dt className="inline font-medium">{t('governance.subjects')}: </dt>
-                    <dd className="inline">
-                      {pol.subjects?.map((s) => `${s.kind}:${s.name}`).join(', ') ||
-                        t('governance.everyone')}
-                    </dd>
+      <div className="mt-6">
+        {policies.isPending && <p className="text-muted">{t('app.loading')}</p>}
+        {policies.isError && <p className="text-danger">{t('app.error')}</p>}
+        {items && (
+          <>
+            <ol className="border-b border-line">
+              {items.map((policy) => (
+                <li
+                  key={policy.name}
+                  className="grid gap-x-6 gap-y-2 border-t border-line py-3 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:items-center"
+                >
+                  <div className="min-w-0">
+                    <h2 className="font-bold break-words text-ink">{policy.name}</h2>
+                    <p className="text-sm break-words text-muted">
+                      {tp('who', { who: whoLine(t, policy), priority: String(policy.priority) })}
+                    </p>
                   </div>
-                  <div>
-                    <dt className="inline font-medium">{t('governance.maxWorkspaces')}: </dt>
-                    <dd className="inline">{pol.limits.maxWorkspaces ?? '∞'}</dd>
+                  <div className="min-w-0 text-sm">
+                    <p className="text-ink">{limitsLine(t, policy)}</p>
+                    <ul
+                      aria-label={tp('rightsOf', { name: policy.name })}
+                      className="mt-1 flex flex-wrap gap-x-4 gap-y-1"
+                    >
+                      {rightsOf(t, policy).map((right) => (
+                        <li key={right.label}>
+                          <Right {...right} />
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <div>
-                    <dt className="inline font-medium">{t('governance.images')}: </dt>
-                    <dd className="inline">
-                      {pol.images?.join(', ') || t('governance.allCatalog')}
-                    </dd>
+                  <div className="flex items-center gap-1 md:justify-end">
+                    <Link
+                      to={policyPath(policy.name)}
+                      aria-label={tp('edit', { name: policy.name })}
+                      className="btn text-ink hover:bg-soft"
+                    >
+                      {t('app.edit')}
+                    </Link>
+                    <DeleteButton
+                      label={tp('delete', { name: policy.name })}
+                      disabled={remove.isPending}
+                      onClick={() => setDeleting(policy)}
+                    />
                   </div>
-                  {pol.limits.perWorkspace?.sidecars && (
-                    <div>
-                      <dt className="inline font-medium">{t('governance.sidecarsCap')}: </dt>
-                      <dd className="inline">
-                        {Object.entries(pol.limits.perWorkspace.sidecars)
-                          .map(([k, v]) => `${k}=${v}`)
-                          .join(', ')}
-                      </dd>
-                    </div>
-                  )}
-                  {pol.limits.defaults && (
-                    <div>
-                      <dt className="inline font-medium">{t('governance.defaults')}: </dt>
-                      <dd className="inline">
-                        {Object.entries(pol.limits.defaults)
-                          .map(([k, v]) => `${k}=${v}`)
-                          .join(', ')}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-                <div className="mt-3 flex gap-2">
-                  <button onClick={() => setEditing(pol)} className="btn-outline py-1 text-xs">
-                    {t('app.edit')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (window.confirm(t('governance.deletePolicyConfirm'))) {
-                        remove.mutate(pol.name);
-                      }
-                    }}
-                    disabled={remove.isPending}
-                    className="btn-danger py-1 text-xs"
-                  >
-                    {t('app.delete')}
-                  </button>
-                </div>
-              </div>
-            ))}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 flex items-start gap-2.5 rounded-control bg-soft px-3 py-2 text-sm text-ink">
+              <Icon name="info" className="mt-px size-5 text-muted" />
+              <span>
+                {fallback < 0
+                  ? tp('noFallback')
+                  : unreached.length > 0
+                    ? tp('fallbackHides', {
+                        name: items[fallback].name,
+                        names: unreached.join(', '),
+                      })
+                    : tp('fallback', { name: items[fallback].name })}
+              </span>
+            </p>
+          </>
+        )}
       </div>
-      {editing && (
-        <GovernanceEditor
-          title={t('governance.editPolicy')}
-          name={editing === 'new' ? '' : editing.name}
-          isNew={editing === 'new'}
-          body={editing === 'new' ? undefined : policyBody(editing)}
-          validate={validate}
-          fieldToggles={overrideFields.data?.data}
-          onSave={(name, body) =>
-            upsert.mutate({ name, body }, { onSuccess: () => setEditing(null) })
+
+      {deleting && (
+        <DeleteDialog
+          title={tp('deleteTitle', { name: deleting.name })}
+          warning={tp('deleteWarning')}
+          pending={remove.isPending}
+          onClose={() => setDeleting(null)}
+          onDelete={() =>
+            remove.mutate(deleting.name, {
+              // Another policy's dialog may be open by then.
+              onSuccess: () => setDeleting((open) => (open?.name === deleting.name ? null : open)),
+            })
           }
-          pending={upsert.isPending}
-          error={upsert.error?.message}
-          onClose={() => setEditing(null)}
         />
       )}
       <UsageSection />
       <p className="mt-6 text-xs text-muted">{t('governance.gitopsNote')}</p>
     </AdminPanel>
   );
-}
-
-function policyBody(pol: PolicyModel): Record<string, unknown> {
-  const { name: _n, ...body } = pol;
-  void _n;
-  return body;
-}
-
-const msg = (key: string, params: Record<string, string> = {}) =>
-  i18n.t(`governance.validation.${key}`, params);
-
-// Semantic checks over the parsed YAML: field-level messages the API
-// would reject anyway, surfaced before submit with readable wording.
-// The known override fields come from GET /meta/override-fields (the
-// server's single registry) — this page carries NO copy of the list, so
-// it can never drift from what the server accepts again. While the list
-// is still loading, the membership check is skipped: the server remains
-// the barrier, this is only comfort.
-function makeValidatePolicy(knownFields: string[] | undefined) {
-  return (value: unknown): YamlIssue[] => validatePolicy(value, knownFields);
-}
-
-function validatePolicy(value: unknown, knownFields?: string[]): YamlIssue[] {
-  const issues: YamlIssue[] = [];
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return [{ line: 0, message: msg('policyMustBeMapping') }];
-  }
-  const pol = value as Record<string, unknown>;
-  if (pol.priority !== undefined && typeof pol.priority !== 'number') {
-    issues.push({ line: 0, message: msg('priorityMustBeNumber') });
-  }
-  if (pol.subjects !== undefined) {
-    if (!Array.isArray(pol.subjects)) {
-      issues.push({ line: 0, message: msg('subjectsMustBeList') });
-    } else {
-      for (const s of pol.subjects as Record<string, unknown>[]) {
-        if (s?.kind !== 'User' && s?.kind !== 'Group') {
-          issues.push({
-            line: 0,
-            message: msg('subjectKind', { kind: String(s?.kind) }),
-          });
-        }
-      }
-    }
-  }
-  const overrides = pol.overrides as Record<string, unknown> | undefined;
-  if (overrides?.allowedFields !== undefined) {
-    const fields = overrides.allowedFields;
-    if (!Array.isArray(fields)) {
-      issues.push({ line: 0, message: msg('allowedFieldsMustBeList') });
-    } else if (knownFields !== undefined) {
-      for (const f of fields) {
-        if (!knownFields.includes(String(f))) {
-          issues.push({
-            line: 0,
-            message: msg('unknownField', { name: String(f), known: knownFields.join(', ') }),
-          });
-        }
-      }
-    }
-  }
-  if (pol.remoteWorkspaces !== undefined && typeof pol.remoteWorkspaces !== 'boolean') {
-    issues.push({ line: 0, message: msg('mustBeBoolean', { field: 'remoteWorkspaces' }) });
-  }
-  for (const [block, dirs] of [
-    ['fileTransfer', ['upload', 'download']],
-    ['audio', ['playback', 'microphone']],
-  ] as const) {
-    const grants = pol[block] as Record<string, unknown> | undefined | null;
-    for (const dir of dirs) {
-      if (grants?.[dir] !== undefined && typeof grants[dir] !== 'boolean') {
-        issues.push({ line: 0, message: msg('mustBeBoolean', { field: `${block}.${dir}` }) });
-      }
-    }
-  }
-  // Mirrors the CRD Minimum and Maximum (Xvnc reads the size into an int);
-  // the scaffold's empty key parses as null: no limit.
-  for (const field of ['maxCopyBytes', 'maxPasteBytes']) {
-    const max = (pol.clipboard as Record<string, unknown> | undefined | null)?.[field];
-    if (
-      max != null &&
-      !(Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 2147483647)
-    ) {
-      issues.push({
-        line: 0,
-        message: msg('clipboardBytes', { field: `clipboard.${field}` }),
-      });
-    }
-  }
-  // Mirrors the CRD Minimum; the scaffold's empty key parses as null.
-  const maxUpload = (pol.fileTransfer as Record<string, unknown> | undefined | null)
-    ?.maxUploadBytes;
-  if (maxUpload != null && !(Number.isInteger(maxUpload) && (maxUpload as number) >= 1024)) {
-    issues.push({
-      line: 0,
-      message: msg('maxUploadBytes'),
-    });
-  }
-  // limits.perWorkspace.sidecars: {cpu, memory}, each optional. The API
-  // takes quantities as strings: an unquoted `cpu: 1` would be a number.
-  const limits = pol.limits as Record<string, unknown> | undefined | null;
-  const sidecars = (limits?.perWorkspace as Record<string, unknown> | undefined | null)?.sidecars;
-  if (sidecars != null) {
-    const field = 'limits.perWorkspace.sidecars';
-    if (typeof sidecars !== 'object' || Array.isArray(sidecars)) {
-      issues.push({ line: 0, message: msg('sidecarsMustBeMapping', { field }) });
-    } else {
-      for (const [key, qty] of Object.entries(sidecars)) {
-        if (key !== 'cpu' && key !== 'memory') {
-          issues.push({ line: 0, message: msg('sidecarsUnknownKey', { field, key }) });
-        } else if (typeof qty === 'string' && qty.trim().startsWith('-')) {
-          // A negative bound would deny every template; 0 is the way to forbid sidecars.
-          issues.push({ line: 0, message: msg('mustNotBeNegative', { field: `${field}.${key}` }) });
-        } else if (
-          typeof qty !== 'string' ||
-          qty.trim() === '' ||
-          Number.isNaN(key === 'cpu' ? parseCpu(qty) : parseMemory(qty))
-        ) {
-          issues.push({
-            line: 0,
-            message: msg('mustBeQuantity', {
-              field: `${field}.${key}`,
-              example: key === 'cpu' ? '"500m"' : '256Mi',
-            }),
-          });
-        }
-      }
-    }
-  }
-  // The scaffold's empty `watermark:` parses as null — that is "none".
-  if (pol.watermark != null && typeof pol.watermark !== 'string') {
-    issues.push({ line: 0, message: msg('watermarkMustBeText') });
-  } else if (typeof pol.watermark === 'string') {
-    // Mirrors the CRD markers (kasmcfg.ValidateWatermark): KasmVNC's
-    // vncserver expands ${NAME} and single-quotes the text unescaped.
-    if ([...pol.watermark].length > 200) {
-      issues.push({ line: 0, message: msg('watermarkTooLong') });
-    }
-    if (/['$\x00-\x1f\x7f]/.test(pol.watermark)) {
-      issues.push({
-        line: 0,
-        message: msg('watermarkCharacters'),
-      });
-    }
-  }
-  return issues;
 }
 
 function UsageSection() {

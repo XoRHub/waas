@@ -101,3 +101,54 @@ export const issueLine = (issue?: YamlIssue) =>
   i18n.t('admin.editor.fix', {
     issue: issue ? `${issue.line > 0 ? `L${issue.line}: ` : ''}${issue.message}` : '',
   });
+
+/**
+ * An object without what says nothing: here an empty text, list or mapping
+ * is the key left out, for the server too. The fields of a form and the
+ * keys of the scaffold are left empty that way.
+ */
+export function clean<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(clean) as T;
+  if (!isMapping(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([key, v]) => [key, clean(v)] as const)
+      .filter(
+        ([, v]) =>
+          v != null &&
+          v !== '' &&
+          !(Array.isArray(v) && v.length === 0) &&
+          !(isMapping(v) && Object.keys(v).length === 0),
+      ),
+  ) as T;
+}
+
+/** The keys of the server's scaffold, without its examples. `bare`: nor its
+ * numbers and booleans, where one left out says something else. */
+export const blank = (value: unknown, bare = false): unknown =>
+  Array.isArray(value)
+    ? []
+    : isMapping(value)
+      ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, blank(v, bare)]))
+      : typeof value === 'string'
+        ? ''
+        : bare
+          ? null
+          : value;
+
+/** `over` with the keys of `base` it leaves out: an object shown on the
+ * scaffold shows every field. Lists and scalars are `over`'s, whole. */
+export function deepMerge(base: unknown, over: unknown): unknown {
+  if (!isMapping(base) || !isMapping(over)) return over === undefined ? base : over;
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, v] of Object.entries(over)) {
+    out[key] = key in base ? deepMerge(base[key], v) : v;
+  }
+  return out;
+}
+
+/** What an object says, whatever the order of its keys. */
+export const said = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    isMapping(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
