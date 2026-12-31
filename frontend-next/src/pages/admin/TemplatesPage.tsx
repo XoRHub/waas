@@ -215,16 +215,28 @@ function Protocols({ tpl, meta }: Pick<ItemProps, 'tpl' | 'meta'>) {
 /** Who may use it, as the template says it (the image's groups apply too). */
 function useAccess(tpl: WorkspaceTemplate) {
   const { t } = useTranslation();
-  return tpl.allowedGroups?.join(', ') || t('admin.templatesPage.everyone');
+  return tpl.allowedGroups?.join(', ') || t('governance.everyone');
 }
 
-/** The schedule in words; the crons and their timezone on hover. */
+/**
+ * The schedule in words, with its timezone when it is not the browser's. The
+ * crons are on hover, and read out when the words do not say them.
+ */
 function Schedule({ schedule }: { schedule: WorkspaceTemplate['schedule'] }) {
   const { t, i18n } = useTranslation();
   const crons = [...(schedule?.uptime ?? []), ...(schedule?.downtime ?? [])];
+  const words = describeSchedule(schedule, t, i18n.language);
+  const zone = crons.length > 0 ? schedule?.timezone : undefined;
+  const foreign = zone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const unsaid = [
+    ...(words === t('admin.templatesPage.scheduleCustom') ? crons : []),
+    ...(zone && !foreign ? [zone] : []),
+  ];
   return (
-    <span title={crons.length > 0 ? [...crons, schedule?.timezone].join('\n') : undefined}>
-      {describeSchedule(schedule, t, i18n.language)}
+    <span title={zone ? [...crons, zone].join('\n') : undefined}>
+      {words}
+      {zone && foreign && ` (${zone})`}
+      {unsaid.length > 0 && <span className="sr-only">{`, ${unsaid.join(', ')}`}</span>}
     </span>
   );
 }
@@ -239,7 +251,7 @@ function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: Item
         <div className="flex items-center gap-2.5">
           <AppIcon icon={icon} os={tpl.os} size={32} />
           <h2 className="min-w-0 flex-1 font-bold text-ink">
-            {/* Stretched over the card: a click anywhere on it edits. */}
+            {/* Stretched over the card: a click edits, but for what is raised above it. */}
             <button
               type="button"
               onClick={onEdit}
@@ -258,7 +270,7 @@ function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: Item
             />
           </span>
         </div>
-        <p title={tpl.description} className="truncate text-sm text-muted">
+        <p title={tpl.description} className="relative truncate text-sm text-muted">
           {tpl.description || t('admin.templatesPage.noDescription')}
         </p>
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
@@ -279,6 +291,7 @@ function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: Item
         {scheduled && (
           <span className="relative flex items-center gap-1">
             <Icon name="clock" className="size-3.5" />
+            <span className="sr-only">{t('admin.templatesPage.schedules')}</span>
             <Schedule schedule={tpl.schedule} />
           </span>
         )}

@@ -16,8 +16,8 @@ function simple(exprs: string[]) {
 }
 
 /**
- * The schedule in a few words: "08:00 to 20:00, Mon-Fri". What does not fit
- * that shape is only called custom. Times are in the schedule's own timezone.
+ * The schedule in a few words: "08:00 AM to 08:00 PM, Mon-Fri". What does not
+ * fit that shape is only called custom. Times are in the schedule's own timezone.
  */
 export function describeSchedule(
   schedule: WorkspaceSchedule | undefined,
@@ -32,7 +32,14 @@ export function describeSchedule(
   const down = simple(downtime);
   const custom = t('admin.templatesPage.scheduleCustom');
   if ((uptime.length > 0 && !up) || (downtime.length > 0 && !down)) return custom;
-  if (up && down && up.days.join() !== down.days.join()) return custom;
+  if (up && down) {
+    if (up.days.join() !== down.days.join()) return custom;
+    // The operator takes the latest edge, start winning a tie: a stop at the
+    // start time never stops, an earlier one runs overnight into the next
+    // listed day, which only reads as "from-to" when every day is listed.
+    const span = (down.hour - up.hour) * 60 + down.minute - up.minute;
+    if (span === 0 || (span < 0 && up.days.length < 7)) return custom;
+  }
 
   const time = (at: { hour: number; minute: number }) =>
     new Intl.DateTimeFormat(language, {

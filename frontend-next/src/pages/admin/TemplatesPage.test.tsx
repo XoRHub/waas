@@ -950,7 +950,7 @@ describe('TemplatesPage list', () => {
     expect(a).toHaveTextContent('dev, support');
     expect(a).toHaveTextContent(p.scheduleManual);
     expect(b).toHaveTextContent('10 Gi of files');
-    expect(b).toHaveTextContent(p.everyone);
+    expect(b).toHaveTextContent(en.governance.everyone);
     expect(within(a as HTMLElement).getByTitle('img/a:1')).toBeInTheDocument();
   });
 
