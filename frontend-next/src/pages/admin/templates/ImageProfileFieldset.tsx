@@ -67,11 +67,11 @@ export function ImageProfileFieldset({
   );
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">
+    <fieldset className="space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.imageProfile')}
       </legend>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
           <span className="text-xs text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
           <input

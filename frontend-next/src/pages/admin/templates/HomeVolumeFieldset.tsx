@@ -9,7 +9,7 @@ import { validateClaimSpec } from './validate';
  * The home PVC's claim template: its metadata (labels/annotations,
  * typically Longhorn recurring-job enrollment) and its whole spec as
  * YAML. Size and storage class are also edited in IdentityFields;
- * TemplateDialog owns the spec text and keeps both sides in step (see
+ * TemplateEditor owns the spec text and keeps both sides in step (see
  * setHomeVolumeKey for what an edit keeps and drops).
  */
 export function HomeVolumeFieldset({
@@ -39,8 +39,8 @@ export function HomeVolumeFieldset({
 
   return (
     <>
-      <fieldset className="space-y-2 rounded-lg border border-line p-3">
-        <legend className="px-1 text-sm font-medium text-ink">
+      <fieldset className="space-y-2 min-w-0">
+        <legend className="mb-2 text-[17px] font-bold text-ink">
           {t('admin.templatesPage.homeVolume')}
         </legend>
         <div>
@@ -71,8 +71,8 @@ export function HomeVolumeFieldset({
         </div>
         <p className="text-xs text-muted">{t('admin.templatesPage.homeVolumeHint')}</p>
       </fieldset>
-      <fieldset className="space-y-2 rounded-lg border border-line p-3">
-        <legend className="px-1 text-sm font-medium text-ink">
+      <fieldset className="space-y-2 min-w-0">
+        <legend className="mb-2 text-[17px] font-bold text-ink">
           {t('admin.templatesPage.homeClaimSpec')}
         </legend>
         <p className="text-xs text-muted">{t('admin.templatesPage.homeClaimSpecHint')}</p>

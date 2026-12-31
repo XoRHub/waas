@@ -16,8 +16,8 @@ export function PlacementFieldset({
   const { t } = useTranslation();
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">
+    <fieldset className="space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.placement')}
       </legend>
       <label className="block">

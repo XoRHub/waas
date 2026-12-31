@@ -6,7 +6,7 @@ import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
-import { TemplateDialog } from './TemplateDialog';
+import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock({
   '/api/v1/meta/protocols': [],
@@ -41,7 +41,7 @@ const stored = (): NonNullable<TemplateInput['homeVolume']> => ({
 const renderGeneral = (homeVolume?: TemplateInput['homeVolume']) => {
   signIn({ username: 'admin', role: 'admin' });
   renderWithProviders(
-    <TemplateDialog
+    <TemplateEditor
       isNew
       initial={{
         name: 'tpl1',
@@ -158,7 +158,7 @@ describe('the persistent home checkbox', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(
-      <TemplateDialog
+      <TemplateEditor
         isNew={false}
         initial={{
           name: 'tpl1',
@@ -177,7 +177,7 @@ describe('the persistent home checkbox', () => {
   });
 });
 
-describe('the allowed groups field of the General tab', () => {
+describe('the allowed groups field of the Rights tab', () => {
   const savedGroups = async () => {
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
@@ -187,6 +187,7 @@ describe('the allowed groups field of the General tab', () => {
 
   it('adds a group to the payload, and leaves the key off once emptied', async () => {
     renderGeneral(undefined);
+    await userEvent.click(screen.getByRole('button', { name: labels.tabRights }));
     await userEvent.type(
       screen.getByPlaceholderText(en.admin.usersPage.addGroupPlaceholder),
       'team-a',

@@ -13,8 +13,8 @@ export function ScheduleFieldset({
   const { t } = useTranslation();
 
   return (
-    <fieldset className="rounded-lg border border-line p-3">
-      <legend className="px-1 text-sm font-medium text-ink">{t('schedule.title')}</legend>
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{t('schedule.title')}</legend>
       <ScheduleEditor value={value} onChange={onChange} />
     </fieldset>
   );

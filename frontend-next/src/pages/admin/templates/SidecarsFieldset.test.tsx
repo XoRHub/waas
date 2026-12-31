@@ -9,7 +9,7 @@ import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 import type { TemplateInput } from '@/hooks/useApi';
 import { SidecarsFieldset } from './SidecarsFieldset';
-import { TemplateDialog } from './TemplateDialog';
+import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
@@ -53,13 +53,13 @@ beforeEach(() => {
   apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
 
-/** The dialog on its Sidecars section (regex: the count joins the name). */
+/** The editor on its Containers tab (regex: the count joins the name). */
 const openSidecars = async (input = template()) => {
-  renderWithProviders(<TemplateDialog isNew={false} initial={input} onClose={() => {}} />);
-  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${tp.sidecars}`) }));
+  renderWithProviders(<TemplateEditor isNew={false} initial={input} onClose={() => {}} />);
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${tp.containers}`) }));
 };
 const workloadYaml = () =>
-  (document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement).value;
+  (document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement).value;
 /** One container's fieldset, unfolded. */
 const unfold = async (name: string) => {
   await userEvent.click(screen.getByRole('button', { name: `${en.app.edit} ${name}` }));
@@ -71,7 +71,7 @@ const savedWorkload = async () => {
   return (apiMock.api.put.mock.calls[0][1] as TemplateInput).workload;
 };
 
-describe('TemplateDialog — Sidecars tab', () => {
+describe('TemplateEditor — Containers tab', () => {
   it('lists the containers of the template, collapsed, with their summary', async () => {
     await openSidecars();
     expect(screen.getByText(tp.sidecarsHint)).toBeVisible();
@@ -84,12 +84,11 @@ describe('TemplateDialog — Sidecars tab', () => {
       'false',
     );
     expect(screen.queryByText(tp.sidecarsWindows)).toBeNull();
-    // The summary is truncated on a narrow dialog: its title has it whole.
-    expect(screen.getByText('proxy:1 · cpu 100m · memory 64Mi')).toHaveAttribute(
-      'title',
-      'proxy:1 · cpu 100m · memory 64Mi',
-    );
-    expect(screen.getByText('busybox:1 · no limits')).toBeVisible();
+    // The image is truncated on a narrow page: its title has it whole.
+    expect(screen.getByTitle('proxy:1')).toHaveTextContent(/^proxy:1$/);
+    expect(screen.getByText('cpu 100m · memory 64Mi')).toBeInTheDocument();
+    expect(screen.getByTitle('busybox:1')).toBeVisible();
+    expect(screen.getByText(tp.containerNoLimits)).toBeInTheDocument();
     expect(screen.getByDisplayValue('proxy:1')).not.toBeVisible();
 
     const fields = await unfold('proxy');
@@ -142,7 +141,7 @@ describe('TemplateDialog — Sidecars tab', () => {
 
   it('follows a YAML edit made in the Workload tab', async () => {
     await openSidecars();
-    fireEvent.change(document.querySelector('[data-panel="workload"] textarea')!, {
+    fireEvent.change(document.querySelector('[data-sub="workload"] textarea')!, {
       target: { value: 'sidecars:\n  - name: logger\n    image: fluent:3\n' },
     });
     expect(screen.getByRole('button', { name: 'Edit logger' })).toBeVisible();
@@ -360,9 +359,12 @@ describe('TemplateDialog — Sidecars tab', () => {
     expect(fields.getByLabelText(tp.name)).toBeInvalid();
 
     // Fixed: nothing holds the save back any more.
-    fireEvent.change(fields.getByLabelText(tp.name), { target: { value: 'setup' } });
+    fireEvent.change(fields.getByLabelText(tp.name), { target: { value: 'setup-2' } });
     expect(fields.getByLabelText(tp.name)).toBeValid();
-    expect(await savedWorkload()).toEqual(workload);
+    expect(await savedWorkload()).toEqual({
+      ...workload,
+      initContainers: [{ ...setup, name: 'setup-2' }],
+    });
   });
 
   it('unfolds a collapsed container holding an invalid field instead of saving', async () => {
@@ -384,7 +386,7 @@ describe('TemplateDialog — Sidecars tab', () => {
 
   it('points to the Workload tab when the YAML cannot be read, and edits nothing', async () => {
     await openSidecars();
-    fireEvent.change(document.querySelector('[data-panel="workload"] textarea')!, {
+    fireEvent.change(document.querySelector('[data-sub="workload"] textarea')!, {
       target: { value: '{bad' },
     });
     expect(screen.getByText(tp.sidecarsWorkloadInvalid)).toBeVisible();
@@ -395,6 +397,74 @@ describe('TemplateDialog — Sidecars tab', () => {
 });
 
 describe('SidecarsFieldset', () => {
+  const group = (title: string) =>
+    within(screen.getByRole('heading', { name: title }).closest('section')!);
+  const names = (title: string) =>
+    group(title)
+      .queryAllByRole('group')
+      .map((row) => row.getAttribute('aria-labelledby')!.split(' ')[0])
+      .map((id) => document.getElementById(id)!.textContent);
+
+  it('parts what runs before the desktop, numbered, from what runs beside it', async () => {
+    const onChange = vi.fn();
+    const warm = { name: 'warm', image: 'busybox:2' };
+    const native = { name: 'native', image: 'native:1', restartPolicy: 'Always' };
+    renderWithProviders(
+      <SidecarsFieldset
+        workload={{ sidecars: [proxy], initContainers: [setup, native, warm] }}
+        onChange={onChange}
+      />,
+    );
+    // Init containers in their order; a restartable one runs beside the desktop.
+    expect(names(tp.containersBefore)).toEqual(['setup', 'warm']);
+    expect(group(tp.containersBefore).getByText('1')).toBeInTheDocument();
+    expect(group(tp.containersBefore).getByText('2')).toBeInTheDocument();
+    expect(names(tp.containersBeside)).toEqual(['proxy', 'native']);
+    expect(group(tp.containersBeside).queryByText('1')).toBeNull();
+
+    // Each moment adds its own kind.
+    await userEvent.click(
+      group(tp.containersBefore).getByRole('button', { name: `+ ${tp.sidecarAddInit}` }),
+    );
+    expect(onChange.mock.calls.at(-1)![0].initContainers).toHaveLength(4);
+    await userEvent.click(
+      group(tp.containersBeside).getByRole('button', { name: `+ ${tp.sidecarAdd}` }),
+    );
+    expect(onChange.mock.calls.at(-1)![0].sidecars).toHaveLength(2);
+    // An edit reaches the container it shows, whatever its group.
+    await userEvent.click(
+      screen.getByRole('button', { name: tp.sidecarRemove.replace('{{name}}', 'warm') }),
+    );
+    expect(onChange.mock.calls.at(-1)![0].initContainers).toEqual([setup, native]);
+  });
+
+  it('shows the agent row and the footprint only when given, with what is known', () => {
+    const { rerender } = renderWithProviders(
+      <SidecarsFieldset workload={{}} onChange={() => {}} />,
+    );
+    expect(screen.queryByText('waas-agent')).toBeNull();
+    expect(screen.queryByText(/Always on beside/)).toBeNull();
+
+    rerender(<SidecarsFieldset workload={{}} agent={{}} onChange={() => {}} />);
+    expect(group(tp.containersBeside).getByText('waas-agent')).toBeInTheDocument();
+    expect(screen.getByText(tp.containersAgent)).toBeInTheDocument();
+    // Not a container of the form: nothing to edit or remove.
+    expect(group(tp.containersBeside).queryAllByRole('group')).toHaveLength(0);
+
+    rerender(
+      <SidecarsFieldset
+        workload={{}}
+        agent={{ limits: 'cpu 100m · memory 64Mi' }}
+        footprint="0.5 vCPU, 640 MiB"
+        onChange={() => {}}
+      />,
+    );
+    expect(screen.getByText('cpu 100m · memory 64Mi')).toBeInTheDocument();
+    expect(
+      screen.getByText(tp.containersFootprint.replace('{{value}}', '0.5 vCPU, 640 MiB')),
+    ).toBeInTheDocument();
+  });
+
   it('keeps a command the line form cannot hold read-only', () => {
     const onChange = vi.fn();
     const script = { name: 'job', image: 'sh:1', command: ['sh', '-c', 'set -e\necho hi'] };

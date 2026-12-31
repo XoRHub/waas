@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
@@ -11,7 +12,9 @@ import i18n from '@/i18n';
 import { useAuthStore } from '@/stores/authStore';
 import { useErrorToastStore } from '@/stores/errorToastStore';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
-import { TemplateDialog, TemplatesPage } from './TemplatesPage';
+import { TemplatePage } from './TemplatePage';
+import { TemplatesPage } from './TemplatesPage';
+import { TemplateEditor } from './templates/TemplateEditor';
 import { OS_PROTOCOLS } from './templates/prefill';
 
 const apiMock = createApiMock({
@@ -35,15 +38,29 @@ const base = (protocol: string, config?: string): TemplateInput => ({
   ],
 });
 
+/** The list and the editor it leads to, on their routes as in the app. */
+const renderAdmin = () =>
+  renderWithProviders(
+    <Routes>
+      <Route path="/admin/templates" element={<TemplatesPage />} />
+      <Route path="/admin/templates/new" element={<TemplatePage />} />
+      <Route path="/admin/templates/:name" element={<TemplatePage />} />
+    </Routes>,
+    '/admin/templates',
+  );
+/** Something to save: a stored template left as it is has nothing. */
+const touch = () =>
+  userEvent.type(screen.getByLabelText(en.admin.templatesPage.description), 'mine');
+
 const renderDialog = async (input: TemplateInput, isNew = true) => {
   signIn({ username: 'admin', role: 'admin' });
-  renderWithProviders(<TemplateDialog isNew={isNew} initial={input} onClose={() => {}} />);
-  // Sectioned dialog: everything these tests exercise (protocol picker,
-  // kasmvnc config editor) lives in the Protocols section.
-  await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+  renderWithProviders(<TemplateEditor isNew={isNew} initial={input} onClose={() => {}} />);
+  // Everything these tests exercise (protocol picker, kasmvnc config
+  // editor) lives in the Connection tab.
+  await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }));
 };
 
-describe('TemplateDialog kasmvnc config field', () => {
+describe('TemplateEditor kasmvnc config field', () => {
   // The editor and the options follow the served registry
   // (configAllowed, optionKeys).
   beforeEach(() => {
@@ -172,7 +189,7 @@ describe('TemplateDialog kasmvnc config field', () => {
   });
 });
 
-describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)', () => {
+describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)', () => {
   // These tests need a populated registry; the route is restored to the
   // file-wide empty default afterwards so the other describes keep
   // their behavior. The served registry lists all four protocols: ssh
@@ -236,7 +253,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
     for (const os of ['windows', 'linux']) {
       await selectOs(os);
-      await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+      await userEvent.click(
+        screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+      );
       expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
     }
   });
@@ -244,7 +263,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('saves a new template switched to windows with the rdp 3389 the admin adds', async () => {
     await renderDialog(withProtocols());
     await selectOs('windows');
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
     expect(await savedProtocols()).toEqual([{ name: 'rdp', port: 3389, default: true }]);
@@ -267,7 +288,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     );
     await userEvent.click(await screen.findByRole('option', { name: /Ubuntu Desktop/ }));
     await selectOs('windows');
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     expect(
       screen.getByText(/vnc: not supported by the portal on a windows template/),
     ).toBeInTheDocument();
@@ -282,7 +305,9 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
       screen.getByRole('combobox', { name: en.admin.templatesPage.os }),
       'windows',
     );
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     // The vnc tab survives with its params — the admin removes it
     // knowingly, guided by the warning that names it.
     expect(screen.getByRole('button', { name: /vnc/ })).toBeInTheDocument();
@@ -298,7 +323,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('leaves an empty home to the server default when kasmvnc is added', async () => {
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'kasmvnc' }));
+    await userEvent.click(screen.getByRole('button', { name: /^kasmvnc/ }));
     // The placeholder follows the default the operator applies to kasmvnc.
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
     expect(screen.getByPlaceholderText('/home/kasm-user')).toHaveValue('');
@@ -322,7 +347,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('keeps an admin-set home when kasmvnc is added', async () => {
     await renderDialog({ ...withProtocols(), homeVolume: { mountPath: '/home/custom' } });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'kasmvnc' }));
+    await userEvent.click(screen.getByRole('button', { name: /^kasmvnc/ }));
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -386,7 +411,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     ]);
     await renderDialog(withProtocols('vnc'));
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    expect(screen.getByRole('button', { name: 'kasmvnc' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^kasmvnc/ })).toBeInTheDocument();
   });
 
   it('tolerates a pre-upgrade cached registry without the placement fields', async () => {
@@ -451,7 +476,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // stay remote-only.
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     for (const p of ['vnc', 'kasmvnc']) {
-      expect(screen.getByRole('button', { name: p })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: new RegExp(`^${p}`) })).toBeInTheDocument();
     }
     for (const p of ['rdp', 'ssh']) {
       expect(screen.queryByRole('button', { name: p })).toBeNull();
@@ -470,7 +495,7 @@ describe('TemplateDialog protocol picker (OS-bound rule + kasmvnc exclusivity)',
   });
 });
 
-describe('TemplateDialog while the registry is loading or failed', () => {
+describe('TemplateEditor while the registry is loading or failed', () => {
   const table = apiMock.api.get.getMockImplementation()!;
   afterEach(() => {
     apiMock.api.get.mockImplementation(table);
@@ -504,9 +529,11 @@ describe('TemplatesPage edit round-trip', () => {
   it('starts a new template without any protocol', async () => {
     apiMock.route('/api/v1/workspace-templates', []);
     signIn({ username: 'admin', role: 'admin' });
-    renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: en.admin.templatesPage.new }));
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    renderAdmin();
+    await userEvent.click(await screen.findByRole('link', { name: en.admin.templatesPage.new }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton', { name: en.admin.templatesPage.port })).toBeNull();
   });
@@ -535,18 +562,22 @@ describe('TemplatesPage edit round-trip', () => {
       },
     ]);
     signIn({ username: 'admin', role: 'admin' });
-    renderWithProviders(<TemplatesPage />);
-    const edits = await screen.findAllByRole('button', { name: /^Edit / });
-    await userEvent.click(edits[0]);
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    renderAdmin();
+    const edits = () => screen.findAllByRole('link', { name: /^Edit / });
+    await userEvent.click((await edits())[0]);
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     expect(
       await screen.findByRole('checkbox', {
         name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
       }),
     ).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: en.app.cancel }));
-    await userEvent.click(edits[1]);
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    await userEvent.click((await edits())[1]);
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     // Absent option = off.
     expect(
       await screen.findByRole('checkbox', {
@@ -580,9 +611,11 @@ describe('TemplatesPage config round-trip', () => {
       },
     ]);
     signIn({ username: 'admin', role: 'admin' });
-    renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
-    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+    renderAdmin();
+    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
+    await userEvent.click(
+      screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
+    );
     await userEvent.click(
       await screen.findByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
     );
@@ -615,10 +648,10 @@ describe('TemplatesPage imageProfile round-trip', () => {
       },
     ]);
     signIn({ username: 'admin', role: 'admin' });
-    renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
+    renderAdmin();
+    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
     await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.imageProfile }),
+      await screen.findByRole('button', { name: en.admin.templatesPage.tabAdvanced }),
     );
     expect(
       screen.getByRole('textbox', { name: en.admin.templatesPage.imageProfileUser }),
@@ -628,6 +661,8 @@ describe('TemplatesPage imageProfile round-trip', () => {
     expect(
       screen.getByRole('textbox', { name: en.admin.templatesPage.imageProfileUser }),
     ).toHaveAttribute('placeholder', 'kasm_user');
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
+    await touch();
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
     const calls = apiMock.api.put.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -873,8 +908,10 @@ describe('TemplatesPage save warnings', () => {
   });
   const save = async () => {
     signIn({ username: 'admin', role: 'admin' });
-    renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
+    renderAdmin();
+    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
+    await screen.findByRole('button', { name: en.app.save });
+    await touch();
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
   };
 
@@ -885,7 +922,7 @@ describe('TemplatesPage save warnings', () => {
     const alert = await screen.findByRole('status');
     expect(alert).toHaveTextContent(en.admin.templatesPage.savedWithWarnings);
     expect(alert).toHaveTextContent(warning);
-    // The dialog closed: the save went through.
+    // Back on the list: the save went through.
     expect(screen.queryByRole('button', { name: en.app.save })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: en.app.close }));
     expect(screen.queryByRole('status')).toBeNull();

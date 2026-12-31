@@ -51,7 +51,7 @@ export function CatalogImageField({
    * single-image catalog has); [] = unknown. The fallback is what carries kasmvnc: it is never
    * derived from hints (exception by nature), so a kasmvnc image
    * derives empty and reaches the form through its catalog's [kasmvnc]
-   * spec.protocols. The dialog fills a new template that has no protocol
+   * spec.protocols. The editor fills a new template that has no protocol
    * yet from it, recommendation or not. Never fired on free typing. */
   onProtocols?: (imageProtocols: string[]) => void;
   /** Explicit "apply the catalog's recommendation" action — never
@@ -68,7 +68,7 @@ export function CatalogImageField({
   onArchitectures?: (architectures: string[]) => void;
   /** Fired when a discovered card is picked, with the entry's
    * displayName/description ('' when the manifest omits them) — the
-   * dialog's non-destructive identity prefill. Never fired on free
+   * editor's non-destructive identity prefill. Never fired on free
    * typing or on a single-image catalog: neither carries discovered
    * metadata. */
   onIdentity?: (displayName: string, description: string) => void;

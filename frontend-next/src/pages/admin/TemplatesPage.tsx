@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
@@ -7,40 +8,18 @@ import { AppIcon } from '@/components/ImageOptionCard';
 import { ExperimentalMark, PROTOCOL_BADGE } from '@/components/ProtocolBadge';
 import { ViewSwitch } from '@/components/ViewSwitch';
 import { WarningList } from '@/components/WarningList';
-import {
-  useAdminImages,
-  useDeleteTemplate,
-  useProtocolMeta,
-  useTemplates,
-  type TemplateInput,
-} from '@/hooks/useApi';
+import { useAdminImages, useDeleteTemplate, useProtocolMeta, useTemplates } from '@/hooks/useApi';
 import { useListView } from '@/hooks/useListView';
 import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
 import { describeSchedule } from '@/lib/schedule';
-import { templateSizing } from '@/lib/sizing';
+import { overheadSizing, templateSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
 import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { AdminPanel, DeleteButton, DenseTable, SearchField, fold } from './shared';
-import { TemplateDialog } from './templates/TemplateDialog';
+import { templatePath } from './TemplatePage';
 import { ContainerPills } from './templates/ContainerPills';
 import { asWorkload, readRows } from './templates/sidecars';
 import type { ProtocolMeta, WorkspaceTemplate } from '@/types';
-
-// Re-exported for focused dialog tests (the kasmvnc config field's
-// conditional rendering and round-trip). The form itself lives in
-// ./templates/ — one file per section, TemplateDialog composing them.
-export { TemplateDialog };
-
-const EMPTY: TemplateInput = {
-  name: '',
-  displayName: '',
-  description: '',
-  os: 'linux',
-  image: '',
-  homeVolume: { volumeClaimTemplate: { spec: { resources: { requests: { storage: '10Gi' } } } } },
-  // No protocol: none is derived from the OS, and what a new template
-  // serves follows the image the admin picks.
-};
 
 export function TemplatesPage() {
   const { t } = useTranslation();
@@ -50,12 +29,13 @@ export function TemplatesPage() {
   const list = useListView('adminTemplatesView');
   const remove = useDeleteTemplate();
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<{ isNew: boolean; input: TemplateInput } | null>(null);
   const [deleting, setDeleting] = useState<WorkspaceTemplate | null>(null);
   // Warnings, not failures, so not for the error toast: what the server
-  // says about the last save stays above the list until dismissed or the
-  // next save.
-  const [warnings, setWarnings] = useState<string[]>([]);
+  // said about the last save comes with the way back from the editor, and
+  // stays above the list until dismissed or the next save.
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const warnings: string[] = state?.warnings ?? [];
 
   const items = templates.data?.data;
   const q = fold(search.trim());
@@ -69,7 +49,7 @@ export function TemplatesPage() {
     tpl,
     icon: templateIcon(tpl, images.data?.data),
     meta,
-    onEdit: () => setEditing({ isNew: false, input: toInput(tpl) }),
+    editPath: templatePath(tpl.name),
     onDelete: () => setDeleting(tpl),
     deletePending: remove.isPending,
   });
@@ -79,14 +59,10 @@ export function TemplatesPage() {
       title={t('admin.templates')}
       intro={t('admin.templatesPage.intro')}
       action={
-        <button
-          type="button"
-          onClick={() => setEditing({ isNew: true, input: EMPTY })}
-          className="btn-outline py-2"
-        >
+        <Link to={templatePath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('admin.templatesPage.new')}
-        </button>
+        </Link>
       }
     >
       <div className="mt-6 space-y-3">
@@ -94,7 +70,7 @@ export function TemplatesPage() {
           <WarningList
             title={t('admin.templatesPage.savedWithWarnings')}
             warnings={warnings}
-            onClose={() => setWarnings([])}
+            onClose={() => navigate('.', { replace: true, state: null })}
           />
         )}
 
@@ -172,15 +148,6 @@ export function TemplatesPage() {
           <p className="text-sm break-words text-ink">{t('admin.templatesPage.deleteWarning')}</p>
         </Dialog>
       )}
-
-      {editing && (
-        <TemplateDialog
-          isNew={editing.isNew}
-          initial={editing.input}
-          onClose={() => setEditing(null)}
-          onSaved={setWarnings}
-        />
-      )}
     </AdminPanel>
   );
 }
@@ -189,7 +156,7 @@ interface ItemProps {
   tpl: WorkspaceTemplate;
   icon?: string;
   meta?: ProtocolMeta[];
-  onEdit: () => void;
+  editPath: string;
   onDelete: () => void;
   deletePending: boolean;
 }
@@ -241,7 +208,7 @@ function Schedule({ schedule }: { schedule: WorkspaceTemplate['schedule'] }) {
   );
 }
 
-function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemProps) {
+function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: ItemProps) {
   const { t } = useTranslation();
   const access = useAccess(tpl);
   const scheduled = Boolean(tpl.schedule?.uptime?.length || tpl.schedule?.downtime?.length);
@@ -252,15 +219,14 @@ function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: Item
           <AppIcon icon={icon} os={tpl.os} size={32} />
           <h2 className="min-w-0 flex-1 font-bold text-ink">
             {/* Stretched over the card: a click edits, but for what is raised above it. */}
-            <button
-              type="button"
-              onClick={onEdit}
+            <Link
+              to={editPath}
               aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
               title={tpl.image}
-              className="focus-ring block w-full cursor-pointer truncate rounded-control text-left after:absolute after:inset-0"
+              className="focus-ring block w-full truncate rounded-control text-left after:absolute after:inset-0"
             >
               {tpl.displayName}
-            </button>
+            </Link>
           </h2>
           <span className="relative">
             <DeleteButton
@@ -307,7 +273,7 @@ function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: Item
   );
 }
 
-function TemplateRow({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemProps) {
+function TemplateRow({ tpl, icon, meta, editPath, onDelete, deletePending }: ItemProps) {
   const { t } = useTranslation();
   const access = useAccess(tpl);
   const storage = tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage;
@@ -354,14 +320,13 @@ function TemplateRow({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemP
       <td>{access}</td>
       <td>
         <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            onClick={onEdit}
+          <Link
+            to={editPath}
             aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
             className="btn text-ink hover:bg-soft"
           >
             {t('app.edit')}
-          </button>
+          </Link>
           <DeleteButton
             label={t('admin.templatesPage.delete', { name: tpl.displayName })}
             disabled={deletePending}
@@ -374,11 +339,10 @@ function TemplateRow({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemP
 }
 
 // The weight of what runs next to the template's desktop, as the server
-// computed it (never recomputed here, nor compared to a policy cap). It
-// sends both resources, "0" for one nothing declares: a zero is left out.
+// computed it (never recomputed here, nor compared to a policy cap).
 function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverhead'] }) {
   const { t } = useTranslation();
-  const parts = [overhead?.cpu, overhead?.memory].filter((q) => parseFloat(q ?? '') > 0);
+  const parts = Object.values(overheadSizing(overhead));
   if (parts.length === 0) return null;
   return (
     <span
@@ -388,45 +352,4 @@ function SidecarsBadge({ overhead }: { overhead: WorkspaceTemplate['sidecarOverh
       {t('admin.templatesPage.sidecarsFootprintBadge', { value: parts.join(' · ') })}
     </span>
   );
-}
-
-// toInput rebuilds the full edit payload from the API projection, so
-// editing round-trips every CR facet the form exposes.
-function toInput(tpl: WorkspaceTemplate): TemplateInput {
-  return {
-    name: tpl.name,
-    displayName: tpl.displayName,
-    description: tpl.description ?? '',
-    logo: tpl.logo ?? '',
-    allowedGroups: tpl.allowedGroups,
-    os: tpl.os,
-    image: tpl.image,
-    requests: tpl.requests,
-    limits: tpl.limits,
-    env: tpl.env,
-    workload: tpl.workloadSpec,
-    protocols: (tpl.protocols ?? []).map((p) => ({
-      name: p.name,
-      // Required on the CR (minimum 1): no default to fill in.
-      port: p.port ?? 0,
-      default: p.default,
-      params: p.params,
-      // The RAW list (cat: selectors intact) — the editor edits the
-      // configuration itself, not the resolved expansion.
-      userParams: p.userParams,
-      credentialsSecretRef: p.credentialsSecretRef,
-      exposeAudioPort: p.exposeAudioPort,
-      config: p.config,
-      options: p.options,
-      agent: p.agent,
-    })),
-    overrides:
-      tpl.allowedOverrides || tpl.overridesOwner
-        ? { allowedFields: tpl.allowedOverrides, owner: tpl.overridesOwner }
-        : undefined,
-    schedule: tpl.schedule,
-    placement: tpl.placement,
-    homeVolume: tpl.homeVolume,
-    imageProfile: tpl.imageProfile,
-  };
 }

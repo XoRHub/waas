@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
+import { signIn } from '@/test/render';
+import { createApiMock } from '@/test/apiMock';
+import { protocolMeta } from '@/test/protocolMeta';
+import type { TemplateInput } from '@/hooks/useApi';
+import en from '@/i18n/locales/en.json';
+import fr from '@/i18n/locales/fr.json';
+import { TemplatePage, templatePath } from './TemplatePage';
+
+const apiMock = createApiMock({
+  '/api/v1/meta/protocols': protocolMeta,
+  '/api/v1/meta/override-fields': [],
+  '/api/v1/meta/placeholders': [],
+  '/api/v1/admin/images': [],
+});
+vi.mock('@/lib/api', () => ({
+  get api() {
+    return apiMock.api;
+  },
+}));
+
+const tp = en.admin.templatesPage;
+const LIST = '/admin/templates';
+const TEMPLATES = '/api/v1/workspace-templates';
+
+// Every facet the form holds, so that a facet rewritten on load would show.
+const stored = {
+  id: 't1',
+  name: 'tpl1',
+  displayName: 'Tpl 1',
+  description: 'A desktop',
+  os: 'linux',
+  image: 'img:1',
+  requests: { cpu: '500m' },
+  limits: { cpu: '2', memory: '4Gi' },
+  env: [{ name: 'A', value: '1' }],
+  allowedGroups: ['team-a'],
+  allowedOverrides: ['resources'],
+  workloadSpec: { sidecars: [{ name: 'proxy', image: 'proxy:1' }] },
+  protocols: [{ name: 'vnc', port: 5901, default: true, agent: {} }],
+  schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5'] },
+  placement: { namespace: 'waas-{user}' },
+  homeVolume: {
+    mountPath: '/data',
+    volumeClaimTemplate: { spec: { resources: { requests: { storage: '20Gi' } } } },
+  },
+  imageProfile: { user: 'dev' },
+  sidecarOverhead: { cpu: '500m', memory: '640Mi' },
+  createdAt: '2026-07-10T00:00:00Z',
+};
+
+const saveButton = () => screen.getByRole('button', { name: en.app.save });
+const description = () => screen.getByLabelText(tp.description);
+// A container of the template has a name too.
+const nameField = () =>
+  within(document.querySelector<HTMLElement>('[data-panel="general"]')!).getByLabelText(tp.name);
+/** Reads everything again, and waits for the templates to be back. */
+const readAgain = async () => {
+  const reads = () => apiMock.api.get.mock.calls.filter(([path]) => path === TEMPLATES).length;
+  const before = reads();
+  await poll();
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+};
+const leaveDialog = () => screen.findByRole('dialog', { name: tp.leaveTitle });
+const reloadAsks = () => {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+/** The editor of a stored template, reached from the list. */
+const edit = async (name = 'tpl1') => {
+  const view = renderPage(`${LIST}/:name`, <TemplatePage />, [LIST, `${LIST}/${name}`]);
+  await screen.findByRole('button', { name: en.app.save });
+  return view;
+};
+
+beforeEach(() => {
+  apiMock.api.put.mockClear();
+  apiMock.api.post.mockClear();
+  apiMock.route(TEMPLATES, [stored]);
+  signIn({ username: 'admin', role: 'admin' });
+});
+
+describe('TemplatePage', () => {
+  it('opens a template by the name in the address, as a reload does', async () => {
+    renderPage(`${LIST}/:name`, <TemplatePage />, `${LIST}/tpl1`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tpl 1' })).toBeInTheDocument();
+    expect(nameField()).toHaveValue('tpl1');
+    expect(nameField()).toBeDisabled();
+    expect(description()).toHaveValue('A desktop');
+  });
+
+  it('says an unknown name does not exist, with the way back to the list', async () => {
+    renderPage(`${LIST}/:name`, <TemplatePage />, `${LIST}/nope`);
+    expect(await screen.findByText(tp.notFound)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.app.save })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: en.admin.templates }));
+    await leftTo(LIST);
+  });
+
+  it('offers to retry when the templates cannot be read', async () => {
+    const table = apiMock.api.get.getMockImplementation()!;
+    let down = true;
+    apiMock.api.get.mockImplementation((path: string) =>
+      path === TEMPLATES && down ? Promise.reject(new Error('down')) : table(path),
+    );
+    try {
+      renderPage(`${LIST}/:name`, <TemplatePage />, `${LIST}/tpl1`);
+      const retry = await screen.findByRole('button', { name: en.app.retry });
+      down = false;
+      await userEvent.click(retry);
+      expect(await screen.findByRole('button', { name: en.app.save })).toBeInTheDocument();
+    } finally {
+      apiMock.api.get.mockImplementation(table);
+    }
+  });
+
+  it('has nothing to save nor to lose on a template just opened', async () => {
+    await edit();
+    expect(saveButton()).toBeDisabled();
+    expect(reloadAsks()).toBe(false);
+    // Visiting the tabs changes nothing either.
+    for (const tab of [tp.tabConnection, tp.containers, tp.tabRights, tp.tabAdvanced]) {
+      await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${tab}`) }));
+    }
+    expect(saveButton()).toBeDisabled();
+    await browserBack();
+    await leftTo(LIST);
+  });
+
+  it('asks before unsaved changes are left, in the app and on a reload', async () => {
+    await edit();
+    await userEvent.type(description(), '!');
+    expect(saveButton()).toBeEnabled();
+    expect(reloadAsks()).toBe(true);
+
+    await browserBack();
+    await userEvent.click(within(await leaveDialog()).getByRole('button', { name: en.app.cancel }));
+    expect(address()).toBe(`${LIST}/tpl1`);
+    expect(description()).toHaveValue('A desktop!');
+
+    // Cancel and the link above the title are guarded alike.
+    await userEvent.click(screen.getByRole('button', { name: en.app.cancel }));
+    await userEvent.click(within(await leaveDialog()).getByRole('button', { name: en.app.leave }));
+    await leftTo(LIST);
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
+  it('a change undone is no change', async () => {
+    await edit();
+    await userEvent.type(description(), '!');
+    await userEvent.type(description(), '{Backspace}');
+    expect(saveButton()).toBeDisabled();
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('saves the whole template back, then returns to the list without asking', async () => {
+    await edit();
+    await userEvent.type(description(), '!');
+    await userEvent.click(saveButton());
+    await leftTo(LIST);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const [path, sent] = apiMock.api.put.mock.calls[0] as unknown as [string, TemplateInput];
+    expect(path).toBe(`${TEMPLATES}/tpl1`);
+    expect(sent).toMatchObject({
+      name: 'tpl1',
+      description: 'A desktop!',
+      requests: stored.requests,
+      limits: stored.limits,
+      env: stored.env,
+      allowedGroups: stored.allowedGroups,
+      overrides: { allowedFields: ['resources'] },
+      workload: stored.workloadSpec,
+      protocols: stored.protocols,
+      schedule: stored.schedule,
+      placement: stored.placement,
+      homeVolume: stored.homeVolume,
+      imageProfile: stored.imageProfile,
+    });
+    // Back must not reopen what was just saved.
+    await browserBack();
+    expect(address()).not.toBe(`${LIST}/tpl1`);
+  });
+
+  it('keeps what is being typed when the templates are read again', async () => {
+    await edit();
+    await userEvent.type(description(), '!');
+    apiMock.route(TEMPLATES, [{ ...stored, description: 'Changed elsewhere', displayName: 'X' }]);
+    await readAgain();
+    expect(description()).toHaveValue('A desktop!');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('Tpl 1');
+    expect(saveButton()).toBeEnabled();
+
+    // Nor does the form close when the template is gone from the list.
+    apiMock.route(TEMPLATES, []);
+    await readAgain();
+    expect(description()).toHaveValue('A desktop!');
+  });
+
+  it('opens on what the server holds, not on what was read before', async () => {
+    const path = `${LIST}/tpl1`;
+    renderPage(`${LIST}/:name`, <TemplatePage />, [path, LIST, path]);
+    expect(await screen.findByLabelText(tp.description)).toHaveValue('A desktop');
+    await browserBack();
+    await leftTo(LIST);
+    apiMock.route(TEMPLATES, [{ ...stored, description: 'Changed elsewhere' }]);
+    await browserBack();
+    expect(await screen.findByLabelText(tp.description)).toHaveValue('Changed elsewhere');
+  });
+
+  it('creates on /new, with nothing to lose until something is typed', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    expect(await screen.findByRole('heading', { level: 1, name: tp.new })).toBeInTheDocument();
+    expect(nameField()).toBeEnabled();
+    expect(saveButton()).toBeEnabled();
+    expect(reloadAsks()).toBe(false);
+    await userEvent.type(nameField(), 'fresh');
+    expect(reloadAsks()).toBe(true);
+    await browserBack();
+    expect(await leaveDialog()).toBeInTheDocument();
+  });
+
+  // "new" is a name the server accepts: its editor is not the creation page.
+  it('edits a template named "new" at an address of its own', async () => {
+    expect(templatePath()).toBe(`${LIST}/new`);
+    expect(templatePath('tpl1')).toBe(`${LIST}/tpl1`);
+    expect(templatePath('new')).toBe(`${LIST}/new?existing`);
+
+    apiMock.route(TEMPLATES, [{ ...stored, name: 'new', displayName: 'Named new' }]);
+    renderPage(`${LIST}/new`, <TemplatePage />, templatePath('new'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Named new' })).toBeInTheDocument();
+    expect(nameField()).toHaveValue('new');
+    expect(nameField()).toBeDisabled();
+    await userEvent.type(description(), '!');
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+    expect(apiMock.api.put.mock.calls[0][0]).toBe(`${TEMPLATES}/new`);
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+  });
+
+  it('shows the stored footprint and the agent row in Containers, until what they count is edited', async () => {
+    await edit();
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${tp.containers}`) }));
+    expect(screen.getByText('waas-agent')).toBeInTheDocument();
+    expect(screen.getByText(/^Always on beside the desktop: 0\.5 vCPU, /)).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: tp.sidecarRemove.replace('{{name}}', 'proxy') }),
+    );
+    expect(screen.queryByText(/^Always on beside the desktop/)).toBeNull();
+    // The agent is turned off in Connection: its row leaves.
+    await userEvent.click(screen.getByRole('button', { name: tp.tabConnection }));
+    await userEvent.click(screen.getByRole('checkbox', { name: tp.agentEnable }));
+    expect(screen.queryByText('waas-agent')).toBeNull();
+  });
+
+  it('has its keys in both locales', () => {
+    const keys = [
+      'tabConnection',
+      'tabRights',
+      'tabAdvanced',
+      'nameHint',
+      'leaveTitle',
+      'notFound',
+      'preview',
+      'previewLabel',
+      'previewName',
+      'containersBefore',
+      'containersBeforeHint',
+      'containersBeside',
+      'containersBesideHint',
+      'containersAgent',
+      'containersFootprint',
+    ] as const;
+    for (const key of keys) {
+      expect(en.admin.templatesPage[key]).toBeTruthy();
+      expect(fr.admin.templatesPage[key]).toBeTruthy();
+    }
+  });
+});

@@ -92,7 +92,10 @@ describe('ProtocolsFieldset', () => {
   ])('badges a protocol as experimental from the registry flag (%s)', (experimental, count) => {
     renderFieldset({ meta: [{ ...servedProtocol('vnc'), experimental }] });
     expect(screen.queryAllByText(en.admin.templatesPage.experimental)).toHaveLength(count);
-    expect(screen.queryAllByText(en.admin.templatesPage.experimentalHint)).toHaveLength(count);
+    // Next to the choice, and a notice under it naming the protocol.
+    expect(
+      screen.queryAllByText(en.admin.templatesPage.experimentalHint.replace('{{protocol}}', 'VNC')),
+    ).toHaveLength(count);
   });
 
   it('patches the active protocol port (state stays in the dialog)', () => {

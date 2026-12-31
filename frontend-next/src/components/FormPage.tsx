@@ -5,11 +5,12 @@ import { Icon } from '@/components/Icon';
 import { PortalHeader, type PortalTab } from '@/components/PortalHeader';
 import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 
-/** A page of settings: the portal header, the way back to its tab, the title,
- * the fields, and the buttons, always in sight. It is one form, or holds its
- * own when it has no `onSubmit`. */
-export function FormPage({
-  tab,
+/** The panel of a page of settings: the way back, the title, the fields, and
+ * the buttons, always in sight. It is one form, or holds its own when it has
+ * no `onSubmit`. */
+export function FormPanel({
+  back,
+  onBack,
   icon,
   title,
   beside,
@@ -17,8 +18,9 @@ export function FormPage({
   children,
   ...form
 }: {
-  /** Absent: a page of the account, under no tab. */
-  tab?: 'workspaces' | 'remote';
+  /** The name of where the link above the title leads. */
+  back: string;
+  onBack: () => void;
   icon?: ReactNode;
   title: string;
   /** After the title, on its line. */
@@ -27,10 +29,6 @@ export function FormPage({
   footer?: ReactNode;
   children: ReactNode;
 } & Pick<ComponentProps<'form'>, 'onSubmit' | 'onInvalidCapture' | 'noValidate'>) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const toPortal = useToPortal();
-  const remoteEnabled = useRemoteEnabled(tab);
   // A new page starts at its title, whatever the scroll of the one before.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -42,6 +40,61 @@ export function FormPage({
   const Panel = (form.onSubmit ? 'form' : 'div') as 'form';
 
   return (
+    <Panel {...form} className="panel">
+      <div className="px-4 pt-6 sm:px-9 sm:pt-9">
+        <button
+          type="button"
+          onClick={onBack}
+          className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
+        >
+          <Icon name="chevron" className="size-5 rotate-90" />
+          {back}
+        </button>
+        <div className="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="flex max-w-full items-center gap-4">
+            {icon && (
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-tint">
+                {icon}
+              </span>
+            )}
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="min-w-0 text-[26px] leading-tight font-bold break-words text-ink outline-none"
+            >
+              {title}
+            </h1>
+          </div>
+          {beside}
+        </div>
+        {children}
+      </div>
+      {footer && (
+        <div className="form-page-footer sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3 max-sm:[&>[role=alert]]:w-full">
+            {footer}
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/** A page of settings of the portal: its header, then the panel, whose way
+ * back is the page's tab. */
+export function FormPage({
+  tab,
+  ...panel
+}: {
+  /** Absent: a page of the account, under no tab. */
+  tab?: 'workspaces' | 'remote';
+} & Omit<ComponentProps<typeof FormPanel>, 'back' | 'onBack'>) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const toPortal = useToPortal();
+  const remoteEnabled = useRemoteEnabled(tab);
+
+  return (
     <div className="flex-1">
       <PortalHeader
         active={tab}
@@ -49,45 +102,17 @@ export function FormPage({
         onSelect={(tab: PortalTab) => navigate('/', { state: { tab } })}
       />
       <main className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
-        <Panel {...form} className="panel">
-          <div className="px-4 pt-6 sm:px-9 sm:pt-9">
-            <button
-              type="button"
-              onClick={() => toPortal(tab)}
-              className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
-            >
-              <Icon name="chevron" className="size-5 rotate-90" />
-              {!tab && t('profile.backToPortal')}
-              {tab === 'workspaces' && t('portal.tabWorkspaces')}
-              {tab === 'remote' && t('remote.tab')}
-            </button>
-            <div className="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-              <div className="flex max-w-full items-center gap-4">
-                {icon && (
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-tint">
-                    {icon}
-                  </span>
-                )}
-                <h1
-                  ref={heading}
-                  tabIndex={-1}
-                  className="min-w-0 text-[26px] leading-tight font-bold break-words text-ink outline-none"
-                >
-                  {title}
-                </h1>
-              </div>
-              {beside}
-            </div>
-            {children}
-          </div>
-          {footer && (
-            <div className="form-page-footer sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9">
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3 max-sm:[&>[role=alert]]:w-full">
-                {footer}
-              </div>
-            </div>
-          )}
-        </Panel>
+        <FormPanel
+          {...panel}
+          back={
+            tab === 'workspaces'
+              ? t('portal.tabWorkspaces')
+              : tab === 'remote'
+                ? t('remote.tab')
+                : t('profile.backToPortal')
+          }
+          onBack={() => toPortal(tab)}
+        />
       </main>
     </div>
   );
@@ -109,25 +134,42 @@ export function FormPageStatus({
   notFound: string;
   onRetry: () => void;
 }) {
-  const { t } = useTranslation();
   return (
     <FormPage {...page}>
-      <div className="space-y-3 pb-9 text-sm">
-        {error ? (
-          <>
-            <p role="alert" className="text-danger">
-              {error}
-            </p>
-            <button type="button" onClick={onRetry} className="btn-outline px-4 py-2">
-              {t('app.retry')}
-            </button>
-          </>
-        ) : (
-          <p role="status" className="text-muted">
-            {pending ? t('app.loading') : notFound}
-          </p>
-        )}
-      </div>
+      <FormStatus pending={pending} error={error} notFound={notFound} onRetry={onRetry} />
     </FormPage>
+  );
+}
+
+/** What stands in for the fields of an item that is not there. */
+export function FormStatus({
+  pending,
+  error,
+  notFound,
+  onRetry,
+}: {
+  pending: boolean;
+  error?: string | false;
+  notFound: string;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-3 pb-9 text-sm">
+      {error ? (
+        <>
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+          <button type="button" onClick={onRetry} className="btn-outline px-4 py-2">
+            {t('app.retry')}
+          </button>
+        </>
+      ) : (
+        <p role="status" className="text-muted">
+          {pending ? t('app.loading') : notFound}
+        </p>
+      )}
+    </div>
   );
 }

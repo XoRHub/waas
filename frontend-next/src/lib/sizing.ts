@@ -49,6 +49,13 @@ export const templateSizing = (tpl?: {
   limits?: Record<string, string>;
 }): Amounts => ({ ...tpl?.requests, ...tpl?.limits });
 
+// What runs beside a template's desktop, as the server computed it. It sends
+// both resources, "0" for one nothing declares: a zero is left out.
+export const overheadSizing = (overhead?: Record<string, string>): Amounts => ({
+  ...(parseFloat(overhead?.cpu ?? '') > 0 && { cpu: overhead?.cpu }),
+  ...(parseFloat(overhead?.memory ?? '') > 0 && { memory: overhead?.memory }),
+});
+
 // A workspace's own sizing replaces its template's whole block, as on the server.
 export const workspaceSizing = (ws: Workspace, tpl?: WorkspaceTemplate): Amounts =>
   ws.runtime?.resources ?? templateSizing(tpl);

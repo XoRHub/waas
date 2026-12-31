@@ -9,7 +9,7 @@ import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import type { TemplateInput } from '@/hooks/useApi';
 import { useErrorToastStore } from '@/stores/errorToastStore';
-import { TemplateDialog } from './TemplateDialog';
+import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
@@ -88,9 +88,8 @@ beforeEach(() => {
 });
 afterEach(() => useErrorToastStore.getState().dismiss());
 
-/** The navigation entry of one section. Regex names: the ● injection
- * badge and the count pill join the entry's accessible name (the label
- * is escaped: "Workload (advanced)" carries parentheses). */
+/** The entry of one tab. Regex names: the ● injection badge and the
+ * count pill join the entry's accessible name. */
 const entry = (label: string) =>
   screen.getByRole('button', {
     name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
@@ -100,12 +99,12 @@ const openSection = async (label: string) => {
 };
 
 const openProtocolsTab = async () => {
-  await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
+  await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }));
 };
 
-describe('TemplateDialog — apply catalog recommendation', () => {
+describe('TemplateEditor — apply catalog recommendation', () => {
   it('prefills the workload YAML/env', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -117,14 +116,14 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     );
 
     const workloadYaml = (
-      document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement
+      document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement
     ).value;
     expect(workloadYaml).toContain('runAsUser: 1000');
     expect(workloadYaml).toContain('readOnlyRootFilesystem: true');
     expect(workloadYaml).toContain('mountPath: /tmp');
     // env goes to EnvFieldset's input.env, not the workload YAML.
     expect(workloadYaml).not.toContain('WAAS_VNC_RESOLUTION');
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
     // A hint without a default never becomes a real row — it shows up
     // as a greyed suggestion instead (adoption tested separately).
@@ -133,7 +132,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
   });
 
   it('the pick adds the OS-allowed image protocols on a new template, dropping rdp (OS rule) and kasmvnc (exclusivity); the button filters the hints to them', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -154,7 +153,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
 
     // rdp never made it onto the template: its hint never lands anywhere.
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
 
@@ -166,7 +165,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
 
   it('adds no protocol without the registry, on pick or on apply (no portless entry); hints of the OS protocols still apply', async () => {
     apiMock.route('/api/v1/meta/protocols', []);
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -181,7 +180,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
     // No protocol added: hints follow what the editor offers on linux
     // (vnc/kasmvnc), so an rdp-only one never lands on a linux template.
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByRole('button', { name: /VNC_PW/ })).toBeInTheDocument();
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
@@ -194,7 +193,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       '/api/v1/meta/protocols',
       protocolMeta.map((p) => (p.name === 'vnc' ? { ...p, exclusive: true } : p)),
     );
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -211,7 +210,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
   });
 
   it('still fills the protocols and the env of a template left without protocols', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     // The reference is typed, not picked: the button shows (it follows
     // the field value) while the protocol list is still empty.
@@ -230,12 +229,12 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     await openProtocolsTab();
     expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
   });
 
   it('keeps configured protocols untouched and filters hints to them', async () => {
-    renderWithProviders(<TemplateDialog isNew={false} initial={withVnc} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={withVnc} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -252,7 +251,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     expect(screen.queryByRole('button', { name: /rdp/ })).toBeNull();
 
     // rdp-only hints are filtered out entirely (row or suggestion).
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.queryByDisplayValue('RDP_DOMAIN')).toBeNull();
     expect(screen.queryByRole('button', { name: /RDP_DOMAIN/ })).toBeNull();
 
@@ -261,7 +260,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
   });
 
   it('adopts a suggestion on click: real row, description as value placeholder', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -272,7 +271,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
 
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     await userEvent.click(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ }));
 
     // Suggestion became a real (empty) row and left the suggestion list.
@@ -293,7 +292,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       ...initial,
       env: [{ name: 'WAAS_VNC_RESOLUTION', value: '1280x720' }],
     };
-    renderWithProviders(<TemplateDialog isNew initial={initialWithEnv} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initialWithEnv} onClose={() => {}} />);
 
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -305,7 +304,7 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     );
 
     // No duplicate row was appended for the colliding name.
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getAllByDisplayValue('WAAS_VNC_RESOLUTION')).toHaveLength(1);
 
     // The pre-existing value survives untouched (not clobbered to the
@@ -325,9 +324,9 @@ describe('TemplateDialog — apply catalog recommendation', () => {
     ['is a list', '- name: sidecar\n'],
     ['is a scalar', 'later\n'],
   ])('leaves a workload YAML that %s alone, and says why', async (_what, broken) => {
-    renderWithProviders(<TemplateDialog isNew initial={withVnc} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={withVnc} onClose={() => {}} />);
     const workload = () =>
-      document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement;
+      document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement;
     fireEvent.change(workload(), { target: { value: broken } });
 
     await userEvent.click(
@@ -344,14 +343,14 @@ describe('TemplateDialog — apply catalog recommendation', () => {
       en.admin.templatesPage.recommendationInvalidYaml,
     );
     // Nothing half-applied either.
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.queryByDisplayValue('WAAS_VNC_RESOLUTION')).toBeNull();
   });
 });
 
-describe('TemplateDialog — env suggestions vs existing entries', () => {
+describe('TemplateEditor — env suggestions vs existing entries', () => {
   it('drops a suggestion once another control wrote the same env name', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -360,7 +359,7 @@ describe('TemplateDialog — env suggestions vs existing entries', () => {
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
-    await openSection(en.admin.templatesPage.env);
+    await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
     // A hand-added row stands in for the Selkies fieldset writing the name.
     await userEvent.click(
@@ -372,7 +371,7 @@ describe('TemplateDialog — env suggestions vs existing entries', () => {
   });
 });
 
-describe('TemplateDialog — Selkies settings fieldset', () => {
+describe('TemplateEditor — Selkies settings fieldset', () => {
   const legend = en.admin.templatesPage.selkies.legend;
   it.each([
     ['selkies', true],
@@ -383,13 +382,13 @@ describe('TemplateDialog — Selkies settings fieldset', () => {
       ...initial,
       protocols: [{ name, port: 3001, default: true }],
     };
-    renderWithProviders(<TemplateDialog isNew initial={input} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={input} onClose={() => {}} />);
     await openProtocolsTab();
     expect(screen.queryAllByText(legend).length > 0).toBe(shown);
   });
 });
 
-describe('TemplateDialog — protocol prefill on catalog pick', () => {
+describe('TemplateEditor — protocol prefill on catalog pick', () => {
   // A kasmvnc-only catalog, like one synced from the Kasm registry;
   // Chromium carries no recommendation (no apply button at all), Firefox
   // derives its own [vnc].
@@ -416,7 +415,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   };
 
   it('fills a new template from the picked image, without any recommendation', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
     expect(
@@ -428,7 +427,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   });
 
   it('keeps the protocols it filled when another image is picked afterwards', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
     await userEvent.clear(imageInput());
@@ -450,7 +449,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
         protocols: ['kasmvnc'],
       },
     ]);
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -462,7 +461,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   });
 
   it('never fills the protocols of an existing template on a pick, even an empty list', async () => {
-    renderWithProviders(<TemplateDialog isNew={false} initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={initial} onClose={() => {}} />);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Chromium/ }));
     expect(imageInput()).toHaveValue('ghcr.io/acme/chromium:126');
@@ -471,7 +470,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   });
 
   it('the apply button still fills the empty list of an existing template', async () => {
-    renderWithProviders(<TemplateDialog isNew={false} initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={initial} onClose={() => {}} />);
     await openCatalog();
     await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
@@ -485,7 +484,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   });
 
   it('adds nothing for a typed reference, a catalog one included', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await openCatalog();
     for (const value of ['ghcr.io/acme/chromium:126', 'docker.io/acme/other:1']) {
       fireEvent.change(imageInput(), { target: { value } });
@@ -494,7 +493,7 @@ describe('TemplateDialog — protocol prefill on catalog pick', () => {
   });
 });
 
-describe('TemplateDialog — identity prefill on catalog selection', () => {
+describe('TemplateEditor — identity prefill on catalog selection', () => {
   const selectFirefox = async () => {
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
@@ -509,7 +508,7 @@ describe('TemplateDialog — identity prefill on catalog selection', () => {
 
   it('fills empty displayName/description from the discovered image', async () => {
     renderWithProviders(
-      <TemplateDialog
+      <TemplateEditor
         isNew
         initial={{ ...initial, displayName: '', description: '' }}
         onClose={() => {}}
@@ -526,7 +525,7 @@ describe('TemplateDialog — identity prefill on catalog selection', () => {
     // displayName already typed, description still empty: only the
     // description is prefilled.
     renderWithProviders(
-      <TemplateDialog isNew initial={{ ...initial, description: '' }} onClose={() => {}} />,
+      <TemplateEditor isNew initial={{ ...initial, description: '' }} onClose={() => {}} />,
     );
     await selectFirefox();
     expect(displayNameInput()).toHaveValue('My Template');
@@ -537,7 +536,7 @@ describe('TemplateDialog — identity prefill on catalog selection', () => {
 
   it('leaves both fields untouched when the admin filled them', async () => {
     renderWithProviders(
-      <TemplateDialog
+      <TemplateEditor
         isNew
         initial={{ ...initial, description: 'Hand-written description.' }}
         onClose={() => {}}
@@ -549,73 +548,68 @@ describe('TemplateDialog — identity prefill on catalog selection', () => {
   });
 });
 
-describe('TemplateDialog — sectioned form', () => {
+describe('TemplateEditor — sectioned form', () => {
   const tp = en.admin.templatesPage;
 
-  it('lists every section once, under its group', () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+  it('lists the seven tabs, opened on General, every former section under one of them', () => {
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
-    const nav = screen.getByRole('navigation', { name: en.tabs.sections });
-    expect(
-      within(nav)
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual([
+    expect([...document.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)).toEqual([
       tp.tabGeneral,
-      tp.protocols,
+      tp.tabConnection,
       tp.resources,
+      tp.containers,
       tp.tabSchedule,
-      tp.env,
-      tp.sidecars,
-      tp.workload,
-      tp.overrides,
-      tp.placement,
-      tp.homeVolumeGroup,
-      tp.imageProfile,
+      tp.tabRights,
+      tp.tabAdvanced,
     ]);
-    for (const group of Object.values(en.tabs.groups)) {
-      // "General" and "Placement" also name an entry / a breadcrumb.
-      expect(within(nav).getAllByText(group, { selector: 'p' })).toHaveLength(1);
-    }
     expect(entry(tp.tabGeneral)).toHaveAttribute('aria-current', 'true');
+    const advanced = document.querySelector('[data-panel="advanced"]')!;
+    expect(
+      [...advanced.querySelectorAll('[data-sub]')].map((sub) => sub.getAttribute('data-sub')),
+    ).toEqual(['environment', 'workload', 'placement', 'homeVolume', 'imageProfile']);
+    for (const title of [tp.env, tp.workload, tp.placement, tp.homeClaimSpec, tp.imageProfile]) {
+      expect(within(advanced as HTMLElement).getByText(title)).toBeInTheDocument();
+    }
+    const rights = within(document.querySelector('[data-panel="rights"]') as HTMLElement);
+    expect(rights.getByText(tp.overrides)).toBeInTheDocument();
+    expect(rights.getByText(en.admin.usersPage.groups)).toBeInTheDocument();
   });
 
-  it('a catalog prefill marks the Workload and Environment entries with ●, cleared on visit', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+  it('a catalog prefill marks the Advanced tab with ●, then its two sections until the tab is left', async () => {
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
 
-    const workloadEntry = () => entry(tp.workload);
-    const envEntry = () => entry(tp.env);
-    expect(workloadEntry().textContent).not.toContain('●');
-    expect(envEntry().textContent).not.toContain('●');
+    const advanced = () => entry(tp.tabAdvanced);
+    const marked = () =>
+      [...document.querySelectorAll('[data-sub]')]
+        .filter((sub) => sub.textContent?.includes(tp.prefillBadge))
+        .map((sub) => sub.getAttribute('data-sub'));
+    expect(advanced().textContent).not.toContain('●');
 
     await userEvent.click(screen.getByRole('button', { name: tp.imageCatalog }));
     await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
     await userEvent.click(await screen.findByRole('option', { name: /Firefox/ }));
     await userEvent.click(screen.getByRole('button', { name: tp.applyRecommendation }));
 
-    // YAML and env rows/suggestions landed in hidden sections: BOTH
-    // receiving entries signal it.
-    expect(workloadEntry().textContent).toContain('●');
-    expect(envEntry().textContent).toContain('●');
+    // YAML and env rows/suggestions landed in a hidden tab: it signals it,
+    // and says where once opened.
+    expect(advanced().textContent).toContain('●');
+    await userEvent.click(advanced());
+    expect(advanced().textContent).not.toContain('●');
+    expect(marked()).toEqual(['environment', 'workload']);
 
-    // Visiting acknowledges entry by entry.
-    await userEvent.click(workloadEntry());
-    expect(workloadEntry().textContent).not.toContain('●');
-    expect(envEntry().textContent).toContain('●');
-    await userEvent.click(envEntry());
-    expect(envEntry().textContent).not.toContain('●');
+    // Seen and left: acknowledged.
+    await userEvent.click(entry(tp.tabGeneral));
+    expect(advanced().textContent).not.toContain('●');
+    expect(marked()).toEqual([]);
   });
 
-  it('counts the env vars and the sidecar + init containers on their entries, nothing at 0', async () => {
+  it('counts the sidecar + init containers on the Containers tab, nothing at 0', async () => {
     renderWithProviders(
-      <TemplateDialog
+      <TemplateEditor
         isNew={false}
         initial={{
           ...withVnc,
-          env: [
-            { name: 'A', value: '1' },
-            { name: 'B', value: '2' },
-          ],
           workload: {
             sidecars: [{ name: 'helper', image: 'busybox' }],
             initContainers: [
@@ -627,38 +621,31 @@ describe('TemplateDialog — sectioned form', () => {
         onClose={() => {}}
       />,
     );
-    expect(entry(tp.env).textContent).toBe(`${tp.env} 2`);
-    expect(entry(tp.sidecars).textContent).toBe(`${tp.sidecars} 3`);
+    expect(entry(tp.containers).textContent).toBe(`${tp.containers} 3`);
 
-    // The counter follows the workload YAML the Sidecars section reads;
+    // The counter follows the workload YAML the Containers tab reads;
     // an empty list (or YAML the form cannot read) shows no pill.
     const textarea = document.querySelector(
-      '[data-panel="workload"] textarea',
+      '[data-sub="workload"] textarea',
     ) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'sidecars:\n  - name: helper\n' } });
-    expect(entry(tp.sidecars).textContent).toBe(`${tp.sidecars} 1`);
+    expect(entry(tp.containers).textContent).toBe(`${tp.containers} 1`);
     fireEvent.change(textarea, { target: { value: '' } });
-    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
+    expect(entry(tp.containers).textContent).toBe(tp.containers);
     fireEvent.change(textarea, { target: { value: '{bad' } });
-    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
+    expect(entry(tp.containers).textContent).toBe(tp.containers);
   });
 
-  it('shows no counter on a template without env nor containers', () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
-    expect(entry(tp.env).textContent).toBe(tp.env);
-    expect(entry(tp.sidecars).textContent).toBe(tp.sidecars);
-  });
-
-  it('a submit with invalid workload YAML jumps to the Workload entry, acknowledging its ●', async () => {
+  it('a submit with invalid workload YAML jumps to the Advanced tab, where its editor is', async () => {
     renderWithProviders(
-      <TemplateDialog isNew initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
+      <TemplateEditor isNew initial={{ ...withVnc, image: 'img:1' }} onClose={() => {}} />,
     );
 
     // Type broken YAML into the (hidden) workload editor, then submit
     // from the default General section: the error must not stay burrowed
     // in an inactive panel.
     const textarea = document.querySelector(
-      '[data-panel="workload"] textarea',
+      '[data-sub="workload"] textarea',
     ) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: '{bad' } });
     expect(textarea).not.toBeVisible();
@@ -666,18 +653,18 @@ describe('TemplateDialog — sectioned form', () => {
 
     expect(screen.getByText(tp.workloadInvalid)).toBeVisible();
     expect(textarea).toBeVisible();
-    expect(entry(tp.workload)).toHaveAttribute('aria-current', 'true');
+    expect(entry(tp.tabAdvanced)).toHaveAttribute('aria-current', 'true');
     expect(entry(tp.tabGeneral)).not.toHaveAttribute('aria-current');
   });
 
-  it('a submit without any protocol jumps to the Protocols entry', async () => {
+  it('a submit without any protocol jumps to the Connection tab', async () => {
     renderWithProviders(
-      <TemplateDialog isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
+      <TemplateEditor isNew initial={{ ...initial, image: 'img:1' }} onClose={() => {}} />,
     );
     const saves = apiMock.api.post.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(apiMock.api.post.mock.calls).toHaveLength(saves);
-    expect(entry(tp.protocols)).toHaveAttribute('aria-current', 'true');
+    expect(entry(tp.tabConnection)).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText(tp.noProtocolsYet)).toBeVisible();
   });
 
@@ -693,28 +680,28 @@ describe('TemplateDialog — sectioned form', () => {
     const saved = () =>
       (apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>).at(-1)![1];
 
-    renderWithProviders(<TemplateDialog isNew initial={input} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={input} onClose={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(saved().protocols?.[0].agent).toEqual(agent);
 
     renderWithProviders(
-      <TemplateDialog isNew initial={{ ...input, os: 'windows' }} onClose={() => {}} />,
+      <TemplateEditor isNew initial={{ ...input, os: 'windows' }} onClose={() => {}} />,
     );
     await userEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);
     expect(saved().protocols).toEqual([{ name: 'vnc', port: 5901, default: true }]);
   });
 });
 
-describe('TemplateDialog — architecture nodeSelector prefill', () => {
+describe('TemplateEditor — architecture nodeSelector prefill', () => {
   const workloadYaml = () =>
-    (document.querySelector('[data-panel="workload"] textarea') as HTMLTextAreaElement).value;
+    (document.querySelector('[data-sub="workload"] textarea') as HTMLTextAreaElement).value;
 
   const selectImage = async (name: RegExp) => {
     await userEvent.click(await screen.findByRole('option', { name }));
   };
 
   it('stamps kubernetes.io/arch on single-arch selection and drops it on a multi-arch one', async () => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -736,7 +723,7 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
       ...initial,
       workload: { nodeSelector: { zone: 'eu-west' } },
     };
-    renderWithProviders(<TemplateDialog isNew initial={withWorkload} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew initial={withWorkload} onClose={() => {}} />);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
@@ -759,8 +746,8 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
     ['a scalar', 'later\n', 'later\n'],
     ['a comment alone', '# nothing yet\n', 'nodeSelector:\n  kubernetes.io/arch: amd64\n'],
   ])('picking a single-arch image over a workload that is %s', async (_what, text, after) => {
-    renderWithProviders(<TemplateDialog isNew initial={initial} onClose={() => {}} />);
-    fireEvent.change(document.querySelector('[data-panel="workload"] textarea')!, {
+    renderWithProviders(<TemplateEditor isNew initial={initial} onClose={() => {}} />);
+    fireEvent.change(document.querySelector('[data-sub="workload"] textarea')!, {
       target: { value: text },
     });
     await userEvent.click(
@@ -772,7 +759,7 @@ describe('TemplateDialog — architecture nodeSelector prefill', () => {
   });
 });
 
-describe('TemplateDialog — home PVC spec YAML', () => {
+describe('TemplateEditor — home PVC spec YAML', () => {
   const tp = en.admin.templatesPage;
   const spec = {
     storageClassName: 'fast',
@@ -787,7 +774,7 @@ describe('TemplateDialog — home PVC spec YAML', () => {
   };
 
   const yaml = () =>
-    document.querySelector('[data-panel="homeVolume"] textarea') as HTMLTextAreaElement;
+    document.querySelector('[data-sub="homeVolume"] textarea') as HTMLTextAreaElement;
   const type = (value: string) => fireEvent.change(yaml(), { target: { value } });
   const size = () => screen.getByLabelText(tp.homeSize);
   const storageClass = () => screen.getByLabelText(tp.storageClass);
@@ -795,11 +782,13 @@ describe('TemplateDialog — home PVC spec YAML', () => {
   const saved = () => apiMock.api.put.mock.calls.at(-1)?.[1] as TemplateInput;
   const open = () => {
     apiMock.api.put.mockClear();
-    renderWithProviders(<TemplateDialog isNew={false} initial={withSpec} onClose={() => {}} />);
+    renderWithProviders(<TemplateEditor isNew={false} initial={withSpec} onClose={() => {}} />);
   };
 
   it('saves unknown fields untouched', async () => {
     open();
+    // Something to save: a stored template left as it is has nothing.
+    fireEvent.change(screen.getByLabelText(tp.description), { target: { value: 'mine' } });
     await save();
     expect(saved().homeVolume).toEqual(withSpec.homeVolume);
   });
@@ -830,7 +819,7 @@ describe('TemplateDialog — home PVC spec YAML', () => {
       expect(storageClass()).toBeDisabled();
       await save();
       expect(apiMock.api.put).not.toHaveBeenCalled();
-      expect(entry(tp.homeVolumeGroup)).toHaveAttribute('aria-current', 'true');
+      expect(entry(tp.tabAdvanced)).toHaveAttribute('aria-current', 'true');
       expect(screen.getByText(tp.homeClaimSpecInvalid)).toBeVisible();
       expect(yaml().value).toBe(bad);
     },
