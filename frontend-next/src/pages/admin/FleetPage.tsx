@@ -141,7 +141,7 @@ function FleetList<T extends { ownerId: string; ownerUsername?: string }>({
           {t('admin.fleetPage.noMatch')}
         </p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
+        <div className="relative mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm text-ink [&_td]:py-2 [&_td]:pr-4 [&_th]:py-2 [&_th]:pr-4">
             <thead className="text-muted">
               <tr>
