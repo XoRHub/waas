@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
-import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
+import { address, browserBack, leftTo, poll, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta } from '@/test/protocolMeta';
@@ -102,7 +102,7 @@ const saveButton = () => screen.getByRole('button', { name: en.app.save });
 const createButton = () => screen.getByRole('button', { name: en.app.create });
 const continueButton = () => screen.getByRole('button', { name: en.portal.create.continue });
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
-const tab = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const tab = (name: string) => userEvent.click(screen.getByRole('button', { name: tabName(name) }));
 const mode = (name: string) =>
   userEvent.click(
     within(screen.getByRole('group', { name: en.admin.editor.mode })).getByRole('button', { name }),

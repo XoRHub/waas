@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText } from 'yaml';
-import { leftTo, poll, renderPage } from '@/test/page';
+import { leftTo, poll, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
+import { useToastStore } from '@/stores/toastStore';
 import { PolicyPage, policyPath } from './PolicyPage';
 
 // The skeleton the api-server generates from UpsertPolicyInput: its numbers
@@ -110,7 +111,7 @@ const continueButton = () => screen.getByRole('button', { name: en.portal.create
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 const type = (label: string, value: string) =>
   fireEvent.change(field(label), { target: { value } });
-const tab = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const tab = (name: string) => userEvent.click(screen.getByRole('button', { name: tabName(name) }));
 const group = (name: string) => within(screen.getByRole('group', { name }));
 const mode = (name: string) =>
   userEvent.click(group(en.admin.editor.mode).getByRole('button', { name }));
@@ -289,7 +290,90 @@ describe('a stored policy', () => {
   });
 });
 
+describe('the changes of a stored policy not saved yet', () => {
+  const tabOf = (name: string) => screen.getByRole('button', { name: tabName(name) });
+  const { check: _check, ...tabs } = pp.steps;
+  void _check;
+  /** The tabs that carry the dot. */
+  const dotted = () =>
+    Object.values(tabs).filter((name) => within(tabOf(name)).queryByRole('img') !== null);
+
+  it('are marked on the tab that holds them and in the footer, until undone', async () => {
+    await edit();
+    expect(dotted()).toEqual([]);
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+
+    type(pp.priority, '50');
+    expect(dotted()).toEqual([pp.steps.who]);
+    expect(tabOf(pp.steps.who)).toHaveAccessibleName(`${pp.steps.who} ${en.tabs.changed}`);
+    expect(screen.getByText(en.app.unsaved)).toBeInTheDocument();
+
+    await tab(pp.steps.exchanges);
+    type(pp.watermark, 'x');
+    expect(dotted()).toEqual([pp.steps.who, pp.steps.exchanges]);
+
+    type(pp.watermark, payload.watermark);
+    type(pp.priority, '200');
+    expect(dotted()).toEqual([]);
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+  });
+
+  it('are confirmed once the server saved them', async () => {
+    await edit();
+    type(pp.priority, '50');
+    let answer = () => {};
+    apiMock.api.put.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve({ data: rich }))),
+    );
+    await userEvent.click(saveButton());
+    await saved();
+    expect(useToastStore.getState().toast).toBeNull();
+    answer();
+    await leftTo(LIST);
+    expect(useToastStore.getState().toast).toMatchObject({
+      message: en.toast.saved,
+      tone: 'success',
+    });
+  });
+});
+
 describe('a policy as YAML', () => {
+  it('copies its text, and says when the browser refuses', async () => {
+    // Its clipboard is the one the page writes to.
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    await edit();
+    await mode('YAML');
+    try {
+      await user.click(screen.getByRole('button', { name: en.app.copy }));
+      expect(writeText).toHaveBeenCalledWith(yamlEditor().value);
+      await waitFor(() =>
+        expect(useToastStore.getState().toast).toMatchObject({
+          message: en.toast.yamlCopied,
+          tone: 'success',
+        }),
+      );
+
+      writeText.mockRejectedValueOnce(new Error('NotAllowedError'));
+      await user.click(screen.getByRole('button', { name: en.app.copy }));
+      await waitFor(() =>
+        expect(useToastStore.getState().toast).toMatchObject({
+          message: en.toast.copyBlocked,
+          tone: 'error',
+        }),
+      );
+      // A retry that works takes the failure away.
+      await user.click(screen.getByRole('button', { name: en.app.copy }));
+      await waitFor(() =>
+        expect(useToastStore.getState().toast).toMatchObject({ message: en.toast.yamlCopied }),
+      );
+      // The form is not submitted by the button.
+      expect(apiMock.api.put).not.toHaveBeenCalled();
+    } finally {
+      writeText.mockRestore();
+    }
+  });
+
   it('shows every field and saves them back unchanged', async () => {
     await edit();
     await mode('YAML');
@@ -447,6 +531,35 @@ describe('a new policy', () => {
     expect(await saved()).toEqual({ priority: 100, overrides: { allowedFields: [] } });
     expect(put()[0]).toBe(`${POLICIES}/interns`);
     await leftTo(LIST);
+  });
+
+  it('shows on its last step what each step holds, with the way back to it', async () => {
+    await through('interns');
+    const reviewed = (step: string) => within(screen.getByRole('region', { name: step }));
+    expect(reviewed(pp.steps.who).getByText('interns')).toBeInTheDocument();
+    expect(reviewed(pp.steps.limits).getByText(pp.maxWorkspaces)).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: en.review.editSection.replace('{{section}}', pp.steps.limits),
+      }),
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: pp.stepTitle.limits }),
+    ).toBeInTheDocument();
+    // What was entered is found again, there and on the step before.
+    type(pp.maxWorkspaces, '4');
+    expect(field(en.governance.name)).toHaveValue('interns');
+    for (let step = 0; step < 4; step++) await userEvent.click(continueButton());
+    expect(reviewed(pp.steps.limits).getByText('4')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    expect(await saved()).toMatchObject({ limits: { maxWorkspaces: 4 } });
+    await leftTo(LIST);
+    expect(useToastStore.getState().toast).toMatchObject({
+      message: en.toast.policyCreated,
+      tone: 'success',
+    });
   });
 
   it('does not leave its first step without a name', async () => {

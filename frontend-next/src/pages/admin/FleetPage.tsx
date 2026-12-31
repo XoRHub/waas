@@ -241,7 +241,11 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
               // destroying user data needs the volumes tab (audited).
               onAction={() =>
                 remove.mutate(
-                  { id: deleting.id, keepVolume: true },
+                  {
+                    id: deleting.id,
+                    keepVolume: true,
+                    said: t(`toast.workspaceDeleted${deleting.homeVolume ? 'VolumeKept' : ''}`),
+                  },
                   {
                     // Another workspace's dialog may be open by then.
                     onSuccess: () =>

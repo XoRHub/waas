@@ -9,6 +9,7 @@ import { StatusBadge, TONES, phaseTone, type Tone } from '@/components/StatusBad
 import { useWorkspaceEvents, useWorkspaces } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
+import { copyText } from '@/lib/clipboard';
 import { formatAgo, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
 import { currentMessage, eventsAsText, isRoutine, messageReason } from '@/lib/workspaceEvents';
@@ -78,15 +79,7 @@ function WorkspaceEvents({ workspace }: { workspace: Workspace }) {
   const [copy, setCopy] = useState<{ text: string; done: boolean }>();
   const copied = copy?.done && copy.text === text;
 
-  const onCopy = async () => {
-    try {
-      // Absent on plain HTTP: throws, like a refusal.
-      await navigator.clipboard.writeText(text);
-      setCopy({ text, done: true });
-    } catch {
-      setCopy({ text, done: false });
-    }
-  };
+  const onCopy = async () => setCopy({ text, done: await copyText(text) });
 
   return (
     <FormPage

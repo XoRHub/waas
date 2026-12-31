@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReviewList } from '@/components/ReviewList';
+import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { RightsPanel } from '@/components/RightsPanel';
 import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels } from '@/components/TabbedPanels';
@@ -38,6 +38,14 @@ import {
 // A new policy is asked for in this order; a stored one shows the same
 // blocks as tabs.
 const STEPS = ['who', 'limits', 'duration', 'exchanges', 'rights', 'check'] as const;
+// The keys of a policy each block shows: where a change of one is.
+const KEYS = {
+  who: ['name', 'priority', 'subjects'],
+  limits: ['limits'],
+  duration: ['lifecycle'],
+  exchanges: ['clipboard', 'fileTransfer', 'audio', 'watermark'],
+  rights: ['overrides', 'remoteWorkspaces', 'images'],
+} as const satisfies Record<string, readonly (keyof PolicyInput)[]>;
 
 /**
  * The policy create/edit form, as the panel of its page. It owns the policy
@@ -94,6 +102,7 @@ export function PolicyEditor({
     save: useUpsertPolicy(),
     taken: others.map((policy) => policy.name),
     nameTaken: (name) => tp('nameTaken', { name }),
+    created: t('toast.policyCreated'),
     leaveTitle: tp('leaveTitle'),
     onClose,
   });
@@ -118,46 +127,62 @@ export function PolicyEditor({
   const granted = rightsOf(t, sent)
     .filter((right) => right.on)
     .map((right) => right.label);
-  const review: [string, ReactNode][] = [
-    [t('governance.name'), <span className="font-mono">{sent.name}</span>],
-    [tp('priority'), sent.priority ?? 0],
-    [tp('subjects'), whoLine(t, sent)],
-    [tp('maxWorkspaces'), limits.maxWorkspaces ?? unlimited],
-    [tp('maxRunning'), limits.maxRunningWorkspaces ?? unlimited],
-    [
-      tp('perWorkspace'),
+  const rows: Record<keyof typeof KEYS, ReviewGroup['rows']> = {
+    who: [
+      [t('governance.name'), <span className="font-mono">{sent.name}</span>],
+      [tp('priority'), sent.priority ?? 0],
+      [tp('subjects'), whoLine(t, sent)],
+    ],
+    limits: [
+      [tp('maxWorkspaces'), limits.maxWorkspaces ?? unlimited],
+      [tp('maxRunning'), limits.maxRunningWorkspaces ?? unlimited],
       [
-        showSizing(limits.perWorkspace ?? {}),
-        limits.perWorkspace?.home && tp('homeOf', { size: showStorage(limits.perWorkspace.home) }),
-      ]
-        .filter(Boolean)
-        .join(', ') || unlimited,
-    ],
-    [
-      tp('aggregate'),
+        tp('perWorkspace'),
+        [
+          showSizing(limits.perWorkspace ?? {}),
+          limits.perWorkspace?.home &&
+            tp('homeOf', { size: showStorage(limits.perWorkspace.home) }),
+        ]
+          .filter(Boolean)
+          .join(', ') || unlimited,
+      ],
       [
-        showSizing(limits.aggregate ?? {}),
-        limits.aggregate?.storage &&
-          tp('storageTotal', { size: showStorage(limits.aggregate.storage) }),
-      ]
-        .filter(Boolean)
-        .join(', ') || unlimited,
+        tp('aggregate'),
+        [
+          showSizing(limits.aggregate ?? {}),
+          limits.aggregate?.storage &&
+            tp('storageTotal', { size: showStorage(limits.aggregate.storage) }),
+        ]
+          .filter(Boolean)
+          .join(', ') || unlimited,
+      ],
+      [tp('defaults'), showSizing(limits.defaults ?? {}) || tp('noDefaults')],
+      [t('governance.sidecarsCap'), showSizing(limits.perWorkspace?.sidecars ?? {}) || unlimited],
     ],
-    [tp('defaults'), showSizing(limits.defaults ?? {}) || tp('noDefaults')],
-    [t('governance.sidecarsCap'), showSizing(limits.perWorkspace?.sidecars ?? {}) || unlimited],
-    [tp('idleDisconnectAfter'), after(sent.lifecycle?.idleDisconnectAfter)],
-    [tp('idleSuspendAfter'), after(suspend && !neverDue(suspend) ? suspend : undefined)],
-    [tp('maxLifetime'), after(expires(sent))],
-    [tp('granted'), granted.join(', ') || tp('nothing')],
-    [tp('watermark'), sent.watermark ?? none],
-    [tp('images'), sent.images?.join(', ') ?? tp('imagesAll')],
-    [
-      tp('overrides'),
-      !sent.overrides
-        ? tp('overridesTemplate')
-        : sent.overrides.allowedFields.join(', ') || tp('nothing'),
+    duration: [
+      [tp('idleDisconnectAfter'), after(sent.lifecycle?.idleDisconnectAfter)],
+      [tp('idleSuspendAfter'), after(suspend && !neverDue(suspend) ? suspend : undefined)],
+      [tp('maxLifetime'), after(expires(sent))],
     ],
-  ];
+    exchanges: [
+      [tp('granted'), granted.join(', ') || tp('nothing')],
+      [tp('watermark'), sent.watermark ?? none],
+    ],
+    rights: [
+      [tp('images'), sent.images?.join(', ') ?? tp('imagesAll')],
+      [
+        tp('overrides'),
+        !sent.overrides
+          ? tp('overridesTemplate')
+          : sent.overrides.allowedFields.join(', ') || tp('nothing'),
+      ],
+    ],
+  };
+  const review = STEPS.flatMap((id): ReviewGroup[] =>
+    id === 'check'
+      ? []
+      : [{ title: tp(`steps.${id}`), onEdit: () => editor.goTo(id), rows: rows[id] }],
+  );
 
   // What the admin may not have meant, never a gate. Of the YAML too.
   const next = cleanPolicy(shown);
@@ -225,7 +250,7 @@ export function PolicyEditor({
             content:
               id === 'check' ? (
                 <div className="space-y-5">
-                  <ReviewList rows={review} />
+                  <ReviewList groups={review} />
                   {warningList}
                 </div>
               ) : (
@@ -241,7 +266,16 @@ export function PolicyEditor({
           asideFrom="xl"
           aside={aside}
           tabs={STEPS.flatMap((id) =>
-            id === 'check' ? [] : [{ id, label: tp(`steps.${id}`), content: content[id] }],
+            id === 'check'
+              ? []
+              : [
+                  {
+                    id,
+                    label: tp(`steps.${id}`),
+                    changed: editor.changedIn(KEYS[id]),
+                    content: content[id],
+                  },
+                ],
           )}
         />
       )}

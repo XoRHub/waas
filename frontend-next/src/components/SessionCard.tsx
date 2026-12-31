@@ -300,9 +300,11 @@ export function SessionCard({
     } else {
       delete next[target.id];
     }
-    updateProfile.mutate({
-      preferences: { ...user?.preferences, workspaceFolders: next },
-    });
+    updateProfile.mutate(
+      { preferences: { ...user?.preferences, workspaceFolders: next } },
+      // Said by the hook: the save moves this card to another group.
+      { said: folder ? t('toast.filed', { folder }) : t('toast.unfiled') },
+    );
   };
 
   const onNewFolder = () => {

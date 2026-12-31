@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { TabbedPanels, type PanelTab } from './TabbedPanels';
@@ -168,6 +168,20 @@ describe('TabbedPanels — tab row', () => {
     );
     expect(screen.getByRole('button', { name: /^Alpha/ })).toHaveTextContent('Alpha ● 3');
     expect(screen.getByRole('button', { name: 'Beta' })).toHaveTextContent(/^Beta$/);
+  });
+
+  it('marks a tab holding a change not saved yet, in words too', () => {
+    renderWithProviders(
+      <TabbedPanels
+        tabs={[
+          { id: 'a', label: 'Alpha', changed: true, content: <p>a</p> },
+          { id: 'b', label: 'Beta', changed: false, content: <p>b</p> },
+        ]}
+      />,
+    );
+    const alpha = screen.getByRole('button', { name: 'Alpha changed' });
+    expect(within(alpha).getByRole('img', { name: 'changed' })).toHaveClass('bg-primary');
+    expect(within(screen.getByRole('button', { name: 'Beta' })).queryByRole('img')).toBeNull();
   });
 
   it('reports the fallback to a controlling parent whose active entry disappears, once', async () => {

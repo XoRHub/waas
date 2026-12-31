@@ -11,7 +11,7 @@ import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 import i18n from '@/i18n';
 import { useAuthStore } from '@/stores/authStore';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { useToastStore } from '@/stores/toastStore';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplatePage } from './TemplatePage';
 import { TemplatesPage } from './TemplatesPage';
@@ -992,7 +992,7 @@ describe('TemplatesPage list', () => {
   afterEach(() => {
     apiMock.route('/api/v1/workspace-templates', []);
     apiMock.route('/api/v1/meta/protocols', []);
-    useErrorToastStore.setState(useErrorToastStore.getInitialState());
+    useToastStore.setState(useToastStore.getInitialState());
   });
 
   it('shows one row per template, with its size, files and access', async () => {
@@ -1063,7 +1063,7 @@ describe('TemplatesPage list', () => {
     expect(apiMock.api.delete).not.toHaveBeenCalled();
     const confirm = within(dialog).getByRole('button', { name: en.app.delete });
     await userEvent.click(confirm);
-    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe('in use'));
+    await waitFor(() => expect(useToastStore.getState().toast?.message).toBe('in use'));
     expect(dialog).toBeInTheDocument();
     await userEvent.click(confirm);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

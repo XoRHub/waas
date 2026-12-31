@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { leftTo, renderPage } from '@/test/page';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import en from '@/i18n/locales/en.json';
+import { useToastStore } from '@/stores/toastStore';
 import { WorkspacesSection } from './WorkspacesSection';
 
 const apiMock = createApiMock({
@@ -147,5 +149,47 @@ describe('workspace card', () => {
         await screen.findByRole(name === 'Events' ? 'menuitem' : 'button', { name }),
       );
     await leftTo('/workspaces/w1/events');
+  });
+});
+
+describe('what a card says once the server did it', () => {
+  const show = async (ws: object = {}) => {
+    apiMock.route('/api/v1/workspaces', [
+      { id: 'w1', name: 'box', phase: 'Running', paused: false, protocols: [], ...ws },
+    ]);
+    apiMock.api.delete.mockClear();
+    signIn({ username: 'marc', preferences: { workspaceFolders: { w1: 'Work' } } });
+    renderWithProviders(<WorkspacesSection onCreate={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for box' }));
+  };
+  const said = () => useToastStore.getState().toast;
+  const home = { homeVolume: { name: 'home-box', size: '5Gi' } };
+
+  it.each([
+    ['without files', {}, [], en.toast.workspaceDeleted],
+    ['its files kept', home, [], en.toast.workspaceDeletedKept],
+    ['its files deleted', home, [/Also delete my files/], en.toast.workspaceDeletedAll],
+  ])('a workspace deleted %s', async (_what, ws, choices, word) => {
+    await show(ws);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    for (const choice of choices) {
+      await userEvent.click(screen.getByRole('radio', { name: choice }));
+      await userEvent.type(screen.getByRole('textbox'), 'box');
+    }
+    expect(said()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Delete the workspace/ }));
+    await waitFor(() => expect(said()).toMatchObject({ message: word, tone: 'success' }));
+    expect(apiMock.api.delete).toHaveBeenCalledWith(
+      `/api/v1/workspaces/w1?keepVolume=${choices.length === 0}`,
+    );
+  });
+
+  it('a workspace taken out of its folder', async () => {
+    await show();
+    apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove from folder' }));
+    await waitFor(() =>
+      expect(said()).toMatchObject({ message: en.toast.unfiled, tone: 'success' }),
+    );
   });
 });

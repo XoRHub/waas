@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ButtonSwitch } from '@/components/ButtonSwitch';
 import { YamlEditor, type YamlIssue } from '@/components/YamlEditor';
+import { copyText } from '@/lib/clipboard';
 import { issueLine } from '@/lib/yamlShape';
+import { toastSuccess, useToastStore } from '@/stores/toastStore';
 
 /**
  * A form edited whole as YAML, while it is: the text, the one it opened on,
@@ -80,9 +82,21 @@ export function YamlPane({
   /** A new object is not wrong before it is typed in, or submitted. */
   quiet: boolean;
 }) {
+  const { t } = useTranslation();
+  const copy = async () => {
+    // A retry that works must not leave the last "Copy blocked" up.
+    useToastStore.getState().dismiss();
+    if (await copyText(mode.text)) toastSuccess(t('toast.yamlCopied'));
+    else useToastStore.getState().show(t('toast.copyBlocked'));
+  };
   return (
     <div className="flex min-h-[calc(100dvh-22rem)] flex-col gap-2">
-      <p className="text-sm text-muted">{hint}</p>
+      <div className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{hint}</p>
+        <button type="button" onClick={() => void copy()} className="btn-outline px-3 py-1.5">
+          {t('app.copy')}
+        </button>
+      </div>
       <YamlEditor
         fill
         label={label}

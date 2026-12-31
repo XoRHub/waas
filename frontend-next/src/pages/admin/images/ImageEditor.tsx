@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReviewList } from '@/components/ReviewList';
+import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { RightsPanel } from '@/components/RightsPanel';
 import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels } from '@/components/TabbedPanels';
@@ -18,6 +18,10 @@ import { imageValidator, readImage, type ImageInput } from './imageYaml';
 // A new image is asked for in this order; a stored one shows the same
 // blocks as tabs.
 const STEPS = ['source', 'description', 'access', 'check'] as const;
+// The keys of an image its Source and Sizes blocks show: a change of any
+// other is in the image itself.
+const SOURCE = ['registry', 'image', 'catalog', 'imagePullSecretRef'] as const;
+const SIZES = ['defaults', 'min', 'max'] as const;
 
 /**
  * The catalog image create/edit form, as the panel of its page. It owns the
@@ -93,6 +97,7 @@ export function ImageEditor({
     save: useUpsertImage(),
     taken,
     nameTaken: (name) => tp('nameTaken', { name }),
+    created: t('toast.imageCreated'),
     leaveTitle: tp('leaveTitle'),
     onClose,
   });
@@ -112,42 +117,53 @@ export function ImageEditor({
   const sent = clean(input);
   const none = tp('none');
   const from = sent.catalog?.from;
-  const review: [string, ReactNode][] = [
-    [
-      tp(sent.registry !== undefined ? 'registry' : 'reference'),
-      <span className="font-mono">{sent.registry ?? sent.image ?? none}</span>,
-    ],
-    ...(from
-      ? ([
-          [
-            tp('listSource'),
-            <span className="font-mono">
-              {from.url ??
-                (from.configMapKeyRef ?? from.secretKeyRef)?.name ??
-                from.registryAPI?.type}
-            </span>,
-          ],
-        ] as [string, ReactNode][])
-      : []),
-    [tp('pullSecret'), sent.imagePullSecretRef ?? none],
-    [
-      tp('displayName'),
-      <>
-        {input.displayName} <span className="font-mono text-muted">{input.name}</span>
-      </>,
-    ],
-    [t('governance.protocols'), sent.protocols?.map(protocolLabel).join(', ') ?? none],
-    [
-      tp('tagPolicy'),
-      sent.tagPolicy ??
-        tp(`tag.${sent.registry !== undefined ? 'defaultCatalog' : 'defaultImage'}`),
-    ],
-    [tp('architectures'), sent.architectures?.join(', ') ?? tp('architecturesHint')],
-    [tp('enabled'), tp(input.enabled ? 'enabledYes' : 'enabledNo')],
-    [tp('access'), sent.allowedGroups?.join(', ') ?? t('governance.everyone')],
-    ...(['defaults', 'min', 'max'] as const).map((key, i): [string, ReactNode] => [
-      tp(['sizeDefault', 'sizeMin', 'sizeMax'][i]),
-      showSizing(sent[key] ?? {}) || none,
+  const group = (id: (typeof STEPS)[number], rows: ReviewGroup['rows']): ReviewGroup => ({
+    title: tp(`steps.${id}`),
+    onEdit: () => editor.goTo(id),
+    rows,
+  });
+  const review = [
+    group('source', [
+      [
+        tp(sent.registry !== undefined ? 'registry' : 'reference'),
+        <span className="font-mono">{sent.registry ?? sent.image ?? none}</span>,
+      ],
+      ...(from
+        ? ([
+            [
+              tp('listSource'),
+              <span className="font-mono">
+                {from.url ??
+                  (from.configMapKeyRef ?? from.secretKeyRef)?.name ??
+                  from.registryAPI?.type}
+              </span>,
+            ],
+          ] as ReviewGroup['rows'])
+        : []),
+      [tp('pullSecret'), sent.imagePullSecretRef ?? none],
+    ]),
+    group('description', [
+      [
+        tp('displayName'),
+        <>
+          {input.displayName} <span className="font-mono text-muted">{input.name}</span>
+        </>,
+      ],
+      [t('governance.protocols'), sent.protocols?.map(protocolLabel).join(', ') ?? none],
+      [
+        tp('tagPolicy'),
+        sent.tagPolicy ??
+          tp(`tag.${sent.registry !== undefined ? 'defaultCatalog' : 'defaultImage'}`),
+      ],
+      [tp('architectures'), sent.architectures?.join(', ') ?? tp('architecturesHint')],
+    ]),
+    group('access', [
+      [tp('enabled'), tp(input.enabled ? 'enabledYes' : 'enabledNo')],
+      [tp('access'), sent.allowedGroups?.join(', ') ?? t('governance.everyone')],
+      ...SIZES.map((key, i): ReviewGroup['rows'][number] => [
+        tp(['sizeDefault', 'sizeMin', 'sizeMax'][i]),
+        showSizing(sent[key] ?? {}) || none,
+      ]),
     ]),
   ];
 
@@ -190,7 +206,7 @@ export function ImageEditor({
                   <div className="flex flex-col gap-4 border-t border-line pt-5">{sizes}</div>
                 </>
               ),
-              check: <ReviewList rows={review} />,
+              check: <ReviewList groups={review} />,
             }[id],
           }))}
           current={step}
@@ -215,6 +231,7 @@ export function ImageEditor({
             {
               id: 'image',
               label: tp('tabImage'),
+              changed: editor.changedIn([...SOURCE, ...SIZES], true),
               content: (
                 <>
                   {description}
@@ -222,8 +239,18 @@ export function ImageEditor({
                 </>
               ),
             },
-            { id: 'source', label: tp('tabSource'), content: source },
-            { id: 'sizes', label: tp('tabSizes'), content: sizes },
+            {
+              id: 'source',
+              label: tp('tabSource'),
+              changed: editor.changedIn(SOURCE),
+              content: source,
+            },
+            {
+              id: 'sizes',
+              label: tp('tabSizes'),
+              changed: editor.changedIn(SIZES),
+              content: sizes,
+            },
           ]}
         />
       )}

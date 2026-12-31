@@ -22,7 +22,7 @@ import {
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
 import { GroupsPicker } from '@/components/GroupsPicker';
-import { ReviewList } from '@/components/ReviewList';
+import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { RightsPanel } from '@/components/RightsPanel';
 import { StepActions } from '@/components/StepActions';
 import { Beside, StepPanels } from '@/components/StepPanels';
@@ -39,7 +39,7 @@ import { overheadSizing, templateSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
 import { defaultPort, protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { CardPreview } from '@/pages/newWorkspace/SidePanel';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { toastSuccess, useToastStore } from '@/stores/toastStore';
 import type {
   DeploymentRecommendation,
   PersistentVolumeClaimSpec,
@@ -76,7 +76,7 @@ import { validateClaimSpec, validateWorkload } from './validate';
 // An env list or a sizing / placement object emptied again says what an
 // absent one does. The workload is compared as its text.
 const EMPTIABLE = ['env', 'requests', 'limits', 'placement'];
-const comparable = (input: TemplateInput) =>
+const comparable = (input: Partial<TemplateInput>) =>
   JSON.stringify({ ...input, workload: undefined }, (key, value: unknown) =>
     EMPTIABLE.includes(key) && value && Object.values(value).every((v) => v === undefined)
       ? undefined
@@ -292,7 +292,7 @@ export function TemplateEditor({
     const base = workloadMapping(workloadText);
     // Say why nothing happens.
     if (!base) {
-      useErrorToastStore.getState().show(t('admin.templatesPage.recommendationInvalidYaml'));
+      useToastStore.getState().show(t('admin.templatesPage.recommendationInvalidYaml'));
       return;
     }
     setWorkloadText(yamlStringify(mergeWorkload(base, recommended)));
@@ -490,6 +490,11 @@ export function TemplateEditor({
     workloadText !== openedWorkload ||
     (specDraft !== undefined && specInvalid) ||
     yaml.changed;
+  /** Whether a tab showing these keys holds a change not saved yet: its dot.
+   * A key two tabs show (the home volume, the environment) marks both. */
+  const changedIn = (...keys: (keyof TemplateInput)[]) =>
+    keys.some((key) => comparable({ [key]: input[key] }) !== comparable({ [key]: initial[key] }));
+  const workloadChanged = workloadText !== openedWorkload;
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
@@ -516,6 +521,7 @@ export function TemplateEditor({
         onSuccess: (res) => {
           guard.release();
           onClose(res.warnings ?? []);
+          toastSuccess(t(isNew ? 'toast.templateCreated' : 'toast.saved'));
         },
       },
     );
@@ -741,46 +747,65 @@ export function TemplateEditor({
   const none = t('admin.templatesPage.check.none');
   const persistentHome = input.os === 'windows' || input.homeVolume?.enabled !== false;
   const crons = [...(input.schedule?.uptime ?? []), ...(input.schedule?.downtime ?? [])];
-  const review: [string, ReactNode][] = [
-    [t('admin.templatesPage.image'), <span className="font-mono">{input.image || none}</span>],
-    [t('admin.templatesPage.os'), input.os],
-    [
-      t('admin.templatesPage.displayName'),
-      <>
-        {input.displayName} <span className="font-mono text-muted">{input.name}</span>
-      </>,
-    ],
-    [
-      t('admin.templatesPage.protocols'),
-      protocols.map((p) => `${protocolLabel(p.name)} (${p.port})`).join(', ') || none,
-    ],
-    [t('admin.templatesPage.steps.size'), showSizing(templateSizing(input)) || none],
-    [
-      t('admin.templatesPage.homeVolumeGroup'),
-      persistentHome
-        ? (claimSpec?.resources?.requests?.storage ?? t('admin.templatesPage.check.homeDefault'))
-        : t('admin.templatesPage.check.homeEphemeral'),
-    ],
-    [t('admin.templatesPage.containers'), rows.map((row) => row.container.name).join(', ') || none],
-    [
-      t('admin.templatesPage.access'),
-      input.allowedGroups?.join(', ') || t('admin.templatesPage.check.everyone'),
-    ],
-    [t('admin.templatesPage.overrides'), rightsShown.join(', ') || none],
-    ...(crons.length > 0
-      ? ([
-          [
-            t('admin.templatesPage.tabSchedule'),
-            `${input.schedule?.timezone ?? ''} ${crons.join(', ')}`,
-          ],
-        ] as [string, ReactNode][])
-      : []),
-    ...(input.env?.length
-      ? ([[t('admin.templatesPage.env'), input.env.map((e) => e.name).join(', ')]] as [
-          string,
-          ReactNode,
-        ][])
-      : []),
+  const group = (id: Step, rows: ReviewGroup['rows']): ReviewGroup => ({
+    title: t(`admin.templatesPage.steps.${id}`),
+    onEdit: () => open(id),
+    rows,
+  });
+  const review = [
+    group('desktop', [
+      [t('admin.templatesPage.image'), <span className="font-mono">{input.image || none}</span>],
+      [t('admin.templatesPage.os'), input.os],
+      [
+        t('admin.templatesPage.displayName'),
+        <>
+          {input.displayName} <span className="font-mono text-muted">{input.name}</span>
+        </>,
+      ],
+    ]),
+    group('connection', [
+      [
+        t('admin.templatesPage.protocols'),
+        protocols.map((p) => `${protocolLabel(p.name)} (${p.port})`).join(', ') || none,
+      ],
+    ]),
+    group('size', [
+      [t('admin.templatesPage.steps.size'), showSizing(templateSizing(input)) || none],
+      [
+        t('admin.templatesPage.homeVolumeGroup'),
+        persistentHome
+          ? (claimSpec?.resources?.requests?.storage ?? t('admin.templatesPage.check.homeDefault'))
+          : t('admin.templatesPage.check.homeEphemeral'),
+      ],
+    ]),
+    group('containers', [
+      [
+        t('admin.templatesPage.containers'),
+        rows.map((row) => row.container.name).join(', ') || none,
+      ],
+    ]),
+    group('access', [
+      [
+        t('admin.templatesPage.access'),
+        input.allowedGroups?.join(', ') || t('admin.templatesPage.check.everyone'),
+      ],
+      [t('admin.templatesPage.overrides'), rightsShown.join(', ') || none],
+    ]),
+    group('options', [
+      ...(crons.length > 0
+        ? ([
+            [
+              t('admin.templatesPage.tabSchedule'),
+              `${input.schedule?.timezone ?? ''} ${crons.join(', ')}`,
+            ],
+          ] as ReviewGroup['rows'])
+        : []),
+      ...(input.env?.length
+        ? ([
+            [t('admin.templatesPage.env'), input.env.map((e) => e.name).join(', ')],
+          ] as ReviewGroup['rows'])
+        : []),
+    ]),
   ];
 
   const stepContent: Record<Step, ReactNode> = {
@@ -811,7 +836,7 @@ export function TemplateEditor({
     ),
     check: (
       <div className="space-y-5">
-        <ReviewList rows={review} />
+        <ReviewList groups={review} />
         {/* A reminder, never a gate: the flag is the registry's. */}
         {protocols
           .filter((p) => protocolMetaOf(metaData, p.name)?.experimental)
@@ -881,6 +906,7 @@ export function TemplateEditor({
               label={isNew ? t('app.create') : t('app.save')}
               // A stored template with nothing changed has nothing to save.
               disabled={save.isPending || (!isNew && !changed)}
+              changed={changed}
             />
           )
         }
@@ -929,37 +955,55 @@ export function TemplateEditor({
                     {
                       id: 'general',
                       label: t('admin.templatesPage.tabGeneral'),
+                      changed: changedIn(
+                        'name',
+                        'displayName',
+                        'description',
+                        'logo',
+                        'os',
+                        'image',
+                        'homeVolume',
+                      ),
                       content: identity(),
                     },
                     {
                       id: 'connection',
                       label: t('admin.templatesPage.tabConnection'),
+                      changed: changedIn('protocols', 'env'),
                       content: connection,
                     },
                     {
                       id: 'resources',
                       label: t('admin.templatesPage.resources'),
+                      changed: changedIn('requests', 'limits'),
                       content: resources,
                     },
                     {
                       id: 'containers',
                       label: t('admin.templatesPage.containers'),
                       count: rows.length,
+                      changed: workloadChanged,
                       content: containers,
                     },
                     {
                       id: 'schedule',
                       label: t('admin.templatesPage.tabSchedule'),
+                      changed: changedIn('schedule'),
                       content: schedule,
                     },
                     {
                       id: 'rights',
                       label: t('admin.templatesPage.tabRights'),
+                      changed: changedIn('allowedGroups', 'overrides'),
                       content: rights,
                     },
                     {
                       id: 'advanced',
                       label: t('admin.templatesPage.tabAdvanced'),
+                      changed:
+                        workloadChanged ||
+                        (specDraft !== undefined && specInvalid) ||
+                        changedIn('env', 'placement', 'homeVolume', 'imageProfile'),
                       badge:
                         section !== 'advanced' && (touched.workload || touched.environment)
                           ? badge

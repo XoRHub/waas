@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { agentFiles, FILES_AT_ROOT } from '@/lib/sessionFiles';
-import { ErrorToast } from './ErrorToast';
+import { Toast } from './Toast';
 import { SessionFiles as Files } from './SessionFiles';
 
 // The session menu holds the state; a failed transfer goes to the app's toast.
@@ -14,7 +14,7 @@ function SessionFiles(props: Omit<ComponentProps<typeof Files>, 'state'>) {
   return (
     <>
       <Files {...props} state={useState(FILES_AT_ROOT)} />
-      <ErrorToast />
+      <Toast />
     </>
   );
 }

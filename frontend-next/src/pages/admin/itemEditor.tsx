@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { stringify as yamlStringify } from 'yaml';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
@@ -11,6 +12,7 @@ import { useScaffold } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { reportInvalid, useStepParam } from '@/hooks/useSteps';
 import { deepMerge, said } from '@/lib/yamlShape';
+import { toastSuccess } from '@/stores/toastStore';
 
 // The editor of an item saved whole by a PUT under its name (a catalog
 // image, a policy): steps for a new one, and the same payload as YAML,
@@ -34,6 +36,7 @@ export function useItemEditor<T extends { name: string }, S extends string>({
   save,
   taken,
   nameTaken,
+  created,
   leaveTitle,
   onClose,
 }: {
@@ -67,6 +70,8 @@ export function useItemEditor<T extends { name: string }, S extends string>({
    * over it. */
   taken: string[];
   nameTaken: (name: string) => string;
+  /** The word that a new item was created. */
+  created: string;
   leaveTitle: string;
   /** The way back to the list: on Cancel, and on a successful save. */
   onClose: () => void;
@@ -103,7 +108,13 @@ export function useItemEditor<T extends { name: string }, S extends string>({
 
   const typed = yaml.on ? yaml.text : input.name;
   const refused = taking?.typed === typed ? nameTaken(taking.name) : '';
-  const changed = said(clean(input)) !== said(clean(initial)) || yaml.changed;
+  const now: Record<string, unknown> = clean(input);
+  const was: Record<string, unknown> = clean(initial);
+  // Of a stored item: a new one is all new.
+  const changedKeys = isNew
+    ? []
+    : Object.keys({ ...was, ...now }).filter((key) => said(now[key]) !== said(was[key]));
+  const changed = said(now) !== said(was) || yaml.changed;
   const guard = useLeaveGuard({ changed, lostOnReload: changed, title: leaveTitle });
 
   const send = ({ name, ...body }: T) => {
@@ -119,6 +130,7 @@ export function useItemEditor<T extends { name: string }, S extends string>({
         onSuccess: () => {
           guard.release();
           onClose();
+          toastSuccess(isNew ? created : i18n.t('toast.saved'));
         },
       },
     );
@@ -165,6 +177,10 @@ export function useItemEditor<T extends { name: string }, S extends string>({
     shown: yaml.typed ?? input,
     refused,
     changed,
+    /** Whether a tab showing these keys holds a change not saved yet: its
+     * dot. `others`: whether one showing every other key does. */
+    changedIn: (keys: readonly (keyof T)[], others = false) =>
+      changedKeys.some((key) => keys.includes(key as keyof T) !== others),
     pending: save.isPending,
     error: refused || save.error?.message,
     guard,
@@ -253,6 +269,7 @@ export function ItemEditorPanel({
               label={isNew ? t('app.create') : t('app.save')}
               // A stored item with nothing changed has nothing to save.
               disabled={editor.pending || (!isNew && !editor.changed)}
+              changed={editor.changed}
             />
           )
         }

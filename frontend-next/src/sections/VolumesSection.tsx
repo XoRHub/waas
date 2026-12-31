@@ -6,6 +6,7 @@ import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import { useDeleteVolume, useQuota, useVolumes } from '@/hooks/useApi';
 import { formatDateTime, formatDaysAgo } from '@/lib/datetime';
 import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
+import { toastSuccess } from '@/stores/toastStore';
 import type { RetainedVolume } from '@/types';
 
 // VolumesSection: the user's retained volumes — origin, size, date, reuse
@@ -86,7 +87,18 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
         ))}
       </div>
       {deleting && (
-        <DeleteVolumeDialog volume={deleting} remove={removeVolume} setDeleting={setDeleting} />
+        <DeleteVolumeDialog
+          volume={deleting}
+          remove={removeVolume}
+          setDeleting={setDeleting}
+          onDeleted={() =>
+            toastSuccess(
+              t('toast.volumeFreed', {
+                size: showQuantity(deleting.size, parseMemory, displayMemory),
+              }),
+            )
+          }
+        />
       )}
     </div>
   );

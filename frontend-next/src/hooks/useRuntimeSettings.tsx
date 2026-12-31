@@ -181,6 +181,11 @@ export function useRuntimeSettings(workspace: Workspace): {
     return Object.keys(input).length > 0 ? input : null;
   };
 
+  const input = changes();
+  /** Whether one of these fields holds a change: the dot of its tab. */
+  const touched = (...fields: (keyof UpdateOverridesInput)[]) =>
+    fields.some((field) => input?.[field] !== undefined);
+
   const locked = <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>;
 
   const envEditable = canOverride('env');
@@ -380,6 +385,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         ? [
             {
               id: 'resources',
+              changed: touched('resources'),
               label: t('portal.runtime.resources'),
               locked: !resEditable,
               content: resourcesContent,
@@ -390,6 +396,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         ? [
             {
               id: 'schedule',
+              changed: touched('schedule'),
               label: t('portal.runtime.schedule'),
               locked: !schedEditable,
               content: (
@@ -402,6 +409,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         ? [
             {
               id: 'env',
+              changed: touched('env'),
               label: t('portal.runtime.environment'),
               locked: !envEditable,
               content: envContent,
@@ -412,6 +420,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         ? [
             {
               id: 'metadata',
+              changed: touched('labels', 'annotations'),
               label: t('portal.runtime.metadata'),
               locked: !metaEditable,
               content: metadataContent,
@@ -422,6 +431,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         ? [
             {
               id: 'placement',
+              changed: touched('nodeSelector', 'tolerations'),
               label: t('portal.runtime.placement'),
               locked: !placementEditable,
               content: placementContent,
@@ -436,5 +446,5 @@ export function useRuntimeSettings(workspace: Workspace): {
       runtime: { ...prev.runtime, ...sent },
       schedule: sent.schedule ?? prev.schedule,
     }));
-  return { tabs, input: changes(), markSaved };
+  return { tabs, input, markSaved };
 }

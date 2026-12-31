@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuthProviders, useLogin } from '@/hooks/useApi';
 import { useAuthStore } from '@/stores/authStore';
-import { isUnauthorized } from '@/stores/errorToastStore';
+import { isUnauthorized } from '@/stores/toastStore';
 
 // The one panel every state of the page shows. On wide screens a drawn
 // desktop sits next to it and runs off the right edge.

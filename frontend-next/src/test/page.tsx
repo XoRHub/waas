@@ -33,6 +33,10 @@ export const renderPage = (route: string, page: ReactElement, path: string | str
     path,
   );
 
+/** The name of a tab, with or without the mark of a change not saved yet. */
+export const tabName = (label: string) =>
+  new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( changed)?$`);
+
 export const address = () => screen.getByTestId('path').textContent;
 /** The portal tab the current history entry opens. */
 export const portalTab = () => screen.getByTestId('tab').textContent;

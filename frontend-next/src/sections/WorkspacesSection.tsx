@@ -222,9 +222,15 @@ function WorkspaceCard({
         <DeleteWorkspaceDialog
           workspace={workspace}
           pending={remove.isPending}
-          onConfirm={(keepVolume) =>
-            remove.mutate({ id: workspace.id, keepVolume }, { onSuccess: () => setDeleting(false) })
-          }
+          onConfirm={(keepVolume) => {
+            // What became of the files, where the workspace had some.
+            const kept = keepVolume ? 'Kept' : 'All';
+            const said = t(`toast.workspaceDeleted${workspace.homeVolume ? kept : ''}`);
+            remove.mutate(
+              { id: workspace.id, keepVolume, said },
+              { onSuccess: () => setDeleting(false) },
+            );
+          }}
           onClose={() => setDeleting(false)}
         />
       )}

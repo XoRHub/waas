@@ -29,10 +29,12 @@ import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { useRuntimeSettings } from '@/hooks/useRuntimeSettings';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
+import { effectivePhase } from '@/lib/lifecycle';
 import { sameOverride } from '@/lib/overrides';
 import { allowedParams } from '@/lib/userParams';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
+import { toastSuccess } from '@/stores/toastStore';
 import type { Workspace } from '@/types';
 
 export function WorkspaceSettingsPage() {
@@ -167,15 +169,42 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const profileChanged =
     chosen !== openedChosen || !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
   const changed = profileChanged || settingsChanged || runtime.input !== null;
+  // What this page already saved on the workspace: a retry of the profile
+  // alone still has to say what that needs.
+  const [applied, setApplied] = useState<'live' | 'restart'>();
+  const sending = [
+    ...Object.keys(runtime.input ?? {}),
+    ...(settingsChanged ? ['protocolSettings'] : []),
+  ];
+  // The operator reads the schedule live; the rest takes a restart.
+  const needs =
+    applied === 'restart' || sending.some((field) => field !== 'schedule')
+      ? 'restart'
+      : sending.length > 0
+        ? 'live'
+        : applied;
+  // When a save applies: the connection alone at the next one. A restart
+  // erases a home pending deletion: never suggested then.
+  const savedWord = t(
+    !needs
+      ? 'toast.settingsNextConnection'
+      : needs === 'live' || workspace.homeDeletionPending
+        ? 'toast.saved'
+        : effectivePhase(workspace) === 'Running'
+          ? 'toast.settingsRestart'
+          : 'toast.settingsNextStart',
+  );
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
     title: t('portal.settings.leaveTitle'),
   });
-  const done = () => {
+  /** `saved`: what the server took, in the words of when it applies. */
+  const done = (saved?: string) => {
     guard.release();
     // Back must not reopen what was just saved.
     toPortal('workspaces', { replace: true });
+    if (saved) toastSuccess(saved);
   };
 
   // Taken by a save, given back only by its failure: isPending comes a render
@@ -198,7 +227,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
     }
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
-      { onSuccess: done, onError },
+      { onSuccess: () => done(savedWord), onError },
     );
   };
 
@@ -206,11 +235,13 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
     event.preventDefault();
     if (sent.current) return;
     sent.current = true;
-    const finish = profileChanged ? saveProfile : done;
+    const finish = profileChanged ? saveProfile : () => done(savedWord);
     if (!runtime.input && !settingsChanged) {
       // A refused change that was undone since.
       if (updateOverrides.isError) updateOverrides.reset();
-      finish();
+      // Nothing left to send: nothing to say either.
+      if (profileChanged) saveProfile();
+      else done(applied && savedWord);
       return;
     }
     // PATCH replaces the whole map. Unset = not sent.
@@ -227,6 +258,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
         onSuccess: () => {
           // A profile refused next must not have these sent again.
           runtime.markSaved(input);
+          setApplied(needs);
           if (settingsChanged)
             setSavedSettings({ over: polledSettings, settings: protocolSettings });
           finish();
@@ -275,6 +307,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             onCancel={() => toPortal('workspaces')}
             label={t('app.save')}
             disabled={saving}
+            changed={changed}
           />
         }
       >
@@ -286,6 +319,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
               {
                 id: 'connection',
                 label: t('portal.settingsTabConnection'),
+                changed: profileChanged || settingsChanged,
                 content: (
                   <div className="max-w-xl space-y-4">
                     {names.length > 0 ? (

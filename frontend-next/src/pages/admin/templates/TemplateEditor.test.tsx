@@ -10,7 +10,7 @@ import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage } from '@/types';
 import type { TemplateInput } from '@/hooks/useApi';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { useToastStore } from '@/stores/toastStore';
 import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock();
@@ -88,7 +88,7 @@ beforeEach(() => {
   apiMock.route('/api/v1/meta/override-fields', []);
   apiMock.route('/api/v1/meta/protocols', protocolMeta);
 });
-afterEach(() => useErrorToastStore.getState().dismiss());
+afterEach(() => useToastStore.getState().dismiss());
 
 /** The entry of one tab. Regex names: the ● injection badge and the
  * count pill join the entry's accessible name. */
@@ -360,7 +360,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     );
 
     expect(workload().value).toBe(broken);
-    expect(useErrorToastStore.getState().toast?.message).toBe(
+    expect(useToastStore.getState().toast?.message).toBe(
       en.admin.templatesPage.recommendationInvalidYaml,
     );
     // Nothing half-applied either.
@@ -589,6 +589,48 @@ describe('TemplateEditor — sectioned form', () => {
     expect(rights.getByText(en.admin.usersPage.groups)).toBeInTheDocument();
   });
 
+  it('marks the tabs holding a change not saved yet, and the footer, until it is undone', () => {
+    renderWithProviders(<TemplateEditor isNew={false} initial={withVnc} onClose={() => {}} />);
+    const dotted = () =>
+      [...document.querySelectorAll('[data-tab]')]
+        .filter((tab) => tab.querySelector(`[role="img"][aria-label="${en.tabs.changed}"]`))
+        .map((tab) => tab.getAttribute('data-tab'));
+    expect(dotted()).toEqual([]);
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+
+    const name = screen.getByLabelText<HTMLInputElement>(tp.displayName);
+    const stored = name.value;
+    fireEvent.change(name, { target: { value: `${stored} 2` } });
+    expect(dotted()).toEqual(['general']);
+    expect(entry(tp.tabGeneral)).toHaveAccessibleName(`${tp.tabGeneral} ${en.tabs.changed}`);
+    expect(screen.getByText(en.app.unsaved)).toBeInTheDocument();
+
+    // The workload is shown by two tabs: both hold its change.
+    const workload = document.querySelector<HTMLTextAreaElement>('[data-sub="workload"] textarea')!;
+    const text = workload.value;
+    fireEvent.change(workload, { target: { value: 'sidecars:\n  - name: helper\n' } });
+    expect(dotted()).toEqual(['general', 'containers', 'advanced']);
+
+    fireEvent.change(workload, { target: { value: text } });
+    fireEvent.change(name, { target: { value: stored } });
+    expect(dotted()).toEqual([]);
+    expect(screen.queryByText(en.app.unsaved)).toBeNull();
+  });
+
+  it('names each step on the check of a new template, with the way back to it', async () => {
+    renderNew(withVnc, '/?step=check');
+    const connection = within(screen.getByRole('region', { name: tp.steps.connection }));
+    expect(connection.getByText(/VNC/)).toBeInTheDocument();
+    await userEvent.click(
+      connection.getByRole('button', {
+        name: en.review.editSection.replace('{{section}}', tp.steps.connection),
+      }),
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: tp.stepTitle.connection }),
+    ).toBeInTheDocument();
+  });
+
   it('a catalog prefill marks the Advanced tab with ●, then its two sections until the tab is left', async () => {
     renderWithProviders(<TemplateEditor isNew={false} initial={initial} onClose={() => {}} />);
 
@@ -642,11 +684,12 @@ describe('TemplateEditor — sectioned form', () => {
       '[data-sub="workload"] textarea',
     ) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'sidecars:\n  - name: helper\n' } });
-    expect(entry(tp.containers).textContent).toBe(`${tp.containers} 1`);
+    // And the tab says it holds a change not saved yet.
+    expect(entry(tp.containers)).toHaveAccessibleName(`${tp.containers} 1 changed`);
     fireEvent.change(textarea, { target: { value: '' } });
-    expect(entry(tp.containers).textContent).toBe(tp.containers);
+    expect(entry(tp.containers)).toHaveAccessibleName(`${tp.containers} changed`);
     fireEvent.change(textarea, { target: { value: '{bad' } });
-    expect(entry(tp.containers).textContent).toBe(tp.containers);
+    expect(entry(tp.containers)).toHaveAccessibleName(`${tp.containers} changed`);
   });
 
   it('a submit with invalid workload YAML jumps to the Advanced tab, where its editor is', async () => {

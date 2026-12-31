@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import type { FileEntry, FilesState, FilesTransport } from '@/lib/sessionFiles';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { useToastStore } from '@/stores/toastStore';
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -116,7 +116,7 @@ export function SessionFiles({
   // closed by then.
   const transfer = async (kind: 'upload' | 'download', run: () => Promise<void>) => {
     patch({ busy: kind });
-    useErrorToastStore.getState().dismiss();
+    useToastStore.getState().dismiss();
     // A transfer in progress is not an idle session, however long it
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
@@ -124,7 +124,7 @@ export function SessionFiles({
       await run();
     } catch (e: unknown) {
       const reason = errorText(t, typeof e === 'number' ? e : 0);
-      useErrorToastStore.getState().show(t('overlay.filesTransferFailed', { reason }));
+      useToastStore.getState().show(t('overlay.filesTransferFailed', { reason }));
     } finally {
       clearInterval(keepActive);
       onActivity?.();

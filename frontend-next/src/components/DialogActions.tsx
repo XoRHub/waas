@@ -36,8 +36,11 @@ export function DialogActions({
   onAction,
   disabled,
   danger,
+  changed,
 }: {
   error?: string | null;
+  /** Of a form: it holds changes not saved yet. Said where no error is. */
+  changed?: boolean;
   onCancel: () => void;
   label: string;
   /** Absent: the button submits the dialog's form. */
@@ -46,12 +49,15 @@ export function DialogActions({
   /** 'destroy': the action destroys data for good. */
   danger?: boolean | 'destroy';
 }) {
+  const { t } = useTranslation();
   return (
     <>
-      {error && (
+      {error ? (
         <p role="alert" className="mr-auto text-sm text-danger">
           {error}
         </p>
+      ) : (
+        changed && <p className="mr-auto text-sm text-muted">{t('app.unsaved')}</p>
       )}
       <CancelButton onClick={onCancel} />
       <button
