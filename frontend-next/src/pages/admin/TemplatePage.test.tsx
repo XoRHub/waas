@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -72,7 +73,15 @@ const saveButton = () => screen.getByRole('button', { name: en.app.save });
 const description = () => screen.getByLabelText(tp.description);
 // A container of the template has a name too.
 const nameField = () =>
-  within(document.querySelector<HTMLElement>('[data-panel="general"]')!).getByLabelText(tp.name);
+  within(
+    document.querySelector<HTMLElement>('[data-panel="general"], [data-step="desktop"]')!,
+  ).getByLabelText(tp.name);
+const continueButton = () => screen.getByRole('button', { name: en.portal.create.continue });
+const mode = (name: string) =>
+  userEvent.click(
+    within(screen.getByRole('group', { name: tp.mode })).getByRole('button', { name }),
+  );
+const yamlEditor = () => screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
 /** Reads everything again, and waits for the templates to be back. */
 const readAgain = async () => {
   const reads = () => apiMock.api.get.mock.calls.filter(([path]) => path === TEMPLATES).length;
@@ -245,13 +254,88 @@ describe('TemplatePage', () => {
     await userEvent.type(nameField(), 'fresh');
     await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
     await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
-    await userEvent.click(screen.getByRole('button', { name: tp.tabConnection }));
+    await userEvent.click(continueButton());
+    expect(address()).toBe(`${LIST}/new?step=connection`);
     await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
     await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
-    await userEvent.click(saveButton());
+    // Size, Containers, Access, Options, then the check.
+    for (let i = 0; i < 5; i++) await userEvent.click(continueButton());
+    expect(address()).toBe(`${LIST}/new?step=check`);
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
     await leftTo(LIST);
     expect(apiMock.api.post).toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the step in the address: back returns to the one before, the values kept', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    await screen.findByRole('heading', { level: 1, name: tp.new });
+    await userEvent.type(nameField(), 'fresh');
+    await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
+    await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
+    await userEvent.click(continueButton());
+    expect(address()).toBe(`${LIST}/new?step=connection`);
+    // A step is no other page: nothing asks before it is left.
+    await browserBack();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(address()).toBe(`${LIST}/new`);
+    expect(nameField()).toHaveValue('fresh');
+    await browserBack();
+    expect(await leaveDialog()).toBeInTheDocument();
+  });
+
+  it('creates from the YAML on /new', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    await screen.findByRole('heading', { level: 1, name: tp.new });
+    await mode('YAML');
+    // What an empty form would save: the default home size included.
+    expect(parseYamlText(yamlEditor().value)).toMatchObject({ name: '', os: 'linux' });
+    expect(reloadAsks()).toBe(false);
+    const typed = {
+      name: 'fresh',
+      displayName: 'Fresh',
+      os: 'linux',
+      image: 'img:1',
+      protocols: [{ name: 'vnc', port: 5901, default: true }],
+    };
+    fireEvent.change(yamlEditor(), { target: { value: yamlText(typed) } });
+    expect(reloadAsks()).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    await leftTo(LIST);
+    expect(apiMock.api.post.mock.calls[0][1]).toEqual(typed);
+  });
+
+  it('takes what is typed in the YAML for unsaved changes, and reads a stored template back without complaint', async () => {
+    await edit();
+    await mode('YAML');
+    expect(saveButton()).toBeDisabled();
+    expect(reloadAsks()).toBe(false);
+
+    fireEvent.change(yamlEditor(), {
+      target: { value: yamlEditor().value.replace('A desktop', 'A desktop, typed') },
+    });
+    expect(saveButton()).toBeEnabled();
+    expect(reloadAsks()).toBe(true);
+    await browserBack();
+    await userEvent.click(within(await leaveDialog()).getByRole('button', { name: en.app.cancel }));
+    expect(yamlEditor().value).toContain('A desktop, typed');
+
+    // Every facet the server serves is one the YAML knows.
+    await mode(tp.modeForm);
+    expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
+    expect(description()).toHaveValue('A desktop, typed');
+    expect(nameField()).toBeDisabled();
+    await userEvent.click(saveButton());
+    await leftTo(LIST);
+    expect(apiMock.api.put.mock.calls[0][1]).toMatchObject({
+      name: 'tpl1',
+      description: 'A desktop, typed',
+      workload: stored.workloadSpec,
+      protocols: stored.protocols,
+      placement: stored.placement,
+      homeVolume: stored.homeVolume,
+      imageProfile: stored.imageProfile,
+    });
   });
 
   it('keeps what is being typed when the templates are read again', async () => {
@@ -284,7 +368,7 @@ describe('TemplatePage', () => {
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
     expect(await screen.findByRole('heading', { level: 1, name: tp.new })).toBeInTheDocument();
     expect(nameField()).toBeEnabled();
-    expect(saveButton()).toBeEnabled();
+    expect(continueButton()).toBeEnabled();
     expect(reloadAsks()).toBe(false);
     await userEvent.type(nameField(), 'fresh');
     expect(reloadAsks()).toBe(true);
@@ -343,6 +427,18 @@ describe('TemplatePage', () => {
       'containersBesideHint',
       'containersAgent',
       'containersFootprint',
+      'steps',
+      'stepTitle',
+      'stepIntro',
+      'mode',
+      'modeForm',
+      'modeSteps',
+      'protocolRequired',
+      'rightsPreview',
+      'rightsPreviewNote',
+      'rightsPreviewNone',
+      'check',
+      'yaml',
     ] as const;
     for (const key of keys) {
       expect(en.admin.templatesPage[key]).toBeTruthy();

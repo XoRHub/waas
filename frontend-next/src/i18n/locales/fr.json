@@ -723,6 +723,63 @@
       "containersBesideHint": "Les sidecars et les conteneurs init redémarrables, actifs aussi longtemps que l’espace.",
       "containersAgent": "Se règle dans l’onglet Connexion ; son ajout dépend de l’installation",
       "containersFootprint": "En continu à côté du bureau : {{value}}. Cela s’ajoute à la taille du bureau dans le quota de chaque utilisateur.",
+      "steps": {
+        "desktop": "Bureau",
+        "connection": "Connexion",
+        "size": "Taille",
+        "containers": "Conteneurs",
+        "access": "Accès",
+        "options": "Options",
+        "check": "Vérification"
+      },
+      "stepTitle": {
+        "desktop": "Quel bureau proposez-vous ?",
+        "connection": "Comment s’affiche-t-il ?",
+        "size": "De quoi a-t-il besoin ?",
+        "containers": "Faut-il d’autres conteneurs ?",
+        "access": "Qui peut l’utiliser ?",
+        "options": "Des besoins particuliers ?",
+        "check": "Tout est bon ?"
+      },
+      "stepIntro": {
+        "desktop": "L’image d’abord, puis ce que vos utilisateurs verront.",
+        "connection": "Le protocole décide de la fluidité, du son et des fichiers.",
+        "size": "Processeur, mémoire et place pour les fichiers.",
+        "containers": "Facultatif. Pour préparer le bureau avant son démarrage, ou faire tourner un service à côté.",
+        "access": "Et ce que chacun peut changer sur son espace.",
+        "options": "Tout est facultatif ici. Vous pouvez continuer sans rien remplir.",
+        "check": "Relisez avant de créer le modèle."
+      },
+      "mode": "Mode d’édition",
+      "modeForm": "Formulaire",
+      "modeSteps": "Étape par étape",
+      "protocolRequired": "Un modèle a besoin d’au moins un protocole.",
+      "rightsPreview": "Ce que l’utilisateur pourra modifier",
+      "rightsPreviewNote": "Dans la limite de ce que sa politique autorise aussi. Les administrateurs peuvent tout modifier.",
+      "rightsPreviewNone": "Rien : le modèle fixe tout. Les administrateurs peuvent tout de même tout modifier.",
+      "check": {
+        "none": "Aucun",
+        "everyone": "Tous ceux que l’image autorise",
+        "homeDefault": "Persistant, taille par défaut",
+        "homeEphemeral": "Non persistant : perdu à chaque arrêt"
+      },
+      "yaml": {
+        "label": "Modèle en YAML",
+        "hint": "Le modèle entier, tel que le formulaire l’enregistre. Ce que vous changez ici se retrouve dans le formulaire.",
+        "fix": "Corrigez d’abord le YAML. {{issue}}",
+        "mustBeMapping": "Le modèle doit être un mapping YAML (paires clé: valeur)",
+        "unknownKey": "{{field}} : clé inconnue",
+        "required": "{{field}} : obligatoire",
+        "wrongType": "{{field}} : doit être {{type}}",
+        "nameFixed": "name : un modèle enregistré garde son nom ({{name}})",
+        "types": {
+          "string": "du texte, entre guillemets au besoin",
+          "number": "un nombre",
+          "boolean": "true ou false",
+          "list": "une liste",
+          "mapping": "un mapping (paires clé: valeur)"
+        }
+      },
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",
       "homePersistent": "Home persistant",
       "homeDisableConfirm": "Retirer le home persistant ? Les volumes home des workspaces de ce modèle et toutes leurs données sont DÉFINITIVEMENT SUPPRIMÉS (tout de suite s'ils sont arrêtés, sinon à leur prochain redémarrage). Cette action est irréversible.",

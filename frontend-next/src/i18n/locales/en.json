@@ -723,6 +723,63 @@
       "containersBesideHint": "Sidecars and restartable init containers, running as long as the workspace.",
       "containersAgent": "Set in the Connection tab; whether it is added depends on the install",
       "containersFootprint": "Always on beside the desktop: {{value}}. This adds to the desktop's size in each user's quota.",
+      "steps": {
+        "desktop": "Desktop",
+        "connection": "Connection",
+        "size": "Size",
+        "containers": "Containers",
+        "access": "Access",
+        "options": "Options",
+        "check": "Check"
+      },
+      "stepTitle": {
+        "desktop": "Which desktop do you offer?",
+        "connection": "How is it displayed?",
+        "size": "What does it need?",
+        "containers": "Does it need other containers?",
+        "access": "Who can use it?",
+        "options": "Any special needs?",
+        "check": "All good?"
+      },
+      "stepIntro": {
+        "desktop": "The image first, then what your users will see.",
+        "connection": "The protocol decides how smooth it is, the sound and the files.",
+        "size": "Processor, memory and room for the files.",
+        "containers": "Optional. To prepare the desktop before it starts, or to run a service beside it.",
+        "access": "And what each of them may change on their workspace.",
+        "options": "Everything here is optional. You can continue without filling anything in.",
+        "check": "Read it through before you create the template."
+      },
+      "mode": "Editing mode",
+      "modeForm": "Form",
+      "modeSteps": "Step by step",
+      "protocolRequired": "A template needs at least one protocol.",
+      "rightsPreview": "What the user will be able to change",
+      "rightsPreviewNote": "As far as their policy allows it too. Administrators can change everything.",
+      "rightsPreviewNone": "Nothing: the template sets everything. Administrators can still change everything.",
+      "check": {
+        "none": "None",
+        "everyone": "Everyone the image allows",
+        "homeDefault": "Persistent, default size",
+        "homeEphemeral": "Not persistent: lost at every stop"
+      },
+      "yaml": {
+        "label": "Template as YAML",
+        "hint": "The whole template, as the form saves it. What you change here is found again in the form.",
+        "fix": "Fix the YAML first. {{issue}}",
+        "mustBeMapping": "The template must be a YAML mapping (key: value pairs)",
+        "unknownKey": "{{field}}: unknown key",
+        "required": "{{field}}: required",
+        "wrongType": "{{field}}: must be {{type}}",
+        "nameFixed": "name: a stored template keeps its name ({{name}})",
+        "types": {
+          "string": "text, in quotes if needed",
+          "number": "a number",
+          "boolean": "true or false",
+          "list": "a list",
+          "mapping": "a mapping (key: value pairs)"
+        }
+      },
       "prefillBadge": "Prefilled by the catalog — review before saving",
       "homePersistent": "Persistent home",
       "homeDisableConfirm": "Remove the persistent home? The home volumes of this template's workspaces and all their data are PERMANENTLY DELETED (at once when stopped, at their next restart otherwise). This cannot be undone.",

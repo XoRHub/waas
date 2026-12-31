@@ -8,10 +8,13 @@ export function RightsPanel({
   title,
   rights,
   isAdmin,
+  note,
 }: {
   title: string;
   rights: string[];
-  isAdmin: boolean;
+  isAdmin?: boolean;
+  /** In place of the sentence about the reader's own rights. */
+  note?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -28,11 +31,13 @@ export function RightsPanel({
         </ul>
       )}
       <p>
-        {isAdmin
-          ? t('portal.create.rightsAdmin')
-          : rights.length > 0
-            ? t('portal.create.rightsUser')
-            : t('portal.create.rightsNone')}
+        {note
+          ? note
+          : isAdmin
+            ? t('portal.create.rightsAdmin')
+            : rights.length > 0
+              ? t('portal.create.rightsUser')
+              : t('portal.create.rightsNone')}
       </p>
     </section>
   );

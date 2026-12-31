@@ -157,6 +157,7 @@ export function YamlEditor({
   validate,
   readOnly = false,
   placeholder,
+  label,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -168,6 +169,8 @@ export function YamlEditor({
   /** Keeps native selection/scroll/copy; only blocks typing. */
   readOnly?: boolean;
   placeholder?: string;
+  /** Names the editor where no visible label does. */
+  label?: string;
 }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -253,6 +256,7 @@ export function YamlEditor({
             setFocused(false);
             setReleased(false);
           }}
+          aria-label={label}
           aria-describedby={readOnly ? undefined : hintId}
           onScroll={syncScroll}
           rows={rows}

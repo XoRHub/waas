@@ -36,3 +36,15 @@ const canonical = (value: unknown): unknown => {
 
 export const sameOverride = (a: unknown, b: unknown): boolean =>
   JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
+/** What a user reads for the override fields that open it, in the order
+ * shown. A label for display: what may be overridden stays the server's
+ * registry. */
+export const RIGHT_GROUPS: readonly (readonly [label: string, fields: readonly string[]])[] = [
+  ['portal.runtime.resources', ['resources']],
+  ['portal.runtime.schedule', ['schedule']],
+  ['portal.settingsTabConnection', ['protocol', 'protocolParams']],
+  ['portal.runtime.environment', ['env']],
+  ['portal.runtime.metadata', ['metadata']],
+  ['portal.runtime.placement', ['nodeSelector', 'tolerations']],
+];
