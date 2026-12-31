@@ -228,7 +228,7 @@ describe('the page of an account', () => {
     await open();
 
     expect(section(up.activity).getByRole('listitem')).toHaveTextContent(
-      'workspace.created workspace · lab',
+      'Workspace created workspace.created Workspace · lab',
     );
     expect(screen.getByRole('link', { name: up.seeAudit })).toHaveAttribute(
       'href',

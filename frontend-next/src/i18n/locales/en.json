@@ -974,23 +974,33 @@
       "overridesAdmin": "Everything (administrator)"
     },
     "auditPage": {
+      "intro": "Who did what, when, and from which address.",
       "when": "When",
-      "actor": "Actor",
+      "who": "Who",
       "action": "Action",
-      "resource": "Resource",
-      "ip": "IP",
+      "resource": "On what",
+      "ip": "IP address",
       "empty": "No audit entries.",
-      "filterActor": "Actor…",
-      "filterAction": "Action prefix (e.g. workspace.)",
+      "person": "Person",
+      "personHint": "Sign-in name",
+      "type": "Action type",
+      "allTypes": "All",
+      "allOfGroup": "All: {{group}}",
       "filterFrom": "From",
       "filterTo": "To",
       "clearFilters": "Clear",
-      "pageOf": "Page {{page}} / {{pages}} — {{total}} entries",
+      "pageOf_one": "{{count}} action, page {{page}} of {{pages}}",
+      "pageOf_other": "{{count}} actions, page {{page}} of {{pages}}",
       "prev": "Previous",
       "next": "Next",
-      "noMatch": "No entries match the filters.",
+      "noMatch": "No action matches these filters.",
       "account": "Account: {{name}}",
-      "removeAccount": "(remove this filter)"
+      "removeAccount": "(remove this filter)",
+      "idleSweeper": "WaaS (idle pause)",
+      "sessionSweeper": "WaaS (session cleanup)",
+      "typedName": "typed name",
+      "invalidDate": "Invalid date in the address: it is not applied.",
+      "system": "WaaS (startup)"
     },
     "images": "Images",
     "policies": "Policies",
@@ -1524,6 +1534,95 @@
     },
     "keyboard": {
       "raw_keyboard": "Raw keyboard"
+    }
+  },
+  "audit": {
+    "action": {
+      "user": {
+        "logged_in": "Signed in",
+        "logged_out": "Signed out",
+        "login_failed": "Sign-in refused",
+        "created": "Account created",
+        "updated": "Account changed",
+        "profile_updated": "Profile changed",
+        "deleted": "Account deleted",
+        "provisioned_oidc": "Account created by SSO",
+        "role_synced_oidc": "Role synced by SSO",
+        "sso_linked": "Account linked to SSO",
+        "sso_link_conflict": "SSO refused: account conflict",
+        "sso_placement_conflict": "SSO refused: namespace conflict"
+      },
+      "session": {
+        "started": "Session opened",
+        "stream_ended": "Session stream ended",
+        "orphan_ended": "Orphan session closed",
+        "ended_with_workspace": "Sessions closed by deletion"
+      },
+      "workspace": {
+        "created": "Workspace created",
+        "deleted": "Workspace deleted",
+        "paused": "Workspace paused",
+        "resumed": "Workspace resumed",
+        "auto_paused": "Paused automatically",
+        "reloaded": "Workspace reloaded",
+        "resized": "Screen resized",
+        "overrides_applied": "Custom settings applied",
+        "overrides_updated": "Settings changed",
+        "denied": "Request refused"
+      },
+      "remote_workspace": {
+        "created": "Machine added",
+        "updated": "Machine changed",
+        "deleted": "Machine removed",
+        "woke": "Machine woken"
+      },
+      "volume": {
+        "deleted": "Volume deleted"
+      },
+      "workspace_template": {
+        "created": "Template created",
+        "updated": "Template changed",
+        "deleted": "Template deleted"
+      },
+      "policy": {
+        "created": "Policy created",
+        "updated": "Policy changed",
+        "deleted": "Policy deleted"
+      },
+      "catalog": {
+        "image_created": "Image added",
+        "image_updated": "Image changed",
+        "image_toggled": "Image enabled or disabled",
+        "image_synced": "Catalog sync",
+        "image_deleted": "Image deleted"
+      },
+      "branding": {
+        "updated": "Appearance changed",
+        "image_uploaded": "Appearance image uploaded",
+        "image_deleted": "Appearance image deleted"
+      }
+    },
+    "group": {
+      "user": "Accounts and sign-ins",
+      "session": "Sessions",
+      "workspace": "Workspaces",
+      "remote_workspace": "Remote machines",
+      "volume": "Volumes",
+      "workspace_template": "Templates",
+      "policy": "Policies",
+      "catalog": "Images",
+      "branding": "Appearance"
+    },
+    "resource": {
+      "user": "Account",
+      "session": "Session",
+      "workspace": "Workspace",
+      "remote_workspace": "Remote machine",
+      "volume": "Volume",
+      "workspace_template": "Template",
+      "workspacepolicy": "Policy",
+      "workspaceimage": "Image",
+      "branding": "Appearance"
     }
   }
 }

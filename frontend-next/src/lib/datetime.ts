@@ -18,6 +18,34 @@ export function formatDate(iso: string, language: string): string {
   return new Date(iso).toLocaleDateString(language, { dateStyle: 'medium' });
 }
 
+/** "Today, 9:42:07", "Yesterday, 20:00:00", else the day and the time. */
+export function formatWhen(iso: string, language: string, now = new Date()): string {
+  const at = new Date(iso);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
+  let day = formatDate(iso, language);
+  if (days === 0 || days === 1) {
+    day = new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(-days, 'day');
+  }
+  const time = at.toLocaleTimeString(language, { timeStyle: 'medium' });
+  return `${day.charAt(0).toLocaleUpperCase(language)}${day.slice(1)}, ${time}`;
+}
+
+/** The first instant of a YYYY-MM-DD day where the reader is, or its last
+ * one (`end`); nothing for what is not a day. */
+export function dayBound(day: string, end = false): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const at = new Date(`${day}T00:00:00`);
+  // 30 February rolls over to March instead of being refused.
+  if (at.getDate() !== Number(day.slice(8))) return undefined;
+  if (end) {
+    // By the calendar: a day is not always 24 hours.
+    at.setDate(at.getDate() + 1);
+    at.setTime(at.getTime() - 1);
+  }
+  return at.toISOString();
+}
+
 /** "3 min. ago", "2 hr. ago", in the language of the page. */
 export function formatAgo(iso: string, language: string, now = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
