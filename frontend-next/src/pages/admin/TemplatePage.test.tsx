@@ -79,7 +79,7 @@ const nameField = () =>
 const continueButton = () => screen.getByRole('button', { name: en.portal.create.continue });
 const mode = (name: string) =>
   userEvent.click(
-    within(screen.getByRole('group', { name: tp.mode })).getByRole('button', { name }),
+    within(screen.getByRole('group', { name: en.admin.editor.mode })).getByRole('button', { name }),
   );
 const yamlEditor = () => screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
 /** Reads everything again, and waits for the templates to be back. */
@@ -324,7 +324,7 @@ describe('TemplatePage', () => {
     expect(yamlEditor().value).toContain('A desktop, typed');
 
     // Every facet the server serves is one the YAML knows.
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
     expect(description()).toHaveValue('A desktop, typed');
     expect(nameField()).toBeDisabled();
@@ -433,9 +433,6 @@ describe('TemplatePage', () => {
       'steps',
       'stepTitle',
       'stepIntro',
-      'mode',
-      'modeForm',
-      'modeSteps',
       'protocolRequired',
       'rightsPreview',
       'rightsPreviewNote',

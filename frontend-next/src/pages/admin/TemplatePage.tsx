@@ -1,25 +1,14 @@
-import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { FormPanel, FormStatus } from '@/components/FormPage';
 import { useTemplates, type TemplateInput } from '@/hooks/useApi';
 import type { WorkspaceTemplate } from '@/types';
+import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
 import { TemplateEditor } from './templates/TemplateEditor';
 
 const LIST = '/admin/templates';
-const NEW = `${LIST}/new`;
 
-/**
- * Where a template is edited. "new" is a name the server accepts, and the
- * address of the creation: a template so named says in the query that it
- * exists.
- */
-export const templatePath = (name?: string) =>
-  name === undefined
-    ? NEW
-    : name === 'new'
-      ? `${NEW}?existing`
-      : `${LIST}/${encodeURIComponent(name)}`;
+/** Where a template is edited. */
+export const templatePath = itemPath(LIST);
 
 const EMPTY: TemplateInput = {
   name: '',
@@ -34,9 +23,7 @@ const EMPTY: TemplateInput = {
 
 /** The page of a template, new (no name in the address) or stored. */
 export function TemplatePage() {
-  const params = useParams();
-  const [search] = useSearchParams();
-  const name = params.name ?? (search.has('existing') ? 'new' : undefined);
+  const name = useItemName();
   return <TemplateOf key={name ?? ''} name={name} />;
 }
 
@@ -44,14 +31,7 @@ function TemplateOf({ name }: { name?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const templates = useTemplates();
-  // A save sends the whole template back: not one cached before the page
-  // opened.
-  const fresh = templates.isSuccess && templates.isFetchedAfterMount;
-  const found = templates.data?.data.find((tpl) => tpl.name === name);
-  // The form keeps the template it opened on, whatever the list becomes: read
-  // again, it must not write over what is being typed, nor close the form.
-  const [opened, setOpened] = useState<WorkspaceTemplate>();
-  if (!opened && fresh && found) setOpened(found);
+  const { opened, fresh } = useOpenedItem(templates, name);
 
   // What the server said of a save is shown by the list; back from there
   // must not reopen what was just saved.
@@ -60,14 +40,14 @@ function TemplateOf({ name }: { name?: string }) {
 
   if (name !== undefined && !opened)
     return (
-      <FormPanel back={t('admin.templates')} onBack={() => toList()} title={name}>
-        <FormStatus
-          pending={!fresh}
-          error={!fresh && templates.isError && t('app.error')}
-          notFound={t('admin.templatesPage.notFound')}
-          onRetry={() => void templates.refetch()}
-        />
-      </FormPanel>
+      <ItemStatus
+        back={t('admin.templates')}
+        onBack={() => toList()}
+        name={name}
+        list={templates}
+        fresh={fresh}
+        notFound={t('admin.templatesPage.notFound')}
+      />
     );
   return (
     <TemplateEditor

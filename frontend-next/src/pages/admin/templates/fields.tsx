@@ -33,6 +33,39 @@ export const FIELD_LABEL = 'text-sm font-semibold text-ink';
 /** In the control's column, under it. */
 export const FIELD_HINT = 'text-xs text-muted sm:col-start-2';
 
+/** Several controls of the page under one label on the left: a group, so
+ * that each reads with the name of its row. */
+export function FieldGroup({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const hintId = useId();
+  return (
+    <div
+      className={FIELD_ROW}
+      role="group"
+      aria-labelledby={id}
+      aria-describedby={hint ? hintId : undefined}
+    >
+      <span id={id} className={FIELD_LABEL}>
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
+      {hint && (
+        <p id={hintId} className={FIELD_HINT}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * One control of the page with its label on the left. `children` is the
  * control alone: the hint stays out of the label, so out of its name.

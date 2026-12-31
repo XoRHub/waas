@@ -750,9 +750,6 @@
         "options": "Everything here is optional. You can continue without filling anything in.",
         "check": "Read it through before you create the template."
       },
-      "mode": "Editing mode",
-      "modeForm": "Form",
-      "modeSteps": "Step by step",
       "protocolRequired": "A template needs at least one protocol.",
       "rightsPreview": "What the user will be able to change",
       "rightsPreviewNote": "As far as their policy allows it too. Administrators can change everything.",
@@ -766,23 +763,10 @@
       "yaml": {
         "label": "Template as YAML",
         "hint": "The whole template, as the form saves it. What you change here is found again in the form.",
-        "fix": "Fix the YAML first. {{issue}}",
         "mustBeMapping": "The template must be a YAML mapping (key: value pairs)",
-        "unknownKey": "{{field}}: unknown key",
-        "required": "{{field}}: required",
-        "wrongType": "{{field}}: must be {{type}}",
         "nameFixed": "name: a stored template keeps its name ({{name}})",
-        "emptyItem": "{{field}}: empty list item",
-        "mergeKey": "{{field}}: YAML merge keys (<<) are not supported, write the keys out",
         "notOnWindows": "{{field}}: not on a Windows template",
-        "formBroken": "This template cannot be shown as a form. Switch to YAML to fix it.",
-        "types": {
-          "string": "text, in quotes if needed",
-          "number": "a number",
-          "boolean": "true or false",
-          "list": "a list",
-          "mapping": "a mapping (key: value pairs)"
-        }
+        "formBroken": "This template cannot be shown as a form. Switch to YAML to fix it."
       },
       "prefillBadge": "Prefilled by the catalog — review before saving",
       "homePersistent": "Persistent home",
@@ -890,6 +874,24 @@
       "everyDay": "every day",
       "homeWiped": "Emptied at each pause"
     },
+    "editor": {
+      "mode": "Editing mode",
+      "modeForm": "Form",
+      "modeSteps": "Step by step",
+      "fix": "Fix the YAML first. {{issue}}",
+      "unknownKey": "{{field}}: unknown key",
+      "required": "{{field}}: required",
+      "wrongType": "{{field}}: must be {{type}}",
+      "emptyItem": "{{field}}: empty list item",
+      "mergeKey": "{{field}}: YAML merge keys (<<) are not supported, write the keys out",
+      "types": {
+        "string": "text, in quotes if needed",
+        "number": "a number",
+        "boolean": "true or false",
+        "list": "a list",
+        "mapping": "a mapping (key: value pairs)"
+      }
+    },
     "usersPage": {
       "new": "New user",
       "username": "Username",
@@ -940,7 +942,98 @@
       "singleImage": "Single image",
       "edit": "Edit {{name}}",
       "delete": "Delete {{name}}",
-      "deleteTitle": "Delete {{name}}?"
+      "deleteTitle": "Delete {{name}}?",
+      "notFound": "This image does not exist.",
+      "leaveTitle": "Leave without saving the image?",
+      "nameTaken": "An image named {{name}} already exists.",
+      "usedBy": "Used by",
+      "usedByNone": "No template uses it.",
+      "usedByNote": "The templates whose image this entry approves.",
+      "usedByDisabled": "Disabled: these templates can no longer create workspaces.",
+      "tabImage": "Image",
+      "tabSource": "Source",
+      "tabSizes": "Sizes",
+      "steps": {
+        "source": "Source",
+        "description": "Description",
+        "access": "Access and sizes",
+        "check": "Check"
+      },
+      "stepTitle": {
+        "source": "Where does it come from?",
+        "description": "How will it be recognised?",
+        "access": "Who can use it, and at what size?",
+        "check": "All good?"
+      },
+      "stepIntro": {
+        "source": "One precise image, or a catalog that WaaS keeps up to date.",
+        "description": "Its name, and what it can serve.",
+        "access": "An empty field means “no limit”.",
+        "check": "Read it over before adding the image."
+      },
+      "kind": "Type",
+      "kindImage": "One image",
+      "kindCatalog": "A catalog",
+      "kindImageHint": "One reference, approved as it is written.",
+      "kindCatalogHint": "Every image under a registry path, with a list kept up to date.",
+      "reference": "Reference",
+      "registry": "Registry",
+      "registryHint": "Every image under this path is covered.",
+      "listSource": "Image list",
+      "listSourceHint": "WaaS reads it again regularly and offers its images in the templates.",
+      "source": {
+        "none": "None",
+        "url": "Web address",
+        "configMap": "ConfigMap",
+        "secret": "Secret",
+        "registry": "{{type}} registry"
+      },
+      "listUrl": "Address",
+      "listUrlDefault": "Empty: the official address.",
+      "listName": "Name",
+      "listKey": "Key",
+      "listKeyDefault": "Empty: catalog.yaml.",
+      "channel": "Channel",
+      "channelHint": "The tag the list refers to. Empty: the default of the registry.",
+      "bearerSecret": "Authentication secret",
+      "bearerSecretHint": "Optional, if the list is protected: the Secret that holds the token, under the key “token”.",
+      "pullSecret": "Registry secret",
+      "pullSecretHint": "Optional, for a private registry.",
+      "displayName": "Display name",
+      "name": "Identifier",
+      "nameHint": "Lowercase letters, digits and dashes. Fixed after creation.",
+      "description": "Description",
+      "protocolsHint": "The ones the image can serve.",
+      "protocolRequired": "An image needs at least one protocol.",
+      "tagPolicy": "Accepted versions",
+      "tag": {
+        "defaultImage": "Default: all",
+        "defaultCatalog": "Default: precise version (tag)",
+        "digest": "Exact digest",
+        "tag": "Precise version (tag)",
+        "any": "All"
+      },
+      "architectures": "Architectures",
+      "architecturesHint": "Nothing checked: any node.",
+      "enabledHint": "A disabled image can no longer be used to create a workspace.",
+      "enabledYes": "Yes",
+      "enabledNo": "No",
+      "groupsHint": "No group: everyone.",
+      "sizeDefault": "Suggested size",
+      "sizeDefaultHint": "It comes before the one of the policy.",
+      "sizeMin": "Minimum",
+      "sizeMax": "Maximum",
+      "sizeHint": "Kubernetes quantities: 500m, 2, 4Gi.",
+      "none": "None",
+      "yaml": {
+        "label": "Image as YAML",
+        "hint": "The whole image, as the form saves it. What you change here is found again in the form. A key left empty is a key left out.",
+        "mustBeMapping": "The image must be a YAML mapping (key: value pairs)",
+        "nameFixed": "name: a stored image keeps its name ({{name}})",
+        "nameInvalid": "name: lowercase letters, digits and dashes only",
+        "oneOf": "{{fields}}: one is needed, and only one",
+        "authNeedsUrl": "catalog.auth: only with catalog.from.url"
+      }
     },
     "policiesPage": {
       "intro": "What each user or group may do. When several policies match someone, the one with the highest priority applies, as a whole."
@@ -969,7 +1062,6 @@
     "noUsage": "No workspace owners yet.",
     "gitopsNote": "Changes here edit the cluster CRDs directly; Git only seeds them (ArgoCD selfHeal must stay off for these kinds).",
     "newImage": "New image",
-    "editImage": "Edit image",
     "newPolicy": "New policy",
     "name": "Name",
     "invalidName": "Name must be a lowercase DNS-1123 label (a-z, 0-9, -).",

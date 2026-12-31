@@ -750,9 +750,6 @@
         "options": "Tout est facultatif ici. Vous pouvez continuer sans rien remplir.",
         "check": "Relisez avant de créer le modèle."
       },
-      "mode": "Mode d’édition",
-      "modeForm": "Formulaire",
-      "modeSteps": "Étape par étape",
       "protocolRequired": "Un modèle a besoin d’au moins un protocole.",
       "rightsPreview": "Ce que l’utilisateur pourra modifier",
       "rightsPreviewNote": "Dans la limite de ce que sa politique autorise aussi. Les administrateurs peuvent tout modifier.",
@@ -766,23 +763,10 @@
       "yaml": {
         "label": "Modèle en YAML",
         "hint": "Le modèle entier, tel que le formulaire l’enregistre. Ce que vous changez ici se retrouve dans le formulaire.",
-        "fix": "Corrigez d’abord le YAML. {{issue}}",
         "mustBeMapping": "Le modèle doit être un mapping YAML (paires clé: valeur)",
-        "unknownKey": "{{field}} : clé inconnue",
-        "required": "{{field}} : obligatoire",
-        "wrongType": "{{field}} : doit être {{type}}",
         "nameFixed": "name : un modèle enregistré garde son nom ({{name}})",
-        "emptyItem": "{{field}} : élément de liste vide",
-        "mergeKey": "{{field}} : les clés de fusion YAML (<<) ne sont pas prises en charge, écrivez les clés",
         "notOnWindows": "{{field}} : pas sur un template Windows",
-        "formBroken": "Ce template ne peut pas être affiché en formulaire. Passez en YAML pour le corriger.",
-        "types": {
-          "string": "du texte, entre guillemets au besoin",
-          "number": "un nombre",
-          "boolean": "true ou false",
-          "list": "une liste",
-          "mapping": "un mapping (paires clé: valeur)"
-        }
+        "formBroken": "Ce template ne peut pas être affiché en formulaire. Passez en YAML pour le corriger."
       },
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",
       "homePersistent": "Home persistant",
@@ -890,6 +874,24 @@
       "everyDay": "chaque jour",
       "homeWiped": "Vidé à chaque pause"
     },
+    "editor": {
+      "mode": "Mode d’édition",
+      "modeForm": "Formulaire",
+      "modeSteps": "Étape par étape",
+      "fix": "Corrigez d’abord le YAML. {{issue}}",
+      "unknownKey": "{{field}} : clé inconnue",
+      "required": "{{field}} : obligatoire",
+      "wrongType": "{{field}} : doit être {{type}}",
+      "emptyItem": "{{field}} : élément de liste vide",
+      "mergeKey": "{{field}} : les clés de fusion YAML (<<) ne sont pas prises en charge, écrivez les clés",
+      "types": {
+        "string": "du texte, entre guillemets au besoin",
+        "number": "un nombre",
+        "boolean": "true ou false",
+        "list": "une liste",
+        "mapping": "un mapping (paires clé: valeur)"
+      }
+    },
     "usersPage": {
       "new": "Nouvel utilisateur",
       "username": "Nom d'utilisateur",
@@ -940,7 +942,98 @@
       "singleImage": "Image seule",
       "edit": "Modifier {{name}}",
       "delete": "Supprimer {{name}}",
-      "deleteTitle": "Supprimer {{name}} ?"
+      "deleteTitle": "Supprimer {{name}} ?",
+      "notFound": "Cette image n’existe pas.",
+      "leaveTitle": "Quitter sans enregistrer l’image ?",
+      "nameTaken": "Une image nommée {{name}} existe déjà.",
+      "usedBy": "Utilisée par",
+      "usedByNone": "Aucun modèle ne l’utilise.",
+      "usedByNote": "Les modèles dont cette entrée approuve l’image.",
+      "usedByDisabled": "Désactivée : ces modèles ne peuvent plus créer d’espace.",
+      "tabImage": "Image",
+      "tabSource": "Source",
+      "tabSizes": "Tailles",
+      "steps": {
+        "source": "Source",
+        "description": "Description",
+        "access": "Accès et tailles",
+        "check": "Vérification"
+      },
+      "stepTitle": {
+        "source": "D’où vient-elle ?",
+        "description": "Comment la reconnaître ?",
+        "access": "Qui peut s’en servir, et avec quelle taille ?",
+        "check": "Tout est bon ?"
+      },
+      "stepIntro": {
+        "source": "Une image précise, ou un catalogue que WaaS garde à jour.",
+        "description": "Son nom, et ce qu’elle sait faire.",
+        "access": "Un champ vide veut dire « sans limite ».",
+        "check": "Relisez avant d’ajouter l’image."
+      },
+      "kind": "Type",
+      "kindImage": "Une image",
+      "kindCatalog": "Un catalogue",
+      "kindImageHint": "Une seule référence, approuvée telle qu’elle est écrite.",
+      "kindCatalogHint": "Toutes les images d’un chemin de registre, avec une liste tenue à jour.",
+      "reference": "Référence",
+      "registry": "Registre",
+      "registryHint": "Toutes les images de ce chemin sont couvertes.",
+      "listSource": "Liste des images",
+      "listSourceHint": "WaaS la relit régulièrement et propose ses images dans les modèles.",
+      "source": {
+        "none": "Aucune",
+        "url": "Adresse web",
+        "configMap": "ConfigMap",
+        "secret": "Secret",
+        "registry": "Registre {{type}}"
+      },
+      "listUrl": "Adresse",
+      "listUrlDefault": "Vide : l’adresse officielle.",
+      "listName": "Nom",
+      "listKey": "Clé",
+      "listKeyDefault": "Vide : catalog.yaml.",
+      "channel": "Canal",
+      "channelHint": "Le tag auquel la liste renvoie. Vide : celui par défaut du registre.",
+      "bearerSecret": "Secret d’authentification",
+      "bearerSecretHint": "Facultatif, si la liste est protégée : le Secret qui contient le jeton, sous la clé « token ».",
+      "pullSecret": "Secret du registre",
+      "pullSecretHint": "Facultatif, pour un registre privé.",
+      "displayName": "Nom affiché",
+      "name": "Identifiant",
+      "nameHint": "Minuscules, chiffres et tirets. Fixé après la création.",
+      "description": "Description",
+      "protocolsHint": "Ceux que l’image sait servir.",
+      "protocolRequired": "Une image a besoin d’au moins un protocole.",
+      "tagPolicy": "Versions acceptées",
+      "tag": {
+        "defaultImage": "Par défaut : toutes",
+        "defaultCatalog": "Par défaut : version précise (tag)",
+        "digest": "Empreinte exacte (digest)",
+        "tag": "Version précise (tag)",
+        "any": "Toutes"
+      },
+      "architectures": "Architectures",
+      "architecturesHint": "Rien de coché : n’importe quel nœud.",
+      "enabledHint": "Une image désactivée ne peut plus servir à créer un espace.",
+      "enabledYes": "Oui",
+      "enabledNo": "Non",
+      "groupsHint": "Aucun groupe : tout le monde.",
+      "sizeDefault": "Taille proposée",
+      "sizeDefaultHint": "Elle passe avant celle de la politique.",
+      "sizeMin": "Minimum",
+      "sizeMax": "Maximum",
+      "sizeHint": "Des quantités Kubernetes : 500m, 2, 4Gi.",
+      "none": "Aucun",
+      "yaml": {
+        "label": "Image en YAML",
+        "hint": "L’image entière, telle que le formulaire l’enregistre. Ce que vous changez ici se retrouve dans le formulaire. Une clé laissée vide est une clé absente.",
+        "mustBeMapping": "L’image doit être un mapping YAML (paires clé: valeur)",
+        "nameFixed": "name : une image enregistrée garde son nom ({{name}})",
+        "nameInvalid": "name : minuscules, chiffres et tirets seulement",
+        "oneOf": "{{fields}} : il en faut un, et un seul",
+        "authNeedsUrl": "catalog.auth : seulement avec catalog.from.url"
+      }
     },
     "policiesPage": {
       "intro": "Ce que chaque utilisateur ou groupe a le droit de faire. Quand plusieurs politiques correspondent à une personne, celle de plus haute priorité s’applique, en entier."
@@ -969,7 +1062,6 @@
     "noUsage": "Aucun propriétaire d'espace pour l'instant.",
     "gitopsNote": "Les modifications éditent directement les CRD du cluster ; Git ne fait que les amorcer (selfHeal ArgoCD désactivé pour ces kinds).",
     "newImage": "Nouvelle image",
-    "editImage": "Modifier l'image",
     "newPolicy": "Nouvelle politique",
     "name": "Nom",
     "invalidName": "Le nom doit être un label DNS-1123 minuscule (a-z, 0-9, -).",
