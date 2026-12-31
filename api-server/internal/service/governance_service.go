@@ -869,21 +869,15 @@ func (s *GovernanceService) AdminKnownGroups(ctx context.Context) ([]string, err
 			}
 		}
 	}
-	// Page through users to collect their mirrored groups.
-	for page := 1; ; page++ {
-		users, total, err := s.users.List(ctx, page, 200)
-		if err != nil {
-			return nil, fmt.Errorf("listing users: %w", err)
-		}
-		for i := range users {
-			for _, g := range users[i].Groups {
-				if g != "" {
-					set[g] = true
-				}
+	users, err := s.allUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range users {
+		for _, g := range users[i].Groups {
+			if g != "" {
+				set[g] = true
 			}
-		}
-		if page*200 >= total || len(users) == 0 {
-			break
 		}
 	}
 	out := make([]string, 0, len(set))
@@ -894,31 +888,47 @@ func (s *GovernanceService) AdminKnownGroups(ctx context.Context) ([]string, err
 	return out, nil
 }
 
-// AdminUsage is the consumption view: one row per user that owns at
-// least one workspace, with the policy currently governing them.
+// allUsers reads every account, page by page.
+func (s *GovernanceService) allUsers(ctx context.Context) ([]model.User, error) {
+	const pageSize = 200
+	var all []model.User
+	for page := 1; ; page++ {
+		users, total, err := s.users.List(ctx, page, pageSize)
+		if err != nil {
+			return nil, fmt.Errorf("listing users: %w", err)
+		}
+		all = append(all, users...)
+		if page*pageSize >= total || len(users) == 0 {
+			return all, nil
+		}
+	}
+}
+
+// AdminUsage is the consumption view: one row per account, with the
+// policy currently governing it, then one per owner whose account is gone
+// and who still holds workspaces or volumes.
 func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, error) {
 	images, policies, err := s.fetchAll(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// One inventory for every owner: listing per owner cost three LISTs
-	// per row.
+	// per row. The accounts are read whole for the same reason.
 	inv, err := policy.ListInventory(ctx, s.kube, s.namespace, "")
 	if err != nil {
 		return nil, err
 	}
+	users, err := s.allUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	owners := inv.Owners()
-	out := make([]model.UserUsage, 0, len(owners))
-	for _, ownerID := range owners {
+	out := make([]model.UserUsage, 0, len(users)+len(owners))
+	// user is nil for a deleted owner: resolved on the bare ID.
+	add := func(ownerID string, user *model.User) {
 		row := model.UserUsage{UserID: ownerID}
 		id := policy.Identity{Owner: ownerID}
-		// A deleted owner keeps its row, resolved on the bare ID. Any other
-		// failure would silently resolve limits without groups.
-		user, err := s.users.FindByID(ctx, ownerID)
-		if err != nil && !errors.Is(err, repository.ErrUserNotFound) {
-			return nil, err
-		}
-		if err == nil {
+		if user != nil {
 			row.Username = user.Username
 			row.Groups = user.Groups
 			id = identityFor(user)
@@ -934,6 +944,20 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 		row.Used = use.used
 		row.RunningWorkspaces = use.running
 		out = append(out, row)
+	}
+	// Also what keeps an account the pages returned twice (one created
+	// meanwhile shifts them) to a single row.
+	listed := make(map[string]bool, len(users))
+	for i := range users {
+		if !listed[users[i].ID] {
+			listed[users[i].ID] = true
+			add(users[i].ID, &users[i])
+		}
+	}
+	for _, ownerID := range owners {
+		if !listed[ownerID] {
+			add(ownerID, nil)
+		}
 	}
 	return out, nil
 }

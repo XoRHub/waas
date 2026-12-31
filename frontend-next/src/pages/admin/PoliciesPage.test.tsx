@@ -43,18 +43,7 @@ const contractors = {
 // Nothing but whom it is for: every right as an absent key means it.
 const bare = { name: 'bare', priority: 100, subjects: [{ kind: 'Group', name: 'x' }], limits: {} };
 
-const apiMock = createApiMock({
-  '/api/v1/admin/usage': [
-    {
-      userId: 'u1',
-      username: 'alice',
-      groups: ['dev'],
-      policy: 'devs',
-      workspaces: 2,
-      used: { cpu: '2', memory: '4Gi', storage: '10Gi' },
-    },
-  ],
-});
+const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
   get api() {
     return apiMock.api;
@@ -150,12 +139,10 @@ describe('the list of policies', () => {
     );
   });
 
-  it('keeps the usage table and the GitOps note under the list', async () => {
+  it('keeps the GitOps note under the list, and leaves the usage to the users list', async () => {
     renderWithProviders(<PoliciesPage />);
-    const usage = within(await screen.findByRole('table'));
-    expect(await usage.findByText('alice')).toBeInTheDocument();
-    expect(usage.getByText('4Gi')).toBeInTheDocument();
-    expect(screen.getByText(en.governance.gitopsNote)).toBeInTheDocument();
+    expect(await screen.findByText(en.governance.gitopsNote)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });
 

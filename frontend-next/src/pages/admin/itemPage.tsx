@@ -36,8 +36,15 @@ export function useOpenedItem<T extends { name: string }>(
   list: UseQueryResult<{ data: T[] }>,
   name?: string,
 ) {
+  return useOpened(
+    list,
+    list.data?.data.find((item) => item.name === name),
+  );
+}
+
+/** The same of any read: `found` is the item in what it answered. */
+export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   const fresh = list.isSuccess && list.isFetchedAfterMount;
-  const found = list.data?.data.find((item) => item.name === name);
   const [opened, setOpened] = useState<T>();
   if (!opened && fresh && found) setOpened(found);
   return { opened, fresh };

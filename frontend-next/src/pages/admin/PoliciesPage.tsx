@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { Right } from '@/components/RightsPanel';
-import { useAdminPolicies, useAdminUsage, useDeletePolicy } from '@/hooks/useApi';
+import { useAdminPolicies, useDeletePolicy } from '@/hooks/useApi';
 import type { PolicyModel } from '@/types';
 import { policyPath } from './PolicyPage';
 import {
@@ -131,51 +131,7 @@ export function PoliciesPage() {
           }
         />
       )}
-      <UsageSection />
       <p className="mt-6 text-xs text-muted">{t('governance.gitopsNote')}</p>
     </AdminPanel>
-  );
-}
-
-function UsageSection() {
-  const { t } = useTranslation();
-  const usage = useAdminUsage();
-
-  return (
-    <section className="mt-10">
-      <h2 className="mb-3 text-lg font-semibold text-ink">{t('governance.usage')}</h2>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-muted">
-            <tr>
-              <th className="px-4 py-3">{t('governance.user')}</th>
-              <th className="px-4 py-3">{t('governance.groups')}</th>
-              <th className="px-4 py-3">{t('governance.policy')}</th>
-              <th className="px-4 py-3">{t('governance.workspaces')}</th>
-              <th className="px-4 py-3">CPU</th>
-              <th className="px-4 py-3">RAM</th>
-              <th className="px-4 py-3">{t('governance.storage')}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {usage.isSuccess &&
-              usage.data.data.map((row) => (
-                <tr key={row.userId} className="text-ink">
-                  <td className="px-4 py-3">{row.username || row.userId}</td>
-                  <td className="px-4 py-3 text-xs">{row.groups?.join(', ') || '—'}</td>
-                  <td className="px-4 py-3">{row.policy || '—'}</td>
-                  <td className="px-4 py-3">{row.workspaces}</td>
-                  <td className="px-4 py-3">{row.used?.cpu ?? '—'}</td>
-                  <td className="px-4 py-3">{row.used?.memory ?? '—'}</td>
-                  <td className="px-4 py-3">{row.used?.storage ?? '—'}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-        {usage.isSuccess && usage.data.data.length === 0 && (
-          <p className="p-4 text-sm text-muted">{t('governance.noUsage')}</p>
-        )}
-      </div>
-    </section>
   );
 }

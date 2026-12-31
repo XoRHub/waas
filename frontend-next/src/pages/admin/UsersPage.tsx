@@ -1,286 +1,201 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import {
-  useCreateUser,
-  useDeleteUser,
-  useEffectivePolicy,
-  useUpdateUser,
-  useUsers,
-  type CreateUserInput,
-} from '@/hooks/useApi';
-import { Dialog } from '@/components/Dialog';
-import { DialogActions } from '@/components/DialogActions';
-import { GroupsPicker } from '@/components/GroupsPicker';
-import { useAuthStore } from '@/stores/authStore';
+import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
+import { fold } from '@/lib/fuzzy';
+import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
+import { Gauge, amountGauge, countGauge } from '@/sections/QuotaGauges';
+import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
+import { userPath } from './UserPage';
+import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField } from './shared';
+
+/** What a person is called: the name they chose, else the one they sign in with. */
+const nameOf = (user: User) => user.displayName || user.username;
 
 export function UsersPage() {
   const { t } = useTranslation();
+  const tp = (key: string, params?: Record<string, string | number>) =>
+    t(`admin.usersPage.${key}`, params ?? {});
   const users = useUsers();
+  const usage = useAdminUsage();
   const remove = useDeleteUser();
   const me = useAuthStore((s) => s.user);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<User | null>(null);
+  const [search, setSearch] = useState('');
+  const [deleting, setDeleting] = useState<User | null>(null);
+
+  const items = users.data?.data;
   // The list is one page (useUsers): say so when the server holds more.
-  const shown = users.data?.data.length ?? 0;
   const total = users.data?.meta?.total ?? 0;
+  // The policy and what is used come from another read, a row per account.
+  const usageOf = new Map(usage.data?.data.map((row) => [row.userId, row]));
+  const q = fold(search.trim());
+  const shown = (items ?? []).filter((user) =>
+    [user.username, user.displayName ?? '', user.email ?? '', ...(user.groups ?? [])].some((text) =>
+      fold(text).includes(q),
+    ),
+  );
+  const owned = deleting ? (usageOf.get(deleting.id)?.workspaces ?? 0) : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button onClick={() => setCreating(true)} className="btn-primary">
-          {t('admin.usersPage.new')}
-        </button>
+    <AdminPanel
+      title={t('admin.users')}
+      intro={tp('intro')}
+      action={
+        <Link to={userPath()} className="btn-outline py-2">
+          <span aria-hidden="true">+ </span>
+          {tp('new')}
+        </Link>
+      }
+    >
+      <div className="mt-6 space-y-3">
+        {users.isPending && <p className="text-muted">{t('app.loading')}</p>}
+        {users.isError && <p className="text-danger">{t('app.error')}</p>}
+        {usage.isError && (
+          <p role="alert" className="text-sm text-danger">
+            {tp('usageError')}
+          </p>
+        )}
+
+        {items && (
+          <>
+            <SearchField label={tp('search')} value={search} onChange={setSearch} />
+            {total > items.length && (
+              <p className="text-sm text-muted">
+                {tp('shownOfTotal', { shown: items.length, total })}
+              </p>
+            )}
+            {shown.length === 0 ? (
+              <p role="status" className="text-muted">
+                {tp('noMatch')}
+              </p>
+            ) : (
+              <DenseTable
+                columns={[
+                  tp('person'),
+                  tp('groups'),
+                  tp('policy'),
+                  t('portal.quotaWorkspaces'),
+                  t('portal.quotaRunning'),
+                  tp('compute'),
+                  t('portal.quotaStorage'),
+                  tp('lastLogin'),
+                ]}
+              >
+                {shown.map((user) => {
+                  const row = usageOf.get(user.id);
+                  const name = nameOf(user);
+                  // No policy: nothing is allowed, which no gauge says.
+                  const gauges = row?.policy
+                    ? [
+                        countGauge(t('portal.quotaWorkspaces'), row.workspaces, row.maxWorkspaces),
+                        countGauge(
+                          t('portal.quotaRunning'),
+                          row.runningWorkspaces,
+                          row.maxRunningWorkspaces,
+                        ),
+                        amountGauge(t, row, 'storage'),
+                      ]
+                    : undefined;
+                  const plain = row && [
+                    row.workspaces,
+                    row.runningWorkspaces,
+                    showQuantity(row.used?.storage ?? '0', parseMemory, displayMemory),
+                  ];
+                  const amount = (i: number) =>
+                    gauges ? <Gauge {...gauges[i]} compact /> : (plain?.[i] ?? '—');
+                  return (
+                    <tr key={user.id} className="border-t border-line">
+                      <td>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-bold break-words">{name}</span>
+                          {user.role === 'admin' && (
+                            <span className="chip bg-tint text-on-tint">{tp('admin')}</span>
+                          )}
+                          {!user.active && (
+                            <span className="chip bg-soft text-muted">{tp('inactive')}</span>
+                          )}
+                        </span>
+                        <span className="block max-w-xs text-xs break-all text-muted">
+                          {[user.displayName && user.username, user.email]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </td>
+                      <td className="max-w-48 break-words">
+                        {user.groups?.join(', ') || tp('noGroups')}
+                      </td>
+                      <td className="break-words">
+                        {!row ? (
+                          '—'
+                        ) : row.policy ? (
+                          row.policy
+                        ) : (
+                          <span className="text-danger">{tp('noPolicy')}</span>
+                        )}
+                      </td>
+                      <td className="min-w-24">{amount(0)}</td>
+                      <td className="min-w-24">{amount(1)}</td>
+                      <td className="whitespace-nowrap">
+                        {!row
+                          ? '—'
+                          : row.runningWorkspaces > 0
+                            ? showSizing(row.used ?? {})
+                            : tp('noCompute')}
+                      </td>
+                      <td className="min-w-28">{amount(2)}</td>
+                      <td className="whitespace-nowrap">
+                        {formatDateTime(user.lastLoginAt, { fallback: tp('never') })}
+                      </td>
+                      <td>
+                        <div className="flex items-center justify-end gap-1">
+                          <Link
+                            to={userPath(user.id)}
+                            aria-label={tp('edit', { name })}
+                            className="btn text-ink hover:bg-soft"
+                          >
+                            {t('app.edit')}
+                          </Link>
+                          {/* The server refuses it: nobody deletes their own account. */}
+                          {user.id !== me?.id && (
+                            <DeleteButton
+                              label={tp('delete', { name })}
+                              disabled={remove.isPending}
+                              onClick={() => setDeleting(user)}
+                            />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </DenseTable>
+            )}
+          </>
+        )}
       </div>
 
-      {users.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
-      {users.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
-
-      {total > shown && (
-        <p className="wallpaper-note text-sm">
-          {t('admin.usersPage.shownOfTotal', { shown, total })}
-        </p>
+      {deleting && (
+        <DeleteDialog
+          title={tp('deleteTitle', { name: nameOf(deleting) })}
+          warning={[
+            tp('deleteWarning'),
+            owned > 0 ? tp('deleteOwns', { count: owned }) : tp('deleteKeeps'),
+            deleting.sso && tp('deleteSso'),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          pending={remove.isPending}
+          onClose={() => setDeleting(null)}
+          onDelete={() =>
+            remove.mutate(deleting.id, {
+              // Refused or done, the answer is a toast: the dialog leaves it the screen.
+              onSettled: () => setDeleting((open) => (open?.id === deleting.id ? null : open)),
+            })
+          }
+        />
       )}
-
-      {users.isSuccess && (
-        <div className="panel overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-muted">
-              <tr>
-                <th className="px-4 py-3">{t('admin.usersPage.username')}</th>
-                <th className="px-4 py-3">{t('admin.usersPage.role')}</th>
-                <th className="px-4 py-3">{t('admin.usersPage.groups')}</th>
-                <th className="px-4 py-3">{t('admin.usersPage.maxWorkspaces')}</th>
-                <th className="px-4 py-3">{t('admin.usersPage.lastLogin')}</th>
-                <th className="px-4 py-3">{t('app.actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="text-ink">
-              {users.data.data.map((user) => (
-                <tr key={user.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3 font-medium">{user.username}</td>
-                  <td className="px-4 py-3">{user.role}</td>
-                  <td className="px-4 py-3">
-                    {user.groups && user.groups.length > 0 ? (
-                      <span className="flex flex-wrap gap-1">
-                        {user.groups.map((g) => (
-                          <span key={g} className="chip bg-soft text-muted">
-                            {g}
-                          </span>
-                        ))}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-muted">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">{user.maxWorkspaces}</td>
-                  <td className="px-4 py-3">
-                    {formatDateTime(user.lastLoginAt, { fallback: t('admin.usersPage.never') })}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="flex gap-3">
-                      <button
-                        onClick={() => setEditing(user)}
-                        className="text-sm text-primary hover:underline"
-                      >
-                        {t('app.edit')}
-                      </button>
-                      {user.id !== me?.id && (
-                        <button
-                          onClick={() => {
-                            if (window.confirm(t('admin.usersPage.deleteConfirm'))) {
-                              remove.mutate(user.id);
-                            }
-                          }}
-                          className="text-sm text-danger hover:underline"
-                        >
-                          {t('app.delete')}
-                        </button>
-                      )}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {creating && <CreateUserDialog onClose={() => setCreating(false)} />}
-      {editing && <EditUserDialog user={editing} onClose={() => setEditing(null)} />}
-    </div>
-  );
-}
-
-/**
- * Edit an account's platform-owned fields. Groups are the WorkspacePolicy
- * matching key: editable here as long as (or in complement of) SSO login,
- * which overwrites them at each login. The dialog shows live which policy
- * the current groups resolve to, via the same evaluator the webhook runs.
- */
-function EditUserDialog({ user, onClose }: { user: User; onClose: () => void }) {
-  const { t } = useTranslation();
-  const update = useUpdateUser();
-  const effective = useEffectivePolicy(user.id);
-  const [role, setRole] = useState<string>(user.role);
-  const [maxWorkspaces, setMaxWorkspaces] = useState(user.maxWorkspaces);
-  // Same selector as creation, pre-filled with the account's current
-  // groups; submission sends the COMPLETE list (state, not a diff).
-  const [groups, setGroups] = useState<string[]>(user.groups ?? []);
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    update.mutate({ id: user.id, input: { role, maxWorkspaces, groups } }, { onSuccess: onClose });
-  };
-
-  const report = effective.data?.data;
-
-  return (
-    <Dialog
-      title={t('admin.usersPage.edit', { username: user.username })}
-      onClose={onClose}
-      onSubmit={onSubmit}
-      maxWidth="max-w-lg"
-      footer={
-        <DialogActions
-          error={update.error?.message}
-          onCancel={onClose}
-          label={t('app.save')}
-          disabled={update.isPending}
-        />
-      }
-    >
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
-        <select className="field mt-1" value={role} onChange={(e) => setRole(e.target.value)}>
-          <option value="user">user</option>
-          <option value="admin">admin</option>
-        </select>
-      </label>
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.maxWorkspaces')}</span>
-        <input
-          type="number"
-          min={0}
-          className="field mt-1"
-          value={maxWorkspaces}
-          onChange={(e) => setMaxWorkspaces(Number(e.target.value))}
-        />
-      </label>
-      <GroupsPicker value={groups} onChange={setGroups} hint={t('admin.usersPage.groupsHint')} />
-
-      {report && (
-        <div className="rounded-md bg-soft p-3 text-sm">
-          <p className="font-medium text-ink">
-            {t('admin.usersPage.effectivePolicy')}:{' '}
-            {report.effective ? (
-              <span className="text-primary">
-                {report.effective.name} (priority {report.effective.priority})
-              </span>
-            ) : (
-              <span className="text-danger">{t('admin.usersPage.noPolicy')}</span>
-            )}
-          </p>
-          <ul className="mt-1 space-y-0.5 text-xs text-muted">
-            {report.evaluated.map((p) => (
-              <li key={p.name}>
-                {p.selected ? '▶ ' : p.matched ? '✓ ' : '✗ '}
-                {p.name} (prio {p.priority}
-                {p.via ? `, via ${p.via}` : ''})
-              </li>
-            ))}
-          </ul>
-          {report.warnings?.map((warning) => (
-            <p key={warning} className="mt-1 text-xs text-wait-fg">
-              ⚠ {warning}
-            </p>
-          ))}
-        </div>
-      )}
-    </Dialog>
-  );
-}
-
-function CreateUserDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
-  const create = useCreateUser();
-  const [input, setInput] = useState<CreateUserInput>({
-    username: '',
-    email: '',
-    password: '',
-    role: 'user',
-  });
-  const [groups, setGroups] = useState<string[]>([]);
-
-  const set = (patch: Partial<CreateUserInput>) => setInput((prev) => ({ ...prev, ...patch }));
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    create.mutate(
-      { ...input, groups: groups.length > 0 ? groups : undefined },
-      { onSuccess: onClose },
-    );
-  };
-
-  return (
-    <Dialog
-      title={t('admin.usersPage.new')}
-      onClose={onClose}
-      onSubmit={onSubmit}
-      footer={
-        <DialogActions
-          error={create.error?.message}
-          onCancel={onClose}
-          label={t('app.create')}
-          disabled={create.isPending}
-        />
-      }
-    >
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.username')}</span>
-        <input
-          className="field mt-1"
-          value={input.username}
-          onChange={(e) => set({ username: e.target.value })}
-          required
-        />
-      </label>
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.email')}</span>
-        <input
-          type="email"
-          className="field mt-1"
-          value={input.email}
-          onChange={(e) => set({ email: e.target.value })}
-        />
-      </label>
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.password')}</span>
-        <input
-          type="password"
-          className="field mt-1"
-          value={input.password}
-          onChange={(e) => set({ password: e.target.value })}
-          required
-        />
-      </label>
-      <label className="block">
-        <span className="text-sm text-muted">{t('admin.usersPage.role')}</span>
-        <select
-          className="field mt-1"
-          value={input.role}
-          onChange={(e) => set({ role: e.target.value })}
-        >
-          <option value="user">user</option>
-          <option value="admin">admin</option>
-        </select>
-      </label>
-      <GroupsPicker
-        value={groups}
-        onChange={setGroups}
-        hint={t('admin.usersPage.createGroupsHint')}
-      />
-    </Dialog>
+    </AdminPanel>
   );
 }

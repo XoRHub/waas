@@ -14,6 +14,9 @@ interface GaugeProps {
   limit?: string;
   parse: (q: string) => number;
   unit?: string;
+  /** In a table cell, under the heading that names it: the amount, then the
+   * bar, and no label in sight. */
+  compact?: boolean;
 }
 
 const isFull = ({ used, limit, parse }: GaugeProps) => limit != null && parse(used) >= parse(limit);
@@ -25,7 +28,8 @@ const fillColor = (ratio: number) => {
   return 'bg-quota-1';
 };
 
-function Gauge({ label, used, limit, parse, unit = '' }: GaugeProps) {
+export function Gauge(props: GaugeProps) {
+  const { label, used, limit, parse, unit = '', compact } = props;
   const { t } = useTranslation();
   const max = limit == null ? NaN : parse(limit);
   const show = (q: string, suffix: string) =>
@@ -35,8 +39,14 @@ function Gauge({ label, used, limit, parse, unit = '' }: GaugeProps) {
     limit == null ? '∞' : show(limit, unit)
   }`;
   const text = (
-    <div className="flex flex-col text-sm sm:flex-row sm:flex-wrap sm:justify-between sm:gap-x-2">
-      <span>{label}</span>
+    <div
+      className={
+        compact
+          ? `text-sm whitespace-nowrap ${isFull(props) ? 'text-danger' : ''}`
+          : 'flex flex-col text-sm sm:flex-row sm:flex-wrap sm:justify-between sm:gap-x-2'
+      }
+    >
+      {!compact && <span>{label}</span>}
       {limit == null ? (
         // The sign is for the eyes; screen readers get the word.
         <span className="font-semibold">
@@ -85,7 +95,20 @@ const AMOUNTS = {
 };
 type AmountKey = keyof typeof AMOUNTS;
 
-const amountGauge = (t: TFunction, q: QuotaStatus, key: AmountKey): GaugeProps => ({
+/** A number of things against the most allowed (absent: unlimited). */
+export const countGauge = (label: string, used: number, limit?: number): GaugeProps => ({
+  label,
+  used: String(used),
+  limit: limit?.toString(),
+  parse: Number,
+});
+
+/** An amount used against its cap, as the quota or a usage row says them. */
+export const amountGauge = (
+  t: TFunction,
+  q: Pick<QuotaStatus, 'used' | 'limits'>,
+  key: AmountKey,
+): GaugeProps => ({
   ...AMOUNTS[key],
   label: t(AMOUNTS[key].label),
   used: q.used?.[key] ?? '0',
@@ -122,14 +145,8 @@ export function QuotaGauges() {
   if (!q) return null;
   if (!q.policy) return <Notice>{t('portal.quotaNoPolicy')}</Notice>;
 
-  const count = (label: string, used: number, limit?: number): GaugeProps => ({
-    label,
-    used: String(used),
-    limit: limit?.toString(),
-    parse: Number,
-  });
-  const workspaces = count(t('portal.quotaWorkspaces'), q.usedWorkspaces, q.maxWorkspaces);
-  const running = count(t('portal.quotaRunning'), q.runningWorkspaces, q.maxRunningWorkspaces);
+  const workspaces = countGauge(t('portal.quotaWorkspaces'), q.usedWorkspaces, q.maxWorkspaces);
+  const running = countGauge(t('portal.quotaRunning'), q.runningWorkspaces, q.maxRunningWorkspaces);
   // The server's number (same computation as the admission enforcement),
   // retained volumes included.
   const storage = amountGauge(t, q, 'storage');
