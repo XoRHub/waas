@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
-import { GovernancePage } from './GovernancePage';
+import { PoliciesPage } from './PoliciesPage';
 
 // Server-generated schema scaffold (every field present): the editor
 // seeds from it and deep-merges the edited object over it.
@@ -21,41 +21,6 @@ const policyScaffold = [
 ].join('\n');
 
 const apiMock = createApiMock({
-  '/api/v1/admin/images': [
-    {
-      name: 'ubuntu',
-      displayName: 'Ubuntu Desktop',
-      image: 'registry.example/ubuntu:24.04',
-      protocols: ['vnc', 'rdp'],
-      allowedGroups: ['devs'],
-      enabled: true,
-    },
-    {
-      name: 'windows',
-      displayName: 'Windows 11',
-      image: 'registry.example/win:11',
-      protocols: ['rdp'],
-      enabled: false,
-    },
-    {
-      name: 'xorhub-registry',
-      displayName: 'XorHub images',
-      registry: 'ghcr.io/xorhub/waas-workspace-images',
-      protocols: ['vnc'],
-      enabled: true,
-      catalog: { source: 'Fetched', lastSyncTime: '2026-07-01T10:00:00Z' },
-      catalogSource: { from: { url: 'https://example.com/catalog.yaml' } },
-      discovered: [{ image: 'ghcr.io/xorhub/waas-workspace-images/firefox:1@sha256:def' }],
-    },
-    {
-      name: 'broken-registry',
-      displayName: 'Broken registry',
-      registry: 'docker.io/broken',
-      protocols: ['vnc'],
-      enabled: true,
-      catalog: { lastSyncError: 'fetching catalog: HTTP 500' },
-    },
-  ],
   '/api/v1/admin/policies': [
     {
       name: 'devs-policy',
@@ -84,7 +49,6 @@ const apiMock = createApiMock({
     { name: 'homeSize', description: 'Home volume size' },
   ],
   '/api/v1/meta/scaffold/workspacepolicy': { scaffold: policyScaffold },
-  '/api/v1/meta/scaffold/workspaceimage': { scaffold: 'displayName: ""\nimage: ""\nenabled: true' },
 });
 vi.mock('@/lib/api', () => ({
   get api() {
@@ -100,21 +64,16 @@ beforeEach(() => {
 
 const renderPage = () => {
   signIn({ username: 'root', role: 'admin' });
-  renderWithProviders(<GovernancePage />);
+  renderWithProviders(<PoliciesPage />);
 };
 
-describe('GovernancePage sections', () => {
-  it('renders catalog, policies and usage from the API', async () => {
+describe('PoliciesPage sections', () => {
+  it('renders policies, usage and the GitOps note from the API', async () => {
     renderPage();
-    // Catalog row.
-    expect(await screen.findByText('Ubuntu Desktop')).toBeInTheDocument();
-    expect(screen.getByText('vnc, rdp')).toBeInTheDocument();
-    expect(screen.getAllByText(en.governance.enabled).length).toBeGreaterThan(0);
-    expect(screen.getByText(en.governance.disabled)).toBeInTheDocument();
     // Policy card ('devs-policy' also shows in the usage table: scope
     // to the card heading).
     expect(
-      await screen.findByRole('heading', { level: 3, name: 'devs-policy' }),
+      await screen.findByRole('heading', { level: 2, name: 'devs-policy' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Group:devs')).toBeInTheDocument();
     expect(screen.getByText('cpu=2')).toBeInTheDocument();
@@ -124,113 +83,7 @@ describe('GovernancePage sections', () => {
     // Usage row.
     expect(await screen.findByText('alice')).toBeInTheDocument();
     expect(screen.getByText('4Gi')).toBeInTheDocument();
-  });
-});
-
-describe('catalog kill-switch', () => {
-  it('disables an enabled image through the right endpoint', async () => {
-    renderPage();
-    const row = (await screen.findByText('Ubuntu Desktop')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.governance.disable }));
-    await waitFor(() =>
-      expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/admin/images/ubuntu/disable'),
-    );
-  });
-
-  it('enables a disabled image through the right endpoint', async () => {
-    renderPage();
-    const row = (await screen.findByText('Windows 11')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.governance.enable }));
-    await waitFor(() =>
-      expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/admin/images/windows/enable'),
-    );
-  });
-});
-
-describe('catalog sync', () => {
-  it('offers Sync now only on catalog-backed images', async () => {
-    renderPage();
-    const catalogRow = (await screen.findByText('XorHub images')).closest('tr')!;
-    expect(
-      within(catalogRow).getByRole('button', { name: en.governance.syncNow }),
-    ).toBeInTheDocument();
-    const plainRow = screen.getByText('Ubuntu Desktop').closest('tr')!;
-    expect(
-      within(plainRow).queryByRole('button', { name: en.governance.syncNow }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('forces a re-fetch through the right endpoint', async () => {
-    renderPage();
-    const row = (await screen.findByText('XorHub images')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.governance.syncNow }));
-    await waitFor(() =>
-      expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/admin/images/xorhub-registry/sync'),
-    );
-  });
-
-  it('shows the last sync time, entry count and sync error', async () => {
-    renderPage();
-    const syncedRow = (await screen.findByText('XorHub images')).closest('tr')!;
-    // formatDateTime uses toLocaleString: assert via the same helper.
-    expect(
-      within(syncedRow).getByText(
-        (text) =>
-          text.includes(new Date('2026-07-01T10:00:00Z').toLocaleString()) &&
-          text.includes('1 entry'),
-      ),
-    ).toBeInTheDocument();
-    const brokenRow = screen.getByText('Broken registry').closest('tr')!;
-    expect(within(brokenRow).getByText(en.governance.syncNever)).toBeInTheDocument();
-    expect(within(brokenRow).getByText(/fetching catalog: HTTP 500/)).toBeInTheDocument();
-  });
-});
-
-describe('image editor round-trip', () => {
-  it('keeps the catalog sync source in the submitted body (no silent wipe)', async () => {
-    renderPage();
-    const row = (await screen.findByText('XorHub images')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.app.edit }));
-    const editor = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
-    // The spec source (echoed as catalogSource) seeds the editor under
-    // the payload key `catalog`.
-    await waitFor(() => expect(editor.value).toContain('https://example.com/catalog.yaml'));
-
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
-    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
-    const [path, body] = apiMock.api.put.mock.calls[0] as unknown as [
-      string,
-      Record<string, unknown>,
-    ];
-    expect(path).toBe('/api/v1/admin/images/xorhub-registry');
-    expect(body.catalog).toEqual({ from: { url: 'https://example.com/catalog.yaml' } });
-    // The echo key and the read-only projections never reach the payload.
-    expect(body.catalogSource).toBeUndefined();
-    expect(body.name).toBeUndefined();
-    expect(body.discovered).toBeUndefined();
-  });
-});
-
-describe('catalog delete', () => {
-  it('deletes an entry after confirmation through the right endpoint', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    renderPage();
-    const row = (await screen.findByText('Ubuntu Desktop')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.app.delete }));
-    expect(confirm).toHaveBeenCalledWith(en.governance.deleteImageConfirm);
-    await waitFor(() =>
-      expect(apiMock.api.delete).toHaveBeenCalledWith('/api/v1/admin/images/ubuntu'),
-    );
-    confirm.mockRestore();
-  });
-
-  it('does nothing when the confirmation is declined', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    renderPage();
-    const row = (await screen.findByText('Ubuntu Desktop')).closest('tr')!;
-    await userEvent.click(within(row).getByRole('button', { name: en.app.delete }));
-    expect(apiMock.api.delete).not.toHaveBeenCalled();
-    confirm.mockRestore();
+    expect(screen.getByText(en.governance.gitopsNote)).toBeInTheDocument();
   });
 });
 
@@ -238,7 +91,7 @@ describe('policy delete', () => {
   it('deletes a policy after confirmation through the right endpoint', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
-    const heading = await screen.findByRole('heading', { level: 3, name: 'devs-policy' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'devs-policy' });
     const card = heading.closest('div')!.parentElement!;
     await userEvent.click(within(card).getByRole('button', { name: en.app.delete }));
     expect(confirm).toHaveBeenCalledWith(en.governance.deletePolicyConfirm);
@@ -252,7 +105,7 @@ describe('policy delete', () => {
 describe('policy editor', () => {
   const openEditor = async () => {
     renderPage();
-    const heading = await screen.findByRole('heading', { level: 3, name: 'devs-policy' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'devs-policy' });
     const card = heading.closest('div')!.parentElement!;
     await userEvent.click(within(card).getByRole('button', { name: en.app.edit }));
     // Seeded once the scaffold arrives: scaffold deep-merged with the

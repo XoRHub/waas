@@ -927,22 +927,31 @@
       "next": "Next",
       "noMatch": "No entries match the filters."
     },
-    "governance": "Governance"
+    "images": "Images",
+    "policies": "Policies",
+    "imagesPage": {
+      "intro": "The catalog of approved images. A disabled image can no longer be used to create a workspace or resume a paused one; running workspaces are not affected.",
+      "search": "Search images",
+      "noMatch": "No image matches your search.",
+      "access": "Access",
+      "enabled": "Enabled",
+      "enabledSwitch": "Enabled: {{name}}",
+      "sync": "Sync now: {{name}}",
+      "singleImage": "Single image",
+      "edit": "Edit {{name}}",
+      "delete": "Delete {{name}}",
+      "deleteTitle": "Delete {{name}}?"
+    },
+    "policiesPage": {
+      "intro": "What each user or group may do. When several policies match someone, the one with the highest priority applies, as a whole."
+    }
   },
   "governance": {
-    "catalog": "Image catalog",
     "image": "Image",
-    "reference": "Reference",
     "protocols": "Protocols",
     "groups": "Groups",
-    "status": "Status",
-    "enabled": "Enabled",
-    "disabled": "Disabled",
-    "enable": "Enable",
-    "disable": "Disable",
     "everyone": "Everyone",
     "noImages": "No catalog entries yet.",
-    "policies": "Policies",
     "priority": "priority",
     "subjects": "Subjects",
     "maxWorkspaces": "Max workspaces",
@@ -972,7 +981,7 @@
     "syncEntries_one": "{{count}} entry",
     "syncEntries_other": "{{count}} entries",
     "syncFailed": "Last sync failed",
-    "deleteImageConfirm": "Delete this catalog entry? Templates and workspaces built on it lose their approval.",
+    "deleteImageConfirm": "This cannot be undone; disabling the image can. Templates are kept and running workspaces keep running. Templates using this image can no longer create workspaces, and their paused workspaces can no longer be resumed, by hand or by a schedule. If another catalog entry covers the image, that entry's rules apply instead.",
     "deletePolicyConfirm": "Delete this policy? Affected users fall back to the next matching policy — or are denied if none matches.",
     "validation": {
       "policyMustBeMapping": "the policy must be a YAML mapping",

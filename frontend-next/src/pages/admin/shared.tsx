@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Dialog } from '@/components/Dialog';
+import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
 
 // The pieces the redesigned admin pages have in common.
@@ -98,5 +100,39 @@ export function DeleteButton({
     >
       <Icon name="trash" />
     </button>
+  );
+}
+
+/** The confirmation of a delete, saying what it takes with it. */
+export function DeleteDialog({
+  title,
+  warning,
+  pending,
+  onClose,
+  onDelete,
+}: {
+  title: string;
+  warning: string;
+  pending: boolean;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      footer={
+        <DialogActions
+          onCancel={onClose}
+          label={t('app.delete')}
+          onAction={onDelete}
+          disabled={pending}
+          danger
+        />
+      }
+    >
+      <p className="text-sm break-words text-ink">{warning}</p>
+    </Dialog>
   );
 }
