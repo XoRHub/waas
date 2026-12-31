@@ -5,13 +5,17 @@ import { useSearchParams } from 'react-router';
  * browser's back find it again. An unknown one reads as the first. */
 export function useStepParam<S extends string>(steps: readonly S[]) {
   const [params, setParams] = useSearchParams();
-  const goTo = (step: S) =>
+  const current = steps.find((s) => s === params.get('step')) ?? steps[0];
+  // Staying where it is (a Continue refused) adds nothing to the history.
+  const goTo = (step: S) => {
+    if (step === current) return;
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('step', step);
       return next;
     });
-  return [steps.find((s) => s === params.get('step')) ?? steps[0], goTo] as const;
+  };
+  return [current, goTo] as const;
 }
 
 /** Each step starts at its title, at the top of the page. Not when the focus

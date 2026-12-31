@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { stringify as yamlStringify } from 'yaml';
 import {
@@ -63,14 +71,25 @@ import { readTemplate, templateValidator } from './templateYaml';
 import { validateClaimSpec, validateWorkload } from './validate';
 
 // An env list or a sizing / placement object emptied again says what an
-// absent one does.
+// absent one does. The workload is compared as its text.
 const EMPTIABLE = ['env', 'requests', 'limits', 'placement'];
 const comparable = (input: TemplateInput) =>
-  JSON.stringify(input, (key, value: unknown) =>
+  JSON.stringify({ ...input, workload: undefined }, (key, value: unknown) =>
     EMPTIABLE.includes(key) && value && Object.values(value).every((v) => v === undefined)
       ? undefined
       : value,
   );
+
+/** Shows `fallback` in place of a form that cannot be drawn (a passthrough
+ * block of a shape no field expects): the editor above keeps what it holds,
+ * and its YAML mode can fix it. */
+class FormGuard extends Component<{ fallback: ReactNode; children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 // A new template is asked for in this order; a stored one shows the same
 // sections as tabs.
@@ -919,102 +938,110 @@ export function TemplateEditor({
             )}
           {/* Mounted behind the YAML: what its editors hold is found again. */}
           <div key={formKey} hidden={!!yaml}>
-            {stepped ? (
-              <>
-                <div className="border-b border-line pb-5">
-                  <Stepper
-                    steps={STEPS.map((id) => ({
-                      id,
-                      label: t(`admin.templatesPage.steps.${id}`),
-                    }))}
-                    current={step}
-                    // Seven steps, beside the admin nav.
-                    dense
-                    label={t('portal.create.progress', {
-                      step: position + 1,
-                      total: STEPS.length,
-                    })}
-                    onSelect={open}
-                  />
-                </div>
-                <div className="pt-5">
-                  {beside(
-                    <>
-                      <h2
-                        ref={title}
-                        tabIndex={-1}
-                        className="text-lg font-bold text-ink outline-none"
-                      >
-                        {t(`admin.templatesPage.stepTitle.${step}`)}
-                      </h2>
-                      <p className="mb-5 text-[15px] text-muted">
-                        {t(`admin.templatesPage.stepIntro.${step}`)}
-                      </p>
-                      {STEPS.map((id) => (
-                        <div
-                          key={id}
-                          data-step={id}
-                          hidden={id !== step}
-                          // As a panel of the tabs lays its sections out.
-                          className="flex flex-col gap-4"
+            <FormGuard
+              fallback={
+                <p role="alert" className="text-sm text-danger">
+                  {t('admin.templatesPage.yaml.formBroken')}
+                </p>
+              }
+            >
+              {stepped ? (
+                <>
+                  <div className="border-b border-line pb-5">
+                    <Stepper
+                      steps={STEPS.map((id) => ({
+                        id,
+                        label: t(`admin.templatesPage.steps.${id}`),
+                      }))}
+                      current={step}
+                      // Seven steps, beside the admin nav.
+                      dense
+                      label={t('portal.create.progress', {
+                        step: position + 1,
+                        total: STEPS.length,
+                      })}
+                      onSelect={open}
+                    />
+                  </div>
+                  <div className="pt-5">
+                    {beside(
+                      <>
+                        <h2
+                          ref={title}
+                          tabIndex={-1}
+                          className="text-lg font-bold text-ink outline-none"
                         >
-                          {stepContent[id]}
-                        </div>
-                      ))}
-                    </>,
-                  )}
-                </div>
-              </>
-            ) : (
-              <TabbedPanels
-                asideFrom="xl"
-                active={section}
-                onSelect={open}
-                aside={aside}
-                tabs={[
-                  {
-                    id: 'general',
-                    label: t('admin.templatesPage.tabGeneral'),
-                    content: identity(),
-                  },
-                  {
-                    id: 'connection',
-                    label: t('admin.templatesPage.tabConnection'),
-                    content: connection,
-                  },
-                  {
-                    id: 'resources',
-                    label: t('admin.templatesPage.resources'),
-                    content: resources,
-                  },
-                  {
-                    id: 'containers',
-                    label: t('admin.templatesPage.containers'),
-                    count: rows.length,
-                    content: containers,
-                  },
-                  {
-                    id: 'schedule',
-                    label: t('admin.templatesPage.tabSchedule'),
-                    content: schedule,
-                  },
-                  {
-                    id: 'rights',
-                    label: t('admin.templatesPage.tabRights'),
-                    content: rights,
-                  },
-                  {
-                    id: 'advanced',
-                    label: t('admin.templatesPage.tabAdvanced'),
-                    badge:
-                      section !== 'advanced' && (touched.workload || touched.environment)
-                        ? badge
-                        : undefined,
-                    content: <div className="space-y-6">{advanced}</div>,
-                  },
-                ]}
-              />
-            )}
+                          {t(`admin.templatesPage.stepTitle.${step}`)}
+                        </h2>
+                        <p className="mb-5 text-[15px] text-muted">
+                          {t(`admin.templatesPage.stepIntro.${step}`)}
+                        </p>
+                        {STEPS.map((id) => (
+                          <div
+                            key={id}
+                            data-step={id}
+                            hidden={id !== step}
+                            // As a panel of the tabs lays its sections out.
+                            className="flex flex-col gap-4"
+                          >
+                            {stepContent[id]}
+                          </div>
+                        ))}
+                      </>,
+                    )}
+                  </div>
+                </>
+              ) : (
+                <TabbedPanels
+                  asideFrom="xl"
+                  active={section}
+                  onSelect={open}
+                  aside={aside}
+                  tabs={[
+                    {
+                      id: 'general',
+                      label: t('admin.templatesPage.tabGeneral'),
+                      content: identity(),
+                    },
+                    {
+                      id: 'connection',
+                      label: t('admin.templatesPage.tabConnection'),
+                      content: connection,
+                    },
+                    {
+                      id: 'resources',
+                      label: t('admin.templatesPage.resources'),
+                      content: resources,
+                    },
+                    {
+                      id: 'containers',
+                      label: t('admin.templatesPage.containers'),
+                      count: rows.length,
+                      content: containers,
+                    },
+                    {
+                      id: 'schedule',
+                      label: t('admin.templatesPage.tabSchedule'),
+                      content: schedule,
+                    },
+                    {
+                      id: 'rights',
+                      label: t('admin.templatesPage.tabRights'),
+                      content: rights,
+                    },
+                    {
+                      id: 'advanced',
+                      label: t('admin.templatesPage.tabAdvanced'),
+                      badge:
+                        section !== 'advanced' && (touched.workload || touched.environment)
+                          ? badge
+                          : undefined,
+                      content: <div className="space-y-6">{advanced}</div>,
+                    },
+                  ]}
+                />
+              )}
+            </FormGuard>
           </div>
         </div>
       </FormPanel>

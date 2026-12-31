@@ -1112,13 +1112,79 @@ describe('TemplateEditor — the whole template as YAML', () => {
     confirm.mockReturnValue(true);
     await userEvent.click(saveButton());
     expect(saved().homeVolume).toEqual({ enabled: false });
-
-    // A windows VM takes no agent.
-    type(yamlText({ ...rich, os: 'windows' }));
-    await userEvent.click(saveButton());
-    expect(saved().protocols?.[0]).toEqual({ ...rich.protocols![0], agent: undefined });
-    expect(saved().workload).toEqual(rich.workload);
     confirm.mockRestore();
+
+    // A windows VM always boots with its volume.
+    type(
+      yamlText({
+        ...rich,
+        os: 'windows',
+        protocols: withVnc.protocols,
+        homeVolume: { enabled: false },
+      }),
+    );
+    expect(screen.getByText('homeVolume.enabled: not on a Windows template')).toBeInTheDocument();
+  });
+
+  it('reads a key left empty as one left out, at any depth of what it knows', async () => {
+    open();
+    await mode('YAML');
+    type(
+      yamlText({
+        ...rich,
+        logo: null,
+        protocols: [{ name: 'vnc', port: 5901, agent: null, params: { depth: null } }],
+        placement: { namespace: null, namespaceLabels: { team: null } },
+        // A passthrough is the server's to read.
+        workload: { kind: null, nodeSelector: { disk: null } },
+      }),
+    );
+    await userEvent.click(saveButton());
+    expect(saved()).toEqual({
+      ...rich,
+      logo: undefined,
+      protocols: [{ name: 'vnc', port: 5901, params: {} }],
+      placement: { namespaceLabels: {} },
+      workload: { nodeSelector: { disk: null } },
+    });
+  });
+
+  it('a change undone in the YAML is no change', async () => {
+    open();
+    await mode('YAML');
+    type(editor().value.replace('Every field', 'Typed in YAML'));
+    await mode(tp.modeForm);
+    expect(saveButton()).toBeEnabled();
+    await mode('YAML');
+    type(editor().value.replace('Typed in YAML', 'Every field'));
+    await mode(tp.modeForm);
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('draws the form of what a passthrough holds, or says it cannot and keeps the text', async () => {
+    open();
+    await mode('YAML');
+    const sidecar = (more: object) =>
+      yamlText({
+        ...rich,
+        schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5 '] },
+        workload: { sidecars: [{ name: 'proxy', image: 'proxy:1', ...more }] },
+      });
+    type(sidecar({ volumeMounts: { name: 'home' } }));
+    await mode(tp.modeForm);
+    expect(screen.getByPlaceholderText('0 8 * * 1-5')).toHaveValue('0 8 * * 1-5 ');
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mode('YAML');
+    type(sidecar({ env: 5 }));
+    await mode(tp.modeForm);
+    expect(screen.getByRole('alert')).toHaveTextContent(tp.yaml.formBroken);
+    await mode('YAML');
+    expect(parseYamlText(editor().value).workload.sidecars[0].env).toBe(5);
+    type(sidecar({}));
+    await mode(tp.modeForm);
+    expect(screen.getByLabelText(tp.description)).toBeInTheDocument();
+    logged.mockRestore();
   });
 
   it.each<[string, (text: string) => string, string | undefined]>([
@@ -1134,6 +1200,48 @@ describe('TemplateEditor — the whole template as YAML', () => {
       'protocols[0].port: must be a number',
     ],
     ['a required key left out', (text) => text.replace('image: img:1\n', ''), 'image: required'],
+    [
+      'a required text left empty',
+      (text) => text.replace('name: A', 'name: ""'),
+      'env[0].name: required',
+    ],
+    [
+      'an empty list item',
+      (text) => text.replace('  - team-a\n', '  -\n'),
+      'allowedGroups[0]: empty list item',
+    ],
+    [
+      'what is no number',
+      (text) => text.replace('uid: 1001', 'uid: .nan'),
+      'imageProfile.uid: must be a number',
+    ],
+    ['a key of every object', (text) => `${text}constructor: {}\n`, 'constructor: unknown key'],
+    [
+      'an unknown key of the workload',
+      (text) => text.replace('nodeSelector:', 'nodeSelctor:'),
+      'workload.nodeSelctor: unknown key',
+    ],
+    [
+      'a merge key, in a passthrough too',
+      (text) => text.replace('disk: ssd', '<<: { disk: ssd }'),
+      tp.yaml.mergeKey.replace('{{field}}', 'workload.nodeSelector.<<'),
+    ],
+    [
+      'a container without image',
+      (text) => text.replace('      image: proxy:1\n', ''),
+      'workload.sidecars[0].image: required',
+    ],
+    [
+      'two containers of one name',
+      (text) =>
+        text.replace('  sidecars:', '  initContainers: [{ name: proxy, image: i }]\n  sidecars:'),
+      `proxy: ${tp.sidecarDuplicateName}`,
+    ],
+    [
+      'an agent on windows',
+      (text) => text.replace('os: linux', 'os: windows'),
+      'protocols[0].agent: not on a Windows template',
+    ],
     [
       'a workload the form refuses',
       (text) => text.replace('kind: StatefulSet', 'kind: Job'),

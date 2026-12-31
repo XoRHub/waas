@@ -36,8 +36,10 @@ function CronLinesField({
   status: ReactNode;
 }) {
   const [draft, setDraft] = useState(() => (crons ?? []).join('\n'));
-  if (JSON.stringify(linesToCrons(draft)) !== JSON.stringify(crons ?? [])) {
-    setDraft((crons ?? []).join('\n'));
+  // Read as the draft is: a cron given untrimmed is no external change.
+  const given = (crons ?? []).join('\n');
+  if (JSON.stringify(linesToCrons(draft)) !== JSON.stringify(linesToCrons(given))) {
+    setDraft(given);
   }
   return (
     <label className="block">

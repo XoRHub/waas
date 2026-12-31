@@ -270,6 +270,9 @@ describe('TemplatePage', () => {
   it('keeps the step in the address: back returns to the one before, the values kept', async () => {
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
     await screen.findByRole('heading', { level: 1, name: tp.new });
+    // A Continue refused is no step: back would not leave it.
+    await userEvent.click(continueButton());
+    expect(address()).toBe(`${LIST}/new`);
     await userEvent.type(nameField(), 'fresh');
     await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
     await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
