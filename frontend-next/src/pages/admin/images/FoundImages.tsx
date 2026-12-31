@@ -50,56 +50,59 @@ export const FoundImages = memo(function FoundImages({
               : t('admin.imagesPage.foundCount', { count: shown.length })}
           </p>
           {shown.length > 0 && (
-            <DenseTable
-              actions={false}
-              columns={[
-                t('governance.image'),
-                t('admin.imagesPage.reference'),
-                t('admin.imagesPage.version'),
-                t('admin.imagesPage.architectures'),
-                t('governance.protocols'),
-              ]}
-            >
-              {shown.map(({ defaultRow: d, rows }) => {
-                const architectures = orEntry(d.architectures, image.architectures);
-                const protocols = orEntry(d.protocols, image.protocols);
-                const version = d.version || '—';
-                const markers = versionMarkers(d, t);
-                return (
-                  <tr key={d.image} className="border-t border-line align-top">
-                    <td className="min-w-48">
-                      <div className="flex gap-2">
-                        <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
-                        <div className="min-w-0">
-                          <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
-                          <ProfileBadge profile={d.profile} />
-                          {d.description && (
-                            <span className="line-clamp-2 max-w-xs text-xs text-muted">
-                              {d.description}
-                            </span>
-                          )}
+            // Its own scroll, header pinned: a catalog can hold hundreds of rows.
+            <div className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface">
+              <DenseTable
+                actions={false}
+                columns={[
+                  t('governance.image'),
+                  t('admin.imagesPage.reference'),
+                  t('admin.imagesPage.version'),
+                  t('admin.imagesPage.architectures'),
+                  t('governance.protocols'),
+                ]}
+              >
+                {shown.map(({ defaultRow: d, rows }) => {
+                  const architectures = orEntry(d.architectures, image.architectures);
+                  const protocols = orEntry(d.protocols, image.protocols);
+                  const version = d.version || '—';
+                  const markers = versionMarkers(d, t);
+                  return (
+                    <tr key={d.image} className="border-t border-line align-top">
+                      <td className="min-w-48">
+                        <div className="flex gap-2">
+                          <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
+                          <div className="min-w-0">
+                            <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
+                            <ProfileBadge profile={d.profile} />
+                            {d.description && (
+                              <span className="line-clamp-2 max-w-xs text-xs text-muted">
+                                {d.description}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="block max-w-56 min-w-40 font-mono text-xs break-all text-muted">
-                        {d.image}
-                      </span>
-                    </td>
-                    <td>
-                      {rows.length > 1
-                        ? t('admin.imagesPage.versions', { version, count: rows.length - 1 })
-                        : version}
-                      {markers.length > 0 && (
-                        <span className="block text-xs text-wait-fg">({markers.join(', ')})</span>
-                      )}
-                    </td>
-                    <td>{architectures.join(', ') || '—'}</td>
-                    <td>{protocols.map(protocolLabel).join(', ') || '—'}</td>
-                  </tr>
-                );
-              })}
-            </DenseTable>
+                      </td>
+                      <td>
+                        <span className="block max-w-56 min-w-40 font-mono text-xs break-all text-muted">
+                          {d.image}
+                        </span>
+                      </td>
+                      <td>
+                        {rows.length > 1
+                          ? t('admin.imagesPage.versions', { version, count: rows.length - 1 })
+                          : version}
+                        {markers.length > 0 && (
+                          <span className="block text-xs text-wait-fg">({markers.join(', ')})</span>
+                        )}
+                      </td>
+                      <td>{architectures.join(', ') || '—'}</td>
+                      <td>{protocols.map(protocolLabel).join(', ') || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </DenseTable>
+            </div>
           )}
         </>
       )}
