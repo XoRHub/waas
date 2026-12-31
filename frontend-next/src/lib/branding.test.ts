@@ -204,6 +204,19 @@ describe('images', () => {
     ).toBeUndefined();
   });
 
+  it('shows a file picked on the appearance screen, by the address the page made for it', () => {
+    const picked = 'blob:http://localhost:5173/0a1b2c3d-4e5f';
+    expect(brandingImage(branding({ images: { favicon: picked } }), 'favicon')).toBe(picked);
+    const onIpv6 = 'blob:http://[::1]:5173/0a1b2c3d-4e5f';
+    expect(brandingImage(branding({ images: { favicon: onIpv6 } }), 'favicon')).toBe(onIpv6);
+    expect(
+      brandingImage(
+        branding({ images: { favicon: 'blob:x");background:url("//evil' } }),
+        'favicon',
+      ),
+    ).toBeUndefined();
+  });
+
   it('uses the light logo on dark surfaces when it is the only one', () => {
     const light = image('logo-light');
     const dark = image('logo-dark');

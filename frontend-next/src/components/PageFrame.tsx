@@ -4,9 +4,30 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { useBranding } from '@/hooks/useApi';
 import { footerLinks, linkHref, visibleTo } from '@/lib/branding';
 import { useAuthStore } from '@/stores/authStore';
-import type { BrandingLink } from '@/types';
+import type { Branding, BrandingLink } from '@/types';
 
 const useSignedIn = () => useAuthStore((s) => s.user !== null);
+
+/** The admin's message as this visitor sees it: nothing without a text, or
+ * when it is not for them. */
+export function AnnouncementBanner({
+  announcement,
+  signedIn,
+}: {
+  announcement: Branding['announcement'];
+  signedIn: boolean;
+}) {
+  if (!announcement?.text.trim() || !visibleTo(announcement.visibility, signedIn)) return null;
+  return (
+    <p
+      className={`px-5 py-2 text-center text-[15px] font-semibold break-words ${
+        announcement.level === 'warning' ? 'bg-wait-bg text-wait-fg' : 'bg-tint text-on-tint'
+      }`}
+    >
+      {announcement.text}
+    </p>
+  );
+}
 
 /** The admin's message, above everything on the page. The live region is
  * there before the message: a screen reader only announces what comes into
@@ -16,15 +37,7 @@ function Announcement() {
   const signedIn = useSignedIn();
   return (
     <div role="status">
-      {announcement?.text && visibleTo(announcement.visibility, signedIn) && (
-        <p
-          className={`px-5 py-2 text-center text-[15px] font-semibold break-words ${
-            announcement.level === 'warning' ? 'bg-wait-bg text-wait-fg' : 'bg-tint text-on-tint'
-          }`}
-        >
-          {announcement.text}
-        </p>
-      )}
+      <AnnouncementBanner announcement={announcement} signedIn={signedIn} />
     </div>
   );
 }

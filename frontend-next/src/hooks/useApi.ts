@@ -8,7 +8,12 @@ import {
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
-import { normalizeBranding, storeBranding, storedBranding } from '@/lib/branding';
+import {
+  normalizeBranding,
+  storeBranding,
+  storedBranding,
+  type BrandingSlot,
+} from '@/lib/branding';
 import { applyChange } from '@/lib/preferences';
 import { useAuthStore, type ProfileSave } from '@/stores/authStore';
 import { toastError, toastSuccess } from '@/stores/toastStore';
@@ -160,6 +165,86 @@ export function useBranding(): Branding {
     placeholderData: keepPreviousData,
   });
   return data ?? storedBranding();
+}
+
+/** The appearance as the server holds it, for its editor: never the local
+ * copy, which leaves out what is reserved to signed-in users. Read again
+ * each time the editor opens. */
+export function useStoredBranding() {
+  return useQuery({
+    queryKey: ['branding', 'stored'],
+    queryFn: async () => normalizeBranding((await api.get<unknown>('/api/v1/branding')).data),
+    gcTime: 0,
+  });
+}
+
+/**
+ * Saves the appearance: the settings when there are any to send, then each
+ * image, sent (a file) or removed (null). The API has one call for each.
+ * `settings` makes what to send out of the appearance read just before.
+ * Refused settings stop it there, with nothing saved. An image that fails
+ * does not hold the others back: the answer names the ones that failed and
+ * gives the appearance as the server holds it after the rest.
+ */
+export function useSaveBranding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      stored,
+      settings,
+      images,
+    }: {
+      stored: Branding;
+      settings?: (fresh: Branding) => object;
+      images: [BrandingSlot, File | null][];
+    }) => {
+      let branding = stored;
+      if (settings) {
+        // The PUT replaces the whole document, and the API has no ETag to
+        // send it under: reading again first does not rule out undoing what
+        // another admin saves meanwhile, it only narrows that to the instant
+        // between the two calls.
+        const fresh = normalizeBranding((await api.get<unknown>('/api/v1/branding')).data);
+        branding = normalizeBranding(
+          (await api.put<unknown>('/api/v1/admin/branding', settings(fresh))).data,
+        );
+      }
+      const failed: { slot: BrandingSlot; message: string }[] = [];
+      for (const [slot, file] of images) {
+        const path = `/api/v1/admin/branding/images/${slot}`;
+        try {
+          if (file) {
+            branding = normalizeBranding((await api.put<unknown>(path, file)).data);
+            continue;
+          }
+          await api.delete(path).catch((error: unknown) => {
+            // Already gone: what was asked for.
+            if ((error as { problem?: { status?: number } } | null)?.problem?.status !== 404) {
+              throw error;
+            }
+          });
+          const { [slot]: _removed, ...images } = branding.images ?? {};
+          void _removed;
+          branding = { ...branding, images };
+        } catch (error) {
+          // 413 without the API's own problem document: a proxy in front of
+          // it turned the upload down, with a page of its own.
+          const problem = (error as { problem?: { status?: number; detail?: string } } | null)
+            ?.problem;
+          failed.push({
+            slot,
+            message:
+              problem?.status === 413 && !problem.detail
+                ? i18n.t('admin.appearancePage.imageBodyLimit')
+                : (error as Error).message,
+          });
+        }
+      }
+      return { branding, failed };
+    },
+    // Whatever went through shows in the portal at once.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['branding'] }),
+  });
 }
 
 export function useCreateWorkspace() {

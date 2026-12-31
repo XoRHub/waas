@@ -40,6 +40,7 @@ import { ImagePage } from '@/pages/admin/ImagePage';
 import { PoliciesPage } from '@/pages/admin/PoliciesPage';
 import { PolicyPage } from '@/pages/admin/PolicyPage';
 import { AuditPage } from '@/pages/admin/AuditPage';
+import { AppearancePage } from '@/pages/admin/AppearancePage';
 
 const queryClient = new QueryClient({
   mutationCache: toastMutationCache(),
@@ -122,6 +123,7 @@ const router = createBrowserRouter(
             <Route path="policies/:name" element={<PolicyPage />} />
             <Route path="governance" element={<Navigate to="/admin/images" replace />} />
             <Route path="audit" element={<AuditPage />} />
+            <Route path="appearance" element={<AppearancePage />} />
           </Route>
         </Route>
       </Route>
