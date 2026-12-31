@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
@@ -59,6 +59,15 @@ export function useUsers() {
   return useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<User[]>('/api/v1/users?page_size=200'),
+  });
+}
+
+/** One account, read on its own: the list is capped. */
+export function useUser(id?: string) {
+  return useQuery({
+    queryKey: ['users', id],
+    queryFn: () => api.get<User>(`/api/v1/users/${id}`),
+    enabled: id !== undefined,
   });
 }
 
@@ -606,10 +615,17 @@ export interface CreateUserInput {
   email?: string;
   password: string;
   role: string;
-  maxWorkspaces?: number;
   /** IdP (OIDC) groups seeded at creation (overwritten at first SSO login). */
   groups?: string[];
 }
+
+// What the admin lists show of an account beyond its row: its policy and
+// usage, and the groups known.
+const invalidateAccounts = (queryClient: QueryClient) => {
+  for (const queryKey of [['users'], ['admin-usage'], ['known-groups']]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+};
 
 // Groups the platform already knows (policy Group subjects + existing
 // users' groups) — the suggestions when assigning groups.
@@ -625,7 +641,7 @@ export function useCreateUser() {
   return useMutation({
     mutationFn: (input: CreateUserInput) => api.post<User>('/api/v1/users', input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateAccounts(queryClient);
       toastSuccess(i18n.t('toast.userCreated'));
     },
   });
@@ -637,7 +653,7 @@ export function useDeleteUser() {
     onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/users/${id}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateAccounts(queryClient);
       toastSuccess(i18n.t('toast.userDeleted'));
     },
   });
@@ -648,7 +664,6 @@ export interface UpdateUserInput {
   password?: string;
   role?: string;
   active?: boolean;
-  maxWorkspaces?: number;
   groups?: string[];
 }
 
@@ -658,7 +673,7 @@ export function useUpdateUser() {
     mutationFn: ({ id, input }: { id: string; input: UpdateUserInput }) =>
       api.patch<User>(`/api/v1/users/${id}`, input),
     onSuccess: (_res, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateAccounts(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['effective-policy', id] });
       toastSuccess(i18n.t('toast.saved'));
     },

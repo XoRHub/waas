@@ -304,9 +304,11 @@ func TestAdminUsageLimitsMatchQuota(t *testing.T) {
 	svc := newGovernanceFixture(t, []model.User{
 		{ID: "u1", Username: "u1", Groups: []string{"dev"}},
 		{ID: "u2", Username: "u2"},
+		{ID: "idle", Username: "idle", Groups: []string{"dev"}},
 	}, []waasv1alpha2.WorkspacePolicy{p})
 	ctx := context.Background()
-	// u1 also has a paused workspace; "deleted" has no user record left.
+	// u1 also has a paused workspace; "idle" owns nothing; "deleted" has no
+	// user record left.
 	for _, w := range []struct {
 		name, owner string
 		paused      bool
@@ -324,10 +326,18 @@ func TestAdminUsageLimitsMatchQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 3 {
-		t.Fatalf("expected 3 rows, got %+v", rows)
+	if len(rows) != 4 {
+		t.Fatalf("expected a row per account and one for the deleted owner, got %+v", rows)
 	}
 	for _, row := range rows {
+		// An account that owns nothing is listed, under its policy.
+		if row.UserID == "idle" {
+			if row.Username != "idle" || row.Policy != "dev" || row.MaxWorkspaces == nil ||
+				row.Workspaces != 0 || row.RunningWorkspaces != 0 {
+				t.Fatalf("unexpected row of an account without workspace %+v", row)
+			}
+			continue
+		}
 		// Quota 404s on a deleted owner: nothing to compare with.
 		if row.UserID == "deleted" {
 			if row.Username != "" || row.Policy != "" || row.MaxWorkspaces != nil || row.Workspaces != 1 {
@@ -359,20 +369,60 @@ func TestAdminUsageLimitsMatchQuota(t *testing.T) {
 		}
 	}
 
-	// Any lookup failure other than "not found" must surface.
+	// No per-account lookup for listed accounts: only the other owner is
+	// looked up, and a failure other than "not found" surfaces.
 	boom := errors.New("db down")
-	svc.users = failingUsers{UserRepository: svc.users, err: boom}
+	repo := svc.users
+	svc.users = failingUsers{UserRepository: repo, find: boom, only: "deleted"}
 	if _, err := svc.AdminUsage(ctx); !errors.Is(err, boom) {
 		t.Fatalf("expected the lookup error, got %v", err)
 	}
+	for _, id := range []string{"u1", "u2", "idle"} {
+		svc.users = failingUsers{UserRepository: repo, find: boom, only: id}
+		if _, err := svc.AdminUsage(ctx); err != nil {
+			t.Fatalf("listed account %s was looked up: %v", id, err)
+		}
+	}
+	// An account the pages skipped is not a deleted one.
+	svc.users = failingUsers{UserRepository: repo, skip: "u1"}
+	again, err := svc.AdminUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(again, func(r model.UserUsage) bool {
+		return r.UserID == "u1" && r.Username == "u1" && r.Policy == "dev"
+	}) {
+		t.Fatalf("skipped account lost its identity: %+v", again)
+	}
+	// A failed read must surface: it would resolve limits without groups.
+	svc.users = failingUsers{UserRepository: repo, list: boom}
+	if _, err := svc.AdminUsage(ctx); !errors.Is(err, boom) {
+		t.Fatalf("expected the listing error, got %v", err)
+	}
 }
 
+// failingUsers fails the reads given an error (find: of one account only),
+// and leaves the skipped account out of the list.
 type failingUsers struct {
 	repository.UserRepository
-	err error
+	find, list error
+	only, skip string
 }
 
-func (f failingUsers) FindByID(context.Context, string) (*model.User, error) { return nil, f.err }
+func (f failingUsers) FindByID(ctx context.Context, id string) (*model.User, error) {
+	if f.find != nil && id == f.only {
+		return nil, f.find
+	}
+	return f.UserRepository.FindByID(ctx, id)
+}
+
+func (f failingUsers) List(ctx context.Context, page, pageSize int) ([]model.User, int, error) {
+	if f.list != nil {
+		return nil, 0, f.list
+	}
+	users, total, err := f.UserRepository.List(ctx, page, pageSize)
+	return slices.DeleteFunc(users, func(u model.User) bool { return u.ID == f.skip }), total, err
+}
 
 // TestQuotaFollowsGroupMirror is the regression test for the original bug:
 // stale/empty groups silently downgraded everyone to the default policy.

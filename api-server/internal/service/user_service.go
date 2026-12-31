@@ -265,7 +265,7 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 		user.MaxWorkspaces = *in.MaxWorkspaces
 	}
 	if in.Groups != nil {
-		user.Groups = *in.Groups
+		user.Groups = normalizeGroups(*in.Groups)
 	}
 	user.UpdatedAt = time.Now().UTC()
 	if err := s.users.Update(ctx, user); err != nil {
