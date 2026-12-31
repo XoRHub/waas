@@ -115,7 +115,6 @@ export function PoliciesPage() {
       </div>
       {editing && (
         <GovernanceEditor
-          kind="workspacepolicy"
           title={t('governance.editPolicy')}
           name={editing === 'new' ? '' : editing.name}
           isNew={editing === 'new'}

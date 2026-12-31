@@ -11,13 +11,14 @@ import {
   useAdminVolumes,
   useAdminWorkspaces,
 } from '@/hooks/useApi';
+import { fold } from '@/lib/fuzzy';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { formatDate, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel, ownerLabel } from '@/lib/owner';
 import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume, Workspace } from '@/types';
-import { AdminPanel, DeleteButton, DenseTable, SearchField, fold } from './shared';
+import { AdminPanel, DeleteButton, DenseTable, SearchField } from './shared';
 
 type Tab = 'workspaces' | 'remote' | 'volumes';
 

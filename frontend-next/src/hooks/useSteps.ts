@@ -31,3 +31,21 @@ export function useStepTitle(step: string, waiting = false) {
   }, [step, waiting]);
   return title;
 }
+
+/**
+ * Whether the browser refuses a field of this step: the step is then shown
+ * (`open`), with what the browser says of the field. The steps stay mounted,
+ * so the browser's own check would stop on a field of a step not reached yet.
+ */
+export function reportInvalid(root: HTMLElement | null, step: string, open: () => void) {
+  const owner = root?.querySelector<HTMLElement>(`[data-step="${step}"]`);
+  const field = [
+    ...(owner?.querySelectorAll<HTMLInputElement>('input, select, textarea') ?? []),
+  ].find((el) => el.willValidate && !el.validity.valid);
+  if (!owner || !field) return false;
+  // Shown at once: the browser only reports on a field it can focus.
+  owner.hidden = false;
+  open();
+  field.reportValidity();
+  return true;
+}

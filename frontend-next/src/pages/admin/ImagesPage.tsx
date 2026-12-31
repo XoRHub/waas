@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ExperimentalLegend, ProtocolBadges } from '@/components/ProtocolBadge';
 import {
@@ -7,25 +8,22 @@ import {
   useProtocolMeta,
   useSyncImage,
   useToggleImage,
-  useUpsertImage,
 } from '@/hooks/useApi';
-import { formatDateTime } from '@/lib/datetime';
+import { fold } from '@/lib/fuzzy';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
-import { GovernanceEditor } from './GovernanceEditor';
-import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField, fold } from './shared';
+import { imagePath } from './ImagePage';
+import { SyncStatus } from './images/SyncStatus';
+import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField } from './shared';
 
 export function ImagesPage() {
   const { t } = useTranslation();
   const images = useAdminImages();
   const meta = useProtocolMeta().data?.data;
   const toggle = useToggleImage();
-  const upsert = useUpsertImage();
   const sync = useSyncImage();
   const remove = useDeleteImage();
   const [search, setSearch] = useState('');
-  // null = closed; 'new' = create; a CatalogImage = edit.
-  const [editing, setEditing] = useState<CatalogImage | 'new' | null>(null);
   const [deleting, setDeleting] = useState<CatalogImage | null>(null);
 
   const items = images.data?.data;
@@ -44,10 +42,10 @@ export function ImagesPage() {
       title={t('admin.images')}
       intro={t('admin.imagesPage.intro')}
       action={
-        <button type="button" onClick={() => setEditing('new')} className="btn-outline py-2">
+        <Link to={imagePath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('governance.newImage')}
-        </button>
+        </Link>
       }
     >
       <div className="mt-6 space-y-3">
@@ -105,34 +103,7 @@ export function ImagesPage() {
                     </td>
                     <td className="min-w-48 text-xs">
                       {img.catalog ? (
-                        <>
-                          <span className="mr-2 text-muted">
-                            {img.catalog.lastSyncTime
-                              ? `${formatDateTime(img.catalog.lastSyncTime)} · ${t('governance.syncEntries', { count: img.discovered?.length ?? 0 })}`
-                              : t('governance.syncNever')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => sync.mutate(img.name)}
-                            disabled={sync.isPending}
-                            aria-label={t('admin.imagesPage.sync', { name: img.displayName })}
-                            className="focus-ring rounded-control underline disabled:opacity-40"
-                          >
-                            {sync.isPending && sync.variables === img.name
-                              ? t('governance.syncing')
-                              : t('governance.syncNow')}
-                          </button>
-                          {img.catalog.lastSyncError && (
-                            <p className="max-w-sm break-words text-danger">
-                              {t('governance.syncFailed')}: {img.catalog.lastSyncError}
-                            </p>
-                          )}
-                          {sync.isError && sync.variables === img.name && (
-                            <p role="alert" className="max-w-sm break-words text-danger">
-                              {sync.error.message}
-                            </p>
-                          )}
-                        </>
+                        <SyncStatus image={img} sync={sync} />
                       ) : (
                         <span className="text-muted">
                           {img.image ? t('admin.imagesPage.singleImage') : '—'}
@@ -141,14 +112,13 @@ export function ImagesPage() {
                     </td>
                     <td>
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setEditing(img)}
+                        <Link
+                          to={imagePath(img.name)}
                           aria-label={t('admin.imagesPage.edit', { name: img.displayName })}
                           className="btn text-ink hover:bg-soft"
                         >
                           {t('app.edit')}
-                        </button>
+                        </Link>
                         <DeleteButton
                           label={t('admin.imagesPage.delete', { name: img.displayName })}
                           disabled={remove.isPending}
@@ -179,38 +149,6 @@ export function ImagesPage() {
           }
         />
       )}
-      {editing && (
-        <GovernanceEditor
-          kind="workspaceimage"
-          title={t(editing === 'new' ? 'governance.newImage' : 'governance.editImage')}
-          name={editing === 'new' ? '' : editing.name}
-          isNew={editing === 'new'}
-          body={editing === 'new' ? undefined : imageBody(editing)}
-          onSave={(name, body) =>
-            upsert.mutate({ name, body }, { onSuccess: () => setEditing(null) })
-          }
-          pending={upsert.isPending}
-          error={upsert.error?.message}
-          onClose={() => {
-            upsert.reset();
-            setEditing(null);
-          }}
-        />
-      )}
     </AdminPanel>
   );
-}
-
-// imageBody strips read-only projection fields, leaving the PUT payload.
-// `catalog` here is the read-only sync STATUS (stripped like the rest);
-// the editable sync source is echoed as `catalogSource` and renamed back
-// to the payload key `catalog`, so editing a catalog-synced entry
-// round-trips its sync source instead of silently wiping it.
-function imageBody(img: CatalogImage): Record<string, unknown> {
-  const { name: _n, templates: _t, catalog: _c, discovered: _d, catalogSource, ...body } = img;
-  void _n;
-  void _t;
-  void _c;
-  void _d;
-  return catalogSource ? { ...body, catalog: catalogSource } : body;
 }

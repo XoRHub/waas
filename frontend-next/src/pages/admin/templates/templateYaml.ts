@@ -1,26 +1,14 @@
 import i18n from '@/i18n';
 import { parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import type { TemplateInput } from '@/hooks/useApi';
+import { isMapping, prune, shapeIssues, type Keys } from '@/lib/yamlShape';
 import { duplicateNames, readRows, type Workload } from './sidecars';
 import { validateClaimSpec, validateWorkload } from './validate';
 
 // The whole template as YAML is the payload the form saves, read back in
-// the browser. Outside homeVolume, the server drops a key it does not know
-// without a word: the check below keeps a typo from being saved as
-// "nothing", down to where the Kubernetes passthroughs start.
-
-/** A scalar (`!`: must be there, a text not empty), anything, a list, or the
- * keys of a mapping (`$map`: what its other keys hold, none without it). */
-type Shape =
-  | 'string'
-  | 'string!'
-  | 'number'
-  | 'number!'
-  | 'boolean'
-  | 'any'
-  | readonly [Shape]
-  | { readonly [key: string]: Shape };
-type Keys = { readonly [key: string]: Shape };
+// the browser (see yamlShape). Outside homeVolume, the server drops a key it
+// does not know without a word, down to where the Kubernetes passthroughs
+// start.
 
 const strings = { $map: 'string' } as const;
 const sizing = { requests: strings, limits: strings } as const;
@@ -91,70 +79,6 @@ const say = (key: string, params: Record<string, string>): YamlIssue => ({
   line: 0,
   message: i18n.t(`admin.templatesPage.yaml.${key}`, params),
 });
-const wrong = (field: string, type: string) =>
-  say('wrongType', { field, type: i18n.t(`admin.templatesPage.yaml.types.${type}`) });
-const isMapping = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const at = (field: string, key: string) => (field ? `${field}.${key}` : key);
-/** What a key of a mapping holds: undefined for one it does not know. */
-const shapeOf = (keys: Keys, key: string): Shape | undefined =>
-  key !== '$map' && Object.hasOwn(keys, key) ? keys[key] : keys.$map;
-
-// An empty value (`key:`) reads as the key left out; an empty list item has
-// no such reading, it would be sent as null.
-function check(value: unknown, shape: Shape, field: string): YamlIssue[] {
-  if (value == null || shape === 'any') return [];
-  if (typeof shape === 'string') {
-    const type = shape.replace('!', '');
-    if (typeof value !== type || (type === 'number' && !Number.isFinite(value))) {
-      return [wrong(field, type)];
-    }
-    return shape === 'string!' && value === '' ? [say('required', { field })] : [];
-  }
-  if (Array.isArray(shape)) {
-    if (!Array.isArray(value)) return [wrong(field, 'list')];
-    return value.flatMap((item: unknown, i) =>
-      item == null
-        ? [say('emptyItem', { field: `${field}[${i}]` })]
-        : check(item, (shape as readonly [Shape])[0], `${field}[${i}]`),
-    );
-  }
-  if (!isMapping(value)) return [wrong(field, 'mapping')];
-  const keys = shape as Keys;
-  return [
-    ...Object.entries(keys)
-      .filter(([key, s]) => typeof s === 'string' && s.endsWith('!') && value[key] == null)
-      .map(([key]) => say('required', { field: at(field, key) })),
-    ...Object.entries(value).flatMap(([key, v]) => {
-      const s = shapeOf(keys, key);
-      return s ? check(v, s, at(field, key)) : [say('unknownKey', { field: at(field, key) })];
-    }),
-  ];
-}
-
-/** A checked value without its keys left empty, as far as the shape goes:
- * sent as null, they would say something else than the form shows. */
-function prune(value: unknown, shape: Shape | undefined): unknown {
-  if (shape === undefined || typeof shape === 'string') return value;
-  if (Array.isArray(shape)) {
-    return (value as unknown[]).map((item) => prune(item, (shape as readonly [Shape])[0]));
-  }
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v != null)
-      .map(([key, v]) => [key, prune(v, shapeOf(shape as Keys, key))]),
-  );
-}
-
-// `<<` merges nothing here: it would be saved as a key of that name.
-const merges = (value: unknown, field: string): YamlIssue[] =>
-  Array.isArray(value)
-    ? value.flatMap((item, i) => merges(item, `${field}[${i}]`))
-    : isMapping(value)
-      ? Object.entries(value).flatMap(([key, v]) =>
-          key === '<<' ? [say('mergeKey', { field: at(field, key) })] : merges(v, at(field, key)),
-        )
-      : [];
 
 /**
  * The check of a whole template typed as YAML: no key the form would not
@@ -166,7 +90,7 @@ export const templateValidator =
   (fixedName?: string) =>
   (value: unknown): YamlIssue[] => {
     if (!isMapping(value)) return [say('mustBeMapping', {})];
-    const issues = [...merges(value, ''), ...check(value, TEMPLATE, '')];
+    const issues = shapeIssues(value, TEMPLATE);
     if (issues.length > 0) return issues;
     // Judged as it will be read: a key left empty is one left out.
     const template = prune(value, TEMPLATE) as TemplateInput;
@@ -197,8 +121,8 @@ export const templateValidator =
 export function readTemplate(
   text: string,
   validate: (value: unknown) => YamlIssue[],
-): { template?: TemplateInput; issues: YamlIssue[] } {
+): { value?: TemplateInput; issues: YamlIssue[] } {
   const { value, issues } = parseYaml(text, validate);
   if (issues.length > 0) return { issues };
-  return { template: prune(value, TEMPLATE) as TemplateInput, issues };
+  return { value: prune(value, TEMPLATE) as TemplateInput, issues };
 }

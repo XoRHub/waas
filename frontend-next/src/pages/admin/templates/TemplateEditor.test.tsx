@@ -536,6 +536,12 @@ describe('TemplateEditor — identity prefill on catalog selection', () => {
     );
   });
 
+  it('suggests the identifier from the name filled in', async () => {
+    renderNew({ ...initial, name: '', displayName: '', description: '' });
+    await selectFirefox();
+    expect(screen.getByLabelText(en.admin.templatesPage.name)).toHaveValue('firefox');
+  });
+
   it('never overwrites a field the admin filled; each field decided independently', async () => {
     // displayName already typed, description still empty: only the
     // description is prefilled.
@@ -1058,7 +1064,9 @@ describe('TemplateEditor — the whole template as YAML', () => {
   };
   const mode = (name: string) =>
     userEvent.click(
-      within(screen.getByRole('group', { name: tp.mode })).getByRole('button', { name }),
+      within(screen.getByRole('group', { name: en.admin.editor.mode })).getByRole('button', {
+        name,
+      }),
     );
   const editor = () => screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
   const type = (value: string) => fireEvent.change(editor(), { target: { value } });
@@ -1071,7 +1079,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
     expect(parseYamlText(editor().value)).toEqual(rich);
     expect(saveButton()).toBeDisabled();
 
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
     expect(saveButton()).toBeDisabled();
   });
@@ -1080,7 +1088,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
     open();
     await mode('YAML');
     type(editor().value.replace('Every field', 'Typed in YAML'));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.getByLabelText(tp.description)).toHaveValue('Typed in YAML');
 
     fireEvent.change(screen.getByLabelText(tp.displayName), { target: { value: 'Richer' } });
@@ -1088,7 +1096,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
     const changed = { ...rich, description: 'Typed in YAML', displayName: 'Richer' };
     expect(parseYamlText(editor().value)).toEqual(changed);
 
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     await userEvent.click(saveButton());
     expect(saved()).toEqual(changed);
   });
@@ -1153,11 +1161,11 @@ describe('TemplateEditor — the whole template as YAML', () => {
     open();
     await mode('YAML');
     type(editor().value.replace('Every field', 'Typed in YAML'));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(saveButton()).toBeEnabled();
     await mode('YAML');
     type(editor().value.replace('Typed in YAML', 'Every field'));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(saveButton()).toBeDisabled();
   });
 
@@ -1171,18 +1179,18 @@ describe('TemplateEditor — the whole template as YAML', () => {
         workload: { sidecars: [{ name: 'proxy', image: 'proxy:1', ...more }] },
       });
     type(sidecar({ volumeMounts: { name: 'home' } }));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.getByPlaceholderText('0 8 * * 1-5')).toHaveValue('0 8 * * 1-5 ');
 
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     await mode('YAML');
     type(sidecar({ env: 5 }));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.getByRole('alert')).toHaveTextContent(tp.yaml.formBroken);
     await mode('YAML');
     expect(parseYamlText(editor().value).workload.sidecars[0].env).toBe(5);
     type(sidecar({}));
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.getByLabelText(tp.description)).toBeInTheDocument();
     logged.mockRestore();
   });
@@ -1224,7 +1232,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
     [
       'a merge key, in a passthrough too',
       (text) => text.replace('disk: ssd', '<<: { disk: ssd }'),
-      tp.yaml.mergeKey.replace('{{field}}', 'workload.nodeSelector.<<'),
+      en.admin.editor.mergeKey.replace('{{field}}', 'workload.nodeSelector.<<'),
     ],
     [
       'a container without image',
@@ -1263,9 +1271,11 @@ describe('TemplateEditor — the whole template as YAML', () => {
       type(text);
       if (message) expect(screen.getByText(message)).toBeInTheDocument();
 
-      await mode(tp.modeForm);
+      await mode(en.admin.editor.modeForm);
       expect(editor()).toHaveValue(text);
-      expect(screen.getByRole('alert')).toHaveTextContent(tp.yaml.fix.replace(' {{issue}}', ''));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        en.admin.editor.fix.replace(' {{issue}}', ''),
+      );
       if (message) expect(screen.getByRole('alert')).toHaveTextContent(message);
 
       await userEvent.click(saveButton());
@@ -1291,7 +1301,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
     await mode('YAML');
     expect(screen.queryByRole('navigation')).toBeNull();
     type(editor().value.replace('My Template', 'Named in YAML'));
-    await mode(tp.modeSteps);
+    await mode(en.admin.editor.modeSteps);
     expect(screen.getByLabelText(tp.displayName)).toHaveValue('Named in YAML');
 
     // The name of a new template is still to choose, in YAML too.
@@ -1328,7 +1338,7 @@ describe('TemplateEditor — the whole template as YAML', () => {
   it('goes back to the steps from an untouched new template', async () => {
     renderNew(blank);
     await mode('YAML');
-    await mode(tp.modeSteps);
+    await mode(en.admin.editor.modeSteps);
     expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
   });
 });

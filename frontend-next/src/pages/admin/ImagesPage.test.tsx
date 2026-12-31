@@ -45,7 +45,6 @@ const apiMock = createApiMock({
     },
   ],
   '/api/v1/meta/protocols': [{ name: 'kasmvnc', experimental: true }],
-  '/api/v1/meta/scaffold/workspaceimage': { scaffold: 'displayName: ""\nimage: ""\nenabled: true' },
 });
 vi.mock('@/lib/api', () => ({
   get api() {
@@ -177,51 +176,16 @@ describe('catalog sync', () => {
   });
 });
 
-describe('image editor round-trip', () => {
-  it('keeps the catalog sync source in the submitted body (no silent wipe)', async () => {
+describe('the way to the editor', () => {
+  it('links to the page of a new image, and to the one of each image', async () => {
     renderPage();
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: label(en.admin.imagesPage.edit, 'XorHub images'),
-      }),
+    expect(
+      await screen.findByRole('link', { name: label(en.admin.imagesPage.edit, 'XorHub images') }),
+    ).toHaveAttribute('href', '/admin/images/xorhub-registry');
+    expect(screen.getByRole('link', { name: en.governance.newImage })).toHaveAttribute(
+      'href',
+      '/admin/images/new',
     );
-    const editor = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
-    // The spec source (echoed as catalogSource) seeds the editor under
-    // the payload key `catalog`.
-    await waitFor(() => expect(editor.value).toContain('https://example.com/catalog.yaml'));
-
-    await userEvent.click(screen.getByRole('button', { name: en.app.save }));
-    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
-    const [path, body] = apiMock.api.put.mock.calls[0] as unknown as [
-      string,
-      Record<string, unknown>,
-    ];
-    expect(path).toBe('/api/v1/admin/images/xorhub-registry');
-    expect(body.catalog).toEqual({ from: { url: 'https://example.com/catalog.yaml' } });
-    // The echo key and the read-only projections never reach the payload.
-    expect(body.catalogSource).toBeUndefined();
-    expect(body.name).toBeUndefined();
-    expect(body.discovered).toBeUndefined();
-  });
-});
-
-describe('new image editor', () => {
-  it('has its own title and placeholder, and forgets a failed save once closed', async () => {
-    apiMock.api.put.mockRejectedValueOnce(new Error('image already exists'));
-    renderPage();
-    const open = () =>
-      userEvent.click(screen.getByRole('button', { name: en.governance.newImage }));
-    await screen.findByText('Ubuntu Desktop');
-    await open();
-    const dialog = screen.getByRole('dialog', { name: en.governance.newImage });
-    await userEvent.type(within(dialog).getByPlaceholderText('my-image'), 'ubuntu');
-    const save = within(dialog).getByRole('button', { name: en.app.save });
-    await waitFor(() => expect(save).toBeEnabled());
-    await userEvent.click(save);
-    expect(await within(dialog).findByText('image already exists')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: en.app.cancel }));
-    await open();
-    expect(screen.queryByText('image already exists')).not.toBeInTheDocument();
   });
 });
 

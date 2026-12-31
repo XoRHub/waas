@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { FormPanel, FormStatus } from '@/components/FormPage';
+
+// The page of an item of an admin list, new (no name in the address) or
+// stored.
+
+/**
+ * Where an item of the list at `list` is edited. "new" is a name the server
+ * accepts, and the address of the creation: an item so named says in the
+ * query that it exists.
+ */
+export const itemPath = (list: string) => (name?: string) =>
+  name === undefined
+    ? `${list}/new`
+    : name === 'new'
+      ? `${list}/new?existing`
+      : `${list}/${encodeURIComponent(name)}`;
+
+/** The name the address says: none for a creation. */
+export function useItemName() {
+  const params = useParams();
+  const [search] = useSearchParams();
+  return params.name ?? (search.has('existing') ? 'new' : undefined);
+}
+
+/**
+ * The stored item a page opened on. A save sends the whole item back: not
+ * one cached before the page opened. And the form keeps the one it opened
+ * on, whatever the list becomes: read again, it must not write over what is
+ * being typed, nor close the form.
+ */
+export function useOpenedItem<T extends { name: string }>(
+  list: UseQueryResult<{ data: T[] }>,
+  name?: string,
+) {
+  const fresh = list.isSuccess && list.isFetchedAfterMount;
+  const found = list.data?.data.find((item) => item.name === name);
+  const [opened, setOpened] = useState<T>();
+  if (!opened && fresh && found) setOpened(found);
+  return { opened, fresh };
+}
+
+/** In place of the form of a stored item that is not there (yet). */
+export function ItemStatus({
+  back,
+  onBack,
+  name,
+  list,
+  fresh,
+  notFound,
+}: {
+  back: string;
+  onBack: () => void;
+  name: string;
+  list: UseQueryResult<unknown>;
+  fresh: boolean;
+  notFound: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <FormPanel back={back} onBack={onBack} title={name}>
+      <FormStatus
+        pending={!fresh}
+        error={!fresh && list.isError && t('app.error')}
+        notFound={notFound}
+        onRetry={() => void list.refetch()}
+      />
+    </FormPanel>
+  );
+}

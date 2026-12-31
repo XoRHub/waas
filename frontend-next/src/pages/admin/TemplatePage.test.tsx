@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
@@ -79,7 +79,7 @@ const nameField = () =>
 const continueButton = () => screen.getByRole('button', { name: en.portal.create.continue });
 const mode = (name: string) =>
   userEvent.click(
-    within(screen.getByRole('group', { name: tp.mode })).getByRole('button', { name }),
+    within(screen.getByRole('group', { name: en.admin.editor.mode })).getByRole('button', { name }),
   );
 const yamlEditor = () => screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
 /** Reads everything again, and waits for the templates to be back. */
@@ -103,7 +103,10 @@ const edit = async (name = 'tpl1') => {
   return view;
 };
 
+const serve = apiMock.api.get.getMockImplementation()!;
+
 beforeEach(() => {
+  apiMock.api.get.mockImplementation(serve);
   apiMock.api.put.mockClear();
   apiMock.api.post.mockClear();
   apiMock.route(TEMPLATES, [stored]);
@@ -287,6 +290,26 @@ describe('TemplatePage', () => {
     expect(await leaveDialog()).toBeInTheDocument();
   });
 
+  it('keeps an identifier written in the YAML, even the suggested one', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    await screen.findByRole('heading', { level: 1, name: tp.new });
+    await mode('YAML');
+    fireEvent.change(yamlEditor(), {
+      target: {
+        value: yamlText({
+          name: 'fresh',
+          displayName: 'Fresh',
+          os: 'linux',
+          image: 'img:1',
+          protocols: [{ name: 'vnc', port: 5901, default: true }],
+        }),
+      },
+    });
+    await mode(en.admin.editor.modeSteps);
+    await userEvent.type(screen.getByLabelText(tp.displayName), ' bis');
+    expect(screen.getByLabelText(tp.name)).toHaveValue('fresh');
+  });
+
   it('creates from the YAML on /new', async () => {
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
     await screen.findByRole('heading', { level: 1, name: tp.new });
@@ -324,7 +347,7 @@ describe('TemplatePage', () => {
     expect(yamlEditor().value).toContain('A desktop, typed');
 
     // Every facet the server serves is one the YAML knows.
-    await mode(tp.modeForm);
+    await mode(en.admin.editor.modeForm);
     expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
     expect(description()).toHaveValue('A desktop, typed');
     expect(nameField()).toBeDisabled();
@@ -377,6 +400,106 @@ describe('TemplatePage', () => {
     expect(reloadAsks()).toBe(true);
     await browserBack();
     expect(await leaveDialog()).toBeInTheDocument();
+  });
+
+  const catalog = {
+    name: 'cat',
+    displayName: 'Cat',
+    enabled: true,
+    protocols: ['kasmvnc'],
+    discovered: [
+      {
+        image: 'reg/firefox:2',
+        displayName: 'Fire Fox',
+        description: 'A browser',
+        architectures: ['arm64'],
+      },
+    ],
+  };
+  const fromImage = (image: string) =>
+    `${LIST}/new?${new URLSearchParams({ catalog: 'cat', image })}`;
+
+  it('starts a new template from a catalog image, as its pick in the field does', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, fromImage('reg/firefox:2')]);
+    await waitFor(() => expect(nameField()).toHaveValue('fire-fox'));
+    expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('Fire Fox');
+    expect(description()).toHaveValue('A browser');
+    await mode('YAML');
+    expect(parseYamlText(yamlEditor().value)).toMatchObject({
+      os: 'linux',
+      protocols: [{ name: 'kasmvnc' }],
+      workload: { nodeSelector: { 'kubernetes.io/arch': 'arm64' } },
+    });
+    // Like a pick, it is something to lose.
+    await browserBack();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('takes nothing from the address that no enabled catalog lists', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('evil/image:1'));
+    expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+  });
+
+  /** Holds the images back; the function returned lets them arrive. */
+  const holdImages = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/admin/images' ? held.then(() => serve(path)) : serve(path),
+    );
+    return () =>
+      act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+  };
+
+  it('leaves an image typed while the catalogs were read', async () => {
+    const arrive = holdImages();
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await userEvent.type(await screen.findByLabelText(tp.image), 'mine:1');
+    await arrive();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('mine:1');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
+    expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
+  });
+
+  it('keeps the pick pending while the YAML is written', async () => {
+    const arrive = holdImages();
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await screen.findByLabelText(tp.image);
+    await mode('YAML');
+    await arrive();
+    expect(yamlEditor().value).not.toContain('reg/firefox:2');
+    await mode(en.admin.editor.modeSteps);
+    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+  });
+
+  it('keeps the pick while the images cannot be read', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/admin/images' ? Promise.reject(new Error('down')) : serve(path),
+    );
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await screen.findByLabelText(tp.image);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
+    apiMock.api.get.mockImplementation(serve);
+    await poll();
+    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+  });
+
+  it('takes nothing from a disabled catalog, even an image it lists', async () => {
+    apiMock.route('/api/v1/admin/images', [{ ...catalog, enabled: false }]);
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
   });
 
   // "new" is a name the server accepts: its editor is not the creation page.
@@ -433,9 +556,6 @@ describe('TemplatePage', () => {
       'steps',
       'stepTitle',
       'stepIntro',
-      'mode',
-      'modeForm',
-      'modeSteps',
       'protocolRequired',
       'rightsPreview',
       'rightsPreviewNote',

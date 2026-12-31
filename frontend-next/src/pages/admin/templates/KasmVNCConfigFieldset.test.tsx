@@ -177,6 +177,20 @@ describe('KasmVNCConfigFieldset — essentials', () => {
 });
 
 describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
+  it('does not submit the template on Enter in its search', async () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    renderWithProviders(
+      <form onSubmit={onSubmit}>
+        <Host />
+        <button type="submit">save</button>
+      </form>,
+    );
+    await screen.findByText(/options read from the image/);
+    await tab(en.admin.templatesPage.kasmvncTabAdvanced);
+    await userEvent.type(screen.getByRole('searchbox'), 'frame{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('locks the policy-managed keys and highlights modified rows', async () => {
     renderWithProviders(<Host initial={'encoding:\n  max_frame_rate: 30\n'} />);
     await screen.findByText(/options read from the image/);

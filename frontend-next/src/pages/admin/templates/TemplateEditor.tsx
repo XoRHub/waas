@@ -1,5 +1,6 @@
 import {
   Component,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -18,18 +19,19 @@ import {
   type TemplateInput,
   type TemplateProtocolInput,
 } from '@/hooks/useApi';
-import { ButtonSwitch } from '@/components/ButtonSwitch';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
 import { GroupsPicker } from '@/components/GroupsPicker';
 import { ReviewList } from '@/components/ReviewList';
 import { RightsPanel } from '@/components/RightsPanel';
 import { StepActions } from '@/components/StepActions';
-import { Stepper } from '@/components/Stepper';
+import { Beside, StepPanels } from '@/components/StepPanels';
 import { TabbedPanels } from '@/components/TabbedPanels';
-import { YamlEditor, parseYaml } from '@/components/YamlEditor';
+import { parseYaml } from '@/components/YamlEditor';
+import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
-import { useStepParam, useStepTitle } from '@/hooks/useSteps';
+import { reportInvalid, useStepParam } from '@/hooks/useSteps';
+import { useSuggestedName } from '@/hooks/useSuggestedName';
 import { RIGHT_GROUPS } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { showSizing } from '@/lib/quantity';
@@ -44,6 +46,7 @@ import type {
   WorkspaceTemplate,
 } from '@/types';
 import { agentEnabled } from './AgentFieldset';
+import type { PickedImage } from './CatalogImageField';
 import { EnvFieldset } from './EnvFieldset';
 import { setHomeVolumeKey } from './homeVolume';
 import { HomeVolumeFieldset } from './HomeVolumeFieldset';
@@ -124,6 +127,8 @@ export function TemplateEditor({
 }: {
   isNew: boolean;
   initial: TemplateInput;
+  /** A catalog image a new template starts from. */
+  picked?: PickedImage;
   /** What runs beside the desktop of the stored template, as the server
    * counted it. */
   overhead?: WorkspaceTemplate['sidecarOverhead'];
@@ -133,6 +138,8 @@ export function TemplateEditor({
 }) {
   const { t } = useTranslation();
   const [initial] = useState(props.initial);
+  // Held here, taken once: the form remounted (YAML) must not pick it again.
+  const [picked, setPicked] = useState(props.picked);
   const save = useSaveTemplate();
   const images = useAdminImages();
   const meta = useProtocolMeta();
@@ -224,7 +231,9 @@ export function TemplateEditor({
         : '';
   const specInvalid = parseYaml(specText, validateClaimSpec).issues.length > 0;
 
-  const set = (patch: Partial<TemplateInput>) => {
+  const suggest = useSuggestedName(input, isNew);
+  const set = (edit: Partial<TemplateInput>) => {
+    const patch = suggest(edit);
     // Dropping persistence drops the typed text with its tab.
     if (patch.homeVolume?.enabled === false) setSpecDraft(undefined);
     setInput((prev) => ({ ...prev, ...patch }));
@@ -403,17 +412,13 @@ export function TemplateEditor({
       ? showSizing(overheadSizing(overhead))
       : '';
 
-  // The whole template as YAML, while it is edited so: the text, and the one
-  // it opened on.
-  const [yaml, setYaml] = useState<{ text: string; opened: string }>();
-  const [yamlError, setYamlError] = useState('');
   const validateYaml = useMemo(
     () => templateValidator(isNew ? undefined : initial.name),
     [isNew, initial.name],
   );
-  const typed = useMemo(
-    () => (yaml ? readTemplate(yaml.text, validateYaml) : undefined),
-    [yaml, validateYaml],
+  // The whole template as YAML, while it is edited so.
+  const yaml = useYamlMode(
+    useCallback((text: string) => readTemplate(text, validateYaml), [validateYaml]),
   );
   // The sections hold drafts of their own: a template read back from YAML
   // mounts them anew.
@@ -441,22 +446,13 @@ export function TemplateEditor({
       return;
     }
     setFailed(undefined);
-    const text = yamlStringify(full);
-    setYaml({ text, opened: text });
+    yaml.open(yamlStringify(full));
   };
   /** The template the YAML says, once it reads and what it deletes is agreed to. */
   const yamlTemplate = () => {
-    if (!typed?.template) {
-      const issue = typed?.issues[0];
-      setYamlError(
-        t('admin.templatesPage.yaml.fix', {
-          issue: issue ? `${issue.line > 0 ? `L${issue.line}: ` : ''}${issue.message}` : '',
-        }),
-      );
-      return undefined;
-    }
-    const next = typed.template;
+    const next = yaml.value();
     if (
+      next &&
       confirmEphemeral &&
       input.homeVolume?.enabled !== false &&
       next.homeVolume?.enabled === false &&
@@ -469,10 +465,12 @@ export function TemplateEditor({
   const toForm = () => {
     // Nothing typed: the form is as it was left, the text of its own
     // editors included.
-    if (yaml?.text !== yaml?.opened) {
+    if (yaml.changed) {
       const next = yamlTemplate();
       if (!next) return;
       const { workload, ...rest } = next;
+      // Written there counts as typed.
+      if (rest.name !== input.name) suggest({ name: rest.name });
       setInput(rest);
       setWorkloadText(workload && Object.keys(workload).length > 0 ? yamlStringify(workload) : '');
       setSpecDraft(undefined);
@@ -481,8 +479,7 @@ export function TemplateEditor({
       );
       setFormKey((key) => key + 1);
     }
-    setYaml(undefined);
-    setYamlError('');
+    yaml.close();
   };
 
   // Typing that parses to nothing new still is typing: the workload text,
@@ -492,7 +489,7 @@ export function TemplateEditor({
     comparable(input) !== comparable(initial) ||
     workloadText !== openedWorkload ||
     (specDraft !== undefined && specInvalid) ||
-    (yaml !== undefined && yaml.text !== yaml.opened);
+    yaml.changed;
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
@@ -526,7 +523,6 @@ export function TemplateEditor({
   };
 
   const position = STEPS.indexOf(step);
-  const title = useStepTitle(step);
   const formRoot = useRef<HTMLDivElement>(null);
   /** What a step owns beyond its fields. */
   const stepProblem = (id: Step): Problem | undefined => {
@@ -535,21 +531,10 @@ export function TemplateEditor({
     return typeof full === 'string' ? full : undefined;
   };
   /** Whether one of these steps cannot be left: the first is shown, with
-   * what holds it. The steps stay mounted, so the browser's own check
-   * would stop on a field of a step not reached yet. */
+   * what holds it. */
   const heldAt = (ids: readonly Step[]) => {
     for (const id of ids) {
-      const owner = formRoot.current?.querySelector<HTMLElement>(`[data-step="${id}"]`);
-      const field = [
-        ...(owner?.querySelectorAll<HTMLInputElement>('input, select, textarea') ?? []),
-      ].find((el) => el.willValidate && !el.validity.valid);
-      if (owner && field) {
-        // Shown at once: the browser only reports on a field it can focus.
-        owner.hidden = false;
-        open(id);
-        field.reportValidity();
-        return true;
-      }
+      if (reportInvalid(formRoot.current, id, () => open(id))) return true;
       const problem = stepProblem(id);
       if (problem) {
         hold(problem);
@@ -562,9 +547,9 @@ export function TemplateEditor({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (yaml) {
+    if (yaml.on) {
       const full = yamlTemplate();
-      if (full && !send(full)) setYamlError(t('admin.templatesPage.protocolRequired'));
+      if (full && !send(full)) yaml.fail(t('admin.templatesPage.protocolRequired'));
       return;
     }
     if (stepped) {
@@ -593,7 +578,7 @@ export function TemplateEditor({
 
   const rows = parsedWorkload ? readRows(parsedWorkload) : [];
   // What the preview shows: the YAML being typed, as far as it reads.
-  const shown = typed?.template ?? input;
+  const shown = yaml.typed ?? input;
   const shownProtocols = shown.protocols ?? [];
 
   const allowed = input.overrides?.allowedFields ?? [];
@@ -625,6 +610,10 @@ export function TemplateEditor({
       onApplyRecommendation={applyRecommendation}
       onArchitectures={applyArchitectures}
       onIdentity={prefillIdentity}
+      // The protocols of the pick wait for the registry, and a pick is
+      // never applied behind the YAML.
+      picked={meta.isPending || yaml.on ? undefined : picked}
+      onPicked={() => setPicked(undefined)}
     />
   );
   const connection = (
@@ -846,7 +835,7 @@ export function TemplateEditor({
         size={showSizing(templateSizing(shown))}
         protocol={(shownProtocols.find((p) => p.default) ?? shownProtocols[0])?.name ?? ''}
       />
-      {!yaml && place === (stepped ? 'access' : 'rights') && (
+      {!yaml.on && place === (stepped ? 'access' : 'rights') && (
         <RightsPanel
           title={t('admin.templatesPage.rightsPreview')}
           rights={rightsShown}
@@ -857,15 +846,6 @@ export function TemplateEditor({
       )}
     </div>
   );
-  /** The preview beside what is edited, under it when narrow: as the tabs
-   * lay it out. */
-  const beside = (content: ReactNode) => (
-    <div className="grid gap-x-9 gap-y-8 xl:grid-cols-[minmax(0,1fr)_236px]">
-      <div className="min-w-0">{content}</div>
-      {aside}
-    </div>
-  );
-
   return (
     <>
       <FormPanel
@@ -873,27 +853,18 @@ export function TemplateEditor({
         onBack={() => onClose()}
         title={isNew ? t('admin.templatesPage.new') : shown.displayName || shown.name}
         beside={
-          <div className="ml-auto">
-            <ButtonSwitch
-              label={t('admin.templatesPage.mode')}
-              options={[
-                {
-                  value: 'form',
-                  label: t(`admin.templatesPage.${stepped ? 'modeSteps' : 'modeForm'}`),
-                },
-                { value: 'yaml', label: 'YAML' },
-              ]}
-              value={yaml ? 'yaml' : 'form'}
-              onChange={(mode) => (mode === 'yaml' ? toYaml() : toForm())}
-            />
-          </div>
+          <ModeSwitch
+            stepped={stepped}
+            yaml={yaml.on}
+            onChange={(mode) => (mode === 'yaml' ? toYaml() : toForm())}
+          />
         }
         onSubmit={onSubmit}
         // The steps check their own fields, and the YAML stands for the
         // whole form: the fields hidden behind it have no say.
-        noValidate={stepped || !!yaml}
+        noValidate={stepped || yaml.on}
         footer={
-          stepped && !yaml ? (
+          stepped && !yaml.on ? (
             <StepActions
               position={position}
               total={STEPS.length}
@@ -915,33 +886,19 @@ export function TemplateEditor({
         }
       >
         <div ref={formRoot} className="pb-8">
-          {yaml &&
-            beside(
-              // Tall as the window allows, never under the editor's own rows.
-              <div className="flex min-h-[calc(100dvh-22rem)] flex-col gap-2">
-                <p className="text-sm text-muted">{t('admin.templatesPage.yaml.hint')}</p>
-                <YamlEditor
-                  fill
-                  label={t('admin.templatesPage.yaml.label')}
-                  value={yaml.text}
-                  onChange={(text) => {
-                    setYaml({ ...yaml, text });
-                    setYamlError('');
-                  }}
-                  rows={24}
-                  validate={validateYaml}
-                  // A new template is not wrong before it is typed in, or submitted.
-                  quiet={isNew && yaml.text === yaml.opened && !yamlError}
-                />
-                {yamlError && (
-                  <p role="alert" className="text-sm break-words text-danger">
-                    {yamlError}
-                  </p>
-                )}
-              </div>,
-            )}
+          {yaml.on && (
+            <Beside aside={aside}>
+              <YamlPane
+                mode={yaml}
+                label={t('admin.templatesPage.yaml.label')}
+                hint={t('admin.templatesPage.yaml.hint')}
+                validate={validateYaml}
+                quiet={isNew}
+              />
+            </Beside>
+          )}
           {/* Mounted behind the YAML: what its editors hold is found again. */}
-          <div key={formKey} hidden={!!yaml}>
+          <div key={formKey} hidden={yaml.on}>
             <FormGuard
               fallback={
                 <p role="alert" className="text-sm text-danger">
@@ -950,51 +907,18 @@ export function TemplateEditor({
               }
             >
               {stepped ? (
-                <>
-                  <div className="border-b border-line pb-5">
-                    <Stepper
-                      steps={STEPS.map((id) => ({
-                        id,
-                        label: t(`admin.templatesPage.steps.${id}`),
-                      }))}
-                      current={step}
-                      // Seven steps, beside the admin nav.
-                      dense
-                      label={t('portal.create.progress', {
-                        step: position + 1,
-                        total: STEPS.length,
-                      })}
-                      onSelect={open}
-                    />
-                  </div>
-                  <div className="pt-5">
-                    {beside(
-                      <>
-                        <h2
-                          ref={title}
-                          tabIndex={-1}
-                          className="text-lg font-bold text-ink outline-none"
-                        >
-                          {t(`admin.templatesPage.stepTitle.${step}`)}
-                        </h2>
-                        <p className="mb-5 text-[15px] text-muted">
-                          {t(`admin.templatesPage.stepIntro.${step}`)}
-                        </p>
-                        {STEPS.map((id) => (
-                          <div
-                            key={id}
-                            data-step={id}
-                            hidden={id !== step}
-                            // As a panel of the tabs lays its sections out.
-                            className="flex flex-col gap-4"
-                          >
-                            {stepContent[id]}
-                          </div>
-                        ))}
-                      </>,
-                    )}
-                  </div>
-                </>
+                <StepPanels
+                  steps={STEPS.map((id) => ({
+                    id,
+                    label: t(`admin.templatesPage.steps.${id}`),
+                    title: t(`admin.templatesPage.stepTitle.${id}`),
+                    intro: t(`admin.templatesPage.stepIntro.${id}`),
+                    content: stepContent[id],
+                  }))}
+                  current={step}
+                  onSelect={open}
+                  aside={aside}
+                />
               ) : (
                 <TabbedPanels
                   asideFrom="xl"

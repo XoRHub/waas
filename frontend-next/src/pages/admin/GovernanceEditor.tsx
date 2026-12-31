@@ -7,13 +7,11 @@ import { YamlEditor, parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { useScaffold, type OverrideFieldMeta } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 
-type Kind = 'workspacepolicy' | 'workspaceimage';
-
 // deepMerge fills missing keys of `over` from `base` (the schema
 // scaffold), so an edited object shows EVERY field — populated values win,
 // absent ones fall back to the scaffold placeholder. Arrays and scalars
 // are replaced wholesale by `over`.
-function deepMerge(base: unknown, over: unknown): unknown {
+export function deepMerge(base: unknown, over: unknown): unknown {
   if (
     base &&
     over &&
@@ -34,7 +32,7 @@ function deepMerge(base: unknown, over: unknown): unknown {
   return over === undefined ? base : over;
 }
 
-// GovernanceEditor is the shared YAML editor for policies and images.
+// GovernanceEditor is the YAML editor of policies.
 // The editor is seeded from the server-generated schema scaffold (every
 // field present, even empty), deep-merged with the object being edited —
 // so admins never go back to the docs to find a field. On create it asks
@@ -42,7 +40,6 @@ function deepMerge(base: unknown, over: unknown): unknown {
 // directly (no GitOps round-trip; if ArgoCD manages these objects, Git
 // wins on the next sync).
 export function GovernanceEditor({
-  kind,
   title,
   name: initialName,
   isNew,
@@ -54,7 +51,6 @@ export function GovernanceEditor({
   error,
   onClose,
 }: {
-  kind: Kind;
   title: string;
   name: string;
   isNew: boolean;
@@ -70,7 +66,7 @@ export function GovernanceEditor({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const scaffold = useScaffold(kind);
+  const scaffold = useScaffold('workspacepolicy');
   const [name, setName] = useState(initialName);
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
@@ -168,7 +164,7 @@ export function GovernanceEditor({
             value={name}
             onChange={(e) => setName(e.target.value)}
             pattern={K8S_NAME_PATTERN}
-            placeholder={kind === 'workspaceimage' ? 'my-image' : 'my-policy'}
+            placeholder="my-policy"
           />
         </label>
       )}

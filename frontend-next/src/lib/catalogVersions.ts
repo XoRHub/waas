@@ -1,4 +1,18 @@
+import type { TFunction } from 'i18next';
 import type { DiscoveredImage } from '@/types';
+
+export const discoveredTitle = (d: DiscoveredImage) => d.displayName || d.app || d.image;
+
+/** The row's own architectures or protocols, else the catalog entry's. */
+export const orEntry = (own: string[] | undefined, entry: string[] | undefined) =>
+  own?.length ? own : (entry ?? []);
+
+/** What a version is flagged with; unknown compatibility is not. */
+export const versionMarkers = (d: DiscoveredImage, t: TFunction): string[] => [
+  ...(d.channel === 'edge' ? [t('admin.templatesPage.versionEdge')] : []),
+  ...(d.deprecated ? [t('admin.templatesPage.versionDeprecated')] : []),
+  ...(d.compatible === false ? [t('admin.templatesPage.versionIncompatible')] : []),
+];
 
 /** One catalog entry as the picker shows it: its default version plus
  * every version row, in API order. */

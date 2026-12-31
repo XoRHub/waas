@@ -3,7 +3,7 @@ import type { TemplateInput } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import { HOME_MOUNT_PATH_PATTERN } from './validate';
 import type { DeploymentRecommendation } from '@/types';
-import { CatalogImageField } from './CatalogImageField';
+import { CatalogImageField, type PickedImage } from './CatalogImageField';
 import { Field } from './fields';
 import { setHomeVolumeKey } from './homeVolume';
 
@@ -25,6 +25,8 @@ export function IdentityFields({
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
+  picked,
+  onPicked,
 }: {
   input: TemplateInput;
   /** The name of a stored template is fixed. */
@@ -49,6 +51,9 @@ export function IdentityFields({
   onArchitectures?: (architectures: string[]) => void;
   /** See CatalogImageField.onIdentity. */
   onIdentity?: (displayName: string, description: string) => void;
+  /** See CatalogImageField.picked. */
+  picked?: PickedImage;
+  onPicked?: () => void;
 }) {
   const { t } = useTranslation();
   const claim = input.homeVolume?.volumeClaimTemplate?.spec;
@@ -78,6 +83,8 @@ export function IdentityFields({
         onApplyRecommendation={onApplyRecommendation}
         onArchitectures={onArchitectures}
         onIdentity={onIdentity}
+        picked={picked}
+        onPicked={onPicked}
       />
 
       <Field label={t('admin.templatesPage.os')}>
@@ -105,7 +112,10 @@ export function IdentityFields({
           required
         />
       </Field>
-      <Field label={t('admin.templatesPage.name')} hint={t('admin.templatesPage.nameHint')}>
+      <Field
+        label={t('admin.templatesPage.name')}
+        hint={t(`admin.templatesPage.${isNew ? 'nameHintNew' : 'nameHint'}`)}
+      >
         <input
           className="field max-w-sm font-mono"
           value={input.name}
