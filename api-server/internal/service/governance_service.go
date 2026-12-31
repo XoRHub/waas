@@ -107,13 +107,19 @@ func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return s.catalogOf(ctx, identityFor(user), images.Items, policies.Items)
+}
+
+// catalogOf is allowedCatalog for an identity already resolved, over the
+// images and policies its caller read: the admin report of a user runs the
+// very computation that user's own catalog does.
+func (s *GovernanceService) catalogOf(ctx context.Context, id policy.Identity, images []waasv1alpha2.WorkspaceImage, policies []waasv1alpha2.WorkspacePolicy) ([]waasv1alpha2.WorkspaceImage, map[string][]string, []waasv1alpha2.WorkspaceTemplate, error) {
 	templates := &waasv1alpha2.WorkspaceTemplateList{}
 	if err := s.kube.List(ctx, templates, client.InNamespace(s.namespace)); err != nil {
 		return nil, nil, nil, fmt.Errorf("listing templates: %w", err)
 	}
 
-	id := identityFor(user)
-	pol, _, denial := policy.Resolve(policies.Items, id)
+	pol, _, denial := policy.Resolve(policies, id)
 	if denial != nil {
 		return nil, nil, templates.Items, nil
 	}
@@ -127,11 +133,11 @@ func (s *GovernanceService) allowedCatalog(ctx context.Context, actor Actor) ([]
 		if policy.TemplateAllowed(t, id) != nil {
 			continue
 		}
-		if entry := policy.FindImage(images.Items, t.Spec.Image); entry != nil {
+		if entry := policy.FindImage(images, t.Spec.Image); entry != nil {
 			templatesByEntry[entry.Name] = append(templatesByEntry[entry.Name], t.Name)
 		}
 	}
-	return policy.AllowedImages(images.Items, pol, id), templatesByEntry, templates.Items, nil
+	return policy.AllowedImages(images, pol, id), templatesByEntry, templates.Items, nil
 }
 
 // Catalog returns the images the actor may deploy, plus the templates
@@ -805,20 +811,30 @@ func (s *GovernanceService) AdminEffectivePolicy(ctx context.Context, userID str
 		}
 		return nil, err
 	}
-	policies := &waasv1alpha2.WorkspacePolicyList{}
-	if err := s.kube.List(ctx, policies, client.InNamespace(s.namespace)); err != nil {
-		return nil, fmt.Errorf("listing workspace policies: %w", err)
+	images, policies, err := s.fetchAll(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	id := identityFor(user)
 	out := &model.EffectivePolicy{
 		UserID:   user.ID,
 		Username: user.Username,
-		// Both non-nil guaranteed (see the model markers): the debug
+		// All non-nil guaranteed (see the model markers): the debug
 		// report's consumers iterate them unguarded.
 		Groups:    append([]string{}, user.Groups...),
 		Evaluated: []model.EvaluatedPolicy{},
+		Templates: []string{},
 	}
+	// What the user's own catalog attaches to the entries it lists.
+	allowed, templatesByEntry, _, err := s.catalogOf(ctx, id, images.Items, policies.Items)
+	if err != nil {
+		return nil, err
+	}
+	for i := range allowed {
+		out.Templates = append(out.Templates, templatesByEntry[allowed[i].Name]...)
+	}
+	sort.Strings(out.Templates)
 	pol, warnings, denial := policy.Resolve(policies.Items, id)
 	out.Warnings = warnings
 	if denial != nil {

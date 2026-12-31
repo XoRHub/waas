@@ -11,6 +11,20 @@ export interface ReviewGroup {
   rows: [label: string, value: ReactNode][];
 }
 
+/** Labels and what they hold, a line each. */
+export function ReviewRows({ rows }: Pick<ReviewGroup, 'rows'>) {
+  return (
+    <dl>
+      {rows.map(([label, value]) => (
+        <div key={label} className="grid grid-cols-[120px_minmax(0,1fr)] gap-2.5 py-1">
+          <dt className="break-words text-muted">{label}</dt>
+          <dd className="min-w-0 break-words text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** What a stepped form is about to create, step by step, each with the way
  * back to it. A step that says nothing is left out. */
 export function ReviewList({ groups }: { groups: ReviewGroup[] }) {
@@ -34,14 +48,7 @@ export function ReviewList({ groups }: { groups: ReviewGroup[] }) {
                 </button>
               )}
             </div>
-            <dl>
-              {rows.map(([label, value]) => (
-                <div key={label} className="grid grid-cols-[120px_minmax(0,1fr)] gap-2.5 py-1">
-                  <dt className="break-words text-muted">{label}</dt>
-                  <dd className="min-w-0 break-words text-ink">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <ReviewRows rows={rows} />
           </section>
         ))}
     </div>

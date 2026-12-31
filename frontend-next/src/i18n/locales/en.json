@@ -927,6 +927,21 @@
       "deleteOwns_one": "This account still owns {{count}} workspace: the deletion will be refused. Delete it first, along with its retained volumes, or deactivate the account to keep its data.",
       "deleteOwns_other": "This account still owns {{count}} workspaces: the deletion will be refused. Delete them first, along with its retained volumes, or deactivate the account to keep its data.",
       "deleteSso": "If they sign in again through your identity provider, a new account is created for them.",
+      "open": "Open the page of {{name}}",
+      "deleteAccount": "Delete the account",
+      "workspaces": "Workspaces",
+      "files": "Files",
+      "noHome": "Not kept",
+      "noWorkspaces": "No workspace yet.",
+      "remoteRefused": "Their policy does not allow registering any.",
+      "noVolumes": "No retained volume.",
+      "activity": "Recent activity",
+      "noActivity": "No recent action.",
+      "seeAudit": "See all in the audit log",
+      "identity": "Identity",
+      "rights": "Rights",
+      "templates": "Accessible templates",
+      "noTemplates": "No template is open to them.",
       "account": "Account",
       "notFound": "This account no longer exists.",
       "leaveTitle": "Leave without saving the account?",
@@ -955,7 +970,8 @@
       "policyVia": "through {{via}}",
       "policyEveryone": "meant for everyone",
       "policyNote": "Worked out from the saved groups. A single policy applies: the first one that matches.",
-      "noPolicyNote": "Worked out from the saved groups. This person will not be able to create a workspace."
+      "noPolicyNote": "Worked out from the saved groups. This person will not be able to create a workspace.",
+      "overridesAdmin": "Everything (administrator)"
     },
     "auditPage": {
       "when": "When",
@@ -972,7 +988,9 @@
       "pageOf": "Page {{page}} / {{pages}} — {{total}} entries",
       "prev": "Previous",
       "next": "Next",
-      "noMatch": "No entries match the filters."
+      "noMatch": "No entries match the filters.",
+      "account": "Account: {{name}}",
+      "removeAccount": "(remove this filter)"
     },
     "images": "Images",
     "policies": "Policies",

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { leftTo, renderPage } from '@/test/page';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
@@ -157,10 +158,41 @@ describe('admin users list', () => {
   it('leads to the page of an account, and to the one of a new account', async () => {
     renderAsAdmin();
 
-    expect(
-      within(await rowOf('Alice Martin')).getByRole('link', { name: 'Edit Alice Martin' }),
-    ).toHaveAttribute('href', '/admin/users/u-alice');
+    const alice = within(await rowOf('Alice Martin'));
+    expect(alice.getByRole('link', { name: 'Open the page of Alice Martin' })).toHaveAttribute(
+      'href',
+      '/admin/users/u-alice',
+    );
+    expect(alice.getByRole('link', { name: 'Edit Alice Martin' })).toHaveAttribute(
+      'href',
+      '/admin/users/u-alice/edit',
+    );
     expect(screen.getByRole('link', { name: up.new })).toHaveAttribute('href', '/admin/users/new');
+  });
+
+  it('opens the page of an account from anywhere on its line, but its buttons', async () => {
+    signIn({ id: 'admin1', username: 'boss', role: 'admin' });
+    renderPage('/admin/users', <UsersPage />, '/admin/users');
+    const alice = await rowOf('Alice Martin');
+
+    await userEvent.click(within(alice).getByRole('button', { name: 'Delete Alice Martin' }));
+    await userEvent.click(dialog().getByRole('button', { name: en.app.cancel }));
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/admin\/users$/);
+    await userEvent.click(within(alice).getAllByRole('cell')[1]);
+    await leftTo('/admin/users/u-alice');
+  });
+
+  it('stays put while text is selected or a modifier key is held', async () => {
+    signIn({ id: 'admin1', username: 'boss', role: 'admin' });
+    renderPage('/admin/users', <UsersPage />, '/admin/users');
+    const cell = within(await rowOf('Alice Martin')).getAllByRole('cell')[1];
+
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])
+      fireEvent.click(cell, { [key]: true });
+    window.getSelection()!.selectAllChildren(cell);
+    fireEvent.click(cell);
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/admin\/users$/);
+    window.getSelection()!.removeAllRanges();
   });
 
   it('says how many accounts the capped list leaves out', async () => {

@@ -1,18 +1,63 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useState, type Dispatch, type SetStateAction } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
 import { fold } from '@/lib/fuzzy';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
-import { Gauge, amountGauge, countGauge } from '@/sections/QuotaGauges';
+import { Gauge, amountGauge, usageGauges } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
-import { userPath } from './UserPage';
+import { userEditPath, userPath } from './UserPage';
 import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField } from './shared';
 
 /** What a person is called: the name they chose, else the one they sign in with. */
-const nameOf = (user: User) => user.displayName || user.username;
+export const nameOf = (user: User) => user.displayName || user.username;
+
+/** Under their name: the sign-in one when it is not the name shown, and the address. */
+export const subtitleOf = (user: User) =>
+  [user.displayName && user.username, user.email].filter(Boolean).join(' · ');
+
+/** The confirmation of the delete of an account, saying what goes with it
+ * and what refuses it. `owned`: the workspaces it holds, as far as known. */
+export function DeleteUserDialog({
+  user,
+  owned,
+  remove,
+  setDeleting,
+  onDeleted,
+}: {
+  user: User;
+  owned: number;
+  remove: ReturnType<typeof useDeleteUser>;
+  setDeleting: Dispatch<SetStateAction<User | null>>;
+  onDeleted?: () => void;
+}) {
+  const { t } = useTranslation();
+  const tp = (key: string, params?: Record<string, string | number>) =>
+    t(`admin.usersPage.${key}`, params ?? {});
+  return (
+    <DeleteDialog
+      title={tp('deleteTitle', { name: nameOf(user) })}
+      warning={[
+        tp('deleteWarning'),
+        owned > 0 ? tp('deleteOwns', { count: owned }) : tp('deleteKeeps'),
+        user.sso && tp('deleteSso'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      pending={remove.isPending}
+      onClose={() => setDeleting(null)}
+      onDelete={() =>
+        remove.mutate(user.id, {
+          onSuccess: onDeleted,
+          // Refused or done, the answer is a toast: the dialog leaves it the screen.
+          onSettled: () => setDeleting((open) => (open?.id === user.id ? null : open)),
+        })
+      }
+    />
+  );
+}
 
 export function UsersPage() {
   const { t } = useTranslation();
@@ -22,6 +67,7 @@ export function UsersPage() {
   const usage = useAdminUsage();
   const remove = useDeleteUser();
   const me = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<User | null>(null);
 
@@ -90,17 +136,7 @@ export function UsersPage() {
                   const row = usageOf.get(user.id);
                   const name = nameOf(user);
                   // No policy: nothing is allowed, which no gauge says.
-                  const gauges = row?.policy
-                    ? [
-                        countGauge(t('portal.quotaWorkspaces'), row.workspaces, row.maxWorkspaces),
-                        countGauge(
-                          t('portal.quotaRunning'),
-                          row.runningWorkspaces,
-                          row.maxRunningWorkspaces,
-                        ),
-                        amountGauge(t, row, 'storage'),
-                      ]
-                    : undefined;
+                  const gauges = row?.policy ? usageGauges(t, row) : undefined;
                   const plain = row && [
                     row.workspaces,
                     row.runningWorkspaces,
@@ -119,10 +155,28 @@ export function UsersPage() {
                       : showQuantity(used, parseMemory, displayMemory);
                   };
                   return (
-                    <tr key={user.id} className="border-t border-line">
+                    <tr
+                      key={user.id}
+                      className="cursor-pointer border-t border-line hover:bg-soft"
+                      // The whole line opens the page; its link is the one the
+                      // keyboard and screen readers reach.
+                      onClick={(e) => {
+                        // Selecting text, or asking the browser for something else.
+                        const other = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+                        if (other || window.getSelection()?.toString()) return;
+                        if (!(e.target as Element).closest('a, button'))
+                          void navigate(userPath(user.id));
+                      }}
+                    >
                       <td>
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="font-bold break-words">{name}</span>
+                          <Link
+                            to={userPath(user.id)}
+                            aria-label={tp('open', { name })}
+                            className="focus-ring rounded-control font-bold break-words hover:underline"
+                          >
+                            {name}
+                          </Link>
                           {user.role === 'admin' && (
                             <span className="chip bg-tint text-on-tint">{tp('admin')}</span>
                           )}
@@ -131,9 +185,7 @@ export function UsersPage() {
                           )}
                         </span>
                         <span className="block max-w-xs text-xs break-all text-muted">
-                          {[user.displayName && user.username, user.email]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {subtitleOf(user)}
                         </span>
                       </td>
                       <td className="max-w-48 break-words">
@@ -159,7 +211,7 @@ export function UsersPage() {
                       <td>
                         <div className="flex items-center justify-end gap-1">
                           <Link
-                            to={userPath(user.id)}
+                            to={userEditPath(user.id)}
                             aria-label={tp('edit', { name })}
                             className="btn text-ink hover:bg-soft"
                           >
@@ -192,24 +244,7 @@ export function UsersPage() {
       </div>
 
       {deleting && (
-        <DeleteDialog
-          title={tp('deleteTitle', { name: nameOf(deleting) })}
-          warning={[
-            tp('deleteWarning'),
-            owned > 0 ? tp('deleteOwns', { count: owned }) : tp('deleteKeeps'),
-            deleting.sso && tp('deleteSso'),
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          pending={remove.isPending}
-          onClose={() => setDeleting(null)}
-          onDelete={() =>
-            remove.mutate(deleting.id, {
-              // Refused or done, the answer is a toast: the dialog leaves it the screen.
-              onSettled: () => setDeleting((open) => (open?.id === deleting.id ? null : open)),
-            })
-          }
-        />
+        <DeleteUserDialog user={deleting} owned={owned} remove={remove} setDeleting={setDeleting} />
       )}
     </AdminPanel>
   );

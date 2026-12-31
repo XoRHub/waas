@@ -8,7 +8,7 @@ import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
 import { useToastStore } from '@/stores/toastStore';
 import type { User } from '@/types';
-import { UserPage, userPath } from './UserPage';
+import { FROM_PAGE, UserPage, userEditPath, userPath } from './UserPage';
 
 const up = en.admin.usersPage;
 const LIST = '/admin/users';
@@ -51,7 +51,7 @@ beforeEach(() => {
 });
 
 const edit = async (id = 'u-alice') => {
-  renderPage(`${LIST}/:name`, <UserPage />, [LIST, userPath(id)]);
+  renderPage(`${LIST}/:name/edit`, <UserPage />, [LIST, userEditPath(id)]);
   await screen.findByRole('button', { name: en.app.save });
 };
 const create = async () => {
@@ -194,14 +194,25 @@ describe('editing an account', () => {
     await save();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(refusal);
-    expect(address()).toBe(userPath('admin1'));
+    expect(address()).toBe(userEditPath('admin1'));
+  });
+
+  it('goes back to the page of the account it was opened from', async () => {
+    renderPage(`${LIST}/:name/edit`, <UserPage />, [
+      LIST,
+      { pathname: userEditPath('u-alice'), state: FROM_PAGE },
+    ] as never);
+    await screen.findByRole('button', { name: en.app.save });
+
+    await userEvent.click(screen.getByRole('button', { name: up.account }));
+    await leftTo(userPath('u-alice'));
   });
 
   it('says that an account deleted meanwhile is gone', async () => {
     apiMock.api.get.mockRejectedValueOnce(
       Object.assign(new Error('user not found'), { problem: { status: 404 } }),
     );
-    renderPage(`${LIST}/:name`, <UserPage />, userPath('u-alice'));
+    renderPage(`${LIST}/:name/edit`, <UserPage />, userEditPath('u-alice'));
 
     expect(await screen.findByText(up.notFound)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: en.app.save })).toBeNull();

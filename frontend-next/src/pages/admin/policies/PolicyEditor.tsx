@@ -8,7 +8,7 @@ import { WarningList } from '@/components/WarningList';
 import { useAdminImages, useOverrideFields, useUpsertPolicy } from '@/hooks/useApi';
 import { showSizing } from '@/lib/quantity';
 import { said } from '@/lib/yamlShape';
-import { neverDue, showDuration } from '@/lib/duration';
+import { showDuration } from '@/lib/duration';
 import type { PolicyModel } from '@/types';
 import { ItemEditorPanel, useItemEditor } from '../itemEditor';
 import {
@@ -27,9 +27,12 @@ import {
 } from './policyYaml';
 import {
   byResolution,
+  durationRows,
   expires,
   forEveryone,
   limitsLine,
+  overridesRow,
+  perWorkspaceRow,
   rightsOf,
   showStorage,
   whoLine,
@@ -120,10 +123,7 @@ export function PolicyEditor({
   const sent = cleanPolicy(input);
   const none = tp('none');
   const unlimited = tp('unlimited');
-  const never = tp('never');
   const limits = sent.limits ?? {};
-  const after = (duration?: string) => (duration ? showDuration(t, duration) : never);
-  const suspend = sent.lifecycle?.idleSuspendAfter;
   const granted = rightsOf(t, sent)
     .filter((right) => right.on)
     .map((right) => right.label);
@@ -136,16 +136,7 @@ export function PolicyEditor({
     limits: [
       [tp('maxWorkspaces'), limits.maxWorkspaces ?? unlimited],
       [tp('maxRunning'), limits.maxRunningWorkspaces ?? unlimited],
-      [
-        tp('perWorkspace'),
-        [
-          showSizing(limits.perWorkspace ?? {}),
-          limits.perWorkspace?.home &&
-            tp('homeOf', { size: showStorage(limits.perWorkspace.home) }),
-        ]
-          .filter(Boolean)
-          .join(', ') || unlimited,
-      ],
+      perWorkspaceRow(t, sent),
       [
         tp('aggregate'),
         [
@@ -159,24 +150,12 @@ export function PolicyEditor({
       [tp('defaults'), showSizing(limits.defaults ?? {}) || tp('noDefaults')],
       [t('governance.sidecarsCap'), showSizing(limits.perWorkspace?.sidecars ?? {}) || unlimited],
     ],
-    duration: [
-      [tp('idleDisconnectAfter'), after(sent.lifecycle?.idleDisconnectAfter)],
-      [tp('idleSuspendAfter'), after(suspend && !neverDue(suspend) ? suspend : undefined)],
-      [tp('maxLifetime'), after(expires(sent))],
-    ],
+    duration: durationRows(t, sent),
     exchanges: [
       [tp('granted'), granted.join(', ') || tp('nothing')],
       [tp('watermark'), sent.watermark ?? none],
     ],
-    rights: [
-      [tp('images'), sent.images?.join(', ') ?? tp('imagesAll')],
-      [
-        tp('overrides'),
-        !sent.overrides
-          ? tp('overridesTemplate')
-          : sent.overrides.allowedFields.join(', ') || tp('nothing'),
-      ],
-    ],
+    rights: [[tp('images'), sent.images?.join(', ') ?? tp('imagesAll')], overridesRow(t, sent)],
   };
   const review = STEPS.flatMap((id): ReviewGroup[] =>
     id === 'check'

@@ -21,14 +21,16 @@ func NewAdminHandler(audit *service.AuditService, sessions *service.SessionServi
 }
 
 // AuditList handles GET /api/v1/audit-logs with server-side pagination
-// and optional filters: ?actor= (username substring), ?action= (prefix,
-// e.g. "workspace."), ?from=/?to= (RFC3339 or YYYY-MM-DD).
+// and optional filters: ?actor= (username substring), ?actorId= (that
+// account alone), ?action= (prefix, e.g. "workspace."), ?from=/?to=
+// (RFC3339 or YYYY-MM-DD).
 func (h *AdminHandler) AuditList(w http.ResponseWriter, r *http.Request) {
 	page, pageSize := pagination(r)
 	q := r.URL.Query()
 	filter := repository.AuditFilter{
-		Actor:  q.Get("actor"),
-		Action: q.Get("action"),
+		Actor:   q.Get("actor"),
+		ActorID: q.Get("actorId"),
+		Action:  q.Get("action"),
 	}
 	var err error
 	if filter.From, err = parseAuditTime(q.Get("from"), false); err != nil {

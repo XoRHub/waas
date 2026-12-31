@@ -50,6 +50,11 @@ export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   return { opened, fresh };
 }
 
+/** The read answered that the item is not there: deleted since it was listed,
+ * which is said so, not shown as a failure to retry. */
+export const isGone = (read: UseQueryResult<unknown>) =>
+  (read.error as { problem?: { status?: number } } | null)?.problem?.status === 404;
+
 /** In place of the form of a stored item that is not there (yet). */
 export function ItemStatus({
   back,

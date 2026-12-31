@@ -106,3 +106,27 @@ func TestAuditListFilters(t *testing.T) {
 		t.Fatalf("combined filter: expected 5, got %d (%v)", total, rows)
 	}
 }
+
+// A username is a substring of another's: the account's own actions are
+// asked for by its ID.
+func TestAuditListFiltersByActorID(t *testing.T) {
+	repo := seedAudit(t)
+	ctx := context.Background()
+	for id, username := range map[string]string{"u-bob": "bob", "u-bobby": "bobby"} {
+		entry := &model.AuditLog{
+			ID: "by-" + id, OccurredAt: time.Now().UTC(), ActorID: id, ActorUsername: username,
+			Action: "user.login", ResourceType: "user",
+		}
+		if err := repo.Insert(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rows, total, err := repo.List(ctx, AuditFilter{ActorID: "u-bob"}, 1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 || rows[0].ID != "by-u-bob" {
+		t.Fatalf("actor ID filter: expected by-u-bob alone, got total=%d %v", total, rows)
+	}
+}

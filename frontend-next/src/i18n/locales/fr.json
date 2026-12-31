@@ -927,6 +927,21 @@
       "deleteOwns_one": "Ce compte possède encore {{count}} espace : la suppression sera refusée. Supprimez-le d’abord, ainsi que ses volumes conservés, ou désactivez le compte pour garder ses données.",
       "deleteOwns_other": "Ce compte possède encore {{count}} espaces : la suppression sera refusée. Supprimez-les d’abord, ainsi que ses volumes conservés, ou désactivez le compte pour garder ses données.",
       "deleteSso": "Si elle se connecte à nouveau par votre fournisseur d’identité, un nouveau compte lui est créé.",
+      "open": "Voir la fiche de {{name}}",
+      "deleteAccount": "Supprimer le compte",
+      "workspaces": "Espaces de travail",
+      "files": "Fichiers",
+      "noHome": "Non conservés",
+      "noWorkspaces": "Aucun espace pour le moment.",
+      "remoteRefused": "Sa politique ne permet pas d’en enregistrer.",
+      "noVolumes": "Aucun volume conservé.",
+      "activity": "Activité récente",
+      "noActivity": "Aucune action récente.",
+      "seeAudit": "Tout voir dans le journal",
+      "identity": "Identité",
+      "rights": "Droits",
+      "templates": "Modèles accessibles",
+      "noTemplates": "Aucun modèle ne lui est ouvert.",
       "account": "Compte",
       "notFound": "Ce compte n’existe plus.",
       "leaveTitle": "Quitter sans enregistrer le compte ?",
@@ -955,7 +970,8 @@
       "policyVia": "via {{via}}",
       "policyEveryone": "valable pour tout le monde",
       "policyNote": "Calculée d’après les groupes enregistrés. Une seule politique s’applique : la première qui correspond.",
-      "noPolicyNote": "Calculée d’après les groupes enregistrés. Cette personne ne pourra pas créer d’espace."
+      "noPolicyNote": "Calculée d’après les groupes enregistrés. Cette personne ne pourra pas créer d’espace.",
+      "overridesAdmin": "Tout (administrateur)"
     },
     "auditPage": {
       "when": "Quand",
@@ -972,7 +988,9 @@
       "pageOf": "Page {{page}} / {{pages}} — {{total}} entrées",
       "prev": "Précédent",
       "next": "Suivant",
-      "noMatch": "Aucune entrée ne correspond aux filtres."
+      "noMatch": "Aucune entrée ne correspond aux filtres.",
+      "account": "Compte : {{name}}",
+      "removeAccount": "(retirer ce filtre)"
     },
     "images": "Images",
     "policies": "Politiques",

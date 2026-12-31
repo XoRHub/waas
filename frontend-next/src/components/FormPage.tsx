@@ -12,7 +12,9 @@ export function FormPanel({
   back,
   onBack,
   icon,
+  avatar,
   title,
+  subtitle,
   beside,
   footer,
   children,
@@ -22,7 +24,11 @@ export function FormPanel({
   back: string;
   onBack: () => void;
   icon?: ReactNode;
+  /** In place of the icon, as it comes: it brings its own shape. */
+  avatar?: ReactNode;
   title: string;
+  /** Under the title. */
+  subtitle?: string;
   /** After the title, on its line. */
   beside?: ReactNode;
   /** Buttons, and what they answered. */
@@ -57,13 +63,17 @@ export function FormPanel({
                 {icon}
               </span>
             )}
-            <h1
-              ref={heading}
-              tabIndex={-1}
-              className="min-w-0 text-[26px] leading-tight font-bold break-words text-ink outline-none"
-            >
-              {title}
-            </h1>
+            {avatar}
+            <div className="min-w-0">
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className="text-[26px] leading-tight font-bold break-words text-ink outline-none"
+              >
+                {title}
+              </h1>
+              {subtitle && <p className="text-sm break-all text-muted">{subtitle}</p>}
+            </div>
           </div>
           {beside}
         </div>

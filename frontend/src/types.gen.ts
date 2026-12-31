@@ -1081,6 +1081,13 @@ export interface EffectivePolicy {
   effective?: PolicyModel;
   warnings?: string[];
   denial?: string;
+  /**
+   * Templates names the templates the user's own catalog lists, sorted,
+   * by the same computation. Tag, protocol, size and quota rules are
+   * judged at creation, which may still refuse one of them.
+   * non-nil guaranteed at construction.
+   */
+  templates: string[];
 }
 /**
  * EvaluatedPolicy is one policy's outcome during resolution.

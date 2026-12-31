@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuota } from '@/hooks/useApi';
 import { formatCpu, formatMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
-import type { QuotaStatus } from '@/types';
+import type { QuotaStatus, UserUsage } from '@/types';
 
 const inCores = (q: string) => parseCpu(q) / 1000;
 const inGi = (q: string) => parseMemory(q) / parseMemory('1Gi');
@@ -115,6 +115,25 @@ export const amountGauge = (
   limit: q.limits?.[key],
 });
 
+/** How many workspaces, how many running, how much storage: an account as
+ * the admin usage counts it. */
+export const usageGauges = (t: TFunction, row: UserUsage): GaugeProps[] => [
+  countGauge(t('portal.quotaWorkspaces'), row.workspaces, row.maxWorkspaces),
+  countGauge(t('portal.quotaRunning'), row.runningWorkspaces, row.maxRunningWorkspaces),
+  amountGauge(t, row, 'storage'),
+];
+
+/** Gauges side by side, three to a line when narrow. */
+export function GaugeRow({ gauges }: { gauges: GaugeProps[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-x-3.5 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-8 sm:*:w-40">
+      {gauges.map((gauge) => (
+        <Gauge key={gauge.label} {...gauge} />
+      ))}
+    </div>
+  );
+}
+
 /** The capped amounts as they would be with `adds` (millicores or bytes) on top. */
 export function QuotaWith({ adds }: { adds: Partial<Record<AmountKey, number>> }) {
   const { t } = useTranslation();
@@ -155,11 +174,7 @@ export function QuotaGauges() {
 
   return (
     <div className="w-full space-y-3 text-ink">
-      <div className="grid grid-cols-3 gap-x-3.5 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-8 sm:*:w-40">
-        {[workspaces, running, storage, memory, cpu].map((gauge) => (
-          <Gauge key={gauge.label} {...gauge} />
-        ))}
-      </div>
+      <GaugeRow gauges={[workspaces, running, storage, memory, cpu]} />
       {isFull(workspaces) && <Notice>{t('portal.quotaFullWorkspaces')}</Notice>}
       {[running, memory, cpu].some(isFull) && <Notice>{t('portal.quotaFullRunning')}</Notice>}
       {isFull(storage) && <Notice>{t('portal.quotaFullStorage')}</Notice>}
