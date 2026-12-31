@@ -262,6 +262,10 @@ export interface Workspace {
    * groups by owner); best-effort — empty when the owner is gone.
    */
   ownerUsername?: string;
+  /**
+   * OwnerDisplayName follows OwnerUsername; empty too when unset.
+   */
+  ownerDisplayName?: string;
   phase: string;
   os?: string;
   protocol?: string;
@@ -397,6 +401,10 @@ export interface RetainedVolume {
    * groups by owner); best-effort — empty when the owner is gone.
    */
   ownerUsername?: string;
+  /**
+   * OwnerDisplayName follows OwnerUsername; empty too when unset.
+   */
+  ownerDisplayName?: string;
   originWorkspace?: string;
   retainedAt?: string /* RFC3339 */;
 }
@@ -415,6 +423,10 @@ export interface RemoteWorkspaceAdmin {
   id: string;
   ownerId: string;
   ownerUsername?: string;
+  /**
+   * OwnerDisplayName follows OwnerUsername; empty when unset.
+   */
+  ownerDisplayName?: string;
   name: string;
   hostname: string;
   port: number /* int32 */;

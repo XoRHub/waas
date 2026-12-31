@@ -161,21 +161,15 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 		}
 	}
 	policies, policiesErr := s.policies(ctx)
-	// Owners are looked up once per request, for their rights and (fleet
-	// listing only, it groups by owner) their username. Best-effort: a
-	// deleted owner just leaves the field empty, same as
-	// RemoteWorkspaceService.AdminList.
-	owners := map[string]*model.User{}
+	// Owners give their rights and (fleet listing only, it groups by owner)
+	// their names.
+	ownerOf := ownerLookup(ctx, s.users)
 	out := make([]model.Workspace, 0, len(list.Items))
 	for i := range list.Items {
 		ws := workspaceToModel(&list.Items[i], templates[list.Items[i].Spec.TemplateRef], policies)
-		owner, ok := owners[ws.OwnerID]
-		if !ok {
-			owner, _ = s.users.FindByID(ctx, ws.OwnerID)
-			owners[ws.OwnerID] = owner
-		}
+		owner := ownerOf(ws.OwnerID)
 		if all && owner != nil {
-			ws.OwnerUsername = owner.Username
+			ws.OwnerUsername, ws.OwnerDisplayName = owner.Username, owner.DisplayName
 		}
 		offerSettings(&ws, &list.Items[i], templates[list.Items[i].Spec.TemplateRef], owner, policies)
 		offerUserParams(&ws, templates[list.Items[i].Spec.TemplateRef], paramRightsOf(owner, policies, policiesErr))
@@ -185,6 +179,20 @@ func (s *WorkspaceService) List(ctx context.Context, actor Actor, all bool) ([]m
 		s.flagOversizedHomes(ctx, list.Items, tplList.Items, out)
 	}
 	return out, nil
+}
+
+// ownerLookup finds users once each per request. Best-effort: a deleted
+// owner is nil.
+func ownerLookup(ctx context.Context, users repository.UserRepository) func(id string) *model.User {
+	cache := map[string]*model.User{}
+	return func(id string) *model.User {
+		u, ok := cache[id]
+		if !ok {
+			u, _ = users.FindByID(ctx, id)
+			cache[id] = u
+		}
+		return u
+	}
 }
 
 // flagOversizedHomes gives the admin fleet the real size of the home
