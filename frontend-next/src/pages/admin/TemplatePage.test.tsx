@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
@@ -103,7 +103,10 @@ const edit = async (name = 'tpl1') => {
   return view;
 };
 
+const serve = apiMock.api.get.getMockImplementation()!;
+
 beforeEach(() => {
+  apiMock.api.get.mockImplementation(serve);
   apiMock.api.put.mockClear();
   apiMock.api.post.mockClear();
   apiMock.route(TEMPLATES, [stored]);
@@ -439,6 +442,64 @@ describe('TemplatePage', () => {
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('evil/image:1'));
     expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
     expect(screen.getByLabelText(tp.image)).toHaveValue('');
+  });
+
+  /** Holds the images back; the function returned lets them arrive. */
+  const holdImages = () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/admin/images' ? held.then(() => serve(path)) : serve(path),
+    );
+    return () =>
+      act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+  };
+
+  it('leaves an image typed while the catalogs were read', async () => {
+    const arrive = holdImages();
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await userEvent.type(await screen.findByLabelText(tp.image), 'mine:1');
+    await arrive();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('mine:1');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
+    expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
+  });
+
+  it('keeps the pick pending while the YAML is written', async () => {
+    const arrive = holdImages();
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await screen.findByLabelText(tp.image);
+    await mode('YAML');
+    await arrive();
+    expect(yamlEditor().value).not.toContain('reg/firefox:2');
+    await mode(en.admin.editor.modeSteps);
+    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+  });
+
+  it('keeps the pick while the images cannot be read', async () => {
+    apiMock.route('/api/v1/admin/images', [catalog]);
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/admin/images' ? Promise.reject(new Error('down')) : serve(path),
+    );
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    await screen.findByLabelText(tp.image);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
+    apiMock.api.get.mockImplementation(serve);
+    await poll();
+    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+  });
+
+  it('takes nothing from a disabled catalog, even an image it lists', async () => {
+    apiMock.route('/api/v1/admin/images', [{ ...catalog, enabled: false }]);
+    renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
+    expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
+    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+    expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
   });
 
   // "new" is a name the server accepts: its editor is not the creation page.

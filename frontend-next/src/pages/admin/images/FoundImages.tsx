@@ -56,7 +56,7 @@ export const FoundImages = memo(function FoundImages({
           </p>
           {shown.length > 0 && (
             // Its own scroll, header pinned: a catalog can hold hundreds of rows.
-            <div className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface">
+            <div className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&>div]:scroll-pt-10 [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface">
               <DenseTable
                 actions={false}
                 columns={[
@@ -76,10 +76,12 @@ export const FoundImages = memo(function FoundImages({
                   return (
                     <tr
                       key={d.image}
-                      className={`border-t border-line align-top ${to ? 'cursor-pointer hover:bg-hover' : ''}`}
+                      className={`border-t border-line align-top ${to ? 'cursor-pointer hover:bg-soft' : ''}`}
                       // The link is the keyboard's way; a text being selected is not a click.
                       onClick={(e) => {
-                        if (!to || (e.target as Element).closest('a')) return;
+                        // A modified click asks for something else than leaving this page.
+                        if (!to || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                        if ((e.target as Element).closest('a')) return;
                         if (!window.getSelection()?.toString()) void navigate(to);
                       }}
                     >

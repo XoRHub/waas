@@ -81,7 +81,8 @@ export function CatalogImageField({
    * metadata. */
   onIdentity?: (displayName: string, description: string) => void;
   /** Picked once the catalogs are read, as a click on its card, then
-   * reported through onPicked. Only what an enabled catalog lists is taken. */
+   * reported through onPicked. Only what an enabled catalog lists is taken,
+   * and only into an empty field. */
   picked?: PickedImage;
   onPicked?: () => void;
 }) {
@@ -176,7 +177,8 @@ export function CatalogImageField({
   // Kept past onPicked, for the notice; it arrives late (the registry is read first).
   const [asked, setAsked] = useState(picked);
   if (picked && picked !== asked) setAsked(picked);
-  const read = images.data !== undefined || images.isError;
+  // A failed load says nothing of the pick: it waits for data.
+  const read = images.data !== undefined;
   const lookUp = (choice?: PickedImage) => {
     const catalog = catalogs.find((c) => c.name === choice?.catalog);
     const row = catalog?.discovered?.find((d) => d.image === choice?.image);
@@ -184,10 +186,11 @@ export function CatalogImageField({
   };
   const found = read ? lookUp(picked) : undefined;
   // Adjusted while rendering: the catalog is browsed, as after a click.
-  if (found && catalogName !== found.catalog.name) setCatalogName(found.catalog.name);
+  if (found && !image && catalogName !== found.catalog.name) setCatalogName(found.catalog.name);
   useEffect(() => {
     if (!picked || !read) return;
-    if (found) fill(found.row, found.catalog);
+    // Never over what was typed while the catalogs were read.
+    if (found && !image) fill(found.row, found.catalog);
     onPicked?.();
   });
 

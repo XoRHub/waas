@@ -449,6 +449,10 @@ describe('what the sync of a catalog found', () => {
     const to = `/admin/templates/new?${new URLSearchParams({ catalog: 'kasm', image: found[0].image })}`;
     const name = ip.createFrom.replace('{{name}}', 'Terminal');
     await open({ ...rich, enabled: true, discovered: found });
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) {
+      fireEvent.click(within(rows()[0]).getByText(found[0].image), { [key]: true });
+    }
+    expect(address()).toBe(`${LIST}/kasm`);
     await userEvent.click(within(rows()[0]).getByText(found[0].image));
     await leftTo(to);
     cleanup();

@@ -610,8 +610,9 @@ export function TemplateEditor({
       onApplyRecommendation={applyRecommendation}
       onArchitectures={applyArchitectures}
       onIdentity={prefillIdentity}
-      // The protocols of the pick wait for the registry.
-      picked={meta.isPending ? undefined : picked}
+      // The protocols of the pick wait for the registry, and a pick is
+      // never applied behind the YAML.
+      picked={meta.isPending || yaml.on ? undefined : picked}
       onPicked={() => setPicked(undefined)}
     />
   );
