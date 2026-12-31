@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { neverDue, showDuration } from '@/lib/duration';
-import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
+import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
 import type { PolicyInput } from './policyYaml';
 
 // A policy in words, for the list and beside its form. Each line says what
@@ -34,6 +34,41 @@ export const expires = (policy: PolicyInput) => {
   const lifetime = policy.lifecycle?.maxLifetime;
   return lifetime && !neverDue(lifetime) ? lifetime : undefined;
 };
+
+type Row = [label: string, value: string];
+const tp = (t: TFunction, key: string, params?: Record<string, string>) =>
+  t(`admin.policiesPage.${key}`, params ?? {});
+
+/** The most one workspace may be given. */
+export function perWorkspaceRow(t: TFunction, policy: PolicyInput): Row {
+  const caps = policy.limits?.perWorkspace;
+  return [
+    tp(t, 'perWorkspace'),
+    [showSizing(caps ?? {}), caps?.home && tp(t, 'homeOf', { size: showStorage(caps.home) })]
+      .filter(Boolean)
+      .join(', ') || tp(t, 'unlimited'),
+  ];
+}
+
+/** After how long a session is closed, a workspace paused, then deleted. */
+export function durationRows(t: TFunction, policy: PolicyInput): Row[] {
+  const after = (duration?: string) => (duration ? showDuration(t, duration) : tp(t, 'never'));
+  const suspend = policy.lifecycle?.idleSuspendAfter;
+  return [
+    [tp(t, 'idleDisconnectAfter'), after(policy.lifecycle?.idleDisconnectAfter)],
+    [tp(t, 'idleSuspendAfter'), after(suspend && !neverDue(suspend) ? suspend : undefined)],
+    [tp(t, 'maxLifetime'), after(expires(policy))],
+  ];
+}
+
+/** What may be changed on a workspace: the block left out leaves it to each
+ * template, its empty list forbids everything. */
+export const overridesRow = (t: TFunction, policy: PolicyInput): Row => [
+  tp(t, 'overrides'),
+  !policy.overrides
+    ? tp(t, 'overridesTemplate')
+    : policy.overrides.allowedFields.join(', ') || tp(t, 'nothing'),
+];
 
 /** How many workspaces, how much storage, for how long. */
 export function limitsLine(t: TFunction, policy: PolicyInput) {

@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dialog } from '@/components/Dialog';
-import { DialogActions } from '@/components/DialogActions';
-import { StateChip, StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
+import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import {
   useAdminDeleteVolume,
@@ -13,12 +11,20 @@ import {
 } from '@/hooks/useApi';
 import { fold } from '@/lib/fuzzy';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
-import { formatDate, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel, ownerLabel } from '@/lib/owner';
-import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
+import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
 import type { RetainedVolume, Workspace } from '@/types';
-import { AdminPanel, DeleteButton, DenseTable, SearchField } from './shared';
+import {
+  AdminDeleteWorkspaceDialog,
+  AdminPanel,
+  DateCell,
+  DeleteButton,
+  DenseTable,
+  RemoteActivityCells,
+  SearchField,
+  workspaceName,
+} from './shared';
 
 type Tab = 'workspaces' | 'remote' | 'volumes';
 
@@ -61,16 +67,6 @@ export function FleetPage() {
       {tab === 'remote' && <RemoteFleet query={remotes} />}
       {tab === 'volumes' && <VolumesFleet query={volumes} />}
     </AdminPanel>
-  );
-}
-
-/** The day in the table, the full instant on hover. */
-function DateCell({ iso }: { iso: string }) {
-  const { i18n } = useTranslation();
-  return (
-    <td className="whitespace-nowrap" title={formatDateTime(iso)}>
-      {formatDate(iso, i18n.language)}
-    </td>
   );
 }
 
@@ -159,7 +155,7 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
   const remove = useAdminDeleteWorkspace();
   const [filter, setFilter] = useState(FILTERS[0]);
   const [deleting, setDeleting] = useState<Workspace | null>(null);
-  const nameOf = (ws: Workspace) => ws.displayName || ws.name;
+  const nameOf = workspaceName;
 
   return (
     <>
@@ -230,43 +226,11 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
         )}
       />
       {deleting && (
-        <Dialog
-          title={t('volumes.deleteWorkspaceTitle', { name: nameOf(deleting) })}
-          onClose={() => setDeleting(null)}
-          footer={
-            <DialogActions
-              onCancel={() => setDeleting(null)}
-              label={t('volumes.deleteWorkspace')}
-              // Admin fleet delete always RETAINS the user's volume:
-              // destroying user data needs the volumes tab (audited).
-              onAction={() =>
-                remove.mutate(
-                  {
-                    id: deleting.id,
-                    keepVolume: true,
-                    said: t(`toast.workspaceDeleted${deleting.homeVolume ? 'VolumeKept' : ''}`),
-                  },
-                  {
-                    // Another workspace's dialog may be open by then.
-                    onSuccess: () =>
-                      setDeleting((shown) => (shown?.id === deleting.id ? null : shown)),
-                  },
-                )
-              }
-              disabled={remove.isPending}
-              danger
-            />
-          }
-        >
-          <div className="space-y-3 text-sm break-words text-ink">
-            <p>{t('admin.fleetPage.deleteWarning', { owner: ownerFullLabel(deleting) })}</p>
-            <p>
-              {deleting.homeVolume
-                ? t('admin.fleetPage.volumeKept', { volume: volumeLabel(deleting.homeVolume) })
-                : t('portal.deleteConfirm')}
-            </p>
-          </div>
-        </Dialog>
+        <AdminDeleteWorkspaceDialog
+          workspace={deleting}
+          remove={remove}
+          setDeleting={setDeleting}
+        />
       )}
     </>
   );
@@ -300,18 +264,7 @@ function RemoteFleet({ query }: { query: ReturnType<typeof useAdminRemoteWorkspa
           <td className="font-mono text-xs">
             {rw.macAddress || <span className="text-muted">—</span>}
           </td>
-          <td>
-            {rw.activeNow ? (
-              <StateChip tone="ok">{t('admin.fleetPage.connected')}</StateChip>
-            ) : (
-              <StateChip tone="stop">{t('admin.fleetPage.idle')}</StateChip>
-            )}
-          </td>
-          {rw.lastConnectedAt ? (
-            <DateCell iso={rw.lastConnectedAt} />
-          ) : (
-            <td className="text-muted">{t('admin.fleetPage.never')}</td>
-          )}
+          <RemoteActivityCells remote={rw} />
           <td />
         </tr>
       )}

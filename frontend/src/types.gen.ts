@@ -1081,6 +1081,12 @@ export interface EffectivePolicy {
   effective?: PolicyModel;
   warnings?: string[];
   denial?: string;
+  /**
+   * Templates names the templates the user may create a workspace
+   * from, sorted: the ones their own catalog lists, by the same
+   * computation. non-nil guaranteed at construction.
+   */
+  templates: string[];
 }
 /**
  * EvaluatedPolicy is one policy's outcome during resolution.

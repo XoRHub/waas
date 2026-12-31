@@ -967,6 +967,45 @@ func TestTemplateAllowedGroupsHideFromUsers(t *testing.T) {
 	}
 }
 
+// The admin report of a user names the templates that user's own catalog
+// offers: not the one a workspace of theirs still references, not the one
+// kept to other groups, and none without a policy.
+func TestEffectivePolicyListsTheUsersTemplates(t *testing.T) {
+	gov := templateVisibilityFixture(t)
+	ctx := context.Background()
+	restricted := &waasv1alpha2.WorkspaceTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "tpl-ops", Namespace: testNS},
+		Spec: waasv1alpha2.WorkspaceTemplateSpec{
+			DisplayName: "Ops", Image: "reg/a/ops:1", Protocols: vncProtocols, AllowedGroups: []string{"ops"},
+		},
+	}
+	if err := gov.kube.Create(ctx, restricted); err != nil {
+		t.Fatal(err)
+	}
+
+	for userID, want := range map[string][]string{"u-alice": {"tpl-a"}, "u-bob": {}} {
+		report, err := gov.AdminEffectivePolicy(ctx, userID)
+		if err != nil {
+			t.Fatalf("%s: %v", userID, err)
+		}
+		if report.Templates == nil || !slices.Equal(report.Templates, want) {
+			t.Errorf("%s: got %#v, want %v", userID, report.Templates, want)
+		}
+		catalog, err := gov.Catalog(ctx, Actor{ID: userID})
+		if err != nil {
+			t.Fatalf("%s: %v", userID, err)
+		}
+		own := []string{}
+		for _, img := range catalog {
+			own = append(own, img.Templates...)
+		}
+		slices.Sort(own)
+		if !slices.Equal(report.Templates, own) {
+			t.Errorf("%s: the report says %v, the user's catalog %v", userID, report.Templates, own)
+		}
+	}
+}
+
 // Every endpoint taking a template name answers a hidden template exactly
 // like a missing one: the namespace preview and workspace creation must
 // not turn into an existence oracle for the templates List/Get hide.

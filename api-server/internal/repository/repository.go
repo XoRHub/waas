@@ -140,13 +140,15 @@ type RemoteWorkspaceRepository interface {
 }
 
 // AuditFilter narrows an audit listing. Zero values mean "no filter":
-// Actor matches the username as a substring, Action as a prefix
-// (actions are namespaced, e.g. "workspace."), From/To bound occurred_at.
+// Actor matches the username as a substring, ActorID the account exactly
+// (a username is a substring of another's), Action as a prefix (actions
+// are namespaced, e.g. "workspace."), From/To bound occurred_at.
 type AuditFilter struct {
-	Actor  string
-	Action string
-	From   time.Time
-	To     time.Time
+	Actor   string
+	ActorID string
+	Action  string
+	From    time.Time
+	To      time.Time
 }
 
 // AuditRepository is append-only: it deliberately exposes no update or

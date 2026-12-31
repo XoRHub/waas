@@ -32,6 +32,7 @@ import { TemplatesPage } from '@/pages/admin/TemplatesPage';
 import { TemplatePage } from '@/pages/admin/TemplatePage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { UserPage } from '@/pages/admin/UserPage';
+import { UserDetailPage } from '@/pages/admin/UserDetailPage';
 import { ImagesPage } from '@/pages/admin/ImagesPage';
 import { ImagePage } from '@/pages/admin/ImagePage';
 import { PoliciesPage } from '@/pages/admin/PoliciesPage';
@@ -95,7 +96,8 @@ const router = createBrowserRouter(
             <Route path="templates/:name" element={<TemplatePage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="users/new" element={<UserPage />} />
-            <Route path="users/:name" element={<UserPage />} />
+            <Route path="users/:name" element={<UserDetailPage />} />
+            <Route path="users/:name/edit" element={<UserPage />} />
             <Route path="images" element={<ImagesPage />} />
             <Route path="images/new" element={<ImagePage />} />
             <Route path="images/:name" element={<ImagePage />} />

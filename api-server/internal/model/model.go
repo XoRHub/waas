@@ -849,6 +849,10 @@ type EffectivePolicy struct {
 	Effective *PolicyModel `json:"effective,omitempty"`
 	Warnings  []string     `json:"warnings,omitempty"`
 	Denial    string       `json:"denial,omitempty"`
+	// Templates names the templates the user may create a workspace
+	// from, sorted: the ones their own catalog lists, by the same
+	// computation. non-nil guaranteed at construction.
+	Templates []string `json:"templates"`
 }
 
 // EvaluatedPolicy is one policy's outcome during resolution.

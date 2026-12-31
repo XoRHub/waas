@@ -59,6 +59,10 @@ func auditWhere(filter AuditFilter) (string, []any) {
 		clauses = append(clauses, "actor_username LIKE ?")
 		args = append(args, "%"+filter.Actor+"%")
 	}
+	if filter.ActorID != "" {
+		clauses = append(clauses, "actor_id = ?")
+		args = append(args, filter.ActorID)
+	}
 	if filter.Action != "" {
 		clauses = append(clauses, "action LIKE ?")
 		args = append(args, filter.Action+"%")

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
@@ -11,15 +11,22 @@ import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { said } from '@/lib/yamlShape';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
-import { ItemStatus, itemPath, useItemName, useOpened } from './itemPage';
+import { ItemStatus, isGone, itemPath, useItemName, useOpened } from './itemPage';
 import { Field } from './templates/fields';
 
 const LIST = '/admin/users';
 
-/** Where an account is edited, by its id. */
+/** The page of an account, by its id; without one, where one is created. */
 export const userPath = itemPath(LIST);
 
-/** The page of an account, new (no id in the address) or stored. */
+/** Where a stored account is edited. */
+export const userEditPath = (id: string) => `${LIST}/${encodeURIComponent(id)}/edit`;
+
+/** What `userEditPath` is opened with from the page of the account: leaving
+ * the form leads back there, not to the list. */
+export const FROM_PAGE = { fromPage: true };
+
+/** The form of an account, new (no id in the address) or stored. */
 export function UserPage() {
   const id = useItemName();
   return <UserOf key={id ?? ''} id={id} />;
@@ -30,14 +37,16 @@ function UserOf({ id }: { id?: string }) {
   const navigate = useNavigate();
   const user = useUser(id);
   const { opened, fresh } = useOpened(user, user.data?.data);
-  // Deleted since the list was read: said so, not as a failure to retry.
-  const gone = (user.error as { problem?: { status?: number } } | null)?.problem?.status === 404;
-  const toList = () => void navigate(LIST);
+  const gone = isGone(user);
+  const { state } = useLocation() as { state: typeof FROM_PAGE | null };
+  const fromPage = id !== undefined && state?.fromPage === true;
+  const back = fromPage ? t('admin.usersPage.account') : t('admin.users');
+  const toList = () => void navigate(fromPage ? userPath(id) : LIST);
 
   if (id !== undefined && !opened)
     return (
       <ItemStatus
-        back={t('admin.users')}
+        back={back}
         onBack={toList}
         name={t('admin.usersPage.account')}
         list={user}
@@ -45,7 +54,7 @@ function UserOf({ id }: { id?: string }) {
         notFound={t('admin.usersPage.notFound')}
       />
     );
-  return <UserEditor user={opened} onClose={toList} />;
+  return <UserEditor user={opened} back={back} onClose={toList} />;
 }
 
 /** What the form holds: a new account sends the first three, a stored one
@@ -64,7 +73,16 @@ const start = (user?: User) => ({
  * shows beside it the policy its saved groups resolve to, as the server
  * evaluates it.
  */
-function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
+function UserEditor({
+  user,
+  back,
+  onClose,
+}: {
+  user?: User;
+  /** The name of where `onClose` leads. */
+  back: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const tp = (key: string, params?: Record<string, string>) =>
     t(`admin.usersPage.${key}`, params ?? {});
@@ -155,7 +173,7 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
   return (
     <>
       <FormPanel
-        back={t('admin.users')}
+        back={back}
         onBack={onClose}
         title={user ? user.displayName || user.username : tp('new')}
         onSubmit={onSubmit}

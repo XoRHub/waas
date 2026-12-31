@@ -1,8 +1,14 @@
-import type { ReactNode } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
+import { StateChip } from '@/components/StatusBadge';
+import type { useAdminDeleteWorkspace } from '@/hooks/useApi';
+import { formatDate, formatDateTime } from '@/lib/datetime';
+import { ownerFullLabel } from '@/lib/owner';
+import { volumeLabel } from '@/lib/quantity';
+import type { RemoteWorkspaceAdmin, Workspace } from '@/types';
 
 // The pieces the redesigned admin pages have in common.
 
@@ -143,6 +149,94 @@ export function DeleteDialog({
       }
     >
       <p className="text-sm break-words text-ink">{warning}</p>
+    </Dialog>
+  );
+}
+
+/** The day in the table, the full instant on hover. */
+export function DateCell({ iso }: { iso: string }) {
+  const { i18n } = useTranslation();
+  return (
+    <td className="whitespace-nowrap" title={formatDateTime(iso)}>
+      {formatDate(iso, i18n.language)}
+    </td>
+  );
+}
+
+/** Whether a registered machine is being used, then when it last was. */
+export function RemoteActivityCells({ remote }: { remote: RemoteWorkspaceAdmin }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <td>
+        {remote.activeNow ? (
+          <StateChip tone="ok">{t('admin.fleetPage.connected')}</StateChip>
+        ) : (
+          <StateChip tone="stop">{t('admin.fleetPage.idle')}</StateChip>
+        )}
+      </td>
+      {remote.lastConnectedAt ? (
+        <DateCell iso={remote.lastConnectedAt} />
+      ) : (
+        <td className="text-muted">{t('admin.fleetPage.never')}</td>
+      )}
+    </>
+  );
+}
+
+/** What a workspace is called: the name its owner chose, else its own. */
+export const workspaceName = (ws: Workspace) => ws.displayName || ws.name;
+
+/**
+ * The confirmation of an admin deleting someone's workspace. It always
+ * RETAINS the user's volume: destroying user data is the delete of the
+ * volume itself, audited.
+ */
+export function AdminDeleteWorkspaceDialog({
+  workspace,
+  remove,
+  setDeleting,
+}: {
+  workspace: Workspace;
+  remove: ReturnType<typeof useAdminDeleteWorkspace>;
+  setDeleting: Dispatch<SetStateAction<Workspace | null>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      title={t('volumes.deleteWorkspaceTitle', { name: workspaceName(workspace) })}
+      onClose={() => setDeleting(null)}
+      footer={
+        <DialogActions
+          onCancel={() => setDeleting(null)}
+          label={t('volumes.deleteWorkspace')}
+          onAction={() =>
+            remove.mutate(
+              {
+                id: workspace.id,
+                keepVolume: true,
+                said: t(`toast.workspaceDeleted${workspace.homeVolume ? 'VolumeKept' : ''}`),
+              },
+              {
+                // Another workspace's dialog may be open by then.
+                onSuccess: () =>
+                  setDeleting((shown) => (shown?.id === workspace.id ? null : shown)),
+              },
+            )
+          }
+          disabled={remove.isPending}
+          danger
+        />
+      }
+    >
+      <div className="space-y-3 text-sm break-words text-ink">
+        <p>{t('admin.fleetPage.deleteWarning', { owner: ownerFullLabel(workspace) })}</p>
+        <p>
+          {workspace.homeVolume
+            ? t('admin.fleetPage.volumeKept', { volume: volumeLabel(workspace.homeVolume) })
+            : t('portal.deleteConfirm')}
+        </p>
+      </div>
     </Dialog>
   );
 }

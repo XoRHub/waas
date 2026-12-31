@@ -75,6 +75,8 @@ export interface AuditQuery {
   page: number;
   pageSize?: number;
   actor?: string;
+  /** That account alone: a username is part of another's. */
+  actorId?: string;
   action?: string;
   from?: string;
   to?: string;
@@ -88,6 +90,7 @@ export function useAuditLogs(q: AuditQuery) {
     page_size: String(q.pageSize ?? 25),
   });
   if (q.actor) params.set('actor', q.actor);
+  if (q.actorId) params.set('actorId', q.actorId);
   if (q.action) params.set('action', q.action);
   if (q.from) params.set('from', q.from);
   if (q.to) params.set('to', q.to);
@@ -327,6 +330,7 @@ export function useAdminDeleteWorkspace() {
       // Fleet deletes retain the home volume: it reappears on the
       // volumes tab right away.
       void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-usage'] });
     },
   });
 }
@@ -368,6 +372,7 @@ export function useAdminDeleteVolume() {
       api.delete<void>(`/api/v1/admin/volumes/${namespace}/${name}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-usage'] });
       toastSuccess(i18n.t('toast.volumeDeleted'));
     },
   });

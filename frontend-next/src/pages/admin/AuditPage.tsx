@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAuditLogs } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
@@ -17,7 +18,12 @@ const emptyFilters: Filters = { actor: '', action: '', from: '', to: '' };
 export function AuditPage() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  // The page of an account leads here with its name as the actor.
+  const [asked] = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...emptyFilters,
+    actor: asked.get('actor') ?? '',
+  }));
   const audit = useAuditLogs({ page, pageSize: PAGE_SIZE, ...filters });
 
   // Any filter change restarts from page 1; the filters themselves are
