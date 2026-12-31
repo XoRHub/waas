@@ -142,10 +142,10 @@ func withBearer(ctx context.Context, claims *auth.AccessClaims, username string)
 // is what makes deactivation, demotion and logout effective immediately
 // instead of at token expiry (security audit 2026-07-20, finding #2). One
 // primary-key read per request, deliberately uncached: a cache would
-// reopen the revocation window this exists to close. Returns nil when the
-// bearer's username when it may pass, and the problem to answer with
-// otherwise — the caller writes it, since only the caller knows which transport carried the
-// token and therefore whether a cookie needs expiring.
+// reopen the revocation window this exists to close. Returns the bearer's
+// username when it may pass, and the problem to answer with otherwise —
+// the caller writes it, since only the caller knows which transport
+// carried the token and therefore whether a cookie needs expiring.
 func vetBearer(ctx context.Context, users UserSource, claims *auth.AccessClaims) (string, error) {
 	user, err := users.FindByID(ctx, claims.Subject)
 	switch {
