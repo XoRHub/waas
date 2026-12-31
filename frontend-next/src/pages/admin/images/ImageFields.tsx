@@ -270,7 +270,10 @@ export function DescriptionFields({
           required
         />
       </Field>
-      <Field label={t('admin.imagesPage.name')} hint={t('admin.imagesPage.nameHint')}>
+      <Field
+        label={t('admin.imagesPage.name')}
+        hint={t(`admin.imagesPage.${isNew ? 'nameHintNew' : 'nameHint'}`)}
+      >
         <input
           className="field max-w-sm font-mono"
           value={input.name}

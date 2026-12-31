@@ -50,6 +50,7 @@ function ImageOf({ name }: { name?: string }) {
       isNew={!opened}
       initial={opened ? toInput(opened) : EMPTY}
       taken={catalog.map((image) => image.name)}
+      live={catalog.find((image) => image.name === name)}
       // The admin listing does not say which templates use an image: they
       // are told apart here, as the admission does.
       usedBy={

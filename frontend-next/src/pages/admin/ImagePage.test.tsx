@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
@@ -120,6 +120,8 @@ const reloadAsks = () => {
 const edit = async (name = 'kasm') => {
   renderPage(`${LIST}/:name`, <ImagePage />, [LIST, `${LIST}/${name}`]);
   await screen.findByRole('button', { name: en.app.save });
+  // A catalog with a list opens on what was found in it.
+  if (screen.queryByRole('button', { name: ip.tabFound })) await tab(ip.tabImage);
 };
 const create = async (step = '') => {
   renderPage(`${LIST}/new`, <ImagePage />, [LIST, `${LIST}/new${step}`]);
@@ -389,6 +391,115 @@ describe('a stored image', () => {
     await userEvent.click(saveButton());
     await leftTo(LIST);
     expect(put()[1]).toEqual(payload);
+  });
+});
+
+describe('what the sync of a catalog found', () => {
+  const found = [
+    {
+      image: 'docker.io/kasmweb/terminal:2',
+      defaultImage: 'docker.io/kasmweb/terminal:2',
+      displayName: 'Terminal',
+      version: '2.0',
+      architectures: ['arm64'],
+      profile: 'hardened',
+    },
+    {
+      image: 'docker.io/kasmweb/terminal:1',
+      defaultImage: 'docker.io/kasmweb/terminal:2',
+      version: '1.0',
+    },
+    { image: 'docker.io/kasmweb/gimp:1', displayName: 'Éditeur GIMP' },
+  ];
+  const open = async (image: object = { ...rich, discovered: found }) => {
+    apiMock.route(IMAGES, [image, single]);
+    renderPage(`${LIST}/:name`, <ImagePage />, [LIST, `${LIST}/kasm`]);
+    await screen.findByRole('button', { name: en.app.save });
+  };
+  const list = () => within(screen.getByRole('region', { name: ip.found }));
+  const rows = () => list().getAllByRole('row').slice(1);
+
+  it('is the first tab, one line per entry, searched over every version', async () => {
+    await open();
+    expect(screen.getByRole('button', { name: ip.tabFound })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveTextContent('Terminal');
+    expect(rows()[0]).toHaveTextContent('docker.io/kasmweb/terminal:2');
+    expect(rows()[0]).toHaveTextContent('2.0, 1 more');
+    expect(rows()[0]).toHaveTextContent('arm64');
+    expect(rows()[0]).toHaveTextContent(en.admin.templatesPage.profileHardened);
+    // What an entry leaves out is the catalog's.
+    expect(rows()[1]).toHaveTextContent('amd64');
+    expect(rows()[1]).toHaveTextContent('KasmVNC, VNC');
+
+    const search = list().getByRole('searchbox', { name: ip.search });
+    await userEvent.type(search, 'editeur');
+    expect(rows()).toHaveLength(1);
+    await userEvent.clear(search);
+    await userEvent.type(search, '1.0');
+    expect(rows()[0]).toHaveTextContent('Terminal');
+    await userEvent.type(search, 'zzz');
+    expect(list().getByRole('status')).toHaveTextContent(ip.noMatch);
+  });
+
+  it('does not save on Enter in its search', async () => {
+    await open();
+    await tab(ip.tabImage);
+    await userEvent.type(field(ip.description), '!');
+    await tab(ip.tabFound);
+    await userEvent.type(list().getByRole('searchbox'), 'term{Enter}');
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+  });
+
+  it('syncs without losing what is typed', async () => {
+    await open();
+    await tab(ip.tabImage);
+    await userEvent.type(field(ip.description), '!');
+    await tab(ip.tabFound);
+    apiMock.route(IMAGES, [{ ...rich, description: 'From the server', discovered: [found[2]] }]);
+    await userEvent.click(
+      list().getByRole('button', { name: ip.sync.replace('{{name}}', 'Kasm catalog') }),
+    );
+    expect(apiMock.api.post).toHaveBeenCalledWith(`${IMAGES}/kasm/sync`);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(field(ip.description)).toHaveValue('Every Kasm desktop!');
+  });
+
+  it('says when it failed, and when it never ran', async () => {
+    await open({ ...rich, discovered: [], catalog: { lastSyncError: '401 Unauthorized' } });
+    expect(list().getByText(ip.foundNever)).toBeInTheDocument();
+    expect(list().getByText(en.governance.syncNever)).toBeInTheDocument();
+    expect(list().getByText(/401 Unauthorized/)).toBeInTheDocument();
+  });
+
+  it('has no tab for a single image, nor for a catalog without a list', async () => {
+    await edit('ubuntu');
+    expect(screen.queryByRole('button', { name: ip.tabFound })).toBeNull();
+    cleanup();
+    await open({ ...rich, catalog: undefined, catalogSource: undefined });
+    expect(screen.queryByRole('button', { name: ip.tabFound })).toBeNull();
+  });
+});
+
+describe('the identifier of a new image', () => {
+  it('follows the name until one is typed', async () => {
+    await create('?step=description');
+    await userEvent.type(field(ip.displayName), 'Bureau Étudiant (2)');
+    expect(field(ip.name)).toHaveValue('bureau-etudiant-2');
+    await userEvent.clear(field(ip.name));
+    await userEvent.type(field(ip.name), 'mine');
+    await userEvent.type(field(ip.displayName), ' bis');
+    expect(field(ip.name)).toHaveValue('mine');
+  });
+
+  it('keeps one typed first, even when the name comes to match it', async () => {
+    await create('?step=description');
+    await userEvent.type(field(ip.name), 'my');
+    await userEvent.type(field(ip.displayName), 'My desktop');
+    expect(field(ip.name)).toHaveValue('my');
   });
 });
 

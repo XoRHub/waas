@@ -6,9 +6,6 @@ import { Icon } from '@/components/Icon';
 
 // The pieces the redesigned admin pages have in common.
 
-/** Case and accents aside: "Zoé" is found by "zoe". */
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 export function AdminPanel({
   title,
   intro,
@@ -51,12 +48,23 @@ export function SearchField({
       placeholder={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      // Inside a form, Enter would save it.
+      onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
     />
   );
 }
 
-/** One line per object; the last column, unnamed on screen, holds the actions. */
-export function DenseTable({ columns, children }: { columns: string[]; children: ReactNode }) {
+/** One line per object; the last column, unnamed on screen, holds the actions
+ * (`actions={false}`: a table that has none). */
+export function DenseTable({
+  columns,
+  actions = true,
+  children,
+}: {
+  columns: string[];
+  actions?: boolean;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     // relative: the sr-only heading would otherwise stretch the page.
@@ -69,9 +77,11 @@ export function DenseTable({ columns, children }: { columns: string[]; children:
                 {column}
               </th>
             ))}
-            <th scope="col">
-              <span className="sr-only">{t('app.actions')}</span>
-            </th>
+            {actions && (
+              <th scope="col">
+                <span className="sr-only">{t('app.actions')}</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>{children}</tbody>

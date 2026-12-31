@@ -31,6 +31,7 @@ import { parseYaml } from '@/components/YamlEditor';
 import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { reportInvalid, useStepParam } from '@/hooks/useSteps';
+import { useSuggestedName } from '@/hooks/useSuggestedName';
 import { RIGHT_GROUPS } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { showSizing } from '@/lib/quantity';
@@ -225,7 +226,9 @@ export function TemplateEditor({
         : '';
   const specInvalid = parseYaml(specText, validateClaimSpec).issues.length > 0;
 
-  const set = (patch: Partial<TemplateInput>) => {
+  const suggest = useSuggestedName(input, isNew);
+  const set = (edit: Partial<TemplateInput>) => {
+    const patch = suggest(edit);
     // Dropping persistence drops the typed text with its tab.
     if (patch.homeVolume?.enabled === false) setSpecDraft(undefined);
     setInput((prev) => ({ ...prev, ...patch }));

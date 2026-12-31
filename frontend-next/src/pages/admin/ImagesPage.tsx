@@ -9,11 +9,12 @@ import {
   useSyncImage,
   useToggleImage,
 } from '@/hooks/useApi';
-import { formatDateTime } from '@/lib/datetime';
+import { fold } from '@/lib/fuzzy';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
 import { imagePath } from './ImagePage';
-import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField, fold } from './shared';
+import { SyncStatus } from './images/SyncStatus';
+import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField } from './shared';
 
 export function ImagesPage() {
   const { t } = useTranslation();
@@ -102,34 +103,7 @@ export function ImagesPage() {
                     </td>
                     <td className="min-w-48 text-xs">
                       {img.catalog ? (
-                        <>
-                          <span className="mr-2 text-muted">
-                            {img.catalog.lastSyncTime
-                              ? `${formatDateTime(img.catalog.lastSyncTime)} · ${t('governance.syncEntries', { count: img.discovered?.length ?? 0 })}`
-                              : t('governance.syncNever')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => sync.mutate(img.name)}
-                            disabled={sync.isPending}
-                            aria-label={t('admin.imagesPage.sync', { name: img.displayName })}
-                            className="focus-ring rounded-control underline disabled:opacity-40"
-                          >
-                            {sync.isPending && sync.variables === img.name
-                              ? t('governance.syncing')
-                              : t('governance.syncNow')}
-                          </button>
-                          {img.catalog.lastSyncError && (
-                            <p className="max-w-sm break-words text-danger">
-                              {t('governance.syncFailed')}: {img.catalog.lastSyncError}
-                            </p>
-                          )}
-                          {sync.isError && sync.variables === img.name && (
-                            <p role="alert" className="max-w-sm break-words text-danger">
-                              {sync.error.message}
-                            </p>
-                          )}
-                        </>
+                        <SyncStatus image={img} sync={sync} />
                       ) : (
                         <span className="text-muted">
                           {img.image ? t('admin.imagesPage.singleImage') : '—'}

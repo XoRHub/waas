@@ -536,6 +536,12 @@ describe('TemplateEditor — identity prefill on catalog selection', () => {
     );
   });
 
+  it('suggests the identifier from the name filled in', async () => {
+    renderNew({ ...initial, name: '', displayName: '', description: '' });
+    await selectFirefox();
+    expect(screen.getByLabelText(en.admin.templatesPage.name)).toHaveValue('firefox');
+  });
+
   it('never overwrites a field the admin filled; each field decided independently', async () => {
     // displayName already typed, description still empty: only the
     // description is prefilled.

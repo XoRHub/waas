@@ -105,7 +105,10 @@ export function IdentityFields({
           required
         />
       </Field>
-      <Field label={t('admin.templatesPage.name')} hint={t('admin.templatesPage.nameHint')}>
+      <Field
+        label={t('admin.templatesPage.name')}
+        hint={t(`admin.templatesPage.${isNew ? 'nameHintNew' : 'nameHint'}`)}
+      >
         <input
           className="field max-w-sm font-mono"
           value={input.name}

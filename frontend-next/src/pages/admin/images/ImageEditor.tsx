@@ -13,10 +13,13 @@ import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useProtocolMeta, useScaffold, useUpsertImage } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { reportInvalid, useStepParam } from '@/hooks/useSteps';
+import { useSuggestedName } from '@/hooks/useSuggestedName';
 import { showSizing } from '@/lib/quantity';
 import { protocolLabel } from '@/lib/viewers/registry';
 import { isMapping } from '@/lib/yamlShape';
+import type { CatalogImage } from '@/types';
 import { deepMerge } from '../GovernanceEditor';
+import { FoundImages } from './FoundImages';
 import { AccessFields, DescriptionFields, SizeFields, SourceFields } from './ImageFields';
 import { clean, imageValidator, readImage, type ImageInput } from './imageYaml';
 
@@ -56,6 +59,7 @@ export function ImageEditor({
   isNew,
   taken,
   usedBy,
+  live,
   onClose,
   ...props
 }: {
@@ -66,6 +70,8 @@ export function ImageEditor({
   taken: string[];
   /** The templates that use the stored image, once known. */
   usedBy?: string[];
+  /** The stored image as the list last read it: what its sync found. */
+  live?: CatalogImage;
   /** The way back to the list: on Cancel, and on a successful save. */
   onClose: () => void;
 }) {
@@ -74,7 +80,11 @@ export function ImageEditor({
     t(`admin.imagesPage.${key}`, params ?? {});
   const [initial] = useState(props.initial);
   const [input, setInput] = useState(initial);
-  const set = (patch: Partial<ImageInput>) => setInput((prev) => ({ ...prev, ...patch }));
+  const suggest = useSuggestedName(input, isNew);
+  const set = (patch: Partial<ImageInput>) => {
+    const next = suggest(patch);
+    setInput((prev) => ({ ...prev, ...next }));
+  };
   const save = useUpsertImage();
   const meta = useProtocolMeta().data?.data;
   const scaffold = useScaffold('workspaceimage').data?.data.scaffold;
@@ -82,7 +92,9 @@ export function ImageEditor({
   const stepped = isNew;
   const [step, goTo] = useStepParam(STEPS);
   const position = STEPS.indexOf(step);
-  const [section, setSection] = useState('image');
+  // A catalog with a list opens on what was found in it.
+  const catalogList = !isNew && live?.registry && live.catalog ? live : undefined;
+  const [section, setSection] = useState(catalogList ? 'found' : 'image');
   const [protocolMissing, setProtocolMissing] = useState(false);
   // The name refused, and what was typed then: editing either drops it.
   const [taking, setTaking] = useState<{ name: string; typed: string }>();
@@ -325,6 +337,15 @@ export function ImageEditor({
                 onSelect={setSection}
                 aside={aside}
                 tabs={[
+                  ...(catalogList
+                    ? [
+                        {
+                          id: 'found',
+                          label: tp('tabFound'),
+                          content: <FoundImages image={catalogList} />,
+                        },
+                      ]
+                    : []),
                   {
                     id: 'image',
                     label: tp('tabImage'),

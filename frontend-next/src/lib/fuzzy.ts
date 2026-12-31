@@ -3,6 +3,9 @@
 // simple relevance score. Deliberately not an npm dependency — the
 // need is a few dozen strings, not a search engine.
 
+/** Case and accents aside: "Zoé" is found by "zoe". */
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /**
  * fuzzyScore matches `query` as a case-insensitive subsequence of
  * `text` and returns a relevance score, or null when it does not

@@ -1,0 +1,102 @@
+import { memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AppIcon, ProfileBadge } from '@/components/ImageOptionCard';
+import { useSyncImage } from '@/hooks/useApi';
+import { groupDiscovered } from '@/lib/catalogVersions';
+import { fold } from '@/lib/fuzzy';
+import { protocolLabel } from '@/lib/viewers/registry';
+import type { CatalogImage } from '@/types';
+import { DenseTable, SearchField } from '../shared';
+import { SyncStatus } from './SyncStatus';
+
+/** What the last sync of a catalog found, one line per entry. Read only:
+ * none of it is saved with the image. Memoized: it can be long, and the
+ * form around it renders on every keystroke. */
+export const FoundImages = memo(function FoundImages({ image }: { image: CatalogImage }) {
+  const { t } = useTranslation();
+  const sync = useSyncImage();
+  const [search, setSearch] = useState('');
+  const groups = groupDiscovered(image.discovered ?? []);
+  const q = fold(search.trim());
+  const shown = groups.filter(({ rows }) =>
+    rows.some((d) =>
+      [d.displayName, d.app, d.image, d.version, d.description].some((text) =>
+        fold(text ?? '').includes(q),
+      ),
+    ),
+  );
+
+  return (
+    <section aria-label={t('admin.imagesPage.found')} className="space-y-3">
+      <div className="text-xs">
+        <SyncStatus image={image} sync={sync} />
+      </div>
+      {groups.length === 0 ? (
+        <p className="text-sm text-muted">
+          {t(`admin.imagesPage.${image.catalog?.lastSyncTime ? 'foundEmpty' : 'foundNever'}`)}
+        </p>
+      ) : (
+        <>
+          <SearchField label={t('admin.imagesPage.search')} value={search} onChange={setSearch} />
+          <p role="status" className="text-xs text-muted">
+            {shown.length === 0
+              ? t('admin.imagesPage.noMatch')
+              : t('admin.imagesPage.foundCount', { count: shown.length })}
+          </p>
+          {shown.length > 0 && (
+            <DenseTable
+              actions={false}
+              columns={[
+                t('governance.image'),
+                t('admin.imagesPage.reference'),
+                t('admin.imagesPage.version'),
+                t('admin.imagesPage.architectures'),
+                t('governance.protocols'),
+              ]}
+            >
+              {shown.map(({ defaultRow: d, rows }) => {
+                const architectures = d.architectures?.length
+                  ? d.architectures
+                  : image.architectures;
+                const protocols = d.protocols?.length ? d.protocols : image.protocols;
+                const version = d.version || '—';
+                return (
+                  <tr key={d.image} className="border-t border-line align-top">
+                    <td className="min-w-48">
+                      <div className="flex gap-2">
+                        <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
+                        <div className="min-w-0">
+                          <span className="mr-1.5 font-bold">
+                            {d.displayName || d.app || d.image}
+                          </span>
+                          <ProfileBadge profile={d.profile} />
+                          {d.description && (
+                            <span className="line-clamp-2 max-w-xs text-xs text-muted">
+                              {d.description}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="block max-w-56 min-w-40 font-mono text-xs break-all text-muted">
+                        {d.image}
+                      </span>
+                    </td>
+                    <td>
+                      {rows.length > 1
+                        ? t('admin.imagesPage.versions', { version, count: rows.length - 1 })
+                        : version}
+                    </td>
+                    <td>{architectures?.join(', ') || '—'}</td>
+                    <td>{protocols?.map(protocolLabel).join(', ') || '—'}</td>
+                  </tr>
+                );
+              })}
+            </DenseTable>
+          )}
+        </>
+      )}
+    </section>
+  );
+});

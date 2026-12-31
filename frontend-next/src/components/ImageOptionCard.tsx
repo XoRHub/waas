@@ -29,10 +29,34 @@ export function AppIcon({
       }}
       alt=""
       aria-hidden
+      // A catalog can list hundreds.
+      loading="lazy"
       width={size}
       height={size}
       className={`shrink-0 ${className}`}
     />
+  );
+}
+
+/** Catalog deployment-recommendation badge. */
+export function ProfileBadge({ profile }: { profile?: string }) {
+  const { t } = useTranslation();
+  // Only the two known values ever render a badge: this is
+  // synced-but-untrusted catalog data (see docs/image-catalog.md), and a
+  // row synced before a given sync pass rewrites it can still hold an
+  // arbitrary string — anything else silently shows nothing rather than a
+  // confidently wrong label.
+  if (profile !== 'hardened' && profile !== 'normal') return null;
+  return (
+    <span
+      className={`chip shrink-0 px-1.5 text-[10px] ${
+        profile === 'hardened' ? 'bg-wait-bg text-wait-fg' : 'bg-line text-ink'
+      }`}
+    >
+      {profile === 'hardened'
+        ? t('admin.templatesPage.profileHardened')
+        : t('admin.templatesPage.profileNormal')}
+    </span>
   );
 }
 
@@ -72,7 +96,6 @@ export function ImageOptionCard({
   selected,
   onSelect,
 }: ImageOptionCardProps) {
-  const { t } = useTranslation();
   // Truncated text stays reachable: the full lines ride in the native
   // tooltip of the whole row.
   const tooltip = [title, subtitle, description].filter(Boolean).join('\n');
@@ -106,23 +129,7 @@ export function ImageOptionCard({
               ?
             </span>
           )}
-          {/* Only the two known values ever render a badge: this prop is
-              synced-but-untrusted catalog data (see
-              docs/image-catalog.md), and a row synced before a given
-              sync pass rewrites it can still hold an arbitrary string —
-              anything else silently shows nothing rather than a
-              confidently wrong label. */}
-          {(profile === 'hardened' || profile === 'normal') && (
-            <span
-              className={`chip shrink-0 px-1.5 text-[10px] ${
-                profile === 'hardened' ? 'bg-wait-bg text-wait-fg' : 'bg-line text-ink'
-              }`}
-            >
-              {profile === 'hardened'
-                ? t('admin.templatesPage.profileHardened')
-                : t('admin.templatesPage.profileNormal')}
-            </span>
-          )}
+          <ProfileBadge profile={profile} />
         </span>
         <span className="block truncate text-xs text-muted">{subtitle}</span>
       </span>
