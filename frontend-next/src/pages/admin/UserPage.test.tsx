@@ -31,10 +31,11 @@ const apiMock = createApiMock({
   '/api/v1/admin/users/u-alice/effective-policy': {
     effective: { name: 'devs' },
     evaluated: [
-      { name: 'devs', priority: 200, matched: true, selected: true },
+      { name: 'devs', priority: 200, matched: true, selected: true, via: 'Group:devs' },
       { name: 'ext', priority: 100, matched: false, selected: false },
-      { name: 'everyone', priority: 0, matched: true, selected: false },
+      { name: 'everyone', priority: 0, matched: true, selected: false, via: '*' },
     ],
+    warnings: ['two policies share a priority'],
   },
 });
 vi.mock('@/lib/api', () => ({
@@ -67,7 +68,6 @@ describe('creating an account', () => {
     expect(screen.getByLabelText(up.password)).toBeRequired();
     expect(screen.getByLabelText(up.password)).toHaveAccessibleDescription(up.passwordHint);
     // Of a stored account only.
-    expect(screen.queryByLabelText(up.maxWorkspaces)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
 
     await userEvent.type(screen.getByLabelText(up.username), 'carol');
@@ -137,28 +137,21 @@ describe('editing an account', () => {
     await save();
 
     await leftTo(LIST);
-    expect(apiMock.api.patch.mock.calls).toEqual([
-      ['/api/v1/users/u-alice', { maxWorkspaces: 3, groups: ['devs'] }],
-    ]);
+    expect(apiMock.api.patch.mock.calls).toEqual([['/api/v1/users/u-alice', { groups: ['devs'] }]]);
     expect(useToastStore.getState().toast?.message).toBe(en.toast.saved);
   });
 
-  it('sends the role, the activation and the count changed', async () => {
+  it('sends the role and the activation changed, not the groups left as they were', async () => {
     await edit();
     await userEvent.selectOptions(screen.getByLabelText(up.role), up.roleAdmin);
     await userEvent.click(screen.getByRole('switch', { name: up.active }));
-    await userEvent.clear(screen.getByLabelText(up.maxWorkspaces));
-    await userEvent.type(screen.getByLabelText(up.maxWorkspaces), '5');
     // Someone else's account: this session goes on.
     expect(screen.queryByText(up.signsOut)).toBeNull();
     await save();
 
     await waitFor(() =>
       expect(apiMock.api.patch.mock.calls).toEqual([
-        [
-          '/api/v1/users/u-alice',
-          { role: 'admin', active: false, maxWorkspaces: 5, groups: ['devs', 'ops'] },
-        ],
+        ['/api/v1/users/u-alice', { role: 'admin', active: false }],
       ]),
     );
   });
@@ -170,11 +163,12 @@ describe('editing an account', () => {
       (await screen.findByRole('heading', { name: 'Policy applied: devs' })).closest('section')!,
     );
     expect(panel.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Granted: devs, the one that applies',
-      'Refused: ext, does not match',
-      'Granted: everyone, matches too',
+      ' devs, the one that applies · priority 200 · through Group:devs',
+      ' ext, does not match · priority 100',
+      ' everyone, matches too · priority 0 · meant for everyone',
     ]);
     expect(panel.getByText(up.policyNote)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('two policies share a priority');
   });
 
   it('says that no policy applies', async () => {

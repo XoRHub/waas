@@ -615,7 +615,6 @@ export interface CreateUserInput {
   email?: string;
   password: string;
   role: string;
-  maxWorkspaces?: number;
   /** IdP (OIDC) groups seeded at creation (overwritten at first SSO login). */
   groups?: string[];
 }
@@ -665,7 +664,6 @@ export interface UpdateUserInput {
   password?: string;
   role?: string;
   active?: boolean;
-  maxWorkspaces?: number;
   groups?: string[];
 }
 

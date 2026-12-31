@@ -49,14 +49,13 @@ function UserOf({ id }: { id?: string }) {
 }
 
 /** What the form holds: a new account sends the first three, a stored one
- * the activation and the count. */
+ * the activation. */
 const start = (user?: User) => ({
   username: '',
   email: '',
   password: '',
   role: user?.role ?? 'user',
   active: user?.active ?? true,
-  maxWorkspaces: user?.maxWorkspaces ?? 0,
   groups: user?.groups ?? [],
 });
 
@@ -89,7 +88,7 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const { username, email, password, role, active, maxWorkspaces, groups } = input;
+    const { username, email, password, role, active, groups } = input;
     if (!user) {
       create.mutate(
         { username, email, password, role, groups: groups.length > 0 ? groups : undefined },
@@ -101,13 +100,12 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
       {
         id: user.id,
         input: {
-          // The server writes each of these two as sent: left out unchanged,
-          // they never undo what another admin just set.
+          // The server writes each of these as sent: left out unchanged,
+          // they never undo what another admin, or a sign-in, just set.
           ...(role !== initial.role && { role }),
           ...(active !== initial.active && { active }),
-          maxWorkspaces,
           // The complete list (state, not a diff).
-          groups,
+          ...(said(groups) !== said(initial.groups) && { groups }),
         },
       },
       done,
@@ -120,22 +118,38 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
     user?.id === me?.id && (input.role !== initial.role || (initial.active && !input.active));
 
   const aside = report && (
-    <RightsPanel
-      title={
-        report.effective
-          ? tp('appliedPolicy', { name: report.effective.name })
-          : tp('noPolicyTitle')
-      }
-      rights={report.evaluated.map((policy) => ({
-        label: tp(policy.selected ? 'policyApplies' : policy.matched ? 'policyAlso' : 'policyNot', {
-          name: policy.name,
-        }),
-        on: policy.matched,
-      }))}
-      note={[tp(report.effective ? 'policyNote' : 'noPolicyNote'), ...(report.warnings ?? [])].join(
-        ' ',
+    <div className="flex flex-col gap-3">
+      <RightsPanel
+        title={
+          report.effective
+            ? tp('appliedPolicy', { name: report.effective.name })
+            : tp('noPolicyTitle')
+        }
+        rights={report.evaluated.map((policy) => ({
+          label: [
+            tp(policy.selected ? 'policyApplies' : policy.matched ? 'policyAlso' : 'policyNot', {
+              name: policy.name,
+            }),
+            tp('policyPriority', { priority: String(policy.priority) }),
+            policy.via &&
+              (policy.via === '*' ? tp('policyEveryone') : tp('policyVia', { via: policy.via })),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          on: policy.matched,
+          // The label says it: a policy is not a right granted or refused.
+          said: '',
+        }))}
+        note={tp(report.effective ? 'policyNote' : 'noPolicyNote')}
+      />
+      {!!report.warnings?.length && (
+        <ul role="status" className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg">
+          {report.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
       )}
-    />
+    </div>
   );
 
   return (
@@ -191,7 +205,8 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
                   </Field>
                 </>
               )}
-              <Field label={tp('role')}>
+              {/* Whether admin groups are configured is not known here. */}
+              <Field label={tp('role')} hint={user?.sso ? tp('roleSsoHint') : undefined}>
                 <select
                   className="field max-w-sm"
                   value={input.role}
@@ -220,22 +235,12 @@ function UserEditor({ user, onClose }: { user?: User; onClose: () => void }) {
                       {tp('signsOut')}
                     </p>
                   )}
-                  <Field label={tp('maxWorkspaces')} hint={tp('maxWorkspacesHint')}>
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      className="field max-w-44"
-                      value={input.maxWorkspaces}
-                      onChange={(e) => set({ maxWorkspaces: Number(e.target.value) })}
-                    />
-                  </Field>
                 </>
               )}
               <GroupsPicker
                 value={input.groups}
                 onChange={(groups) => set({ groups })}
-                hint={tp(user ? 'groupsHint' : 'createGroupsHint')}
+                hint={tp(!user ? 'createGroupsHint' : user.sso ? 'groupsSsoHint' : 'groupsHint')}
               />
             </div>
           </Beside>

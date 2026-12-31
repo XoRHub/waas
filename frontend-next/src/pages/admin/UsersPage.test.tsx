@@ -16,6 +16,7 @@ const USAGE = '/api/v1/admin/usage';
 const account = (over: Partial<User> & { id: string; username: string }): User =>
   ({ role: 'user', active: true, maxWorkspaces: 3, ...over }) as User;
 const usage = (over: Partial<UserUsage> & { userId: string }): UserUsage => ({
+  username: over.userId,
   workspaces: 0,
   runningWorkspaces: 0,
   used: { cpu: '0', memory: '0', storage: '0' },
@@ -45,11 +46,11 @@ beforeEach(() => {
       runningWorkspaces: 1,
       maxRunningWorkspaces: 5,
       used: { cpu: '2', memory: '4Gi', storage: '20Gi' },
-      limits: { storage: '50Gi' },
+      limits: { cpu: '2', storage: '50Gi' },
     }),
     // No policy matches bob; and an owner whose account is gone.
     usage({ userId: 'u-bob', workspaces: 1, used: { cpu: '0', memory: '0', storage: '5Gi' } }),
-    usage({ userId: 'gone', workspaces: 1 }),
+    usage({ userId: 'gone', username: undefined, workspaces: 1 }),
   ]);
 });
 
@@ -80,12 +81,13 @@ describe('admin users list', () => {
       'devs',
       '2 / 2',
       '1 / 5',
-      '2 vCPU, 4 Gi',
+      '2 / 2 vCPU4 Gi',
       '20 / 50 Gi',
     ]);
     // Full: said by the colour too.
     expect(within(alice).getByText('2 / 2').parentElement).toHaveClass('text-danger');
     expect(within(alice).getByRole('meter', { name: 'Running' })).toBeInTheDocument();
+    expect(within(alice).getByText('2 / 2 vCPU').parentElement).toHaveClass('text-danger');
 
     const boss = await rowOf('boss');
     expect(within(boss).getByText(up.admin)).toBeInTheDocument();
@@ -107,8 +109,11 @@ describe('admin users list', () => {
     expect(await within(bob).findByText(up.noPolicy)).toHaveClass('text-danger');
     expect(within(bob).getByText(up.inactive)).toBeInTheDocument();
     expect(cells(bob).slice(3, 7)).toEqual(['1', '0', up.noCompute, '5 Gi']);
-    // An owner without an account is no line of this list.
+    // An owner without an account is no line of this list, but is said.
     expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(
+      screen.getByRole('link', { name: '1 owner without an account still holds workspaces' }),
+    ).toHaveAttribute('href', '/admin');
   });
 
   it('keeps the accounts when their usage cannot be read', async () => {
@@ -162,6 +167,8 @@ describe('admin users list', () => {
     renderAsAdmin();
 
     expect(await screen.findByText('1 of 250 shown')).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('searchbox', { name: up.search }), 'nobody');
+    expect(screen.getByRole('status')).toHaveTextContent(up.noMatchShown);
   });
 });
 

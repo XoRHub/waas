@@ -98,7 +98,7 @@ func (r *SQLUserRepository) List(ctx context.Context, page, pageSize int) ([]mod
 	if err != nil {
 		return nil, 0, err
 	}
-	query := r.db.Rebind(`SELECT ` + userColumns + ` FROM users ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+	query := r.db.Rebind(`SELECT ` + userColumns + ` FROM users ORDER BY created_at DESC, id LIMIT ? OFFSET ?`)
 	rows, err := r.db.QueryContext(ctx, query, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing users: %w", err)

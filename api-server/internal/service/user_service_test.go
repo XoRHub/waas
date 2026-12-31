@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -683,5 +684,20 @@ func TestDeleteRefusesTheLastAdmin(t *testing.T) {
 				t.Fatalf("the last admin must survive: %v", err)
 			}
 		})
+	}
+}
+
+func TestUpdateNormalizesGroups(t *testing.T) {
+	svc, repo := newUserFixture(t, []model.User{{ID: "u1", Username: "bob", Role: auth.RoleUser, Active: true}})
+	if _, _, err := svc.Update(context.Background(), Actor{ID: "u-admin"}, "u1",
+		UpdateUserInput{Groups: &[]string{" dev ", "", "dev", "ops"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindByID(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Groups, []string{"dev", "ops"}) {
+		t.Fatalf("groups not normalized: %q", got.Groups)
 	}
 }

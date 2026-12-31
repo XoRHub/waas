@@ -36,6 +36,8 @@ export function UsersPage() {
       fold(text).includes(q),
     ),
   );
+  // A deleted account keeps a usage row, without a name.
+  const orphans = usage.data?.data.filter((row) => !row.username).length ?? 0;
   const owned = deleting ? (usageOf.get(deleting.id)?.workspaces ?? 0) : 0;
 
   return (
@@ -68,7 +70,7 @@ export function UsersPage() {
             )}
             {shown.length === 0 ? (
               <p role="status" className="text-muted">
-                {tp('noMatch')}
+                {tp(total > items.length ? 'noMatchShown' : 'noMatch')}
               </p>
             ) : (
               <DenseTable
@@ -105,6 +107,26 @@ export function UsersPage() {
                   ];
                   const amount = (i: number) =>
                     gauges ? <Gauge {...gauges[i]} compact /> : (plain?.[i] ?? '—');
+                  const compute = () => {
+                    if (!row) return '—';
+                    const running = row.runningWorkspaces > 0;
+                    if (!row.limits?.cpu && !row.limits?.memory)
+                      return running ? showSizing(row.used ?? {}) : tp('noCompute');
+                    return (['cpu', 'memory'] as const).map((key) => {
+                      if (!row.limits?.[key])
+                        return <div key={key}>{showSizing({ [key]: row.used?.[key] })}</div>;
+                      const gauge = amountGauge(t, row, key);
+                      // No heading tells cores apart: they carry their unit.
+                      return (
+                        <Gauge
+                          key={key}
+                          {...gauge}
+                          unit={key === 'cpu' ? ' vCPU' : gauge.unit}
+                          compact
+                        />
+                      );
+                    });
+                  };
                   return (
                     <tr key={user.id} className="border-t border-line">
                       <td>
@@ -137,13 +159,7 @@ export function UsersPage() {
                       </td>
                       <td className="min-w-24">{amount(0)}</td>
                       <td className="min-w-24">{amount(1)}</td>
-                      <td className="whitespace-nowrap">
-                        {!row
-                          ? '—'
-                          : row.runningWorkspaces > 0
-                            ? showSizing(row.used ?? {})
-                            : tp('noCompute')}
-                      </td>
+                      <td className="min-w-28 whitespace-nowrap">{compute()}</td>
                       <td className="min-w-28">{amount(2)}</td>
                       <td className="whitespace-nowrap">
                         {formatDateTime(user.lastLoginAt, { fallback: tp('never') })}
@@ -171,6 +187,13 @@ export function UsersPage() {
                   );
                 })}
               </DenseTable>
+            )}
+            {orphans > 0 && (
+              <p className="text-sm text-muted">
+                <Link to="/admin" className="underline">
+                  {tp('orphans', { count: orphans })}
+                </Link>
+              </p>
             )}
           </>
         )}

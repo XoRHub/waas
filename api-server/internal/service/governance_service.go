@@ -906,7 +906,7 @@ func (s *GovernanceService) allUsers(ctx context.Context) ([]model.User, error) 
 
 // AdminUsage is the consumption view: one row per account, with the
 // policy currently governing it, then one per owner whose account is gone
-// and who still holds workspaces or volumes.
+// and who still holds workspaces.
 func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, error) {
 	images, policies, err := s.fetchAll(ctx)
 	if err != nil {
@@ -954,10 +954,19 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 			add(users[i].ID, &users[i])
 		}
 	}
+	// An owner the pages did not return is not thereby deleted: a deletion
+	// elsewhere shifts them past an account.
 	for _, ownerID := range owners {
-		if !listed[ownerID] {
-			add(ownerID, nil)
+		if listed[ownerID] {
+			continue
 		}
+		user, err := s.users.FindByID(ctx, ownerID)
+		if errors.Is(err, repository.ErrUserNotFound) {
+			user = nil
+		} else if err != nil {
+			return nil, err
+		}
+		add(ownerID, user)
 	}
 	return out, nil
 }

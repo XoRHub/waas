@@ -369,12 +369,30 @@ func TestAdminUsageLimitsMatchQuota(t *testing.T) {
 		}
 	}
 
-	// The accounts are read as a list, never one by one.
+	// No per-account lookup for listed accounts: only the other owner is
+	// looked up, and a failure other than "not found" surfaces.
 	boom := errors.New("db down")
 	repo := svc.users
-	svc.users = failingUsers{UserRepository: repo, find: boom}
-	if again, err := svc.AdminUsage(ctx); err != nil || len(again) != len(rows) {
-		t.Fatalf("usage must not look accounts up one by one, got %+v, %v", again, err)
+	svc.users = failingUsers{UserRepository: repo, find: boom, only: "deleted"}
+	if _, err := svc.AdminUsage(ctx); !errors.Is(err, boom) {
+		t.Fatalf("expected the lookup error, got %v", err)
+	}
+	for _, id := range []string{"u1", "u2", "idle"} {
+		svc.users = failingUsers{UserRepository: repo, find: boom, only: id}
+		if _, err := svc.AdminUsage(ctx); err != nil {
+			t.Fatalf("listed account %s was looked up: %v", id, err)
+		}
+	}
+	// An account the pages skipped is not a deleted one.
+	svc.users = failingUsers{UserRepository: repo, skip: "u1"}
+	again, err := svc.AdminUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(again, func(r model.UserUsage) bool {
+		return r.UserID == "u1" && r.Username == "u1" && r.Policy == "dev"
+	}) {
+		t.Fatalf("skipped account lost its identity: %+v", again)
 	}
 	// A failed read must surface: it would resolve limits without groups.
 	svc.users = failingUsers{UserRepository: repo, list: boom}
@@ -383,14 +401,16 @@ func TestAdminUsageLimitsMatchQuota(t *testing.T) {
 	}
 }
 
-// failingUsers fails the reads given an error.
+// failingUsers fails the reads given an error (find: of one account only),
+// and leaves the skipped account out of the list.
 type failingUsers struct {
 	repository.UserRepository
 	find, list error
+	only, skip string
 }
 
 func (f failingUsers) FindByID(ctx context.Context, id string) (*model.User, error) {
-	if f.find != nil {
+	if f.find != nil && id == f.only {
 		return nil, f.find
 	}
 	return f.UserRepository.FindByID(ctx, id)
@@ -400,7 +420,8 @@ func (f failingUsers) List(ctx context.Context, page, pageSize int) ([]model.Use
 	if f.list != nil {
 		return nil, 0, f.list
 	}
-	return f.UserRepository.List(ctx, page, pageSize)
+	users, total, err := f.UserRepository.List(ctx, page, pageSize)
+	return slices.DeleteFunc(users, func(u model.User) bool { return u.ID == f.skip }), total, err
 }
 
 // TestQuotaFollowsGroupMirror is the regression test for the original bug:

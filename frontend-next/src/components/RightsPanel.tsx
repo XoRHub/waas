@@ -5,13 +5,13 @@ export const panelHeading = 'mb-2.5 text-sm font-bold text-ink';
 
 /** A right, granted or refused: the mark, and its words for who cannot see
  * it. */
-export function Right({ label, on }: { label: string; on: boolean }) {
+export function Right({ label, on, said }: { label: string; on: boolean; said?: string }) {
   const { t } = useTranslation();
   return (
     <span className={`inline-flex items-center gap-1.5 ${on ? 'text-ink' : 'text-muted'}`}>
       <Icon name={on ? 'check' : 'close'} className={`size-4.5 ${on ? 'text-primary' : ''}`} />
       <span>
-        <span className="sr-only">{t(on ? 'app.granted' : 'app.refused')} </span>
+        <span className="sr-only">{said ?? t(on ? 'app.granted' : 'app.refused')} </span>
         {label}
       </span>
     </span>
@@ -27,7 +27,7 @@ export function RightsPanel({
   note,
 }: {
   title: string;
-  rights: (string | { label: string; on: boolean })[];
+  rights: (string | { label: string; on: boolean; said?: string })[];
   isAdmin?: boolean;
   /** In place of the sentence about the reader's own rights. */
   note?: string;
