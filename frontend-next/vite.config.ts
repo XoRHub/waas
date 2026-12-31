@@ -25,9 +25,11 @@ export default defineConfig({
     css: { include: /tokens\.css/ },
   },
   server: {
-    // Tests read the settings catalogue and the wrapper page's script,
-    // outside this package.
-    fs: { allow: ['.', '../operator/pkg/params', '../wwt/internal/gateway'] },
+    // Tests read the settings catalogue, the wrapper page's script and the
+    // api-server's audit calls, outside this package.
+    fs: {
+      allow: ['.', '../operator/pkg/params', '../wwt/internal/gateway', '../api-server/internal'],
+    },
     proxy: {
       '/api': 'http://localhost:8080',
       '/ws': { target: 'ws://localhost:8081', ws: true },

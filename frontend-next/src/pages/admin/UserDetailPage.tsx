@@ -25,6 +25,7 @@ import {
   useUser,
 } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
+import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel } from '@/lib/owner';
 import { showSizing } from '@/lib/quantity';
@@ -44,6 +45,7 @@ import {
   whoLine,
 } from './policies/summary';
 import {
+  ActionName,
   AdminDeleteWorkspaceDialog,
   DateCell,
   DeleteButton,
@@ -481,8 +483,8 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                         >
                           <span className="text-muted">{formatDateTime(entry.occurredAt)}</span>
                           <span className="min-w-0 break-words">
-                            <span className="font-mono text-xs font-bold">{entry.action}</span>{' '}
-                            {entry.resourceType}
+                            <ActionName code={entry.action} />{' '}
+                            {resourceLabel(t, entry.resourceType)}
                             {entry.detail ? ` · ${entry.detail}` : ''}
                           </span>
                         </li>

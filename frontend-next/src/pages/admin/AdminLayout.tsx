@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalHeader } from '@/components/PortalHeader';
 import { useEvents } from '@/hooks/useEvents';
@@ -18,9 +18,6 @@ export function AdminLayout() {
   const toPortal = useToPortal();
   const remoteEnabled = useRemoteEnabled();
   useEvents(); // live fleet updates (SSE), polling as fallback
-  const path = useLocation().pathname.replace(/\/$/, '');
-  // All but the audit log title themselves, inside their panel.
-  const title = SECTIONS.slice(5).find(([to]) => to === path)?.[1];
 
   return (
     <div className="flex-1">
@@ -47,7 +44,6 @@ export function AdminLayout() {
           ))}
         </nav>
         <main className="min-w-0 flex-1">
-          {title && <h1 className="mb-4 text-3xl font-bold text-ink">{t(title)}</h1>}
           <Outlet />
         </main>
       </div>

@@ -183,12 +183,14 @@ jobs:
               - 'operator/pkg/params/settings.go'
               # A frontend test runs the wrapper page's script.
               - 'wwt/internal/gateway/frame.js'
-            # Same reads as frontend: it starts as a copy of it.
+            # Frontend's reads (it starts as a copy of it), plus the audit one.
             frontend-next:
               - *tooling
               - 'frontend-next/**'
               - 'operator/pkg/params/settings.go'
               - 'wwt/internal/gateway/frame.js'
+              # A portal test wants a label for every recorded audit action and resource type.
+              - 'api-server/internal/**'
             helm:
               - *tooling
               - 'helm/**'
