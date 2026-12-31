@@ -158,6 +158,7 @@ export function YamlEditor({
   readOnly = false,
   placeholder,
   label,
+  quiet = false,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -171,6 +172,8 @@ export function YamlEditor({
   placeholder?: string;
   /** Names the editor where no visible label does. */
   label?: string;
+  /** Holds the issue list back: nothing typed yet. */
+  quiet?: boolean;
 }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -278,7 +281,7 @@ export function YamlEditor({
           {t(released ? 'app.yamlTabReleasedHint' : 'app.yamlTabHint')}
         </p>
       )}
-      {!readOnly && issues.length > 0 && (
+      {!readOnly && !quiet && issues.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-xs text-danger">
           {issues.slice(0, 5).map((issue, i) => (
             <li key={i}>

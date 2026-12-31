@@ -1303,4 +1303,32 @@ describe('TemplateEditor — the whole template as YAML', () => {
       displayName: 'Named in YAML',
     });
   });
+
+  const blank = { ...withVnc, name: '', displayName: '', image: '' };
+  const missing = () => screen.queryByText('name: required');
+
+  it('holds the issues of a new template until its YAML is edited', async () => {
+    renderNew(blank);
+    await mode('YAML');
+    expect(missing()).toBeNull();
+
+    type(`${editor().value}\n`);
+    expect(missing()).toBeInTheDocument();
+  });
+
+  it('refuses to create an untouched new template, and then says why', async () => {
+    apiMock.api.post.mockClear();
+    renderNew(blank);
+    await mode('YAML');
+    await userEvent.click(screen.getByRole('button', { name: en.app.create }));
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+    expect(missing()).toBeInTheDocument();
+  });
+
+  it('goes back to the steps from an untouched new template', async () => {
+    renderNew(blank);
+    await mode('YAML');
+    await mode(tp.modeSteps);
+    expect(screen.queryByLabelText(tp.yaml.label)).toBeNull();
+  });
 });

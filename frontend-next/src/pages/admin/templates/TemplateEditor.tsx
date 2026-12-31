@@ -930,6 +930,8 @@ export function TemplateEditor({
                   }}
                   rows={24}
                   validate={validateYaml}
+                  // A new template is not wrong before it is typed in, or submitted.
+                  quiet={isNew && yaml.text === yaml.opened && !yamlError}
                 />
                 {yamlError && (
                   <p role="alert" className="text-sm break-words text-danger">
