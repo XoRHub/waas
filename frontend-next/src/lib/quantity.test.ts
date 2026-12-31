@@ -6,6 +6,7 @@ import {
   formatMemory,
   parseCpu,
   parseMemory,
+  showSizing,
 } from './quantity';
 
 describe('cpu quantities', () => {
@@ -52,5 +53,11 @@ describe('memory quantities', () => {
   it('displays in Gi with one decimal', () => {
     expect(displayMemory(1.5 * 1024 ** 3)).toBe('1.5 Gi');
     expect(displayMemory(1024 ** 3)).toBe('1 Gi');
+  });
+
+  it('never rounds a non-zero quantity down to zero', () => {
+    expect(showSizing({ cpu: '50m', memory: '32Mi' })).toBe('0.05 vCPU, 32 Mi');
+    expect(displayMemory(3 * 1024)).toBe('3 Ki');
+    expect(displayMemory(0)).toBe('0 Gi');
   });
 });

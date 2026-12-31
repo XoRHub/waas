@@ -52,10 +52,12 @@ export function formatMemory(bytes: number): string {
   return String(bytes);
 }
 
-/** Renders bytes for display in Gi with one decimal ("1610612736" -> "1.5 Gi"). */
+/** Renders bytes for display in Gi with one decimal ("1610612736" -> "1.5 Gi"),
+ * in a smaller unit when that would read 0 ("32 Mi"). */
 export function displayMemory(bytes: number): string {
-  const gi = bytes / MEMORY_UNITS.Gi;
-  return `${Math.round(gi * 10) / 10} Gi`;
+  const tenths = (unit: string) => Math.round((bytes / MEMORY_UNITS[unit]!) * 10) / 10;
+  const unit = !bytes || tenths('Gi') ? 'Gi' : tenths('Mi') ? 'Mi' : 'Ki';
+  return `${tenths(unit)} ${unit}`;
 }
 
 /** A volume in a sentence: "home-marc (10 Gi)". */
