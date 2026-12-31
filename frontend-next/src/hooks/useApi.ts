@@ -702,10 +702,12 @@ export function useToggleImage() {
     onError: toastError,
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
       api.post<CatalogImage>(`/api/v1/admin/images/${name}/${enabled ? 'enable' : 'disable'}`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
-      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
-    },
+    // Returned: the switch stays pending until the list shows the new state.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-images'] }),
+        queryClient.invalidateQueries({ queryKey: ['catalog'] }),
+      ]),
   });
 }
 

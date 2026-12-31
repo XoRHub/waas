@@ -930,7 +930,7 @@
     "images": "Images",
     "policies": "Politiques",
     "imagesPage": {
-      "intro": "Le catalogue des images autorisées. Une image désactivée ne peut plus servir à créer un espace.",
+      "intro": "Le catalogue des images autorisées. Une image désactivée ne peut plus servir à créer un espace ni à reprendre un espace en pause ; les espaces en cours d’exécution ne sont pas affectés.",
       "search": "Rechercher une image",
       "noMatch": "Aucune image ne correspond à la recherche.",
       "access": "Accès",
@@ -952,7 +952,6 @@
     "groups": "Groupes",
     "everyone": "Tout le monde",
     "noImages": "Aucune entrée au catalogue.",
-    "policies": "Politiques",
     "priority": "priorité",
     "subjects": "Sujets",
     "maxWorkspaces": "Espaces max",
@@ -982,7 +981,7 @@
     "syncEntries_one": "{{count}} entrée",
     "syncEntries_other": "{{count}} entrées",
     "syncFailed": "Échec de la dernière synchronisation",
-    "deleteImageConfirm": "Les modèles sont conservés et les espaces en cours d’exécution continuent de tourner. Sauf si une autre entrée du catalogue couvre leur image, les modèles qui l’utilisent ne peuvent plus créer d’espaces, et les planifications ne démarrent plus leurs espaces arrêtés.",
+    "deleteImageConfirm": "Cette action est irréversible, contrairement à la désactivation. Les modèles sont conservés et les espaces en cours d’exécution continuent de tourner. Les modèles qui utilisent cette image ne peuvent plus créer d’espaces, et leurs espaces en pause ne peuvent plus être repris, à la main ou par une planification. Si une autre entrée du catalogue couvre l’image, ce sont ses règles qui s’appliquent.",
     "deletePolicyConfirm": "Supprimer cette politique ? Les utilisateurs concernés retombent sur la politique suivante — ou sont refusés si aucune ne correspond.",
     "validation": {
       "policyMustBeMapping": "la politique doit être un mapping YAML",

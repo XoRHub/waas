@@ -108,7 +108,7 @@ describe('enable switch', () => {
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledWith(path));
   });
 
-  it('is disabled while pending, and a failure is shown', async () => {
+  it('is inert but keeps focus while pending, and a failure is shown', async () => {
     let fail!: (e: Error) => void;
     apiMock.api.post.mockImplementationOnce(
       () => new Promise((_resolve, reject) => (fail = reject)),
@@ -116,12 +116,30 @@ describe('enable switch', () => {
     renderPage();
     const toggle = await switchOf('Ubuntu Desktop');
     await userEvent.click(toggle);
-    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(toggle).toHaveFocus();
+    await userEvent.click(toggle);
+    expect(apiMock.api.post).toHaveBeenCalledTimes(1);
     expect(toggle).toBeChecked();
     fail(new Error('forbidden'));
-    await waitFor(() => expect(toggle).toBeEnabled());
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'false'));
     expect(toggle).toBeChecked();
     expect(useErrorToastStore.getState().toast?.message).toBe('forbidden');
+  });
+
+  it('stays pending until the list is refetched', async () => {
+    renderPage();
+    const toggle = await switchOf('Ubuntu Desktop');
+    let refetched!: (v: { data: unknown[] }) => void;
+    apiMock.api.get.mockImplementationOnce(() => new Promise((resolve) => (refetched = resolve)));
+    await userEvent.click(toggle);
+    await waitFor(() => expect(refetched).toBeDefined());
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    refetched({
+      data: [{ name: 'ubuntu', displayName: 'Ubuntu Desktop', image: 'x', enabled: false }],
+    });
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'false'));
+    expect(toggle).not.toBeChecked();
   });
 });
 
@@ -187,6 +205,26 @@ describe('image editor round-trip', () => {
   });
 });
 
+describe('new image editor', () => {
+  it('has its own title and placeholder, and forgets a failed save once closed', async () => {
+    apiMock.api.put.mockRejectedValueOnce(new Error('image already exists'));
+    renderPage();
+    const open = () =>
+      userEvent.click(screen.getByRole('button', { name: en.governance.newImage }));
+    await screen.findByText('Ubuntu Desktop');
+    await open();
+    const dialog = screen.getByRole('dialog', { name: en.governance.newImage });
+    await userEvent.type(within(dialog).getByPlaceholderText('my-image'), 'ubuntu');
+    const save = within(dialog).getByRole('button', { name: en.app.save });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(save);
+    expect(await within(dialog).findByText('image already exists')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: en.app.cancel }));
+    await open();
+    expect(screen.queryByText('image already exists')).not.toBeInTheDocument();
+  });
+});
+
 describe('catalog delete', () => {
   const openDelete = async () => {
     renderPage();
@@ -207,6 +245,14 @@ describe('catalog delete', () => {
       expect(apiMock.api.delete).toHaveBeenCalledWith('/api/v1/admin/images/ubuntu'),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the dialog open and shows the error when the delete fails', async () => {
+    apiMock.api.delete.mockRejectedValueOnce(new Error('forbidden'));
+    const dialog = await openDelete();
+    await userEvent.click(within(dialog).getByRole('button', { name: en.app.delete }));
+    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe('forbidden'));
+    expect(dialog).toBeInTheDocument();
   });
 
   it('does nothing when cancelled', async () => {

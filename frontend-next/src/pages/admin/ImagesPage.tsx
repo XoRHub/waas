@@ -92,11 +92,15 @@ export function ImagesPage() {
                       <input
                         type="checkbox"
                         role="switch"
-                        className="switch block"
+                        className="switch block aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
                         aria-label={t('admin.imagesPage.enabledSwitch', { name: img.displayName })}
                         checked={img.enabled}
-                        disabled={toggle.isPending}
-                        onChange={() => toggle.mutate({ name: img.name, enabled: !img.enabled })}
+                        // Not `disabled`: that would drop the keyboard focus.
+                        aria-disabled={toggle.isPending}
+                        onChange={() => {
+                          if (toggle.isPending) return;
+                          toggle.mutate({ name: img.name, enabled: !img.enabled });
+                        }}
                       />
                     </td>
                     <td className="min-w-48 text-xs">
@@ -178,7 +182,7 @@ export function ImagesPage() {
       {editing && (
         <GovernanceEditor
           kind="workspaceimage"
-          title={t('governance.editImage')}
+          title={t(editing === 'new' ? 'governance.newImage' : 'governance.editImage')}
           name={editing === 'new' ? '' : editing.name}
           isNew={editing === 'new'}
           body={editing === 'new' ? undefined : imageBody(editing)}
@@ -187,7 +191,10 @@ export function ImagesPage() {
           }
           pending={upsert.isPending}
           error={upsert.error?.message}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            upsert.reset();
+            setEditing(null);
+          }}
         />
       )}
     </AdminPanel>

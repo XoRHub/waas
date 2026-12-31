@@ -168,7 +168,7 @@ export function GovernanceEditor({
             value={name}
             onChange={(e) => setName(e.target.value)}
             pattern={K8S_NAME_PATTERN}
-            placeholder="my-policy"
+            placeholder={kind === 'workspaceimage' ? 'my-image' : 'my-policy'}
           />
         </label>
       )}
