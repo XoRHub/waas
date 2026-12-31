@@ -155,6 +155,7 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	prefs := map[string]any{
 		"openWorkspaceInNewTab": true,
 		"portalView":            "list",
+		"adminTemplatesView":    "list",
 		"sessionMenuSide":       "top",
 		"keyRemap":              map[string]string{"0xffeb": "0xffe9"},
 		"workspaceSettings": map[string]any{
@@ -174,7 +175,7 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 		t.Fatalf("PATCH /me: %d %s", rec.Code, rec.Body.String())
 	}
 	// Rejected values must leave the saved blob untouched (checked below).
-	for _, key := range []string{"portalView", "sessionMenuSide"} {
+	for _, key := range []string{"portalView", "adminTemplatesView", "sessionMenuSide"} {
 		if rec := doJSON(t, h, http.MethodPatch, "/api/v1/me", token, map[string]any{
 			"preferences": map[string]any{key: "bogus"},
 		}); rec.Code != http.StatusBadRequest {

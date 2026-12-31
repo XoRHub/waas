@@ -3,6 +3,7 @@ import { useViewTransitionState } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
+import { ExperimentalMark, PROTOCOL_BADGE } from '@/components/ProtocolBadge';
 import { Hint } from '@/components/InfoTip';
 import { Menu, MenuItem } from '@/components/Menu';
 import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
@@ -104,7 +105,7 @@ function Protocols({
   const meta = useProtocolMeta().data?.data;
   if (target.protocols.length === 0) return null;
   const several = target.protocols.length > 1;
-  const badge = 'chip inline-flex items-center gap-1 bg-ink text-[13px] text-surface';
+  const badge = `${PROTOCOL_BADGE} bg-ink text-surface`;
 
   return (
     <div
@@ -126,8 +127,7 @@ function Protocols({
               tip={t('portal.experimentalHint')}
             >
               {label}
-              <Icon name="flask" className="size-3.5 text-flask" strokeWidth={2.2} />
-              <span className="sr-only">{t('admin.templatesPage.experimental')}</span>
+              <ExperimentalMark />
             </Hint>
           );
         }

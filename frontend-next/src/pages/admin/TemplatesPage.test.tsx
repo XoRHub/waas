@@ -8,6 +8,8 @@ import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 import i18n from '@/i18n';
+import { useAuthStore } from '@/stores/authStore';
+import { useErrorToastStore } from '@/stores/errorToastStore';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
 import { TemplateDialog, TemplatesPage } from './TemplatesPage';
 import { OS_PROTOCOLS } from './templates/prefill';
@@ -534,7 +536,7 @@ describe('TemplatesPage edit round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
-    const edits = await screen.findAllByRole('button', { name: en.app.edit });
+    const edits = await screen.findAllByRole('button', { name: /^Edit / });
     await userEvent.click(edits[0]);
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
     expect(
@@ -579,7 +581,7 @@ describe('TemplatesPage config round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.protocols }));
     await userEvent.click(
       await screen.findByRole('button', { name: en.admin.templatesPage.kasmvncTabYaml }),
@@ -614,7 +616,7 @@ describe('TemplatesPage imageProfile round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.imageProfile }),
     );
@@ -662,7 +664,7 @@ describe('TemplatesPage sidecars footprint badge', () => {
 
     const badge = await screen.findByText('always on: 150m · 192Mi');
     expect(badge).toHaveAttribute('title', en.admin.templatesPage.sidecarsFootprint);
-    expect(badge.closest('td')).toHaveTextContent('Display both');
+    expect(badge.closest('li')).toHaveTextContent('Display both');
     expect(screen.getByText('always on: 100m')).toBeInTheDocument();
     expect(screen.getByText('always on: 64Mi')).toBeInTheDocument();
     expect(screen.getAllByText(/^always on: /)).toHaveLength(3);
@@ -761,7 +763,7 @@ describe('TemplatesPage container pills', () => {
   it('shows exactly three containers without a +N pill', async () => {
     await render(tpl('t', sidecars(3)));
     expect(pillsOf()).toHaveLength(3);
-    expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\+\d/)).not.toBeInTheDocument();
   });
 
   it('uses the singular for exactly four containers', async () => {
@@ -872,7 +874,7 @@ describe('TemplatesPage save warnings', () => {
   const save = async () => {
     signIn({ username: 'admin', role: 'admin' });
     renderWithProviders(<TemplatesPage />);
-    await userEvent.click(await screen.findByRole('button', { name: en.app.edit }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit / }));
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
   };
 
@@ -902,6 +904,109 @@ describe('TemplatesPage save warnings', () => {
       expect(loc.admin.templatesPage.savedWithWarnings).toBeTruthy();
       expect(loc.governance.sidecarsCap).toBeTruthy();
     }
+  });
+});
+
+describe('TemplatesPage list', () => {
+  const tpl = (name: string, extra: object = {}) => ({
+    id: name,
+    name,
+    displayName: `Display ${name}`,
+    os: 'linux',
+    image: `img/${name}:1`,
+    protocols: [{ name: 'vnc', port: 5901, default: true }],
+    createdAt: '2026-07-10T00:00:00Z',
+    ...extra,
+  });
+  const p = en.admin.templatesPage;
+  const render = async (view: 'cards' | 'list', ...tpls: ReturnType<typeof tpl>[]) => {
+    apiMock.route('/api/v1/workspace-templates', tpls);
+    signIn({ username: 'admin', role: 'admin', preferences: { adminTemplatesView: view } });
+    renderWithProviders(<TemplatesPage />);
+    await screen.findByText((tpls[0] as { displayName: string }).displayName);
+  };
+  beforeEach(() => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+  });
+  afterEach(() => {
+    apiMock.route('/api/v1/workspace-templates', []);
+    apiMock.route('/api/v1/meta/protocols', []);
+    useErrorToastStore.setState(useErrorToastStore.getInitialState());
+  });
+
+  it('shows one row per template, with its size, files and access', async () => {
+    await render(
+      'list',
+      tpl('a', {
+        requests: { cpu: '2', memory: '4Gi' },
+        homeVolume: { enabled: false },
+        allowedGroups: ['dev', 'support'],
+      }),
+      tpl('b'),
+    );
+    const [, a, b] = screen.getAllByRole('row');
+    expect(a).toHaveTextContent('2 vCPU, 4 Gi');
+    expect(a).toHaveTextContent(p.homeWiped);
+    expect(a).toHaveTextContent('dev, support');
+    expect(a).toHaveTextContent(p.scheduleManual);
+    expect(b).toHaveTextContent('10 Gi of files');
+    expect(b).toHaveTextContent(p.everyone);
+    expect(within(a as HTMLElement).getByTitle('img/a:1')).toBeInTheDocument();
+  });
+
+  it('saves the view choice apart from the portal one', async () => {
+    apiMock.api.patch.mockImplementation(async (_path, input) => ({
+      data: { ...useAuthStore.getState().user, ...(input as object) },
+    }));
+    await render('cards', tpl('a'));
+    expect(screen.queryByRole('table')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: en.portal.view.list }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        { preferences: { adminTemplatesView: 'list' } },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('filters by name, accents aside', async () => {
+    await render('cards', tpl('a', { displayName: 'Été' }), tpl('b'));
+    const search = screen.getByRole('searchbox', { name: p.search });
+    await userEvent.type(search, 'ete');
+    expect(screen.queryByText('Display b')).toBeNull();
+    await userEvent.type(search, 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent(p.noMatch);
+  });
+
+  it('marks experimental protocols as served, with one legend', async () => {
+    await render(
+      'cards',
+      tpl('a', { protocols: [{ name: 'kasmvnc', port: 6901, default: true }] }),
+    );
+    expect(await screen.findByText(p.experimentalLegend)).toBeInTheDocument();
+    expect(screen.getByText(p.experimental)).toHaveClass('sr-only');
+  });
+
+  it('shows no legend without an experimental protocol', async () => {
+    await render('cards', tpl('a'));
+    expect(screen.queryByText(p.experimentalLegend)).toBeNull();
+  });
+
+  it('deletes after a confirmation naming the template, and keeps it open on failure', async () => {
+    apiMock.api.delete.mockRejectedValueOnce(new Error('in use'));
+    await render('cards', tpl('a'));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Display a' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete template “Display a”?' });
+    expect(apiMock.api.delete).not.toHaveBeenCalled();
+    const confirm = within(dialog).getByRole('button', { name: en.app.delete });
+    await userEvent.click(confirm);
+    await waitFor(() => expect(useErrorToastStore.getState().toast?.message).toBe('in use'));
+    expect(dialog).toBeInTheDocument();
+    await userEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(apiMock.api.delete).toHaveBeenLastCalledWith('/api/v1/workspace-templates/a');
   });
 });
 

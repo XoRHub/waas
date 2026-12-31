@@ -1,10 +1,30 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Dialog } from '@/components/Dialog';
+import { DialogActions } from '@/components/DialogActions';
+import { Icon } from '@/components/Icon';
+import { AppIcon } from '@/components/ImageOptionCard';
+import { ExperimentalMark, PROTOCOL_BADGE } from '@/components/ProtocolBadge';
+import { ViewSwitch } from '@/components/ViewSwitch';
 import { WarningList } from '@/components/WarningList';
-import { useDeleteTemplate, useTemplates, type TemplateInput } from '@/hooks/useApi';
+import {
+  useAdminImages,
+  useDeleteTemplate,
+  useProtocolMeta,
+  useTemplates,
+  type TemplateInput,
+} from '@/hooks/useApi';
+import { useListView } from '@/hooks/useListView';
+import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
+import { describeSchedule } from '@/lib/schedule';
+import { templateSizing } from '@/lib/sizing';
+import { templateIcon } from '@/lib/templates';
+import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
+import { AdminPanel, DeleteButton, DenseTable, SearchField, fold } from './shared';
 import { TemplateDialog } from './templates/TemplateDialog';
 import { ContainerPills } from './templates/ContainerPills';
-import type { WorkspaceTemplate } from '@/types';
+import { asWorkload, readRows } from './templates/sidecars';
+import type { ProtocolMeta, WorkspaceTemplate } from '@/types';
 
 // Re-exported for focused dialog tests (the kasmvnc config field's
 // conditional rendering and round-trip). The form itself lives in
@@ -25,106 +45,132 @@ const EMPTY: TemplateInput = {
 export function TemplatesPage() {
   const { t } = useTranslation();
   const templates = useTemplates();
+  const images = useAdminImages();
+  const meta = useProtocolMeta().data?.data;
+  const list = useListView('adminTemplatesView');
   const remove = useDeleteTemplate();
+  const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ isNew: boolean; input: TemplateInput } | null>(null);
+  const [deleting, setDeleting] = useState<WorkspaceTemplate | null>(null);
   // Warnings, not failures, so not for the error toast: what the server
   // says about the last save stays above the list until dismissed or the
   // next save.
   const [warnings, setWarnings] = useState<string[]>([]);
 
+  const items = templates.data?.data;
+  const q = fold(search.trim());
+  const shown = (items ?? []).filter((tpl) =>
+    [tpl.name, tpl.displayName].some((text) => fold(text).includes(q)),
+  );
+  const experimental = shown.some((tpl) =>
+    tpl.protocols?.some((p) => protocolMetaOf(meta, p.name)?.experimental),
+  );
+  const itemProps = (tpl: WorkspaceTemplate): ItemProps => ({
+    tpl,
+    icon: templateIcon(tpl, images.data?.data),
+    meta,
+    onEdit: () => setEditing({ isNew: false, input: toInput(tpl) }),
+    onDelete: () => setDeleting(tpl),
+    deletePending: remove.isPending,
+  });
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button onClick={() => setEditing({ isNew: true, input: EMPTY })} className="btn-primary">
+    <AdminPanel
+      title={t('admin.templates')}
+      intro={t('admin.templatesPage.intro')}
+      action={
+        <button
+          type="button"
+          onClick={() => setEditing({ isNew: true, input: EMPTY })}
+          className="btn-outline py-2"
+        >
+          <span aria-hidden="true">+ </span>
           {t('admin.templatesPage.new')}
         </button>
+      }
+    >
+      <div className="mt-6 space-y-3">
+        {warnings.length > 0 && (
+          <WarningList
+            title={t('admin.templatesPage.savedWithWarnings')}
+            warnings={warnings}
+            onClose={() => setWarnings([])}
+          />
+        )}
+
+        {templates.isPending && <p className="text-muted">{t('app.loading')}</p>}
+        {templates.isError && <p className="text-danger">{t('app.error')}</p>}
+        {items?.length === 0 && <p className="text-muted">{t('admin.templatesPage.empty')}</p>}
+
+        {items && items.length > 0 && (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField
+                label={t('admin.templatesPage.search')}
+                value={search}
+                onChange={setSearch}
+              />
+              <ViewSwitch preference="adminTemplatesView" />
+            </div>
+            {experimental && (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <Icon name="flask" className="size-4 text-wait-fg" />
+                {t('admin.templatesPage.experimentalLegend')}
+              </p>
+            )}
+            {shown.length === 0 ? (
+              <p role="status" className="text-muted">
+                {t('admin.templatesPage.noMatch')}
+              </p>
+            ) : list ? (
+              <DenseTable
+                columns={[
+                  t('admin.templatesPage.template'),
+                  t('admin.templatesPage.system'),
+                  t('admin.templatesPage.protocol'),
+                  t('admin.templatesPage.size'),
+                  t('admin.templatesPage.containers'),
+                  t('admin.templatesPage.schedules'),
+                  t('admin.templatesPage.access'),
+                ]}
+              >
+                {shown.map((tpl) => (
+                  <TemplateRow key={tpl.name} {...itemProps(tpl)} />
+                ))}
+              </DenseTable>
+            ) : (
+              <ul className="card-grid">
+                {shown.map((tpl) => (
+                  <TemplateCard key={tpl.name} {...itemProps(tpl)} />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
 
-      {warnings.length > 0 && (
-        <WarningList
-          title={t('admin.templatesPage.savedWithWarnings')}
-          warnings={warnings}
-          onClose={() => setWarnings([])}
-        />
-      )}
-
-      {templates.isPending && <p className="wallpaper-note">{t('app.loading')}</p>}
-      {templates.isError && <p className="wallpaper-note text-danger">{t('app.error')}</p>}
-      {templates.isSuccess && templates.data.data.length === 0 && (
-        <p className="wallpaper-note">{t('admin.templatesPage.empty')}</p>
-      )}
-
-      {templates.isSuccess && templates.data.data.length > 0 && (
-        <div className="panel overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-muted">
-              <tr>
-                <th className="px-4 py-3">{t('admin.templatesPage.name')}</th>
-                <th className="px-4 py-3">{t('admin.templatesPage.displayName')}</th>
-                <th className="px-4 py-3">{t('admin.templatesPage.os')}</th>
-                <th className="px-4 py-3">{t('admin.templatesPage.protocols')}</th>
-                <th className="px-4 py-3">{t('admin.templatesPage.image')}</th>
-                <th className="px-4 py-3">{t('admin.templatesPage.homeSize')}</th>
-                <th className="px-4 py-3">{t('app.actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="text-ink">
-              {templates.data.data.map((tpl) => (
-                <tr key={tpl.name} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3 font-mono text-xs">{tpl.name}</td>
-                  <td className="px-4 py-3 font-medium">
-                    {tpl.displayName}
-                    <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
-                      <ContainerPills workload={tpl.workloadSpec} />
-                      <SidecarsBadge overhead={tpl.sidecarOverhead} />
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">{tpl.os}</td>
-                  <td className="px-4 py-3">
-                    <span className="flex gap-1">
-                      {(tpl.protocols ?? []).map((p) => (
-                        <span
-                          key={p.name}
-                          className={`chip uppercase ${
-                            p.default ? 'bg-tint text-on-tint' : 'bg-soft text-muted'
-                          }`}
-                        >
-                          {p.name}
-                        </span>
-                      ))}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{tpl.image}</td>
-                  <td className="px-4 py-3">
-                    {tpl.homeVolume?.enabled === false
-                      ? t('admin.templatesPage.homeEphemeral')
-                      : tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => setEditing({ isNew: false, input: toInput(tpl) })}
-                        className="text-sm text-primary hover:underline"
-                      >
-                        {t('app.edit')}
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (window.confirm(t('admin.templatesPage.deleteConfirm'))) {
-                            remove.mutate(tpl.name);
-                          }
-                        }}
-                        className="text-sm text-danger hover:underline"
-                      >
-                        {t('app.delete')}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {deleting && (
+        <Dialog
+          title={t('admin.templatesPage.deleteTitle', { name: deleting.displayName })}
+          onClose={() => setDeleting(null)}
+          footer={
+            <DialogActions
+              onCancel={() => setDeleting(null)}
+              label={t('app.delete')}
+              onAction={() =>
+                remove.mutate(deleting.name, {
+                  // Another template's dialog may be open by then.
+                  onSuccess: () =>
+                    setDeleting((open) => (open?.name === deleting.name ? null : open)),
+                })
+              }
+              disabled={remove.isPending}
+              danger
+            />
+          }
+        >
+          <p className="text-sm break-words text-ink">{t('admin.templatesPage.deleteWarning')}</p>
+        </Dialog>
       )}
 
       {editing && (
@@ -135,7 +181,182 @@ export function TemplatesPage() {
           onSaved={setWarnings}
         />
       )}
-    </div>
+    </AdminPanel>
+  );
+}
+
+interface ItemProps {
+  tpl: WorkspaceTemplate;
+  icon?: string;
+  meta?: ProtocolMeta[];
+  onEdit: () => void;
+  onDelete: () => void;
+  deletePending: boolean;
+}
+
+function Protocols({ tpl, meta }: Pick<ItemProps, 'tpl' | 'meta'>) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {(tpl.protocols ?? []).map((p) => (
+        <span
+          key={p.name}
+          className={`${PROTOCOL_BADGE} ${p.default ? 'bg-ink text-surface' : 'bg-soft text-muted'}`}
+        >
+          {protocolLabel(p.name)}
+          {protocolMetaOf(meta, p.name)?.experimental && (
+            <ExperimentalMark className={p.default ? 'text-flask' : 'text-wait-fg'} />
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Who may use it, as the template says it (the image's groups apply too). */
+function useAccess(tpl: WorkspaceTemplate) {
+  const { t } = useTranslation();
+  return tpl.allowedGroups?.join(', ') || t('admin.templatesPage.everyone');
+}
+
+/** The schedule in words; the crons and their timezone on hover. */
+function Schedule({ schedule }: { schedule: WorkspaceTemplate['schedule'] }) {
+  const { t, i18n } = useTranslation();
+  const crons = [...(schedule?.uptime ?? []), ...(schedule?.downtime ?? [])];
+  return (
+    <span title={crons.length > 0 ? [...crons, schedule?.timezone].join('\n') : undefined}>
+      {describeSchedule(schedule, t, i18n.language)}
+    </span>
+  );
+}
+
+function TemplateCard({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemProps) {
+  const { t } = useTranslation();
+  const access = useAccess(tpl);
+  const scheduled = Boolean(tpl.schedule?.uptime?.length || tpl.schedule?.downtime?.length);
+  return (
+    <li className="panel card-body relative flex min-w-0 flex-col border border-line transition-shadow [--stage:var(--waas-stage-ok)] hover:shadow-card-hover motion-reduce:transition-none">
+      <div className="flex flex-1 flex-col gap-2 p-3.5">
+        <div className="flex items-center gap-2.5">
+          <AppIcon icon={icon} os={tpl.os} size={32} />
+          <h2 className="min-w-0 flex-1 font-bold text-ink">
+            {/* Stretched over the card: a click anywhere on it edits. */}
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
+              title={tpl.image}
+              className="focus-ring block w-full cursor-pointer truncate rounded-control text-left after:absolute after:inset-0"
+            >
+              {tpl.displayName}
+            </button>
+          </h2>
+          <span className="relative">
+            <DeleteButton
+              label={t('admin.templatesPage.delete', { name: tpl.displayName })}
+              disabled={deletePending}
+              onClick={onDelete}
+            />
+          </span>
+        </div>
+        <p title={tpl.description} className="truncate text-sm text-muted">
+          {tpl.description || t('admin.templatesPage.noDescription')}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          <Protocols tpl={tpl} meta={meta} />
+          <span>{showSizing(templateSizing(tpl))}</span>
+        </div>
+        {/* Above the stretched button, for their tooltips. */}
+        <div className="relative flex flex-wrap items-center gap-1 empty:hidden">
+          <ContainerPills workload={tpl.workloadSpec} />
+          <SidecarsBadge overhead={tpl.sidecarOverhead} />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2 text-xs text-ink">
+        <span className="flex items-center gap-1.5">
+          <AppIcon os={tpl.os} size={16} />
+          <span className="capitalize">{tpl.os}</span>
+        </span>
+        {scheduled && (
+          <span className="relative flex items-center gap-1">
+            <Icon name="clock" className="size-3.5" />
+            <Schedule schedule={tpl.schedule} />
+          </span>
+        )}
+        <span className="flex min-w-0 items-center gap-1">
+          <Icon name="lock" className="size-3.5" />
+          <span className="sr-only">{t('admin.templatesPage.access')}</span>
+          <span title={access} className="relative truncate">
+            {access}
+          </span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function TemplateRow({ tpl, icon, meta, onEdit, onDelete, deletePending }: ItemProps) {
+  const { t } = useTranslation();
+  const access = useAccess(tpl);
+  const storage = tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage;
+  const workload = asWorkload(tpl.workloadSpec);
+  const containers = workload ? readRows(workload).length : 0;
+  return (
+    <tr className="border-t border-line">
+      <td>
+        <div className="flex items-center gap-2.5" title={tpl.image}>
+          <AppIcon icon={icon} os={tpl.os} size={28} />
+          <span>
+            <span className="block font-bold">{tpl.displayName}</span>
+            <span className="block font-mono text-xs text-muted">{tpl.name}</span>
+          </span>
+        </div>
+      </td>
+      <td className="capitalize">{tpl.os}</td>
+      <td>
+        <Protocols tpl={tpl} meta={meta} />
+      </td>
+      <td className="whitespace-nowrap">
+        <span className="block">{showSizing(templateSizing(tpl))}</span>
+        <span className="block text-xs text-muted">
+          {tpl.homeVolume?.enabled === false
+            ? t('admin.templatesPage.homeWiped')
+            : t('admin.templatesPage.files', {
+                // Unset is the server's 10Gi.
+                size: showQuantity(storage ?? '10Gi', parseMemory, displayMemory),
+              })}
+        </span>
+      </td>
+      <td>
+        <div className="flex flex-col items-start gap-1">
+          <ContainerPills workload={tpl.workloadSpec} />
+          {containers === 0 && (
+            <span className="text-muted">{t('admin.templatesPage.noContainers')}</span>
+          )}
+          <SidecarsBadge overhead={tpl.sidecarOverhead} />
+        </div>
+      </td>
+      <td>
+        <Schedule schedule={tpl.schedule} />
+      </td>
+      <td>{access}</td>
+      <td>
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
+            className="btn text-ink hover:bg-soft"
+          >
+            {t('app.edit')}
+          </button>
+          <DeleteButton
+            label={t('admin.templatesPage.delete', { name: tpl.displayName })}
+            disabled={deletePending}
+            onClick={onDelete}
+          />
+        </div>
+      </td>
+    </tr>
   );
 }
 

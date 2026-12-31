@@ -56,6 +56,11 @@ export interface UserPreferences {
    */
   portalView?: string;
   /**
+   * AdminTemplatesView is "cards" or "list", for the admin templates page
+   * only; empty is the portal's default.
+   */
+  adminTemplatesView?: string;
+  /**
    * SessionMenuSide is "right" or "top"; empty is the portal's default.
    */
   sessionMenuSide?: string;
