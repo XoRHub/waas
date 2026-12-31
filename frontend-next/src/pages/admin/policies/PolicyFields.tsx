@@ -281,6 +281,7 @@ export function ExchangeFields({ input, onPatch }: Props) {
 
   return (
     <>
+      <p className="text-xs text-muted">{tp('exchangesNote')}</p>
       <FieldGroup label={tp('clipboard')}>
         <div className="flex flex-col gap-2">
           {/* Granted unless the policy says no. */}

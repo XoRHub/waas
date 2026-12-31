@@ -94,6 +94,21 @@ function semanticIssues(policy: PolicyInput, knownFields?: string[]): YamlIssue[
       }
     }
   }
+  // As the form's number fields: whole, from 0.
+  for (const [field, count] of [
+    ['priority', policy.priority],
+    ['limits.maxWorkspaces', policy.limits?.maxWorkspaces],
+    ['limits.maxRunningWorkspaces', policy.limits?.maxRunningWorkspaces],
+  ] as const) {
+    if (count != null && !(Number.isInteger(count) && count >= 0)) {
+      issues.push(msg('wholeNumber', { field }));
+    }
+  }
+  for (const [key, quantity] of Object.entries(policy.limits?.aggregate ?? {})) {
+    if (quantity?.trim().startsWith('-')) {
+      issues.push(msg('mustNotBeNegative', { field: `limits.aggregate.${key}` }));
+    }
+  }
   // Mirrors the CRD Minimum and Maximum (Xvnc reads the size into an int).
   for (const field of ['maxCopyBytes', 'maxPasteBytes'] as const) {
     const max = policy.clipboard?.[field];

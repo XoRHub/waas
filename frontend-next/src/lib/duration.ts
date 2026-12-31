@@ -12,6 +12,10 @@ export function durationSeconds(text: string): number {
   );
 }
 
+/** A lifetime or an idle delay the operator never acts on: zero or less. */
+export const neverDue = (text: string) =>
+  text.startsWith('-') || text === '0' || durationSeconds(text) === 0;
+
 /** A Go duration in words, in the largest unit that counts it whole
  * ("30 days"); as the server wrote it otherwise. */
 export function showDuration(t: TFunction, text: string): string {

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { durationSeconds, showDuration } from '@/lib/duration';
+import { neverDue, showDuration } from '@/lib/duration';
 import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
 import type { PolicyInput } from './policyYaml';
 
@@ -29,10 +29,10 @@ export const whoLine = (t: TFunction, policy: PolicyInput) =>
 /** A storage size as the lists show one. */
 export const showStorage = (size: string) => showQuantity(size, parseMemory, displayMemory);
 
-/** A lifetime that deletes: zero is "never", as the key left out. */
+/** A lifetime that deletes: zero or less is "never", as the key left out. */
 export const expires = (policy: PolicyInput) => {
   const lifetime = policy.lifecycle?.maxLifetime;
-  return lifetime && durationSeconds(lifetime) !== 0 ? lifetime : undefined;
+  return lifetime && !neverDue(lifetime) ? lifetime : undefined;
 };
 
 /** How many workspaces, how much storage, for how long. */

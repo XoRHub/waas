@@ -6,8 +6,9 @@ import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { WarningList } from '@/components/WarningList';
 import { useAdminImages, useOverrideFields, useUpsertPolicy } from '@/hooks/useApi';
-import { showDuration } from '@/lib/duration';
 import { showSizing } from '@/lib/quantity';
+import { said } from '@/lib/yamlShape';
+import { neverDue, showDuration } from '@/lib/duration';
 import type { PolicyModel } from '@/types';
 import { ItemEditorPanel, useItemEditor } from '../itemEditor';
 import {
@@ -50,6 +51,7 @@ export function PolicyEditor({
   isNew,
   others,
   onClose,
+  changedMeanwhile,
   ...props
 }: {
   isNew: boolean;
@@ -59,6 +61,8 @@ export function PolicyEditor({
   others: PolicyModel[];
   /** The way back to the list: on Cancel, and on a successful save. */
   onClose: () => void;
+  /** The stored policy is no longer the one the form opened on. */
+  changedMeanwhile: boolean;
 }) {
   const { t } = useTranslation();
   const tp = (key: string, params?: Record<string, string | number>) =>
@@ -110,6 +114,7 @@ export function PolicyEditor({
   const never = tp('never');
   const limits = sent.limits ?? {};
   const after = (duration?: string) => (duration ? showDuration(t, duration) : never);
+  const suspend = sent.lifecycle?.idleSuspendAfter;
   const granted = rightsOf(t, sent)
     .filter((right) => right.on)
     .map((right) => right.label);
@@ -141,7 +146,7 @@ export function PolicyEditor({
     [tp('defaults'), showSizing(limits.defaults ?? {}) || tp('noDefaults')],
     [t('governance.sidecarsCap'), showSizing(limits.perWorkspace?.sidecars ?? {}) || unlimited],
     [tp('idleDisconnectAfter'), after(sent.lifecycle?.idleDisconnectAfter)],
-    [tp('idleSuspendAfter'), after(sent.lifecycle?.idleSuspendAfter)],
+    [tp('idleSuspendAfter'), after(suspend && !neverDue(suspend) ? suspend : undefined)],
     [tp('maxLifetime'), after(expires(sent))],
     [tp('granted'), granted.join(', ') || tp('nothing')],
     [tp('watermark'), sent.watermark ?? none],
@@ -154,25 +159,44 @@ export function PolicyEditor({
     ],
   ];
 
-  // What the admin may not have meant, never a gate.
-  const lifetime = expires(sent);
-  const hidden = forEveryone(sent)
-    ? others.filter((other) => byResolution(sent, other) < 0).map((other) => other.name)
+  // What the admin may not have meant, never a gate. Of the YAML too.
+  const next = cleanPolicy(shown);
+  const lifetime = expires(next);
+  const hidden = forEveryone(next)
+    ? others.filter((other) => byResolution(next, other) < 0).map((other) => other.name)
     : [];
-  const hiddenBy = others.find((other) => forEveryone(other) && byResolution(other, sent) < 0);
-  const tied = others.find((other) => other.priority === (sent.priority ?? 0));
+  const hiddenBy = others.find((other) => forEveryone(other) && byResolution(other, next) < 0);
+  const tied = others.find((other) => other.priority === (next.priority ?? 0));
+  const before = cleanPolicy(initial);
+  // Whom it is for or its rank changed: people may move to a policy that
+  // was ranked after it.
+  const moved =
+    !isNew &&
+    (said(next.subjects ?? []) !== said(before.subjects ?? []) ||
+      (next.priority ?? 0) !== (before.priority ?? 0))
+      ? others.filter((other) => byResolution(before, other) < 0 && expires(other))
+      : [];
   const warnings = [
+    changedMeanwhile && !editor.pending && tp('warn.changedMeanwhile'),
+    before.subjects && !next.subjects && tp('warn.nowEveryone'),
+    before.images && !next.images && tp('warn.nowWholeCatalog'),
     hidden.length > 0 && tp('warn.hides', { names: hidden.join(', ') }),
     hiddenBy && tp('warn.hiddenBy', { name: hiddenBy.name }),
     tied && tp('warn.tied', { name: tied.name }),
-    limits.maxWorkspaces == null && tp('warn.workspacesUnlimited'),
-    !limits.aggregate?.storage && tp('warn.storageUnlimited'),
+    next.limits?.maxWorkspaces == null && tp('warn.workspacesUnlimited'),
+    !next.limits?.aggregate?.storage && tp('warn.storageUnlimited'),
     lifetime && tp('warn.lifetime', { duration: showDuration(t, lifetime) }),
+    moved.length > 0 && tp('warn.moved', { names: moved.map((other) => other.name).join(', ') }),
   ].filter((warning): warning is string => Boolean(warning));
+  const warningList = warnings.length > 0 && (
+    <WarningList title={tp('warn.title')} warnings={warnings} />
+  );
 
   // In words, as the list will show it: of the YAML too, as far as it reads.
   const aside = (
-    <div className="max-w-[236px] xl:sticky xl:top-5 xl:self-start">
+    <div className="max-w-[236px] space-y-4 xl:sticky xl:top-5 xl:self-start">
+      {/* A creation has its check step, but not as YAML. */}
+      {(!isNew || editor.yaml.on) && warningList}
       <RightsPanel
         title={tp('inWords')}
         rights={[whoLine(t, shown), limitsLine(t, shown), ...rightsOf(t, shown)]}
@@ -202,9 +226,7 @@ export function PolicyEditor({
               id === 'check' ? (
                 <div className="space-y-5">
                   <ReviewList rows={review} />
-                  {warnings.length > 0 && (
-                    <WarningList title={tp('warn.title')} warnings={warnings} />
-                  )}
+                  {warningList}
                 </div>
               ) : (
                 content[id]

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText } from 'yaml';
-import { leftTo, renderPage } from '@/test/page';
+import { leftTo, poll, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
@@ -388,6 +388,22 @@ describe('a policy as YAML', () => {
       /limits\.perWorkspace\.sidecars\.memory: must be a quoted quantity/,
     ],
     ['a watermark a shell would expand', 'watermark: $HOME', /watermark: single quotes, \$/],
+    ['a negative priority', 'priority: -1', /priority: must be a whole number/],
+    [
+      'a fraction of a workspace',
+      'limits:\n  maxWorkspaces: 1.5',
+      /limits\.maxWorkspaces: must be a whole number/,
+    ],
+    [
+      'a negative count of running workspaces',
+      'limits:\n  maxRunningWorkspaces: -1',
+      /limits\.maxRunningWorkspaces: must be a whole number/,
+    ],
+    [
+      'a negative aggregate',
+      'limits:\n  aggregate:\n    storage: -1Gi',
+      /limits\.aggregate\.storage: must not be negative/,
+    ],
     ['another name', 'name: other', /a stored policy keeps its name \(rich\)/],
     ['a text that is no mapping', '- a', /the policy must be a YAML mapping/],
   ])('refuses %s', async (_what, text, message) => {
@@ -491,5 +507,50 @@ describe('a new policy', () => {
     const lines = words.getAllByRole('listitem').map((item) => item.textContent);
     expect(lines).toContain(`${en.app.granted} ${pp.rights.copy}`);
     expect(lines).toContain(`${en.app.refused} ${pp.rights.upload}`);
+  });
+});
+
+describe('the warnings of an edit', () => {
+  const lifetime = pp.warn.lifetime.replace('{{duration}}', '30 days');
+
+  it('say that older workspaces go, in the tabs and as YAML', async () => {
+    await edit();
+    expect(screen.getByText(lifetime)).toBeInTheDocument();
+    await mode('YAML');
+    // Twice: beside the YAML, and in the form kept hidden behind it.
+    expect(screen.getAllByText(lifetime)).toHaveLength(2);
+    typeYaml('name: rich\nlifecycle:\n  maxLifetime: -1h\n');
+    expect(screen.queryByText(lifetime)).toBeNull();
+  });
+
+  it('say when it comes to apply to everyone and to the whole catalog', async () => {
+    await edit();
+    expect(screen.queryByText(pp.warn.nowEveryone)).toBeNull();
+    await mode('YAML');
+    typeYaml('name: rich\npriority: 200\n');
+    expect(screen.getAllByText(pp.warn.nowEveryone)).toHaveLength(2);
+    expect(screen.getAllByText(pp.warn.nowWholeCatalog)).toHaveLength(2);
+  });
+
+  it('name the policies with a lifetime that people may move to', async () => {
+    apiMock.route(POLICIES, [
+      sparse,
+      { ...everyone, lifecycle: { maxLifetime: '1h0m0s' } },
+      { name: 'forever', priority: 0, lifecycle: { maxLifetime: '0s' } },
+    ]);
+    const moved = pp.warn.moved.replace('{{names}}', 'standard');
+    await edit('sparse');
+    expect(screen.queryByText(moved)).toBeNull();
+    type(pp.priority, '20');
+    expect(screen.getByText(moved)).toBeInTheDocument();
+  });
+
+  it('say that the policy was saved by someone else meanwhile', async () => {
+    renderPage(`${LIST}/:name`, <PolicyPage />, `${LIST}/sparse`);
+    await screen.findByRole('button', { name: en.app.save });
+    expect(screen.queryByText(pp.warn.changedMeanwhile)).toBeNull();
+    apiMock.route(POLICIES, [{ ...sparse, priority: 11 }]);
+    await poll();
+    expect(await screen.findByText(pp.warn.changedMeanwhile)).toBeInTheDocument();
   });
 });

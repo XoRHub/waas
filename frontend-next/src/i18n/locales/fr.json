@@ -1084,7 +1084,7 @@
       "edit": "Modifier {{name}}",
       "delete": "Supprimer {{name}}",
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteWarning": "Les personnes qu’elle gouvernait passent à la politique suivante qui leur correspond. Si aucune ne leur correspond, elles ne peuvent plus créer d’espace ni reprendre un espace en pause ; leurs espaces en cours d’exécution continuent de tourner, sans presse-papiers, transfert de fichiers ni son.",
+      "deleteWarning": "Les personnes qu’elle gouvernait passent à la politique suivante qui leur correspond, dont les limites et la durée de vie s’appliquent aussitôt : un espace plus ancien que cette durée est supprimé avec son dossier personnel, même en pause. Si aucune ne leur correspond, elles ne peuvent plus créer d’espace ni reprendre un espace en pause, et les machines distantes sont refusées à qui n’est pas administrateur. Leurs espaces en cours d’exécution continuent de tourner, mais perdent presse-papiers, transfert de fichiers et son à la prochaine connexion ou au prochain redémarrage du bureau.",
       "fallback": "Tout le monde est couvert par « {{name}} » quand aucune autre politique ne correspond.",
       "fallbackHides": "Tout le monde est couvert par « {{name}} ». Classées après elle, ces politiques ne s’appliquent jamais : {{names}}.",
       "noFallback": "Aucune politique ne vaut pour tout le monde. Une personne à qui aucune ne correspond ne peut pas créer d’espace.",
@@ -1145,11 +1145,11 @@
       "idleDisconnectAfter": "Fermer la session sans activité",
       "idleDisconnectAfterHint": "2 minutes au moins. La personne est prévenue une minute avant, et peut se reconnecter aussitôt. Vide : jamais.",
       "idleSuspendAfter": "Mettre en pause un espace sans session",
-      "idleSuspendAfterHint": "Les fichiers sont gardés. Vide : jamais.",
+      "idleSuspendAfterHint": "Le dossier personnel n’est gardé que si le modèle en a un persistant. Vide ou 0 : jamais.",
       "maxLifetime": "Supprimer l’espace après",
-      "maxLifetimeHint": "Compté depuis la création. Vide : jamais.",
+      "maxLifetimeHint": "Compté depuis la création. Un espace déjà plus ancien est supprimé dès l’enregistrement, avec son dossier personnel, même en pause. Vide ou 0 : jamais.",
       "durationHint": "Des durées : 15m, 2h, 720h (30 jours).",
-      "lifetimeWarning": "À l’échéance, l’espace est supprimé avec son dossier personnel.",
+      "lifetimeWarning": "À l’échéance, l’espace est supprimé avec son dossier personnel. Les espaces déjà plus anciens sont supprimés dès l’enregistrement, avec leur dossier personnel.",
       "clipboard": "Presse-papiers",
       "copy": "Copier depuis l’espace",
       "paste": "Coller vers l’espace",
@@ -1161,7 +1161,7 @@
       "download": "Télécharger des fichiers",
       "downloadHint": "Avec KasmVNC et Selkies, autorise aussi l’impression.",
       "maxUploadBytes": "Taille maximale d’un envoi",
-      "maxUploadBytesHint": "En octets, 1024 au moins. Vide : la limite du modèle seule ; avec les deux, la plus petite gagne.",
+      "maxUploadBytesHint": "En octets, 1024 au moins. Non appliquée avec Selkies. Vide : la limite du modèle seule ; avec les deux, la plus petite gagne.",
       "audio": "Son",
       "playback": "Entendre le son du bureau",
       "microphone": "Utiliser le micro",
@@ -1188,13 +1188,17 @@
       "granted": "Autorisé",
       "homeOf": "{{size}} de dossier personnel",
       "warn": {
-        "title": "À savoir avant de créer",
+        "title": "À savoir",
         "hides": "Elle vaut pour tout le monde et passe avant : {{names}}. Ces politiques ne s’appliqueront plus.",
         "hiddenBy": "« {{name}} » vaut pour tout le monde et passe avant : cette politique ne s’appliquera jamais.",
         "tied": "Même priorité que « {{name}} » : si les deux correspondent à une personne, l’ordre alphabétique des noms décide.",
         "workspacesUnlimited": "Aucune limite sur le nombre d’espaces.",
         "storageUnlimited": "Aucune limite de stockage.",
-        "lifetime": "Après {{duration}}, l’espace et ses fichiers sont supprimés."
+        "lifetime": "Après {{duration}}, l’espace et ses fichiers sont supprimés. Les espaces déjà plus anciens sont supprimés dès l’enregistrement, avec leur dossier personnel.",
+        "moved": "Changer les personnes concernées ou la priorité peut faire passer des personnes sous une autre politique. Celles-ci suppriment les espaces après une durée de vie : {{names}}. Les espaces déjà plus anciens sont supprimés dès l’enregistrement, avec leur dossier personnel.",
+        "nowEveryone": "Elle ne désigne plus personne : elle vaut maintenant pour tout le monde.",
+        "nowWholeCatalog": "Plus aucune image n’est cochée : tout le catalogue activé est maintenant autorisé.",
+        "changedMeanwhile": "Cette politique a changé depuis que vous l’avez ouverte : l’enregistrement écrasera ce changement."
       },
       "inWords": "En clair",
       "inWordsNote": "Elle s’applique en entier à une personne quand aucune politique classée avant elle ne lui correspond.",
@@ -1203,7 +1207,9 @@
         "hint": "La politique entière, telle que le formulaire l’enregistre. Ce que vous changez ici se retrouve dans le formulaire. Une clé laissée vide est une clé absente.",
         "nameFixed": "name : une politique enregistrée garde son nom ({{name}})",
         "nameInvalid": "name : minuscules, chiffres et tirets seulement"
-      }
+      },
+      "deleteExpiring": "Classées après elle, avec une durée de vie : {{names}}.",
+      "exchangesNote": "Les droits sont fixés pour chaque session : un changement s’applique à la prochaine connexion ou au prochain redémarrage du bureau."
     }
   },
   "governance": {
@@ -1240,7 +1246,8 @@
       "mustNotBeNegative": "{{field}} : ne doit pas être négatif",
       "mustBeQuantity": "{{field}} : doit être une quantité entre guillemets (ex. {{example}})",
       "watermarkTooLong": "watermark : 200 caractères au plus",
-      "watermarkCharacters": "watermark : apostrophes, $ et caractères de contrôle interdits"
+      "watermarkCharacters": "watermark : apostrophes, $ et caractères de contrôle interdits",
+      "wholeNumber": "{{field}} : doit être un nombre entier, au moins 0"
     }
   },
   "keyRemap": {

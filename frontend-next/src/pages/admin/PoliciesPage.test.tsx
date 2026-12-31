@@ -170,11 +170,18 @@ describe('deleting a policy', () => {
 
   it('says what it does before deleting through the right endpoint', async () => {
     const dialog = await open();
-    expect(dialog.getByText(pp.deleteWarning)).toBeInTheDocument();
+    expect(dialog.getByText(pp.deleteWarning, { exact: false })).toBeInTheDocument();
     expect(apiMock.api.delete).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: en.app.delete }));
     await waitFor(() => expect(apiMock.api.delete).toHaveBeenCalledWith(`${POLICIES}/devs`));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('names the later policies that have a lifetime', async () => {
+    const dialog = await open();
+    expect(
+      dialog.getByText(pp.deleteExpiring.replace('{{names}}', 'contractors'), { exact: false }),
+    ).toBeInTheDocument();
   });
 
   it('deletes nothing when cancelled', async () => {

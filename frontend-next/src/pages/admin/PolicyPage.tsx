@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { said } from '@/lib/yamlShape';
 import { useAdminPolicies } from '@/hooks/useApi';
 import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
 import { PolicyEditor } from './policies/PolicyEditor';
-import type { PolicyInput } from './policies/policyYaml';
+import { cleanPolicy, type PolicyInput } from './policies/policyYaml';
 
 const LIST = '/admin/policies';
 
@@ -43,8 +44,13 @@ function PolicyOf({ name }: { name?: string }) {
         notFound={t('admin.policiesPage.notFound')}
       />
     );
+  // The list read again: someone else may have saved it since.
+  const stored = policies.data?.data.find((policy) => policy.name === opened?.name);
   return (
     <PolicyEditor
+      changedMeanwhile={
+        !!opened && !!stored && said(cleanPolicy(stored)) !== said(cleanPolicy(opened))
+      }
       isNew={!opened}
       initial={opened ?? EMPTY}
       others={(policies.data?.data ?? []).filter((policy) => policy.name !== opened?.name)}

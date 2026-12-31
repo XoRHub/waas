@@ -6,7 +6,14 @@ import { Right } from '@/components/RightsPanel';
 import { useAdminPolicies, useAdminUsage, useDeletePolicy } from '@/hooks/useApi';
 import type { PolicyModel } from '@/types';
 import { policyPath } from './PolicyPage';
-import { byResolution, forEveryone, limitsLine, rightsOf, whoLine } from './policies/summary';
+import {
+  byResolution,
+  expires,
+  forEveryone,
+  limitsLine,
+  rightsOf,
+  whoLine,
+} from './policies/summary';
 import { AdminPanel, DeleteButton, DeleteDialog } from './shared';
 
 export function PoliciesPage() {
@@ -22,6 +29,13 @@ export function PoliciesPage() {
   // It matches everyone: none after it is ever reached.
   const fallback = items?.findIndex(forEveryone) ?? -1;
   const unreached = items?.slice(fallback + 1).map((policy) => policy.name) ?? [];
+
+  // Where the people of the one being deleted may land, and lose workspaces.
+  const expiring = deleting
+    ? (items ?? [])
+        .filter((other) => byResolution(deleting, other) < 0 && expires(other))
+        .map((other) => other.name)
+    : [];
 
   return (
     <AdminPanel
@@ -101,7 +115,12 @@ export function PoliciesPage() {
       {deleting && (
         <DeleteDialog
           title={tp('deleteTitle', { name: deleting.name })}
-          warning={tp('deleteWarning')}
+          warning={[
+            tp('deleteWarning'),
+            expiring.length > 0 && tp('deleteExpiring', { names: expiring.join(', ') }),
+          ]
+            .filter(Boolean)
+            .join(' ')}
           pending={remove.isPending}
           onClose={() => setDeleting(null)}
           onDelete={() =>
