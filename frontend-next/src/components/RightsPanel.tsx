@@ -9,7 +9,7 @@ export function Right({ label, on, said }: { label: string; on: boolean; said?: 
   const { t } = useTranslation();
   return (
     <span className={`inline-flex items-center gap-1.5 ${on ? 'text-ink' : 'text-muted'}`}>
-      <Icon name={on ? 'check' : 'close'} className={`size-4.5 ${on ? 'text-primary' : ''}`} />
+      <Icon name={on ? 'check' : 'close'} className={`size-4.5 ${on ? 'text-primary-ink' : ''}`} />
       <span>
         <span className="sr-only">{said ?? t(on ? 'app.granted' : 'app.refused')} </span>
         {label}
@@ -43,7 +43,7 @@ export function RightsPanel({
             <li key={i} className="flex items-center gap-2">
               {typeof right === 'string' ? (
                 <>
-                  <Icon name="check" className="size-4.5 text-primary" />
+                  <Icon name="check" className="size-4.5 text-primary-ink" />
                   {right}
                 </>
               ) : (

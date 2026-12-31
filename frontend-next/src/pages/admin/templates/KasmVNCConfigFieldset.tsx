@@ -232,7 +232,7 @@ export function KasmVNCConfigFieldset({
         );
       })}
       <Row label={t('admin.templatesPage.kasmvncPolicyManaged')} hint={managedKeys.join(', ')}>
-        <span className="mt-0.5 block rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
+        <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           🔒 {t('admin.templatesPage.kasmvncPolicyManagedHint')}
         </span>
       </Row>
@@ -293,7 +293,7 @@ export function KasmVNCConfigFieldset({
               <div
                 key={o.key}
                 data-key={o.key}
-                className={`rounded-md p-2 ${modified ? 'bg-soft' : ''}`}
+                className={`rounded-control p-2 ${modified ? 'bg-soft' : ''}`}
                 onBlur={
                   isList
                     ? () =>
@@ -340,7 +340,7 @@ export function KasmVNCConfigFieldset({
           href="https://kasmweb.com/kasmvnc/docs/latest/configuration.html"
           target="_blank"
           rel="noreferrer"
-          className="text-primary underline"
+          className="text-primary-ink underline"
         >
           {t('admin.templatesPage.kasmvncConfigDocLink')}
         </a>
@@ -356,7 +356,7 @@ export function KasmVNCConfigFieldset({
       {warnings.map(({ message, keys }) => (
         <div
           key={message}
-          className="space-y-1 rounded-md border border-wait bg-wait-bg p-2 text-xs text-wait-fg"
+          className="space-y-1 rounded-control border border-wait bg-wait-bg p-2 text-xs text-wait-fg"
         >
           <p>{message}</p>
           {keys.map((key) => (

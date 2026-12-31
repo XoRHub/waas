@@ -29,7 +29,7 @@ export function Segmented({
   disabled?: boolean;
 }) {
   return (
-    <span className="mt-0.5 flex w-full divide-x divide-line-strong overflow-hidden rounded-md border border-line-strong">
+    <span className="mt-0.5 flex w-full divide-x divide-line-strong overflow-hidden rounded-control border border-line-strong">
       {segments.map((s) => (
         <button
           key={s.value}

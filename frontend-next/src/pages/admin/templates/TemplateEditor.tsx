@@ -202,7 +202,7 @@ export function TemplateEditor({
   const badge = (
     <>
       {/* A real space: the accessible name reads "Advanced ●". */}{' '}
-      <span className="text-[10px] text-primary" title={t('admin.templatesPage.prefillBadge')}>
+      <span className="text-[10px] text-primary-ink" title={t('admin.templatesPage.prefillBadge')}>
         ●
       </span>
     </>
@@ -211,7 +211,7 @@ export function TemplateEditor({
   const sub = (key: string, children: ReactNode, prefilled = false) => (
     <div data-sub={key} className="space-y-4 border-t border-line pt-6 first:border-0 first:pt-0">
       {prefilled && (
-        <p className="text-xs text-primary">● {t('admin.templatesPage.prefillBadge')}</p>
+        <p className="text-xs text-primary-ink">● {t('admin.templatesPage.prefillBadge')}</p>
       )}
       {children}
     </div>

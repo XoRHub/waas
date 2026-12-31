@@ -35,7 +35,7 @@ export function PlacementFieldset({
       {/* Contextual help straight from the naming engine (GET
             /meta/placeholders) — never a hand-maintained copy. */}
       {placeholders.length > 0 && (
-        <div className="rounded-md bg-soft p-2 text-xs text-muted">
+        <div className="rounded-control bg-soft p-2 text-xs text-muted">
           <p className="mb-1 font-medium">{t('admin.templatesPage.placeholdersTitle')}</p>
           <ul className="space-y-0.5">
             {placeholders.map((ph) => (

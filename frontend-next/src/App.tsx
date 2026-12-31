@@ -10,7 +10,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toast } from '@/components/Toast';
 import { PageFrame } from '@/components/PageFrame';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { applyBranding } from '@/lib/branding';
 import { applyTheme, storedTheme, watchSystemTheme } from '@/lib/theme';
+import { useBranding } from '@/hooks/useApi';
 import { useSessionBoot } from '@/hooks/useSessionBoot';
 import { usePreferencesSync } from '@/hooks/usePreferencesSync';
 import { useAuthStore } from '@/stores/authStore';
@@ -60,6 +62,20 @@ function useTheme() {
     applyTheme(theme);
     return watchSystemTheme(() => theme);
   }, [theme]);
+}
+
+// Keeps the document in the appearance the admin set: again on each read
+// of it, and on each change of theme, which has its own colors and
+// wallpaper. Under the query client, hence a component.
+function BrandingStyle() {
+  const branding = useBranding();
+  useEffect(() => {
+    applyBranding(branding);
+    const observer = new MutationObserver(() => applyBranding(branding));
+    observer.observe(document.documentElement, { attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [branding]);
+  return null;
 }
 
 // Data router (not declarative <BrowserRouter>): the viewTransition
@@ -119,6 +135,7 @@ export function App() {
   usePreferencesSync();
   return (
     <QueryClientProvider client={queryClient}>
+      <BrandingStyle />
       <RouterProvider router={router} />
       <Toast />
     </QueryClientProvider>

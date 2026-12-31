@@ -184,7 +184,7 @@
         "Terminating": "L’espace est en cours de suppression",
         "other": "Ce portail ne connaît pas l’état de l’espace"
       },
-      "unknownCause": "WaaS n’a pas d’explication simple pour cette erreur. Les détails peuvent aider le support.",
+      "unknownCause": "{{product}} n’a pas d’explication simple pour cette erreur. Les détails peuvent aider le support.",
       "severity": {
         "warning": "Alerte :",
         "success": "Réussite :",
@@ -245,7 +245,7 @@
           "ResourcesOutOfBounds": "Les réglages de processeur, de mémoire ou de stockage ne respectent pas les règles",
           "QuotaExceeded": "Votre quota ne permet pas de démarrer cet espace",
           "OverrideNotAllowed": "Un réglage de cet espace n’est pas autorisé",
-          "PolicyCheckFailed": "WaaS n’a pas pu vérifier vos droits",
+          "PolicyCheckFailed": "{{product}} n’a pas pu vérifier vos droits",
           "CrashLoopBackOff": "Un conteneur du bureau s’arrête à chaque démarrage",
           "ImagePullBackOff": "Une image du bureau n’a pas pu être téléchargée",
           "ErrImagePull": "Une image du bureau n’a pas pu être téléchargée",
@@ -475,7 +475,7 @@
     "email": "Email",
     "oidcNote": "Ces champs seront gérés par votre fournisseur d'identité une fois le SSO activé.",
     "ssoManaged": "Gérée par votre fournisseur d'identité. Elle ne se modifie pas ici.",
-    "ssoPassword": "Vous vous connectez avec votre fournisseur d'identité. Il n'y a pas de mot de passe WaaS à changer ici.",
+    "ssoPassword": "Vous vous connectez avec votre fournisseur d'identité. Il n'y a pas de mot de passe {{product}} à changer ici.",
     "openTarget": "Ouverture des espaces de travail",
     "openTargetUnset": "Pas encore choisi. La question vous sera posée à la première ouverture.",
     "language": "Langue",

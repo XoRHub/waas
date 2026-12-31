@@ -6,7 +6,7 @@ import { FormPage, FormPageStatus } from '@/components/FormPage';
 import { Icon, type IconName } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { StatusBadge, TONES, phaseTone, type Tone } from '@/components/StatusBadge';
-import { useWorkspaceEvents, useWorkspaces } from '@/hooks/useApi';
+import { useBranding, useWorkspaceEvents, useWorkspaces } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
 import { copyText } from '@/lib/clipboard';
@@ -42,10 +42,11 @@ export function WorkspaceEventsPage() {
  * objects: "Provisioning" is a desktop in one, a volume in the other. */
 function useReasonText() {
   const { t } = useTranslation();
+  const product = useBranding().productName;
   return (reason: string, objectKind = 'Workspace') =>
     t(
       `portal.events.reasons.${objectKind === 'Workspace' ? 'workspace' : 'kubernetes'}.${reason}`,
-      { defaultValue: '' },
+      { defaultValue: '', product },
     );
 }
 
@@ -201,6 +202,7 @@ function Verdict({
   detailed: boolean;
 }) {
   const { t } = useTranslation();
+  const product = useBranding().productName;
   const reasonText = useReasonText();
   const phase = effectivePhase(workspace);
   const message = currentMessage(workspace);
@@ -216,7 +218,9 @@ function Verdict({
       <p className="text-base font-bold">
         {t([`portal.events.verdict.${phase}`, 'portal.events.verdict.other'])}
       </p>
-      {(cause || (failed && eventsRead)) && <p>{cause || t('portal.events.unknownCause')}</p>}
+      {(cause || (failed && eventsRead)) && (
+        <p>{cause || t('portal.events.unknownCause', { product })}</p>
+      )}
       {message && (detailed || (notable && (!cause || SEVERAL_CAUSES.has(reason)))) && (
         <p className="font-mono text-xs break-words">
           {detailed && reason && <b>{reason} </b>}

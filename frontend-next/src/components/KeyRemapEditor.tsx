@@ -224,7 +224,7 @@ export function KeyRemapEditor({
       <div
         role="group"
         aria-label={t('keyRemap.newRule')}
-        className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-line-strong p-2"
+        className="flex flex-wrap items-center gap-2 rounded-control border border-dashed border-line-strong p-2"
       >
         {/* Keys the browser never receives (Super…) cannot be pressed: they are in the list. */}
         <KeyPicker

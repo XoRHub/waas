@@ -9,6 +9,7 @@
 @theme inline {
   --color-primary: var(--waas-primary);
   --color-on-primary: var(--waas-on-primary);
+  --color-primary-ink: var(--waas-primary-ink);
   --color-tint: var(--waas-tint);
   --color-on-tint: var(--waas-on-tint);
   --color-accent: var(--waas-accent);
@@ -62,15 +63,19 @@
   --shadow-card-hover: var(--waas-shadow-card-hover);
   --shadow-card-idle: var(--waas-shadow-card-idle);
 
-  --radius-chip: 5px;
-  --radius-control: 6px;
-  --radius-card: 10px;
-  --radius-menu: 12px;
+  --radius-chip: var(--waas-radius-chip);
+  --radius-button: var(--waas-radius-button);
+  --radius-control: var(--waas-radius-control);
+  --radius-card: var(--waas-radius-card);
+  --radius-menu: var(--waas-radius-menu);
 }
 
 :root {
   --waas-primary: #1d6b4a;
   --waas-on-primary: #ffffff;
+  /* The primary color as text on a surface: the ink color instead when an
+     admin picks a primary that does not read there (lib/branding.ts). */
+  --waas-primary-ink: var(--waas-primary);
   --waas-tint: #d6f0dd;
   --waas-on-tint: #25212e;
   --waas-accent: #f7b500;
@@ -84,6 +89,13 @@
   --waas-danger: #b3261e;
   --waas-focus: #12301f;
   --waas-quota-full: #c5291c;
+
+  /* The corner style an admin picks overrides these. */
+  --waas-radius-chip: 5px;
+  --waas-radius-button: 6px;
+  --waas-radius-control: 6px;
+  --waas-radius-card: 10px;
+  --waas-radius-menu: 12px;
 
   --waas-shadow-card: 0 1px 2px rgb(9 28 18 / 0.12), 0 12px 26px -10px rgb(9 28 18 / 0.34);
   --waas-shadow-card-hover: 0 1px 2px rgb(9 28 18 / 0.14), 0 18px 34px -10px rgb(9 28 18 / 0.42);

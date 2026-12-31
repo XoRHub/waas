@@ -991,7 +991,8 @@ const (
 // what an administrator sends to replace it (PUT /admin/branding). Every
 // text is plain text, never markup.
 type Branding struct {
-	// ProductName replaces "WaaS" in the page title and next to the logo.
+	// ProductName replaces "WaaS" in the browser tab title and in the
+	// sentences that name the product. The logo is an image of its own.
 	ProductName string `json:"productName"`
 	// LogoHeight is in pixels; 0 keeps the portal's own.
 	LogoHeight int `json:"logoHeight"`

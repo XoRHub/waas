@@ -184,7 +184,7 @@
         "Terminating": "The workspace is being deleted",
         "other": "This portal does not know the state of the workspace"
       },
-      "unknownCause": "WaaS has no simple explanation for this error. The details can help support.",
+      "unknownCause": "{{product}} has no simple explanation for this error. The details can help support.",
       "severity": {
         "warning": "Alert:",
         "success": "Success:",
@@ -245,7 +245,7 @@
           "ResourcesOutOfBounds": "The CPU, memory or storage settings do not follow the rules",
           "QuotaExceeded": "Your quota does not allow this workspace to start",
           "OverrideNotAllowed": "A setting of this workspace is not allowed",
-          "PolicyCheckFailed": "WaaS could not check your rights",
+          "PolicyCheckFailed": "{{product}} could not check your rights",
           "CrashLoopBackOff": "A container of the desktop stops each time it starts",
           "ImagePullBackOff": "An image of the desktop could not be downloaded",
           "ErrImagePull": "An image of the desktop could not be downloaded",
@@ -475,7 +475,7 @@
     "email": "Email",
     "oidcNote": "These fields will be managed by your identity provider once SSO is enabled.",
     "ssoManaged": "Managed by your identity provider. It cannot be edited here.",
-    "ssoPassword": "You sign in with your identity provider. There is no WaaS password to change here.",
+    "ssoPassword": "You sign in with your identity provider. There is no {{product}} password to change here.",
     "openTarget": "Workspace opening",
     "openTargetUnset": "Not chosen yet. You will be asked the first time you open one.",
     "language": "Language",

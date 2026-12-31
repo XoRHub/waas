@@ -129,7 +129,7 @@ export function ProtocolTabs({
               remove ? 'pr-3' : ''
             } ${
               p === active
-                ? 'border-line bg-surface text-primary'
+                ? 'border-line bg-surface text-primary-ink'
                 : 'border-transparent text-muted hover:text-ink'
             }`}
           >
@@ -151,7 +151,7 @@ export function ProtocolTabs({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="text-sm text-primary hover:underline"
+            className="text-sm text-primary-ink hover:underline"
           >
             + {t('protocolTabs.add')}
           </button>
@@ -400,7 +400,7 @@ export function ProtocolParamsForm({
   ) : audioPortExposed ? (
     <p className="text-xs text-muted">{t('protocolTabs.audioPortExposed')}</p>
   ) : (
-    <p className="rounded-md bg-wait-bg px-2 py-1.5 text-xs text-wait-fg">
+    <p className="rounded-control bg-wait-bg px-2 py-1.5 text-xs text-wait-fg">
       {t('protocolTabs.audioPortMissing')}
     </p>
   );

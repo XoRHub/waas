@@ -194,7 +194,7 @@ export function ProtocolsFieldset({
               return (
                 <label
                   className={`flex items-center gap-1 text-[11px] ${
-                    full ? 'font-medium text-primary' : 'text-muted'
+                    full ? 'font-medium text-primary-ink' : 'text-muted'
                   }`}
                   title={t('admin.templatesPage.allowCategoryHint')}
                 >

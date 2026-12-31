@@ -46,6 +46,29 @@ afterEach(() => {
   useAuthStore.setState({ signedOutReason: null });
 });
 
+describe('LoginPage appearance', () => {
+  const BRANDING = '/api/v1/branding/public';
+  const login = { layout: 'split', title: '', subtitle: '' };
+  afterEach(() => apiMock.route(BRANDING, { login }));
+
+  it('keeps its own texts and layout without one', async () => {
+    apiMock.route(BRANDING, { login });
+    open();
+    const title = await screen.findByRole('heading', { name: 'Welcome to your new desktop' });
+    expect(title.closest('.panel')?.parentElement).toHaveClass('lg:justify-start');
+  });
+
+  it('shows the texts and the layout the admin set', async () => {
+    apiMock.route(BRANDING, {
+      login: { layout: 'centered', title: 'ACME desktops', subtitle: 'Staff only.' },
+    });
+    open();
+    const title = await screen.findByRole('heading', { name: 'ACME desktops' });
+    expect(screen.getByText('Staff only.')).toBeInTheDocument();
+    expect(title.closest('.panel')?.parentElement).not.toHaveClass('lg:justify-start');
+  });
+});
+
 describe('LoginPage methods', () => {
   it('offers the company account first, then the local form and a way back', async () => {
     const user = open();

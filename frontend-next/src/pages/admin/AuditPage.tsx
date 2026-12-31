@@ -95,7 +95,7 @@ export function AuditPage() {
         {hasFilters && (
           <button
             type="button"
-            className="text-sm text-primary hover:underline"
+            className="text-sm text-primary-ink hover:underline"
             onClick={() => {
               setFilter(emptyFilters);
               dropAccount();

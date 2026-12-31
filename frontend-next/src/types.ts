@@ -16,6 +16,8 @@ import type {
 } from './types.manual';
 import type {
   AuditLog,
+  Branding,
+  BrandingLink,
   CatalogImage,
   DeploymentRecommendation,
   DiscoveredImage,
@@ -55,6 +57,8 @@ export type {
   WorkspaceSchedule,
   WorkspaceWorkload,
   AuditLog,
+  Branding,
+  BrandingLink,
   CatalogImage,
   DeploymentRecommendation,
   DiscoveredImage,

@@ -31,7 +31,7 @@ const mark =
   'flex size-7 shrink-0 items-center justify-center rounded-control bg-soft text-sm text-ink';
 const label = 'text-xs font-medium text-muted';
 const caption = 'text-xs text-muted';
-const link = 'text-sm text-primary hover:underline';
+const link = 'text-sm text-primary-ink hover:underline';
 const addButton = 'btn-outline px-3.5 py-2 text-sm';
 
 type Row = ContainerRow & { open: boolean };

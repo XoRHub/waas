@@ -50,7 +50,7 @@ export function RunningLimitDialog({
     >
       <div className="space-y-3 text-sm text-muted">
         <p>{t('portal.runningLimit.explain', { running, max })}</p>
-        <label className="flex items-start gap-2 rounded-md border border-line p-3">
+        <label className="flex items-start gap-2 rounded-control border border-line p-3">
           <input
             type="radio"
             name="running-limit-choice"
@@ -64,7 +64,7 @@ export function RunningLimitDialog({
             <span className="text-xs text-muted">{t('portal.runningLimit.createPausedHint')}</span>
           </span>
         </label>
-        <label className="flex items-start gap-2 rounded-md border border-line p-3">
+        <label className="flex items-start gap-2 rounded-control border border-line p-3">
           <input
             type="radio"
             name="running-limit-choice"

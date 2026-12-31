@@ -1246,7 +1246,8 @@ export const BrandingAfterSignIn: BrandingVisibility = 'after-sign-in';
  */
 export interface Branding {
   /**
-   * ProductName replaces "WaaS" in the page title and next to the logo.
+   * ProductName replaces "WaaS" in the browser tab title and in the
+   * sentences that name the product. The logo is an image of its own.
    */
   productName: string;
   /**

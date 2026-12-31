@@ -58,7 +58,7 @@ export function Hint({
       <span
         id={id}
         role="tooltip"
-        className={`pointer-events-none absolute z-30 space-y-1 whitespace-normal break-words rounded-md bg-ink px-3 py-2 text-left text-sm font-normal text-surface shadow-lg ${bubbleClassName} ${
+        className={`pointer-events-none absolute z-30 space-y-1 whitespace-normal break-words rounded-control bg-ink px-3 py-2 text-left text-sm font-normal text-surface shadow-lg ${bubbleClassName} ${
           open ? 'block' : 'hidden'
         }`}
       >

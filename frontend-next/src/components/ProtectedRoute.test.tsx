@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { User } from '@/types';
 import { useAuthStore } from '@/stores/authStore';
 import { ProtectedRoute } from './ProtectedRoute';
+
+// The footer reads the appearance: no answer here, it shows the product's own.
+vi.mock('@/lib/api', () => ({ api: { get: () => Promise.reject(new Error('down')) } }));
 
 const marc = { id: 'u1', username: 'marc', role: 'user' } as User;
 const root = { id: 'u2', username: 'root', role: 'admin' } as User;
@@ -15,16 +19,19 @@ afterEach(() => {
 });
 
 function renderAt(path: string, adminOnly = false) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<ProtectedRoute adminOnly={adminOnly} />}>
-          <Route path="/" element={<p>portal</p>} />
-          <Route path="/admin" element={<p>admin</p>} />
-        </Route>
-        <Route path="/login" element={<p>login</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<ProtectedRoute adminOnly={adminOnly} />}>
+            <Route path="/" element={<p>portal</p>} />
+            <Route path="/admin" element={<p>admin</p>} />
+          </Route>
+          <Route path="/login" element={<p>login</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

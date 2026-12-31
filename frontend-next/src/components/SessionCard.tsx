@@ -200,14 +200,14 @@ export function CardScreen({
     <div className="card-screen relative flex min-h-0 flex-1 flex-col overflow-hidden px-4.5 pt-3.5">
       <p
         title={label}
-        className={`w-fit max-w-[92%] shrink-0 truncate rounded-t-chip px-2.5 py-0.5 text-[13px] ${
+        className={`w-fit max-w-[92%] shrink-0 truncate rounded-t-[5px] px-2.5 py-0.5 text-[13px] ${
           off ? 'bg-frame-idle text-frame' : 'bg-frame text-glass'
         } ${mono ? 'font-mono' : 'font-semibold'}`}
       >
         {label}
       </p>
       <div
-        className={`flex min-h-0 flex-1 items-center justify-center rounded-tr-chip border-4 border-b-0 text-frame ${
+        className={`flex min-h-0 flex-1 items-center justify-center rounded-tr-[5px] border-4 border-b-0 text-frame ${
           off ? 'border-frame-idle bg-glass-idle' : 'border-frame bg-glass'
         }`}
       >
