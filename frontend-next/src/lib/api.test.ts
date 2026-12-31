@@ -158,6 +158,20 @@ describe('api empty responses', () => {
   });
 });
 
+it('sends a file as it is, and anything else as JSON', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(new Response('{"data":{}}')));
+  const file = new File(['png'], 'logo.png', { type: 'image/png' });
+  await api.put('/api/v1/admin/branding/images/logo-light', file);
+  await api.put('/api/v1/admin/branding', { productName: 'ACME' });
+
+  const [[, sentFile], [, sentJson]] = fetchMock.mock.calls as [string, RequestInit][];
+  expect(sentFile.body).toBe(file);
+  // Left to the browser: the type of the file.
+  expect(new Headers(sentFile.headers).has('Content-Type')).toBe(false);
+  expect(sentJson.body).toBe('{"productName":"ACME"}');
+  expect(new Headers(sentJson.headers).get('Content-Type')).toBe('application/json');
+});
+
 it('hands the signal of a PATCH to fetch', async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
   const { signal } = new AbortController();

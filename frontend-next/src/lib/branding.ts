@@ -88,11 +88,15 @@ export type BrandingSlot =
 // The address the API builds for an upload, and nothing else: it ends up in
 // a style sheet value.
 const IMAGE_URL = /^\/api\/v1\/branding\/images\/[\w-]+\?v=[\w-]+$/;
+// A file picked on the appearance screen and not sent yet, for its preview:
+// an address of this page's own making, which names nothing anywhere else.
+// The brackets: an IPv6 origin.
+const PICKED_URL = /^blob:[\w.:/[\]-]+$/;
 
 /** The uploaded image of a slot, undefined for the portal's own. */
 export function brandingImage(branding: Branding, slot: BrandingSlot) {
   const url = branding.images?.[slot];
-  return typeof url === 'string' && IMAGE_URL.test(url) ? url : undefined;
+  return typeof url === 'string' && (IMAGE_URL.test(url) || PICKED_URL.test(url)) ? url : undefined;
 }
 
 /** The uploaded logos. Without one for dark surfaces, the light one serves

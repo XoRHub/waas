@@ -70,7 +70,11 @@
   --radius-menu: var(--waas-radius-menu);
 }
 
-:root {
+/* .theme-scope: a piece of the page in a theme of its own, whatever the
+   page's (the preview of the appearance screen). It takes every light value
+   again, and with .dark the dark ones, primary color included. */
+:root,
+.theme-scope {
   --waas-primary: #1d6b4a;
   --waas-on-primary: #ffffff;
   /* The primary color as text on a surface: the ink color instead when an
@@ -136,7 +140,8 @@
 /* Page level only: what lies over a desktop (the connect and idle warnings)
    is dark in both themes (a nested .dark), and its main buttons keep the
    primary color of the page. */
-.dark:where(:root) {
+.dark:where(:root),
+.dark.theme-scope {
   --waas-primary: #8fe3b8;
   --waas-on-primary: #25212e;
 }

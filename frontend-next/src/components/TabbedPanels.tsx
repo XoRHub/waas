@@ -57,6 +57,7 @@ export function TabbedPanels({
   hideLocked,
   aside,
   asideFrom = 'lg',
+  asideWide,
 }: {
   tabs: PanelTab[];
   /** Controlled active tab id; leave unset for internal state. */
@@ -69,6 +70,8 @@ export function TabbedPanels({
   aside?: ReactNode;
   /** The width it stands beside from: later where the page has a side nav. */
   asideFrom?: 'lg' | 'xl';
+  /** For an aside that is a picture of the page, from xl. */
+  asideWide?: boolean;
 }) {
   const { t } = useTranslation();
   const visible = hideLocked ? tabs.filter((tab) => !tab.locked) : tabs;
@@ -267,10 +270,12 @@ export function TabbedPanels({
       {lockedNote}
       {aside ? (
         <div
-          className={`grid gap-x-9 gap-y-8 ${
-            asideFrom === 'xl'
-              ? 'xl:grid-cols-[minmax(0,1fr)_236px]'
-              : 'lg:grid-cols-[minmax(0,1fr)_236px]'
+          className={`grid grid-cols-1 gap-x-9 gap-y-8 ${
+            asideWide
+              ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,470px)]'
+              : asideFrom === 'xl'
+                ? 'xl:grid-cols-[minmax(0,1fr)_236px]'
+                : 'lg:grid-cols-[minmax(0,1fr)_236px]'
           }`}
         >
           <div className="min-w-0">{panels}</div>
