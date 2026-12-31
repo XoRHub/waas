@@ -13,24 +13,58 @@ export const AUDIT_GROUPS = Object.entries(en.audit.action).map(([group, verbs])
 export const actionLabel = (t: TFunction, code: string) =>
   t(`audit.action.${code}`, { defaultValue: code });
 
-// The names the api-server signs its own entries with, as i18n keys.
-const SYSTEM_ACTORS = new Map([
-  ['idle-sweeper', 'idleSweeper'],
-  ['session-sweeper', 'sessionSweeper'],
-  ['system', 'system'],
-]);
+/** What it was done to, in words. */
+export const resourceLabel = (t: TFunction, type: string) =>
+  t(`audit.resource.${type}`, { defaultValue: type });
 
-/** The portal itself as the author. A refused sign-in carries whatever name
- * was typed: only an entry with neither account nor address is ours. */
-export const systemActor = (entry: AuditLog) =>
-  entry.actorId || entry.clientIp ? undefined : SYSTEM_ACTORS.get(entry.actorUsername ?? '');
+// The names the api-server signs its own entries with, and what it records
+// under each.
+const SYSTEM_ACTORS: Record<string, { key: string; actions: string[] }> = {
+  'idle-sweeper': { key: 'idleSweeper', actions: ['workspace.auto_paused'] },
+  'session-sweeper': {
+    key: 'sessionSweeper',
+    actions: ['session.stream_ended', 'session.orphan_ended'],
+  },
+  system: { key: 'system', actions: ['user.created'] },
+};
 
-/** The name the detail gives to what was acted on, if it gives one. Only a
- * remote machine's may hold spaces: its own stops at the next field. */
-export function detailName({ resourceType, detail = '' }: AuditLog): string | undefined {
-  const remote = resourceType === 'remote_workspace' || detail.startsWith('remoteWorkspace=');
-  const pattern = remote
-    ? /^(?:name|remoteWorkspace)=(.+?)(?= (?:target|mac)=|$)/
-    : /^(?:name|workspace|username)=(\S+)/;
-  return pattern.exec(detail)?.[1];
+/** The portal itself as the author, as an i18n key. A refused sign-in carries
+ * whatever name was typed: ours has neither account nor address, and records
+ * only its own actions. */
+export function systemActor(entry: AuditLog): string | undefined {
+  const own = SYSTEM_ACTORS[entry.actorUsername ?? ''];
+  if (entry.actorId || entry.clientIp || !own?.actions.includes(entry.action)) return undefined;
+  return own.key;
+}
+
+// Where each detail of the api-server puts the name. Machine and sign-in names
+// may hold anything, so each is bounded by the fields appended after it.
+const REMOTE_TARGET = String.raw` target=\S+:\d+ protocol=\S+`;
+const STREAM = String.raw`^(?:workspace=([^]+) protocol=\S+|remoteWorkspace=([^]+)${REMOTE_TARGET})$`;
+// Followed by free text: a second separator leaves no way to tell which is ours.
+const once = (separator: string) => `((?:(?!${separator})[^])+)`;
+const DETAIL_NAMES: Record<string, RegExp> = {
+  'remote_workspace.created': new RegExp(`^name=([^]+)${REMOTE_TARGET}$`),
+  'remote_workspace.updated': new RegExp(
+    `^name=([^]+)${REMOTE_TARGET} credentialsRotated=(?:true|false)$`,
+  ),
+  'remote_workspace.woke': /^name=([^]+) mac=\S*$/,
+  'remote_workspace.deleted': /^name=([^]+)$/,
+  'session.started': new RegExp(STREAM),
+  'session.stream_ended': new RegExp(STREAM),
+  'session.orphan_ended': /^workspace=([^]+) kind=\S*$/,
+  'user.created': new RegExp(`^username=${once(' groups=')}(?: groups=${once(' groups=')})?$`),
+  'user.provisioned_oidc': new RegExp(
+    `^username=${once(' link claim ')}(?: link claim ${once(' link claim ')} matched no account)?$`,
+  ),
+  'user.deleted': /^username=([^]+) sessions=\d+ remoteWorkspaces=\d+$/,
+};
+
+/** The name the detail gives to what was acted on, if it surely gives one. */
+export function detailName({ action, resourceType, detail = '' }: AuditLog): string | undefined {
+  // A workspace's name is a Kubernetes one: no spaces.
+  const pattern = resourceType === 'workspace' ? /^name=(\S+)/ : DETAIL_NAMES[action];
+  const found = pattern?.exec(detail);
+  // STREAM has one capture per form; elsewhere the first is the name.
+  return found?.[1] ?? found?.[2];
 }

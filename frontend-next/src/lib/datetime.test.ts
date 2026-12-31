@@ -35,12 +35,13 @@ it('covers the whole of a day where the reader is', () => {
   expect(dayBound('')).toBeUndefined();
   expect(dayBound('yesterday')).toBeUndefined();
   expect(dayBound('2026-13-40', true)).toBeUndefined();
+  expect(dayBound('2026-02-30')).toBeUndefined();
 });
 
 it.each([
-  [new Date(2026, 11, 30, 9, 42), /^Aujourd’hui, 09:42$/],
-  [new Date(2026, 11, 29, 20, 0), /^Hier, 20:00$/],
-  [new Date(2026, 11, 24, 15, 40), /^24 déc\. 2026, 15:40$/],
+  [new Date(2026, 11, 30, 9, 42), /^Aujourd’hui, 09:42:00$/],
+  [new Date(2026, 11, 29, 20, 0), /^Hier, 20:00:00$/],
+  [new Date(2026, 11, 24, 15, 40), /^24 déc\. 2026, 15:40:00$/],
 ])('dates %s', (at, text) => {
   const now = new Date(2026, 11, 30, 10, 0);
   expect(formatWhen(at.toISOString(), 'fr', now)).toMatch(text);

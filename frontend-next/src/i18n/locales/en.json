@@ -998,6 +998,8 @@
       "removeAccount": "(remove this filter)",
       "idleSweeper": "WaaS (idle pause)",
       "sessionSweeper": "WaaS (session cleanup)",
+      "typedName": "typed name",
+      "invalidDate": "Invalid date in the address: it is not applied.",
       "system": "WaaS (startup)"
     },
     "images": "Images",

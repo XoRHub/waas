@@ -18,7 +18,7 @@ export function formatDate(iso: string, language: string): string {
   return new Date(iso).toLocaleDateString(language, { dateStyle: 'medium' });
 }
 
-/** "Today, 9:42", "Yesterday, 20:00", else the day and the time. */
+/** "Today, 9:42:07", "Yesterday, 20:00:00", else the day and the time. */
 export function formatWhen(iso: string, language: string, now = new Date()): string {
   const at = new Date(iso);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -27,7 +27,7 @@ export function formatWhen(iso: string, language: string, now = new Date()): str
   if (days === 0 || days === 1) {
     day = new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(-days, 'day');
   }
-  const time = at.toLocaleTimeString(language, { timeStyle: 'short' });
+  const time = at.toLocaleTimeString(language, { timeStyle: 'medium' });
   return `${day.charAt(0).toLocaleUpperCase(language)}${day.slice(1)}, ${time}`;
 }
 
@@ -36,7 +36,8 @@ export function formatWhen(iso: string, language: string, now = new Date()): str
 export function dayBound(day: string, end = false): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
   const at = new Date(`${day}T00:00:00`);
-  if (Number.isNaN(at.getTime())) return undefined;
+  // 30 February rolls over to March instead of being refused.
+  if (at.getDate() !== Number(day.slice(8))) return undefined;
   if (end) {
     // By the calendar: a day is not always 24 hours.
     at.setDate(at.getDate() + 1);

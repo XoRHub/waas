@@ -25,6 +25,7 @@ import {
   useUser,
 } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
+import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel } from '@/lib/owner';
 import { showSizing } from '@/lib/quantity';
@@ -483,9 +484,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                           <span className="text-muted">{formatDateTime(entry.occurredAt)}</span>
                           <span className="min-w-0 break-words">
                             <ActionName code={entry.action} />{' '}
-                            {t(`audit.resource.${entry.resourceType}`, {
-                              defaultValue: entry.resourceType,
-                            })}
+                            {resourceLabel(t, entry.resourceType)}
                             {entry.detail ? ` · ${entry.detail}` : ''}
                           </span>
                         </li>

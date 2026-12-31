@@ -161,7 +161,12 @@ export function ActionName({ code }: { code: string }) {
   return (
     <>
       <span className="font-bold">{label}</span>
-      {label !== code && <span className="ml-1.5 font-mono text-xs text-muted">{code}</span>}
+      {label !== code && (
+        <>
+          {' '}
+          <span className="font-mono text-xs text-muted">{code}</span>
+        </>
+      )}
     </>
   );
 }

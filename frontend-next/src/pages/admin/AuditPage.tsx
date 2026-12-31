@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { useAuditLogs, useUser, useUsers } from '@/hooks/useApi';
-import { AUDIT_GROUPS, actionLabel, detailName, systemActor } from '@/lib/audit';
+import { AUDIT_GROUPS, actionLabel, detailName, resourceLabel, systemActor } from '@/lib/audit';
 import { dayBound, formatDateTime, formatWhen } from '@/lib/datetime';
 import type { AuditLog, User } from '@/types';
 import { nameOf } from './UsersPage';
@@ -82,6 +82,7 @@ export function AuditPage() {
   const total = audit.data?.meta?.total ?? entries?.length ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = Boolean(actorId || actor || action || from || to);
+  const badDate = [from, to].some((day) => day && !dayBound(day));
   const known = AUDIT_GROUPS.some((g) => action === `${g.group}.` || g.actions.includes(action));
 
   return (
@@ -147,62 +148,73 @@ export function AuditPage() {
           )}
         </div>
 
+        {badDate && (
+          <p role="alert" className="text-danger">
+            {tp('invalidDate')}
+          </p>
+        )}
         {audit.isPending && <p className="text-muted">{t('app.loading')}</p>}
         {audit.isError && (
           <p role="alert" className="text-danger">
             {t('app.error')}
           </p>
         )}
-        {entries?.length === 0 && (
-          <p role="status" className="py-4 text-muted">
-            {tp(hasFilters ? 'noMatch' : 'empty')}
-          </p>
-        )}
-        {!!entries?.length && (
-          <DenseTable
-            actions={false}
-            columns={[tp('when'), tp('who'), tp('action'), tp('resource'), tp('ip')]}
-          >
-            {entries.map((entry) => (
-              <tr key={entry.id} className="border-t border-line align-top">
-                <td className="whitespace-nowrap" title={formatDateTime(entry.occurredAt)}>
-                  {formatWhen(entry.occurredAt, i18n.language)}
-                </td>
-                <Who entry={entry} accounts={accounts} />
-                <td className="min-w-44">
-                  <ActionName code={entry.action} />
-                </td>
-                <OnWhat entry={entry} accounts={accounts} />
-                <td className="font-mono text-xs">{entry.clientIp || '—'}</td>
-              </tr>
-            ))}
-          </DenseTable>
-        )}
+        {/* While the next answer is on its way, this is the previous one. */}
+        <div
+          className={`space-y-3 ${audit.isPlaceholderData ? 'opacity-50' : ''}`}
+          aria-busy={audit.isPlaceholderData}
+        >
+          {entries && total === 0 && (
+            <p role="status" className="py-4 text-muted">
+              {tp(hasFilters ? 'noMatch' : 'empty')}
+            </p>
+          )}
+          {!!entries?.length && (
+            <DenseTable
+              actions={false}
+              columns={[tp('when'), tp('who'), tp('action'), tp('resource'), tp('ip')]}
+            >
+              {entries.map((entry) => (
+                <tr key={entry.id} className="border-t border-line align-top">
+                  <td className="whitespace-nowrap" title={formatDateTime(entry.occurredAt)}>
+                    {formatWhen(entry.occurredAt, i18n.language)}
+                  </td>
+                  <Who entry={entry} accounts={accounts} />
+                  <td className="min-w-44">
+                    <ActionName code={entry.action} />
+                  </td>
+                  <OnWhat entry={entry} accounts={accounts} />
+                  <td className="font-mono text-xs">{entry.clientIp || '—'}</td>
+                </tr>
+              ))}
+            </DenseTable>
+          )}
 
-        {total > 0 && (
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 text-sm">
-            <span className="mr-auto text-muted">
-              {tp('pageOf', { count: total, page, pages })}
-            </span>
-            <button
-              type="button"
-              disabled={page <= 1}
-              className="btn-outline"
-              // Past the end (an old address), back to the last one.
-              onClick={() => write({ page: String(Math.min(page - 1, pages)) })}
-            >
-              {tp('prev')}
-            </button>
-            <button
-              type="button"
-              disabled={page >= pages}
-              className="btn-outline"
-              onClick={() => write({ page: String(page + 1) })}
-            >
-              {tp('next')}
-            </button>
-          </div>
-        )}
+          {total > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 text-sm">
+              <span className="mr-auto text-muted">
+                {tp('pageOf', { count: total, page, pages })}
+              </span>
+              <button
+                type="button"
+                disabled={page <= 1}
+                className="btn-outline"
+                // Past the end (an old address), back to the last one.
+                onClick={() => write({ page: String(Math.min(page - 1, pages)) })}
+              >
+                {tp('prev')}
+              </button>
+              <button
+                type="button"
+                disabled={page >= pages}
+                className="btn-outline"
+                onClick={() => write({ page: String(page + 1) })}
+              >
+                {tp('next')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </AdminPanel>
   );
@@ -217,27 +229,31 @@ function Who({ entry, accounts }: EntryProps) {
   const { t } = useTranslation();
   const system = systemActor(entry);
   const account = accounts.get(entry.actorId ?? '');
-  const recorded = entry.actorUsername || entry.actorId || '—';
+  const recorded = entry.actorUsername || account?.username || entry.actorId || '—';
   const name = system ? t(`admin.auditPage.${system}`) : account ? nameOf(account) : recorded;
+  // Without an account, a name is only what someone typed to sign in.
+  const unverified = !entry.actorId && entry.actorUsername;
+  const note = unverified ? t('admin.auditPage.typedName') : name !== recorded && recorded;
   return (
     <td className="min-w-32 break-words" title={entry.actorId || entry.actorUsername}>
       {name}
-      {!system && name !== recorded && <span className="block text-xs text-muted">{recorded}</span>}
+      {!system && note && <span className="block text-xs text-muted">{note}</span>}
     </td>
   );
 }
 
 function OnWhat({ entry, accounts }: EntryProps) {
   const { t } = useTranslation();
-  const account = entry.resourceType === 'user' && accounts.get(entry.resourceId ?? '');
-  const type = t(`audit.resource.${entry.resourceType}`, { defaultValue: entry.resourceType });
+  const account = entry.resourceType === 'user' ? accounts.get(entry.resourceId ?? '') : undefined;
+  const type = resourceLabel(t, entry.resourceType);
   const name = account ? nameOf(account) : detailName(entry) || entry.resourceId;
+  const username = account && account.username !== name && account.username;
   return (
     <td className="max-w-sm min-w-56 wrap-anywhere" title={entry.resourceId}>
       {name || type}
       {(name || entry.detail) && (
         <span className="block text-xs text-muted">
-          {[name && type, entry.detail].filter(Boolean).join(' · ')}
+          {[name && type, username, entry.detail].filter(Boolean).join(' · ')}
         </span>
       )}
     </td>
