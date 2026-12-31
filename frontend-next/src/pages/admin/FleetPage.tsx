@@ -80,7 +80,11 @@ function DateCell({ iso }: { iso: string }) {
 
 /** The username on hover: two people can share a display name. */
 function OwnerCell({ item }: { item: Parameters<typeof ownerLabel>[0] }) {
-  return <td title={item.ownerDisplayName ? item.ownerUsername : undefined}>{ownerLabel(item)}</td>;
+  return (
+    <td title={item.ownerDisplayName ? item.ownerUsername : undefined}>
+      <span className="block max-w-48 truncate">{ownerLabel(item)}</span>
+    </td>
+  );
 }
 
 // FleetList is the one dense list of every tab: search by name or person,

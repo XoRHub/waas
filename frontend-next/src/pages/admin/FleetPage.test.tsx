@@ -142,6 +142,24 @@ describe('admin fleet', () => {
     expect(screen.getByRole('cell', { name: 'boss' })).not.toHaveAttribute('title');
   });
 
+  it('keeps the rows of two namesakes apart, in owner order', async () => {
+    const namesake = { ownerId: 'u-alice2', ownerUsername: 'alice2' };
+    apiMock.route('/api/v1/admin/workspaces', [
+      ...fleet,
+      ws({ id: 'w-b1', name: 'alice-a', ownerDisplayName: 'Alice Martin', ...namesake }),
+      ws({ id: 'w-b2', name: 'alice-z', ownerDisplayName: 'Alice Martin', ...namesake }),
+    ]);
+    await show();
+
+    expect(rows().slice(0, 4)).toEqual([
+      'alice-onexfce',
+      'alice-twoxfcevolume 50Gi > template 10Gi',
+      'alice-axfce',
+      'alice-zxfce',
+    ]);
+    apiMock.route('/api/v1/admin/workspaces', fleet);
+  });
+
   it('searches by name or person', async () => {
     await show();
     const search = screen.getByRole('searchbox');
@@ -180,13 +198,13 @@ describe('admin fleet', () => {
   it('confirms before deleting a workspace, and keeps its volume', async () => {
     await show();
 
-    await click('Delete alice-two (Alice Martin (alice))');
-    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to Alice Martin (alice)');
+    await click('Delete alice-two (alice (Alice Martin))');
+    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice (Alice Martin)');
     expect(screen.getByRole('dialog')).toHaveTextContent('home volume home-two (50 Gi) is kept');
     await userEvent.click(inDialog().getByRole('button', { name: 'Cancel' }));
     expect(apiMock.api.delete).not.toHaveBeenCalled();
 
-    await click('Delete alice-two (Alice Martin (alice))');
+    await click('Delete alice-two (alice (Alice Martin))');
     await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
     expect(apiMock.api.delete).toHaveBeenCalledWith(
       '/api/v1/admin/workspaces/w-a2?keepVolume=true',
@@ -198,7 +216,7 @@ describe('admin fleet', () => {
     apiMock.api.delete.mockRejectedValueOnce(new Error('webhook says no'));
     await show();
 
-    await click('Delete alice-two (Alice Martin (alice))');
+    await click('Delete alice-two (alice (Alice Martin))');
     await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('webhook says no');
@@ -207,7 +225,7 @@ describe('admin fleet', () => {
 
   it('promises a kept volume only to a workspace that has one', async () => {
     await show();
-    await click('Delete alice-one (Alice Martin (alice))');
+    await click('Delete alice-one (alice (Alice Martin))');
     expect(screen.getByRole('dialog')).toHaveTextContent('Delete this workspace?');
     expect(screen.getByRole('dialog')).not.toHaveTextContent('is kept');
   });
@@ -231,7 +249,7 @@ describe('admin fleet', () => {
   it('says a refresh failed, rows still shown', async () => {
     await show();
     apiMock.api.get.mockRejectedValueOnce(new Error('down'));
-    await click('Delete alice-two (Alice Martin (alice))');
+    await click('Delete alice-two (alice (Alice Martin))');
     await userEvent.click(inDialog().getByRole('button', { name: 'Delete the workspace' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
@@ -254,7 +272,7 @@ describe('admin fleet', () => {
     await click('Delete home-alice (waas-alice)');
     const confirm = inDialog().getByRole('button', { name: 'Delete the files' });
     expect(confirm).toBeDisabled();
-    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to Alice Martin (alice)');
+    expect(screen.getByRole('dialog')).toHaveTextContent('belongs to alice (Alice Martin)');
     await userEvent.type(inDialog().getByRole('textbox'), 'home-alice');
     await userEvent.click(confirm);
 
