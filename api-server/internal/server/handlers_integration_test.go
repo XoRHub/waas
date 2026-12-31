@@ -144,7 +144,7 @@ func TestRequestBodyIsCapped(t *testing.T) {
 }
 
 // PATCH /me must round-trip the FULL preferences blob: keyRemap,
-// portalView, sessionMenuSide and
+// portalView, adminTemplatesView, sessionMenuSide and
 // workspaceSettings.paramsByProtocol (the latter used to be dropped: the
 // Go model lacked it and the unmarshal silently discarded it, so
 // per-protocol connection params never survived a page reload).
@@ -155,6 +155,7 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	prefs := map[string]any{
 		"openWorkspaceInNewTab": true,
 		"portalView":            "list",
+		"adminTemplatesView":    "list",
 		"sessionMenuSide":       "top",
 		"keyRemap":              map[string]string{"0xffeb": "0xffe9"},
 		"workspaceSettings": map[string]any{
@@ -174,7 +175,7 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 		t.Fatalf("PATCH /me: %d %s", rec.Code, rec.Body.String())
 	}
 	// Rejected values must leave the saved blob untouched (checked below).
-	for _, key := range []string{"portalView", "sessionMenuSide"} {
+	for _, key := range []string{"portalView", "adminTemplatesView", "sessionMenuSide"} {
 		if rec := doJSON(t, h, http.MethodPatch, "/api/v1/me", token, map[string]any{
 			"preferences": map[string]any{key: "bogus"},
 		}); rec.Code != http.StatusBadRequest {
@@ -189,10 +190,11 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	var out struct {
 		Data struct {
 			Preferences struct {
-				KeyRemap          map[string]string `json:"keyRemap"`
-				PortalView        string            `json:"portalView"`
-				SessionMenuSide   string            `json:"sessionMenuSide"`
-				WorkspaceSettings map[string]struct {
+				KeyRemap           map[string]string `json:"keyRemap"`
+				PortalView         string            `json:"portalView"`
+				AdminTemplatesView string            `json:"adminTemplatesView"`
+				SessionMenuSide    string            `json:"sessionMenuSide"`
+				WorkspaceSettings  map[string]struct {
 					Protocol         string                       `json:"protocol"`
 					ParamsByProtocol map[string]map[string]string `json:"paramsByProtocol"`
 				} `json:"workspaceSettings"`
@@ -202,8 +204,8 @@ func TestProfilePreferencesRoundTripParamsByProtocol(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatalf("decoding /auth/me: %v", err)
 	}
-	if p := out.Data.Preferences; p.PortalView != "list" || p.SessionMenuSide != "top" {
-		t.Fatalf("portalView/sessionMenuSide dropped on the round trip: %s", rec.Body.String())
+	if p := out.Data.Preferences; p.PortalView != "list" || p.AdminTemplatesView != "list" || p.SessionMenuSide != "top" {
+		t.Fatalf("portalView/adminTemplatesView/sessionMenuSide dropped on the round trip: %s", rec.Body.String())
 	}
 	ws, ok := out.Data.Preferences.WorkspaceSettings["ws-1"]
 	if !ok {

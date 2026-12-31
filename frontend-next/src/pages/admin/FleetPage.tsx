@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
-import { Icon } from '@/components/Icon';
 import { StateChip, StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import {
@@ -18,6 +17,7 @@ import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel, ownerLabel } from '@/lib/owner';
 import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
 import type { RetainedVolume, Workspace } from '@/types';
+import { AdminPanel, DeleteButton, DenseTable, SearchField, fold } from './shared';
 
 type Tab = 'workspaces' | 'remote' | 'volumes';
 
@@ -50,9 +50,7 @@ export function FleetPage() {
   );
 
   return (
-    <div className="panel px-4 py-6 sm:px-9 sm:py-8">
-      <h1 className="text-3xl font-bold text-ink">{t('admin.fleet')}</h1>
-      <p className="mt-2 max-w-2xl text-muted">{t('admin.fleetPage.intro')}</p>
+    <AdminPanel title={t('admin.fleet')} intro={t('admin.fleetPage.intro')}>
       <div className="mt-6 mb-3 flex flex-wrap gap-x-1 border-b border-line">
         {tabButton('workspaces', t('admin.fleetPage.tabWorkspaces'), workspaces.data?.data.length)}
         {tabButton('remote', t('remote.tab'), remotes.data?.data.length)}
@@ -61,12 +59,9 @@ export function FleetPage() {
       {tab === 'workspaces' && <WorkspacesFleet query={workspaces} />}
       {tab === 'remote' && <RemoteFleet query={remotes} />}
       {tab === 'volumes' && <VolumesFleet query={volumes} />}
-    </div>
+    </AdminPanel>
   );
 }
-
-/** Case and accents aside: "Zoé" is found by "zoe". */
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** The day in the table, the full instant on hover. */
 function DateCell({ iso }: { iso: string }) {
@@ -141,14 +136,7 @@ function FleetList<T extends Parameters<typeof ownerLabel>[0]>({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          className="field-sm max-w-95"
-          aria-label={t('admin.fleetPage.search')}
-          placeholder={t('admin.fleetPage.search')}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <SearchField label={t('admin.fleetPage.search')} value={search} onChange={setSearch} />
         {filters}
       </div>
       {shown.length === 0 ? (
@@ -156,49 +144,9 @@ function FleetList<T extends Parameters<typeof ownerLabel>[0]>({
           {t('admin.fleetPage.noMatch')}
         </p>
       ) : (
-        <div className="relative mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm text-ink [&_td]:py-2 [&_td]:pr-4 [&_th]:py-2 [&_th]:pr-4">
-            <thead className="text-muted">
-              <tr>
-                {columns.map((column) => (
-                  <th key={column} scope="col">
-                    {column}
-                  </th>
-                ))}
-                {/* The delete buttons. */}
-                <th scope="col">
-                  <span className="sr-only">{t('app.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>{shown.map((item) => row(item))}</tbody>
-          </table>
-        </div>
+        <DenseTable columns={columns}>{shown.map((item) => row(item))}</DenseTable>
       )}
     </>
-  );
-}
-
-function DeleteButton({
-  label,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      className="btn px-2 text-danger hover:bg-error-bg"
-    >
-      <Icon name="trash" />
-    </button>
   );
 }
 

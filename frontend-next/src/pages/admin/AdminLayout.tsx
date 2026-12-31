@@ -18,8 +18,8 @@ export function AdminLayout() {
   const remoteEnabled = useRemoteEnabled();
   useEvents(); // live fleet updates (SSE), polling as fallback
   const path = useLocation().pathname.replace(/\/$/, '');
-  // The fleet page titles itself, inside its panel.
-  const title = SECTIONS.slice(1).find(([to]) => to === path)?.[1];
+  // The fleet and templates pages title themselves, inside their panel.
+  const title = SECTIONS.slice(2).find(([to]) => to === path)?.[1];
 
   return (
     <div className="flex-1">

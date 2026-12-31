@@ -62,6 +62,8 @@ function parseField(spec: string, field: Field): Set<number> | null {
       };
       lo = parse(bounds[0]);
       hi = bounds.length === 2 ? parse(bounds[1]) : lo;
+      // robfig reads "N/step" as "N-max/step", its day-of-week max being 6.
+      if (bounds.length === 1 && slash >= 0) hi = field.max === 7 ? 6 : field.max;
       if (Number.isNaN(lo) || Number.isNaN(hi) || lo < field.min || hi > field.max || lo > hi) {
         return null;
       }

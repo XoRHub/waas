@@ -1,15 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { ButtonSwitch } from '@/components/ButtonSwitch';
 import { useUpdateProfile } from '@/hooks/useApi';
-import { useListView } from '@/hooks/useListView';
+import { useListView, type ViewPreference } from '@/hooks/useListView';
 import { useAuthStore } from '@/stores/authStore';
 
 /** Cards or list, remembered in the user's preferences. */
-export function ViewSwitch() {
+export function ViewSwitch({ preference = 'portalView' }: { preference?: ViewPreference }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile();
-  const list = useListView();
+  const list = useListView(preference);
 
   return (
     <ButtonSwitch
@@ -21,7 +21,7 @@ export function ViewSwitch() {
       }))}
       value={list ? 'list' : 'cards'}
       onChange={(view) =>
-        updateProfile.mutate({ preferences: { ...user?.preferences, portalView: view } })
+        updateProfile.mutate({ preferences: { ...user?.preferences, [preference]: view } })
       }
     />
   );

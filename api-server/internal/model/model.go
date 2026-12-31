@@ -31,6 +31,9 @@ type UserPreferences struct {
 	KeyRemap map[string]string `json:"keyRemap,omitempty"`
 	// PortalView is "cards" or "list"; empty is the portal's default.
 	PortalView string `json:"portalView,omitempty"`
+	// AdminTemplatesView is "cards" or "list", for the admin templates page
+	// only; empty is the portal's default.
+	AdminTemplatesView string `json:"adminTemplatesView,omitempty"`
 	// SessionMenuSide is "right" or "top"; empty is the portal's default.
 	SessionMenuSide string `json:"sessionMenuSide,omitempty"`
 }

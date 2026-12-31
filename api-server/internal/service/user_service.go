@@ -361,6 +361,9 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 		if !slices.Contains([]string{"", "cards", "list"}, in.Preferences.PortalView) {
 			return nil, apierror.BadRequest(`portalView: must be "cards" or "list"`)
 		}
+		if !slices.Contains([]string{"", "cards", "list"}, in.Preferences.AdminTemplatesView) {
+			return nil, apierror.BadRequest(`adminTemplatesView: must be "cards" or "list"`)
+		}
 		if !slices.Contains([]string{"", "right", "top"}, in.Preferences.SessionMenuSide) {
 			return nil, apierror.BadRequest(`sessionMenuSide: must be "right" or "top"`)
 		}
