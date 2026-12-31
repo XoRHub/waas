@@ -14,6 +14,7 @@ export const SLOT_LIMITS: Record<BrandingSlot, number> = {
   favicon: SMALL_IMAGE,
   'wallpaper-light': 5 << 20,
   'wallpaper-dark': 5 << 20,
+  'login-visual': 5 << 20,
 };
 export const SLOTS = Object.keys(SLOT_LIMITS) as BrandingSlot[];
 export const MAX_LINKS = 10;
@@ -53,6 +54,7 @@ export interface AppearanceForm {
   colors: Colors;
   cornerStyle: string;
   login: Branding['login'];
+  wallpaper: Branding['wallpaper'];
   announcement: NonNullable<Branding['announcement']>;
   footerLinks: BrandingLink[];
 }
@@ -63,6 +65,7 @@ export const formOf = (branding: Branding): AppearanceForm => ({
   colors: { light: { ...branding.colors.light }, dark: { ...branding.colors.dark } },
   cornerStyle: branding.cornerStyle,
   login: { ...branding.login },
+  wallpaper: { ...branding.wallpaper },
   // Where the design shows it: on the portal, once signed in.
   announcement: branding.announcement ?? { text: '', level: 'info', visibility: 'after-sign-in' },
   footerLinks: branding.footerLinks ?? [],
@@ -100,11 +103,12 @@ function over<T extends object>(fresh: T, was: T, now: T): T {
 
 /** What a save sends when the server may hold more than this draft started
  * from (`was`): what it holds now (`fresh`) with only what the admin changed
- * (`now`), key by key, and within the colors and the sign-in page token by
- * token and field by field. The links and the announcement go as a whole. */
+ * (`now`), key by key, and within the colors, the sign-in page and the
+ * wallpaper token by token and field by field. The links and the announcement go as a whole. */
 export const settingsOver = (fresh: Settings, was: Settings, now: Settings): Settings => ({
   ...over(fresh, was, now),
   login: over(fresh.login, was.login, now.login),
+  wallpaper: over(fresh.wallpaper, was.wallpaper, now.wallpaper),
   colors: {
     light: over(fresh.colors.light, was.colors.light, now.colors.light),
     dark: over(fresh.colors.dark, was.colors.dark, now.colors.dark),
@@ -113,11 +117,15 @@ export const settingsOver = (fresh: Settings, was: Settings, now: Settings): Set
 
 /** What "back to the WaaS theme" puts back; the name, the links and the
  * announcement are content, not theme, and stay. */
-export const WAAS_THEME: Pick<AppearanceForm, 'logoHeight' | 'colors' | 'cornerStyle' | 'login'> = {
+export const WAAS_THEME: Pick<
+  AppearanceForm,
+  'logoHeight' | 'colors' | 'cornerStyle' | 'login' | 'wallpaper'
+> = {
   logoHeight: DEFAULT_BRANDING.logoHeight,
   colors: { light: {}, dark: {} },
   cornerStyle: DEFAULT_BRANDING.cornerStyle,
   login: DEFAULT_BRANDING.login,
+  wallpaper: DEFAULT_BRANDING.wallpaper,
 };
 
 /** A new footer row: on the right, for signed-in users. */

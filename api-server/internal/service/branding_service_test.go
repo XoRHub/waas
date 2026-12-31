@@ -161,3 +161,19 @@ func TestBrandingPublicReadKeepsOnlyPublicVisibilities(t *testing.T) {
 		t.Errorf("the anonymous read carries %+v", public.FooterLinks)
 	}
 }
+
+// A document stored before the wallpaper and sign-in options existed reads
+// back with their defaults, for an anonymous caller too.
+func TestBrandingOldDocumentReadsTheNewDefaults(t *testing.T) {
+	repo := &brandingRepoStub{settings: `{"productName":"Acme","login":{"layout":"centered","title":"Hi","subtitle":""}}`}
+	for _, signedIn := range []bool{false, true} {
+		got, err := NewBrandingService(repo, nil).Get(context.Background(), signedIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Login != (model.BrandingLogin{Layout: "centered", Title: "Hi", Visual: "desktop"}) ||
+			got.Wallpaper != (model.BrandingWallpaper{Mode: "waas", Pattern: "plis", Veil: 75}) {
+			t.Errorf("signedIn %v: %+v", signedIn, got)
+		}
+	}
+}

@@ -59,7 +59,7 @@ describe('images', () => {
     const limits = Object.fromEntries(
       [...slots.matchAll(/"([\w-]+)":\s+(\w+),/g)].map(([, slot, name]) => [slot, constant(name)]),
     );
-    expect(Object.keys(limits)).toHaveLength(5);
+    expect(Object.keys(limits)).toHaveLength(6);
     expect(SLOT_LIMITS).toEqual(limits);
   });
 
@@ -155,7 +155,7 @@ describe('what the server would refuse', () => {
       issuesOf(
         form({
           productName: 'A<B',
-          login: { layout: 'split', title: 'ok', subtitle: 'x\u200by' },
+          login: { layout: 'split', title: 'ok', subtitle: 'x\u200by', visual: 'desktop' },
           announcement: { text: '<hr>', level: 'info', visibility: 'everywhere' },
           footerLinks: [
             link('Legal', 'https://example.org'),
@@ -179,13 +179,18 @@ describe('what a save sends', () => {
     const sent = settingsOf(
       form({
         productName: ' ACME ',
-        login: { layout: 'centered', title: ' Hello ', subtitle: '' },
+        login: { layout: 'centered', title: ' Hello ', subtitle: '', visual: 'desktop' },
         announcement: { text: '   ', level: 'warning', visibility: 'everywhere' },
         footerLinks: [link(' Legal ', ' https://example.org '), link('  ', ''), link('Note')],
       }),
     );
     expect(sent.productName).toBe('ACME');
-    expect(sent.login).toEqual({ layout: 'centered', title: 'Hello', subtitle: '' });
+    expect(sent.login).toEqual({
+      layout: 'centered',
+      title: 'Hello',
+      subtitle: '',
+      visual: 'desktop',
+    });
     expect(sent.announcement).toBeUndefined();
     expect(sent.footerLinks).toEqual([link('Legal', 'https://example.org'), link('Note')]);
   });
@@ -206,7 +211,7 @@ describe('what a save sends', () => {
 
 describe('what a save sends over what another admin saved', () => {
   const settings = (overrides: Parameters<typeof form>[0] = {}) => settingsOf(form(overrides));
-  const login = { layout: 'split', title: 'Hello', subtitle: '' };
+  const login = { layout: 'split', title: 'Hello', subtitle: '', visual: 'desktop' };
   const colors = { light: { primary: '#4a2480', ink: '#22123d' }, dark: { surface: '#202020' } };
   const was = settings({ login, colors });
 
@@ -228,18 +233,26 @@ describe('what a save sends over what another admin saved', () => {
     expect(settingsOver(was, was, now)).toEqual(now);
   });
 
-  it('merges the sign-in page field by field, and the colors token by token', () => {
+  it('merges the sign-in page and the wallpaper field by field, and the colors token by token', () => {
     const fresh = settings({
       login: { ...login, title: 'Theirs' },
+      wallpaper: { ...was.wallpaper, color: '#123456' },
       colors: { light: { ...colors.light, canvas: '#fafafa' }, dark: { primary: '#ffd54a' } },
     });
     const now = settings({
       login: { ...login, layout: 'centered' },
+      wallpaper: { ...was.wallpaper, mode: 'motif' },
       // A token changed, one removed.
       colors: { light: { primary: '#ff6b3d' }, dark: colors.dark },
     });
     const sent = settingsOver(fresh, was, now);
-    expect(sent.login).toEqual({ layout: 'centered', title: 'Theirs', subtitle: '' });
+    expect(sent.login).toEqual({
+      layout: 'centered',
+      title: 'Theirs',
+      subtitle: '',
+      visual: 'desktop',
+    });
+    expect(sent.wallpaper).toEqual({ ...was.wallpaper, mode: 'motif', color: '#123456' });
     expect(sent.colors).toEqual({
       light: { primary: '#ff6b3d', canvas: '#fafafa' },
       dark: { primary: '#ffd54a' },

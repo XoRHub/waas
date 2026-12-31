@@ -1264,14 +1264,20 @@ export interface Branding {
   cornerStyle: string;
   login: BrandingLogin;
   /**
+   * Wallpaper is what the pages are laid over. Optional when written;
+   * always answered, defaults filled in.
+   */
+  wallpaper: BrandingWallpaper;
+  /**
    * Announcement is absent when there is none, or none for the caller.
    */
   announcement?: BrandingAnnouncement;
   footerLinks?: BrandingLink[];
   /**
    * Images maps a slot (logo-light, logo-dark, favicon, wallpaper-light,
-   * wallpaper-dark) to the URL of its uploaded image. The URL changes
-   * with the image. A slot left out has no upload: the portal's own.
+   * wallpaper-dark, login-visual) to the URL of its uploaded image. The
+   * URL changes with the image. A slot left out has no upload: the
+   * portal's own.
    * Read-only: images have their own upload and delete.
    */
   images?: { [key: string]: string };
@@ -1290,11 +1296,50 @@ export interface BrandingColors {
  */
 export interface BrandingLogin {
   /**
-   * Layout is "split" (the form beside an illustration) or "centered".
+   * Layout is "split" (the form, then an illustration on the right),
+   * "left" (the illustration on the left) or "centered" (the form over
+   * the illustration, drawn behind it).
    */
   layout: string;
   title: string;
   subtitle: string;
+  /**
+   * Visual is the illustration: "desktop" (the portal's own, the default),
+   * "image" (the login-visual image slot; the portal's own while the slot
+   * is empty) or "plain" (none). Optional when written; always answered.
+   */
+  visual: string;
+}
+/**
+ * BrandingWallpaper is the background behind the pages. A field the mode
+ * does not use is kept as sent, for the day the mode changes. When
+ * written, a field left out, empty or 0 takes its default; a read always
+ * carries the four fields.
+ */
+export interface BrandingWallpaper {
+  /**
+   * Mode is "waas" (the portal's own wallpaper, the default), "none"
+   * (the canvas color alone), "motif" (the pattern), "color" (the color)
+   * or "image" (the wallpaper-light and wallpaper-dark image slots; the
+   * portal's own for a theme whose slot is empty).
+   */
+  mode: string;
+  /**
+   * Pattern is what the "motif" mode draws: "plis" (the default), "w" or
+   * "windows".
+   */
+  pattern: string;
+  /**
+   * Color is what the "color" mode paints, "#rrggbb": required in that
+   * mode, and may be empty in the others.
+   */
+  color: string;
+  /**
+   * Veil is, in the "image" mode, the percentage of the canvas color
+   * laid over the image: 60 to 95, default 75. 0 when written means the
+   * default.
+   */
+  veil: number /* int */;
 }
 /**
  * BrandingAnnouncement is a short message shown to the visitors its

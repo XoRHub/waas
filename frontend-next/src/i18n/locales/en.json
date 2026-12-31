@@ -641,7 +641,8 @@
         "logo-dark": "logo for dark backgrounds",
         "favicon": "tab icon",
         "wallpaper-light": "wallpaper of the light theme",
-        "wallpaper-dark": "wallpaper of the dark theme"
+        "wallpaper-dark": "wallpaper of the dark theme",
+        "login-visual": "illustration of the sign-in page"
       },
       "imageFailed": "{{name}} ({{reason}})",
       "imageBodyLimit": "the server or its ingress refuses a request of this size: its body size limit is to be raised",

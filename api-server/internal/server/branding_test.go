@@ -61,7 +61,7 @@ const pngSignature = "\x89PNG\r\n\x1a\n"
 // Nothing saved: both reads answer the WaaS defaults and nothing else.
 func TestBrandingDefaults(t *testing.T) {
 	h, _ := newTestServer(t)
-	const want = `{"data":{"productName":"WaaS","logoHeight":0,"colors":{},"cornerStyle":"default","login":{"layout":"split","title":"","subtitle":""}}}`
+	const want = `{"data":{"productName":"WaaS","logoHeight":0,"colors":{},"cornerStyle":"default","login":{"layout":"split","title":"","subtitle":"","visual":"desktop"},"wallpaper":{"mode":"waas","pattern":"plis","color":"","veil":75}}}`
 	for _, token := range []string{"", login(t, h)} {
 		path := "/api/v1/branding"
 		if token == "" {
@@ -135,15 +135,42 @@ func TestBrandingPublicReadFiltersOnTheServer(t *testing.T) {
 		t.Fatalf("an announcement of nothing visible is kept: %s", blank.Body)
 	}
 
+	// The wallpaper and sign-in options are read back, by anyone, with the
+	// defaults of what was left out.
+	brandingOf(t, doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{
+		"login":     map[string]string{"layout": "left", "visual": "image"},
+		"wallpaper": map[string]any{"mode": "color", "color": "#AB12EF"},
+	}))
+	options := brandingOf(t, doJSON(t, h, http.MethodGet, "/api/v1/branding/public", "", nil))
+	if options.Login != (model.BrandingLogin{Layout: "left", Visual: "image"}) ||
+		options.Wallpaper != (model.BrandingWallpaper{Mode: "color", Pattern: "plis", Color: "#ab12ef", Veil: 75}) {
+		t.Fatalf("options: %+v", options)
+	}
+	for _, wallpaper := range []map[string]any{
+		{"mode": "image", "veil": 60}, {"mode": "image", "veil": 95}, {"mode": "motif", "pattern": "windows"}, {"mode": "none"},
+	} {
+		if rec := doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{"wallpaper": wallpaper}); rec.Code != http.StatusOK {
+			t.Errorf("wallpaper %v: got %d %s", wallpaper, rec.Code, rec.Body)
+		}
+	}
+	// What the mode does not use is kept, for the day the mode changes.
+	unused := brandingOf(t, doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{
+		"wallpaper": map[string]any{"mode": "none", "pattern": "w", "color": "#AB12EF", "veil": 80},
+	}))
+	if unused.Wallpaper != (model.BrandingWallpaper{Mode: "none", Pattern: "w", Color: "#ab12ef", Veil: 80}) {
+		t.Fatalf("unused wallpaper fields: %+v", unused.Wallpaper)
+	}
+
 	// An empty document is back to the defaults.
 	reset := brandingOf(t, doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{}))
-	if reset.ProductName != "WaaS" || len(reset.FooterLinks) != 0 || len(reset.Colors.Light) != 0 {
+	if reset.ProductName != "WaaS" || len(reset.FooterLinks) != 0 || len(reset.Colors.Light) != 0 ||
+		reset.Login.Visual != "desktop" || reset.Wallpaper != (model.BrandingWallpaper{Mode: "waas", Pattern: "plis", Veil: 75}) {
 		t.Fatalf("reset: %+v", reset)
 	}
 
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/audit-logs?action=branding.", token, nil)
-	if n := strings.Count(rec.Body.String(), `"action":"branding.updated"`); n != 4 {
-		t.Fatalf("expected 4 audited updates, got %d: %s", n, rec.Body)
+	if n := strings.Count(rec.Body.String(), `"action":"branding.updated"`); n != 10 {
+		t.Fatalf("expected 10 audited updates, got %d: %s", n, rec.Body)
 	}
 }
 
@@ -200,6 +227,15 @@ func TestBrandingUpdateRefusesWhatCouldRunOrLeak(t *testing.T) {
 		"name too long":                {"productName": strings.Repeat("é", 65)},
 		"markup in login text":         {"login": map[string]string{"subtitle": "</p><script>"}},
 		"unknown layout":               {"login": map[string]string{"layout": "fancy"}},
+		"unknown login visual":         {"login": map[string]string{"visual": "video"}},
+		"unknown wallpaper mode":       {"wallpaper": map[string]any{"mode": "video"}},
+		"unknown wallpaper pattern":    {"wallpaper": map[string]any{"pattern": "url(//evil)"}},
+		"wallpaper color with CSS":     {"wallpaper": map[string]any{"color": "#ffffff; background: url(//evil)"}},
+		"short wallpaper color":        {"wallpaper": map[string]any{"color": "#fff"}},
+		"color mode without a color":   {"wallpaper": map[string]any{"mode": "color"}},
+		"veil too light":               {"wallpaper": map[string]any{"veil": 59}},
+		"veil too heavy":               {"wallpaper": map[string]any{"veil": 96}},
+		"negative veil":                {"wallpaper": map[string]any{"veil": -1}},
 		"unknown corner style":         {"cornerStyle": "8px; background: url(//evil)"},
 		"logo height":                  {"logoHeight": 4000},
 		"announcement, no visibility":  {"announcement": map[string]string{"text": "hello"}},
@@ -253,7 +289,7 @@ func TestBrandingImages(t *testing.T) {
 	}
 
 	// Each slot's limit is the last size accepted.
-	for slot, limit := range map[string]int{"logo-dark": 512 << 10, "favicon": 512 << 10, "wallpaper-light": 5 << 20} {
+	for slot, limit := range map[string]int{"logo-dark": 512 << 10, "favicon": 512 << 10, "wallpaper-light": 5 << 20, "login-visual": 5 << 20} {
 		if rec := upload(slot, sized(pngSignature, limit+1)); rec.Code != http.StatusRequestEntityTooLarge {
 			t.Errorf("%s over its limit: got %d", slot, rec.Code)
 		}
@@ -274,17 +310,18 @@ func TestBrandingImages(t *testing.T) {
 		"logo-dark":      {sized("\xff\xd8\xff\xe0", 64), "image/jpeg"},
 		"favicon":        {sized("\x00\x00\x01\x00", 64), "image/x-icon"},
 		"wallpaper-dark": {sized("RIFF\x00\x00\x00\x00WEBPVP8 ", 64), "image/webp"},
+		"login-visual":   {sized(pngSignature, 64), "image/png"},
 	}
 	var urls map[string]string
 	for slot, img := range accepted {
 		// A lying header changes nothing.
 		urls = brandingOf(t, upload(slot, img.body, "Content-Type", "text/html")).Images
 	}
-	if len(urls) != 5 {
-		t.Fatalf("expected the 5 slots, got %v", urls)
+	if len(urls) != 6 {
+		t.Fatalf("expected the 6 slots, got %v", urls)
 	}
 	// Anonymous: the sign-in page shows them, and lists them.
-	if public := brandingOf(t, doJSON(t, h, http.MethodGet, "/api/v1/branding/public", "", nil)); len(public.Images) != 5 {
+	if public := brandingOf(t, doJSON(t, h, http.MethodGet, "/api/v1/branding/public", "", nil)); len(public.Images) != 6 {
 		t.Fatalf("anonymous read: %v", public.Images)
 	}
 	for slot, img := range accepted {

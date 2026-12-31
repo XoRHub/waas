@@ -641,7 +641,8 @@
         "logo-dark": "logo pour fond sombre",
         "favicon": "icône de l'onglet",
         "wallpaper-light": "fond d'écran du thème clair",
-        "wallpaper-dark": "fond d'écran du thème sombre"
+        "wallpaper-dark": "fond d'écran du thème sombre",
+        "login-visual": "illustration de la page de connexion"
       },
       "imageFailed": "{{name}} ({{reason}})",
       "imageBodyLimit": "le serveur ou son ingress refuse une requête de cette taille : sa limite de taille de corps est à relever",
