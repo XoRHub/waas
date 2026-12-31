@@ -917,9 +917,11 @@ export function TemplateEditor({
         <div ref={formRoot} className="pb-8">
           {yaml &&
             beside(
-              <div className="space-y-2">
+              // Tall as the window allows, never under the editor's own rows.
+              <div className="flex min-h-[calc(100dvh-22rem)] flex-col gap-2">
                 <p className="text-sm text-muted">{t('admin.templatesPage.yaml.hint')}</p>
                 <YamlEditor
+                  fill
                   label={t('admin.templatesPage.yaml.label')}
                   value={yaml.text}
                   onChange={(text) => {
