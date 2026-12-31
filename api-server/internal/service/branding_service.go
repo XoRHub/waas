@@ -25,13 +25,15 @@ import (
 const (
 	brandingSmallImageMaxBytes = 512 << 10
 	// BrandingImageMaxBytes is the largest upload any slot takes (a
-	// wallpaper): what the router lets through on the upload route.
+	// wallpaper, the sign-in illustration): what the router lets through on the upload route.
 	BrandingImageMaxBytes = 5 << 20
 	// BrandingImagePath is where the images are served from, and under
 	// /admin where they are uploaded: the slot follows.
 	BrandingImagePath = "/branding/images/"
 
 	brandingMaxLinks = 10
+
+	brandingDefaultVeil = 75
 )
 
 // brandingSlots is every image slot with its size limit in bytes.
@@ -41,6 +43,7 @@ var brandingSlots = map[string]int{
 	"favicon":         brandingSmallImageMaxBytes,
 	"wallpaper-light": BrandingImageMaxBytes,
 	"wallpaper-dark":  BrandingImageMaxBytes,
+	"login-visual":    BrandingImageMaxBytes,
 }
 
 // brandingColorTokens are the --waas-* variables an administrator may
@@ -96,6 +99,18 @@ func (s *BrandingService) Get(ctx context.Context, signedIn bool) (*model.Brandi
 	}
 	if out.Login.Layout == "" {
 		out.Login.Layout = "split"
+	}
+	if out.Login.Visual == "" {
+		out.Login.Visual = "desktop"
+	}
+	if out.Wallpaper.Mode == "" {
+		out.Wallpaper.Mode = "waas"
+	}
+	if out.Wallpaper.Pattern == "" {
+		out.Wallpaper.Pattern = "plis"
+	}
+	if out.Wallpaper.Veil == 0 {
+		out.Wallpaper.Veil = brandingDefaultVeil
 	}
 	if !signedIn {
 		// Kept when marked public, not when not marked reserved: a value
@@ -263,18 +278,36 @@ func validateBranding(in *model.Branding) error {
 			if !brandingColorTokens[token] {
 				return apierror.BadRequest(fmt.Sprintf("colors.%s: %q is not a color that can be changed", theme, token))
 			}
-			value = strings.ToLower(value)
-			if !brandingColor.MatchString(value) {
-				return apierror.BadRequest(fmt.Sprintf("colors.%s.%s must be a color written #rrggbb", theme, token))
+			if colors[token], err = brandingHexColor(fmt.Sprintf("colors.%s.%s", theme, token), value); err != nil {
+				return err
 			}
-			colors[token] = value
 		}
 	}
 	if err := brandingOneOf("cornerStyle", in.CornerStyle, "", "default", "square", "round"); err != nil {
 		return err
 	}
-	if err := brandingOneOf("login.layout", in.Login.Layout, "", "split", "centered"); err != nil {
+	if err := brandingOneOf("login.layout", in.Login.Layout, "", "split", "left", "centered"); err != nil {
 		return err
+	}
+	if err := brandingOneOf("login.visual", in.Login.Visual, "", "desktop", "image", "plain"); err != nil {
+		return err
+	}
+	w := &in.Wallpaper
+	if err := brandingOneOf("wallpaper.mode", w.Mode, "", "waas", "none", "motif", "color", "image"); err != nil {
+		return err
+	}
+	if err := brandingOneOf("wallpaper.pattern", w.Pattern, "", "plis", "w", "windows"); err != nil {
+		return err
+	}
+	if w.Color != "" {
+		if w.Color, err = brandingHexColor("wallpaper.color", w.Color); err != nil {
+			return err
+		}
+	} else if w.Mode == "color" {
+		return apierror.BadRequest("wallpaper.color is required when wallpaper.mode is color")
+	}
+	if w.Veil != 0 && (w.Veil < 60 || w.Veil > 95) {
+		return apierror.BadRequest("wallpaper.veil must be 0 or between 60 and 95")
 	}
 	if in.Login.Title, err = brandingText("login.title", in.Login.Title, 120); err != nil {
 		return err
@@ -323,6 +356,16 @@ func validateBranding(in *model.Branding) error {
 		}
 	}
 	return nil
+}
+
+// brandingHexColor returns value in lowercase, or refuses what is not
+// written #rrggbb.
+func brandingHexColor(field, value string) (string, error) {
+	value = strings.ToLower(value)
+	if !brandingColor.MatchString(value) {
+		return "", apierror.BadRequest(field + " must be a color written #rrggbb")
+	}
+	return value, nil
 }
 
 // brandingBlank are the characters that show nothing and are neither
