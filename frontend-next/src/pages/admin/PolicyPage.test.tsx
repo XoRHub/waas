@@ -362,6 +362,11 @@ describe('a policy as YAML', () => {
           tone: 'error',
         }),
       );
+      // A retry that works takes the failure away.
+      await user.click(screen.getByRole('button', { name: en.app.copy }));
+      await waitFor(() =>
+        expect(useToastStore.getState().toast).toMatchObject({ message: en.toast.yamlCopied }),
+      );
       // The form is not submitted by the button.
       expect(apiMock.api.put).not.toHaveBeenCalled();
     } finally {

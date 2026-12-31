@@ -473,6 +473,26 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
     });
   });
 
+  it('asks for no restart after a schedule change alone', async () => {
+    signIn({ username: 'marc', role: 'admin' });
+    await show();
+    await section('Schedule');
+    await userEvent.type(screen.getByPlaceholderText('Europe/Paris'), 'Europe/Paris');
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual([OVERRIDES]);
+    expect(useToastStore.getState().toast?.message).toBe(en.toast.saved);
+  });
+
+  it('suggests no restart that would erase a home pending deletion', async () => {
+    signIn({ username: 'marc' });
+    await show({ ...workspace, homeDeletionPending: true } as Workspace);
+    await editEnv();
+    await save();
+    await leftTo('/');
+    expect(useToastStore.getState().toast?.message).toBe(en.toast.saved);
+  });
+
   it('marks the sections holding a change, and the footer, until it is undone', async () => {
     const tabOf = (name: string) => screen.getByRole('button', { name: tabName(name) });
     await open();
@@ -550,6 +570,8 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
     await save();
     await leftTo('/');
     expect(patched()).toEqual([OVERRIDES, ME, ME, ME]);
+    // The workspace was saved two tries ago: its restart is still due.
+    expect(useToastStore.getState().toast?.message).toBe(en.toast.settingsRestart);
   });
 
   it('sends a workspace value put back after it was saved', async () => {

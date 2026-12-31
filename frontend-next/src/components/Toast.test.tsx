@@ -7,10 +7,15 @@ import type { ReactNode } from 'react';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { ApiError } from '@/lib/api';
-import { useDeleteTemplate, useDeleteVolume, useUpdateProfile } from '@/hooks/useApi';
+import {
+  useDeleteTemplate,
+  useDeleteVolume,
+  useDeleteWorkspace,
+  useUpdateProfile,
+} from '@/hooks/useApi';
 import { useAuthStore } from '@/stores/authStore';
 import { toastMutationCache, toastSuccess, useToastStore } from '@/stores/toastStore';
-import { SUCCESS_MS, Toast } from './Toast';
+import { SUCCESS_MS, successMs, Toast } from './Toast';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -145,6 +150,29 @@ it('says a success politely, takes no click nor focus, and leaves on its own', (
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('leaves a longer message up longer', () => {
+  vi.useFakeTimers();
+  try {
+    renderWithProviders(<Toast />);
+    const long = 'Saved. Restart the desktop to apply it.';
+    act(() => toastSuccess(long));
+    act(() => void vi.advanceTimersByTime(SUCCESS_MS));
+    expect(screen.getByRole('status')).toHaveTextContent(long);
+    act(() => void vi.advanceTimersByTime(successMs(long) - SUCCESS_MS));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('says a deleted workspace even once its caller is gone', async () => {
+  apiMock.api.delete.mockResolvedValue({ data: undefined });
+  const { result, unmount } = renderHook(() => useDeleteWorkspace(), { wrapper });
+  result.current.mutate({ id: 'w1', keepVolume: true, said: 'Workspace deleted' });
+  unmount();
+  await waitFor(() => expect(shown()).toBe('Workspace deleted'));
 });
 
 it('a failure does not leave on its own', () => {

@@ -17,7 +17,6 @@ import { formatDate, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel, ownerLabel } from '@/lib/owner';
 import { displayMemory, parseMemory, showQuantity, volumeLabel } from '@/lib/quantity';
-import { toastSuccess } from '@/stores/toastStore';
 import type { RetainedVolume, Workspace } from '@/types';
 import { AdminPanel, DeleteButton, DenseTable, SearchField } from './shared';
 
@@ -242,15 +241,15 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
               // destroying user data needs the volumes tab (audited).
               onAction={() =>
                 remove.mutate(
-                  { id: deleting.id, keepVolume: true },
+                  {
+                    id: deleting.id,
+                    keepVolume: true,
+                    said: t(`toast.workspaceDeleted${deleting.homeVolume ? 'VolumeKept' : ''}`),
+                  },
                   {
                     // Another workspace's dialog may be open by then.
-                    onSuccess: () => {
-                      setDeleting((shown) => (shown?.id === deleting.id ? null : shown));
-                      toastSuccess(
-                        t(`toast.workspaceDeleted${deleting.homeVolume ? 'VolumeKept' : ''}`),
-                      );
-                    },
+                    onSuccess: () =>
+                      setDeleting((shown) => (shown?.id === deleting.id ? null : shown)),
                   },
                 )
               }

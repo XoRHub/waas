@@ -84,6 +84,8 @@ export function YamlPane({
 }) {
   const { t } = useTranslation();
   const copy = async () => {
+    // A retry that works must not leave the last "Copy blocked" up.
+    useToastStore.getState().dismiss();
     if (await copyText(mode.text)) toastSuccess(t('toast.yamlCopied'));
     else useToastStore.getState().show(t('toast.copyBlocked'));
   };

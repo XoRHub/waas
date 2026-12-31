@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useDialogStore } from '@/stores/dialogStore';
 import { useToastStore } from '@/stores/toastStore';
 
-/** How long a success stays: the prototype's. */
+/** How long a success stays at least: the prototype's. */
 export const SUCCESS_MS = 2600;
+/** A longer message carries an instruction: time to read it. */
+export const successMs = (message: string) => Math.max(SUCCESS_MS, message.length * 80);
 
 // Top right, below the page header: the bottom and the top centre of a
 // session belong to the idle warning and the connect warnings.
@@ -26,39 +28,47 @@ export function Toast() {
 
   useEffect(() => {
     if (toast?.tone !== 'success') return;
-    const timer = setTimeout(dismiss, SUCCESS_MS);
+    const timer = setTimeout(dismiss, successMs(toast.message));
     return () => clearTimeout(timer);
   }, [toast, dismiss]);
 
-  return createPortal(
-    <>
-      {/* Always there: a live region reads out what is put in it, not itself. */}
-      <div role="status" className={`${PLACE} pointer-events-none`}>
-        {toast?.tone === 'success' && (
-          <p key={toast.id} className={`${BOX} bg-ink font-semibold break-words text-surface`}>
-            {toast.message}
-          </p>
-        )}
-      </div>
-      {toast?.tone === 'error' && (
-        // Keyed so a new failure is a new alert, announced again.
-        <div
-          key={toast.id}
-          role="alert"
-          className={`${PLACE} ${BOX} flex items-start gap-3 bg-danger text-surface`}
-        >
-          <span className="min-w-0 break-words">{toast.message}</span>
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label={t('app.close')}
-            className="-my-1 rounded px-1 text-lg leading-none hover:bg-surface/20"
-          >
-            ×
-          </button>
-        </div>
+  // A live region reads out what is put in it, not itself: each is there
+  // before its text. The body's stays while a dialog opens and closes, so the
+  // success that closes one is put in it afterwards, and read.
+  const status = (here: boolean) => (
+    <div role="status" className={`${PLACE} pointer-events-none`}>
+      {here && toast?.tone === 'success' && (
+        <p key={toast.id} className={`${BOX} bg-ink font-semibold break-words text-surface`}>
+          {toast.message}
+        </p>
       )}
-    </>,
-    dialog ?? document.body,
+    </div>
+  );
+
+  return (
+    <>
+      {createPortal(status(!dialog), document.body)}
+      {dialog && createPortal(status(true), dialog)}
+      {toast?.tone === 'error' &&
+        createPortal(
+          // Keyed so a new failure is a new alert, announced again.
+          <div
+            key={toast.id}
+            role="alert"
+            className={`${PLACE} ${BOX} flex items-start gap-3 bg-danger text-surface`}
+          >
+            <span className="min-w-0 break-words">{toast.message}</span>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label={t('app.close')}
+              className="-my-1 rounded px-1 text-lg leading-none hover:bg-surface/20"
+            >
+              ×
+            </button>
+          </div>,
+          dialog ?? document.body,
+        )}
+    </>
   );
 }

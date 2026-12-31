@@ -235,7 +235,7 @@ export function useReloadWorkspace() {
     mutationFn: (id: string) => api.post<Workspace>(`/api/v1/workspaces/${id}/reload`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
-      toastSuccess(i18n.t('toast.updateApplied'));
+      toastSuccess(i18n.t('toast.restartRequested'));
     },
   });
 }
@@ -276,9 +276,12 @@ export function useDeleteWorkspace() {
     onError: toastError,
     // keepVolume is EXPLICIT: the dialog always decides; the server keeps
     // the volume unless told otherwise (never a silent deletion).
-    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
+    // `said`: the word of its success, which depends on what the caller knows
+    // and is due even once the caller is gone.
+    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean; said: string }) =>
       api.delete<void>(`/api/v1/workspaces/${id}?keepVolume=${keepVolume}`),
-    onSuccess: () => {
+    onSuccess: (_, { said }) => {
+      toastSuccess(said);
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       void queryClient.invalidateQueries({ queryKey: ['volumes'] });
       void queryClient.invalidateQueries({ queryKey: ['quota'] });
@@ -305,9 +308,12 @@ export function useAdminDeleteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
     onError: toastError,
-    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
+    // `said`: the word of its success, which depends on what the caller knows
+    // and is due even once the caller is gone.
+    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean; said: string }) =>
       api.delete<void>(`/api/v1/admin/workspaces/${id}?keepVolume=${keepVolume}`),
-    onSuccess: () => {
+    onSuccess: (_, { said }) => {
+      toastSuccess(said);
       void queryClient.invalidateQueries({ queryKey: ['admin-workspaces'] });
       // Fleet deletes retain the home volume: it reappears on the
       // volumes tab right away.

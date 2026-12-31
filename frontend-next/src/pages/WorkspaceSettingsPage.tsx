@@ -169,14 +169,30 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const profileChanged =
     chosen !== openedChosen || !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
   const changed = profileChanged || settingsChanged || runtime.input !== null;
-  // When a save applies: the connection alone at the next one, the rest
-  // when the desktop next starts.
+  // What this page already saved on the workspace: a retry of the profile
+  // alone still has to say what that needs.
+  const [applied, setApplied] = useState<'live' | 'restart'>();
+  const sending = [
+    ...Object.keys(runtime.input ?? {}),
+    ...(settingsChanged ? ['protocolSettings'] : []),
+  ];
+  // The operator reads the schedule live; the rest takes a restart.
+  const needs =
+    applied === 'restart' || sending.some((field) => field !== 'schedule')
+      ? 'restart'
+      : sending.length > 0
+        ? 'live'
+        : applied;
+  // When a save applies: the connection alone at the next one. A restart
+  // erases a home pending deletion: never suggested then.
   const savedWord = t(
-    !runtime.input && !settingsChanged
+    !needs
       ? 'toast.settingsNextConnection'
-      : effectivePhase(workspace) === 'Running'
-        ? 'toast.settingsRestart'
-        : 'toast.settingsNextStart',
+      : needs === 'live' || workspace.homeDeletionPending
+        ? 'toast.saved'
+        : effectivePhase(workspace) === 'Running'
+          ? 'toast.settingsRestart'
+          : 'toast.settingsNextStart',
   );
   const guard = useLeaveGuard({
     changed,
@@ -225,7 +241,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
       if (updateOverrides.isError) updateOverrides.reset();
       // Nothing left to send: nothing to say either.
       if (profileChanged) saveProfile();
-      else done();
+      else done(applied && savedWord);
       return;
     }
     // PATCH replaces the whole map. Unset = not sent.
@@ -242,6 +258,7 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
         onSuccess: () => {
           // A profile refused next must not have these sent again.
           runtime.markSaved(input);
+          setApplied(needs);
           if (settingsChanged)
             setSavedSettings({ over: polledSettings, settings: protocolSettings });
           finish();

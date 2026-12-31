@@ -794,7 +794,7 @@ export function NewWorkspacePage() {
         ]),
         group('size', [
           [
-            t('portal.create.steps.size'),
+            t('portal.runtime.resources'),
             // No "resources" right: the sizing is the template's and the
             // payload OMITS it, sending it would count as an override.
             resizable

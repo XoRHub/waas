@@ -1388,7 +1388,7 @@
     "settingsNextConnection": "Saved, for your next connection",
     "settingsRestart": "Saved. Restart the desktop to apply it.",
     "settingsNextStart": "Saved, for the next start",
-    "updateApplied": "Update applied",
+    "restartRequested": "Restart requested to apply the update",
     "remoteAdded": "Machine added",
     "remoteSaved": "Machine updated",
     "remoteDeleted": "Machine deleted",

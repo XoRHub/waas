@@ -23,7 +23,6 @@ import { workspaceSizing } from '@/lib/sizing';
 import { targetFromWorkspace } from '@/lib/target';
 import { templateIcon } from '@/lib/templates';
 import { useAuthStore } from '@/stores/authStore';
-import { toastSuccess } from '@/stores/toastStore';
 import type { Workspace, WorkspaceTemplate } from '@/types';
 
 export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
@@ -223,19 +222,15 @@ function WorkspaceCard({
         <DeleteWorkspaceDialog
           workspace={workspace}
           pending={remove.isPending}
-          onConfirm={(keepVolume) =>
+          onConfirm={(keepVolume) => {
+            // What became of the files, where the workspace had some.
+            const kept = keepVolume ? 'Kept' : 'All';
+            const said = t(`toast.workspaceDeleted${workspace.homeVolume ? kept : ''}`);
             remove.mutate(
-              { id: workspace.id, keepVolume },
-              {
-                onSuccess: () => {
-                  setDeleting(false);
-                  // What became of the files, where the workspace had some.
-                  const kept = keepVolume ? 'Kept' : 'All';
-                  toastSuccess(t(`toast.workspaceDeleted${workspace.homeVolume ? kept : ''}`));
-                },
-              },
-            )
-          }
+              { id: workspace.id, keepVolume, said },
+              { onSuccess: () => setDeleting(false) },
+            );
+          }}
           onClose={() => setDeleting(false)}
         />
       )}
