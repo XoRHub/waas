@@ -65,6 +65,7 @@ it.each([
   ['/admin/policies', 'Policies'],
   ['/admin/users', 'Users'],
   ['/admin/audit', 'Audit trail'],
+  ['/admin/appearance', 'Appearance'],
 ])('titles the admin page %s', async (path, name) => {
   signIn({ username: 'root', role: 'admin' });
   open(path);

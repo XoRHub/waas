@@ -79,14 +79,29 @@ export function FormPanel({
         </div>
         {children}
       </div>
-      {footer && (
-        <div className="form-page-footer sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9">
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3 max-sm:[&>[role=alert]]:w-full">
-            {footer}
-          </div>
-        </div>
-      )}
+      {footer && <FormFooter>{footer}</FormFooter>}
     </Panel>
+  );
+}
+
+/** The buttons of a form and what they answered, in sight at the bottom of
+ * the window. `className`: the margins that take it to the panel's edges
+ * where it stands inside the panel's padding. */
+export function FormFooter({
+  className = '',
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`form-page-footer sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9 ${className}`}
+    >
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3 max-sm:[&>[role=alert]]:w-full">
+        {children}
+      </div>
+    </div>
   );
 }
 

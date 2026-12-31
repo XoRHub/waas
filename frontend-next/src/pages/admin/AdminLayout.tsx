@@ -11,6 +11,7 @@ const SECTIONS = [
   ['/admin/policies', 'admin.policies'],
   ['/admin/users', 'admin.users'],
   ['/admin/audit', 'admin.audit'],
+  ['/admin/appearance', 'admin.appearance'],
 ] as const;
 
 export function AdminLayout() {

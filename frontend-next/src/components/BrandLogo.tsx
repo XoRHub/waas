@@ -2,7 +2,7 @@ import { useBranding } from '@/hooks/useApi';
 import { brandingLogoHeight, brandingLogos } from '@/lib/branding';
 
 // An uploaded logo has any shape: it keeps its proportions, within a width.
-const UPLOADED = 'max-w-[200px] object-contain';
+export const UPLOADED = 'max-w-[200px] object-contain';
 
 /** Theme-matched logo, the product's or the XoRHub + WaaS mark: the deep
  * green variant on light surfaces, the white one in dark mode
