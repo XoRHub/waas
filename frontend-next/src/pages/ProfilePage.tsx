@@ -167,7 +167,13 @@ function Identity({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    update.mutate(draft);
+    update.mutate(draft, {
+      // The server trims the name: take its answer, unless typing went on.
+      onSuccess: ({ data }) =>
+        setDraft((d) =>
+          d === draft ? { displayName: data.displayName ?? '', email: data.email ?? '' } : d,
+        ),
+    });
   };
 
   return (

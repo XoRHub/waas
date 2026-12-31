@@ -22,8 +22,8 @@ func TestDisplayName(t *testing.T) {
 		"101 runes":       {in: long + "x", rejected: true, cleaned: long},
 		"whitespace only": {in: " \t\u00a0 ", cleaned: ""},
 		"nothing visible": {in: "\u200b\u200d\u3164", cleaned: ""},
-		"newline":         {in: "Jane\nDoe", rejected: true, cleaned: "JaneDoe"},
-		"line separator":  {in: "Jane\u2028Doe", rejected: true, cleaned: "JaneDoe"},
+		"newline":         {in: "Jane\nDoe", rejected: true, cleaned: "Jane Doe"},
+		"line separator":  {in: "Jane\u2028Doe", rejected: true, cleaned: "Jane Doe"},
 		"RTL override":    {in: "Jane\u202eeoD", rejected: true, cleaned: "JaneeoD"},
 		"control only":    {in: "\x00\u200f", rejected: true, cleaned: ""},
 	} {

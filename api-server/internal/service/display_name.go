@@ -37,12 +37,15 @@ func validateDisplayName(name string) (string, error) {
 // cleanDisplayName makes a name from the identity provider acceptable instead
 // of refusing it: a login never fails over a name.
 func cleanDisplayName(name string) string {
-	name = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if forbiddenInDisplayName(r) {
+	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Bidi_Control, r):
 			return -1
+		case forbiddenInDisplayName(r):
+			return ' '
 		}
 		return r
-	}, name))
+	}, name)), " ")
 	if runes := []rune(name); len(runes) > maxDisplayNameRunes {
 		name = strings.TrimSpace(string(runes[:maxDisplayNameRunes]))
 	}
