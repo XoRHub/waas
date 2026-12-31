@@ -75,28 +75,30 @@ describe('admin users list', () => {
 
     const alice = await rowOf('Alice Martin');
     await within(alice).findAllByRole('meter');
-    expect(cells(alice).slice(0, 7)).toEqual([
+    expect(cells(alice).slice(0, 8)).toEqual([
       'Alice Martinalice',
       'devs',
       'devs',
       '2 / 2',
       '1 / 5',
-      '2 / 2 vCPU4 Gi',
+      '2 / 2',
+      '4 Gi',
       '20 / 50 Gi',
     ]);
     // Full: said by the colour too.
-    expect(within(alice).getByText('2 / 2').parentElement).toHaveClass('text-danger');
+    expect(within(alice).getAllByText('2 / 2')[0].parentElement).toHaveClass('text-danger');
     expect(within(alice).getByRole('meter', { name: 'Running' })).toBeInTheDocument();
-    expect(within(alice).getByText('2 / 2 vCPU').parentElement).toHaveClass('text-danger');
+    expect(within(alice).getByRole('meter', { name: /cpu/i })).toBeInTheDocument();
 
     const boss = await rowOf('boss');
     expect(within(boss).getByText(up.admin)).toBeInTheDocument();
-    expect(cells(boss).slice(0, 7)).toEqual([
+    expect(cells(boss).slice(0, 8)).toEqual([
       `boss${up.admin}boss@example.org`,
       up.noGroups,
       'everyone',
       '0 / ∞0 / unlimited',
       '0 / ∞0 / unlimited',
+      up.noCompute,
       up.noCompute,
       '0 Gi / ∞0 Gi / unlimited',
     ]);
@@ -108,7 +110,7 @@ describe('admin users list', () => {
     const bob = await rowOf('bob');
     expect(await within(bob).findByText(up.noPolicy)).toHaveClass('text-danger');
     expect(within(bob).getByText(up.inactive)).toBeInTheDocument();
-    expect(cells(bob).slice(3, 7)).toEqual(['1', '0', up.noCompute, '5 Gi']);
+    expect(cells(bob).slice(3, 8)).toEqual(['1', '0', up.noCompute, up.noCompute, '5 Gi']);
     // An owner without an account is no line of this list, but is said.
     expect(screen.getAllByRole('row')).toHaveLength(4);
     expect(
@@ -124,7 +126,7 @@ describe('admin users list', () => {
     renderAsAdmin();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(up.usageError);
-    expect(cells(await rowOf('bob')).slice(2, 7)).toEqual(['—', '—', '—', '—', '—']);
+    expect(cells(await rowOf('bob')).slice(2, 8)).toEqual(['—', '—', '—', '—', '—', '—']);
     apiMock.api.get.mockImplementation(read);
   });
 

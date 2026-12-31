@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
 import { fold } from '@/lib/fuzzy';
-import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
+import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { Gauge, amountGauge, countGauge } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
@@ -80,7 +80,8 @@ export function UsersPage() {
                   tp('policy'),
                   t('portal.quotaWorkspaces'),
                   t('portal.quotaRunning'),
-                  tp('compute'),
+                  'vCPU',
+                  tp('memory'),
                   t('portal.quotaStorage'),
                   tp('lastLogin'),
                 ]}
@@ -107,25 +108,15 @@ export function UsersPage() {
                   ];
                   const amount = (i: number) =>
                     gauges ? <Gauge {...gauges[i]} compact /> : (plain?.[i] ?? '—');
-                  const compute = () => {
+                  // One column per resource: capped, a gauge; else what runs now.
+                  const compute = (key: 'cpu' | 'memory') => {
                     if (!row) return '—';
-                    const running = row.runningWorkspaces > 0;
-                    if (!row.limits?.cpu && !row.limits?.memory)
-                      return running ? showSizing(row.used ?? {}) : tp('noCompute');
-                    return (['cpu', 'memory'] as const).map((key) => {
-                      if (!row.limits?.[key])
-                        return <div key={key}>{showSizing({ [key]: row.used?.[key] })}</div>;
-                      const gauge = amountGauge(t, row, key);
-                      // No heading tells cores apart: they carry their unit.
-                      return (
-                        <Gauge
-                          key={key}
-                          {...gauge}
-                          unit={key === 'cpu' ? ' vCPU' : gauge.unit}
-                          compact
-                        />
-                      );
-                    });
+                    if (row.limits?.[key]) return <Gauge {...amountGauge(t, row, key)} compact />;
+                    if (row.runningWorkspaces === 0) return tp('noCompute');
+                    const used = row.used?.[key] ?? '0';
+                    return key === 'cpu'
+                      ? showQuantity(used, parseCpu, displayCpu)
+                      : showQuantity(used, parseMemory, displayMemory);
                   };
                   return (
                     <tr key={user.id} className="border-t border-line">
@@ -159,7 +150,8 @@ export function UsersPage() {
                       </td>
                       <td className="min-w-24">{amount(0)}</td>
                       <td className="min-w-24">{amount(1)}</td>
-                      <td className="min-w-28 whitespace-nowrap">{compute()}</td>
+                      <td className="min-w-20 whitespace-nowrap">{compute('cpu')}</td>
+                      <td className="min-w-24 whitespace-nowrap">{compute('memory')}</td>
                       <td className="min-w-28">{amount(2)}</td>
                       <td className="whitespace-nowrap">
                         {formatDateTime(user.lastLoginAt, { fallback: tp('never') })}

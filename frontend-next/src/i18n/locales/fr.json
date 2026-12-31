@@ -913,7 +913,7 @@
       "noGroups": "Aucun",
       "policy": "Politique",
       "noPolicy": "Aucune, création refusée",
-      "compute": "Calcul",
+      "memory": "Mémoire",
       "noCompute": "Aucun",
       "lastLogin": "Dernière connexion",
       "never": "Jamais",
