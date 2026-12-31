@@ -62,7 +62,7 @@ const TAB_SETTINGS: Record<AppearanceTab, (keyof AppearanceForm)[]> = {
 const TAB_SLOTS: Record<AppearanceTab, BrandingSlot[]> = {
   identity: ['logo-light', 'logo-dark', 'favicon'],
   colors: [],
-  login: [],
+  login: ['login-visual'],
   portal: ['wallpaper-light', 'wallpaper-dark'],
 };
 // Where the slider stands while the portal's own height is kept: the one of

@@ -153,6 +153,13 @@ func TestBrandingPublicReadFiltersOnTheServer(t *testing.T) {
 			t.Errorf("wallpaper %v: got %d %s", wallpaper, rec.Code, rec.Body)
 		}
 	}
+	// What the mode does not use is kept, for the day the mode changes.
+	unused := brandingOf(t, doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{
+		"wallpaper": map[string]any{"mode": "none", "pattern": "w", "color": "#AB12EF", "veil": 80},
+	}))
+	if unused.Wallpaper != (model.BrandingWallpaper{Mode: "none", Pattern: "w", Color: "#ab12ef", Veil: 80}) {
+		t.Fatalf("unused wallpaper fields: %+v", unused.Wallpaper)
+	}
 
 	// An empty document is back to the defaults.
 	reset := brandingOf(t, doJSON(t, h, http.MethodPut, "/api/v1/admin/branding", token, map[string]any{}))
@@ -162,8 +169,8 @@ func TestBrandingPublicReadFiltersOnTheServer(t *testing.T) {
 	}
 
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/audit-logs?action=branding.", token, nil)
-	if n := strings.Count(rec.Body.String(), `"action":"branding.updated"`); n != 9 {
-		t.Fatalf("expected 9 audited updates, got %d: %s", n, rec.Body)
+	if n := strings.Count(rec.Body.String(), `"action":"branding.updated"`); n != 10 {
+		t.Fatalf("expected 10 audited updates, got %d: %s", n, rec.Body)
 	}
 }
 

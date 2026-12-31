@@ -11,7 +11,8 @@ export const DEFAULT_BRANDING: Branding = {
   logoHeight: 0,
   colors: {},
   cornerStyle: 'default',
-  login: { layout: 'split', title: '', subtitle: '' },
+  login: { layout: 'split', title: '', subtitle: '', visual: 'desktop' },
+  wallpaper: { mode: 'waas', pattern: 'plis', color: '', veil: 75 },
 };
 
 // The --waas-* variables an administrator may override, as the API lists
@@ -83,7 +84,7 @@ export function readableOn(color: string) {
 }
 
 export type BrandingSlot =
-  'logo-light' | 'logo-dark' | 'favicon' | 'wallpaper-light' | 'wallpaper-dark';
+  'logo-light' | 'logo-dark' | 'favicon' | 'wallpaper-light' | 'wallpaper-dark' | 'login-visual';
 
 // The address the API builds for an upload, and nothing else: it ends up in
 // a style sheet value.
@@ -221,6 +222,7 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 export function normalizeBranding(value: unknown): Branding {
   const raw = record(value) ?? {};
   const login = record(raw.login) ?? {};
+  const wallpaper = record(raw.wallpaper) ?? {};
   const announcement = record(raw.announcement);
   const own = DEFAULT_BRANDING;
   return {
@@ -232,6 +234,13 @@ export function normalizeBranding(value: unknown): Branding {
       layout: text(login.layout, own.login.layout),
       title: text(login.title),
       subtitle: text(login.subtitle),
+      visual: text(login.visual, own.login.visual),
+    },
+    wallpaper: {
+      mode: text(wallpaper.mode, own.wallpaper.mode),
+      pattern: text(wallpaper.pattern, own.wallpaper.pattern),
+      color: text(wallpaper.color),
+      veil: typeof wallpaper.veil === 'number' ? wallpaper.veil : own.wallpaper.veil,
     },
     announcement: announcement && {
       text: text(announcement.text),

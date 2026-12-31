@@ -372,7 +372,7 @@ describe('local copy', () => {
     ).toEqual(
       branding({
         productName: 'Bureau ACME',
-        login: { layout: 'centered', title: 'Hello', subtitle: '' },
+        login: { layout: 'centered', title: 'Hello', subtitle: '', visual: 'desktop' },
         announcement: { text: '', level: 'warning', visibility: '' },
         footerLinks: [
           { label: '', url: '', visibility: '', position: '' },

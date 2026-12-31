@@ -1267,7 +1267,7 @@ export interface Branding {
    * Wallpaper is what the pages are laid over. Optional when written;
    * always answered, defaults filled in.
    */
-  wallpaper?: BrandingWallpaper;
+  wallpaper: BrandingWallpaper;
   /**
    * Announcement is absent when there is none, or none for the caller.
    */
@@ -1275,8 +1275,9 @@ export interface Branding {
   footerLinks?: BrandingLink[];
   /**
    * Images maps a slot (logo-light, logo-dark, favicon, wallpaper-light,
-   * wallpaper-dark, login-visual) to the URL of its uploaded image. The URL changes
-   * with the image. A slot left out has no upload: the portal's own.
+   * wallpaper-dark, login-visual) to the URL of its uploaded image. The
+   * URL changes with the image. A slot left out has no upload: the
+   * portal's own.
    * Read-only: images have their own upload and delete.
    */
   images?: { [key: string]: string };
@@ -1296,7 +1297,8 @@ export interface BrandingColors {
 export interface BrandingLogin {
   /**
    * Layout is "split" (the form, then an illustration on the right),
-   * "left" (the illustration on the left) or "centered" (no illustration).
+   * "left" (the illustration on the left) or "centered" (the form over
+   * the illustration, drawn behind it).
    */
   layout: string;
   title: string;
@@ -1306,7 +1308,7 @@ export interface BrandingLogin {
    * "image" (the login-visual image slot; the portal's own while the slot
    * is empty) or "plain" (none). Optional when written; always answered.
    */
-  visual?: string;
+  visual: string;
 }
 /**
  * BrandingWallpaper is the background behind the pages. A field the mode

@@ -21,7 +21,9 @@ const acme = (): Branding => ({
   logoHeight: 0,
   colors: {},
   cornerStyle: 'default',
-  login: { layout: 'split', title: '', subtitle: '' },
+  // Set through the API: this screen has no control for them yet.
+  login: { layout: 'split', title: '', subtitle: '', visual: 'image' },
+  wallpaper: { mode: 'color', pattern: 'w', color: '#ab12ef', veil: 80 },
   footerLinks: [
     {
       label: 'Legal',
@@ -156,7 +158,8 @@ describe('the draft', () => {
           logoHeight: 0,
           colors: { light: {}, dark: {} },
           cornerStyle: 'default',
-          login: { layout: 'centered', title: 'Hello', subtitle: '' },
+          login: { layout: 'centered', title: 'Hello', subtitle: '', visual: 'image' },
+          wallpaper: acme().wallpaper,
           announcement: undefined,
           footerLinks: acme().footerLinks,
         },
@@ -171,6 +174,18 @@ describe('the draft', () => {
     expect(saveButton().parentElement?.querySelector('[role=status]')).toHaveFocus();
     await goTo(ap.tabs.identity);
     expect(screen.getByLabelText(ap.fields.name)).toHaveValue('Bureau ACME 2');
+  });
+
+  it('sends back the wallpaper and the illustration it has no control for', async () => {
+    await open();
+    await userEvent.type(screen.getByLabelText(ap.fields.name), '!');
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    const { productName, login, wallpaper } = sent()[0][1] as Branding;
+    expect(productName).toBe('Bureau ACME!');
+    expect(login).toEqual(acme().login);
+    expect(wallpaper).toEqual(acme().wallpaper);
   });
 
   it('says why the settings were refused, and keeps the draft', async () => {
@@ -218,7 +233,8 @@ describe('the draft', () => {
           logoHeight: 0,
           colors: { light: { canvas: '#fafafa' }, dark: {} },
           cornerStyle: 'round',
-          login: { layout: 'centered', title: 'Theirs', subtitle: '' },
+          login: { layout: 'centered', title: 'Theirs', subtitle: '', visual: 'image' },
+          wallpaper: acme().wallpaper,
           announcement: undefined,
           footerLinks: [],
         },
@@ -544,7 +560,7 @@ describe('colors and style', () => {
       logoHeight: 48,
       colors: { light: { primary: '#0a2a66' }, dark: { primary: '#ffd45c' } },
       cornerStyle: 'round',
-      login: { layout: 'centered', title: 'Hello', subtitle: 'There' },
+      login: { layout: 'centered', title: 'Hello', subtitle: 'There', visual: 'image' },
     };
     apiMock.route(READ, server);
     await open();
@@ -567,7 +583,8 @@ describe('colors and style', () => {
           logoHeight: 0,
           colors: { light: {}, dark: {} },
           cornerStyle: 'default',
-          login: { layout: 'split', title: '', subtitle: '' },
+          login: { layout: 'split', title: '', subtitle: '', visual: 'desktop' },
+          wallpaper: { mode: 'waas', pattern: 'plis', color: '', veil: 75 },
           announcement: undefined,
           footerLinks: acme().footerLinks,
         },

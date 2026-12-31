@@ -25,7 +25,8 @@ import (
 const (
 	brandingSmallImageMaxBytes = 512 << 10
 	// BrandingImageMaxBytes is the largest upload any slot takes (a
-	// wallpaper, the sign-in illustration): what the router lets through on the upload route.
+	// wallpaper, the sign-in illustration): what the router lets through
+	// on the upload route.
 	BrandingImageMaxBytes = 5 << 20
 	// BrandingImagePath is where the images are served from, and under
 	// /admin where they are uploaded: the slot follows.

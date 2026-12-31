@@ -1003,13 +1003,14 @@ type Branding struct {
 	Login       BrandingLogin `json:"login"`
 	// Wallpaper is what the pages are laid over. Optional when written;
 	// always answered, defaults filled in.
-	Wallpaper BrandingWallpaper `json:"wallpaper,omitzero"`
+	Wallpaper BrandingWallpaper `json:"wallpaper"`
 	// Announcement is absent when there is none, or none for the caller.
 	Announcement *BrandingAnnouncement `json:"announcement,omitempty"`
 	FooterLinks  []BrandingLink        `json:"footerLinks,omitempty"`
 	// Images maps a slot (logo-light, logo-dark, favicon, wallpaper-light,
-	// wallpaper-dark, login-visual) to the URL of its uploaded image. The URL changes
-	// with the image. A slot left out has no upload: the portal's own.
+	// wallpaper-dark, login-visual) to the URL of its uploaded image. The
+	// URL changes with the image. A slot left out has no upload: the
+	// portal's own.
 	// Read-only: images have their own upload and delete.
 	Images map[string]string `json:"images,omitempty"`
 }
@@ -1025,14 +1026,15 @@ type BrandingColors struct {
 // BrandingLogin is the sign-in page. Empty texts keep the portal's own.
 type BrandingLogin struct {
 	// Layout is "split" (the form, then an illustration on the right),
-	// "left" (the illustration on the left) or "centered" (no illustration).
+	// "left" (the illustration on the left) or "centered" (the form over
+	// the illustration, drawn behind it).
 	Layout   string `json:"layout"`
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	// Visual is the illustration: "desktop" (the portal's own, the default),
 	// "image" (the login-visual image slot; the portal's own while the slot
 	// is empty) or "plain" (none). Optional when written; always answered.
-	Visual string `json:"visual,omitempty"`
+	Visual string `json:"visual"`
 }
 
 // BrandingWallpaper is the background behind the pages. A field the mode
