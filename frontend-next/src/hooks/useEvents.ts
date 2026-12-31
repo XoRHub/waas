@@ -16,9 +16,10 @@ const INVALIDATIONS: Record<string, string[][]> = {
     ['admin-usage'],
   ],
   'remote-workspaces': [['remote-workspaces'], ['admin-remote-workspaces']],
-  templates: [['workspace-templates'], ['catalog']],
+  // The effective-policy report lists the templates open to a user.
+  templates: [['workspace-templates'], ['catalog'], ['effective-policy']],
   // Images and policies decide which templates a user may see (#342).
-  images: [['catalog'], ['workspace-templates'], ['admin-images'], ['quota']],
+  images: [['catalog'], ['workspace-templates'], ['admin-images'], ['quota'], ['effective-policy']],
   policies: [
     ['admin-policies'],
     ['quota'],

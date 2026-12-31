@@ -1082,9 +1082,10 @@ export interface EffectivePolicy {
   warnings?: string[];
   denial?: string;
   /**
-   * Templates names the templates the user may create a workspace
-   * from, sorted: the ones their own catalog lists, by the same
-   * computation. non-nil guaranteed at construction.
+   * Templates names the templates the user's own catalog lists, sorted,
+   * by the same computation. Tag, protocol, size and quota rules are
+   * judged at creation, which may still refuse one of them.
+   * non-nil guaranteed at construction.
    */
   templates: string[];
 }

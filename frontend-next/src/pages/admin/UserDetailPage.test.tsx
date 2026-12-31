@@ -69,7 +69,13 @@ const apiMock = createApiMock({
   '/api/v1/admin/users/u-bob/effective-policy': { evaluated: [], templates: [] },
   '/api/v1/admin/users/admin1/effective-policy': { evaluated: [], templates: [] },
   '/api/v1/admin/workspaces': [
-    ws({ id: 'w-1', name: 'desk', displayName: 'Accounting', ownerId: 'u-alice' }),
+    ws({
+      id: 'w-1',
+      name: 'desk',
+      displayName: 'Accounting',
+      ownerId: 'u-alice',
+      templateRef: 'kiosk',
+    }),
     ws({
       id: 'w-2',
       name: 'lab',
@@ -78,6 +84,8 @@ const apiMock = createApiMock({
       homeVolume: { name: 'home-lab', size: '20Gi' },
       runtime: { resources: { cpu: '2', memory: '4Gi' } },
     }),
+    // Not provisioned yet: no volume, which says nothing about its files.
+    ws({ id: 'w-4', name: 'new', ownerId: 'u-alice', phase: 'Pending' }),
     ws({ id: 'w-3', name: 'not-hers', ownerId: 'admin1', ownerUsername: 'boss' }),
   ],
   '/api/v1/admin/remote-workspaces': [
@@ -121,6 +129,7 @@ const apiMock = createApiMock({
   [auditOf('admin1')]: [],
   '/api/v1/workspace-templates': [
     { name: 'xfce', displayName: 'Ubuntu 24.04', os: 'linux', image: 'reg/xfce:1' },
+    { name: 'kiosk', displayName: 'Kiosk', os: 'linux', homeVolume: { enabled: false } },
   ],
   '/api/v1/admin/images': [],
 });
@@ -174,11 +183,18 @@ describe('the page of an account', () => {
     await open();
 
     // The running one first; each with its template, its size and its files.
-    expect(firstCells(/^Workspaces 2$/)).toEqual(['labUbuntu 24.04', 'AccountingUbuntu 24.04']);
+    expect(firstCells(/^Workspaces 3$/)).toEqual([
+      'labUbuntu 24.04',
+      'AccountingKiosk',
+      'newUbuntu 24.04',
+    ]);
+    const files = (i: number) =>
+      within(section(/^Workspaces/).getAllByRole('row')[i]).getAllByRole('cell')[3];
+    expect(files(2)).toHaveTextContent(up.noHome);
+    expect(files(3)).toHaveTextContent('—');
     const lab = section(/^Workspaces/).getAllByRole('row')[1];
     expect(within(lab).getByText('2 vCPU, 4 Gi')).toBeInTheDocument();
     expect(within(lab).getByText('20 Gi')).toBeInTheDocument();
-    expect(section(/^Workspaces/).getByText(up.noHome)).toBeInTheDocument();
     expect(firstCells(/^Remote machines 1$/)).toEqual(['tower']);
     // Machines are seen, never deleted from here.
     expect(section(/^Remote machines/).queryByRole('button')).toBeNull();
@@ -216,7 +232,7 @@ describe('the page of an account', () => {
     );
     expect(screen.getByRole('link', { name: up.seeAudit })).toHaveAttribute(
       'href',
-      '/admin/audit?actor=alice',
+      '/admin/audit?actorId=u-alice',
     );
   });
 
@@ -248,6 +264,31 @@ describe('the page of an account', () => {
     expect(await screen.findByText(up.notFound)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: en.admin.users }));
     await leftTo(LIST);
+  });
+
+  it('grants an admin what the server does, whatever their policy says', async () => {
+    apiMock.route('/api/v1/users/u-alice', { ...alice, role: 'admin' });
+    await open();
+
+    const remote = section(up.rights).getByText(en.admin.policiesPage.rights.remote);
+    expect(remote.closest('li')).toHaveTextContent(en.app.granted);
+    expect(screen.getByText(up.overridesAdmin)).toBeInTheDocument();
+    expect(screen.queryByText(en.admin.policiesPage.nothing)).toBeNull();
+    apiMock.route('/api/v1/users/u-alice', alice);
+  });
+
+  it('says that the usage is still being read', async () => {
+    const read = apiMock.api.get.getMockImplementation()!;
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/admin/usage' ? new Promise(() => {}) : read(path),
+    );
+    renderPage(`${LIST}/:name`, <UserDetailPage />, `${LIST}/u-bob`);
+
+    await screen.findByText(up.noVolumes);
+    await screen.findByText(up.noPolicyNote);
+    await screen.findByText(up.noActivity);
+    await waitFor(() => expect(screen.getAllByText(en.app.loading)).toHaveLength(1));
+    apiMock.api.get.mockImplementation(read);
   });
 
   it('leads to the form of the account, and back to the list', async () => {
@@ -325,6 +366,9 @@ describe('deleting from the page of an account', () => {
     expect(screen.getByText(up.admin)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: up.deleteAccount })).toBeNull();
     // An admin registers machines whatever the policy.
+    expect(
+      section(up.noPolicyTitle).getByText(en.admin.policiesPage.rights.remote),
+    ).toBeInTheDocument();
     expect(screen.getByText(en.admin.fleetPage.remoteEmpty)).toBeInTheDocument();
   });
 });

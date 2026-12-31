@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
 import { ItemStatus, isGone, itemPath, useItemName, useOpened } from './itemPage';
 import { Field } from './templates/fields';
+import { nameOf } from './UsersPage';
 
 const LIST = '/admin/users';
 
@@ -175,7 +176,7 @@ function UserEditor({
       <FormPanel
         back={back}
         onBack={onClose}
-        title={user ? user.displayName || user.username : tp('new')}
+        title={user ? nameOf(user) : tp('new')}
         onSubmit={onSubmit}
         footer={
           <DialogActions

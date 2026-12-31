@@ -66,7 +66,8 @@ export function useUsers() {
 export function useUser(id?: string) {
   return useQuery({
     queryKey: ['users', id],
-    queryFn: () => api.get<User>(`/api/v1/users/${id}`),
+    // The id may come from the address bar (audit filter).
+    queryFn: () => api.get<User>(`/api/v1/users/${encodeURIComponent(id!)}`),
     enabled: id !== undefined,
   });
 }

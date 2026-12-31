@@ -970,7 +970,8 @@
       "policyVia": "through {{via}}",
       "policyEveryone": "meant for everyone",
       "policyNote": "Worked out from the saved groups. A single policy applies: the first one that matches.",
-      "noPolicyNote": "Worked out from the saved groups. This person will not be able to create a workspace."
+      "noPolicyNote": "Worked out from the saved groups. This person will not be able to create a workspace.",
+      "overridesAdmin": "Everything (administrator)"
     },
     "auditPage": {
       "when": "When",
@@ -987,7 +988,9 @@
       "pageOf": "Page {{page}} / {{pages}} — {{total}} entries",
       "prev": "Previous",
       "next": "Next",
-      "noMatch": "No entries match the filters."
+      "noMatch": "No entries match the filters.",
+      "account": "Account: {{name}}",
+      "removeAccount": "(remove this filter)"
     },
     "images": "Images",
     "policies": "Policies",

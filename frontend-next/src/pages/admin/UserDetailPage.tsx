@@ -52,7 +52,7 @@ import {
   workspaceName,
 } from './shared';
 import { FROM_PAGE, userEditPath } from './UserPage';
-import { DeleteUserDialog, nameOf } from './UsersPage';
+import { DeleteUserDialog, nameOf, subtitleOf } from './UsersPage';
 
 const LIST = '/admin/users';
 const ACTIVITY = 5;
@@ -158,8 +158,10 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
   const owned = mine(workspaces.data?.data)?.sort(
     (a, b) => running(b) - running(a) || workspaceName(a).localeCompare(workspaceName(b)),
   );
-  // Admins register machines whatever their policy says.
-  const mayRegister = user.role === 'admin' || policy?.remoteWorkspaces === true;
+  // Whatever their policy says, the server lets admins register machines and
+  // override any field.
+  const admin = user.role === 'admin';
+  const mayRegister = admin || policy?.remoteWorkspaces === true;
 
   const aside = (
     <aside className="flex min-w-0 flex-col gap-6 text-sm">
@@ -199,7 +201,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
               <div>
                 <RightsPanel
                   title={tp('rights')}
-                  rights={rightsOf(t, policy)}
+                  rights={rightsOf(t, { ...policy, remoteWorkspaces: mayRegister })}
                   note={tp('policyNote')}
                 />
                 <div className="mt-3">
@@ -207,14 +209,20 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                     rows={[
                       perWorkspaceRow(t, policy),
                       ...durationRows(t, policy),
-                      overridesRow(t, policy),
+                      admin
+                        ? [t('admin.policiesPage.overrides'), tp('overridesAdmin')]
+                        : overridesRow(t, policy),
                     ]}
                   />
                 </div>
               </div>
             </>
           ) : (
-            <RightsPanel title={tp('noPolicyTitle')} rights={[]} note={tp('noPolicyNote')} />
+            <RightsPanel
+              title={tp('noPolicyTitle')}
+              rights={admin ? [{ label: t('admin.policiesPage.rights.remote'), on: true }] : []}
+              note={tp('noPolicyNote')}
+            />
           )}
           {!!report.data.data.warnings?.length && (
             <WarningList
@@ -252,7 +260,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
         onBack={onClose}
         avatar={<Avatar user={user} />}
         title={name}
-        subtitle={[user.displayName && user.username, user.email].filter(Boolean).join(' · ')}
+        subtitle={subtitleOf(user)}
         beside={
           <>
             {user.role === 'admin' && (
@@ -282,6 +290,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
           <Beside aside={aside}>
             <div className="flex flex-col gap-7">
               <div className="text-ink">
+                {usage.isPending && <p className="text-sm text-muted">{t('app.loading')}</p>}
                 {usage.isError && (
                   <p role="alert" className="text-sm text-danger">
                     {tp('usageError')}
@@ -354,10 +363,11 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                             {showSizing(workspaceSizing(ws, tpl)) || '—'}
                           </td>
                           <td className="whitespace-nowrap">
-                            {!ws.homeVolume
-                              ? tp('noHome')
-                              : ws.homeVolume.size
-                                ? showStorage(ws.homeVolume.size)
+                            {ws.homeVolume?.size
+                              ? showStorage(ws.homeVolume.size)
+                              : // No volume yet is not none ever: only the template says that.
+                                !ws.homeVolume && tpl?.homeVolume?.enabled === false
+                                ? tp('noHome')
                                 : '—'}
                           </td>
                           <DateCell iso={ws.createdAt} />
@@ -479,7 +489,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                       ))}
                     </ul>
                     <Link
-                      to={`/admin/audit?actor=${encodeURIComponent(user.username)}`}
+                      to={`/admin/audit?actorId=${encodeURIComponent(user.id)}`}
                       className="mt-2 inline-block underline underline-offset-4"
                     >
                       {tp('seeAudit')}

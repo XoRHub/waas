@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useAuditLogs } from '@/hooks/useApi';
+import { Icon } from '@/components/Icon';
+import { useAuditLogs, useUser } from '@/hooks/useApi';
 import { formatDateTime } from '@/lib/datetime';
+import { nameOf } from './UsersPage';
 
 const PAGE_SIZE = 25;
 
@@ -18,18 +20,21 @@ const emptyFilters: Filters = { actor: '', action: '', from: '', to: '' };
 export function AuditPage() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  // The page of an account leads here with its name as the actor.
-  const [asked] = useSearchParams();
-  const [filters, setFilters] = useState<Filters>(() => ({
-    ...emptyFilters,
-    actor: asked.get('actor') ?? '',
-  }));
-  const audit = useAuditLogs({ page, pageSize: PAGE_SIZE, ...filters });
+  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  // The page of an account leads here: that filter lives in the address.
+  const [asked, setAsked] = useSearchParams();
+  const actorId = asked.get('actorId') ?? undefined;
+  const account = useUser(actorId).data?.data;
+  const audit = useAuditLogs({ page, pageSize: PAGE_SIZE, ...filters, actorId });
 
   // Any filter change restarts from page 1; the filters themselves are
   // kept across page moves (they live in the same query).
   const setFilter = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
+    setPage(1);
+  };
+  const dropAccount = () => {
+    setAsked({}, { replace: true });
     setPage(1);
   };
 
@@ -43,11 +48,20 @@ export function AuditPage() {
   const entries = audit.data.data;
   const total = audit.data.meta?.total ?? entries.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const hasFilters = Boolean(filters.actor || filters.action || filters.from || filters.to);
+  const hasFilters = Boolean(
+    actorId || filters.actor || filters.action || filters.from || filters.to,
+  );
 
   return (
     <div className="space-y-3">
       <div className="panel flex flex-wrap items-center gap-2 p-3">
+        {actorId && (
+          <button type="button" className="chip bg-tint text-on-tint" onClick={dropAccount}>
+            {t('admin.auditPage.account', { name: account ? nameOf(account) : actorId })}
+            <Icon name="close" className="size-4" />
+            <span className="sr-only">{t('admin.auditPage.removeAccount')}</span>
+          </button>
+        )}
         <input
           className="field-sm w-auto"
           placeholder={t('admin.auditPage.filterActor')}
@@ -82,7 +96,10 @@ export function AuditPage() {
           <button
             type="button"
             className="text-sm text-primary hover:underline"
-            onClick={() => setFilter(emptyFilters)}
+            onClick={() => {
+              setFilter(emptyFilters);
+              dropAccount();
+            }}
           >
             {t('admin.auditPage.clearFilters')}
           </button>

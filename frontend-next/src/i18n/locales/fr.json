@@ -970,7 +970,8 @@
       "policyVia": "via {{via}}",
       "policyEveryone": "valable pour tout le monde",
       "policyNote": "Calculée d’après les groupes enregistrés. Une seule politique s’applique : la première qui correspond.",
-      "noPolicyNote": "Calculée d’après les groupes enregistrés. Cette personne ne pourra pas créer d’espace."
+      "noPolicyNote": "Calculée d’après les groupes enregistrés. Cette personne ne pourra pas créer d’espace.",
+      "overridesAdmin": "Tout (administrateur)"
     },
     "auditPage": {
       "when": "Quand",
@@ -987,7 +988,9 @@
       "pageOf": "Page {{page}} / {{pages}} — {{total}} entrées",
       "prev": "Précédent",
       "next": "Suivant",
-      "noMatch": "Aucune entrée ne correspond aux filtres."
+      "noMatch": "Aucune entrée ne correspond aux filtres.",
+      "account": "Compte : {{name}}",
+      "removeAccount": "(retirer ce filtre)"
     },
     "images": "Images",
     "policies": "Politiques",

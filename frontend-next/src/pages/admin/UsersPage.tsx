@@ -14,6 +14,10 @@ import { AdminPanel, DeleteButton, DeleteDialog, DenseTable, SearchField } from 
 /** What a person is called: the name they chose, else the one they sign in with. */
 export const nameOf = (user: User) => user.displayName || user.username;
 
+/** Under their name: the sign-in one when it is not the name shown, and the address. */
+export const subtitleOf = (user: User) =>
+  [user.displayName && user.username, user.email].filter(Boolean).join(' · ');
+
 /** The confirmation of the delete of an account, saying what goes with it
  * and what refuses it. `owned`: the workspaces it holds, as far as known. */
 export function DeleteUserDialog({
@@ -157,6 +161,9 @@ export function UsersPage() {
                       // The whole line opens the page; its link is the one the
                       // keyboard and screen readers reach.
                       onClick={(e) => {
+                        // Selecting text, or asking the browser for something else.
+                        const other = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+                        if (other || window.getSelection()?.toString()) return;
                         if (!(e.target as Element).closest('a, button'))
                           void navigate(userPath(user.id));
                       }}
@@ -178,9 +185,7 @@ export function UsersPage() {
                           )}
                         </span>
                         <span className="block max-w-xs text-xs break-all text-muted">
-                          {[user.displayName && user.username, user.email]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {subtitleOf(user)}
                         </span>
                       </td>
                       <td className="max-w-48 break-words">
