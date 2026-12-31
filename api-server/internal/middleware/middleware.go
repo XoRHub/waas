@@ -23,7 +23,10 @@ import (
 
 type contextKey int
 
-const claimsKey contextKey = iota
+const (
+	claimsKey contextKey = iota
+	usernameKey
+)
 
 // UserSource is the middleware's window on user state: the single by-ID
 // read Auth/StreamAuth performs after cryptographic validation.
@@ -71,11 +74,12 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 				denySession(w, r, fromCookie, apierror.Unauthorized("invalid or expired token"))
 				return
 			}
-			if err := vetBearer(r.Context(), users, claims); err != nil {
+			username, err := vetBearer(r.Context(), users, claims)
+			if err != nil {
 				denySession(w, r, fromCookie, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
+			next.ServeHTTP(w, r.WithContext(withBearer(r.Context(), claims, username)))
 		})
 	}
 }
@@ -128,37 +132,43 @@ func denySession(w http.ResponseWriter, r *http.Request, fromCookie bool, err er
 	apierror.Write(w, err)
 }
 
+// withBearer stores what Actor reads back: the verified claims and the
+// account's name.
+func withBearer(ctx context.Context, claims *auth.AccessClaims, username string) context.Context {
+	return context.WithValue(context.WithValue(ctx, claimsKey, claims), usernameKey, username)
+}
+
 // vetBearer re-checks the token bearer against CURRENT user state — this
 // is what makes deactivation, demotion and logout effective immediately
 // instead of at token expiry (security audit 2026-07-20, finding #2). One
 // primary-key read per request, deliberately uncached: a cache would
-// reopen the revocation window this exists to close. Returns nil when the
-// bearer may pass, and the problem to answer with otherwise — the caller
-// writes it, since only the caller knows which transport carried the
-// token and therefore whether a cookie needs expiring.
-func vetBearer(ctx context.Context, users UserSource, claims *auth.AccessClaims) error {
+// reopen the revocation window this exists to close. Returns the bearer's
+// username when it may pass, and the problem to answer with otherwise —
+// the caller writes it, since only the caller knows which transport
+// carried the token and therefore whether a cookie needs expiring.
+func vetBearer(ctx context.Context, users UserSource, claims *auth.AccessClaims) (string, error) {
 	user, err := users.FindByID(ctx, claims.Subject)
 	switch {
 	case errors.Is(err, repository.ErrUserNotFound):
-		return apierror.Unauthorized("account no longer exists")
+		return "", apierror.Unauthorized("account no longer exists")
 	case err != nil:
 		// NOT a 401: the frontend drops its auth state on every 401, so a
 		// database hiccup must read as a server failure, never as a
 		// revocation — or an outage logs out the whole fleet.
 		slog.ErrorContext(ctx, "auth user lookup failed", "user", claims.Subject, "error", err)
-		return apierror.Unavailable("user state is temporarily unavailable")
+		return "", apierror.Unavailable("user state is temporarily unavailable")
 	case !user.Active:
-		return apierror.Unauthorized("account is disabled")
+		return "", apierror.Unauthorized("account is disabled")
 	case user.Role != claims.Role:
 		// A role that diverged from the claims rejects instead of silently
 		// serving the database role: honoring the token with a substituted
 		// role would split the request between two sources of truth.
 		// Re-login mints claims matching the new role.
-		return apierror.Unauthorized("role has changed — sign in again")
+		return "", apierror.Unauthorized("role has changed — sign in again")
 	case revoked(user, claims):
-		return apierror.Unauthorized("token has been revoked")
+		return "", apierror.Unauthorized("token has been revoked")
 	}
-	return nil
+	return user.Username, nil
 }
 
 // revoked reports whether the token was issued before the user's validity
@@ -208,13 +218,14 @@ func StreamAuth(signer *auth.Signer, issuer string, users UserSource) func(http.
 			// Same state re-check as Auth: an unexpired stream token must
 			// not open a NEW stream after revocation. A stream already
 			// open is never re-vetted — documented limitation.
-			if err := vetBearer(r.Context(), users, claims); err != nil {
+			username, err := vetBearer(r.Context(), users, claims)
+			if err != nil {
 				// No cookie on this path — the stream token travels in the
 				// query string — so nothing to expire.
 				apierror.Write(w, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
+			next.ServeHTTP(w, r.WithContext(withBearer(r.Context(), claims, username)))
 		})
 	}
 }
@@ -232,13 +243,14 @@ func RequireAdmin(next http.Handler) http.Handler {
 }
 
 // Actor extracts the authenticated actor from the request. The username is
-// not carried in the token; handlers that need it enrich the actor from the
-// user service when relevant.
+// not carried in the token: it is the one of the account Auth/StreamAuth
+// loaded.
 func Actor(r *http.Request) service.Actor {
 	actor := service.Actor{ClientIP: chimiddleware.GetClientIP(r.Context())}
 	if claims, ok := r.Context().Value(claimsKey).(*auth.AccessClaims); ok {
 		actor.ID = claims.Subject
 		actor.Role = string(claims.Role)
+		actor.Username, _ = r.Context().Value(usernameKey).(string)
 	}
 	return actor
 }

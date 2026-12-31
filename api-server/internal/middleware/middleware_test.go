@@ -49,8 +49,8 @@ func TestAuthAndStreamAuthTransportAndAudience(t *testing.T) {
 	}
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if Actor(r).ID != "user-1" {
-			t.Errorf("claims must reach Actor, got %+v", Actor(r))
+		if a := Actor(r); a.ID != "user-1" || a.Username != "user" {
+			t.Errorf("claims and account name must reach Actor, got %+v", a)
 		}
 		w.WriteHeader(http.StatusOK)
 	})

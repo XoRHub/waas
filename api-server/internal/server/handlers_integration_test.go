@@ -103,6 +103,22 @@ func TestLoginUnknownUserIsAudited(t *testing.T) {
 	t.Fatalf("no user.login_failed audit event for the unknown username: %s", rec.Body.String())
 }
 
+// An authenticated action is stored under the caller's name, so that the
+// person filter of the audit log finds it.
+func TestAuthenticatedActionCarriesItsActorName(t *testing.T) {
+	h, _ := newTestServer(t)
+	token := login(t, h)
+	if rec := doJSON(t, h, http.MethodPost, "/api/v1/users", token, map[string]string{
+		"username": "audited", "password": "a-long-password",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("creating a user: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doJSON(t, h, http.MethodGet, "/api/v1/audit-logs?action=user.created&actor=admin", token, nil)
+	if !strings.Contains(rec.Body.String(), `"actorUsername":"admin"`) {
+		t.Fatalf("user.created not found under its actor: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 // The login route is rate-limited per IP (10/min): the 11th attempt in
 // the window must be rejected before reaching the credential check.
 func TestLoginRateLimitedPerIP(t *testing.T) {
