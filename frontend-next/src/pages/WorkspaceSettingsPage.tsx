@@ -280,7 +280,6 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
       >
         <div className="pb-8">
           <TabbedPanels
-            variant="inline"
             active={section}
             onSelect={(next) => setParams({ section: next }, { replace: true })}
             tabs={[

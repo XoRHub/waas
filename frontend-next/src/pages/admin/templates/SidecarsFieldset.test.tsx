@@ -157,6 +157,10 @@ describe('TemplateEditor — Containers tab', () => {
       'aria-expanded',
       'true',
     );
+    // Its new group remounts it: the keyboard stays on the control used.
+    expect(
+      within(screen.getByRole('group', { name: /^proxy / })).getByLabelText(tp.sidecarKind),
+    ).toHaveFocus();
     expect(await savedWorkload()).toEqual({
       kind: 'Deployment',
       volumes: workload.volumes,

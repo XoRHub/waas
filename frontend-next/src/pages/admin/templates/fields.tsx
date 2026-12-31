@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { cloneElement, useId, type ReactElement, type ReactNode } from 'react';
 
 /** Label + control + hint, laid out like ParamField (which can't host
  * a friendly label: its label IS the parameter name). A labelled group,
@@ -44,16 +44,21 @@ export function Field({
 }: {
   label: string;
   hint?: ReactNode;
-  children: ReactNode;
+  children: ReactElement<{ 'aria-describedby'?: string }>;
 }) {
+  const hintId = useId();
   return (
     <div className={FIELD_ROW}>
       {/* contents: the label's two halves are cells of the row's grid. */}
       <label className="contents">
         <span className={FIELD_LABEL}>{label}</span>
-        {children}
+        {hint ? cloneElement(children, { 'aria-describedby': hintId }) : children}
       </label>
-      {hint && <p className={FIELD_HINT}>{hint}</p>}
+      {hint && (
+        <p id={hintId} className={FIELD_HINT}>
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

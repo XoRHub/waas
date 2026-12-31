@@ -374,7 +374,6 @@ export function KasmVNCConfigFieldset({
         </div>
       ))}
       <TabbedPanels
-        variant="inline"
         tabs={[
           {
             id: 'kasm-essentials',

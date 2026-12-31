@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
@@ -56,7 +56,7 @@ export function SidecarsFieldset({
 }: {
   workload: Workload | null;
   windows?: boolean;
-  /** The waas-agent runs beside the desktop: its row, which is not edited
+  /** A protocol asks for the waas-agent: its row, which is not edited
    * here, with its limits when they are known. */
   agent?: { limits?: string };
   /** What runs beside the desktop, as the server counted it. */
@@ -67,6 +67,15 @@ export function SidecarsFieldset({
   // Unfolded flags, by row index. A YAML edit that reorders the lists
   // only misplaces a flag.
   const [open, setOpen] = useState<boolean[]>([]);
+  // A change of kind may remount the container in the other group: its
+  // select takes the focus back.
+  const root = useRef<HTMLDivElement>(null);
+  const refocus = useRef<number>(undefined);
+  useEffect(() => {
+    if (refocus.current === undefined) return;
+    root.current?.querySelector<HTMLElement>(`[data-kind="${refocus.current}"]`)?.focus();
+    refocus.current = undefined;
+  });
 
   if (!workload) {
     return (
@@ -102,7 +111,11 @@ export function SidecarsFieldset({
           duplicate={duplicates.has(row.container.name ?? '')}
           volumes={volumes}
           onRow={(next) => commit(rows.map((r, j) => (j === i ? next : r)))}
-          onKind={(kind) => commit(withKind(rows, i, kind))}
+          onKind={(kind) => {
+            const next = sidecarsFirst(withKind(rows, i, kind));
+            refocus.current = next.findIndex((r) => !rows.includes(r));
+            commit(next);
+          }}
           onOpen={(value) => setOpenAt(i, value)}
           onRemove={() => commit(rows.filter((_, j) => j !== i))}
         />
@@ -116,7 +129,7 @@ export function SidecarsFieldset({
   );
 
   return (
-    <div className="space-y-6">
+    <div ref={root} className="space-y-6">
       <p className="text-sm text-muted">{t('admin.templatesPage.sidecarsHint')}</p>
       {windows && (
         <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWindows')}</p>
@@ -266,6 +279,7 @@ function ContainerFields({
             <span className={caption}>{t('admin.templatesPage.sidecarKind')}</span>
             <select
               className="field-sm mt-0.5"
+              data-kind={index}
               value={row.kind}
               onChange={(e) => onKind(e.target.value as ContainerKind)}
             >

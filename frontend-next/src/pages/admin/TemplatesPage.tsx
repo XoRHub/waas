@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
@@ -32,10 +32,14 @@ export function TemplatesPage() {
   const [deleting, setDeleting] = useState<WorkspaceTemplate | null>(null);
   // Warnings, not failures, so not for the error toast: what the server
   // said about the last save comes with the way back from the editor, and
-  // stays above the list until dismissed or the next save.
+  // stays above the list until dismissed or the next save. Taken out of the
+  // history, so that a reload or a way back does not bring it up again.
   const navigate = useNavigate();
   const { state } = useLocation();
-  const warnings: string[] = state?.warnings ?? [];
+  const [warnings, setWarnings] = useState<string[]>(state?.warnings ?? []);
+  useEffect(() => {
+    if (state?.warnings) void navigate('.', { replace: true, state: null });
+  }, [state, navigate]);
 
   const items = templates.data?.data;
   const q = fold(search.trim());
@@ -70,7 +74,7 @@ export function TemplatesPage() {
           <WarningList
             title={t('admin.templatesPage.savedWithWarnings')}
             warnings={warnings}
-            onClose={() => navigate('.', { replace: true, state: null })}
+            onClose={() => setWarnings([])}
           />
         )}
 

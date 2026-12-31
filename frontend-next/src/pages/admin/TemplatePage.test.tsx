@@ -40,10 +40,25 @@ const stored = {
   env: [{ name: 'A', value: '1' }],
   allowedGroups: ['team-a'],
   allowedOverrides: ['resources'],
+  overridesOwner: 'alice',
+  logo: 'file:logo.png',
   workloadSpec: { sidecars: [{ name: 'proxy', image: 'proxy:1' }] },
-  protocols: [{ name: 'vnc', port: 5901, default: true, agent: {} }],
+  protocols: [
+    {
+      name: 'vnc',
+      port: 5901,
+      default: true,
+      params: { 'color-depth': '24' },
+      userParams: ['cat:audio'],
+      credentialsSecretRef: 'vnc-creds',
+      exposeAudioPort: true,
+      config: 'raw: true',
+      options: { 'local-cursor': 'true' },
+      agent: {},
+    },
+  ],
   schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5'] },
-  placement: { namespace: 'waas-{user}' },
+  placement: { namespace: 'waas-{user}', podSecurity: { enforce: 'baseline' } },
   homeVolume: {
     mountPath: '/data',
     volumeClaimTemplate: { spec: { resources: { requests: { storage: '20Gi' } } } },
@@ -92,6 +107,7 @@ describe('TemplatePage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Tpl 1' })).toBeInTheDocument();
     expect(nameField()).toHaveValue('tpl1');
     expect(nameField()).toBeDisabled();
+    expect(nameField()).toHaveAccessibleDescription(tp.nameHint);
     expect(description()).toHaveValue('A desktop');
   });
 
@@ -175,7 +191,8 @@ describe('TemplatePage', () => {
       limits: stored.limits,
       env: stored.env,
       allowedGroups: stored.allowedGroups,
-      overrides: { allowedFields: ['resources'] },
+      logo: stored.logo,
+      overrides: { allowedFields: ['resources'], owner: 'alice' },
       workload: stored.workloadSpec,
       protocols: stored.protocols,
       schedule: stored.schedule,
@@ -186,6 +203,55 @@ describe('TemplatePage', () => {
     // Back must not reopen what was just saved.
     await browserBack();
     expect(address()).not.toBe(`${LIST}/tpl1`);
+  });
+
+  it('takes a change of the workload text alone for a change', async () => {
+    await edit();
+    await userEvent.click(screen.getByRole('button', { name: tp.tabAdvanced }));
+    const workload = document.querySelector<HTMLElement>('[data-sub="workload"] textarea')!;
+    // A comment: nothing the parsed value shows.
+    await userEvent.type(workload, '# note');
+    expect(saveButton()).toBeEnabled();
+    expect(reloadAsks()).toBe(true);
+    await browserBack();
+    expect(await leaveDialog()).toBeInTheDocument();
+  });
+
+  it('takes an env list or a placement emptied again for no change', async () => {
+    apiMock.route(TEMPLATES, [{ ...stored, env: undefined, placement: undefined }]);
+    await edit();
+    await userEvent.click(screen.getByRole('button', { name: tp.tabAdvanced }));
+    const pattern = screen.getByLabelText(new RegExp(`^${tp.placementPattern}`));
+    await userEvent.type(pattern, 'x');
+    expect(saveButton()).toBeEnabled();
+    await userEvent.clear(pattern);
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('stays on the page, the text kept, when the save fails', async () => {
+    apiMock.api.put.mockRejectedValueOnce(new Error('refused'));
+    await edit();
+    await userEvent.type(description(), '!');
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('refused')).toBeInTheDocument();
+    expect(address()).toBe(`${LIST}/tpl1`);
+    expect(description()).toHaveValue('A desktop!');
+    expect(reloadAsks()).toBe(true);
+  });
+
+  it('returns to the list without asking once created', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    await screen.findByRole('heading', { level: 1, name: tp.new });
+    await userEvent.type(nameField(), 'fresh');
+    await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
+    await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
+    await userEvent.click(screen.getByRole('button', { name: tp.tabConnection }));
+    await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(saveButton());
+    await leftTo(LIST);
+    expect(apiMock.api.post).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps what is being typed when the templates are read again', async () => {

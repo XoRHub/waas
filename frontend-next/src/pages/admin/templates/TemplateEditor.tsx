@@ -53,6 +53,16 @@ import { WorkloadSection } from './WorkloadSection';
 import { limitsText, parseWorkload, readRows } from './sidecars';
 import { validateClaimSpec, validateWorkload } from './validate';
 
+// An env list or a sizing / placement object emptied again says what an
+// absent one does.
+const EMPTIABLE = ['env', 'requests', 'limits', 'placement'];
+const comparable = (input: TemplateInput) =>
+  JSON.stringify(input, (key, value: unknown) =>
+    EMPTIABLE.includes(key) && value && Object.values(value).every((v) => v === undefined)
+      ? undefined
+      : value,
+  );
+
 /**
  * The template create/edit form, as the panel of its page. This component
  * owns the SINGLE source of truth (input/workloadText/activeProto and the
@@ -316,8 +326,8 @@ export function TemplateEditor({
   };
 
   // The agent is a sidecar of a linux pod, one whatever the protocols that
-  // ask for it. Its limits are said only when one entry alone sets them:
-  // its own, else the served defaults.
+  // ask for it. Its limits are those of the first entry that asks: its own,
+  // else the served defaults.
   const agents =
     input.os === 'windows'
       ? []
@@ -328,7 +338,7 @@ export function TemplateEditor({
   };
   const agentRow = agents.length > 0 && {
     limits:
-      agents.length === 1 && (agentLimits.cpu || agentLimits.memory)
+      agentLimits.cpu || agentLimits.memory
         ? limitsText({ resources: { limits: agentLimits } }, t)
         : undefined,
   };
@@ -342,11 +352,12 @@ export function TemplateEditor({
       : '';
 
   // Typing that parses to nothing new still is typing: the workload text
-  // and an unreadable claim spec count on their own.
+  // and an unreadable claim spec count on their own (a stored spec the
+  // admin has not touched does not).
   const changed =
-    JSON.stringify(input) !== JSON.stringify(initial) ||
+    comparable(input) !== comparable(initial) ||
     workloadText !== openedWorkload ||
-    specInvalid;
+    (specDraft !== undefined && specInvalid);
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
@@ -423,7 +434,7 @@ export function TemplateEditor({
       >
         <div className="pb-8">
           <TabbedPanels
-            variant="inline"
+            asideFrom="xl"
             active={section}
             onSelect={selectSection}
             aside={
@@ -501,15 +512,7 @@ export function TemplateEditor({
               {
                 id: 'containers',
                 label: t('admin.templatesPage.containers'),
-                badge:
-                  containers > 0 ? (
-                    <>
-                      {/* A real space: the accessible name reads "Containers 3". */}{' '}
-                      <span className="rounded-full bg-line px-1.5 text-xs text-ink">
-                        {containers}
-                      </span>
-                    </>
-                  ) : undefined,
+                count: containers,
                 content: (
                   <SidecarsFieldset
                     workload={parsedWorkload}

@@ -721,7 +721,7 @@
       "containersBeforeHint": "Les conteneurs init, dans cet ordre. Chacun attend la fin du précédent, puis le bureau démarre.",
       "containersBeside": "À côté du bureau",
       "containersBesideHint": "Les sidecars et les conteneurs init redémarrables, actifs aussi longtemps que l’espace.",
-      "containersAgent": "Ajouté par WaaS, se règle dans l’onglet Connexion",
+      "containersAgent": "Se règle dans l’onglet Connexion ; son ajout dépend de l’installation",
       "containersFootprint": "En continu à côté du bureau : {{value}}. Cela s’ajoute à la taille du bureau dans le quota de chaque utilisateur.",
       "prefillBadge": "Prérempli par le catalogue — à relire avant d'enregistrer",
       "homePersistent": "Home persistant",
@@ -1039,9 +1039,7 @@
   },
   "tabs": {
     "scrollLeft": "Plus d'onglets à gauche",
-    "scrollRight": "Plus d'onglets à droite",
-    "section": "Section",
-    "sections": "Sections"
+    "scrollRight": "Plus d'onglets à droite"
   },
   "protocolTabs": {
     "add": "Ajouter un protocole",

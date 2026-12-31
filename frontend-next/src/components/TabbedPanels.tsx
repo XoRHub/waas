@@ -18,24 +18,17 @@ export interface PanelTab {
   locked?: boolean;
   /** Optional extra marker inside the tab button. */
   badge?: ReactNode;
-  /** Sidebar heading the entry sits under; entries sharing a name are
-   *  gathered (first appearance orders the groups), none = no heading. */
-  group?: string;
-  /** Sidebar count pill (e.g. number of rows inside); nothing when 0. */
+  /** Count pill after the label (e.g. number of rows inside); nothing when 0. */
   count?: number;
   content: ReactNode;
 }
 
 /**
- * The shared section/tab organizer of every settings-style dialog
- * (connection settings, workspace creation, admin template editor):
- * one grouped side navigation + one panel per entry, instead of an
- * endless vertical form. Same presentation for everybody: the
- * navigation shows even with a single entry; under `md` it collapses
- * into a <select>. `variant="inline"` is the horizontal tab row, for a
- * page (new workspace, workspace settings) or a VIEW selector inside a
- * panel (KasmVNC Essentials/Advanced/YAML) — a sidebar inside a sidebar
- * would be unreadable.
+ * The shared section/tab organizer of every settings-style surface: a
+ * horizontal tab row and one panel per entry, instead of an endless
+ * vertical form. For a page (new workspace, workspace settings, admin
+ * template editor) or a VIEW selector inside a panel (KasmVNC
+ * Essentials/Advanced/YAML).
  *
  * - Panels are MOUNTED but hidden: editor drafts (KeyValueEditor,
  *   ScheduleEditor) and native form validation survive tab switches.
@@ -59,8 +52,8 @@ export function TabbedPanels({
   active,
   onSelect,
   hideLocked,
-  variant = 'sidebar',
   aside,
+  asideFrom = 'lg',
 }: {
   tabs: PanelTab[];
   /** Controlled active tab id; leave unset for internal state. */
@@ -69,10 +62,10 @@ export function TabbedPanels({
   /** Policy switch: drop locked tabs instead of showing them read-only.
    *  Default false — stored state stays visible. */
   hideLocked?: boolean;
-  /** 'inline' = horizontal tab row (groups and counts are not shown). */
-  variant?: 'sidebar' | 'inline';
-  /** Inline row only: what stands beside the panels, under them when narrow. */
+  /** What stands beside the panels, under them when narrow. */
   aside?: ReactNode;
+  /** The width it stands beside from: later where the page has a side nav. */
+  asideFrom?: 'lg' | 'xl';
 }) {
   const { t } = useTranslation();
   const visible = hideLocked ? tabs.filter((tab) => !tab.locked) : tabs;
@@ -108,59 +101,35 @@ export function TabbedPanels({
   // The tab row never wraps: it scrolls horizontally, with clickable
   // fade indicators when tabs overflow on either side. State updates are
   // equality-guarded so the every-render measurement can never loop.
-  // (Inline variant only; in the sidebar the ref holds the entry list.)
   const rowRef = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
   const measureOverflow = useCallback(() => {
     const row = rowRef.current;
-    if (!row || variant !== 'inline') return;
+    if (!row) return;
     const left = row.scrollLeft > 1;
     const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
     setOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-  }, [variant]);
+  }, []);
   useEffect(measureOverflow);
   useEffect(() => {
     const row = rowRef.current;
-    if (variant !== 'inline' || !row || typeof ResizeObserver === 'undefined') return;
+    if (!row || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measureOverflow);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [variant, measureOverflow]);
+  }, [measureOverflow]);
   // Keep the active tab in view — the invalid-control jump or a
   // controlled switch may target a tab scrolled out of sight. Scrolls
-  // the row / the nav ONLY: scrollIntoView would also move the dialog
-  // body.
+  // the row ONLY: scrollIntoView would also move the page.
   useEffect(() => {
     const row = rowRef.current;
     const el = row?.querySelector<HTMLElement>(`[data-tab="${effective}"]`);
     if (!row || !el) return;
     const entry = el.getBoundingClientRect();
-    if (variant === 'inline') {
-      const box = row.getBoundingClientRect();
-      if (entry.left < box.left) row.scrollLeft += entry.left - box.left;
-      else if (entry.right > box.right) row.scrollLeft += entry.right - box.right;
-      return;
-    }
-    const nav = row.closest('nav');
-    if (!nav) return;
-    // Both edges are the nav's padding edges, so the heading keeps its
-    // breathing room. An entry scrolled above is brought back aligned on
-    // its group heading; the first group goes back to 0.
-    const box = nav.getBoundingClientRect();
-    const style = getComputedStyle(nav);
-    const topEdge = box.top + (parseFloat(style.paddingTop) || 0);
-    const bottomEdge = box.bottom - (parseFloat(style.paddingBottom) || 0);
-    if (entry.top < topEdge) {
-      const group = el.parentElement;
-      const heading = group?.querySelector('[data-group-heading]') ?? el;
-      nav.scrollTop =
-        group === row.firstElementChild
-          ? 0
-          : nav.scrollTop + heading.getBoundingClientRect().top - topEdge;
-    } else if (entry.bottom > bottomEdge) {
-      nav.scrollTop += entry.bottom - bottomEdge;
-    }
-  }, [effective, variant]);
+    const box = row.getBoundingClientRect();
+    if (entry.left < box.left) row.scrollLeft += entry.left - box.left;
+    else if (entry.right > box.right) row.scrollLeft += entry.right - box.right;
+  }, [effective]);
 
   const scrollRow = (direction: -1 | 1) =>
     rowRef.current?.scrollBy?.({ left: direction * 160, behavior: 'smooth' });
@@ -203,7 +172,7 @@ export function TabbedPanels({
   if (visible.length === 0) return null;
 
   const activeTab = visible.find((tab) => tab.id === effective);
-  // Admin dialogs never pass locked tabs, so the user's wording is the only
+  // Admin pages never pass locked tabs, so the user's wording is the only
   // one it ever needs.
   const lock = (
     <span
@@ -240,163 +209,62 @@ export function TabbedPanels({
     </div>
   );
 
-  if (variant === 'inline') {
-    return (
-      <div className="space-y-4">
-        <div className="relative">
-          {overflow.left && edgeIndicator('left')}
-          <div
-            ref={rowRef}
-            onScroll={measureOverflow}
-            className="flex items-center gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {visible.map((tab) => (
-              <button
-                key={tab.id}
-                id={entryId(tab.id)}
-                data-tab={tab.id}
-                type="button"
-                aria-current={tab.id === effective ? 'true' : undefined}
-                aria-controls={panelId(tab.id)}
-                onClick={() => select(tab.id)}
-                className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap focus-visible:-outline-offset-2 ${
-                  tab.id === effective
-                    ? 'border-primary text-ink'
-                    : `border-transparent text-muted hover:border-line-strong hover:text-ink ${
-                        tab.locked ? 'bg-soft' : ''
-                      }`
-                }`}
-              >
-                {tab.label}
-                {/* A real space: the accessible name reads "Label not allowed…". */}
-                {tab.locked && <> {lock}</>}
-                {tab.badge}
-              </button>
-            ))}
-          </div>
-          {overflow.right && edgeIndicator('right')}
-        </div>
-        {lockedNote}
-        {aside ? (
-          <div className="grid gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,1fr)_236px]">
-            <div className="min-w-0">{panels}</div>
-            {aside}
-          </div>
-        ) : (
-          panels
-        )}
-      </div>
-    );
-  }
-
-  const groups: { name?: string; tabs: PanelTab[] }[] = [];
-  for (const tab of visible) {
-    const group = groups.find((g) => g.name === tab.group);
-    if (group) group.tabs.push(tab);
-    else groups.push({ name: tab.group, tabs: [tab] });
-  }
-  const options = (group: { tabs: PanelTab[] }) =>
-    group.tabs.map((tab) => (
-      <option key={tab.id} value={tab.id}>
-        {/* Reads like the desktop entry: the lock and its reason. */}
-        {tab.locked ? `🔒 ${tab.label} — ${t('portal.runtime.locked')}` : tab.label}
-      </option>
-    ));
-
   return (
-    // data-sidenav: a tall Dialog bleeds the navigation to its edges.
-    // The 1fr row lets the panel scroll alone once the parent fixes a
-    // height, and simply grows with its content otherwise.
-    <div
-      data-sidenav
-      className="grid min-h-64 flex-1 grid-rows-[auto_minmax(0,1fr)] border-t border-line md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
-    >
-      <div className="border-b border-line p-3 md:hidden">
-        <select
-          aria-label={t('tabs.section')}
-          value={effective}
-          onChange={(event) => select(event.target.value)}
-          className="field-sm"
+    <div className="space-y-4">
+      <div className="relative">
+        {overflow.left && edgeIndicator('left')}
+        <div
+          ref={rowRef}
+          onScroll={measureOverflow}
+          className="flex items-center gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {groups.map((group) =>
-            group.name ? (
-              <optgroup key={group.name} label={group.name}>
-                {options(group)}
-              </optgroup>
-            ) : (
-              options(group)
-            ),
-          )}
-        </select>
-      </div>
-      <nav
-        aria-label={t('tabs.sections')}
-        className="hidden min-h-0 overflow-y-auto border-r border-line p-3 md:block"
-      >
-        <div ref={rowRef} className="space-y-4">
-          {groups.map((group) => (
-            <div key={group.name ?? ''} className="space-y-1">
-              {group.name && (
-                <p
-                  data-group-heading
-                  className="px-2 text-[11px] font-semibold uppercase tracking-wide text-muted"
-                >
-                  {group.name}
-                </p>
-              )}
-              {group.tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  id={entryId(tab.id)}
-                  data-tab={tab.id}
-                  type="button"
-                  aria-current={tab.id === effective ? 'true' : undefined}
-                  aria-controls={panelId(tab.id)}
-                  onClick={() => select(tab.id)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-                    tab.id === effective
-                      ? 'bg-tint font-medium text-on-tint'
-                      : `hover:bg-soft ${tab.locked ? 'text-muted' : 'text-ink'}`
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.locked || tab.badge || tab.count ? (
-                    <>
-                      {/* A real space: the accessible name reads "Label 3". */}{' '}
-                      <span className="flex items-center gap-1">
-                        {tab.locked && lock}
-                        {tab.badge}
-                        {tab.count ? (
-                          <span className="rounded-full bg-line px-1.5 text-xs text-ink">
-                            {tab.count}
-                          </span>
-                        ) : null}
-                      </span>
-                    </>
-                  ) : null}
-                </button>
-              ))}
-            </div>
+          {visible.map((tab) => (
+            <button
+              key={tab.id}
+              id={entryId(tab.id)}
+              data-tab={tab.id}
+              type="button"
+              aria-current={tab.id === effective ? 'true' : undefined}
+              aria-controls={panelId(tab.id)}
+              onClick={() => select(tab.id)}
+              className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap focus-visible:-outline-offset-2 ${
+                tab.id === effective
+                  ? 'border-primary text-ink'
+                  : `border-transparent text-muted hover:border-line-strong hover:text-ink ${
+                      tab.locked ? 'bg-soft' : ''
+                    }`
+              }`}
+            >
+              {tab.label}
+              {/* A real space: the accessible name reads "Label not allowed…". */}
+              {tab.locked && <> {lock}</>}
+              {tab.badge}
+              {tab.count ? (
+                <>
+                  {/* A real space: the accessible name reads "Label 3". */}{' '}
+                  <span className="rounded-full bg-line px-1.5 text-xs text-ink">{tab.count}</span>
+                </>
+              ) : null}
+            </button>
           ))}
         </div>
-      </nav>
-      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto px-6 py-4">
-        <div className="flex flex-wrap items-baseline gap-2">
-          {/* A group named like its only entry ("General / General") would
-              just stutter: the heading in the navigation is enough. */}
-          {activeTab?.group && activeTab.group.toLowerCase() !== activeTab.label.toLowerCase() && (
-            <>
-              <span className="text-xs uppercase tracking-wide text-muted">{activeTab.group}</span>
-              <span aria-hidden="true" className="text-muted">
-                /
-              </span>
-            </>
-          )}
-          <h3 className="text-base font-semibold text-ink">{activeTab?.label}</h3>
-          {lockedNote}
-        </div>
-        {panels}
+        {overflow.right && edgeIndicator('right')}
       </div>
+      {lockedNote}
+      {aside ? (
+        <div
+          className={`grid gap-x-9 gap-y-8 ${
+            asideFrom === 'xl'
+              ? 'xl:grid-cols-[minmax(0,1fr)_236px]'
+              : 'lg:grid-cols-[minmax(0,1fr)_236px]'
+          }`}
+        >
+          <div className="min-w-0">{panels}</div>
+          {aside}
+        </div>
+      ) : (
+        panels
+      )}
     </div>
   );
 }

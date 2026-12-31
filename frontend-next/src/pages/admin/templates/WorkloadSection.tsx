@@ -23,7 +23,11 @@ export function WorkloadSection({
       <h2 className="text-[17px] font-bold text-ink">{t('admin.templatesPage.workload')}</h2>
       <p className="text-xs text-muted">{t('admin.templatesPage.workloadHint')}</p>
       <YamlEditor value={text} onChange={onChange} rows={14} fill validate={validateWorkload} />
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

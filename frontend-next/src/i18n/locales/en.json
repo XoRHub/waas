@@ -721,7 +721,7 @@
       "containersBeforeHint": "Init containers, in this order. Each waits for the one before to end, then the desktop starts.",
       "containersBeside": "Beside the desktop",
       "containersBesideHint": "Sidecars and restartable init containers, running as long as the workspace.",
-      "containersAgent": "Added by WaaS, set in the Connection tab",
+      "containersAgent": "Set in the Connection tab; whether it is added depends on the install",
       "containersFootprint": "Always on beside the desktop: {{value}}. This adds to the desktop's size in each user's quota.",
       "prefillBadge": "Prefilled by the catalog — review before saving",
       "homePersistent": "Persistent home",
@@ -1039,9 +1039,7 @@
   },
   "tabs": {
     "scrollLeft": "More tabs to the left",
-    "scrollRight": "More tabs to the right",
-    "section": "Section",
-    "sections": "Sections"
+    "scrollRight": "More tabs to the right"
   },
   "protocolTabs": {
     "add": "Add a protocol",
