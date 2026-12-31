@@ -374,7 +374,8 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
               options={CORNERS.map(([value, radius]) => ({
                 value,
                 label: tp(`cornerStyles.${value}`),
-                sample: <span className="block h-8 bg-primary" style={{ borderRadius: radius }} />,
+                radius,
+                sample: <span className="block h-8 bg-primary" />,
               }))}
             />
           </FieldGroup>

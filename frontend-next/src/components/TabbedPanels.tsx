@@ -270,7 +270,7 @@ export function TabbedPanels({
       {lockedNote}
       {aside ? (
         <div
-          className={`grid gap-x-9 gap-y-8 ${
+          className={`grid grid-cols-1 gap-x-9 gap-y-8 ${
             asideWide
               ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,470px)]'
               : asideFrom === 'xl'

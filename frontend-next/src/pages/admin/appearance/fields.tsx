@@ -133,7 +133,8 @@ export function Choices<T extends string>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string; sample: ReactNode }[];
+  /** `radius`: the card's own corners, when they are what is being chosen. */
+  options: { value: T; label: string; sample: ReactNode; radius?: string }[];
   value: string;
   onChange: (value: T) => void;
 }) {
@@ -154,6 +155,7 @@ export function Choices<T extends string>({
           />
           <span
             aria-hidden
+            style={{ borderRadius: option.radius }}
             className="block overflow-hidden rounded-chip border border-line-strong peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
           >
             {option.sample}
