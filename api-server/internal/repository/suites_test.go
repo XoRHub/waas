@@ -786,6 +786,30 @@ func TestAuditRepositorySuite(t *testing.T) {
 		if err != nil || total != 3 {
 			t.Fatalf("actor substring: total=%d err=%v", total, err)
 		}
+
+		// An entry stored without a name is found through its account, in
+		// the count and the page alike; a deleted account's is not, and a
+		// stored name is never overridden by the account's.
+		if err := NewSQLUserRepository(db).Create(ctx, &model.User{
+			ID: "u2", Username: "bobby", Role: auth.RoleUser, Active: true,
+			CreatedAt: base, UpdatedAt: base,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range []model.AuditLog{
+			{ID: "unnamed", ActorID: "u2"},
+			{ID: "deleted", ActorID: "gone"},
+			{ID: "named", ActorID: "u2", ActorUsername: "before"},
+		} {
+			e.OccurredAt, e.Action, e.ResourceType = base, "user.logged_out", "user"
+			if err := repo.Insert(ctx, &e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, total, err = repo.List(ctx, AuditFilter{Actor: "obb"}, 1, 10)
+		if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != "unnamed" {
+			t.Fatalf("unnamed entry by account name: total=%d rows=%+v err=%v", total, rows, err)
+		}
 	})
 }
 

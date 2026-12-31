@@ -56,8 +56,12 @@ func auditWhere(filter AuditFilter) (string, []any) {
 	var clauses []string
 	var args []any
 	if filter.Actor != "" {
-		clauses = append(clauses, "actor_username LIKE ?")
-		args = append(args, "%"+filter.Actor+"%")
+		// Entries stored without a name are matched through their account.
+		// Those of a since-deleted account have nothing left to match on:
+		// only the actor ID filter reaches them.
+		clauses = append(clauses, "(actor_username LIKE ? OR (actor_username IS NULL AND actor_id IN (SELECT id FROM users WHERE username LIKE ?)))")
+		pattern := "%" + filter.Actor + "%"
+		args = append(args, pattern, pattern)
 	}
 	if filter.ActorID != "" {
 		clauses = append(clauses, "actor_id = ?")
