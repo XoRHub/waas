@@ -339,8 +339,12 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 	if (in.NewPassword != "" || in.CurrentPassword != "") && (user.PasswordHash == "" || s.localLoginDisabled) {
 		return nil, apierror.Forbidden("password sign-in is managed by your identity provider")
 	}
-	if in.DisplayName != nil {
-		user.DisplayName = *in.DisplayName
+	// The portal resends the name on every identity save: an unchanged one
+	// is not judged, so an old stored value blocks nothing.
+	if in.DisplayName != nil && *in.DisplayName != user.DisplayName {
+		if user.DisplayName, err = validateDisplayName(*in.DisplayName); err != nil {
+			return nil, err
+		}
 	}
 	if in.Email != nil {
 		user.Email = *in.Email

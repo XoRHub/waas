@@ -167,7 +167,13 @@ function Identity({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    update.mutate(draft);
+    update.mutate(draft, {
+      // The server trims the name: take its answer, unless typing went on.
+      onSuccess: ({ data }) =>
+        setDraft((d) =>
+          d === draft ? { displayName: data.displayName ?? '', email: data.email ?? '' } : d,
+        ),
+    });
   };
 
   return (
@@ -200,6 +206,7 @@ function Identity({
                 value={displayName}
                 onChange={(e) => setDraft((d) => ({ ...d, displayName: e.target.value }))}
                 placeholder={user.username}
+                maxLength={100}
               />
             </Field>
             <Field label={t('profile.email')}>

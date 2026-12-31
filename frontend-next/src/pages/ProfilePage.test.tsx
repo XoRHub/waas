@@ -167,6 +167,22 @@ describe('ProfilePage', () => {
     );
   });
 
+  it('is clean again after the server trimmed the saved name', async () => {
+    signIn({ username: 'bob', displayName: 'Bob', preferences: {} });
+    apiMock.api.patch.mockImplementation(() =>
+      Promise.resolve({ data: { ...useAuthStore.getState().user, displayName: 'Bobby' } }),
+    );
+    renderProfile();
+
+    const displayName = screen.getByLabelText('Display name');
+    fireEvent.change(displayName, { target: { value: 'Bobby ' } });
+    fireEvent.submit(displayName.closest('form')!);
+    await waitFor(() => expect(displayName).toHaveValue('Bobby'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to portal' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('path').textContent).toBe('/');
+  });
+
   it('saves the side of the session menu with the other preferences', async () => {
     signIn({ username: 'bob', preferences: { theme: 'dark' } });
     renderWithProviders(<ProfilePage />);

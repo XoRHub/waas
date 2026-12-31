@@ -195,7 +195,7 @@ func (s *OIDCService) identityFromClaims(subject string, claims map[string]any) 
 		id.Email = v
 	}
 	if v, ok := claims["name"].(string); ok {
-		id.DisplayName = v
+		id.DisplayName = cleanDisplayName(v)
 	}
 	// Group claims arrive as []any of strings (JSON array).
 	if raw, ok := claims[s.cfg.GroupsClaim].([]any); ok {
