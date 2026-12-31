@@ -1015,7 +1015,7 @@
       },
       "architectures": "Architectures",
       "architecturesHint": "Nothing checked: any node.",
-      "enabledHint": "A disabled image can no longer be used to create a workspace.",
+      "enabledHint": "A disabled image can no longer be used to create a workspace or resume a paused one.",
       "enabledYes": "Yes",
       "enabledNo": "No",
       "groupsHint": "No group: everyone.",

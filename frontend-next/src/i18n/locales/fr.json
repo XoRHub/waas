@@ -1015,7 +1015,7 @@
       },
       "architectures": "Architectures",
       "architecturesHint": "Rien de coché : n’importe quel nœud.",
-      "enabledHint": "Une image désactivée ne peut plus servir à créer un espace.",
+      "enabledHint": "Une image désactivée ne peut plus servir à créer un espace ni à reprendre un espace en pause.",
       "enabledYes": "Oui",
       "enabledNo": "Non",
       "groupsHint": "Aucun groupe : tout le monde.",
