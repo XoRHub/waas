@@ -262,6 +262,8 @@ export function KasmVNCConfigFieldset({
         className="field-sm mt-0.5"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        // Inside the template form, Enter would save it.
+        onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
         placeholder={t('admin.templatesPage.kasmvncSearch')}
         aria-label={t('admin.templatesPage.kasmvncSearch')}
       />

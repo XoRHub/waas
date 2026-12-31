@@ -464,6 +464,8 @@ export function TemplateEditor({
       const next = yamlTemplate();
       if (!next) return;
       const { workload, ...rest } = next;
+      // Written there counts as typed.
+      if (rest.name !== input.name) suggest({ name: rest.name });
       setInput(rest);
       setWorkloadText(workload && Object.keys(workload).length > 0 ? yamlStringify(workload) : '');
       setSpecDraft(undefined);

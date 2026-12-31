@@ -475,6 +475,36 @@ describe('what the sync of a catalog found', () => {
     expect(list().getByText(/401 Unauthorized/)).toBeInTheDocument();
   });
 
+  it('flags a version as the template picker does', async () => {
+    await open({
+      ...rich,
+      discovered: [{ ...found[2], deprecated: true, channel: 'edge', compatible: false }],
+    });
+    const tp = en.admin.templatesPage;
+    expect(rows()[0]).toHaveTextContent(
+      `(${tp.versionEdge}, ${tp.versionDeprecated}, ${tp.versionIncompatible})`,
+    );
+  });
+
+  it('shows the error of a failed sync once, the stored one read again', async () => {
+    await open();
+    const error = 'catalog sync failed: 401 Unauthorized';
+    apiMock.api.post.mockRejectedValueOnce(new Error(error));
+    apiMock.route(IMAGES, [{ ...rich, catalog: { lastSyncError: '401 Unauthorized' } }]);
+    await userEvent.click(list().getByRole('button', { name: /Kasm catalog/ }));
+    expect(await list().findByText(en.governance.syncNever)).toBeInTheDocument();
+    expect(list().getAllByText(/401 Unauthorized/)).toHaveLength(1);
+  });
+
+  it('does not sync a source changed but not saved', async () => {
+    await open();
+    await tab(ip.tabSource);
+    await userEvent.type(field(ip.registry), '2');
+    await tab(ip.tabFound);
+    expect(list().getByRole('button', { name: /Kasm catalog/ })).toBeDisabled();
+    expect(list().getByText(ip.syncUnsaved)).toBeInTheDocument();
+  });
+
   it('has no tab for a single image, nor for a catalog without a list', async () => {
     await edit('ubuntu');
     expect(screen.queryByRole('button', { name: ip.tabFound })).toBeNull();
@@ -500,6 +530,23 @@ describe('the identifier of a new image', () => {
     await userEvent.type(field(ip.name), 'my');
     await userEvent.type(field(ip.displayName), 'My desktop');
     expect(field(ip.name)).toHaveValue('my');
+  });
+
+  it('is suggested again once emptied', async () => {
+    await create('?step=description');
+    await userEvent.type(field(ip.name), 'mine');
+    await userEvent.clear(field(ip.name));
+    await userEvent.type(field(ip.displayName), 'My desktop');
+    expect(field(ip.name)).toHaveValue('my-desktop');
+  });
+
+  it('keeps one written in the YAML, even the suggested one', async () => {
+    await create('?step=description');
+    await mode('YAML');
+    typeYaml(yamlText({ ...single, name: 'ubuntu-desk', displayName: 'Ubuntu desk' }));
+    await mode(en.admin.editor.modeSteps);
+    await userEvent.type(field(ip.displayName), ' 24');
+    expect(field(ip.name)).toHaveValue('ubuntu-desk');
   });
 });
 

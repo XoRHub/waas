@@ -1005,6 +1005,7 @@
       "nameHint": "Lowercase letters, digits and dashes. Fixed after creation.",
       "tabFound": "Content",
       "found": "Images found",
+      "syncUnsaved": "Save the source changes before syncing.",
       "foundNever": "The list will arrive with the first sync.",
       "foundEmpty": "The last sync found no image.",
       "foundCount_one": "{{count}} image",

@@ -1005,6 +1005,7 @@
       "nameHint": "Minuscules, chiffres et tirets. Fixé après la création.",
       "tabFound": "Contenu",
       "found": "Images trouvées",
+      "syncUnsaved": "Enregistrez les changements de source avant de synchroniser.",
       "foundNever": "La liste arrivera à la première synchronisation.",
       "foundEmpty": "La dernière synchronisation n’a trouvé aucune image.",
       "foundCount_one": "{{count}} image",

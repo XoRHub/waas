@@ -119,6 +119,8 @@ export function ImageEditor({
     if (yaml.changed) {
       const next = yaml.value();
       if (!next) return;
+      // Written there counts as typed.
+      if (next.name !== input.name) suggest({ name: next.name });
       setInput(next);
     }
     yaml.close();
@@ -128,6 +130,9 @@ export function ImageEditor({
   const refused = taking?.typed === typed ? tp('nameTaken', { name: taking.name }) : '';
 
   const changed = comparable(input) !== comparable(initial) || yaml.changed;
+  const sourceUnsaved =
+    comparable({ ...initial, registry: input.registry, catalog: input.catalog }) !==
+    comparable(initial);
   const guard = useLeaveGuard({
     changed,
     lostOnReload: changed,
@@ -342,7 +347,7 @@ export function ImageEditor({
                         {
                           id: 'found',
                           label: tp('tabFound'),
-                          content: <FoundImages image={catalogList} />,
+                          content: <FoundImages image={catalogList} unsaved={sourceUnsaved} />,
                         },
                       ]
                     : []),

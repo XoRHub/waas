@@ -4,7 +4,7 @@ import { ImagePicker } from '@/components/ImagePicker';
 import { ImageOptionCard } from '@/components/ImageOptionCard';
 import { useEscape } from '@/hooks/useEscape';
 import { useAdminImages } from '@/hooks/useApi';
-import { groupDiscovered } from '@/lib/catalogVersions';
+import { discoveredTitle, groupDiscovered, orEntry, versionMarkers } from '@/lib/catalogVersions';
 import { fuzzyFilter } from '@/lib/fuzzy';
 import type { CatalogImage, DeploymentRecommendation, DiscoveredImage } from '@/types';
 
@@ -147,19 +147,15 @@ export function CatalogImageField({
     .filter(Boolean)
     .join(' ');
 
-  const archsOf = (d: DiscoveredImage) =>
-    d.architectures?.length ? d.architectures : (selected?.architectures ?? []);
+  const archsOf = (d: DiscoveredImage) => orEntry(d.architectures, selected?.architectures);
 
-  const protocolsOf = (d: DiscoveredImage) =>
-    d.protocols?.length ? d.protocols : (selected?.protocols ?? []);
+  const protocolsOf = (d: DiscoveredImage) => orEntry(d.protocols, selected?.protocols);
 
   const versionLabel = (d: DiscoveredImage) => {
     const markers = [
-      d.image === d.defaultImage && t('admin.templatesPage.versionDefault'),
-      d.channel === 'edge' && t('admin.templatesPage.versionEdge'),
-      d.deprecated && t('admin.templatesPage.versionDeprecated'),
-      d.compatible === false && t('admin.templatesPage.versionIncompatible'),
-    ].filter(Boolean);
+      ...(d.image === d.defaultImage ? [t('admin.templatesPage.versionDefault')] : []),
+      ...versionMarkers(d, t),
+    ];
     const name = d.version || d.image;
     return markers.length ? `${name} (${markers.join(', ')})` : name;
   };
@@ -242,7 +238,7 @@ export function CatalogImageField({
                 key={d.image}
                 icon={d.icon}
                 os={d.os}
-                title={d.displayName || d.app || d.image}
+                title={discoveredTitle(d)}
                 subtitle={d.version || d.image}
                 description={d.description}
                 profile={d.profile}

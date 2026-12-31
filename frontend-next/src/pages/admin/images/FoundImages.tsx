@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppIcon, ProfileBadge } from '@/components/ImageOptionCard';
 import { useSyncImage } from '@/hooks/useApi';
-import { groupDiscovered } from '@/lib/catalogVersions';
+import { discoveredTitle, groupDiscovered, orEntry, versionMarkers } from '@/lib/catalogVersions';
 import { fold } from '@/lib/fuzzy';
 import { protocolLabel } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
@@ -12,7 +12,13 @@ import { SyncStatus } from './SyncStatus';
 /** What the last sync of a catalog found, one line per entry. Read only:
  * none of it is saved with the image. Memoized: it can be long, and the
  * form around it renders on every keystroke. */
-export const FoundImages = memo(function FoundImages({ image }: { image: CatalogImage }) {
+export const FoundImages = memo(function FoundImages({
+  image,
+  unsaved,
+}: {
+  image: CatalogImage;
+  unsaved: boolean;
+}) {
   const { t } = useTranslation();
   const sync = useSyncImage();
   const [search, setSearch] = useState('');
@@ -29,7 +35,7 @@ export const FoundImages = memo(function FoundImages({ image }: { image: Catalog
   return (
     <section aria-label={t('admin.imagesPage.found')} className="space-y-3">
       <div className="text-xs">
-        <SyncStatus image={image} sync={sync} />
+        <SyncStatus image={image} sync={sync} unsaved={unsaved} />
       </div>
       {groups.length === 0 ? (
         <p className="text-sm text-muted">
@@ -55,20 +61,17 @@ export const FoundImages = memo(function FoundImages({ image }: { image: Catalog
               ]}
             >
               {shown.map(({ defaultRow: d, rows }) => {
-                const architectures = d.architectures?.length
-                  ? d.architectures
-                  : image.architectures;
-                const protocols = d.protocols?.length ? d.protocols : image.protocols;
+                const architectures = orEntry(d.architectures, image.architectures);
+                const protocols = orEntry(d.protocols, image.protocols);
                 const version = d.version || '—';
+                const markers = versionMarkers(d, t);
                 return (
                   <tr key={d.image} className="border-t border-line align-top">
                     <td className="min-w-48">
                       <div className="flex gap-2">
                         <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
                         <div className="min-w-0">
-                          <span className="mr-1.5 font-bold">
-                            {d.displayName || d.app || d.image}
-                          </span>
+                          <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
                           <ProfileBadge profile={d.profile} />
                           {d.description && (
                             <span className="line-clamp-2 max-w-xs text-xs text-muted">
@@ -87,9 +90,12 @@ export const FoundImages = memo(function FoundImages({ image }: { image: Catalog
                       {rows.length > 1
                         ? t('admin.imagesPage.versions', { version, count: rows.length - 1 })
                         : version}
+                      {markers.length > 0 && (
+                        <span className="block text-xs text-wait-fg">({markers.join(', ')})</span>
+                      )}
                     </td>
-                    <td>{architectures?.join(', ') || '—'}</td>
-                    <td>{protocols?.map(protocolLabel).join(', ') || '—'}</td>
+                    <td>{architectures.join(', ') || '—'}</td>
+                    <td>{protocols.map(protocolLabel).join(', ') || '—'}</td>
                   </tr>
                 );
               })}

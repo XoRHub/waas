@@ -717,7 +717,8 @@ export function useSyncImage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => api.post<CatalogImage>(`/api/v1/admin/images/${name}/sync`),
-    onSuccess: () => {
+    // A failed sync changes the stored status too.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
     },

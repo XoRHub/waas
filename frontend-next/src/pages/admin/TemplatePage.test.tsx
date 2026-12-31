@@ -287,6 +287,26 @@ describe('TemplatePage', () => {
     expect(await leaveDialog()).toBeInTheDocument();
   });
 
+  it('keeps an identifier written in the YAML, even the suggested one', async () => {
+    renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
+    await screen.findByRole('heading', { level: 1, name: tp.new });
+    await mode('YAML');
+    fireEvent.change(yamlEditor(), {
+      target: {
+        value: yamlText({
+          name: 'fresh',
+          displayName: 'Fresh',
+          os: 'linux',
+          image: 'img:1',
+          protocols: [{ name: 'vnc', port: 5901, default: true }],
+        }),
+      },
+    });
+    await mode(en.admin.editor.modeSteps);
+    await userEvent.type(screen.getByLabelText(tp.displayName), ' bis');
+    expect(screen.getByLabelText(tp.name)).toHaveValue('fresh');
+  });
+
   it('creates from the YAML on /new', async () => {
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
     await screen.findByRole('heading', { level: 1, name: tp.new });
