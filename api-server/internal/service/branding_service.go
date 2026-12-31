@@ -351,12 +351,17 @@ func brandingText(field, value string, maxRunes int) (string, error) {
 	}) {
 		return "", apierror.BadRequest(field + ": control and invisible formatting characters, < and > are not accepted")
 	}
-	if !strings.ContainsFunc(value, func(r rune) bool {
-		return !unicode.IsSpace(r) && r != '\u200d' && !unicode.In(r, brandingBlank, unicode.Variation_Selector)
-	}) {
+	if showsNothing(value) {
 		return "", nil
 	}
 	return value, nil
+}
+
+// showsNothing reports a text without a single visible character.
+func showsNothing(value string) bool {
+	return !strings.ContainsFunc(value, func(r rune) bool {
+		return !unicode.IsSpace(r) && !unicode.In(r, unicode.Cf, brandingBlank, unicode.Variation_Selector)
+	})
 }
 
 // brandingURL accepts an empty value (a label without a link) or an

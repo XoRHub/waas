@@ -200,6 +200,7 @@ function Identity({
                 value={displayName}
                 onChange={(e) => setDraft((d) => ({ ...d, displayName: e.target.value }))}
                 placeholder={user.username}
+                maxLength={100}
               />
             </Field>
             <Field label={t('profile.email')}>
