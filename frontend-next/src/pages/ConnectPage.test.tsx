@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useCallback, useEffect, useImperativeHandle, useState, type Ref } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
@@ -41,13 +41,17 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-const route = vi.hoisted(() => ({ id: 'w1' }));
+const route = vi.hoisted(() => ({ id: 'w1', fromCard: false }));
 
 // The page reads :id from the route; everything else from react-router
 // (the router, useNavigate) stays real.
 vi.mock('react-router', async (importOriginal) => {
   const mod = await importOriginal<typeof import('react-router')>();
-  return { ...mod, useParams: () => ({ id: route.id }) };
+  return {
+    ...mod,
+    useParams: () => ({ id: route.id }),
+    useViewTransitionState: () => route.fromCard,
+  };
 });
 
 // Stub the Guacamole canvas: report `pane.initial` (connected by default,
@@ -121,7 +125,13 @@ vi.mock('@/components/DesktopPane', () => ({
       <>
         <SessionLoader
           {...loader}
-          phase={state === 'connected' ? 'done' : state === 'connecting' ? 'busy' : 'error'}
+          phase={
+            state === 'failed' || state === 'disconnected'
+              ? 'error'
+              : state === 'connected' && !loader.held
+                ? 'done'
+                : 'busy'
+          }
           text={state}
         />
         <div data-testid="desktop-pane" />
@@ -149,6 +159,41 @@ describe('open session', () => {
     await userEvent.click(screen.getByRole('button', { name: /leave/i }));
     await waitFor(() => expect(location.key).not.toBe('default'));
     expect(location!.pathname).toBe('/');
+  });
+});
+
+describe('opening from a card', () => {
+  const named = '[class*="view-transition-name:workspace-open"]';
+  const menu = () => screen.queryByTitle(/session menu/i);
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    route.fromCard = true;
+    signIn({ username: 'marc' });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    route.fromCard = false;
+    pane.initial = 'connected';
+  });
+
+  it('keeps the small screen a moment, even if the desktop is there at once', async () => {
+    const { container } = renderWithProviders(<ConnectPage />);
+    const desktop = await screen.findByTestId('desktop-pane');
+    expect(menu()).toBeNull();
+    // One name at a time, or the browser drops the whole transition.
+    expect(container.querySelectorAll(named)).toHaveLength(1);
+    expect(container.querySelector(named)).not.toContainElement(desktop);
+
+    await act(() => vi.advanceTimersByTimeAsync(1_300));
+    expect(menu()).toBeInTheDocument();
+    expect(container.querySelectorAll(named)).toHaveLength(1);
+    expect(container.querySelector(named)).toContainElement(desktop);
+  });
+
+  it('says at once why it failed', async () => {
+    pane.initial = 'failed';
+    renderWithProviders(<ConnectPage />);
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });
 

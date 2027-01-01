@@ -216,9 +216,11 @@ describe('moving around', () => {
         .then(update)
         .then(() => {
           // Unmounted in between, the browser would cut the movement.
-          if (before) expect(main()).toBe(element);
-          expect(element?.dataset.slideIn).toBe(before && before !== 'none' ? '' : undefined);
-          slides.push([before, element?.dataset.slide]);
+          const after = screen.queryByRole('main');
+          if (before && after) expect(after).toBe(element);
+          const slide = after?.dataset.slide;
+          expect(after?.dataset.slideIn).toBe(slide && slide !== 'none' ? '' : undefined);
+          slides.push([before, slide]);
         });
       return { ready: done, finished: done.then(() => end), skipTransition() {} };
     }) as never;
@@ -420,20 +422,30 @@ describe('moving around', () => {
       await at('Settings');
     });
 
-    it('leaves the way to a session and to the profile as it is', async () => {
+    it('slides out to a session and in again, under the desktop that morphs', async () => {
       await openPortal();
       scroll(420);
       await click('button', /^Open/);
       await screen.findByText('session');
       act(() => window.history.back());
       await folder();
+      await settled();
       expect(window.scrollY).toBe(420);
+      // There is no page on the side of the session.
+      expect(slides).toEqual([
+        ['forward', undefined],
+        [undefined, 'back'],
+      ]);
+    });
+
+    it('leaves the way to the profile as it is', async () => {
+      await openPortal();
       await click('button', /root$/);
       await click('menuitem', 'My profile');
       await at('My profile');
       await click('button', 'Back to portal');
       await folder();
-      expect(slides).toEqual(Array(3).fill([undefined, undefined]));
+      expect(slides).toEqual([[undefined, undefined]]);
     });
 
     it('scrolls each tab on its own, in one history entry', async () => {

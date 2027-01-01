@@ -13,6 +13,9 @@ export interface SessionLoaderLook {
   /** The small screen is the landing surface of the card screen's morph:
    *  one per page (see index.css, workspace-open). */
   morph?: boolean;
+  /** Opened from its card: the text waits for the morph, and a desktop that is
+   *  already there for the end of the hold. */
+  held?: boolean;
   /** When the wait began, if earlier than this loader. */
   since?: number;
   onBack?: () => void;
@@ -23,8 +26,8 @@ export interface SessionLoaderLook {
 /**
  * The small framed screen a desktop comes out of. `busy`: a line runs
  * around it; `off` and `error`: the cause and what to do instead; `done`:
- * the desktop covers it, only the backdrop and the announcement stay. It
- * fills its parent, which must be positioned.
+ * the desktop grows over it, the line and the name fade, and the announcement
+ * stays. It fills its parent, which must be positioned.
  */
 export function SessionLoader({
   phase,
@@ -33,6 +36,7 @@ export function SessionLoader({
   name,
   logo,
   morph,
+  held,
   since,
   onBack,
   action,
@@ -44,6 +48,8 @@ export function SessionLoader({
 }) {
   const { t } = useTranslation();
   const busy = phase === 'busy';
+  const done = phase === 'done';
+  const fade = `transition-opacity duration-120 motion-reduce:transition-none ${done ? 'opacity-0' : ''}`;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!busy) return;
@@ -78,57 +84,50 @@ export function SessionLoader({
   );
 
   return (
-    <div className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}>
+    <div className={`app-background absolute inset-0 ${done ? '' : 'z-10'}`}>
       <div className="session-loader h-full overflow-y-auto bg-canvas/50 text-ink">
-        {phase !== 'done' && (
-          <div
-            className={`session-frame relative row-start-2 flex items-center justify-center rounded-menu bg-glass text-frame shadow-card ${
-              morph ? '[view-transition-name:workspace-open]' : ''
-            }`}
-          >
-            <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
-              <rect
-                className={`fill-none stroke-3 ${phase === 'error' ? 'stroke-error' : 'stroke-ink/15'}`}
-                width="100%"
-                height="100%"
-                rx="12"
-              />
-              {busy && (
-                <rect
-                  className="session-line fill-none stroke-primary stroke-3"
-                  width="100%"
-                  height="100%"
-                  rx="12"
-                  pathLength="100"
-                />
-              )}
-            </svg>
-            {phase === 'error' ? (
-              <Icon name="alert" className="size-12 text-alert" />
-            ) : (
-              <div className={busy ? '' : 'opacity-50 grayscale'}>
-                {logo ?? <Icon name="screen" className="size-12" />}
-              </div>
-            )}
-          </div>
-        )}
-        {/* pb-16: room for the split view's own Retry, over the pane. */}
         <div
-          className={`row-start-3 flex flex-col items-center gap-1 px-4 pt-5 text-center ${
-            busy || action ? 'pb-4' : 'pb-16'
+          // The page has the name once the desktop is there.
+          className={`session-frame relative row-start-2 flex items-center justify-center rounded-card bg-surface text-ink ${
+            morph && !done ? '[view-transition-name:workspace-open]' : ''
           }`}
         >
-          {phase !== 'done' && name && (
-            <h1 className="max-w-full truncate text-xl font-bold">{name}</h1>
+          <svg aria-hidden="true" className={`session-ring ${fade}`}>
+            <rect className={phase === 'error' ? 'stroke-error' : 'stroke-ink/16'} />
+            {(busy || done) && (
+              <rect
+                className={`session-line stroke-primary ${done ? '[animation-play-state:paused]' : ''}`}
+                pathLength="100"
+              />
+            )}
+          </svg>
+          {phase === 'error' ? (
+            <Icon name="alert" className="size-15 text-danger" />
+          ) : (
+            <div className={phase === 'off' ? 'opacity-50 grayscale' : ''}>
+              {logo ?? <Icon name="screen" className="size-15" />}
+            </div>
+          )}
+        </div>
+        {/* pb-16: room for the split view's own Retry, over the pane. */}
+        <div
+          className={`row-start-3 flex flex-col items-center gap-0.5 px-4 pt-6 text-center ${
+            busy || action ? 'pb-4' : 'pb-16'
+          } ${held ? 'session-text' : ''}`}
+        >
+          {name && (
+            <h1 aria-hidden={done} className={`max-w-full truncate text-xl font-bold ${fade}`}>
+              {name}
+            </h1>
           )}
           {/* Always mounted: a live region announces changes of its content. */}
-          <div role="status" className={phase === 'done' ? 'sr-only' : 'max-w-md'}>
+          <div role="status" className={done ? 'sr-only' : 'max-w-md'}>
             <p>{text}</p>
-            {phase !== 'done' && detail && <p className="mt-1 text-sm break-words">{detail}</p>}
+            {!done && detail && <p className="mt-1 text-sm break-words">{detail}</p>}
             {busy && slow && <p className="mt-1 text-sm">{t('connect.slow')}</p>}
           </div>
           {busy && slow && <div className="mt-3">{buttons}</div>}
-          {!busy && phase !== 'done' && (onBack || action) && (
+          {!busy && !done && (onBack || action) && (
             <div
               ref={focusOnMount}
               role="group"
