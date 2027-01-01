@@ -21,8 +21,9 @@ const (
 	// kept), the home volume is retained; resume is a scale back to 1.
 	PhasePaused WorkspacePhase = "Paused"
 	// PhaseStopped: the workspace is down because of a scheduled downtime
-	// window (see spec.schedule), not a manual action. Same scale-to-0
-	// mechanism as Paused; the distinction is why it is down.
+	// window (see spec.schedule), not a manual pause, or because its start
+	// out of one was refused (the Ready condition says why). Same
+	// scale-to-0 mechanism as Paused; the distinction is why it is down.
 	PhaseStopped     WorkspacePhase = "Stopped"
 	PhaseFailed      WorkspacePhase = "Failed"
 	PhaseTerminating WorkspacePhase = "Terminating"

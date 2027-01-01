@@ -24,14 +24,16 @@ import (
 //     for NEW pods (existing pods are never torn down by policy — that is
 //     the grandfathering rule).
 //
-// It re-checks ONLY when compute is about to be created, or started by a
-// schedule for a paused workspace, which holds no slot in the quota.
-// Never against running workspaces.
+// It re-checks ONLY when compute is about to be created, or started for
+// a workspace that was down (paused or stopped, by its schedule or its
+// user). Never against running workspaces.
 
 // evaluateGovernance runs the same decision the webhook runs, from the
 // identity persisted on the CR. catalog is the reconcile's one read of
-// the namespace's catalog.
-func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
+// the namespace's catalog. placed: the placement was judged when the
+// workspace was admitted and is immutable since, it is not judged again
+// under a namespace pattern that changed in between.
+func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, catalog []waasv1alpha2.WorkspaceImage, placed bool) (*waasv1alpha2.WorkspacePolicy, *policy.Denial) {
 	policies := &waasv1alpha2.WorkspacePolicyList{}
 	if err := r.List(ctx, policies, client.InNamespace(ws.Namespace)); err != nil {
 		return nil, &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing policies: %v", err)}
@@ -71,7 +73,12 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	}
 	// Deferred-template case: the webhook admitted the workspace before
 	// its template existed, so overrides were never vetted against it.
-	if d := policy.CheckOverrides(ws, tpl, pol, id, r.DefaultNamespacePattern); d != nil {
+	judged := ws
+	if placed {
+		judged = ws.DeepCopy()
+		judged.Spec.TargetNamespace = ""
+	}
+	if d := policy.CheckOverrides(judged, tpl, pol, id, r.DefaultNamespacePattern); d != nil {
 		return pol, d
 	}
 
@@ -87,7 +94,7 @@ func (r *WorkspaceReconciler) evaluateGovernance(ctx context.Context, ws *waasv1
 	}
 	load, known := inv.LoadOf(ws, tpl, img)
 	// Judged as started: this runs only when compute is about to be
-	// granted, also to a paused workspace its schedule starts.
+	// granted, also to a paused workspace that starts.
 	load.Paused = false
 	others := inv.OwnerLoads(ws.Spec.Owner, ws, tpl, catalog)
 	if d := policy.CheckLimits(load, known, img, pol, others); d != nil {
@@ -109,7 +116,7 @@ func (r *WorkspaceReconciler) admitCompute(ctx context.Context, ws *waasv1alpha2
 			return &policy.Denial{Reason: policy.ReasonInternalError, Message: fmt.Sprintf("listing catalog: %v", catalogErr)}, nil
 		}
 		var denial *policy.Denial
-		if pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog); denial != nil {
+		if pol, denial = r.evaluateGovernance(ctx, ws, tpl, catalog, false); denial != nil {
 			return denial, nil
 		}
 	}

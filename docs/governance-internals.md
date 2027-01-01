@@ -353,9 +353,11 @@ cannot disagree.
 compute creation: it covers the admission TOCTOU race (two parallel
 creates), templates that arrived after the workspace, and images
 disabled in between. Running pods are never torn down by policy;
-pre-governance workspaces are grandfathered until their next spec
-change but count toward quotas. Pausing is exempt because it only frees
-compute; resuming re-runs the full check.
+pre-governance workspaces are grandfathered while they run, until their
+next spec change or their next start, and count toward quotas. Pausing
+is exempt because it only frees compute; resuming re-runs the full
+check. So does every start of a workspace that is down, in the
+reconciler (see below).
 
 **Pause and schedule.** `spec.paused` is an intent, and the operator
 never clears it. Under an uptime/downtime schedule
@@ -374,6 +376,19 @@ never clears it. Under an uptime/downtime schedule
   included. Refused (running quota reached, image disabled since), the
   workspace stays `Paused`, its `Ready` condition carries the denial,
   and the start is retried every 30s. A manual resume stays possible.
+- A workspace its schedule stopped (`spec.paused` false) goes through
+  the same check each time it starts, at an uptime edge or by a manual
+  resume: starts of a stopped workspace are evaluated by the reconciler,
+  under the rules of the moment. Refused, it stays `Stopped`, its
+  `Ready` condition carries the denial, and the start is retried every
+  30s. Its placement is not judged again: `spec.targetNamespace` is
+  immutable and was judged at admission, so a namespace pattern changed
+  since does not hold the start back.
+- A bare Pod (`workload.kind: Pod`) is the exception: down, it has no
+  workload object, so each of its starts is judged as a first creation,
+  placement included. Refused, it reports `Failed`, with an event at
+  every retry. A reload deletes the pod, so a reloaded pod is judged
+  again before it is recreated.
 - A `spec.paused` set with kubectl or GitOps carries no stamp: during an
   uptime window the schedule decides and the workspace starts, through
   the same check. To hold such a pause until the next start, write the
@@ -387,7 +402,13 @@ never clears it. Under an uptime/downtime schedule
   API's `paused` follows the same reading (`pauseHolds`): `false` once a
   schedule started the workspace again. A workspace its schedule
   stopped (`Stopped`, not paused) keeps its slot: it starts again on its
-  own.
+  own. It keeps it while its start is refused too: of two stopped
+  workspaces over a quota lowered since, neither starts until one is
+  paused or deleted. Pausing frees a running slot
+  (`maxRunningWorkspaces`) and aggregate CPU and memory. It frees
+  nothing of `maxWorkspaces` or of aggregate storage: there only a
+  deletion helps, with the home volume for storage (a retained volume
+  still counts).
 - The idle sweeper reads the same state (a pause that holds is never
   stamped twice), and its idle clock also counts
   the last uptime edge: a desktop started at 08:00 is not suspended at
