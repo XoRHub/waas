@@ -18,8 +18,14 @@ export function formatDate(iso: string, language: string): string {
   return new Date(iso).toLocaleDateString(language, { dateStyle: 'medium' });
 }
 
-/** "Today, 9:42:07", "Yesterday, 20:00:00", else the day and the time. */
-export function formatWhen(iso: string, language: string, now = new Date()): string {
+/** "Today, 9:42:07", "Yesterday, 20:00:00", else the day and the time;
+ * `short` leaves the seconds out. */
+export function formatWhen(
+  iso: string,
+  language: string,
+  timeStyle: 'short' | 'medium' = 'medium',
+  now = new Date(),
+): string {
   const at = new Date(iso);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000);
@@ -27,7 +33,7 @@ export function formatWhen(iso: string, language: string, now = new Date()): str
   if (days === 0 || days === 1) {
     day = new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(-days, 'day');
   }
-  const time = at.toLocaleTimeString(language, { timeStyle: 'medium' });
+  const time = at.toLocaleTimeString(language, { timeStyle });
   return `${day.charAt(0).toLocaleUpperCase(language)}${day.slice(1)}, ${time}`;
 }
 

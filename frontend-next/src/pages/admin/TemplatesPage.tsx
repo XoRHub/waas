@@ -7,6 +7,7 @@ import { ExperimentalLegend, ProtocolBadges } from '@/components/ProtocolBadge';
 import { ViewSwitch } from '@/components/ViewSwitch';
 import { WarningList } from '@/components/WarningList';
 import { useAdminImages, useDeleteTemplate, useProtocolMeta, useTemplates } from '@/hooks/useApi';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { fold } from '@/lib/fuzzy';
 import { useListView } from '@/hooks/useListView';
 import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
@@ -150,20 +151,18 @@ interface ItemProps {
   deletePending: boolean;
 }
 
-/** Who may use it, as the template says it (the image's groups apply too). */
-function useAccess(tpl: WorkspaceTemplate) {
-  const { t } = useTranslation();
-  return tpl.allowedGroups?.join(', ') || t('governance.everyone');
-}
+/** The groups it is kept to, as the template says it (the image's apply too). */
+const restrictedTo = (tpl: WorkspaceTemplate) => tpl.allowedGroups?.join(', ');
 
 /**
  * The schedule in words, with its timezone when it is not the browser's. The
  * crons are on hover, and read out when the words do not say them.
  */
 function Schedule({ schedule }: { schedule: WorkspaceTemplate['schedule'] }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const language = usePageLanguage();
   const crons = [...(schedule?.uptime ?? []), ...(schedule?.downtime ?? [])];
-  const words = describeSchedule(schedule, t, i18n.language);
+  const words = describeSchedule(schedule, t, language);
   const zone = crons.length > 0 ? schedule?.timezone : undefined;
   const foreign = zone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
   const unsaid = [
@@ -181,13 +180,15 @@ function Schedule({ schedule }: { schedule: WorkspaceTemplate['schedule'] }) {
 
 function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: ItemProps) {
   const { t } = useTranslation();
-  const access = useAccess(tpl);
+  const access = restrictedTo(tpl);
   const scheduled = Boolean(tpl.schedule?.uptime?.length || tpl.schedule?.downtime?.length);
   return (
     <li className="panel card-body relative flex min-w-0 flex-col border border-line transition-shadow [--stage:var(--waas-stage-ok)] hover:shadow-card-hover motion-reduce:transition-none">
       <div className="flex flex-1 flex-col gap-2 p-3.5">
         <div className="flex items-center gap-2.5">
-          <AppIcon icon={icon} os={tpl.os} size={32} />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-line bg-glass">
+            <AppIcon icon={icon} os={tpl.os} size={24} />
+          </span>
           <h2 className="min-w-0 flex-1 font-bold text-ink">
             {/* Stretched over the card: a click edits, but for what is raised above it. */}
             <Link
@@ -201,6 +202,7 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
           </h2>
           <span className="relative">
             <DeleteButton
+              quiet
               label={t('admin.templatesPage.delete', { name: tpl.displayName })}
               disabled={deletePending}
               onClick={onDelete}
@@ -217,7 +219,6 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
         {/* Above the stretched button, for their tooltips. */}
         <div className="relative flex flex-wrap items-center gap-1 empty:hidden">
           <ContainerPills workload={tpl.workloadSpec} />
-          <SidecarsBadge overhead={tpl.sidecarOverhead} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2 text-xs text-ink">
@@ -232,13 +233,15 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
             <Schedule schedule={tpl.schedule} />
           </span>
         )}
-        <span className="flex min-w-0 items-center gap-1">
-          <Icon name="lock" className="size-3.5" />
-          <span className="sr-only">{t('admin.templatesPage.access')}</span>
-          <span title={access} className="relative truncate">
-            {access}
+        {access && (
+          <span className="flex min-w-0 items-center gap-1">
+            <Icon name="lock" className="size-3.5" />
+            <span className="sr-only">{t('admin.templatesPage.access')}</span>
+            <span title={access} className="relative truncate">
+              {access}
+            </span>
           </span>
-        </span>
+        )}
       </div>
     </li>
   );
@@ -246,7 +249,7 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
 
 function TemplateRow({ tpl, icon, meta, editPath, onDelete, deletePending }: ItemProps) {
   const { t } = useTranslation();
-  const access = useAccess(tpl);
+  const access = restrictedTo(tpl) || t('governance.everyone');
   const storage = tpl.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage;
   const workload = asWorkload(tpl.workloadSpec);
   const containers = workload ? readRows(workload).length : 0;

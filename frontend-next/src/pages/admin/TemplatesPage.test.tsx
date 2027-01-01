@@ -708,7 +708,7 @@ describe('TemplatesPage sidecars footprint badge', () => {
     apiMock.route('/api/v1/workspace-templates', []);
   });
 
-  it('shows the server figure next to the display name, only where there is one', async () => {
+  it('shows the server figure in the list, only where there is one', async () => {
     apiMock.route('/api/v1/workspace-templates', [
       tpl('both', { cpu: '150m', memory: '192Mi' }),
       // The server always sends both keys: a zero resource is left out.
@@ -718,12 +718,16 @@ describe('TemplatesPage sidecars footprint badge', () => {
       tpl('zero', { cpu: '0', memory: '0Mi' }),
       tpl('empty', {}),
     ]);
-    signIn({ username: 'admin', role: 'admin' });
+    signIn({
+      username: 'admin',
+      role: 'admin',
+      preferences: { adminTemplatesView: 'list' },
+    });
     renderWithProviders(<TemplatesPage />);
 
     const badge = await screen.findByText('always on: 150m · 192Mi');
     expect(badge).toHaveAttribute('title', en.admin.templatesPage.sidecarsFootprint);
-    expect(badge.closest('li')).toHaveTextContent('Display both');
+    expect(badge.closest('tr')).toHaveTextContent('Display both');
     expect(screen.getByText('always on: 100m')).toBeInTheDocument();
     expect(screen.getByText('always on: 64Mi')).toBeInTheDocument();
     expect(screen.getAllByText(/^always on: /)).toHaveLength(3);
@@ -1013,6 +1017,17 @@ describe('TemplatesPage list', () => {
     expect(b).toHaveTextContent('10 Gi of files');
     expect(b).toHaveTextContent(en.governance.everyone);
     expect(within(a as HTMLElement).getByTitle('img/a:1')).toBeInTheDocument();
+  });
+
+  it('keeps the cards light: access only when restricted, no footprint, a quiet delete', async () => {
+    const sidecarOverhead = { cpu: '100m', memory: '64Mi' };
+    await render('cards', tpl('a', { allowedGroups: ['dev'] }), tpl('b', { sidecarOverhead }));
+    const [a, b] = screen.getAllByRole('listitem');
+    expect(a).toHaveTextContent(`${p.access}dev`);
+    expect(b).not.toHaveTextContent(p.access);
+    expect(b).not.toHaveTextContent(en.governance.everyone);
+    expect(b).not.toHaveTextContent('always on');
+    expect(screen.getByRole('button', { name: 'Delete Display a' })).toHaveClass('text-muted');
   });
 
   it('saves the view choice apart from the portal one', async () => {

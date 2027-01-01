@@ -9,6 +9,7 @@ import { StatusBadge, TONES, phaseTone, type Tone } from '@/components/StatusBad
 import { useBranding, useWorkspaceEvents, useWorkspaces } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { copyText } from '@/lib/clipboard';
 import { formatAgo, formatDateTime } from '@/lib/datetime';
 import { effectivePhase } from '@/lib/lifecycle';
@@ -221,12 +222,17 @@ function Verdict({
       {(cause || (failed && eventsRead)) && (
         <p>{cause || t('portal.events.unknownCause', { product })}</p>
       )}
-      {message && (detailed || (notable && (!cause || SEVERAL_CAUSES.has(reason)))) && (
-        <p className="font-mono text-xs break-words">
-          {detailed && reason && <b>{reason} </b>}
-          {message}
-        </p>
-      )}
+      {/* Without events there is no switch to the detailed view, and the card
+          leaves the message of a failure to this page. */}
+      {message &&
+        (detailed ||
+          (notable &&
+            (!cause || (failed && events.length === 0) || SEVERAL_CAUSES.has(reason)))) && (
+          <p className="font-mono text-xs break-words">
+            {detailed && reason && <b>{reason} </b>}
+            {message}
+          </p>
+        )}
     </div>
   );
 }
@@ -249,7 +255,8 @@ function TimelineItem({
   detailed: boolean;
   now: number;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const language = usePageLanguage();
   const known = useReasonText()(event.reason, event.objectKind);
   const severity =
     event.type === 'Warning' ? 'warning' : SUCCESSES.has(event.reason) ? 'success' : 'info';
@@ -284,7 +291,7 @@ function TimelineItem({
               {t(`portal.events.objects.${event.objectKind}`, { defaultValue: event.objectKind })}
             </span>
             <time dateTime={event.lastSeen} title={formatDateTime(event.lastSeen)}>
-              {formatAgo(event.lastSeen, i18n.language, now)}
+              {formatAgo(event.lastSeen, language, now)}
             </time>
           </p>
         </div>

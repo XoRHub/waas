@@ -241,7 +241,7 @@ export function SessionCard({
   target: SessionTarget;
   /** Effective lifecycle phase; only shown when capabilities.hasPhase. */
   phase?: EffectivePhase;
-  /** Next to the state: the next planned change. */
+  /** Next to the state: the next planned change, or why it failed. */
   stateNote?: string | null;
   /** Technical line facing the protocol (sizing, Wake-on-LAN address). */
   specs?: string;

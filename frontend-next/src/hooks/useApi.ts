@@ -15,6 +15,7 @@ import {
   type BrandingSlot,
 } from '@/lib/branding';
 import { applyChange } from '@/lib/preferences';
+import { messageReason } from '@/lib/workspaceEvents';
 import { useAuthStore, type ProfileSave } from '@/stores/authStore';
 import { isUnauthorized, toastError, toastSuccess } from '@/stores/toastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
@@ -829,6 +830,9 @@ export function useCatalog() {
   });
 }
 
+const getWorkspaceEvents = (workspaceId: string) =>
+  api.get<WorkspaceEventsPayload>(`/api/v1/workspaces/${workspaceId}/events`);
+
 /**
  * Aggregated Kubernetes events of one workspace (CR + children),
  * authorized and sorted server-side. The refetch cadence is
@@ -838,9 +842,27 @@ export function useCatalog() {
 export function useWorkspaceEvents(workspaceId: string) {
   return useQuery({
     queryKey: ['workspace-events', workspaceId],
-    queryFn: () => api.get<WorkspaceEventsPayload>(`/api/v1/workspaces/${workspaceId}/events`),
+    queryFn: () => getWorkspaceEvents(workspaceId),
     refetchInterval: (query) => (query.state.data?.data.pollIntervalSeconds ?? 10) * 1000,
   });
+}
+
+/**
+ * The reason code behind the message of a failed workspace: the one the
+ * message names, else the one the events give. They are read once per message,
+ * under a key of their own: a card neither polls nor follows the live updates.
+ */
+export function useFailureReason({ id, message }: Workspace, failed: boolean) {
+  const named = messageReason(message, []);
+  const events = useQuery({
+    enabled: failed && !!message && !named,
+    queryKey: ['workspace-failure', id, message],
+    queryFn: () => getWorkspaceEvents(id),
+    // Not found yet: the next visit asks again.
+    staleTime: (query) =>
+      messageReason(message, query.state.data?.data.events ?? []) ? Infinity : 0,
+  });
+  return named ?? messageReason(message, events.data?.data.events ?? []);
 }
 
 export function useQuota() {

@@ -101,6 +101,13 @@ it('names the cause the message carries, whatever the other alerts', async () =>
   expect(verdict()).toHaveTextContent(`CrashLoopBackOff ${crash}`);
 });
 
+it('shows the message of a failure when there is no event to switch to the details', async () => {
+  await open({ phase: 'Failed', message: crash });
+  expect(screen.queryByRole('button', { name: 'Detailed' })).toBeNull();
+  expect(verdict()).toHaveTextContent('A container of the desktop stops each time it starts');
+  expect(verdict()).toHaveTextContent(crash);
+});
+
 it('names the cause of the alert that says the same as the workspace', async () => {
   const message = 'policy "team": 3 running workspaces reached (3/3)';
   await open({ phase: 'Failed', message }, [
@@ -333,4 +340,8 @@ it('has the same words in both languages', () => {
       ? Object.entries(value).flatMap(([key, child]) => keys(child, `${path}.${key}`))
       : [path];
   expect(keys(fr.portal.events)).toEqual(keys(en.portal.events));
+  // The short cause of a card always has its sentence here.
+  expect(Object.keys(en.portal.events.reasons.workspace)).toEqual(
+    expect.arrayContaining(Object.keys(en.portal.events.causes)),
+  );
 });

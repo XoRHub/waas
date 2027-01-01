@@ -105,6 +105,19 @@ describe('admin users list', () => {
     ]);
   });
 
+  it('says when each signed in last, without the seconds', async () => {
+    const at = new Date();
+    at.setHours(9, 42, 7);
+    apiMock.route(USERS, [
+      account({ id: 'u-alice', username: 'alice', lastLoginAt: at.toISOString() }),
+      account({ id: 'u-bob', username: 'bob' }),
+    ]);
+    renderAsAdmin();
+    expect(cells(await rowOf('alice'))[8]).toMatch(/^Today, 9:42\sAM$/);
+    expect(cells(await rowOf('bob'))[8]).toBe(up.never);
+    expect(screen.getByText(up.lastLogin).textContent).not.toContain(' ');
+  });
+
   it('says that no policy applies, without a limit that would not hold', async () => {
     renderAsAdmin();
 

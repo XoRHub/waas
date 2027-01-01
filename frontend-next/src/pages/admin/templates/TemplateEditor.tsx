@@ -32,7 +32,7 @@ import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { reportInvalid, useStepParam } from '@/hooks/useSteps';
 import { useSuggestedName } from '@/hooks/useSuggestedName';
-import { RIGHT_GROUPS } from '@/lib/overrides';
+import { rightLabels } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { showSizing } from '@/lib/quantity';
 import { overheadSizing, templateSizing } from '@/lib/sizing';
@@ -587,14 +587,7 @@ export function TemplateEditor({
   const shown = yaml.typed ?? input;
   const shownProtocols = shown.protocols ?? [];
 
-  const allowed = input.overrides?.allowedFields ?? [];
-  const rightsShown = [
-    ...RIGHT_GROUPS.flatMap(([label, fields]) =>
-      fields.some((field) => allowed.includes(field)) ? [t(label)] : [],
-    ),
-    // A field the groups do not name yet keeps its own name.
-    ...allowed.filter((field) => !RIGHT_GROUPS.some(([, fields]) => fields.includes(field))),
-  ];
+  const rightsShown = rightLabels(t, input.overrides?.allowedFields ?? []);
 
   // The sections, as plain JSX constants: the tabs of a stored template
   // and the steps of a new one lay the same ones out.
@@ -859,6 +852,8 @@ export function TemplateEditor({
         description={shown.description}
         size={showSizing(templateSizing(shown))}
         protocol={(shownProtocols.find((p) => p.default) ?? shownProtocols[0])?.name ?? ''}
+        ready
+        meta={metaData}
       />
       {!yaml.on && place === (stepped ? 'access' : 'rights') && (
         <RightsPanel

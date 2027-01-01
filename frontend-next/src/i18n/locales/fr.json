@@ -208,6 +208,31 @@
         "PersistentVolumeClaim": "Volume",
         "Service": "Réseau"
       },
+      "causes": {
+        "WorkloadUpdateRejected": "refusé par Kubernetes",
+        "NamespacePodSecurityMismatch": "sécurité du namespace inadaptée",
+        "NameConflict": "nom déjà pris",
+        "PullSecretMissing": "identifiants de l’image absents",
+        "NoPolicyMatches": "aucune politique",
+        "ImageNotInCatalog": "image hors catalogue",
+        "ImageTagPolicy": "version de l’image refusée",
+        "ImageDisabled": "image désactivée",
+        "ImageNotAllowed": "accès refusé",
+        "ProtocolMismatch": "protocole indisponible",
+        "ResourcesOutOfBounds": "ressources hors limites",
+        "QuotaExceeded": "quota atteint",
+        "OverrideNotAllowed": "réglage non autorisé",
+        "PolicyCheckFailed": "droits non vérifiés",
+        "CrashLoopBackOff": "redémarre en boucle",
+        "ImagePullBackOff": "image non téléchargée",
+        "ErrImagePull": "image non téléchargée",
+        "InvalidImageName": "nom d’image invalide",
+        "CreateContainerConfigError": "conteneur non configuré",
+        "CreateContainerError": "conteneur non créé",
+        "RunContainerError": "conteneur non lancé",
+        "PodFailed": "pod en échec",
+        "Evicted": "évincé de son serveur"
+      },
       "reasons": {
         "workspace": {
           "Provisioning": "Le bureau se prépare",

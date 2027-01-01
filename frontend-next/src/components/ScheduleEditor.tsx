@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { nextOccurrence, validateCron, validateTimezone } from '@/lib/cron';
 import type { WorkspaceSchedule } from '@/types';
 
@@ -157,16 +158,19 @@ export function ScheduleEditor({
 
 const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
 
-/** Label for the next scheduled transition, in the viewer's locale. Further
- * than six days away, a weekday alone would read as this week's: add the date. */
+/** Label for the next scheduled transition, in the language of the page: the
+ * time alone today. Further than six days away, a weekday alone would read as
+ * this week's: add the date. */
 export function useNextTransitionLabel() {
   const { t } = useTranslation();
+  const language = usePageLanguage();
   return (next: { time: string; up: boolean } | undefined): string | null => {
     if (!next) return null;
     const at = new Date(next.time);
+    const today = at.toDateString() === new Date().toDateString();
     const far = at.getTime() - Date.now() > SIX_DAYS;
-    const when = at.toLocaleString(undefined, {
-      weekday: 'short',
+    const when = at.toLocaleString(language, {
+      ...(!today && { weekday: 'short' }),
       ...(far && { day: 'numeric', month: 'short' }),
       hour: '2-digit',
       minute: '2-digit',

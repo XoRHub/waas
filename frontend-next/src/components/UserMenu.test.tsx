@@ -34,6 +34,13 @@ it('links to the documentation and the issues in a new tab, above Sign out', asy
   expect(screen.queryByRole('menu')).toBeNull();
 });
 
+it('leaves the administration to the tab of the header', async () => {
+  signIn({ username: 'root', role: 'admin' });
+  renderWithProviders(<UserMenu />);
+  await userEvent.click(screen.getByRole('button'));
+  expect(screen.queryByRole('menuitem', { name: 'Administration' })).toBeNull();
+});
+
 it('shows the policy with the user, not as an entry, and nothing without one', async () => {
   signIn({ username: 'alice' });
   renderWithProviders(<UserMenu />);

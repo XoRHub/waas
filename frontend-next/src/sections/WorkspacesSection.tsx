@@ -10,6 +10,7 @@ import { OpenChoiceDialog } from '@/dialogs/OpenChoiceDialog';
 import {
   useCatalog,
   useDeleteWorkspace,
+  useFailureReason,
   useTemplates,
   useUpdateProfile,
   useWorkspaceAction,
@@ -142,6 +143,8 @@ function WorkspaceCard({
   const toggleDisabled = action.isPending || settling;
   const down = phase === 'Paused' || phase === 'Stopped';
   const failed = phase === 'Failed';
+  const reason = useFailureReason(workspace, failed);
+  const cause = reason && t(`portal.events.causes.${reason}`, { defaultValue: '' });
   const openLabel = () => {
     if (failed) return t('portal.seeProblem');
     if (phase === 'Paused') return t('portal.resumeAndOpen');
@@ -156,11 +159,11 @@ function WorkspaceCard({
       <SessionCard
         target={target}
         phase={phase}
-        stateNote={nextTransitionLabel(workspace.nextTransition)}
+        stateNote={failed ? cause : nextTransitionLabel(workspace.nextTransition)}
         specs={showSizing(workspaceSizing(workspace, template))}
         details={
           <>
-            {workspace.message && <p className="break-words">{workspace.message}</p>}
+            {!failed && workspace.message && <p className="break-words">{workspace.message}</p>}
             {/* Pause/resume denials (e.g. running workspace quota) would
                 otherwise be silent — the webhook message lands here. */}
             {action.isError && (

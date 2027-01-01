@@ -6,6 +6,7 @@ import { leftTo, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
+import { formatDateTime } from '@/lib/datetime';
 import { useToastStore } from '@/stores/toastStore';
 import type { User, Workspace } from '@/types';
 import { UserDetailPage } from './UserDetailPage';
@@ -177,6 +178,21 @@ describe('the page of an account', () => {
     expect(identity.getByText(up.roleUser)).toBeInTheDocument();
     expect(identity.getByText('devs')).toBeInTheDocument();
     expect(identity.getByText(up.never)).toBeInTheDocument();
+  });
+
+  it('dates the last sign-in without the seconds, which the audit keeps', async () => {
+    const at = new Date();
+    at.setHours(9, 42, 7);
+    apiMock.route('/api/v1/users/u-alice', { ...alice, lastLoginAt: at.toISOString() });
+    try {
+      await open();
+      expect(section(up.identity).getByText(/^Today, 9:42\sAM$/)).toBeInTheDocument();
+      expect(
+        section(up.activity).getByText(formatDateTime('2026-07-10T08:00:00Z')),
+      ).toHaveTextContent(/:00:00/);
+    } finally {
+      apiMock.route('/api/v1/users/u-alice', alice);
+    }
   });
 
   it('lists what this account owns, and nothing of the others', async () => {
