@@ -27,8 +27,8 @@
   // rest of the time they are the desktop's.
   let taken = { menu: false, escape: false };
   let lastActive = 0;
-  // What holds the keyboard in the client: it drops it when the page
-  // takes the focus away.
+  // What holds the keyboard in the client, or asked for it in vain
+  // (guardFocus): it drops it when the page takes the focus away.
   let held = null;
 
   // The user's key remap, for a KasmVNC client: keysym to keysym, null
@@ -229,6 +229,39 @@
     }
   };
 
+  // A client focuses itself once connected (KasmVNC 1.5.1: its canvas, or
+  // the text field of its IME mode), which takes the keyboard from wherever
+  // the user is, another pane of the split view included. It may while this
+  // page has the focus, or on a press: a client that prevents the press's
+  // default (KasmVNC on its canvas) has only its own focus() to get it.
+  // Not navigator.userActivation: a click elsewhere in the portal sets it
+  // here too.
+  const PRESS = /^((pointer|mouse)(down|up)|touch(start|end)|click)$/;
+  // The browser window coming back to the front may focus the client's
+  // window directly, without a word to this page.
+  const resume = () =>
+    setTimeout(() => {
+      const doc = held?.ownerDocument;
+      if (doc && doc.activeElement === doc.body) held.focus();
+    });
+  let guarded;
+  const guardFocus = () => {
+    try {
+      const win = frame.contentWindow;
+      const proto = win.HTMLElement.prototype;
+      if (proto === guarded) return;
+      const focus = proto.focus;
+      proto.focus = function (...args) {
+        if (document.hasFocus() || PRESS.test(win.event?.type)) return focus.apply(this, args);
+        held = this;
+        win.addEventListener('focus', resume, { once: true });
+      };
+      guarded = proto;
+    } catch {
+      // not the client's window
+    }
+  };
+
   // The portal's two shortcuts, and nothing else: they are kept from the
   // desktop, its listeners on the window included, and named to the
   // portal. No other key ever leaves this page.
@@ -258,7 +291,9 @@
     } catch {
       // not the client's window yet
     }
-    // As early: a frame may be drawn before the load event.
+    // As early: the client may connect, and a frame be drawn, before the
+    // load event.
+    guardFocus();
     watchFirstFrame();
   };
   const bindEarly = () => {
@@ -284,7 +319,7 @@
   frame.addEventListener('load', () => {
     const win = frame.contentWindow;
     const doc = frame.contentDocument;
-    held = null;
+    if (held?.ownerDocument !== doc) held = null;
     pressed.clear();
     clearInterval(binding);
     // A page that is not the client is an error page: wwt refusing the

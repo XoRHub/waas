@@ -535,11 +535,15 @@ describe('wrapper page script (wwt frame.js)', () => {
     expect(bell.muted).toBe(true);
   });
 
-  /** The client's canvas, which held the keyboard and lost it. */
-  const heldCanvas = () => {
+  const focusableCanvas = () => {
     const canvas = page.client.document.createElement('canvas');
     canvas.tabIndex = -1;
-    page.client.document.body.appendChild(canvas);
+    return page.client.document.body.appendChild(canvas);
+  };
+  /** The client's canvas, which held the keyboard and lost it. */
+  const heldCanvas = () => {
+    const canvas = focusableCanvas();
+    vi.spyOn(document, 'hasFocus').mockReturnValueOnce(true);
     canvas.focus();
     // The client drops its focus when the page takes it away.
     canvas.blur();
@@ -577,5 +581,69 @@ describe('wrapper page script (wwt frame.js)', () => {
 
     expect(document.activeElement).not.toBe(page.frame);
     expect(page.client.document.activeElement).not.toBe(canvas);
+  });
+
+  describe('a focus the client takes by itself', () => {
+    const active = () => page.client.document.activeElement;
+    let pageFocused: boolean;
+    beforeEach(() => {
+      pageFocused = false;
+      vi.spyOn(document, 'hasFocus').mockImplementation(() => pageFocused);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each(['before', 'after'])(
+      'is refused while the keyboard is elsewhere, and given once the portal hands it over (asked %s the load event)',
+      async (when) => {
+        if (when === 'after') page.loadClient();
+        const canvas = focusableCanvas();
+        canvas.focus();
+        expect(active()).not.toBe(canvas);
+        if (when === 'before') page.loadClient();
+
+        pageFocused = true;
+        window.dispatchEvent(new Event('focus'));
+        await vi.waitFor(() => expect(active()).toBe(canvas));
+      },
+    );
+
+    it('is given when the browser focuses the client directly, unless something there has it', async () => {
+      page.loadClient();
+      const canvas = focusableCanvas();
+      const other = focusableCanvas();
+      canvas.focus();
+      pageFocused = true;
+      page.client.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(active()).toBe(canvas));
+
+      canvas.blur();
+      pageFocused = false;
+      canvas.focus();
+      pageFocused = true;
+      page.client.dispatchEvent(new Event('focus'));
+      other.focus();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(active()).toBe(other);
+    });
+
+    it('goes through while the page has the keyboard: the client reloading itself', () => {
+      page.loadClient();
+      pageFocused = true;
+      const canvas = focusableCanvas();
+      canvas.focus();
+      expect(active()).toBe(canvas);
+    });
+
+    it.each([
+      ['mousedown', true],
+      ['touchstart', true],
+      ['mousemove', false],
+    ])('asked on a %s in the client: given is %s', (type, given) => {
+      page.loadClient();
+      const canvas = focusableCanvas();
+      canvas.addEventListener(type, () => canvas.focus());
+      canvas.dispatchEvent(new page.client.Event(type));
+      expect(active() === canvas).toBe(given);
+    });
   });
 });
