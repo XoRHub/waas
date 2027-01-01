@@ -185,7 +185,7 @@ describe('SessionCard protocols', () => {
 describe('SessionCard morph', () => {
   // Two elements with the same name would cancel the whole transition.
   it.each(['cards', 'list'])(
-    'tags the screen of the card a transition opens or leaves, and no other (%s)',
+    'tags the card a transition opens or leaves, and no other (%s)',
     (portalView) => {
       transition.url = '/workspaces/w1/connect';
       signIn({ username: 'marc', preferences: { portalView } });
@@ -203,13 +203,10 @@ describe('SessionCard morph', () => {
           ))}
         </>,
       );
-      const tagged = [...container.querySelectorAll<HTMLElement>('[style]')].filter(
-        (el) => el.style.viewTransitionName === 'workspace-open',
+      const tagged = [...container.children].map(
+        (el) => (el as HTMLElement).style.viewTransitionName,
       );
-      // The screen of w1 (its logo box in the list), not the card around it.
-      expect(tagged).toHaveLength(1);
-      expect(tagged[0]).toHaveClass(portalView === 'list' ? 'size-10' : 'card-stage');
-      expect(container.children[0]).toContainElement(tagged[0]);
+      expect(tagged).toEqual(['workspace-open', '']);
     },
   );
 });

@@ -10,7 +10,7 @@ export interface SessionLoaderLook {
   /** What is being opened: its name, its drawing on the small screen. */
   name?: string;
   logo?: ReactNode;
-  /** The small screen is the landing surface of the card screen's morph:
+  /** The small screen is the landing surface of the portal card's morph:
    *  one per page (see index.css, workspace-open). */
   morph?: boolean;
   /** When the wait began, if earlier than this loader. */

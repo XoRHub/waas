@@ -268,7 +268,7 @@ export function SessionCard({
   const reload = useReloadWorkspace();
   const protocolSwitch = useProtocolSwitch(target);
   // While a transition opens or leaves THIS target (the name must be unique
-  // per document): its screen morphs into the connect screen, and back.
+  // per document): the card morphs into the connect screen, and back.
   const morph = useViewTransitionState(target.connectUrl)
     ? { viewTransitionName: 'workspace-open' }
     : undefined;
@@ -412,9 +412,8 @@ export function SessionCard({
 
   if (list) {
     return (
-      <div className="session-row px-3.5 py-3 text-sm text-muted">
+      <div style={morph} className="session-row px-3.5 py-3 text-sm text-muted">
         <div
-          style={morph}
           className={`flex size-10 items-center justify-center rounded-control border border-line text-frame ${
             off ? 'bg-glass-idle' : 'bg-glass'
           }`}
@@ -455,11 +454,12 @@ export function SessionCard({
 
   return (
     <div
+      style={morph}
       className={`panel flex min-w-0 flex-col transition-shadow hover:shadow-card-hover motion-reduce:transition-none ${
         off ? 'shadow-card-idle' : ''
       } ${STAGES[tone]}`}
     >
-      <div style={morph} className="card-stage relative flex h-[122px] flex-col rounded-t-card">
+      <div className="card-stage relative flex h-[122px] flex-col rounded-t-card">
         <CardScreen label={target.subtitle} mono={!target.capabilities.hasPhase} off={off}>
           {logo}
         </CardScreen>

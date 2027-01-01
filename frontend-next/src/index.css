@@ -206,35 +206,29 @@ main :has(.fill-page:not([hidden] *)) {
   }
 }
 
-/* Card screen → small screen morph when opening a session in the same tab, and
-   back from the desktop to its card when leaving it. The drawn screen of the
-   card, or its logo box in the list, is tagged view-transition-name:
-   workspace-open for the length of the transition (SessionCard); on the
-   connect page the small screen carries the name, then the whole page once the
-   desktop is there. canMorph feature-detects support and
-   prefers-reduced-motion; the media query below is belt and braces. */
-::view-transition-group(workspace-open),
-::view-transition-old(workspace-open),
-::view-transition-new(workspace-open) {
-  overflow: hidden;
-  border-radius: var(--waas-radius-card);
-  animation-duration: 340ms;
-  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+/* Card → small screen morph when opening a session in the same tab, and
+   back from the desktop to its card when leaving it. The card is tagged
+   view-transition-name: workspace-open for the length of the transition
+   (SessionCard); on the connect page the small screen carries the name,
+   then the whole page once the desktop is there. canMorph feature-detects
+   support and prefers-reduced-motion; the media query below is belt and
+   braces. */
+::view-transition-group(workspace-open) {
+  animation-duration: 350ms;
+  /* Ease-out: fast growth out of the card, settling into place. */
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
-/* Cropped, never stretched: the two ends have very different shapes. */
 ::view-transition-old(workspace-open),
 ::view-transition-new(workspace-open) {
-  width: 100%;
+  animation-duration: 350ms;
+  /* Keep both snapshots filling the morphing group box — the card and
+     what it becomes have very different aspect ratios. */
   height: 100%;
-  object-fit: cover;
 }
-/* No page cross-fade, under a morph as under a slide: the page underneath is
-   the next one at once. */
-::view-transition-old(root) {
-  display: none;
-}
+::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
+  /* Keep the page cross-fade in step with the morph. */
+  animation-duration: 300ms;
 }
 
 /* A page of an area slides out, the next one in; what is around them stays
@@ -259,6 +253,12 @@ main :has(.fill-page:not([hidden] *)) {
 /* The page underneath is the new one already: a click goes to it. */
 ::view-transition {
   pointer-events: none;
+}
+:root:has([data-slide])::view-transition-old(root) {
+  display: none;
+}
+:root:has([data-slide])::view-transition-new(root) {
+  animation: none;
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */
