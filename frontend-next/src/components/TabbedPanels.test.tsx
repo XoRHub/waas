@@ -258,4 +258,22 @@ describe('TabbedPanels — tab row', () => {
     expect(screen.getByText('alpha content')).not.toBeVisible();
     expect(screen.getByRole('button', { name: 'Outer' })).toHaveAttribute('aria-current', 'true');
   });
+
+  it('reveals the panel of the first invalid field, whatever the later ones', () => {
+    renderWithProviders(
+      <form>
+        <TabbedPanels
+          tabs={['a', 'b'].map((id) => ({
+            id,
+            label: id,
+            content: <input aria-label={`${id}-input`} required />,
+          }))}
+        />
+      </form>,
+    );
+    fireEvent.invalid(screen.getByLabelText('a-input'));
+    fireEvent.invalid(screen.getByLabelText('b-input'));
+    expect(screen.getByLabelText('a-input')).toBeVisible();
+    expect(screen.getByLabelText('b-input')).not.toBeVisible();
+  });
 });

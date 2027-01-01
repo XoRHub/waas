@@ -256,7 +256,7 @@ describe('TemplatePage', () => {
     await screen.findByRole('heading', { level: 1, name: tp.new });
     await userEvent.type(nameField(), 'fresh');
     await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
-    await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
+    await userEvent.type(screen.getByRole('combobox', { name: tp.image }), 'img:1');
     await userEvent.click(continueButton());
     expect(address()).toBe(`${LIST}/new?step=connection`);
     await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
@@ -278,7 +278,7 @@ describe('TemplatePage', () => {
     expect(address()).toBe(`${LIST}/new`);
     await userEvent.type(nameField(), 'fresh');
     await userEvent.type(screen.getByLabelText(tp.displayName), 'Fresh');
-    await userEvent.type(screen.getByLabelText(tp.image), 'img:1');
+    await userEvent.type(screen.getByRole('combobox', { name: tp.image }), 'img:1');
     await userEvent.click(continueButton());
     expect(address()).toBe(`${LIST}/new?step=connection`);
     // A step is no other page: nothing asks before it is left.
@@ -412,7 +412,7 @@ describe('TemplatePage', () => {
     apiMock.route('/api/v1/admin/images', [catalog]);
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, fromImage('reg/firefox:2')]);
     await waitFor(() => expect(nameField()).toHaveValue('fire-fox'));
-    expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2');
+    expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('reg/firefox:2');
     expect(screen.getByLabelText(tp.displayName)).toHaveValue('Fire Fox');
     expect(description()).toHaveValue('A browser');
     await mode('YAML');
@@ -430,7 +430,7 @@ describe('TemplatePage', () => {
     apiMock.route('/api/v1/admin/images', [catalog]);
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('evil/image:1'));
     expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
-    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('');
   });
 
   /** Holds the images back; the function returned lets them arrive. */
@@ -451,9 +451,9 @@ describe('TemplatePage', () => {
   it('leaves an image typed while the catalogs were read', async () => {
     const arrive = holdImages();
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
-    await userEvent.type(await screen.findByLabelText(tp.image), 'mine:1');
+    await userEvent.type(await screen.findByRole('combobox', { name: tp.image }), 'mine:1');
     await arrive();
-    expect(screen.getByLabelText(tp.image)).toHaveValue('mine:1');
+    expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('mine:1');
     expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
     expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
   });
@@ -461,12 +461,14 @@ describe('TemplatePage', () => {
   it('keeps the pick pending while the YAML is written', async () => {
     const arrive = holdImages();
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
-    await screen.findByLabelText(tp.image);
+    await screen.findByRole('combobox', { name: tp.image });
     await mode('YAML');
     await arrive();
     expect(yamlEditor().value).not.toContain('reg/firefox:2');
     await mode(en.admin.editor.modeSteps);
-    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('reg/firefox:2'),
+    );
   });
 
   it('keeps the pick while the images cannot be read', async () => {
@@ -475,19 +477,21 @@ describe('TemplatePage', () => {
       path === '/api/v1/admin/images' ? Promise.reject(new Error('down')) : serve(path),
     );
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
-    await screen.findByLabelText(tp.image);
+    await screen.findByRole('combobox', { name: tp.image });
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(screen.queryByText(tp.imagePickMissing)).toBeNull();
     apiMock.api.get.mockImplementation(serve);
     await poll();
-    await waitFor(() => expect(screen.getByLabelText(tp.image)).toHaveValue('reg/firefox:2'));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('reg/firefox:2'),
+    );
   });
 
   it('takes nothing from a disabled catalog, even an image it lists', async () => {
     apiMock.route('/api/v1/admin/images', [{ ...catalog, enabled: false }]);
     renderPage(`${LIST}/new`, <TemplatePage />, fromImage('reg/firefox:2'));
     expect(await screen.findByText(tp.imagePickMissing)).toBeInTheDocument();
-    expect(screen.getByLabelText(tp.image)).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue('');
     expect(screen.getByLabelText(tp.displayName)).toHaveValue('');
   });
 

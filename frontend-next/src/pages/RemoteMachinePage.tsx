@@ -1,10 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { CardPreview } from '@/components/CardPreview';
 import { DialogActions } from '@/components/DialogActions';
 import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
-import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
-import { OpenedLogo } from '@/components/SessionCard';
+import { ProtocolParamsForm } from '@/components/ProtocolTabs';
+import { ReviewList } from '@/components/ReviewList';
+import { OpenedLogo, TargetLogo } from '@/components/SessionCard';
+import { StepActions } from '@/components/StepActions';
+import { StepPanels } from '@/components/StepPanels';
+import { TabbedPanels } from '@/components/TabbedPanels';
 import {
   useProtocolMeta,
   useQuota,
@@ -15,10 +20,27 @@ import { useEvents } from '@/hooks/useEvents';
 import { useLatch } from '@/hooks/useLatch';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
+import { useSteps } from '@/hooks/useSteps';
 import { sameOverride } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
 import { targetFromRemote } from '@/lib/target';
-import { defaultPort } from '@/lib/viewers/registry';
+import { defaultPort, protocolMetaOf } from '@/lib/viewers/registry';
+import {
+  heldCredentials,
+  isSftp,
+  NO_CREDENTIALS,
+  sentCredentials,
+  storedName,
+  type CredentialKey,
+} from '@/pages/remoteMachine/credentials';
+import {
+  CredentialsSection,
+  type CredentialInputs,
+} from '@/pages/remoteMachine/CredentialsSection';
+import { FilesSection } from '@/pages/remoteMachine/FilesSection';
+import { MachineSection, type Machine } from '@/pages/remoteMachine/MachineSection';
+import { ProtocolPanels } from '@/pages/remoteMachine/ProtocolPanels';
+import { machineReview, SECTIONS, type Section } from '@/pages/remoteMachine/review';
 import { toastSuccess } from '@/stores/toastStore';
 import type { RemoteProtocol, RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 
@@ -72,32 +94,46 @@ function RemoteMachine({ id }: { id?: string }) {
   );
 }
 
-// The endpoints as a save would send them.
+// The endpoints as a save sends them.
 const cleaned = (protocols: RemoteProtocol[]) =>
   protocols.map((p) => {
     const params = Object.fromEntries(Object.entries(p.params ?? {}).filter(([, v]) => v !== ''));
     return { ...p, params: Object.keys(params).length > 0 ? params : undefined };
   });
-// An absent default means no.
-const comparable = (protocols: RemoteProtocol[]) =>
-  cleaned(protocols).map((p) => ({ ...p, default: !!p.default }));
+/** What each section shows of them, to compare. */
+const shownIn = (protocols: RemoteProtocol[]) => {
+  const byName = (shown: (p: RemoteProtocol) => unknown) =>
+    Object.fromEntries(cleaned(protocols).map((p) => [p.name, shown(p)]));
+  return {
+    // An absent default means no.
+    machine: protocols.map((p) => ({ name: p.name, port: p.port, default: !!p.default })),
+    files: byName(({ files, sftp }) => ({ files, sftp })),
+    settings: byName((p) => p.params),
+  };
+};
 
-// Credentials are write-only (stored in a Kubernetes Secret server-side,
-// never echoed back) and never leave this component's state but to be saved;
-// the per-protocol endpoints use the SAME tabs + registry-driven form as every
-// other protocol surface. The protocols a machine may serve and their ports
-// come from the registry (/meta/protocols).
+const STEPS = [...SECTIONS, 'check'] as const;
+
+/**
+ * The form of a machine: its state and its save. A new one goes through the
+ * sections as steps, a stored one shows them as tabs. Credentials are
+ * write-only (stored in a Kubernetes Secret server-side, never echoed back)
+ * and never leave this component's state but to be saved. The protocols a
+ * machine may serve and their ports come from the registry (/meta/protocols).
+ */
 function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
   // The list is polled: edits compare with the machine as it was opened.
   const [remote] = useState(opened);
   const { t } = useTranslation();
-  const meta = useProtocolMeta();
-  const metaData = meta.data?.data;
+  const metaData = useProtocolMeta().data?.data;
   const portOf = (name: string) => defaultPort(metaData, name, { remote: true });
   const save = useSaveRemoteWorkspace({ inlineError: true });
-  const [name, setName] = useState(remote?.name ?? '');
-  const [hostname, setHostname] = useState(remote?.hostname ?? '');
-  const [macAddress, setMacAddress] = useState(remote?.macAddress ?? '');
+  const [openedMachine] = useState<Machine>({
+    name: remote?.name ?? '',
+    hostname: remote?.hostname ?? '',
+    macAddress: remote?.macAddress ?? '',
+  });
+  const [machine, setMachine] = useState(openedMachine);
   // One endpoint per protocol, same rules as the admin template editor:
   // unique names, one default. Legacy rows are synthesized by the target
   // adapter (single entry). A new machine starts on ssh (editor choice).
@@ -117,63 +153,42 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
   const protocols = edited ?? seed;
   const setProtocols = (update: (prev: RemoteProtocol[]) => RemoteProtocol[]) =>
     setEdited((prev) => update(prev ?? protocols));
+  const patchProtocol = (name: string, change: Partial<RemoteProtocol>) =>
+    setProtocols((prev) => prev.map((p) => (p.name === name ? { ...p, ...change } : p)));
   const [tab, setTab] = useState(() => protocols[0]?.name ?? '');
-  const [creds, setCreds] = useState({
-    username: '',
-    password: '',
-    privateKey: '',
-    passphrase: '',
-    sftpUsername: '',
-    sftpPassword: '',
-    sftpPrivateKey: '',
-    sftpPassphrase: '',
-  });
+  const [typed, setTyped] = useState(NO_CREDENTIALS);
 
   const names = protocols.map((p) => p.name);
-  const current = protocols.find((p) => p.name === tab);
-  const metaOf = (name?: string) => metaData?.find((p) => p.name === name);
-  // The endpoints whose Files (SFTP) need an SSH login of their own (vnc:
-  // the screen's password is not an SSH one).
-  const sftpLogin = protocols.some((p) => p.files && metaOf(p.name)?.remoteSftpLogin);
+  const ownLogin = (name: string) => !!protocolMetaOf(metaData, name)?.remoteSftpLogin;
   // The server deletes stored secrets once their target moves: every one on
-  // another host, the SSH login on another SSH port.
+  // another host, the SSH login of the files on another SSH port.
   const sftpPortOf = (list: { name: string; sftp?: { port?: number } }[]) =>
-    list.find((p) => metaOf(p.name)?.remoteSftpLogin)?.sftp?.port || 22;
-  const hostMoved = !!remote && hostname.trim().toLowerCase() !== remote.hostname.toLowerCase();
+    list.find((p) => ownLogin(p.name))?.sftp?.port || 22;
+  const hostMoved =
+    !!remote && machine.hostname.trim().toLowerCase() !== remote.hostname.toLowerCase();
   const sftpMoved =
     !!remote &&
     (hostMoved || sftpPortOf(protocols) !== sftpPortOf(targetFromRemote(remote).protocols));
-  const keeps = (key: keyof typeof creds) =>
-    !!remote && !(key.startsWith('sftp') ? sftpMoved : hostMoved && key !== 'username');
-  // Stored or being typed: a username and a password or key, the rule the
-  // server applies before it serves any file.
-  const hasCred = (key: keyof typeof creds, stored: string) =>
-    creds[key] !== '' || (!sftpMoved && !!remote?.credentialKeys?.includes(stored));
-  const sftpLoginSet =
-    hasCred('sftpUsername', 'sftp-username') &&
-    (hasCred('sftpPassword', 'sftp-password') || hasCred('sftpPrivateKey', 'sftp-private-key'));
-  // A pre-lot-4 body the browser still caches has no remoteAllowed.
-  const unused = (metaData ?? [])
-    .filter((p) => (p.remoteAllowed ?? false) && !names.includes(p.name))
-    .map((p) => p.name);
-  const patchCurrent = (patch: Partial<RemoteProtocol>) =>
-    setProtocols((prev) => prev.map((p) => (p.name === tab ? { ...p, ...patch } : p)));
-  const addProtocol = (name: string) => {
-    setProtocols((prev) => addProtocolEntry<RemoteProtocol>(prev, { name, port: portOf(name) }));
-    setTab(name);
-  };
-  const removeProtocol = (name: string) => {
-    const next = removeProtocolEntry(protocols, name);
-    setEdited(next);
-    setTab(next[0]?.name ?? '');
-  };
+  const stored = remote?.credentialKeys ?? [];
+  const keeps = (key: CredentialKey) =>
+    stored.includes(storedName(key)) &&
+    !(isSftp(key) ? sftpMoved : hostMoved && key !== 'username');
+  const credentials = sentCredentials(
+    typed,
+    protocols.some((p) => p.files && ownLogin(p.name)),
+  );
+  const held = heldCredentials(credentials, keeps);
 
-  const changed =
-    name !== (remote?.name ?? '') ||
-    hostname !== (remote?.hostname ?? '') ||
-    macAddress !== (remote?.macAddress ?? '') ||
-    !sameOverride(comparable(protocols), comparable(seed)) ||
-    Object.values(creds).some((value) => value !== '');
+  const [now, was] = [shownIn(protocols), shownIn(seed)];
+  const typedIn = (sftp: boolean) =>
+    Object.entries(typed).some(([key, value]) => value !== '' && isSftp(key) === sftp);
+  const changedIn: Record<Section, boolean> = {
+    machine: !sameOverride(machine, openedMachine) || !sameOverride(now.machine, was.machine),
+    credentials: typedIn(false),
+    files: typedIn(true) || !sameOverride(now.files, was.files),
+    settings: !sameOverride(now.settings, was.settings),
+  };
+  const changed = Object.values(changedIn).includes(true);
   const toPortal = useToPortal();
   const guard = useLeaveGuard({
     changed,
@@ -181,28 +196,34 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
     title: t('remote.leaveTitle'),
   });
 
+  // In the address: the section of a stored machine, the step of a new one.
+  const [params, setParams] = useSearchParams();
+  // Nothing typed survives a reload: it starts over, and the address with it,
+  // which would otherwise lead on as soon as the first step is filled in.
+  const unset = machine.name === '' || machine.hostname === '';
+  const nav = useSteps({ steps: STEPS, unset });
+  const astray = !remote && unset && (params.get('step') ?? STEPS[0]) !== STEPS[0];
+  useEffect(() => {
+    if (astray) setParams({}, { replace: true });
+  }, [astray, setParams]);
+
   // Taken by a save, given back only by its failure: isPending comes a render
   // late, and a saved page is still there for the length of the transition.
   const sent = useRef(false);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (sent.current) return;
+    if (!remote && !nav.last) {
+      nav.open(STEPS[nav.position + 1]);
+      return;
+    }
+    if (sent.current || (!remote && nav.held())) return;
     sent.current = true;
-    // Empty fields are omitted = "keep the stored value" on edit; the SSH
-    // login of the files only goes with its fieldset on screen.
-    const credentials = Object.fromEntries(
-      Object.entries(creds).filter(([k, v]) => v !== '' && (sftpLogin || !k.startsWith('sftp'))),
-    ) as NonNullable<RemoteWorkspaceInput['credentials']>;
-    // guacd uses a key over the password: a new password alone replaces
-    // the stored key, which the form could not remove otherwise.
-    if (credentials.sftpPassword && !credentials.sftpPrivateKey)
-      Object.assign(credentials, { sftpPrivateKey: '', sftpPassphrase: '' });
     const input: RemoteWorkspaceInput = {
-      name,
-      hostname,
+      name: machine.name,
+      hostname: machine.hostname,
       protocols: cleaned(protocols),
-      macAddress: macAddress.trim() || undefined,
+      macAddress: machine.macAddress.trim() || undefined,
       credentials: Object.keys(credentials).length > 0 ? credentials : undefined,
     };
     save.mutate(
@@ -219,245 +240,181 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
     );
   };
 
-  const keyField = (key: keyof typeof creds, label: string) => (
-    <label className="block">
-      <span className="text-xs text-muted">{label}</span>
-      <textarea
-        rows={3}
-        autoComplete="off"
-        spellCheck={false}
-        className="field-sm mt-0.5 font-mono text-xs"
-        placeholder={keeps(key) ? t('remote.keepStored') : '-----BEGIN OPENSSH PRIVATE KEY-----'}
-        value={creds[key]}
-        onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
+  const inputs: CredentialInputs = {
+    values: typed,
+    onChange: (change) => setTyped((prev) => ({ ...prev, ...change })),
+    keeps,
+  };
+  // The protocol shown is the same one in both sections that have tabs.
+  const tabs = { protocols, active: tab, onSelect: setTab };
+  const content: Record<Section, ReactNode> = {
+    machine: (
+      <MachineSection
+        {...tabs}
+        machine={machine}
+        onChange={(change) => setMachine((prev) => ({ ...prev, ...change }))}
+        onPatch={patchProtocol}
+        onMakeDefault={(name) => setProtocols((prev) => makeDefaultProtocol(prev, name))}
+        // A pre-lot-4 body the browser still caches has no remoteAllowed.
+        addable={(metaData ?? [])
+          .filter((p) => (p.remoteAllowed ?? false) && !names.includes(p.name))
+          .map((p) => p.name)}
+        onAdd={(name) => {
+          setProtocols((prev) =>
+            addProtocolEntry<RemoteProtocol>(prev, { name, port: portOf(name) }),
+          );
+          setTab(name);
+        }}
+        onRemove={(name) => {
+          const next = removeProtocolEntry(protocols, name);
+          setEdited(next);
+          setTab(next[0]?.name ?? '');
+        }}
       />
-    </label>
-  );
-  const credField = (key: keyof typeof creds, label: string, type = 'text') => (
-    <label className="block">
-      <span className="text-xs text-muted">{label}</span>
-      <input
-        type={type}
-        // Never the portal's own password, which browsers fill in on "off".
-        autoComplete={type === 'password' ? 'new-password' : 'off'}
-        className="field-sm mt-0.5"
-        placeholder={keeps(key) ? t('remote.keepStored') : ''}
-        value={creds[key]}
-        onChange={(e) => setCreds((c) => ({ ...c, [key]: e.target.value }))}
+    ),
+    credentials: <CredentialsSection inputs={inputs} protocols={protocols} />,
+    files: (
+      <FilesSection
+        protocols={protocols}
+        meta={metaData}
+        onPatch={patchProtocol}
+        inputs={inputs}
+        loginSet={
+          held.includes('sftpUsername') &&
+          (held.includes('sftpPassword') || held.includes('sftpPrivateKey'))
+        }
       />
-    </label>
+    ),
+    // The owner may tune any non-platform param.
+    settings: (
+      <ProtocolPanels {...tabs}>
+        {({ name, params: values = {} }) => (
+          <ProtocolParamsForm
+            meta={metaData}
+            protocol={name}
+            values={values}
+            onChange={(param, value) => {
+              const params = { ...values };
+              if (value === '') delete params[param];
+              else params[param] = value;
+              patchProtocol(name, { params });
+            }}
+          />
+        )}
+      </ProtocolPanels>
+    ),
+  };
+  // An edit made during a save would be left behind with the page. The way from
+  // a section to another stays usable.
+  const section = (id: Section) => (
+    <fieldset disabled={save.isPending} className="contents">
+      {content[id]}
+    </fieldset>
   );
+
+  const target = targetFromRemote({
+    id: '',
+    protocol: '',
+    port: 0,
+    ...machine,
+    protocols,
+  } as RemoteWorkspace);
+  const aside = (
+    <CardPreview
+      remote
+      title={t('portal.create.preview')}
+      label={machine.hostname || t('remote.hostname')}
+      logo={<TargetLogo target={target} protocol={target.defaultProtocol} size={36} />}
+      name={machine.name || t('remote.previewName')}
+      description={
+        held.length > 0
+          ? t('remote.credentialsStored', { keys: held.map(storedName).sort().join(', ') })
+          : t('remote.noCredentials')
+      }
+      specs={machine.macAddress.trim() && `WoL ${machine.macAddress.trim()}`}
+      protocols={[
+        target.defaultProtocol,
+        ...names.filter((name) => name !== target.defaultProtocol),
+      ]}
+    />
+  );
+  const onCancel = () => toPortal('remote');
 
   return (
     <>
-      <form onSubmit={onSubmit}>
-        {/* An edit made during a save would be left behind with the page. */}
-        <fieldset disabled={save.isPending} className="contents">
-          <div className="max-w-2xl space-y-5 pb-8">
-            <label className="block">
-              <span className="text-sm text-muted">{t('remote.name')}</span>
-              <input
-                required
-                maxLength={100}
-                className="field mt-1"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label className="block">
-              <span className="text-sm text-muted">{t('remote.hostname')}</span>
-              <input
-                required
-                className="field mt-1 font-mono text-sm"
-                placeholder="203.0.113.10"
-                value={hostname}
-                onChange={(e) => setHostname(e.target.value)}
-              />
-            </label>
-            <label className="block">
-              <span className="text-sm text-muted">{t('remote.mac')}</span>
-              <input
-                className="field mt-1 font-mono text-sm"
-                placeholder="aa:bb:cc:dd:ee:ff"
-                value={macAddress}
-                onChange={(e) => setMacAddress(e.target.value)}
-              />
-              <span className="mt-0.5 block text-xs text-muted">{t('remote.macHint')}</span>
-            </label>
-
-            {/* One tab per endpoint the machine serves — the same tabs and
-            registry-driven form as connection settings and the admin
-            template editor. The owner may tune any non-platform param. */}
-            <fieldset className="space-y-3 rounded-lg border border-line p-3">
-              <legend className="px-1 text-sm text-muted">{t('portal.connection')}</legend>
-              <ProtocolTabs
-                protocols={names}
-                active={tab}
-                onSelect={setTab}
-                badge={(p) =>
-                  protocols.find((x) => x.name === p)?.default ? (
-                    <span className="text-[10px]" title={t('portal.protocolDefault')}>
-                      ●
-                    </span>
-                  ) : null
-                }
-                addable={unused}
-                onAdd={addProtocol}
-                onRemove={removeProtocol}
-              />
-              {current && (
-                <>
-                  <div className="flex items-end gap-3">
-                    <label className="block w-28">
-                      <span className="text-xs text-muted">{t('portal.port')}</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={65535}
-                        required
-                        className="field-sm mt-0.5"
-                        value={current.port || ''}
-                        onChange={(e) => patchCurrent({ port: Number(e.target.value) })}
-                      />
-                    </label>
-                    <label className="flex items-center gap-1.5 pb-2 text-sm text-muted">
-                      <input
-                        type="radio"
-                        name="remote-default-protocol"
-                        checked={!!current.default}
-                        onChange={() => setProtocols((prev) => makeDefaultProtocol(prev, tab))}
-                      />
-                      {t('portal.protocolDefault')}
-                    </label>
-                  </div>
-                  {metaOf(current.name)?.remoteSftp && (
-                    <div>
-                      <label className="flex items-center gap-1.5 text-sm text-muted">
-                        <input
-                          type="checkbox"
-                          checked={!!current.files}
-                          onChange={(e) => patchCurrent({ files: e.target.checked || undefined })}
-                        />
-                        {t('remote.files')}
-                      </label>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {t(
-                          metaOf(current.name)?.remoteSftpLogin
-                            ? 'remote.filesHintLogin'
-                            : 'remote.filesHint',
-                        )}
-                      </p>
-                      {current.files && metaOf(current.name)?.remoteSftpLogin && (
-                        <div className="mt-2 flex items-end gap-3">
-                          <label className="block w-28">
-                            <span className="text-xs text-muted">{t('remote.sftpPort')}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={65535}
-                              placeholder="22"
-                              className="field-sm mt-0.5"
-                              value={current.sftp?.port || ''}
-                              onChange={(e) =>
-                                patchCurrent({
-                                  sftp: {
-                                    ...current.sftp,
-                                    port: Number(e.target.value) || undefined,
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="block flex-1">
-                            <span className="text-xs text-muted">{t('remote.sftpHostKey')}</span>
-                            <input
-                              autoComplete="off"
-                              spellCheck={false}
-                              placeholder="203.0.113.10 ssh-ed25519 AAAA…"
-                              className="field-sm mt-0.5 font-mono text-xs"
-                              value={current.sftp?.hostKey ?? ''}
-                              onChange={(e) =>
-                                patchCurrent({
-                                  sftp: { ...current.sftp, hostKey: e.target.value || undefined },
-                                })
-                              }
-                            />
-                          </label>
-                        </div>
-                      )}
-                      {current.files &&
-                        !(metaOf(current.name)?.remoteSftpLogin
-                          ? current.sftp?.hostKey
-                          : current.params?.['host-key']) && (
-                          <p className="mt-0.5 text-xs text-wait-fg">
-                            {t(
-                              metaOf(current.name)?.remoteSftpLogin
-                                ? 'remote.filesNoSftpHostKey'
-                                : 'remote.filesNoHostKey',
-                            )}
-                          </p>
-                        )}
-                    </div>
+      {/* The steps check their own fields. */}
+      <form onSubmit={onSubmit} noValidate={!remote}>
+        <div className="pb-8">
+          {remote ? (
+            <>
+              {/* Above the sections: what moves and what it deletes are not in
+                  the same one. */}
+              <div role="status" className="space-y-1 text-xs text-wait-fg not-empty:mb-4">
+                {hostMoved &&
+                  stored.some((k) => ['password', 'private-key', 'passphrase'].includes(k)) && (
+                    <p>{t('remote.hostMoved')}</p>
                   )}
-                  <ProtocolParamsForm
-                    key={current.name}
-                    meta={metaData}
-                    protocol={current.name}
-                    values={current.params ?? {}}
-                    onChange={(name, value) => {
-                      const params = { ...current.params };
-                      if (value === '') delete params[name];
-                      else params[name] = value;
-                      patchCurrent({ params });
-                    }}
-                  />
-                </>
-              )}
-            </fieldset>
-
-            <fieldset className="space-y-2 rounded-lg border border-line p-3">
-              <legend className="px-1 text-sm text-muted">{t('remote.credentials')}</legend>
-              <p className="text-xs text-muted">{t('remote.credentialsHint')}</p>
-              {hostMoved &&
-                remote?.credentialKeys?.some((k) =>
-                  ['password', 'private-key', 'passphrase'].includes(k),
-                ) && <p className="text-xs text-wait-fg">{t('remote.hostMoved')}</p>}
-              {credField('username', t('remote.username'))}
-              {credField('password', t('remote.password'), 'password')}
-              {names.includes('ssh') && (
-                <>
-                  {keyField('privateKey', t('remote.privateKey'))}
-                  {credField('passphrase', t('remote.passphrase'), 'password')}
-                </>
-              )}
-            </fieldset>
-
-            {sftpLogin && (
-              <fieldset className="space-y-2 rounded-lg border border-line p-3">
-                <legend className="px-1 text-sm text-muted">{t('remote.sftpLogin')}</legend>
-                <p className="text-xs text-muted">{t('remote.sftpLoginHint')}</p>
-                {sftpMoved && remote?.credentialKeys?.some((k) => k.startsWith('sftp-')) && (
-                  <p className="text-xs text-wait-fg">{t('remote.sftpLoginMoved')}</p>
-                )}
-                {!sftpLoginSet && (
-                  <p className="text-xs text-wait-fg">{t('remote.sftpLoginMissing')}</p>
-                )}
-                {credField('sftpUsername', t('remote.sftpUsername'))}
-                {credField('sftpPassword', t('remote.sftpPassword'), 'password')}
-                {keyField('sftpPrivateKey', t('remote.sftpPrivateKey'))}
-                {credField('sftpPassphrase', t('remote.sftpPassphrase'), 'password')}
-              </fieldset>
-            )}
-          </div>
-        </fieldset>
+                {sftpMoved && stored.some(isSftp) && <p>{t('remote.sftpLoginMoved')}</p>}
+              </div>
+              <TabbedPanels
+                // For a reload; not in the history: back leaves the page.
+                active={params.get('section') ?? SECTIONS[0]}
+                onSelect={(section) => setParams({ section }, { replace: true })}
+                tabs={SECTIONS.map((id) => ({
+                  id,
+                  label: t(`remote.sections.${id}`),
+                  changed: changedIn[id],
+                  content: section(id),
+                }))}
+                aside={aside}
+              />
+            </>
+          ) : (
+            <StepPanels
+              steps={STEPS.map((id) => ({
+                id,
+                label: t(`remote.sections.${id}`),
+                title: t(`remote.title.${id}`),
+                intro: t(`remote.intro.${id}`),
+                content:
+                  id === 'check' ? (
+                    <ReviewList
+                      groups={machineReview({
+                        t,
+                        onEdit: nav.open,
+                        machine,
+                        protocols: cleaned(protocols),
+                        meta: metaData,
+                        held,
+                      })}
+                    />
+                  ) : (
+                    section(id)
+                  ),
+              }))}
+              nav={nav}
+              asideFrom="lg"
+              aside={aside}
+            />
+          )}
+        </div>
         <FormFooter className="-mx-4 sm:-mx-9">
-          <DialogActions
-            error={save.error?.message}
-            onCancel={() => toPortal('remote')}
-            label={remote ? t('app.save') : t('app.create')}
-            disabled={save.isPending}
-            changed={changed}
-          />
+          {remote ? (
+            <DialogActions
+              error={save.error?.message}
+              onCancel={onCancel}
+              label={t('app.save')}
+              disabled={save.isPending}
+              changed={changed}
+            />
+          ) : (
+            <StepActions
+              nav={nav}
+              error={save.error?.message}
+              onCancel={onCancel}
+              disabled={save.isPending}
+            />
+          )}
         </FormFooter>
       </form>
       {guard.dialog}

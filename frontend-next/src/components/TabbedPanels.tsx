@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFirstInvalid } from '@/lib/invalid';
 
 export interface PanelTab {
   id: string;
@@ -160,6 +161,8 @@ export function TabbedPanels({
   // so the browser can focus it and show its bubble.
   const onInvalidCapture = (event: FormEvent) => {
     let el = event.target as HTMLElement | null;
+    // A later one would take the panel away from the first.
+    if (el && !isFirstInvalid(el)) return;
     while (el) {
       const panel = el.closest('[data-panel]');
       if (!(panel instanceof HTMLElement) || !panel.dataset.panel) return;

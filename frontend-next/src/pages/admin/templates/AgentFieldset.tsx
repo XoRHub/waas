@@ -1,7 +1,7 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '@/components/InfoTip';
 import type { ProtocolAgent, ProtocolMeta } from '@/types';
+import { Field } from './fields';
 import { ResourcesFieldset } from './ResourcesFieldset';
 
 /** Only what differs from the defaults reaches the CR: an emptied field
@@ -49,7 +49,6 @@ export function AgentFieldset({
   onChange: (agent: ProtocolAgent | undefined) => void;
 }) {
   const { t } = useTranslation();
-  const uploadHintId = useId();
   const features = meta?.agentFeatures ?? [];
   if (features.length === 0) return null;
   const optIn = !!meta?.agentOptIn;
@@ -85,22 +84,17 @@ export function AgentFieldset({
         <p className="text-xs text-muted">{t('admin.templatesPage.agentDisabledHint')}</p>
       )}
       {enabled && features.includes('files') && (
-        <div>
-          <label className="block sm:w-1/4">
-            <span className="text-xs text-muted">{t('admin.templatesPage.agentMaxUpload')}</span>
-            <input
-              className="field-sm mt-0.5 font-mono"
-              aria-describedby={uploadHintId}
-              placeholder={defaults?.maxUploadSize}
-              value={agent?.files?.maxUploadSize ?? ''}
-              onChange={(e) => patch({ files: { maxUploadSize: e.target.value || undefined } })}
-            />
-          </label>
-          {/* Outside the label: a hint is a description, not part of the name. */}
-          <p id={uploadHintId} className="text-xs text-muted">
-            {t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
-          </p>
-        </div>
+        <Field
+          label={t('admin.templatesPage.agentMaxUpload')}
+          hint={t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
+        >
+          <input
+            className="field-sm max-w-44 font-mono"
+            placeholder={defaults?.maxUploadSize}
+            value={agent?.files?.maxUploadSize ?? ''}
+            onChange={(e) => patch({ files: { maxUploadSize: e.target.value || undefined } })}
+          />
+        </Field>
       )}
       {enabled && (
         <>

@@ -85,8 +85,9 @@ body {
 @utility btn-destroy {
   @apply btn bg-danger font-semibold text-surface hover:bg-danger/90;
 }
+/* disabled:opacity-100: iOS fades a disabled field on its own. */
 @utility field {
-  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:opacity-50;
+  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:bg-soft disabled:text-muted disabled:opacity-100 aria-invalid:border-danger pointer-coarse:min-h-11;
 }
 @utility field-sm {
   @apply field py-1.5 text-sm;

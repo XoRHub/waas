@@ -2,10 +2,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { address, browserBack, leftTo, poll, portalTab, renderPage } from '@/test/page';
+import {
+  address,
+  browserBack,
+  browserForward,
+  leftTo,
+  poll,
+  portalTab,
+  renderPage,
+  tabName,
+} from '@/test/page';
 import { signIn } from '@/test/render';
+import { create, goTo, step, stepButton, stepStates, submit } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
+import en from '@/i18n/locales/en.json';
 import type { RemoteWorkspace, RemoteWorkspaceInput } from '@/types';
 import { RemoteMachinePage } from './RemoteMachinePage';
 
@@ -33,8 +44,24 @@ const show = async (remote?: RemoteWorkspace) => {
     '/',
     remote ? `/remote/${remote.id}/edit` : '/remote/new',
   ]);
-  await screen.findByRole('button', { name: remote ? 'Save' : 'Create' });
+  await screen.findByRole('button', { name: remote ? 'Save' : 'Continue' });
   return view;
+};
+
+/** To a section of a stored machine. */
+const openTab = (name: string) =>
+  userEvent.click(screen.getByRole('button', { name: tabName(name) }));
+const nameField = () => screen.getByRole('textbox', { name: 'Name' });
+const hostField = () => screen.getByRole('textbox', { name: 'Host or IP' });
+const port = () => screen.getByRole('spinbutton', { name: 'Port' });
+const identify = async () => {
+  await userEvent.type(nameField(), 'lab');
+  await userEvent.type(hostField(), 'h');
+};
+/** To the credentials of a new machine. */
+const signInAs = async (name: string) => {
+  await goTo('Credentials');
+  await userEvent.type(screen.getByRole('textbox', { name: 'Username' }), name);
 };
 
 describe('RemoteMachinePage', () => {
@@ -124,13 +151,14 @@ describe('RemoteMachinePage', () => {
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
   });
 
-  it('registers a machine: ssh:22 default protocol, empty credentials omitted', async () => {
+  it('registers a machine: ssh:22 default protocol, blank credentials omitted (edit = keep stored)', async () => {
     signIn({ username: 'marc' });
     await show();
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'lab box');
     await userEvent.type(screen.getByRole('textbox', { name: 'Host or IP' }), '10.0.0.5');
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await signInAs('root');
+    await create();
 
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const [path, input] = apiMock.api.post.mock.calls[0] as unknown as [
@@ -141,9 +169,9 @@ describe('RemoteMachinePage', () => {
     expect(input.name).toBe('lab box');
     expect(input.hostname).toBe('10.0.0.5');
     expect(input.protocols).toEqual([{ name: 'ssh', port: 22, default: true, params: undefined }]);
-    // Write-only credentials: nothing typed = nothing sent (server keeps
-    // or stays without credentials — never an empty overwrite).
-    expect(input.credentials).toBeUndefined();
+    // Write-only credentials: nothing typed = nothing sent, never an empty
+    // overwrite.
+    expect(input.credentials).toEqual({ username: 'root' });
     expect(input.macAddress).toBeUndefined();
   });
 
@@ -152,6 +180,7 @@ describe('RemoteMachinePage', () => {
   it('enables Files (SFTP) on an ssh endpoint and keeps it across an edit', async () => {
     signIn({ username: 'marc' });
     const { unmount } = await show(lab);
+    await openTab('Files');
     const files = await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
     expect(files).not.toBeChecked();
     expect(screen.queryByText(/identity is not verified/)).toBeNull();
@@ -172,11 +201,18 @@ describe('RemoteMachinePage', () => {
         { name: 'rdp', port: 3389 },
       ],
     });
+    await openTab('Files');
+    // rdp has no SFTP: the only box is the one of ssh.
     expect(await screen.findByRole('checkbox', { name: 'Files (SFTP)' })).toBeChecked();
     expect(screen.queryByText(/identity is not verified/)).toBeNull();
-    // rdp has no SFTP: no box.
-    await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
-    expect(screen.queryByRole('checkbox', { name: 'Files (SFTP)' })).toBeNull();
+  });
+
+  it('says so when no protocol of the machine carries files', async () => {
+    signIn({ username: 'marc' });
+    await show({ ...lab, protocol: 'rdp', port: 3389, protocols: [{ name: 'rdp', port: 3389 }] });
+    await openTab('Files');
+    expect(await screen.findByText(en.remote.filesNone)).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   // vnc's files go over SSH with a login of their own: the form asks for
@@ -185,6 +221,7 @@ describe('RemoteMachinePage', () => {
   it('asks a vnc endpoint with Files for its own SSH login', async () => {
     signIn({ username: 'marc' });
     await show({ ...lab, protocol: 'vnc', port: 5900, protocols: [{ name: 'vnc', port: 5900 }] });
+    await openTab('Files');
     const files = await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
     expect(screen.queryByLabelText('SFTP username')).toBeNull();
     await userEvent.click(files);
@@ -233,6 +270,7 @@ describe('RemoteMachinePage', () => {
       protocols: [{ name: 'vnc', port: 5900, files: true }],
       credentialKeys: ['sftp-password', 'sftp-username'],
     });
+    await openTab('Files');
     await screen.findByRole('checkbox', { name: 'Files (SFTP)' });
     expect(screen.queryByText(/stored SSH login is deleted/)).toBeNull();
     expect(screen.queryByText(/Files stay off until/)).toBeNull();
@@ -262,15 +300,7 @@ describe('RemoteMachinePage', () => {
 
   it('adding a protocol seeds its well-known port and editing goes through PUT', async () => {
     signIn({ username: 'marc' });
-    const remote = {
-      id: 'r1',
-      name: 'lab',
-      hostname: '10.0.0.5',
-      protocol: 'ssh',
-      port: 22,
-      protocols: [{ name: 'ssh', port: 22, default: true }],
-    } as RemoteWorkspace;
-    await show(remote);
+    await show(lab);
 
     // The adder proposes the unused protocols; picking vnc must
     // seed 5900, not 0.
@@ -300,6 +330,7 @@ describe('RemoteMachinePage', () => {
         { name: 'vnc', port: 5900 },
         { name: 'rdp', port: 3389 },
       ],
+      credentialKeys: ['password', 'username'],
     };
     await show(remote);
     await userEvent.click(screen.getByTitle(/Remove SSH/i));
@@ -326,23 +357,8 @@ describe('RemoteMachinePage', () => {
     expect(remove).toBeDisabled();
   });
 
-  it('typed credentials are sent, blank ones filtered (edit = keep stored)', async () => {
-    signIn({ username: 'marc' });
-    await show();
-
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'lab');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Host or IP' }), 'h');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Username' }), 'root');
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-
-    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-    const input = (apiMock.api.post.mock.calls[0] as unknown as [string, RemoteWorkspaceInput])[1];
-    expect(input.credentials).toEqual({ username: 'root' });
-  });
-
   describe('as a page', () => {
     const leaveDialog = () => screen.findByRole('dialog', { name: /Leave without saving/ });
-    const nameField = () => screen.getByRole('textbox', { name: 'Name' });
     beforeEach(() => signIn({ username: 'marc' }));
 
     it.each([
@@ -359,7 +375,13 @@ describe('RemoteMachinePage', () => {
 
     it.each([
       ['the name', async () => userEvent.type(nameField(), '2')],
-      ['a credential', async () => userEvent.type(screen.getByLabelText('Password'), 's3cret')],
+      [
+        'a credential',
+        async () => {
+          await openTab('Credentials');
+          await userEvent.type(screen.getByLabelText('Password'), 's3cret');
+        },
+      ],
       [
         'the port',
         async () => userEvent.type(screen.getByRole('spinbutton', { name: /port/i }), '2'),
@@ -367,10 +389,10 @@ describe('RemoteMachinePage', () => {
     ])('asks before %s is lost', async (_what, edit) => {
       await show(lab);
       await edit();
-      expect(address()).toBe('/remote/r1/edit');
+      const at = address();
       await browserBack();
       await userEvent.click(within(await leaveDialog()).getByRole('button', { name: 'Cancel' }));
-      expect(address()).toBe('/remote/r1/edit');
+      expect(address()).toBe(at);
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       await userEvent.click(
         within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
@@ -390,23 +412,24 @@ describe('RemoteMachinePage', () => {
       await leftTo('/');
     });
 
-    it('adds once on a double click, and does not reopen the form', async () => {
+    it('adds once on a double click, and finds no form ready to add it again', async () => {
       await show();
-      await userEvent.type(nameField(), 'lab');
-      await userEvent.type(screen.getByRole('textbox', { name: 'Host or IP' }), 'h');
-      await userEvent.type(screen.getByLabelText('Password'), 's3cret');
+      await identify();
+      await goTo('Check');
       await userEvent.dblClick(screen.getByRole('button', { name: 'Create' }));
       await leftTo('/');
       expect(portalTab()).toBe('remote');
       expect(apiMock.api.post).toHaveBeenCalledOnce();
       await browserBack();
-      expect(address()).toBe('/');
+      expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('');
+      expect(step()).toBe('Machine');
     });
 
     it('adds once while Enter is held', async () => {
       await show();
-      await userEvent.type(nameField(), 'lab');
+      await identify();
       const form = nameField().closest('form')!;
+      await goTo('Check');
       fireEvent.submit(form);
       fireEvent.submit(form);
       await leftTo('/');
@@ -429,11 +452,7 @@ describe('RemoteMachinePage', () => {
       apiMock.api.put.mockImplementationOnce(
         () => new Promise((_, reject) => (fail = () => reject(new Error('denied by policy')))),
       );
-      const fields = () => [
-        nameField(),
-        screen.getByRole('spinbutton', { name: /port/i }),
-        screen.getByLabelText('Password'),
-      ];
+      const fields = () => [nameField(), port(), screen.getByLabelText('Password')];
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => fields().forEach((field) => expect(field).toBeDisabled()));
       fail();
@@ -454,8 +473,10 @@ describe('RemoteMachinePage', () => {
       const other = { ...lab, id: 'r2', name: 'nas', hostname: '10.0.0.7' };
       apiMock.route('/api/v1/remote-workspaces', [lab, other]);
       renderPage('/remote/:id/edit', <RemoteMachinePage />, ['/remote/r2/edit', '/remote/r1/edit']);
-      await userEvent.type(await screen.findByLabelText('Password'), 's3cret');
+      await screen.findByRole('button', { name: 'Save' });
       await userEvent.type(nameField(), '2');
+      await openTab('Credentials');
+      await userEvent.type(screen.getByLabelText('Password'), 's3cret');
       await browserBack();
       await userEvent.click(
         within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
@@ -518,7 +539,7 @@ describe('RemoteMachinePage', () => {
       expect(screen.getByRole('button', { name: 'poll' })).toHaveFocus();
       down = false;
       await userEvent.click(retry);
-      expect(await screen.findByRole('button', { name: 'Create' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     });
 
@@ -527,5 +548,203 @@ describe('RemoteMachinePage', () => {
       renderPage('/remote/:id/edit', <RemoteMachinePage />, '/remote/r9/edit');
       expect(await screen.findByText('This machine no longer exists.')).toBeInTheDocument();
     });
+  });
+
+  describe('step by step', () => {
+    beforeEach(() => signIn({ username: 'marc' }));
+    const preview = () => screen.getByText(en.portal.create.preview).closest('section')!;
+
+    it('leaves a step only once its own fields are right', async () => {
+      await show();
+      await userEvent.type(nameField(), 'lab');
+      await submit();
+      expect(step()).toBe('Machine');
+      await userEvent.type(hostField(), 'h');
+      // A port missing on a protocol out of sight holds it too, and is shown.
+      await openAdder();
+      await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+      await userEvent.click(screen.getByRole('button', { name: /^ssh/ }));
+      await userEvent.clear(port());
+      await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+      await submit();
+      expect(step()).toBe('Machine');
+      expect(port()).toHaveValue(null);
+      await userEvent.type(port(), '22');
+      await goTo('Settings');
+      expect(stepStates()).toEqual(['done', 'current', 'never', 'never', 'never']);
+    });
+
+    const serveSecurity = () => {
+      const security = {
+        name: 'security',
+        kind: 'enum',
+        enum: ['any', 'nla', 'tls', 'rdp'],
+        default: 'any',
+        tier: 'advanced',
+        category: 'security',
+      };
+      apiMock.route('/api/v1/meta/protocols', [
+        servedProtocol('ssh'),
+        { ...servedProtocol('rdp'), params: [security] },
+      ]);
+    };
+    const security = () => screen.getByRole('combobox', { name: 'security' });
+    /** From the settings of the rdp tab. */
+    const useTls = async () => {
+      await userEvent.click(screen.getByRole('button', { name: en.protocolTabs.showAdvanced }));
+      await userEvent.selectOptions(security(), 'tls');
+    };
+    const addRdp = async () => {
+      await openAdder();
+      await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+    };
+
+    it('requires a login for RDP that may use NLA, whatever changes after that step', async () => {
+      serveSecurity();
+      await show();
+      await identify();
+      await goTo('Credentials');
+      const username = () => screen.getByLabelText('Username');
+      const password = () => screen.getByLabelText('Password');
+      expect(username()).not.toBeRequired();
+      await userEvent.click(stepButton('Machine'));
+      await addRdp();
+      await goTo('Credentials');
+      await submit();
+      expect(step()).toBe('Credentials');
+      await userEvent.type(username(), 'root');
+      await submit();
+      expect(step()).toBe('Credentials');
+      expect(password()).toBeRequired();
+      await userEvent.type(password(), 'pw');
+      await goTo('Check');
+      await userEvent.click(stepButton('Settings'));
+      await useTls();
+      await userEvent.click(stepButton('Credentials'));
+      await userEvent.clear(password());
+      await goTo('Check');
+      await userEvent.click(stepButton('Settings'));
+      await userEvent.selectOptions(security(), 'nla');
+      await userEvent.click(stepButton('Check'));
+      await submit();
+      await waitFor(() => expect(step()).toBe('Credentials'));
+      expect(apiMock.api.post).not.toHaveBeenCalled();
+    });
+
+    it('creates an RDP machine set to tls without a login', async () => {
+      serveSecurity();
+      await show();
+      await identify();
+      await addRdp();
+      await goTo('Settings');
+      await useTls();
+      await create();
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+      expect(input.protocols).toContainEqual(
+        expect.objectContaining({ name: 'rdp', params: { security: 'tls' } }),
+      );
+      expect(input.credentials).toBeUndefined();
+    });
+
+    it('starts over after a reload, which keeps nothing typed', async () => {
+      apiMock.route('/api/v1/remote-workspaces', []);
+      renderPage('/remote/new', <RemoteMachinePage />, '/remote/new?step=files');
+      await screen.findByRole('button', { name: 'Continue' });
+      expect(step()).toBe('Machine');
+      // And stays there while it is filled in.
+      await identify();
+      expect(step()).toBe('Machine');
+      expect(address()).toBe('/remote/new');
+      await goTo('Credentials');
+      await browserBack();
+      await browserForward();
+      await waitFor(() => expect(step()).toBe('Credentials'));
+    });
+
+    it('tells which credentials were entered, never what they hold', async () => {
+      await show();
+      await identify();
+      const card = within(preview());
+      expect(card.getByText('lab')).toBeInTheDocument();
+      expect(card.getByText(en.remote.noCredentials)).toBeInTheDocument();
+      await signInAs('root');
+      expect(card.getByText('Credentials stored: username')).toBeInTheDocument();
+      for (const label of ['Password', 'SSH private key', 'Key passphrase'])
+        await userEvent.type(screen.getByLabelText(label), 's3cret');
+      await goTo('Check');
+      const review = within(screen.getByRole('region', { name: 'Credentials' }));
+      expect(
+        review.getByText('Username, Password, SSH private key, Key passphrase'),
+      ).toBeInTheDocument();
+      expect(
+        card.getByText('Credentials stored: passphrase, password, private-key, username'),
+      ).toBeInTheDocument();
+      expect(preview()).not.toHaveTextContent('s3cret');
+      expect(document.querySelector('[data-step="check"]')).not.toHaveTextContent('s3cret');
+    });
+  });
+
+  it('asks a stored RDP machine only for the login it does not have', async () => {
+    signIn({ username: 'marc' });
+    await show({
+      ...lab,
+      protocol: 'rdp',
+      port: 3389,
+      protocols: [{ name: 'rdp', port: 3389, default: true }],
+      credentialKeys: ['username'],
+    });
+    expect(screen.getByLabelText('Username')).not.toBeRequired();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(apiMock.api.put).not.toHaveBeenCalled();
+    // Its tab is shown.
+    await userEvent.type(screen.getByLabelText('Password'), 'pw');
+    expect(screen.getByLabelText('Password')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
+  });
+
+  it('shows the card of the machine as it is edited', async () => {
+    signIn({ username: 'marc' });
+    await show({
+      ...lab,
+      macAddress: 'aa:bb:cc:dd:ee:ff',
+      protocols: [
+        { name: 'ssh', port: 22 },
+        { name: 'vnc', port: 5900, default: true },
+      ],
+      credentialKeys: ['password', 'username'],
+    });
+    const card = within(screen.getByText(en.portal.create.preview).closest('section')!);
+    expect(card.getByText('10.0.0.5')).toBeInTheDocument();
+    expect(card.getByText('WoL aa:bb:cc:dd:ee:ff')).toBeInTheDocument();
+    expect(card.getByText('VNC, SSH')).toBeInTheDocument();
+    expect(card.getByText('Credentials stored: password, username')).toBeInTheDocument();
+    // Another host: the server deletes the password.
+    await userEvent.type(hostField(), '1');
+    expect(card.getByText('10.0.0.51')).toBeInTheDocument();
+    expect(card.getByText('Credentials stored: username')).toBeInTheDocument();
+  });
+
+  it('marks the sections changed, and keeps the one shown in the address', async () => {
+    signIn({ username: 'marc' });
+    await show({ ...lab, protocols: [...lab.protocols!, { name: 'vnc', port: 5900 }] });
+    const marked = () =>
+      Object.values(en.remote.sections).filter((name) =>
+        screen.queryByRole('button', { name: `${name} changed` }),
+      );
+    expect(marked()).toEqual([]);
+    await openTab('Files');
+    expect(address()).toBe('/remote/r1/edit?section=files');
+    const [files] = await screen.findAllByRole('checkbox');
+    await userEvent.click(files);
+    expect(marked()).toEqual(['Files']);
+    await openTab('Credentials');
+    await userEvent.type(screen.getByLabelText('Password'), 'x');
+    expect(marked()).toEqual(['Credentials', 'Files']);
+    await userEvent.clear(screen.getByLabelText('Password'));
+    await openTab('Files');
+    await userEvent.click(files);
+    expect(marked()).toEqual([]);
   });
 });
