@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 export function UnenforcedWarning({ protocol }: { protocol: string }) {
   const { t } = useTranslation();
   return (
-    <p className="text-[11px] text-amber-300/90">
+    <p className="rounded-control bg-wait-bg px-3 py-2 text-wait-fg">
       {t('overlay.unenforcedDenial', { protocol: protocol.toUpperCase() })}
     </p>
   );

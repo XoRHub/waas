@@ -121,6 +121,27 @@ tabs once the rollout is over; the same holds when the value is changed
 or removed. Sessions running during the rollout are cut by it, as on
 every upgrade of wwt.
 
+### New portal UI: files mounted over the frontend image
+
+The portal has a new UI, in the same `frontend` image. It no longer has
+these files:
+
+- `/usr/share/nginx/html/logos/logo_dark.png`
+- `/usr/share/nginx/html/logos/logo_white.png`
+- `/usr/share/nginx/html/images/background.svg`
+
+If you replaced them with `frontend.extraVolumes` and
+`frontend.extraVolumeMounts`, the mounts no longer have any effect: remove
+them, and upload your logos, tab icon, backgrounds and sign-in image as an
+administrator on the Appearance screen (`/admin/appearance`; PNG, JPEG or
+WebP, ICO too for the tab icon, not SVG). A mount that covers the whole
+`logos` or `images` directory hides the new UI's own files: remove it as
+well.
+
+These uploads go through your ingress or gateway, up to 5 MiB each. Its
+request body limit must let them through: ingress-nginx refuses more than
+`1m` by default, see `ingress.annotations`.
+
 ### Upgrading from 0.7 to 0.8
 
 0.8.0 is a migration, not a plain `helm upgrade`. Back up first, then
@@ -309,7 +330,6 @@ table is a quick *what*.
 | wwt.extraEnvFrom | list | `[]` | Extra `envFrom` sources (ConfigMap/Secret refs) for the wwt container. |
 | wwt.extraVolumes | list | `[]` | Extra pod volumes for wwt. |
 | wwt.extraVolumeMounts | list | `[]` | Extra volumeMounts for the wwt container. |
-| frontend.image | string | `""` | Full image reference of the portal, e.g. `ghcr.io/xorhub/waas/frontend-next:<short-sha>`. Empty uses `<image.registry>/frontend` at the chart's image tag. |
 | frontend.replicas | int | `1` | Frontend Deployment replica count. |
 | frontend.resources.requests.cpu | string | `"10m"` |  |
 | frontend.resources.requests.memory | string | `"32Mi"` |  |

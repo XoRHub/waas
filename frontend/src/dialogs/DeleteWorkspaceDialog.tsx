@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/Dialog';
 import { DialogActions } from '@/components/DialogActions';
+import { useConfirmByName } from '@/hooks/useConfirmByName';
+import { volumeLabel } from '@/lib/quantity';
 import type { Workspace } from '@/types';
 
 // DeleteWorkspaceDialog: deletion always asks what happens to the home
 // volume. Keeping it is the default; deletion is the explicit opt-in the
-// server requires (no volume is ever deleted silently).
+// server requires (no volume is ever deleted silently), confirmed by typing
+// the workspace name.
 export function DeleteWorkspaceDialog({
   workspace,
   pending,
@@ -21,69 +24,73 @@ export function DeleteWorkspaceDialog({
   const { t } = useTranslation();
   const [keepVolume, setKeepVolume] = useState(true);
   const vol = workspace.homeVolume;
+  const name = workspace.displayName?.trim() || workspace.name;
+  const confirm = useConfirmByName(t('volumes.typeName'), name);
+  const destroys = !!vol && !keepVolume;
+  const blocked = pending || (destroys && !confirm.confirmed);
+
+  const choice = (keep: boolean, title: string, hint: string) => {
+    const checked = keepVolume === keep;
+    const border = !checked
+      ? 'border-line-strong'
+      : keep
+        ? 'border-ink'
+        : 'border-danger bg-error-bg';
+    return (
+      <label className={`flex items-start gap-3 rounded-control border p-3 ${border}`}>
+        <input
+          type="radio"
+          name="volume-choice"
+          checked={checked}
+          onChange={() => {
+            setKeepVolume(keep);
+            confirm.reset();
+          }}
+          className={`focus-ring mt-0.5 size-4.5 shrink-0 ${keep ? '' : 'accent-danger'}`}
+        />
+        <span className="min-w-0 break-words">
+          <span className="block font-bold text-ink">{title}</span>
+          <span className={checked && !keep ? 'text-error-fg' : 'text-muted'}>{hint}</span>
+        </span>
+      </label>
+    );
+  };
 
   return (
     <Dialog
-      title={t('volumes.deleteWorkspaceTitle', {
-        name: workspace.displayName || workspace.name,
-      })}
+      title={t('volumes.deleteWorkspaceTitle', { name })}
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();
-        onConfirm(keepVolume);
+        if (!blocked) onConfirm(!destroys);
       }}
+      danger={destroys}
+      maxWidth="max-w-lg"
       footer={
-        <DialogActions onCancel={onClose} label={t('app.delete')} disabled={pending} danger />
+        <DialogActions
+          onCancel={onClose}
+          label={t(destroys ? 'volumes.deleteWorkspaceAndFiles' : 'volumes.deleteWorkspace')}
+          disabled={blocked}
+          danger={destroys ? 'destroy' : true}
+        />
       }
     >
       {vol ? (
-        <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
-          <p>
-            ⚠{' '}
-            {t('volumes.deleteWarning', {
-              volume: vol.name,
-              size: vol.size ? ` (${vol.size})` : '',
-            })}
-          </p>
-          <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-            <input
-              type="radio"
-              name="volume-choice"
-              checked={keepVolume}
-              onChange={() => setKeepVolume(true)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium text-slate-800 dark:text-slate-100">
-                {t('volumes.keepChoice')}
-              </span>
-              <br />
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('volumes.keepChoiceHint')}
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 rounded-md border border-slate-200 p-3 dark:border-slate-700">
-            <input
-              type="radio"
-              name="volume-choice"
-              checked={!keepVolume}
-              onChange={() => setKeepVolume(false)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium text-red-700 dark:text-red-400">
-                {t('volumes.deleteChoice')}
-              </span>
-              <br />
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('volumes.deleteChoiceHint')}
-              </span>
-            </span>
-          </label>
+        <div className="space-y-3 text-sm">
+          {choice(
+            true,
+            t('volumes.keepChoice'),
+            t('volumes.keepChoiceHint', { volume: volumeLabel(vol) }),
+          )}
+          {choice(
+            false,
+            t('volumes.deleteChoice'),
+            t('volumes.deleteChoiceHint', { volume: volumeLabel(vol) }),
+          )}
+          {destroys && confirm.field}
         </div>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t('portal.deleteConfirm')}</p>
+        <p className="text-sm text-muted">{t('portal.deleteConfirm')}</p>
       )}
     </Dialog>
   );

@@ -1,18 +1,32 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
+import { Icon } from '@/components/Icon';
+import { InfoTip } from '@/components/InfoTip';
 import { delegatedSettings, ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
-import { protocolMetaOf } from '@/lib/viewers/registry';
+import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
-import type { ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
+import type { ParamMeta, ProtocolMeta } from '@/types';
+import { Field } from './fields';
+
+/** What choosing an experimental protocol means. A notice, never a gate:
+ * the save goes through. */
+export function ExperimentalNotice({ protocol }: { protocol: string }) {
+  const { t } = useTranslation();
+  return (
+    <p className="flex items-start gap-2.5 rounded-control bg-wait-bg px-3.5 py-2.5 text-sm text-wait-fg">
+      <Icon name="alert" className="mt-0.5 size-4.5" />
+      {t('admin.templatesPage.experimentalHint', { protocol: protocolLabel(protocol) })}
+    </p>
+  );
+}
 
 /**
  * The protocols section of the template editor: one tab per configured
  * protocol (port, default radio, credentials secret, registry-driven
  * params with the admin delegation toggles). The protocol LIST and its
  * invariants (unique names, kasmvnc exclusivity, one default) are owned
- * by TemplateDialog — this component only renders and reports edits.
+ * by TemplateEditor — this component only renders and reports edits.
  */
 export function ProtocolsFieldset({
   protocols,
@@ -34,7 +48,7 @@ export function ProtocolsFieldset({
   onSelect: (name: string) => void;
   /** The template's OS, named in the OS-rule warning below. */
   os: string;
-  /** Configured protocols the OS-bound rule rejects (TemplateDialog
+  /** Configured protocols the OS-bound rule rejects (TemplateEditor
    * decides; this only tells the admin which tabs to remove). */
   osRejected: string[];
   /** The template's overrides.allowedFields: delegated settings need
@@ -45,7 +59,7 @@ export function ProtocolsFieldset({
   addable: string[];
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;
-  /** Patch the ACTIVE protocol entry (dialog state stays authoritative). */
+  /** Patch the ACTIVE protocol entry (the editor state stays authoritative). */
   onPatchActive: (patch: Partial<TemplateProtocolInput>) => void;
   /** Make the active protocol the template default. */
   onMakeDefault: () => void;
@@ -58,41 +72,57 @@ export function ProtocolsFieldset({
   const formMeta = settings.length
     ? meta?.map((m) => (m.name === currentProto?.name ? { ...m, params: settings } : m))
     : meta;
+  const delegated = (pm: ParamMeta) =>
+    paramDelegated(currentProto?.userParams, pm.name, pm.category);
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="space-y-3 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.protocols')}
       </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.protocolsHint')}
+      {/* relative: the InfoTip bubble spans its nearest positioned ancestor. */}
+      <p className="relative text-xs text-muted">
+        {t('admin.templatesPage.protocolsHint')}{' '}
+        <InfoTip label={t('admin.templatesPage.protocolsHelpLabel')}>
+          {t('admin.templatesPage.protocolsHelp')}
+        </InfoTip>
       </p>
       <ProtocolTabs
         protocols={protocols.map((p) => p.name)}
         active={active}
         onSelect={onSelect}
-        badge={(p) =>
-          protocols.find((x) => x.name === p)?.default ? (
-            <span className="text-[10px]" title={t('portal.protocolDefault')}>
-              ●
-            </span>
-          ) : null
-        }
+        badge={(p) => (
+          <>
+            {protocols.find((x) => x.name === p)?.default && (
+              <span className="text-[10px]" title={t('portal.protocolDefault')}>
+                ●
+              </span>
+            )}
+            {/* Next to the choice, configured or still to add; the flag is
+                the registry's, so a protocol that graduates loses it. */}
+            {protocolMetaOf(meta, p)?.experimental && (
+              <>
+                {/* A real space: the accessible name reads "kasmvnc Experimental". */}{' '}
+                <span className={`${AMBER_PILL_CLASS} normal-case`}>
+                  {t('admin.templatesPage.experimental')}
+                </span>
+              </>
+            )}
+          </>
+        )}
         addable={addable}
         onAdd={onAdd}
         onRemove={onRemove}
-        // Zero protocols cannot be saved (TemplateDialog holds it back),
+        // Zero protocols cannot be saved (TemplateEditor holds it back),
         // but the state must be reachable: it is the only way out of a
         // kasmvnc-only template, whose exclusivity blocks any addition.
         allowEmpty
       />
       {protocols.length === 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
-          {t('admin.templatesPage.noProtocolsYet')}
-        </p>
+        <p className="text-xs text-wait-fg">{t('admin.templatesPage.noProtocolsYet')}</p>
       )}
       {osRejected.length > 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-xs text-wait-fg">
           {t('admin.templatesPage.protocolsOsMismatch', {
             protocols: osRejected.join(', '),
             os,
@@ -102,64 +132,50 @@ export function ProtocolsFieldset({
       {currentProto ? (
         <div className="space-y-3">
           {protocolMetaOf(meta, currentProto.name)?.experimental && (
-            <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className={AMBER_PILL_CLASS}>{t('admin.templatesPage.experimental')}</span>
-              {t('admin.templatesPage.experimentalHint')}
-            </p>
+            <ExperimentalNotice protocol={currentProto.name} />
           )}
-          <div className="flex items-end gap-3">
-            <label className="block w-24">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {t('admin.templatesPage.port')}
-              </span>
-              <input
-                type="number"
-                className={fieldSm}
-                value={currentProto.port || ''}
-                min={1}
-                max={65535}
-                onChange={(e) => onPatchActive({ port: Number(e.target.value) })}
-                required
-              />
-            </label>
-            <label className="flex items-center gap-1.5 pb-2 text-sm text-slate-600 dark:text-slate-300">
-              <input
-                type="radio"
-                name="default-protocol"
-                checked={!!currentProto.default}
-                onChange={onMakeDefault}
-              />
-              {t('portal.protocolDefault')}
-            </label>
-          </div>
-
-          <label className="block">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('admin.templatesPage.credentialsSecret')}
-            </span>
+          <Field label={t('admin.templatesPage.port')}>
             <input
-              className={fieldSm}
+              type="number"
+              className="field w-28"
+              value={currentProto.port || ''}
+              min={1}
+              max={65535}
+              onChange={(e) => onPatchActive({ port: Number(e.target.value) })}
+              required
+            />
+          </Field>
+          <label className="flex items-center gap-2 text-sm text-ink sm:ml-[12.5rem]">
+            <input
+              type="radio"
+              name="default-protocol"
+              checked={!!currentProto.default}
+              onChange={onMakeDefault}
+            />
+            {t('portal.protocolDefault')}
+          </label>
+          <Field label={t('admin.templatesPage.credentialsSecret')}>
+            <input
+              className="field max-w-sm"
               value={currentProto.credentialsSecretRef ?? ''}
               onChange={(e) => onPatchActive({ credentialsSecretRef: e.target.value })}
               placeholder={t('admin.templatesPage.credentialsSecretHint')}
             />
-          </label>
+          </Field>
 
           {settings.length > 0 && (
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              {t('admin.templatesPage.settingsHint')}
-            </p>
+            <p className="text-xs text-muted">{t('admin.templatesPage.settingsHint')}</p>
           )}
           {settings.length > 0 &&
-            settings.some((s) => paramDelegated(currentProto.userParams, s.name, s.category)) &&
+            settings.some(delegated) &&
             !allowedFields?.includes('protocolParams') && (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
+              <p className="text-xs text-wait-fg">
                 {t('admin.templatesPage.settingsNeedOverride')}
               </p>
             )}
           {/* Same registry-driven form as the user connection settings,
-                with the admin extras: a per-param delegation toggle
-                (locked / user) plus a per-section "allow the whole
+                with the admin extras: a per-param delegation checkbox
+                plus a per-section "allow the whole
                 category" toggle that writes a cat:X selector into
                 userParams (individual names of the category are then
                 absorbed). Editor placement stays tier-driven; the raw
@@ -169,6 +185,7 @@ export function ProtocolsFieldset({
             key={currentProto.name}
             meta={formMeta}
             protocol={currentProto.name}
+            hint={t('admin.templatesPage.editableHint')}
             values={currentProto.params ?? {}}
             onChange={
               settings.length
@@ -182,94 +199,56 @@ export function ProtocolsFieldset({
             }
             audioPortExposed={currentProto.exposeAudioPort ?? false}
             onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
-            renderSectionExtra={(category) => {
-              const full = categoryDelegated(currentProto.userParams, category);
-              return (
-                <label
-                  className={`flex items-center gap-1 text-[11px] ${
-                    full
-                      ? 'font-medium text-blue-600 dark:text-blue-400'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                  title={t('admin.templatesPage.allowCategoryHint')}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`${t(
-                      full
-                        ? 'admin.templatesPage.categoryAllowed'
-                        : 'admin.templatesPage.allowCategory',
-                    )} ${t(`protocolTabs.paramCategory.${category}`, category)}`}
-                    checked={full}
-                    onChange={(e) => {
-                      const categoryNames = (formMeta ?? [])
-                        .find((m) => m.name === currentProto.name)
-                        ?.params?.filter((p) => p.category === category)
-                        .map((p) => p.name);
-                      onPatchActive({
-                        userParams: toggleCategory(
-                          currentProto.userParams,
-                          category,
-                          categoryNames ?? [],
-                          e.target.checked,
-                        ),
-                      });
-                    }}
-                  />
-                  {full
-                    ? t('admin.templatesPage.categoryAllowed')
-                    : t('admin.templatesPage.allowCategory')}
-                </label>
-              );
-            }}
+            renderSectionExtra={(category) => (
+              <label
+                className="flex items-center gap-2 text-xs text-muted"
+                title={t('admin.templatesPage.allowCategoryHint')}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`${t('admin.templatesPage.allowCategory')} ${t(
+                    `protocolTabs.paramCategory.${category}`,
+                    category,
+                  )}`}
+                  checked={categoryDelegated(currentProto.userParams, category)}
+                  onChange={(e) => {
+                    const categoryNames = (formMeta ?? [])
+                      .find((m) => m.name === currentProto.name)
+                      ?.params?.filter((p) => p.category === category)
+                      .map((p) => p.name);
+                    onPatchActive({
+                      userParams: toggleCategory(
+                        currentProto.userParams,
+                        category,
+                        categoryNames ?? [],
+                        e.target.checked,
+                      ),
+                    });
+                  }}
+                />
+                {t('admin.templatesPage.allowCategory')}
+              </label>
+            )}
+            delegated={delegated}
             renderParamExtra={(pm) => {
               // A cat:X selector delegates the whole section: the
-              // per-param toggle goes inert (visibly delegated, not
-              // hidden) until the category toggle is released.
+              // per-param checkbox goes inert (visibly delegated, not
+              // hidden) until the category one is released.
               const viaCategory = categoryDelegated(currentProto.userParams, pm.category);
-              const level: 'locked' | 'user' =
-                viaCategory || currentProto.userParams?.includes(pm.name) ? 'user' : 'locked';
               return (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span
-                    role="group"
-                    aria-label={pm.name}
-                    className={`inline-flex divide-x divide-slate-300 overflow-hidden rounded border border-slate-300 dark:divide-slate-600 dark:border-slate-600 ${
-                      viaCategory ? 'opacity-50' : ''
-                    }`}
-                    title={viaCategory ? t('admin.templatesPage.categoryAllowed') : undefined}
-                  >
-                    {(['locked', 'user'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        aria-pressed={level === lvl}
-                        disabled={viaCategory}
-                        onClick={() =>
-                          onPatchActive({
-                            userParams: toggleName(
-                              currentProto.userParams,
-                              pm.name,
-                              lvl === 'user',
-                            ),
-                          })
-                        }
-                        className={`px-1.5 py-0.5 text-[10px] ${
-                          level === lvl
-                            ? 'bg-blue-600 font-medium text-white'
-                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600'
-                        } ${viaCategory ? 'cursor-not-allowed' : ''}`}
-                      >
-                        {t(`admin.templatesPage.override${lvl[0].toUpperCase()}${lvl.slice(1)}`)}
-                      </button>
-                    ))}
-                  </span>
-                  {pm.tier === 'advanced' && (
-                    <span className="rounded bg-amber-100 px-1 text-[10px] uppercase text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-                      {t('admin.templatesPage.advanced')}
-                    </span>
-                  )}
-                </div>
+                <label className={`flex items-center gap-2 ${viaCategory ? 'opacity-50' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={delegated(pm)}
+                    disabled={viaCategory}
+                    onChange={(e) =>
+                      onPatchActive({
+                        userParams: toggleName(currentProto.userParams, pm.name, e.target.checked),
+                      })
+                    }
+                  />
+                  {t('admin.templatesPage.editable')}
+                </label>
               );
             }}
           />

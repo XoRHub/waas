@@ -9,17 +9,19 @@ import { StatusBadge } from './StatusBadge';
 describe('StatusBadge', () => {
   it('renders the translated phase with its traffic-light color', () => {
     renderWithProviders(<StatusBadge phase="Running" />);
-    expect(screen.getByText(en.portal.phase.Running)).toHaveClass('bg-green-100');
+    const chip = screen.getByText(en.portal.phase.Running);
+    expect(chip).toHaveClass('bg-ok-bg');
+    expect(chip.firstElementChild).toHaveClass('bg-ok');
   });
 
   it('derived transitional phases go amber', () => {
     renderWithProviders(<StatusBadge phase="Pausing" />);
-    expect(screen.getByText(en.portal.phase.Pausing)).toHaveClass('bg-amber-100');
+    expect(screen.getByText(en.portal.phase.Pausing)).toHaveClass('bg-wait-bg');
   });
 
   it('falls back to the Stopped style on a phase outside the map', () => {
     renderWithProviders(<StatusBadge phase={'Unknown' as EffectivePhase} />);
     // Unknown phase: style falls back, the label echoes the raw key.
-    expect(screen.getByText(/Unknown/)).toHaveClass('bg-slate-200');
+    expect(screen.getByText(/Unknown/)).toHaveClass('bg-stop-bg');
   });
 });

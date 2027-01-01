@@ -20,11 +20,16 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     // The default 5 s is too short for the dialog tests on a loaded machine.
     testTimeout: 15000,
+    // Style sheets are emptied in tests, but for the tokens: a test reads
+    // them (?raw) against the copy lib/branding.ts holds.
+    css: { include: /tokens\.css/ },
   },
   server: {
-    // Tests read the settings catalogue and the wrapper page's script,
-    // outside this package.
-    fs: { allow: ['.', '../operator/pkg/params', '../wwt/internal/gateway'] },
+    // Tests read the settings catalogue, the wrapper page's script and the
+    // api-server's audit calls, outside this package.
+    fs: {
+      allow: ['.', '../operator/pkg/params', '../wwt/internal/gateway', '../api-server/internal'],
+    },
     proxy: {
       '/api': 'http://localhost:8080',
       '/ws': { target: 'ws://localhost:8081', ws: true },

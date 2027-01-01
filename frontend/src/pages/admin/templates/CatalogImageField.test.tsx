@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
 import type { CatalogImage, DeploymentRecommendation } from '@/types';
-import { CatalogImageField } from './CatalogImageField';
+import { CatalogImageField, type PickedImage } from './CatalogImageField';
 
 const firefoxRecommendation: DeploymentRecommendation = {
   podSecurityContext: { runAsUser: 1000 },
@@ -185,8 +185,10 @@ function Harness({
   onApplyRecommendation,
   onArchitectures,
   onIdentity,
+  picked,
 }: {
   initial: string;
+  picked?: PickedImage;
   onChange: (v: string) => void;
   onProtocols?: (imageProtocols: string[]) => void;
   onApplyRecommendation?: (recommended: DeploymentRecommendation, imageProtocols: string[]) => void;
@@ -194,6 +196,7 @@ function Harness({
   onIdentity?: (displayName: string, description: string) => void;
 }) {
   const [image, setImage] = useState(initial);
+  const [pending, setPending] = useState(picked);
   return (
     <CatalogImageField
       image={image}
@@ -205,11 +208,13 @@ function Harness({
       onApplyRecommendation={onApplyRecommendation}
       onArchitectures={onArchitectures}
       onIdentity={onIdentity}
+      picked={pending}
+      onPicked={() => setPending(undefined)}
     />
   );
 }
 
-function renderField(initial = '') {
+function renderField(initial = '', picked?: PickedImage) {
   const onChange = vi.fn();
   const onProtocols = vi.fn();
   const onApplyRecommendation = vi.fn();
@@ -223,13 +228,14 @@ function renderField(initial = '') {
       onApplyRecommendation={onApplyRecommendation}
       onArchitectures={onArchitectures}
       onIdentity={onIdentity}
+      picked={picked}
     />,
   );
   return { onChange, onProtocols, onApplyRecommendation, onArchitectures, onIdentity };
 }
 
 // A string name is an exact match: never collides with "Image catalog".
-const imageInput = () => screen.getByRole('textbox', { name: en.admin.templatesPage.image });
+const imageInput = () => screen.getByRole('combobox', { name: en.admin.templatesPage.image });
 
 async function openPicker() {
   await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }));
@@ -240,11 +246,14 @@ beforeEach(() => {
 });
 
 describe('CatalogImageField', () => {
-  it('offers only enabled catalogs, with a free-input head option', async () => {
+  it('offers only enabled catalogs, all of them by default', async () => {
     renderField();
     await openPicker();
     await screen.findByRole('option', { name: /Browsers/ });
-    expect(screen.getByRole('option', { name: en.admin.templatesPage.imageCatalogNone }));
+    // 3 + 1 + 3 entries and the single image: versions count once.
+    const all = screen.getByRole('option', { name: 'All catalogs (8 images)' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    expect(all.querySelector('img')).toBeNull();
     expect(screen.getByRole('option', { name: /Ubuntu Desktop/ }));
     expect(screen.queryByRole('option', { name: /Legacy/ })).toBeNull();
   });
@@ -274,6 +283,30 @@ describe('CatalogImageField', () => {
     expect(screen.queryByRole('listbox', { name: en.admin.templatesPage.image })).toBeNull();
   });
 
+  it('moves the catalog menu to the one of the picked image, until something is typed', async () => {
+    renderField();
+    const menu = () => screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog });
+    await userEvent.click(imageInput());
+    await userEvent.click((await screen.findAllByRole('option'))[0]!);
+    expect(menu()).toHaveTextContent('Browsers');
+
+    await userEvent.type(imageInput(), 'x');
+    expect(menu()).toHaveTextContent('All catalogs');
+  });
+
+  it('shows a catalog chosen after a pick whole, until something is typed', async () => {
+    renderField('registry.test/not-listed:1');
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+
+    // The reference in the field is no search: the catalog is all there.
+    const all = within(screen.getByRole('listbox')).getAllByRole('option').length;
+    expect(all).toBe(3);
+
+    await userEvent.type(imageInput(), 'x');
+    expect(screen.queryByRole('listbox')?.children.length ?? 0).not.toBe(all);
+  });
+
   it('a value matching no catalog entry is kept as-is, with the empty note shown', async () => {
     const { onChange } = renderField();
     await openPicker();
@@ -284,19 +317,16 @@ describe('CatalogImageField', () => {
     expect(screen.getByText(en.admin.templatesPage.imageSearchEmpty)).toBeInTheDocument();
   });
 
-  it('the none option hides the suggestions without touching the image value', async () => {
-    const { onChange } = renderField('docker.io/current');
+  it('going back to all the catalogs widens the search without touching the image value', async () => {
+    const { onChange } = renderField();
     await openPicker();
     await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
-    expect(screen.getByRole('listbox', { name: en.admin.templatesPage.image }));
+    expect(screen.queryByRole('option', { name: /Terminal/ })).toBeNull();
 
     await openPicker();
-    await userEvent.click(
-      screen.getByRole('option', { name: en.admin.templatesPage.imageCatalogNone }),
-    );
-    expect(screen.queryByRole('listbox', { name: en.admin.templatesPage.image })).toBeNull();
+    await userEvent.click(screen.getByRole('option', { name: /^All catalogs/ }));
+    expect(screen.getByRole('option', { name: /Terminal/ })).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
-    expect(imageInput()).toHaveValue('docker.io/current');
   });
 
   it('reports the per-image architectures on selection, entry-level as fallback', async () => {
@@ -468,7 +498,7 @@ describe('CatalogImageField', () => {
       const { onChange, onArchitectures, onIdentity } = await openMail();
       const cards = screen.getAllByRole('option', { name: /Thunderbird/ });
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toHaveAccessibleName(expect.stringContaining('1.1.0'));
+      expect(cards[0]).toHaveTextContent('4 versions, Mail');
 
       await userEvent.click(cards[0]);
       expect(onChange).toHaveBeenLastCalledWith('ghcr.io/acme/thunderbird:1.1.0');
@@ -551,6 +581,16 @@ describe('CatalogImageField', () => {
       );
     });
 
+    it('keeps the version when its own card is clicked again', async () => {
+      await openMail();
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      await userEvent.selectOptions(versionSelect()!, 'ghcr.io/acme/thunderbird:1.0.0');
+      await userEvent.click(imageInput());
+      await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
+      expect(imageInput()).toHaveValue('ghcr.io/acme/thunderbird:1.0.0');
+      expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
     it('applies the recommendation of the version behind the current image', async () => {
       const { onApplyRecommendation } = await openMail();
       await userEvent.click(screen.getByRole('option', { name: /Thunderbird/ }));
@@ -566,9 +606,274 @@ describe('CatalogImageField', () => {
       await userEvent.type(imageInput(), 'beta');
       expect(screen.queryByRole('option', { name: /Calendar/ })).toBeNull();
       const card = screen.getByRole('option', { name: /Thunderbird/ });
-      expect(card).toHaveAccessibleName(expect.stringContaining('1.1.0'));
       await userEvent.click(card);
       expect(imageInput()).toHaveValue('ghcr.io/acme/thunderbird:1.1.0');
     });
+  });
+
+  describe('across catalogs', () => {
+    const p = en.admin.templatesPage;
+    const shared = 'ghcr.io/acme/firefox:128';
+    const firefox = (version: string) => ({
+      image: `ghcr.io/acme/firefox:${version}`,
+      displayName: 'Firefox',
+      version,
+      defaultImage: shared,
+    });
+    // The same entry in two catalogs, each with its protocols.
+    const twins: CatalogImage[] = [
+      {
+        name: 'one',
+        displayName: 'One',
+        registry: 'ghcr.io/acme/',
+        enabled: true,
+        protocols: ['vnc'],
+        architectures: ['amd64'],
+        discovered: [{ ...firefox('128'), recommended: stableRecommendation }, firefox('127')],
+      },
+      {
+        name: 'two',
+        displayName: 'Two',
+        registry: 'ghcr.io/acme/',
+        enabled: true,
+        protocols: ['kasmvnc'],
+        architectures: ['arm64'],
+        discovered: [
+          { ...firefox('128'), recommended: betaRecommendation },
+          { ...firefox('127'), recommended: betaRecommendation },
+        ],
+      },
+    ];
+    const apply = () => screen.queryByRole('button', { name: p.applyRecommendation });
+    const ready = () => screen.findByText('All catalogs (8 images)');
+    const options = () => screen.getAllByRole('option').map((o) => o.textContent);
+
+    it('searches every enabled catalog, single-image ones included, and names it', async () => {
+      const { onChange, onProtocols, onArchitectures, onIdentity } = renderField();
+      await ready();
+      await userEvent.click(imageInput());
+      expect(options()).toEqual([
+        expect.stringContaining('128, Browsers'),
+        'Chromium126, Browsers',
+        'Edge127, Browsers',
+        'Terminal1, Kasm',
+        expect.stringContaining('4 versions, Mail'),
+        'Calendar3, Mail',
+        'Notes2, Mail',
+        'Ubuntu DesktopUbuntu Desktop, docker.io/acme/ubuntu:24.04',
+      ]);
+
+      await userEvent.type(imageInput(), 'ubuntu');
+      await userEvent.click(screen.getByRole('option'));
+      expect(onChange).toHaveBeenLastCalledWith('docker.io/acme/ubuntu:24.04');
+      expect(onProtocols).toHaveBeenLastCalledWith(['vnc']);
+      expect(onArchitectures).toHaveBeenLastCalledWith(['arm64']);
+      expect(onIdentity).not.toHaveBeenCalled();
+    });
+
+    it('takes the protocols, architectures and recommendation of the catalog picked from', async () => {
+      apiMock.route('/api/v1/admin/images', twins);
+      const { onProtocols, onArchitectures, onApplyRecommendation } = renderField();
+      await screen.findByText('All catalogs (2 images)');
+      await userEvent.click(imageInput());
+      // Two catalogs never merge.
+      expect(options()).toEqual(['Firefox2 versions, One', 'Firefox2 versions, Two']);
+
+      await userEvent.click(screen.getByRole('option', { name: /Two/ }));
+      expect(onProtocols).toHaveBeenLastCalledWith(['kasmvnc']);
+      expect(onArchitectures).toHaveBeenLastCalledWith(['arm64']);
+      await userEvent.click(apply()!);
+      expect(onApplyRecommendation).toHaveBeenLastCalledWith(betaRecommendation, ['kasmvnc']);
+
+      // Another version stays in that catalog.
+      await userEvent.selectOptions(
+        screen.getByRole('combobox', { name: p.imageVersion }),
+        'ghcr.io/acme/firefox:127',
+      );
+      expect(onProtocols).toHaveBeenLastCalledWith(['kasmvnc']);
+      expect(onArchitectures).toHaveBeenLastCalledWith(['arm64']);
+      await userEvent.click(apply()!);
+      expect(onApplyRecommendation).toHaveBeenLastCalledWith(betaRecommendation, ['kasmvnc']);
+      await userEvent.click(imageInput());
+      // The menu followed the pick: its catalog alone is listed.
+      expect(screen.queryByRole('option', { name: /One/ })).toBeNull();
+      expect(screen.getByRole('option', { name: /Two/ })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('ranks the same name in the order of the catalogs, however long their registry', async () => {
+      const image = 'registry.example.com/a/long/path/firefox:127';
+      apiMock.route('/api/v1/admin/images', [
+        { ...twins[0], discovered: [{ image, displayName: 'Firefox', version: '127' }] },
+        twins[1],
+      ]);
+      renderField();
+      await screen.findByText('All catalogs (2 images)');
+      await userEvent.type(imageInput(), 'fire');
+      expect(options()).toEqual(['Firefox127, One', 'Firefox2 versions, Two']);
+    });
+
+    it('recommends nothing for a typed reference several catalogs list', async () => {
+      apiMock.route('/api/v1/admin/images', twins);
+      renderField();
+      await screen.findByText('All catalogs (2 images)');
+      fireEvent.change(imageInput(), { target: { value: shared } });
+      expect(apply()).toBeNull();
+      expect(screen.queryByRole('option', { selected: true })).toBeNull();
+
+      // Picked, then typed over: the pick is forgotten.
+      await userEvent.click(screen.getByRole('option', { name: /One/ }));
+      expect(apply()).toBeInTheDocument();
+      await userEvent.type(imageInput(), 'x{Backspace}');
+      expect(imageInput()).toHaveValue(shared);
+      expect(apply()).toBeNull();
+    });
+
+    it('recommends for a typed reference one catalog lists, without choosing it', async () => {
+      const { onProtocols } = renderField();
+      await ready();
+      fireEvent.change(imageInput(), { target: { value: shared } });
+      expect(apply()).toBeInTheDocument();
+      expect(onProtocols).not.toHaveBeenCalled();
+    });
+
+    it('the chosen catalog settles a typed reference several list', async () => {
+      apiMock.route('/api/v1/admin/images', twins);
+      const { onApplyRecommendation } = renderField(shared);
+      await screen.findByText('All catalogs (2 images)');
+      const version = () => screen.queryByRole('combobox', { name: p.imageVersion });
+      expect(version()).toBeNull();
+
+      await openPicker();
+      await userEvent.click(screen.getByRole('option', { name: /^Two/ }));
+      expect(version()).toHaveValue(shared);
+      await userEvent.click(apply()!);
+      expect(onApplyRecommendation).toHaveBeenLastCalledWith(betaRecommendation, ['kasmvnc']);
+
+      await openPicker();
+      await userEvent.click(screen.getByRole('option', { name: /^All catalogs/ }));
+      expect(version()).toBeNull();
+      expect(apply()).toBeNull();
+    });
+
+    it('takes a single-image catalog chosen outside the field', async () => {
+      const image = 'docker.io/acme/ubuntu:24.04';
+      const { onProtocols, onArchitectures, onIdentity } = renderField('', {
+        catalog: 'ubuntu',
+        image,
+      });
+      await vi.waitFor(() => expect(imageInput()).toHaveValue(image));
+      expect(onProtocols).toHaveBeenCalledExactlyOnceWith(['vnc']);
+      expect(onArchitectures).toHaveBeenCalledExactlyOnceWith(['arm64']);
+      expect(onIdentity).not.toHaveBeenCalled();
+    });
+
+    it('takes an image chosen outside the field from its own catalog', async () => {
+      apiMock.route('/api/v1/admin/images', twins);
+      const { onProtocols, onApplyRecommendation } = renderField('', {
+        catalog: 'two',
+        image: shared,
+      });
+      await vi.waitFor(() => expect(imageInput()).toHaveValue(shared));
+      expect(onProtocols).toHaveBeenCalledExactlyOnceWith(['kasmvnc']);
+      await userEvent.click(apply()!);
+      expect(onApplyRecommendation).toHaveBeenCalledWith(betaRecommendation, ['kasmvnc']);
+    });
+  });
+
+  describe('keyboard', () => {
+    const activeOption = () =>
+      document.getElementById(imageInput().getAttribute('aria-activedescendant') ?? '');
+
+    it('moves through the suggestions from the input, and Enter picks one', async () => {
+      renderField();
+      await screen.findByText('All catalogs (8 images)');
+      await userEvent.click(imageInput());
+      expect(imageInput()).toHaveAttribute('aria-expanded', 'true');
+      expect(activeOption()).toBeNull();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(activeOption()).toHaveTextContent('Ubuntu Desktop');
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      expect(activeOption()).toHaveTextContent('Chromium');
+      await userEvent.keyboard('{Enter}');
+      expect(imageInput()).toHaveValue('ghcr.io/acme/chromium:126');
+      expect(imageInput()).toHaveFocus();
+      expect(imageInput()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it.each(['fire', 'docker.io/zzz'])(
+      'Enter on "%s", nothing highlighted, closes the list; the next one submits',
+      async (typed) => {
+        const onSubmit = vi.fn((e: FormEvent) => e.preventDefault());
+        renderWithProviders(
+          <form onSubmit={onSubmit}>
+            <Harness initial="" onChange={() => {}} />
+            <button type="submit">Save</button>
+          </form>,
+        );
+        await screen.findByText('All catalogs (8 images)');
+        await userEvent.type(imageInput(), `${typed}{Enter}`);
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(imageInput()).toHaveValue(typed);
+        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+        await userEvent.keyboard('{Enter}');
+        expect(onSubmit).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('Escape closes the list, and keeps the focus and the value', async () => {
+      renderField();
+      await screen.findByText('All catalogs (8 images)');
+      await userEvent.type(imageInput(), 'fire{Escape}');
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(imageInput()).toHaveFocus();
+      expect(imageInput()).toHaveValue('fire');
+    });
+
+    it('goes on in the input after a catalog with several images is chosen', async () => {
+      renderField();
+      await openPicker();
+      await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+      expect(imageInput()).toHaveFocus();
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    it('closes the list when the focus is moved without a key or a press', async () => {
+      renderField();
+      await screen.findByText('All catalogs (8 images)');
+      await userEvent.click(imageInput());
+      act(() => screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }).focus());
+      expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
+    it('Tab leaves the list in one press', async () => {
+      renderField();
+      await screen.findByText('All catalogs (8 images)');
+      await userEvent.click(imageInput());
+      await userEvent.tab();
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(imageInput()).not.toHaveFocus();
+    });
+
+    it('says how many images match', async () => {
+      renderField();
+      await screen.findByText('All catalogs (8 images)');
+      await userEvent.type(imageInput(), 'chromium');
+      expect(screen.getByRole('status')).toHaveTextContent('1 image');
+    });
+  });
+
+  it('a press outside closes the list on its click, not before: what it aims at must not move', async () => {
+    renderField();
+    await screen.findByText('All catalogs (8 images)');
+    await userEvent.click(imageInput());
+    await userEvent.pointer({ keys: '[MouseLeft>]', target: document.body });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await userEvent.pointer([
+      { keys: '[MouseLeft>]', target: document.body },
+      { keys: '[/MouseLeft]', target: document.body },
+    ]);
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 });

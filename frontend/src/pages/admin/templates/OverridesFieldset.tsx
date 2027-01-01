@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { OverrideFieldMeta, TemplateInput } from '@/hooks/useApi';
-import { fieldSm } from './fields';
+import { Field } from './fields';
 
 /**
  * User-override delegation: which fields workspace owners may override,
@@ -20,19 +20,17 @@ export function OverridesFieldset({
   const { t } = useTranslation();
 
   return (
-    <fieldset className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.overrides')}
       </legend>
-      <p className="mb-2 text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.overridesHint')}
-      </p>
-      <div className="grid grid-cols-3 gap-1.5">
+      <p className="mb-2 text-xs text-muted">{t('admin.templatesPage.overridesHint')}</p>
+      <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
         {fields.map(({ name: f, description }) => (
           <label
             key={f}
             title={description}
-            className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300"
+            className="flex items-center gap-1.5 text-sm text-muted"
           >
             <input
               type="checkbox"
@@ -48,16 +46,15 @@ export function OverridesFieldset({
           </label>
         ))}
       </div>
-      <label className="mt-2 block">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('admin.templatesPage.overridesOwner')}
-        </span>
-        <input
-          className={fieldSm}
-          value={overrides?.owner ?? ''}
-          onChange={(e) => onChange({ ...overrides, owner: e.target.value })}
-        />
-      </label>
+      <div className="mt-4">
+        <Field label={t('admin.templatesPage.overridesOwner')}>
+          <input
+            className="field max-w-sm"
+            value={overrides?.owner ?? ''}
+            onChange={(e) => onChange({ ...overrides, owner: e.target.value })}
+          />
+        </Field>
+      </div>
     </fieldset>
   );
 }

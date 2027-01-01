@@ -2,20 +2,23 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
-import { useUpdateProfile } from '@/hooks/useApi';
-import { useEscape } from '@/hooks/useEscape';
+import { Menu, MenuItem, MenuLink } from '@/components/Menu';
+import { useQuota, useUpdateProfile } from '@/hooks/useApi';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
 
-// Header avatar dropdown: profile, admin console (if admin), logout.
+const DOCS_URL = 'https://xorhub.github.io/website/';
+const ISSUES_URL = 'https://github.com/XoRHub/waas/issues';
+
+// Header avatar dropdown: who you are and your policy, profile, help, logout.
 export function UserMenu() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const updateProfile = useUpdateProfile();
+  const policy = useQuota().data?.data.policy;
   const [open, setOpen] = useState(false);
-  useEscape(open, () => setOpen(false));
 
   if (!user) return null;
 
@@ -43,48 +46,43 @@ export function UserMenu() {
         aria-expanded={open}
       >
         <Avatar user={user} size="sm" />
-        <span className="hidden text-sm text-slate-700 sm:inline dark:text-slate-200">
+        <span className="hidden text-sm text-ink sm:inline">
           {user.displayName || user.username}
         </span>
       </button>
       {open && (
-        <>
-          {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-          <div role="presentation" className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div
-            role="menu"
-            className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"
-          >
-            <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
-            <MenuItem onClick={toggleTheme}>
-              {isDark ? t('profile.themeLight') : t('profile.themeDark')}
-            </MenuItem>
-            {user.role === 'admin' && (
-              <MenuItem onClick={() => go('/admin')}>{t('admin.title')}</MenuItem>
+        <Menu onClose={() => setOpen(false)} className="mt-2 w-56">
+          <div className="border-b border-line px-4 py-2 text-sm break-words text-ink">
+            {/* The only place with the name on narrow screens. */}
+            <p className="font-semibold">{user.displayName || user.username}</p>
+            {policy && (
+              <p>
+                {t('portal.quotaPolicy')} <span className="font-semibold">{policy}</span>
+              </p>
             )}
-            <MenuItem
-              onClick={() => {
-                logout();
-                navigate('/login');
-              }}
-            >
-              {t('app.logout')}
-            </MenuItem>
           </div>
-        </>
+          <MenuItem onClick={() => go('/profile')}>{t('profile.title')}</MenuItem>
+          <MenuItem onClick={toggleTheme}>
+            {isDark ? t('profile.themeLight') : t('profile.themeDark')}
+          </MenuItem>
+          <hr className="my-1 border-line" />
+          <MenuLink href={DOCS_URL} onClick={() => setOpen(false)}>
+            {t('app.documentation')}
+          </MenuLink>
+          <MenuLink href={ISSUES_URL} onClick={() => setOpen(false)}>
+            {t('app.reportIssue')}
+          </MenuLink>
+          <hr className="my-1 border-line" />
+          <MenuItem
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+          >
+            {t('app.logout')}
+          </MenuItem>
+        </Menu>
       )}
     </div>
-  );
-}
-
-function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      role="menuitem"
-      onClick={onClick}
-      className="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
-    >
-      {children}
-    </button>
   );
 }

@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { BoolField } from '@/components/ParamField';
+import { YesNoField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { formatSetting, parseSetting, type SettingKind, type SettingValue } from '@/lib/selkiesEnv';
 import type { TemplateEnvVar } from '@/types';
-import { fieldSm, Row } from './fields';
+import { Row } from './fields';
 
 interface Setting {
   name: string;
@@ -155,7 +155,7 @@ export function SelkiesSettingsFieldset({
     } else if (!parsed) {
       input = (
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           value={text}
           aria-label={label}
           onChange={(e) => write(s.name, e.target.value)}
@@ -163,7 +163,8 @@ export function SelkiesSettingsFieldset({
       );
     } else if (s.kind === 'bool') {
       input = (
-        <BoolField
+        <YesNoField
+          aria-label={label}
           defaultValue={s.default}
           value={parsed.value}
           onChange={(value) => edit({ value })}
@@ -183,7 +184,7 @@ export function SelkiesSettingsFieldset({
     } else if (s.kind === 'enum') {
       input = (
         <select
-          className={fieldSm}
+          className="field-sm mt-0.5"
           aria-label={label}
           value={parsed.value}
           onChange={(e) => edit({ value: e.target.value })}
@@ -199,7 +200,7 @@ export function SelkiesSettingsFieldset({
     } else {
       input = (
         <input
-          className={fieldSm}
+          className="field-sm mt-0.5"
           aria-label={label}
           type={s.kind === 'range' || s.numeric ? 'number' : 'text'}
           min={s.min}
@@ -211,61 +212,60 @@ export function SelkiesSettingsFieldset({
       );
     }
     return (
-      <Row key={s.name} label={label} hint={s.name}>
+      <Row
+        key={s.name}
+        name={label}
+        help={s.name}
+        extra={
+          parsed &&
+          lockable &&
+          parsed.value !== '' && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={parsed.locked}
+                // Lock writes `v-v`, unlock of `v-v` writes `v`; the env holds no
+                // history, so limits replaced by a lock are not restored. Other
+                // limits (`60,8-120`) survive an unlock.
+                onChange={(e) =>
+                  edit({
+                    locked: e.target.checked,
+                    ...(parsed.min === parsed.max && { min: undefined, max: undefined }),
+                  })
+                }
+              />
+              {tr('lock')}
+            </label>
+          )
+        }
+      >
         {input}
-        {secret && (
-          <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
-            {tr('secretBacked')}
-          </span>
-        )}
+        {secret && <span className="mt-0.5 block text-xs text-wait-fg">{tr('secretBacked')}</span>}
         {!secret && !parsed && (
-          <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-400">
-            {tr('rawKept')}
-          </span>
-        )}
-        {parsed && lockable && parsed.value !== '' && (
-          <label className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <input
-              type="checkbox"
-              checked={parsed.locked}
-              // Lock writes `v-v`, unlock of `v-v` writes `v`; the env holds no
-              // history, so limits replaced by a lock are not restored. Other
-              // limits (`60,8-120`) survive an unlock.
-              onChange={(e) =>
-                edit({
-                  locked: e.target.checked,
-                  ...(parsed.min === parsed.max && { min: undefined, max: undefined }),
-                })
-              }
-            />
-            {tr('lock')}
-          </label>
+          <span className="mt-0.5 block text-xs text-wait-fg">{tr('rawKept')}</span>
         )}
       </Row>
     );
   };
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
-        {tr('legend')}
-      </legend>
-      <p className="text-xs text-slate-400 dark:text-slate-500">{tr('hint')}</p>
+    <fieldset className="space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">{tr('legend')}</legend>
+      <p className="text-xs text-muted">{tr('hint')}</p>
       <TabbedPanels
-        variant="inline"
         tabs={GROUPS.map(({ id, settings }) => ({
           id: `selkies-${id}`,
           label: tr(`groups.${id}`),
           content: (
             <div className="space-y-3">
               {id === 'hardening' && (
-                <p className="text-xs text-slate-400 dark:text-slate-500">
+                <p className="text-xs text-muted">
                   {tr('hardeningHint')}{' '}
                   <a
                     href={HARDENING_DOC}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 underline dark:text-blue-400"
+                    className="text-primary-ink underline"
                   >
                     {tr('hardeningDocLink')}
                   </a>
@@ -276,8 +276,8 @@ export function SelkiesSettingsFieldset({
           ),
         }))}
       />
-      <Row label={tr('managed')}>
-        <span className="mt-0.5 block rounded-md border border-dashed border-slate-300 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400">
+      <Row name={tr('managed')}>
+        <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           <span aria-hidden="true">🔒</span> {tr('managedHint')}
         </span>
       </Row>

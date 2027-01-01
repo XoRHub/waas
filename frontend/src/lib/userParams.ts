@@ -70,3 +70,15 @@ export function allowedParams(
     Object.entries(params).filter(([n, v]) => v !== '' && (!allowList || allowList.includes(n))),
   );
 }
+
+/** The same for every protocol: one left without a param is left out. */
+export function allowedParamsByProtocol(
+  byProtocol: Record<string, Record<string, string>>,
+  allowList: (protocol: string) => string[] | undefined,
+): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(byProtocol)
+      .map(([protocol, params]) => [protocol, allowedParams(params, allowList(protocol))] as const)
+      .filter(([, params]) => Object.keys(params).length > 0),
+  );
+}

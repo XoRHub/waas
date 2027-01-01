@@ -7,17 +7,21 @@ const MEMORY_UNITS: Record<string, number> = {
   Mi: 1024 ** 2,
   Gi: 1024 ** 3,
   Ti: 1024 ** 4,
+  Pi: 1024 ** 5,
   k: 1000 ** 1,
   K: 1000 ** 1,
   M: 1000 ** 2,
   G: 1000 ** 3,
   T: 1000 ** 4,
+  P: 1000 ** 5,
 };
 
-/** Parses a CPU quantity ("500m", "2") into millicores. */
+/** Parses a CPU quantity ("500m", "2", "1k") into millicores. */
 export function parseCpu(q: string): number {
   const s = q.trim();
   if (s.endsWith('m')) return Math.round(Number(s.slice(0, -1)));
+  // The server canonicalizes 1000 cores to "1k".
+  if (s.endsWith('k')) return Math.round(Number(s.slice(0, -1)) * 1_000_000);
   return Math.round(Number(s) * 1000);
 }
 
@@ -48,8 +52,35 @@ export function formatMemory(bytes: number): string {
   return String(bytes);
 }
 
-/** Renders bytes for display in Gi with one decimal ("1610612736" -> "1.5 Gi"). */
+/** Renders bytes for display in Gi with one decimal ("1610612736" -> "1.5 Gi"),
+ * in a smaller unit when that would read 0 ("32 Mi"). */
 export function displayMemory(bytes: number): string {
-  const gi = bytes / MEMORY_UNITS.Gi;
-  return `${Math.round(gi * 10) / 10} Gi`;
+  const tenths = (unit: string) => Math.round((bytes / MEMORY_UNITS[unit]!) * 10) / 10;
+  const unit = !bytes || tenths('Gi') ? 'Gi' : tenths('Mi') ? 'Mi' : 'Ki';
+  return `${tenths(unit)} ${unit}`;
+}
+
+/** A volume in a sentence: "home-marc (10 Gi)". */
+export function volumeLabel({ name, size }: { name: string; size?: string }): string {
+  return size ? `${name} (${showQuantity(size, parseMemory, displayMemory)})` : name;
+}
+
+/** A sizing in a line: "2 vCPU, 4 Gi", without the amounts it leaves out. */
+export function showSizing({ cpu, memory }: { cpu?: string; memory?: string }): string {
+  return [
+    cpu && showQuantity(cpu, parseCpu, (n) => `${displayCpu(n)} vCPU`),
+    memory && showQuantity(memory, parseMemory, displayMemory),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** A quantity the parser does not know is shown as the server wrote it. */
+export function showQuantity(
+  q: string,
+  parse: (q: string) => number,
+  display: (n: number) => string,
+): string {
+  const n = parse(q);
+  return Number.isNaN(n) ? q : display(n);
 }

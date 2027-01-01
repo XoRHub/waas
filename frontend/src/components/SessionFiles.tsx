@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import type { FileEntry, FilesTransport } from '@/lib/sessionFiles';
+import { Icon } from '@/components/Icon';
+import type { FileEntry, FilesState, FilesTransport } from '@/lib/sessionFiles';
+import { useToastStore } from '@/stores/toastStore';
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
@@ -50,6 +52,7 @@ export function SessionFiles({
   canDownload,
   maxUploadBytes,
   onActivity,
+  state: [{ dir, busy, uploaded, generation }, setState],
 }: {
   /** Stable for the session: a new one restarts the listing. */
   transport: FilesTransport;
@@ -59,10 +62,14 @@ export function SessionFiles({
   maxUploadBytes?: number;
   /** Feeds the session's idle timer while a transfer runs. */
   onActivity?: () => void;
+  /** The caller's: a transfer outlives this section, which the session menu
+   *  unmounts when it closes. */
+  state: [FilesState, Dispatch<SetStateAction<FilesState>>];
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(maxUploadBytes);
-  const [dir, setDir] = useState('');
+  const patch = (change: Partial<FilesState>) => setState((s) => ({ ...s, ...change }));
+  const setDir = (dir: string) => patch({ dir });
   // The last listing received, with the request it answers.
   const [listing, setListing] = useState<{
     transport: FilesTransport;
@@ -72,12 +79,6 @@ export function SessionFiles({
   } | null>(null);
   // Failures are kept as the status they came with and worded at render.
   const [error, setError] = useState<number | null>(null);
-  // Of the last transfer, either way.
-  const [uploadError, setUploadError] = useState<number | null>(null);
-  const [uploaded, setUploaded] = useState<number | null>(null);
-  const [busy, setBusy] = useState<'upload' | 'download' | null>(null);
-  // Bumped after an upload so the listing shows the new files.
-  const [generation, setGeneration] = useState(0);
 
   // null while the folder shown is loading or could not be listed: the
   // listing of another folder says nothing of it.
@@ -111,21 +112,23 @@ export function SessionFiles({
     };
   }, [transport, dir, generation]);
 
-  // Runs one transfer, its failure shown under the listing.
+  // Runs one transfer. Its failure goes to the toast: the menu may be
+  // closed by then.
   const transfer = async (kind: 'upload' | 'download', run: () => Promise<void>) => {
-    setBusy(kind);
-    setUploadError(null);
+    patch({ busy: kind });
+    useToastStore.getState().dismiss();
     // A transfer in progress is not an idle session, however long it
     // runs and whether or not the menu stays open.
     const keepActive = setInterval(() => onActivity?.(), 10_000);
     try {
       await run();
     } catch (e: unknown) {
-      setUploadError(typeof e === 'number' ? e : 0);
+      const reason = errorText(t, typeof e === 'number' ? e : 0);
+      useToastStore.getState().show(t('overlay.filesTransferFailed', { reason }));
     } finally {
       clearInterval(keepActive);
       onActivity?.();
-      setBusy(null);
+      patch({ busy: null });
     }
   };
 
@@ -145,7 +148,7 @@ export function SessionFiles({
           : null;
       if (question && !window.confirm(question)) return;
     }
-    setUploaded(null);
+    patch({ uploaded: null });
     // What the cap bounds: the whole request, or each file over SFTP.
     const sizes = files.map((f) => f.size);
     const size = transport.sftp ? Math.max(...sizes) : sizes.reduce((n, s) => n + s, 0);
@@ -159,10 +162,13 @@ export function SessionFiles({
       const cap = transport.refresh ? caps?.fileUploadMaxBytes : limit;
       if (cap && size > cap) throw 413;
       const done = await transport.upload(files, dir);
-      setUploaded(done.stored);
       // Show where they landed.
-      setDir(done.dir);
-      setGeneration((g) => g + 1);
+      setState((s) => ({
+        ...s,
+        uploaded: done.stored,
+        dir: done.dir,
+        generation: s.generation + 1,
+      }));
     });
   };
 
@@ -171,19 +177,19 @@ export function SessionFiles({
   return (
     <div className="space-y-2">
       {/* Breadcrumb: Home / a / b, each a jump. */}
-      <div className="flex flex-wrap items-center gap-1 text-xs">
+      <div className="flex flex-wrap items-center gap-1">
         <button
           onClick={() => setDir('')}
-          className={segments.length ? 'hover:underline' : 'font-medium text-white'}
+          className={segments.length ? 'hover:underline' : 'font-medium text-ink'}
         >
           {transport.sftp ? '/' : t('overlay.filesHome')}
         </button>
         {segments.map((s, i) => (
           <span key={i} className="flex items-center gap-1">
-            <span className="text-slate-500">/</span>
+            <span className="text-muted">/</span>
             <button
               onClick={() => setDir(segments.slice(0, i + 1).join('/'))}
-              className={i === segments.length - 1 ? 'font-medium text-white' : 'hover:underline'}
+              className={i === segments.length - 1 ? 'font-medium text-ink' : 'hover:underline'}
             >
               {s}
             </button>
@@ -192,21 +198,22 @@ export function SessionFiles({
       </div>
 
       {error !== null ? (
-        <p className="text-[11px] text-amber-300/90">{errorText(t, error)}</p>
+        <p className="text-wait-fg">{errorText(t, error)}</p>
       ) : entries === null ? (
-        <p className="text-[11px] text-slate-500">…</p>
+        <p className="text-muted">…</p>
       ) : entries.length === 0 ? (
-        <p className="text-[11px] text-slate-500">{t('overlay.filesEmpty')}</p>
+        <p className="text-muted">{t('overlay.filesEmpty')}</p>
       ) : (
-        <ul className="max-h-48 divide-y divide-slate-700/60 overflow-y-auto rounded-md bg-slate-800/60 text-xs">
+        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-control border border-line">
           {entries.map((e) => (
-            <li key={e.name} className="flex items-center justify-between gap-2 px-3 py-1">
+            <li key={e.name} className="flex items-center justify-between gap-2 px-3 py-1.5">
               {e.dir ? (
                 <button
                   onClick={() => setDir(join(dir, e.name))}
                   className="truncate text-left hover:underline"
                 >
-                  📁 {e.name}
+                  <Icon name="folder" className="mr-1.5 inline size-4.5" />
+                  {e.name}
                 </button>
               ) : canDownload && transport.href ? (
                 <a
@@ -224,17 +231,17 @@ export function SessionFiles({
                       transport.download?.(join(dir, e.name), e.name),
                     )
                   }
-                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {e.name}
                 </button>
               ) : (
-                <span className="truncate text-slate-400" title={t('overlay.deniedByPolicy')}>
-                  {e.name} 🔒
+                <span className="truncate text-muted" title={t('overlay.deniedByPolicy')}>
+                  {e.name} <Icon name="lock" className="inline size-4" />
                 </span>
               )}
               {!e.dir && e.size !== undefined && (
-                <span className="shrink-0 text-slate-500">{formatSize(e.size)}</span>
+                <span className="shrink-0 text-muted">{formatSize(e.size)}</span>
               )}
             </li>
           ))}
@@ -242,7 +249,7 @@ export function SessionFiles({
       )}
 
       {canUpload && (
-        <label className="relative block w-full cursor-pointer rounded-md bg-slate-700/70 px-3 py-1.5 text-left hover:bg-slate-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-400">
+        <label className="relative block w-full cursor-pointer rounded-control border border-dashed border-line-strong px-3 py-3 text-center text-base font-semibold hover:bg-soft has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus">
           <input
             type="file"
             multiple
@@ -256,20 +263,15 @@ export function SessionFiles({
           {busy === 'upload' ? t('overlay.filesUploading') : t('overlay.filesUpload')}
         </label>
       )}
-      {busy === 'download' && (
-        <p className="text-[11px] text-slate-400">{t('overlay.filesDownloading')}</p>
-      )}
+      {busy === 'download' && <p className="text-muted">{t('overlay.filesDownloading')}</p>}
       {uploaded !== null && (
-        <p className="text-[11px] text-slate-400">
+        <p className="text-muted">
           {t(transport.sftp ? 'overlay.filesUploadedHere' : 'overlay.filesUploaded', {
             count: uploaded,
           })}
         </p>
       )}
-      {uploadError !== null && (
-        <p className="text-[11px] text-slate-400">{errorText(t, uploadError)}</p>
-      )}
-      <p className="text-[11px] text-slate-500">
+      <p className="text-muted">
         {t(
           `overlay.filesHint${transport.sftp ? 'Remote' : ''}${
             canUpload && canDownload ? '' : canUpload ? 'UploadOnly' : 'DownloadOnly'

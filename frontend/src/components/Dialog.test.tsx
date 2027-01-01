@@ -5,9 +5,9 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { useEscape } from '@/hooks/useEscape';
-import { useErrorToastStore } from '@/stores/errorToastStore';
+import { toastSuccess, useToastStore } from '@/stores/toastStore';
 import { Dialog } from './Dialog';
-import { ErrorToast } from './ErrorToast';
+import { Toast } from './Toast';
 
 function Dropdown() {
   const [open, setOpen] = useState(false);
@@ -41,7 +41,7 @@ function Page({ onClose }: { onClose?: () => void }) {
           <Dropdown />
         </Dialog>
       )}
-      <ErrorToast />
+      <Toast />
     </>
   );
 }
@@ -96,11 +96,28 @@ describe('Dialog', () => {
   it('keeps the error toast usable: inside the dialog while one is open', async () => {
     renderWithProviders(<Page />);
     await open();
-    act(() => useErrorToastStore.getState().show('volume is in use'));
+    act(() => useToastStore.getState().show('volume is in use'));
     expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
 
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('alert')).toHaveTextContent('volume is in use');
-    act(() => useErrorToastStore.getState().dismiss());
+    act(() => useToastStore.getState().dismiss());
+  });
+
+  // A region that appears with its text is not read out: the body's must
+  // outlive the dialog, and get the text once it is gone.
+  it('puts the success that closes a dialog in a region that was already there', async () => {
+    renderWithProviders(<Page />);
+    const region = screen.getByRole('status');
+    await open();
+    act(() => {
+      screen.getByRole<HTMLDialogElement>('dialog').close();
+      toastSuccess('Saved');
+    });
+    await act(() => new Promise<void>((done) => setTimeout(done)));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent('Saved');
+    act(() => useToastStore.getState().dismiss());
   });
 });

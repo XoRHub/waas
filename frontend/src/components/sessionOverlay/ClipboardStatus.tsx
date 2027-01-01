@@ -1,7 +1,8 @@
+import { Icon } from '@/components/Icon';
+
 // ClipboardStatus renders a read-only allowed/blocked line — for the
-// kasmvnc path, where the container enforces the clipboard and there is no
-// live toggle to flip. Same visual grammar as OverlayToggle (🔒 + dimming)
-// minus the checkbox.
+// clients whose container enforces the clipboard: there is no live toggle
+// to flip.
 export function ClipboardStatus({
   label,
   allowed,
@@ -14,16 +15,12 @@ export function ClipboardStatus({
   deniedText: string;
 }) {
   return (
-    <div
-      className={`flex items-center justify-between gap-2 rounded-md bg-slate-800/60 px-3 py-1.5 ${
-        allowed ? '' : 'opacity-50'
-      }`}
-    >
-      <span className="flex items-center gap-1.5">
+    <div className="flex min-h-9 items-center justify-between gap-3">
+      <span className="flex items-center gap-1.5 text-base">
         {label}
-        {!allowed && <span className="text-xs">🔒</span>}
+        {!allowed && <Icon name="lock" className="size-4" />}
       </span>
-      <span className={`text-[11px] ${allowed ? 'text-emerald-300' : 'text-slate-400'}`}>
+      <span className={`text-right ${allowed ? 'font-semibold text-ok-fg' : 'text-muted'}`}>
         {allowed ? allowedText : deniedText}
       </span>
     </div>

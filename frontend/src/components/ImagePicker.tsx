@@ -4,8 +4,9 @@ import { AppIcon, ImageOptionCard } from '@/components/ImageOptionCard';
 
 export interface ImagePickerOption {
   id: string;
-  /** dashboard-icons slug from the catalog entry; absent = OS fallback. */
-  icon?: string;
+  /** dashboard-icons slug from the catalog entry; absent = OS fallback,
+   * null = no logo at all. */
+  icon?: string | null;
   os?: string;
   title: string;
   subtitle?: string;
@@ -50,30 +51,24 @@ export function ImagePicker({
         title={
           selected ? [selected.title, selected.subtitle].filter(Boolean).join('\n') : undefined
         }
-        className="flex w-full items-center gap-2.5 rounded-md border border-slate-300 px-2.5 py-1.5 text-left dark:border-slate-600 dark:bg-slate-700"
+        className="field flex items-center gap-2.5 px-2.5 py-1.5 text-left"
       >
         {selected ? (
           <>
-            <AppIcon icon={selected.icon} os={selected.os} size={26} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">
-                {selected.title}
-              </span>
-              <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                {selected.subtitle}
-              </span>
+            {selected.icon !== null && <AppIcon icon={selected.icon} os={selected.os} size={26} />}
+            <span className={`min-w-0 flex-1 ${selected.icon === null ? 'py-1' : ''}`}>
+              <span className="block truncate text-sm font-medium text-ink">{selected.title}</span>
+              <span className="block truncate text-xs text-muted">{selected.subtitle}</span>
             </span>
           </>
         ) : (
-          <span className="flex-1 py-1 text-sm text-slate-500 dark:text-slate-400">
-            {placeholder}
-          </span>
+          <span className="flex-1 py-1 text-sm text-muted">{placeholder}</span>
         )}
         <svg
           aria-hidden
           viewBox="0 0 20 20"
           fill="currentColor"
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
         >
           <path
             fillRule="evenodd"
@@ -85,7 +80,7 @@ export function ImagePicker({
       {open && (
         <>
           {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-          <div role="presentation" className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div role="presentation" className="fixed inset-0 z-15" onClick={() => setOpen(false)} />
           {/* In-flow, NOT absolutely positioned: dialog bodies are
               overflow-y-auto scrollers and would clip an absolute
               popover to a sliver. Expanding in place pushes the form
@@ -93,7 +88,7 @@ export function ImagePicker({
           <div
             role="listbox"
             aria-label={label}
-            className="relative z-20 mt-1 max-h-60 overflow-y-auto rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"
+            className="menu relative z-20 mt-1 max-h-60 overflow-y-auto"
           >
             {options.map((o) => (
               <ImageOptionCard

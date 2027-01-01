@@ -498,7 +498,7 @@ images:
 
 **Prefill doctrine** (admin template form,
 `frontend/src/pages/admin/templates/CatalogImageField.tsx` and
-`TemplateDialog.tsx`):
+`TemplateEditor.tsx`):
 
 - Recommendations are applied only by an explicit button, never on
   selection, so an admin can never save a `securityContext` they did not

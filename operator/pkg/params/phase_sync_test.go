@@ -40,13 +40,11 @@ func TestFrontendWorkspacePhaseMatchesCRDEnum(t *testing.T) {
 		}
 	}
 
-	for _, portal := range []string{"frontend", "frontend-next"} {
-		got := frontendPhaseUnion(t, "../../../"+portal+"/src/types.ts")
-		slices.Sort(got)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s WorkspacePhase %v diverges from the CRD phase enum %v — update the union in %s/src/types.ts (source of truth: the kubebuilder Enum marker on WorkspacePhase in api/v1alpha2/workspace_types.go)",
-				portal, got, want, portal)
-		}
+	got := frontendPhaseUnion(t, "../../../frontend/src/types.ts")
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("frontend WorkspacePhase %v diverges from the CRD phase enum %v — update the union in frontend/src/types.ts (source of truth: the kubebuilder Enum marker on WorkspacePhase in api/v1alpha2/workspace_types.go)",
+			got, want)
 	}
 }
 
@@ -62,11 +60,11 @@ func frontendPhaseUnion(t *testing.T, path string) []string {
 	}
 	decl := regexp.MustCompile(`(?s)export type WorkspacePhase =\s*(.*?);`).FindSubmatch(raw)
 	if decl == nil {
-		t.Fatalf("%s: no `export type WorkspacePhase = …;` declaration found", path)
+		t.Fatal("frontend/src/types.ts: no `export type WorkspacePhase = …;` declaration found")
 	}
 	lits := regexp.MustCompile(`'([^']+)'`).FindAllSubmatch(decl[1], -1)
 	if len(lits) == 0 {
-		t.Fatalf("%s: WorkspacePhase declaration has no string literals", path)
+		t.Fatal("frontend/src/types.ts: WorkspacePhase declaration has no string literals")
 	}
 	out := make([]string, 0, len(lits))
 	for _, m := range lits {

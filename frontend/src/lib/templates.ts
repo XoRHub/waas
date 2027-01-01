@@ -22,6 +22,23 @@ export function creatableTemplates(
 }
 
 /**
+ * The catalog entry that approves an image reference: the one of that exact
+ * reference, else the registry entry of the longest prefix, on a path
+ * boundary. Mirrors policy.FindImage (operator/pkg/policy), which the
+ * admission applies.
+ */
+export function approvingImage(catalog: CatalogImage[], ref: string): CatalogImage | undefined {
+  const prefix = (img: CatalogImage) => (img.registry ?? '').replace(/\/$/, '');
+  return (
+    catalog.find((img) => img.image && img.image === ref) ??
+    catalog
+      .filter((img) => prefix(img) && ref.startsWith(`${prefix(img)}/`))
+      // Stable: of two prefixes as long, the first entry wins there too.
+      .sort((a, b) => prefix(b).length - prefix(a).length)[0]
+  );
+}
+
+/**
  * The discovered catalog entry whose exact reference is `image`,
  * searched across the WHOLE catalog, not just the CatalogImage listing
  * a template: a template is attributed to the single-image entry
@@ -43,7 +60,7 @@ export function findDiscovered(catalog: CatalogImage[] | undefined, image: strin
  * logo.
  */
 export function templateIcon(
-  tpl: WorkspaceTemplate | undefined,
+  tpl: Pick<WorkspaceTemplate, 'logo' | 'image'> | undefined,
   catalog: CatalogImage[] | undefined,
 ): string | undefined {
   if (!tpl) return undefined;

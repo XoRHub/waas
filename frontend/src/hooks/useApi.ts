@@ -1,14 +1,29 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/i18n';
 import { isTransient } from '@/lib/lifecycle';
-import { useAuthStore } from '@/stores/authStore';
-import { toastError } from '@/stores/errorToastStore';
+import {
+  normalizeBranding,
+  storeBranding,
+  storedBranding,
+  type BrandingSlot,
+} from '@/lib/branding';
+import { applyChange } from '@/lib/preferences';
+import { messageReason } from '@/lib/workspaceEvents';
+import { useAuthStore, type ProfileSave } from '@/stores/authStore';
+import { isUnauthorized, toastError, toastSuccess } from '@/stores/toastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
   WorkspaceEventsPayload,
   AuditLog,
   AuthProviders,
+  Branding,
   CatalogImage,
   EffectivePolicy,
   EnvVar,
@@ -26,6 +41,7 @@ import type {
   User,
   UserPreferences,
   UserUsage,
+  VersionInfo,
   Workspace,
   WorkspaceSchedule,
   WorkspaceTemplate,
@@ -43,6 +59,7 @@ export function useWorkspaces() {
       const items = query.state.data?.data ?? [];
       return items.some(isTransient) ? 3000 : 15000;
     },
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -50,6 +67,7 @@ export function useTemplates() {
   return useQuery({
     queryKey: ['workspace-templates'],
     queryFn: () => api.get<WorkspaceTemplate[]>('/api/v1/workspace-templates'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -57,6 +75,19 @@ export function useUsers() {
   return useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<User[]>('/api/v1/users?page_size=200'),
+    // Kept while no page holds it, for the way back to find the list as it
+    // was, scroll included, however long that took.
+    gcTime: Infinity,
+  });
+}
+
+/** One account, read on its own: the list is capped. */
+export function useUser(id?: string) {
+  return useQuery({
+    queryKey: ['users', id],
+    // The id may come from the address bar (audit filter).
+    queryFn: () => api.get<User>(`/api/v1/users/${encodeURIComponent(id!)}`),
+    enabled: id !== undefined,
   });
 }
 
@@ -64,6 +95,8 @@ export interface AuditQuery {
   page: number;
   pageSize?: number;
   actor?: string;
+  /** That account alone: a username is part of another's. */
+  actorId?: string;
   action?: string;
   from?: string;
   to?: string;
@@ -77,6 +110,7 @@ export function useAuditLogs(q: AuditQuery) {
     page_size: String(q.pageSize ?? 25),
   });
   if (q.actor) params.set('actor', q.actor);
+  if (q.actorId) params.set('actorId', q.actorId);
   if (q.action) params.set('action', q.action);
   if (q.from) params.set('from', q.from);
   if (q.to) params.set('to', q.to);
@@ -109,6 +143,118 @@ export function useAuthProviders() {
   });
 }
 
+const BRANDING_FRESH = 5 * 60_000;
+
+/**
+ * The instance appearance, never missing: the last one read in this
+ * browser (the portal's own without one) until the server answers, and for
+ * good when it does not. A visitor is sent the public part only; signing
+ * in or out keeps what shows until the other read answers. Read again
+ * every five minutes and when the tab comes back, for an announcement to
+ * reach the tabs left open. Nothing is kept of the other side of the
+ * sign-in (gcTime): what it held may have changed since.
+ */
+export function useBranding(): Branding {
+  const signedIn = useAuthStore((s) => s.user !== null);
+  const { data } = useQuery({
+    queryKey: ['branding', signedIn],
+    queryFn: async () => {
+      const { data } = await api.get<unknown>(`/api/v1/branding${signedIn ? '' : '/public'}`);
+      const branding = normalizeBranding(data);
+      storeBranding(branding);
+      return branding;
+    },
+    staleTime: BRANDING_FRESH,
+    gcTime: 0,
+    refetchInterval: BRANDING_FRESH,
+    refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
+  });
+  return data ?? storedBranding();
+}
+
+/** The appearance as the server holds it, for its editor: never the local
+ * copy, which leaves out what is reserved to signed-in users. Read again
+ * each time the editor opens. */
+export function useStoredBranding() {
+  return useQuery({
+    queryKey: ['branding', 'stored'],
+    queryFn: async () => normalizeBranding((await api.get<unknown>('/api/v1/branding')).data),
+    gcTime: 0,
+  });
+}
+
+/**
+ * Saves the appearance: the settings when there are any to send, then each
+ * image, sent (a file) or removed (null). The API has one call for each.
+ * `settings` makes what to send out of the appearance read just before.
+ * Refused settings stop it there, with nothing saved. An image that fails
+ * does not hold the others back: the answer names the ones that failed and
+ * gives the appearance as the server holds it after the rest.
+ */
+export function useSaveBranding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      stored,
+      settings,
+      images,
+    }: {
+      stored: Branding;
+      settings?: (fresh: Branding) => object;
+      images: [BrandingSlot, File | null][];
+    }) => {
+      let branding = stored;
+      if (settings) {
+        // The PUT replaces the whole document, and the API has no ETag to
+        // send it under: reading again first does not rule out undoing what
+        // another admin saves meanwhile, it only narrows that to the instant
+        // between the two calls.
+        const fresh = normalizeBranding((await api.get<unknown>('/api/v1/branding')).data);
+        branding = normalizeBranding(
+          (await api.put<unknown>('/api/v1/admin/branding', settings(fresh))).data,
+        );
+      }
+      const failed: { slot: BrandingSlot; message: string }[] = [];
+      for (const [slot, file] of images) {
+        const path = `/api/v1/admin/branding/images/${slot}`;
+        try {
+          if (file) {
+            branding = normalizeBranding((await api.put<unknown>(path, file)).data);
+            continue;
+          }
+          await api.delete(path).catch((error: unknown) => {
+            // Already gone: what was asked for.
+            if ((error as { problem?: { status?: number } } | null)?.problem?.status !== 404) {
+              throw error;
+            }
+          });
+          const { [slot]: _removed, ...images } = branding.images ?? {};
+          void _removed;
+          branding = { ...branding, images };
+        } catch (error) {
+          // This tab shows no one from here on: what is left is not sent.
+          if (isUnauthorized(error)) throw error;
+          // 413 without the API's own problem document: a proxy in front of
+          // it turned the upload down, with a page of its own.
+          const problem = (error as { problem?: { status?: number; detail?: string } } | null)
+            ?.problem;
+          failed.push({
+            slot,
+            message:
+              problem?.status === 413 && !problem.detail
+                ? i18n.t('admin.appearancePage.imageBodyLimit')
+                : (error as Error).message,
+          });
+        }
+      }
+      return { branding, failed };
+    },
+    // Whatever went through shows in the portal at once.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['branding'] }),
+  });
+}
+
 export function useCreateWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -123,6 +269,8 @@ export function useCreateWorkspace() {
         protocol?: string;
         env?: TemplateEnvVar[];
         schedule?: { timezone?: string; uptime?: string[]; downtime?: string[] };
+        nodeSelector?: Record<string, string>;
+        tolerations?: Toleration[];
         labels?: Record<string, string>;
         annotations?: Record<string, string>;
         protocolSettings?: Record<string, string>;
@@ -149,6 +297,7 @@ export function useRemoteWorkspaces(enabled: boolean) {
     // Remote entries carry no lifecycle phase, but edits from another
     // tab/device should still land without a manual reload.
     refetchInterval: 30000,
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -156,6 +305,8 @@ export function useRemoteWorkspaces(enabled: boolean) {
 // to the form leaves it to them; every other one sends it to the error
 // toast (`onError: toastError`), which also outlives the caller. A hook
 // with callers of both kinds takes `inlineError` from those that render it.
+// A success whose word is the same for every caller is said here too
+// (toastSuccess); one that depends on what the caller knows is said there.
 export function useSaveRemoteWorkspace({ inlineError = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -173,7 +324,10 @@ export function useDeleteRemoteWorkspace() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/remote-workspaces/${id}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['remote-workspaces'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['remote-workspaces'] });
+      toastSuccess(i18n.t('toast.remoteDeleted'));
+    },
   });
 }
 
@@ -185,9 +339,10 @@ export function useWakeRemoteWorkspace() {
   });
 }
 
-export function useWorkspaceAction() {
+export function useWorkspaceAction({ inlineError = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    onError: inlineError ? undefined : toastError,
     mutationFn: ({ id, action }: { id: string; action: 'pause' | 'resume' }) =>
       api.post<Workspace>(`/api/v1/workspaces/${id}/${action}`),
     onSuccess: () => {
@@ -201,7 +356,7 @@ export function useWorkspaceAction() {
 // Pause, then wait until the operator reports the desktop stopped: until
 // then it still holds its running slot, and a start would be refused.
 export function usePauseAndWait() {
-  const pause = useWorkspaceAction();
+  const pause = useWorkspaceAction({ inlineError: true });
   return useMutation({
     mutationFn: async (id: string) => {
       await pause.mutateAsync({ id, action: 'pause' });
@@ -225,7 +380,10 @@ export function useReloadWorkspace() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.post<Workspace>(`/api/v1/workspaces/${id}/reload`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspaces'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      toastSuccess(i18n.t('toast.restartRequested'));
+    },
   });
 }
 
@@ -265,9 +423,12 @@ export function useDeleteWorkspace() {
     onError: toastError,
     // keepVolume is EXPLICIT: the dialog always decides; the server keeps
     // the volume unless told otherwise (never a silent deletion).
-    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
+    // `said`: the word of its success, which depends on what the caller knows
+    // and is due even once the caller is gone.
+    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean; said: string }) =>
       api.delete<void>(`/api/v1/workspaces/${id}?keepVolume=${keepVolume}`),
-    onSuccess: () => {
+    onSuccess: (_, { said }) => {
+      toastSuccess(said);
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       void queryClient.invalidateQueries({ queryKey: ['volumes'] });
       void queryClient.invalidateQueries({ queryKey: ['quota'] });
@@ -294,13 +455,17 @@ export function useAdminDeleteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
     onError: toastError,
-    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean }) =>
+    // `said`: the word of its success, which depends on what the caller knows
+    // and is due even once the caller is gone.
+    mutationFn: ({ id, keepVolume }: { id: string; keepVolume: boolean; said: string }) =>
       api.delete<void>(`/api/v1/admin/workspaces/${id}?keepVolume=${keepVolume}`),
-    onSuccess: () => {
+    onSuccess: (_, { said }) => {
+      toastSuccess(said);
       void queryClient.invalidateQueries({ queryKey: ['admin-workspaces'] });
       // Fleet deletes retain the home volume: it reappears on the
       // volumes tab right away.
       void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-usage'] });
     },
   });
 }
@@ -311,6 +476,7 @@ export function useVolumes() {
   return useQuery({
     queryKey: ['volumes'],
     queryFn: () => api.get<RetainedVolume[]>('/api/v1/volumes'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -340,7 +506,11 @@ export function useAdminDeleteVolume() {
     onError: toastError,
     mutationFn: ({ namespace, name }: { namespace: string; name: string }) =>
       api.delete<void>(`/api/v1/admin/volumes/${namespace}/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-volumes'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-usage'] });
+      toastSuccess(i18n.t('toast.volumeDeleted'));
+    },
   });
 }
 
@@ -410,6 +580,16 @@ export function useProtocolMeta() {
   return useQuery({
     queryKey: ['protocol-meta'],
     queryFn: () => api.get<ProtocolMeta[]>('/api/v1/meta/protocols'),
+    staleTime: Infinity,
+  });
+}
+
+// Empty when the api-server runs outside the chart. Only changes with a
+// platform deployment.
+export function useVersion() {
+  return useQuery({
+    queryKey: ['version'],
+    queryFn: () => api.get<VersionInfo>('/api/v1/meta/version'),
     staleTime: Infinity,
   });
 }
@@ -485,7 +665,10 @@ export function useDeleteTemplate() {
   return useMutation({
     onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/workspace-templates/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] });
+      toastSuccess(i18n.t('toast.templateDeleted'));
+    },
   });
 }
 
@@ -497,22 +680,75 @@ export interface UpdateProfileInput {
   newPassword?: string;
 }
 
-// Updates the caller's own profile and refreshes the signed-in user.
+// One save that hangs would hold back those queued behind it.
+const PROFILE_SAVE_TIMEOUT_MS = 30_000;
+
+// Updates the caller's own profile and refreshes the signed-in user. PATCH
+// replaces the whole preferences object: saves go one at a time, each one
+// redoing its caller's change on what this tab last knows of the server's
+// (a change made elsewhere since then is overwritten).
 export function useUpdateProfile({ inlineError = false } = {}) {
-  const setUser = useAuthStore((s) => s.setUser);
-  return useMutation({
-    onError: inlineError ? undefined : toastError,
-    mutationFn: (input: UpdateProfileInput) => api.patch<User>('/api/v1/me', input),
-    onSuccess: (res) => {
+  // Read in the caller's render: what it spreads its change over.
+  const seen = useAuthStore((s) => s.user?.preferences) ?? {};
+  const session = useAuthStore((s) => s.epoch);
+  const mutation = useMutation({
+    // A new key detaches the hook from a save under way. Without it, that
+    // save would move to the new scope and strand those queued behind it.
+    mutationKey: ['profile', session],
+    scope: { id: `profile-${session}` },
+    mutationFn: async ({
+      input,
+      save,
+    }: {
+      input: UpdateProfileInput;
+      save: ProfileSave;
+      said?: string;
+    }) => {
+      const { epoch, savedPreferences } = useAuthStore.getState();
+      // Queued before a sign-out: not to be sent for whoever is there now.
+      if (epoch !== save.epoch)
+        throw new ApiError({ type: 'about:blank', title: 'Unauthorized', status: 401 });
+      const preferences =
+        input.preferences && applyChange(savedPreferences, save.before, save.after);
+      return api.patch<User>(
+        '/api/v1/me',
+        preferences ? { ...input, preferences } : input,
+        AbortSignal.timeout(PROFILE_SAVE_TIMEOUT_MS),
+      );
+    },
+    onError: (error, { save }) => {
+      useAuthStore.getState().endSave(save);
+      if (!inlineError) toastError(error);
+    },
+    onSuccess: (res, { save, said }) => {
       // A password change revokes every session of the account, this
       // browser's included: the server says so in the response and the
       // api layer has already signed us out. Do not put the user back
       // from a body that describes an account we can no longer act as.
-      if (res.sessionEnded) return;
-      setUser(res.data);
-      broadcastPreferences(res.data);
+      const { epoch, user, setUser, endSave } = useAuthStore.getState();
+      const answer = res.sessionEnded || epoch !== save.epoch ? undefined : res.data;
+      // A changed account is adopted through setUser, like a sign-in.
+      if (answer && user && answer.id !== user.id) {
+        setUser(answer);
+        return;
+      }
+      endSave(save, answer);
+      if (answer) broadcastPreferences(answer);
+      if (answer && said) toastSuccess(said);
     },
   });
+  /** `said`: the word of its success, for a caller that may be gone by then
+   * (a card the save moves to another folder). */
+  const mutate = (
+    input: UpdateProfileInput,
+    options?: Parameters<typeof mutation.mutate>[1] & { said?: string },
+  ) => {
+    const { epoch, startSave } = useAuthStore.getState();
+    const save = { epoch, before: seen, after: input.preferences ?? seen };
+    startSave(save);
+    mutation.mutate({ input, save, said: options?.said }, options);
+  };
+  return { ...mutation, mutate };
 }
 
 export interface CreateUserInput {
@@ -520,10 +756,17 @@ export interface CreateUserInput {
   email?: string;
   password: string;
   role: string;
-  maxWorkspaces?: number;
   /** IdP (OIDC) groups seeded at creation (overwritten at first SSO login). */
   groups?: string[];
 }
+
+// What the admin lists show of an account beyond its row: its policy and
+// usage, and the groups known.
+const invalidateAccounts = (queryClient: QueryClient) => {
+  for (const queryKey of [['users'], ['admin-usage'], ['known-groups']]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+};
 
 // Groups the platform already knows (policy Group subjects + existing
 // users' groups) — the suggestions when assigning groups.
@@ -538,7 +781,10 @@ export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateUserInput) => api.post<User>('/api/v1/users', input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      invalidateAccounts(queryClient);
+      toastSuccess(i18n.t('toast.userCreated'));
+    },
   });
 }
 
@@ -547,7 +793,10 @@ export function useDeleteUser() {
   return useMutation({
     onError: toastError,
     mutationFn: (id: string) => api.delete<void>(`/api/v1/users/${id}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      invalidateAccounts(queryClient);
+      toastSuccess(i18n.t('toast.userDeleted'));
+    },
   });
 }
 
@@ -556,7 +805,6 @@ export interface UpdateUserInput {
   password?: string;
   role?: string;
   active?: boolean;
-  maxWorkspaces?: number;
   groups?: string[];
 }
 
@@ -566,8 +814,9 @@ export function useUpdateUser() {
     mutationFn: ({ id, input }: { id: string; input: UpdateUserInput }) =>
       api.patch<User>(`/api/v1/users/${id}`, input),
     onSuccess: (_res, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      invalidateAccounts(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['effective-policy', id] });
+      toastSuccess(i18n.t('toast.saved'));
     },
   });
 }
@@ -590,6 +839,9 @@ export function useCatalog() {
   });
 }
 
+const getWorkspaceEvents = (workspaceId: string) =>
+  api.get<WorkspaceEventsPayload>(`/api/v1/workspaces/${workspaceId}/events`);
+
 /**
  * Aggregated Kubernetes events of one workspace (CR + children),
  * authorized and sorted server-side. The refetch cadence is
@@ -599,9 +851,27 @@ export function useCatalog() {
 export function useWorkspaceEvents(workspaceId: string) {
   return useQuery({
     queryKey: ['workspace-events', workspaceId],
-    queryFn: () => api.get<WorkspaceEventsPayload>(`/api/v1/workspaces/${workspaceId}/events`),
+    queryFn: () => getWorkspaceEvents(workspaceId),
     refetchInterval: (query) => (query.state.data?.data.pollIntervalSeconds ?? 10) * 1000,
   });
+}
+
+/**
+ * The reason code behind the message of a failed workspace: the one the
+ * message names, else the one the events give. They are read once per message,
+ * under a key of their own: a card neither polls nor follows the live updates.
+ */
+export function useFailureReason({ id, message }: Workspace, failed: boolean) {
+  const named = messageReason(message, []);
+  const events = useQuery({
+    enabled: failed && !!message && !named,
+    queryKey: ['workspace-failure', id, message],
+    queryFn: () => getWorkspaceEvents(id),
+    // Not found yet: the next visit asks again.
+    staleTime: (query) =>
+      messageReason(message, query.state.data?.data.events ?? []) ? Infinity : 0,
+  });
+  return named ?? messageReason(message, events.data?.data.events ?? []);
 }
 
 export function useQuota() {
@@ -617,6 +887,7 @@ export function useAdminImages() {
   return useQuery({
     queryKey: ['admin-images'],
     queryFn: () => api.get<CatalogImage[]>('/api/v1/admin/images'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -631,11 +902,20 @@ export function useScaffold(kind: 'workspacepolicy' | 'workspaceimage') {
   });
 }
 
-export function useUpsertImage() {
+/** `create`: the name must be free, a stored image is never written over. */
+export function useUpsertImage(create = false) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, body }: { name: string; body: unknown }) =>
-      api.put<CatalogImage>(`/api/v1/admin/images/${name}`, body),
+      api[create ? 'post' : 'put']<CatalogImage>(`/api/v1/admin/images/${name}`, body).catch(
+        (error: unknown) => {
+          // Taken since the list was read: said as the editor says it.
+          if (create && error instanceof ApiError && error.problem.status === 409) {
+            throw new Error(i18n.t('admin.imagesPage.nameTaken', { name }));
+          }
+          throw error;
+        },
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
@@ -649,10 +929,12 @@ export function useToggleImage() {
     onError: toastError,
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
       api.post<CatalogImage>(`/api/v1/admin/images/${name}/${enabled ? 'enable' : 'disable'}`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
-      void queryClient.invalidateQueries({ queryKey: ['catalog'] });
-    },
+    // Returned: the switch stays pending until the list shows the new state.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-images'] }),
+        queryClient.invalidateQueries({ queryKey: ['catalog'] }),
+      ]),
   });
 }
 
@@ -662,7 +944,9 @@ export function useSyncImage() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => api.post<CatalogImage>(`/api/v1/admin/images/${name}/sync`),
-    onSuccess: () => {
+    onSuccess: () => toastSuccess(i18n.t('toast.catalogSynced')),
+    // A failed sync changes the stored status too.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
     },
@@ -677,6 +961,7 @@ export function useDeleteImage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+      toastSuccess(i18n.t('toast.imageDeleted'));
     },
   });
 }
@@ -685,6 +970,7 @@ export function useAdminPolicies() {
   return useQuery({
     queryKey: ['admin-policies'],
     queryFn: () => api.get<PolicyModel[]>('/api/v1/admin/policies'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -702,7 +988,10 @@ export function useDeletePolicy() {
   return useMutation({
     onError: toastError,
     mutationFn: (name: string) => api.delete<void>(`/api/v1/admin/policies/${name}`),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-policies'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-policies'] });
+      toastSuccess(i18n.t('toast.policyDeleted'));
+    },
   });
 }
 
@@ -718,5 +1007,6 @@ export function useAdminUsage() {
   return useQuery({
     queryKey: ['admin-usage'],
     queryFn: () => api.get<UserUsage[]>('/api/v1/admin/usage'),
+    gcTime: Infinity, // with useUsers
   });
 }

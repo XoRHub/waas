@@ -419,7 +419,7 @@ served from another origin than the portal's (§ Two hostnames).
 | Direction | Message | Meaning |
 |---|---|---|
 | page → portal | `{waas: 'ready'}` | the framed page is the client: it is `text/html` and matches the annex's marker (`#noVNC_container`; `script` for Selkies, whose client has no element of its own). Sent at every load of the client |
-| page → portal | `{waas: 'frame'}` | the desktop's first picture is on the client's screen (§ First frame). Once per document of the client; `frontend-next` keeps its loader up until then, `frontend` ignores it |
+| page → portal | `{waas: 'frame'}` | the desktop's first picture is on the client's screen (§ First frame). Once per document of the client; the portal keeps its loader up until then |
 | page → portal | `{waas: 'failed'}` | the framed page is not the client: wwt refusing the request in plain text, an ingress 502/503 |
 | page → portal | `{waas: 'active'}` | user input in the client (the pane's own list of events), once a second at most: feeds the pane's idle timer |
 | page → portal | `{waas: 'key', key: 'menu' \| 'escape'}` | `Ctrl+Alt+M` or `Escape`, while the portal says it takes it (`keys` below): kept from the client's own handlers, those on its window included (Selkies; the page adds its listener there before the client's scripts run, see `bindEarly` in `frame.js` for the limit), and replayed by the portal on its own window, where its handlers listen. No other key leaves the page. So on a page with a session menu the overlay shortcut does not reach a KasmVNC desktop, whereas guac sessions forward it as well |
@@ -448,8 +448,7 @@ served from another origin than the portal's (§ Two hostnames).
   `failed` within 3 s is not the wrapper (an ingress error, a session
   that ended since its cookie was set): the pane shows the failure.
 - **Focus.** The portal only ever focuses its iframe, and by itself
-  only once per session (`frontend`: the first `connected`, the first
-  `ready`; `frontend-next`: the first frame, or its 10 s fallback, § First
+  only once per session (the first frame, or its 10 s fallback, § First
   frame) and after one of its own banners. The page passes the focus it receives
   on to the client, down to the element that last held the keyboard
   there, in a task of its own: Chrome drops a `focus()` made while the
@@ -489,7 +488,7 @@ first frame only.
   hidden, which the client does once its other sink, `#videoStream` or
   the canvas of its worker, has rendered a frame.
 - **Never told**: an older wwt, a client that renamed these elements, a
-  background tab, where a browser draws nothing. `frontend-next` shows
+  background tab, where a browser draws nothing. The portal shows
   the desktop 10 s after the connection whatever happens
   (`FIRST_FRAME_MS`, `DesktopFrame.tsx`). Check these elements again at each
   release of the clients.

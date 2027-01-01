@@ -1,8 +1,7 @@
-import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '@/components/InfoTip';
 import type { ProtocolAgent, ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
+import { Field } from './fields';
 import { ResourcesFieldset } from './ResourcesFieldset';
 
 /** Only what differs from the defaults reaches the CR: an emptied field
@@ -23,9 +22,19 @@ function prune(agent: ProtocolAgent): ProtocolAgent | undefined {
 }
 
 /**
+ * Whether the waas-agent runs for a protocol entry. Opt-in (vnc): once the
+ * block is declared, an empty one included; elsewhere unless the block turns
+ * it off. Never on a protocol whose served entry lists no agent feature.
+ */
+export const agentEnabled = (agent: ProtocolAgent | undefined, meta: ProtocolMeta | undefined) =>
+  (meta?.agentFeatures ?? []).length > 0 &&
+  agent?.enabled !== false &&
+  (!meta?.agentOptIn || agent !== undefined);
+
+/**
  * A protocol entry's waas-agent block, for a protocol whose served
  * registry entry lists agent features (the webhook refuses the block
- * elsewhere, and on a windows template: the dialog shows none there);
+ * elsewhere, and on a windows template: the form shows none there);
  * nothing is shown otherwise, cached pre-agent body included.
  * The placeholders are the served defaults. The server stays the gate.
  */
@@ -40,21 +49,18 @@ export function AgentFieldset({
   onChange: (agent: ProtocolAgent | undefined) => void;
 }) {
   const { t } = useTranslation();
-  const uploadHintId = useId();
   const features = meta?.agentFeatures ?? [];
   if (features.length === 0) return null;
-  // Opt-in (vnc): the agent runs once the block is declared, an
-  // empty one included; elsewhere it runs unless the block turns it off.
   const optIn = !!meta?.agentOptIn;
-  const enabled = agent?.enabled !== false && (!optIn || agent !== undefined);
+  const enabled = agentEnabled(agent, meta);
   const defaults = meta?.agentDefaults;
   const patch = (p: Partial<ProtocolAgent>) =>
     onChange(prune({ ...agent, ...p }) ?? (optIn ? {} : undefined));
 
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
-    <fieldset className="relative space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="relative space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.agent')}
       </legend>
       <div className="flex items-center gap-2 text-sm">
@@ -75,29 +81,20 @@ export function AgentFieldset({
         </InfoTip>
       </div>
       {!enabled && (
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {t('admin.templatesPage.agentDisabledHint')}
-        </p>
+        <p className="text-xs text-muted">{t('admin.templatesPage.agentDisabledHint')}</p>
       )}
       {enabled && features.includes('files') && (
-        <div>
-          <label className="block sm:w-1/4">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {t('admin.templatesPage.agentMaxUpload')}
-            </span>
-            <input
-              className={`${fieldSm} font-mono`}
-              aria-describedby={uploadHintId}
-              placeholder={defaults?.maxUploadSize}
-              value={agent?.files?.maxUploadSize ?? ''}
-              onChange={(e) => patch({ files: { maxUploadSize: e.target.value || undefined } })}
-            />
-          </label>
-          {/* Outside the label: a hint is a description, not part of the name. */}
-          <p id={uploadHintId} className="text-xs text-slate-400 dark:text-slate-500">
-            {t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
-          </p>
-        </div>
+        <Field
+          label={t('admin.templatesPage.agentMaxUpload')}
+          hint={t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
+        >
+          <input
+            className="field-sm max-w-44 font-mono"
+            placeholder={defaults?.maxUploadSize}
+            value={agent?.files?.maxUploadSize ?? ''}
+            onChange={(e) => patch({ files: { maxUploadSize: e.target.value || undefined } })}
+          />
+        </Field>
       )}
       {enabled && (
         <>
@@ -108,9 +105,7 @@ export function AgentFieldset({
             placeholders={defaults?.resources}
             onPatch={(resources) => patch({ resources: { ...agent?.resources, ...resources } })}
           />
-          <p className="text-xs text-slate-400 dark:text-slate-500">
-            {t('admin.templatesPage.agentResourcesHint')}
-          </p>
+          <p className="text-xs text-muted">{t('admin.templatesPage.agentResourcesHint')}</p>
         </>
       )}
     </fieldset>

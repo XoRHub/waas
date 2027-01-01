@@ -26,6 +26,7 @@ export function useClipboardBridge() {
   const syncRef = useRef(new ClipboardSync());
   const sendRef = useRef<(text: string, force?: boolean) => void>(() => {});
   const detachRef = useRef<(() => void) | null>(null);
+  const watchersRef = useRef(new Set<() => void>());
 
   // Seamless local→remote path (Chromium + HTTPS): re-read the system
   // clipboard so the desktop already holds it when the user pastes
@@ -42,6 +43,7 @@ export function useClipboardBridge() {
   // KasmVNC iframe's clipboardrx message).
   const receive = useCallback((text: string) => {
     syncRef.current.receive(text);
+    watchersRef.current.forEach((w) => w());
     // Best effort: writeText needs a secure context AND document
     // focus. The overlay's manual exchange covers the rest.
     if (hasClipboardApi() && document.hasFocus()) {
@@ -120,6 +122,11 @@ export function useClipboardBridge() {
   }, []);
 
   const readRemoteClipboard = useCallback(() => syncRef.current.lastReceived, []);
+  const watchRemoteClipboard = useCallback((onChange: () => void) => {
+    const watchers = watchersRef.current;
+    watchers.add(onChange);
+    return () => void watchers.delete(onChange);
+  }, []);
 
   // Stable object so consumers can list it in effect deps safely.
   return useMemo(
@@ -134,9 +141,19 @@ export function useClipboardBridge() {
       sendClipboard,
       /** Last text the desktop clipboard sent us (overlay manual fallback). */
       readRemoteClipboard,
+      /** Calls `onChange` at each text received; returns the stop function. */
+      watchRemoteClipboard,
       /** Prime/refresh the desktop with the current system clipboard. */
       syncFromSystem,
     }),
-    [attach, detach, receive, sendClipboard, readRemoteClipboard, syncFromSystem],
+    [
+      attach,
+      detach,
+      receive,
+      sendClipboard,
+      readRemoteClipboard,
+      watchRemoteClipboard,
+      syncFromSystem,
+    ],
   );
 }

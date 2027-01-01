@@ -59,7 +59,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: frontend
-          image: "{{ .Values.frontend.image | default (printf "%s/frontend:%s" .Values.image.registry (include "waas.tag" .)) }}"
+          image: "{{ .Values.image.registry }}/frontend:{{ include "waas.tag" . }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- with .Values.frontend.extraEnv }}
           env:

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import './tokens.css';
+@import './fonts.css';
 
 /* Manual theme switching: dark: variants follow the .dark class set by
    applyTheme() (user preference), not the OS media query alone. */
@@ -8,38 +10,485 @@
   color-scheme: light dark;
 }
 
-/* Brand background (public/images/background.svg — black canvas with a
-   centered illustration) behind the login, portal and admin content.
-   Opaque surfaces (cards, headers, the admin sidebar) sit above it. */
-.app-background {
-  background-color: #000;
-  background-image: url('/images/background.svg');
-  background-size: cover;
-  background-position: center;
+body {
+  color: var(--waas-ink);
+}
+/* Dark only: a light default would flash white for OS-dark users before JS
+   sets .dark; until then color-scheme lets the browser pick. */
+.dark body {
+  background-color: var(--waas-canvas);
 }
 
-/* Card → fullscreen morph when opening a workspace in the same tab.
-   The clicked card is tagged view-transition-name: workspace-open right
-   before navigate({ viewTransition: true }) (WorkspacesSection /
-   RemoteWorkspacesSection); the connect screens carry the same name
-   statically (ConnectPage). openWorkspace feature-detects support and
-   prefers-reduced-motion; the media query below is belt and braces. */
-::view-transition-group(workspace-open) {
-  animation-duration: 350ms;
-  /* Ease-out: fast growth out of the card, settling into place. */
-  animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
+@layer base {
+  /* Native checkboxes, radios and sliders follow the brand. */
+  :root {
+    accent-color: var(--waas-primary);
+  }
+  /* Tailwind's default, half the text color, is too faint to read. */
+  ::placeholder {
+    color: var(--waas-muted);
+  }
 }
+
+/* Brand wallpaper behind every page; an open session covers it. Opaque surfaces
+   (cards, headers, the admin sidebar) sit above it. Fixed: it fills the
+   screen whatever the length of the page. --waas-wallpaper is what the
+   wallpaper an admin chose paints instead (lib/branding.ts): nothing, a
+   color, a pattern, or their image under a veil; a pattern that repeats sets
+   its size and position too. */
+.app-background {
+  background-color: var(--waas-canvas);
+  background-image: var(--waas-wallpaper, url('/images/wallpaper-light.svg'));
+  background-position: var(--waas-wallpaper-position, center);
+  background-size: var(--waas-wallpaper-size, cover);
+  background-attachment: fixed;
+}
+.dark .app-background {
+  background-image: var(--waas-wallpaper, url('/images/wallpaper-dark.svg'));
+}
+
+/* A line of text (loading, empty, error, hint) that no card holds: the
+   wallpaper is too contrasted to carry it. */
+@utility wallpaper-note {
+  @apply w-fit rounded-control bg-surface px-3 py-2 text-muted;
+}
+
+/* Text the portal's own wallpaper carries with no card (a page title, the
+   gauges, a folder): under another wallpaper it gets the surface of a note,
+   --waas-wallpaper-surface (lib/branding.ts). A shadow spreads it, so that
+   nothing moves and nothing shows without it. */
+@utility wallpaper-text {
+  border-radius: var(--waas-radius-control);
+  background-color: var(--waas-wallpaper-surface, transparent);
+  box-shadow: 0 0 0 0.375rem var(--waas-wallpaper-surface, transparent);
+}
+
+/* Shared pieces. Utilities, not constants: a size or spacing class next to
+   one wins over it (px-4, text-xs...). */
+@utility focus-ring {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus;
+}
+/* The transparent border keeps every button the same height in a row. */
+@utility btn {
+  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-sm disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-primary text-on-primary hover:bg-primary/90;
+}
+@utility btn-outline {
+  @apply btn border-line-strong bg-surface text-ink hover:bg-soft;
+}
+@utility btn-danger {
+  @apply btn border-danger bg-surface text-danger hover:bg-error-bg;
+}
+/* The button that destroys data for good. */
+@utility btn-destroy {
+  @apply btn bg-danger font-semibold text-surface hover:bg-danger/90;
+}
+/* disabled:opacity-100: iOS fades a disabled field on its own. */
+@utility field {
+  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:bg-soft disabled:text-muted disabled:opacity-100 aria-invalid:border-danger pointer-coarse:min-h-11;
+}
+@utility field-sm {
+  @apply field py-1.5 text-sm;
+}
+@utility chip {
+  @apply inline-block rounded-chip px-2 py-0.5 text-xs font-semibold;
+}
+@utility menu {
+  @apply rounded-menu border border-line-strong bg-surface py-1 shadow-card;
+}
+@utility panel {
+  @apply rounded-card bg-surface shadow-card;
+}
+
+/* A checkbox drawn as a switch. Native again where the colors are forced: the
+   knob is a background, which they drop. --waas-switch-knob is set when an
+   admin's primary color would hide the knob of a switch that is on. */
+@utility switch {
+  @apply focus-ring relative h-6 w-10.5 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:bg-surface before:transition-transform checked:bg-primary checked:before:translate-x-4.5 checked:before:bg-[var(--waas-switch-knob,var(--waas-surface))] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto forced-colors:before:hidden;
+}
+
+/* The header stays at the top of the window, the footer at its foot with the
+   buttons of a form page above it (PageBar, which sets their heights): what is
+   reached from the keyboard stops between them, its focus ring included. */
+html {
+  scroll-padding-top: calc(var(--header-height, 0px) + 0.5rem);
+  scroll-padding-bottom: calc(
+    var(--footer-height, 0px) + var(--form-footer-height, 0px) + 0.5rem
+  );
+}
+
+/* A window too short to spare their room (a phone on its side, a zoom of 400%):
+   the header and the footer scroll with the page. Relative, not static: they
+   keep their z-index. !important: PageBar sets the heights on the element. */
+@media (max-height: 30rem) {
+  .page-header,
+  .page-footer {
+    position: relative;
+  }
+  :root {
+    --header-height: 0px !important;
+    --footer-height: 0px !important;
+  }
+}
+/* Where what sticks inside a page stops: top-header-5 is top-5 under the
+   header. */
+@utility top-header-* {
+  top: calc(var(--header-height, 0px) + --spacing(--value(integer)));
+}
+
+/* A form locked for longer than a page takes to slide in dims. Not its footer
+   as a whole: the fields scrolled under it would show through. */
+.form-locked > :not(.form-page-footer),
+.form-locked > .form-page-footer > * {
+  animation: form-locked 150ms 400ms forwards;
+}
+@keyframes form-locked {
+  to {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .form-locked > :not(.form-page-footer),
+  .form-locked > .form-page-footer > * {
+    animation-duration: 0s;
+  }
+}
+
+/* What is marked .fill-page takes the height left in the page: everything
+   around it, up to <main>, hands its free height down. Not from a hidden tab. */
+main:has(.fill-page:not([hidden] *)),
+main :has(.fill-page:not([hidden] *)) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  /* An aside under it keeps its own height. */
+  &.grid {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+}
+
+/* Workspace and remote machine cards. The card sets --stage, its state color. */
+@utility card-grid {
+  @apply grid grid-cols-[repeat(auto-fill,minmax(min(16.25rem,100%),1fr))] gap-5;
+}
+/* The same in the list: columns on wide screens, stacked below. */
+@utility session-row {
+  @apply grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 lg:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_10.5rem_15rem_2.25rem];
+}
+@utility card-stage {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.55), transparent 70%), var(--stage);
+  @variant dark {
+    background: var(--stage);
+  }
+}
+/* The shadow at the foot of the drawn screen. */
+@utility card-screen {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 16px;
+    pointer-events: none;
+    background: linear-gradient(to top, rgb(9 28 18 / 0.13), transparent);
+  }
+}
+@utility card-body {
+  background: linear-gradient(
+    color-mix(in srgb, var(--stage) 52%, var(--waas-surface)),
+    var(--waas-surface) 62px
+  );
+}
+
+/* Opening a session: the small screen of SessionLoader has the shape of what
+   it opens, --frame-scale times its size, so that the desktop grows out of it
+   with a plain scale. The outer rows keep it centered, whatever the text. */
+:root {
+  --frame-scale: 0.25;
+}
+@media (max-width: 40rem) {
+  :root {
+    --frame-scale: 0.4;
+  }
+}
+.session-loader {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) calc(var(--frame-scale) * 100%) minmax(auto, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.session-frame {
+  width: calc(var(--frame-scale) * 100%);
+  justify-self: center;
+}
+.session-line {
+  stroke-dasharray: 26 74;
+  stroke-linecap: round;
+  animation: session-line 1.4s linear infinite;
+}
+@keyframes session-line {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+/* The desktop first fades in over the small screen, at its very size and place,
+   then grows: without that pause the two never read as one object. */
+.session-desktop {
+  animation: session-desktop 720ms cubic-bezier(0.62, 0, 0.12, 1);
+}
+@keyframes session-desktop {
+  0%,
+  22% {
+    transform: scale(var(--frame-scale));
+    border-radius: calc(var(--waas-radius-menu) / var(--frame-scale));
+  }
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-line,
+  .session-desktop {
+    animation: none;
+  }
+}
+
+/* Drawn screen of the card → small screen when opening a session in the same
+   tab (workspace-open), and back from the desktop to it when leaving
+   (workspace-leave). useMorph gives the name for the length of the transition
+   only, to one element at a time: the stage of the card or the logo of the row
+   (SessionCard), and the small screen, or the whole page once the desktop shows
+   (ConnectPage). Never to what holds text or buttons: a picture of it is
+   stretched on the way. canMorph feature-detects support and
+   prefers-reduced-motion; the media query below is belt and braces.
+   The same goes for the drawn screen of the card and the icon next to the title
+   of a page it opens (card-title), which fade into each other on the way. */
+::view-transition-group(card-title),
+::view-transition-group(workspace-open),
+::view-transition-group(workspace-leave) {
+  z-index: 2;
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+/* Both pictures fill the moving box, cropped rather than stretched. */
+::view-transition-old(card-title),
+::view-transition-new(card-title),
 ::view-transition-old(workspace-open),
-::view-transition-new(workspace-open) {
-  animation-duration: 350ms;
-  /* Keep both snapshots filling the morphing group box — the card and
-     the fullscreen surface have very different aspect ratios. */
+::view-transition-new(workspace-open),
+::view-transition-old(workspace-leave),
+::view-transition-new(workspace-leave) {
+  width: 100%;
   height: 100%;
+  object-fit: cover;
+  overflow: clip;
+  border-radius: var(--waas-radius-card);
 }
-::view-transition-old(root),
+/* The larger one, sharp at any size, is there all the way; the one of the card
+   is only seen over it while the box has about its size. */
+::view-transition-old(workspace-open),
+::view-transition-new(workspace-open),
+::view-transition-old(workspace-leave),
+::view-transition-new(workspace-leave) {
+  animation: none;
+}
+::view-transition-old(workspace-open) {
+  z-index: 1;
+  animation: picture-out 120ms linear both;
+}
+::view-transition-new(workspace-leave) {
+  animation: picture-in 120ms 220ms linear both;
+}
+/* Firefox squeezes this picture where cover would start it outside the box. */
+@supports (-moz-appearance: none) {
+  ::view-transition-old(workspace-leave) {
+    object-position: 0 0;
+  }
+}
+/* The next page is there at once, the one that is left fades out over it. Own
+   keyframes: the browser's add the two pictures up, which flashes white when
+   only one of them fades. */
 ::view-transition-new(root) {
-  /* Keep the page cross-fade in step with the morph. */
-  animation-duration: 300ms;
+  animation: none;
+}
+::view-transition-old(root) {
+  z-index: 1;
+  animation: picture-out 130ms ease-in both;
+}
+/* No card to land on: the picture of the desktop fades where it is. */
+::view-transition-old(workspace-leave):only-child {
+  animation: picture-out 130ms ease-in both;
+}
+@keyframes picture-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes picture-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A page of an area slides out, the next one in; what is around them stays
+   still. data-slide is there for the length of the transition (useSlide). */
+[data-slide='forward'],
+[data-slide='back'] {
+  view-transition-name: page-slide;
+}
+/* Firefox sizes the new snapshot while the page is still loading, then squeezes
+   the content into it: the page coming in keeps the height it first had,
+   whatever it holds since. useSlide sets that height, as its min-height. */
+[data-slide-in] {
+  contain: size;
+  overflow-y: clip;
+}
+:root:has([data-slide]) {
+  --slide: 1;
+}
+:root:has([data-slide='back']) {
+  --slide: -1;
+}
+/* The page underneath is the new one already: a click goes to it. The color:
+   without one, Firefox flashes that of <body> over the whole movement in the
+   dark theme. */
+::view-transition {
+  pointer-events: none;
+  background-color: var(--waas-canvas);
+}
+:root:has([data-slide])::view-transition-old(root) {
+  display: none;
+}
+/* The header and the footer stay still above whatever moves: the page is behind
+   them. Where the next page has none, they fade once their own are gone, which
+   would show through. */
+.page-header {
+  view-transition-name: page-header;
+  view-transition-class: page-bar;
+}
+.page-footer {
+  view-transition-name: page-footer;
+  view-transition-class: page-bar;
+}
+::view-transition-group(*.page-bar) {
+  z-index: 3;
+  animation: none;
+}
+::view-transition-new(*.page-bar) {
+  animation: none;
+}
+::view-transition-old(*.page-bar) {
+  display: none;
+}
+::view-transition-old(*.page-bar):only-child {
+  display: block;
+  animation: picture-out 130ms 130ms ease-in both;
+}
+/* A toast stays above the page that slides. One at a time, so one name; one
+   that left is not shown again. */
+:root:has([data-slide], [data-moving]) .toast {
+  view-transition-name: toast;
+}
+::view-transition-group(toast),
+::view-transition-new(toast) {
+  animation: none;
+}
+::view-transition-group(toast) {
+  z-index: 4;
+}
+::view-transition-old(toast) {
+  display: none;
+}
+/* Where the old page was, scroll included, until the new one comes in. An icon
+   or a screen with no other to turn into moves with its page. */
+::view-transition-group(page-slide) {
+  animation-duration: 80ms;
+  animation-timing-function: step-end;
+}
+::view-transition-old(page-slide),
+::view-transition-old(card-title):only-child {
+  animation: slide-out 130ms cubic-bezier(0.2, 0, 0.1, 1) both;
+}
+::view-transition-new(page-slide),
+::view-transition-new(card-title):only-child {
+  animation: slide-in 260ms cubic-bezier(0.2, 0, 0.1, 1) 80ms both;
+}
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * -14px));
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * 28px));
+  }
+}
+
+/* Split view: on a split or a close, the panes that stay go to their new places
+   while one slides in, or out, at the side of its split. data-moving is there
+   for the length of the transition (SplitViewPage). A bar and its desktop are
+   two elements, so two pictures. The rest of the page is not one: the dividers
+   stay live under the panes that move. */
+:root:has([data-moving]) {
+  view-transition-name: none;
+}
+:root:has([data-moving])::view-transition {
+  background: none;
+}
+[data-moving] > :has(> [data-toolbar]) {
+  view-transition-name: match-element;
+  view-transition-class: pane;
+}
+[data-moving] > [data-pane] {
+  view-transition-name: match-element;
+  view-transition-class: pane desktop;
+}
+::view-transition-group(*.pane) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+  overflow: clip;
+}
+/* One that slides goes over the place of its bar too (h-9). */
+::view-transition-group(*.desktop) {
+  overflow: visible;
+  clip-path: inset(-36px 0 0);
+}
+/* At their own size, cropped: a desktop is never stretched. */
+::view-transition-old(*.pane),
+::view-transition-new(*.pane) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: 0 0;
+  overflow: clip;
+  animation: none;
+}
+/* A desktop takes its new size a moment after its pane: its last picture hides
+   that until the end. */
+::view-transition-old(*.desktop) {
+  z-index: 1;
+  animation: picture-out 126ms 294ms linear both;
+}
+::view-transition-old(*.pane):only-child {
+  animation: pane-out 420ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+::view-transition-new(*.pane):only-child {
+  animation: pane-in 420ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+@keyframes pane-out {
+  to {
+    transform: translate(var(--pane-x), var(--pane-y));
+  }
+}
+@keyframes pane-in {
+  from {
+    transform: translate(var(--pane-x), var(--pane-y));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

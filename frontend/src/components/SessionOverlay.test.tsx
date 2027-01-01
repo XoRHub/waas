@@ -6,9 +6,18 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
-import type { SessionCapabilities, Workspace, WorkspaceConnectionPrefs } from '@/types';
+import { targetFromRemote, targetFromWorkspace } from '@/lib/target';
+import type {
+  ParamMeta,
+  RemoteWorkspace,
+  SessionCapabilities,
+  Workspace,
+  WorkspaceConnectionPrefs,
+} from '@/types';
+import { watchTakenKeys } from '@/hooks/useEscape';
 import { CaptureRefused } from '@/lib/kasmAudio';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
+import { Toast } from './Toast';
 import { SessionOverlay } from './SessionOverlay';
 
 const audioMock = {
@@ -60,10 +69,31 @@ const noGrants = {
 };
 
 // The audio wishes live above the overlay (ConnectPage).
-function Overlay(props: Omit<ComponentProps<typeof SessionOverlay>, 'audioWish' | 'micWish'>) {
+const onLeave = vi.fn();
+function Overlay({
+  workspace,
+  remote,
+  ...props
+}: Pick<ComponentProps<typeof SessionOverlay>, 'capabilities' | 'protocol' | 'pane'> & {
+  workspace?: Workspace;
+  remote?: RemoteWorkspace;
+}) {
   const audioWish = useState(false);
   const micWish = useState(false);
-  return <SessionOverlay {...props} audioWish={audioWish} micWish={micWish} />;
+  return (
+    <>
+      <SessionOverlay
+        {...props}
+        target={remote ? targetFromRemote(remote) : targetFromWorkspace(workspace!)}
+        remote={remote}
+        audioWish={audioWish}
+        micWish={micWish}
+        onLeave={onLeave}
+      />
+      {/* App-wide: the failures that outlive the menu. */}
+      <Toast />
+    </>
+  );
 }
 
 const renderOverlay = async (
@@ -86,13 +116,16 @@ const renderOverlay = async (
   await userEvent.click(screen.getByTitle(/session menu/i));
 };
 
+const audioList = () => screen.findByRole('combobox', { name: 'enable-audio' });
+const chooseAudio = async (choice: string) => userEvent.selectOptions(await audioList(), choice);
+
 describe('SessionOverlay clipboard section by protocol', () => {
   it.each(['vnc', 'rdp', 'ssh'])('renders the clipboard controls on %s', async (protocol) => {
     await renderOverlay(protocol);
 
     expect(screen.getByText('Copy from workspace')).toBeInTheDocument();
     expect(screen.getByText('Paste to workspace')).toBeInTheDocument();
-    expect(screen.getByText('Manual exchange')).toBeInTheDocument();
+    expect(screen.getByText('Received from workspace')).toBeInTheDocument();
   });
 
   it('shows the enforced clipboard state read-only on kasmvnc', async () => {
@@ -111,12 +144,13 @@ describe('SessionOverlay clipboard section by protocol', () => {
     expect(screen.getByText('Copy from workspace')).toBeInTheDocument();
     expect(screen.getByText('Paste to workspace')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.getByText('Manual exchange')).toBeInTheDocument();
+    expect(screen.getByText('Received from workspace')).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Text to send/)).toBeDisabled();
 
     // Truthful per-direction status from capabilities.
     expect(screen.getByText('Allowed')).toBeInTheDocument();
     expect(screen.getByText('Denied by your policy')).toBeInTheDocument();
+    expect(screen.getByText('Copy only')).toBeInTheDocument();
     expect(screen.getByText(/Native KasmVNC clipboard/i)).toBeInTheDocument();
   });
 
@@ -130,7 +164,7 @@ describe('SessionOverlay clipboard section by protocol', () => {
     expect(screen.getByText('Allowed')).toBeInTheDocument();
     expect(screen.getByText('Denied by your policy')).toBeInTheDocument();
     expect(screen.getByText(/Native Selkies clipboard/i)).toBeInTheDocument();
-    expect(screen.queryByText('Manual exchange')).toBeNull();
+    expect(screen.queryByText('Received from workspace')).toBeNull();
   });
 
   it('names the denying gate per direction: own setting vs policy', async () => {
@@ -146,8 +180,9 @@ describe('SessionOverlay clipboard section by protocol', () => {
       ...noGrants,
     });
 
-    expect(screen.getByTitle(/Disabled by your connection settings/)).toBeInTheDocument();
-    expect(screen.getByTitle('Denied by your policy')).toBeInTheDocument();
+    const denied = (name: RegExp) => screen.getByRole('checkbox', { name });
+    expect(denied(/Copy from.*Disabled by your connection settings/)).toBeDisabled();
+    expect(denied(/Paste to.*Denied by your policy/)).toBeDisabled();
   });
 });
 
@@ -177,6 +212,7 @@ describe('SessionOverlay activity', () => {
         readSessionId: () => null,
         readFiles: () => null,
         readRemoteClipboard: () => '',
+        watchRemoteClipboard: () => () => undefined,
       },
     } as unknown as React.RefObject<DesktopPaneHandle>;
     signIn({ username: 'marc' });
@@ -261,11 +297,15 @@ describe('SessionOverlay protocol quick switch', () => {
     // cancels it — the false-alarm bug report).
     expect(window.confirm).toHaveBeenCalledOnce();
     await waitFor(() =>
-      expect(apiMock.api.patch).toHaveBeenCalledWith('/api/v1/me', {
-        preferences: expect.objectContaining({
-          workspaceSettings: { w1: expect.objectContaining({ protocol: 'vnc' }) },
-        }),
-      }),
+      expect(apiMock.api.patch).toHaveBeenCalledWith(
+        '/api/v1/me',
+        {
+          preferences: expect.objectContaining({
+            workspaceSettings: { w1: expect.objectContaining({ protocol: 'vnc' }) },
+          }),
+        },
+        expect.any(AbortSignal),
+      ),
     );
     // The reconnect carries the protocol that was clicked.
     await waitFor(() =>
@@ -273,8 +313,8 @@ describe('SessionOverlay protocol quick switch', () => {
         protocol: 'vnc',
       }),
     );
-    // And the overlay now marks VNC active (bg-blue-600 = selected).
-    expect(screen.getByRole('button', { name: /^vnc$/i }).className).toContain('bg-blue-600');
+    // And the overlay now marks VNC active (bg-primary = selected).
+    expect(screen.getByRole('button', { name: /^vnc$/i }).className).toContain('bg-primary');
     expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -311,7 +351,7 @@ describe('SessionOverlay protocol quick switch', () => {
     expect(apiMock.api.patch).not.toHaveBeenCalled();
     // No preference change — the pane never reconnects.
     expect(apiMock.api.post).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: /^ssh$/i }).className).toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^ssh$/i }).className).toContain('bg-primary');
     expect(screen.getByRole('button', { name: /^ssh$/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /^vnc$/i })).toHaveAttribute('aria-pressed', 'false');
   });
@@ -322,12 +362,12 @@ describe('SessionOverlay reconnect params', () => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
 
-  // The overlay and the connection-settings dialog read the same profile
+  // The overlay and the workspace settings page read the same profile
   // values, but the dialog also surfaces the template-locked value as the
-  // "Default (X)" segment (ProtocolParamsForm placeholders). The overlay
+  // "Default (X)" choice (ProtocolParamsForm placeholders). The overlay
   // used to render the raw registry default instead, so a template with
-  // enable-audio=true read "Default (true)" in the dialog and
-  // "Default (false)" in the session menu — the same param, two stories.
+  // enable-audio=true read "Default (yes)" in the dialog and
+  // "Default (no)" in the session menu — the same param, two stories.
   it('shows a template-locked value as the inherited default, like the dialog', async () => {
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -371,11 +411,68 @@ describe('SessionOverlay reconnect params', () => {
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
 
-    // No profile override ("" = inherit): the selected segment must carry
+    // No profile override ("" = inherit): the selected choice must carry
     // the template's value, not the registry's.
-    const inherit = await screen.findByRole('button', { name: 'Default (true)' });
-    expect(inherit).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'Default (false)' })).toBeNull();
+    expect(await audioList()).toHaveDisplayValue('Default (yes)');
+  });
+
+  it('keeps the advanced params behind one link, and the menu open when Escape closes a bubble', async () => {
+    const param = (name: string, tier: ParamMeta['tier']): ParamMeta => ({
+      name,
+      protocols: ['vnc'],
+      kind: 'string',
+      tier,
+      category: 'display',
+      live: false,
+      description: `${name} hint`,
+    });
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        ...servedProtocol('vnc'),
+        params: [param('cursor', 'ui'), param('encodings', 'advanced'), param('dest', 'advanced')],
+      },
+    ]);
+    signIn({ username: 'marc' });
+    const resolvedUserParams = ['cursor', 'encodings', 'dest'];
+    renderWithProviders(
+      <Overlay
+        workspace={{
+          ...workspace('vnc'),
+          protocols: [{ name: 'vnc', default: true, resolvedUserParams }],
+        }}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        pane={createRef<DesktopPaneHandle>()}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+
+    expect(await screen.findByRole('textbox', { name: 'cursor' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'encodings' })).toBeNull();
+    await userEvent.click(screen.getByText('Show the 2 advanced settings'));
+    expect(screen.getByRole('textbox', { name: 'encodings' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'dest' })).toBeInTheDocument();
+
+    const tip = screen.getByText('cursor hint');
+    await userEvent.hover(screen.getByLabelText('About cursor'));
+    expect(tip).toHaveClass('block');
+    await userEvent.keyboard('{Escape}');
+    expect(tip).toHaveClass('hidden');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('Hide advanced settings'));
+    expect(screen.queryByRole('textbox', { name: 'encodings' })).toBeNull();
+
+    // A hidden pending change is counted, a reset to empty included, and
+    // the reopened menu shows it.
+    await userEvent.click(screen.getByText('Show the 2 advanced settings'));
+    const field = screen.getByRole('textbox', { name: 'encodings' });
+    await userEvent.type(field, 'x');
+    await userEvent.clear(field);
+    await userEvent.click(screen.getByText('Hide advanced settings'));
+    expect(screen.getByText('Show the 2 advanced settings (1 changed)')).toBeInTheDocument();
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    expect(await screen.findByRole('textbox', { name: 'encodings' })).toBeInTheDocument();
   });
 });
 
@@ -486,7 +583,7 @@ describe('SessionOverlay apply & reconnect', () => {
       />,
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
     await userEvent.click(screen.getByRole('button', { name: 'Apply & reconnect' }));
 
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalledOnce());
@@ -507,7 +604,7 @@ describe('SessionOverlay apply & reconnect', () => {
 
   it('reconnects exactly once when the saved params change', async () => {
     await openWithAudioParam();
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -519,8 +616,8 @@ describe('SessionOverlay apply & reconnect', () => {
     const params = { 'enable-audio': 'true' };
     await openWithAudioParam({ params, paramsByProtocol: { vnc: params } });
     // Away and back: a draft that equals what is saved.
-    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
-    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+    await chooseAudio('No');
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -531,8 +628,8 @@ describe('SessionOverlay apply & reconnect', () => {
     // Same params, but the entry gains paramsByProtocol: the pane keys on
     // the whole entry, so this change is its reconnect.
     await openWithAudioParam({ params: { 'enable-audio': 'true' } });
-    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
-    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+    await chooseAudio('No');
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -543,7 +640,7 @@ describe('SessionOverlay apply & reconnect', () => {
     // The preference names a protocol the server no longer offers: it
     // answered vnc, and rdp's params must not follow.
     await openWithAudioParam({ protocol: 'rdp', params: { 'color-depth': '8' } });
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -555,7 +652,7 @@ describe('SessionOverlay apply & reconnect', () => {
     // session runs rdp. Params tuned for rdp saved without a protocol
     // would read as vnc's — and travel with vnc on the next switch.
     await openWithAudioParam(undefined, 'rdp');
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -579,7 +676,7 @@ describe('SessionOverlay fullscreen', () => {
     ];
     try {
       await renderOverlay('vnc');
-      await userEvent.click(screen.getByRole('button', { name: 'Toggle full screen' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Full screen' }));
       expect(enter).toHaveBeenCalledOnce();
     } finally {
       clean.reverse().forEach((fn) => fn());
@@ -648,9 +745,11 @@ describe('SessionOverlay kasmvnc files', () => {
   const kasmPane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
+      focusDesktop: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
 
@@ -835,9 +934,11 @@ describe('SessionOverlay kasmvnc audio', () => {
   const kasmPane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
+      focusDesktop: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
   const overlay = (caps: Partial<SessionCapabilities>) => (
@@ -1013,8 +1114,8 @@ describe('SessionOverlay protocol of the live session', () => {
     expect(
       screen.getByText('KasmVNC configuration (managed by the administrator)'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-blue-600');
-    expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-blue-600');
+    expect(screen.getByRole('button', { name: /^kasmvnc$/i }).className).toContain('bg-primary');
+    expect(screen.getByRole('button', { name: /^vnc$/i }).className).not.toContain('bg-primary');
   });
 });
 
@@ -1023,9 +1124,11 @@ describe('SessionOverlay state across closing the menu', () => {
   const pane = {
     current: {
       readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
       readSessionId: () => 's1',
       readFiles: () => null,
       markActive: () => undefined,
+      focusDesktop: () => undefined,
       setClipboard: () => undefined,
     },
   } as unknown as React.RefObject<DesktopPaneHandle>;
@@ -1046,7 +1149,7 @@ describe('SessionOverlay state across closing the menu', () => {
   };
   const closeAndReopen = async () => {
     await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('heading', { name: 'Session menu' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Session menu' })).toBeNull();
     await userEvent.click(screen.getByTitle(/session menu/i));
   };
   afterEach(() => {
@@ -1074,13 +1177,13 @@ describe('SessionOverlay state across closing the menu', () => {
     ]);
     await open('vnc');
     await userEvent.click(screen.getByRole('checkbox', { name: /Copy from workspace/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
     await userEvent.type(screen.getByPlaceholderText(/Text to send/), 'draft');
 
     await closeAndReopen();
 
     expect(screen.getByRole('checkbox', { name: /Copy from workspace/ })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await audioList()).toHaveDisplayValue('Yes');
     expect(screen.getByPlaceholderText(/Text to send/)).toHaveValue('draft');
   });
 
@@ -1096,5 +1199,293 @@ describe('SessionOverlay state across closing the menu', () => {
     expect(screen.getByLabelText(/workspace sound/i)).toBeChecked();
     expect(stop).not.toHaveBeenCalled();
     expect(audioMock.startPlayback).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a half-built key remap rule', async () => {
+    await open('vnc');
+    await userEvent.selectOptions(screen.getByLabelText('Source key'), '0xffeb');
+    await userEvent.selectOptions(screen.getByLabelText('Send instead'), '0xffe9');
+
+    await closeAndReopen();
+
+    expect(screen.getByLabelText('Source key')).toHaveValue('0xffeb');
+    expect(screen.getByLabelText('Send instead')).toHaveValue('0xffe9');
+  });
+
+  describe('files', () => {
+    const upload =
+      vi.fn<(files: File[], dir: string) => Promise<{ stored: number; dir: string }>>();
+    const list = vi.fn((dir: string) =>
+      Promise.resolve(dir ? [{ name: 'notes.txt', dir: false }] : [{ name: 'srv', dir: true }]),
+    );
+    const transport = { sftp: true as const, list, upload };
+    const openInFolder = async () => {
+      signIn({ username: 'marc' });
+      const { container } = renderWithProviders(
+        <Overlay
+          remote={{
+            id: 'r1',
+            ownerId: 'u1',
+            name: 'box',
+            hostname: '203.0.113.10',
+            port: 22,
+            protocol: 'ssh',
+            createdAt: '',
+            updatedAt: '',
+          }}
+          protocol="ssh"
+          capabilities={{
+            clipboardCopy: true,
+            clipboardPaste: true,
+            ...noGrants,
+            fileUpload: true,
+          }}
+          pane={
+            {
+              current: { ...pane.current, readFiles: () => transport },
+            } as unknown as React.RefObject<DesktopPaneHandle>
+          }
+        />,
+      );
+      await userEvent.click(screen.getByTitle(/session menu/i));
+      await userEvent.click(await screen.findByText(/srv/));
+      await screen.findByText(/notes.txt/);
+      await userEvent.upload(
+        container.querySelector('input[type=file]') as HTMLInputElement,
+        new File(['hello'], 'a.txt'),
+      );
+    };
+    afterEach(() => {
+      upload.mockReset();
+      list.mockClear();
+    });
+
+    it('keeps the folder, the running upload and its result', async () => {
+      let stored: (done: { stored: number; dir: string }) => void = () => {};
+      upload.mockReturnValue(new Promise((resolve) => (stored = resolve)));
+      await openInFolder();
+
+      await closeAndReopen();
+
+      expect(await screen.findByText(/notes.txt/)).toBeInTheDocument();
+      // Still running: no second one on top.
+      expect(screen.getByLabelText('Uploading…')).toBeDisabled();
+      const listed = list.mock.calls.length;
+      stored({ stored: 1, dir: 'srv' });
+      expect(await screen.findByText('1 file uploaded')).toBeInTheDocument();
+      // The folder shown is read again, for the new file.
+      await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(listed));
+
+      await closeAndReopen();
+      expect(screen.getByText('1 file uploaded')).toBeInTheDocument();
+    });
+
+    it('shows an upload that fails once the menu is closed', async () => {
+      let fail: (status: number) => void = () => {};
+      upload.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await openInFolder();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'Session menu' })).toBeNull();
+
+      fail(413);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        "File transfer failed: Too large for this workspace's upload limit",
+      );
+    });
+  });
+});
+
+describe('SessionOverlay place and keyboard', () => {
+  const focusDesktop = vi.fn();
+  const pane = {
+    current: {
+      markActive: () => undefined,
+      readSessionId: () => null,
+      readFiles: () => null,
+      readRemoteClipboard: () => '',
+      watchRemoteClipboard: () => () => undefined,
+      focusDesktop,
+    },
+  } as unknown as React.RefObject<DesktopPaneHandle>;
+  const open = async (
+    { protocol = 'vnc', extras }: { protocol?: string; extras?: Record<string, string> } = {},
+    sessionMenuSide?: string,
+    ws: Partial<Workspace> = {},
+  ) => {
+    signIn({ username: 'marc', preferences: { sessionMenuSide } });
+    renderWithProviders(
+      <>
+        <div role="application">
+          <button type="button">desktop</button>
+        </div>
+        <Overlay
+          workspace={{ ...workspace(protocol), ...ws }}
+          capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants, extras }}
+          protocol={protocol}
+          pane={pane}
+        />
+      </>,
+    );
+    await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}');
+    return screen.getByRole('dialog', { name: 'Session menu' });
+  };
+  const menu = () => screen.queryByRole('dialog', { name: 'Session menu' });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    focusDesktop.mockReset();
+    onLeave.mockReset();
+    delete (navigator as { clipboard?: unknown }).clipboard;
+    apiMock.api.post.mockReset();
+  });
+
+  it('sits on the right by default, at the top when the profile says so', async () => {
+    expect((await open()).className).toContain('inset-y-2.5');
+    cleanup();
+    expect((await open({}, 'top')).className).toContain('top-2.5');
+  });
+
+  // The native menus come out of the left edge.
+  it.each(['right', 'top'])('leaves the left edge to a native menu (%s)', async (side) => {
+    const free = side === 'top' ? 'md:left-[26rem]' : '100%-26.625rem';
+    for (const session of [
+      { protocol: 'selkies' },
+      { protocol: 'kasmvnc', extras: { showSidebar: 'true' } },
+    ]) {
+      expect((await open(session, side)).className).toContain(free);
+      expect(screen.getByText(/are in the (Selkies|KasmVNC) menu/)).toBeInTheDocument();
+      cleanup();
+    }
+    expect((await open({ protocol: 'kasmvnc' }, side)).className).not.toContain(free);
+    expect(screen.queryByText(/on the left edge/)).toBeNull();
+  });
+
+  it('takes the keyboard when it opens and gives it back on Escape', async () => {
+    expect(await open()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(menu()).toBeNull();
+    expect(focusDesktop).toHaveBeenCalledOnce();
+  });
+
+  it('closes when the user goes back to the desktop, unless pinned', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the menu open' }));
+    await userEvent.click(screen.getByText('desktop'));
+    expect(menu()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the menu open' }));
+    await userEvent.click(screen.getByText('desktop'));
+    expect(menu()).toBeNull();
+    // It already went there.
+    expect(focusDesktop).not.toHaveBeenCalled();
+  });
+
+  // A press in a client's iframe never reaches this page as a focusin: the
+  // window loses the focus, then the document names the iframe.
+  const pressInIframe = () => {
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(screen.getByText('desktop'));
+    fireEvent.blur(window);
+  };
+
+  it("closes on a press in a client's iframe", async () => {
+    await open();
+    pressInIframe();
+    await waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it('stays open when the window alone loses the focus', async () => {
+    await open();
+    fireEvent.blur(window);
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(menu()).toBeInTheDocument();
+  });
+
+  it('leaves Escape to the desktop while pinned, unless the focus is in the menu', async () => {
+    let escape = false;
+    const unwatch = watchTakenKeys((taken) => (escape = taken.escape));
+    try {
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Keep the menu open' }));
+      expect(escape).toBe(true);
+
+      await userEvent.click(screen.getByText('desktop'));
+      expect(escape).toBe(false);
+      await userEvent.keyboard('{Escape}');
+      expect(menu()).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('heading', { name: 'Clipboard' }));
+      expect(escape).toBe(true);
+      pressInIframe();
+      await waitFor(() => expect(escape).toBe(false));
+      vi.restoreAllMocks();
+
+      // Closed from the desktop, then opened again: the menu has the focus.
+      await userEvent.click(screen.getByText('desktop'));
+      await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}');
+      expect(menu()).toBeNull();
+      await userEvent.keyboard('{Control>}{Alt>}m{/Alt}{/Control}');
+      expect(menu()).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      expect(menu()).toBeNull();
+    } finally {
+      unwatch();
+    }
+  });
+
+  it('follows what the desktop copies while the menu is open', async () => {
+    let text = 'old';
+    let copied = () => {};
+    const live = pane.current as DesktopPaneHandle;
+    vi.spyOn(live, 'readRemoteClipboard').mockImplementation(() => text);
+    vi.spyOn(live, 'watchRemoteClipboard').mockImplementation((onChange) => {
+      copied = onChange;
+      return () => undefined;
+    });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+
+    text = 'new';
+    act(() => copied());
+
+    expect(screen.getByLabelText('Received from workspace')).toHaveValue('new');
+    // "Copied" was said of the old text.
+    await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenLastCalledWith('new');
+  });
+
+  it('leaves the session', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
+  it('pauses the workspace, asking first when that deletes its home', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open({}, undefined, { homeDeletionPending: true });
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    await userEvent.click(pause);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    apiMock.api.post.mockRejectedValueOnce(new Error('refused by the webhook'));
+    await userEvent.click(pause);
+    expect(apiMock.api.post).toHaveBeenCalledWith('/api/v1/workspaces/w1/pause');
+    expect(await screen.findByRole('alert')).toHaveTextContent('refused by the webhook');
+  });
+
+  it('shows a refused pause once the menu is closed', async () => {
+    let refuse: (e: Error) => void = () => {};
+    apiMock.api.post.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await userEvent.keyboard('{Escape}');
+    expect(menu()).toBeNull();
+
+    refuse(new Error('refused by the webhook'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('refused by the webhook');
   });
 });

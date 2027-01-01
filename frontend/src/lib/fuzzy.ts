@@ -3,16 +3,25 @@
 // simple relevance score. Deliberately not an npm dependency — the
 // need is a few dozen strings, not a search engine.
 
+/** Case and accents aside: "Zoé" is found by "zoe". */
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /**
  * fuzzyScore matches `query` as a case-insensitive subsequence of
  * `text` and returns a relevance score, or null when it does not
  * match. Higher is better: contiguous runs beat scattered characters,
  * and among equal runs an earlier first hit wins (so a match at the
- * start of the string outranks the same match in the middle).
+ * start of the string outranks the same match in the middle). The
+ * whole query in one piece beats any scattered match.
  */
 export function fuzzyScore(text: string, query: string): number | null {
   const t = text.toLowerCase();
   const q = query.toLowerCase();
+  // Before the walk below, which starts on the first stray letter it meets.
+  const whole = t.indexOf(q);
+  if (whole !== -1) {
+    return 3 * q.length - whole / (t.length + 1);
+  }
   let score = 0;
   let first = -1;
   // prev = -1 makes a hit at index 0 count as "contiguous", i.e. a

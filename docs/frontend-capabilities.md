@@ -30,8 +30,8 @@ synthesize their single endpoint on read).
 |---|---|---|
 | `SessionCard` + `FolderedGrid` | in-cluster **and** remote cards | capabilities (badge if `hasPhase`, WoL if `wake`, clickable drift badge → reload if `reload` and phase Running) + action slots |
 | `useProtocolSwitch` | card chips + overlay, both kinds | preference `workspaceSettings[id].protocol`, confirmed in-session |
-| `ProtocolTabs` + `ProtocolParamsForm` | creation, connection settings, remote dialog, admin template editor | `allowList` (userParams vs admin/owner), `placeholders` (locked values), `renderParamExtra` (admin checkbox) |
-| `ConnectionSection`, `overrideTabs` (+ `PlacementSection`), `SizeSection` (`frontend-next` only) | workspace creation **and** workspace settings | the rights (`overrideRights` in `lib/overrides`), the draft both pages hold (`lib/overrideDraft`); a value stored without its right is shown read-only, in the settings alone |
+| `ProtocolTabs` + `ProtocolParamsForm` | creation, connection settings, remote machine page, admin template editor | `allowList` (userParams vs admin/owner), `placeholders` (locked values), `renderParamExtra` (admin checkbox) |
+| `ConnectionSection`, `overrideTabs` (+ `PlacementSection`), `SizeSection` | workspace creation **and** workspace settings | the rights (`overrideRights` in `lib/overrides`), the draft both pages hold (`lib/overrideDraft`); a value stored without its right is shown read-only, in the settings alone |
 | `SessionOverlay` | in-cluster **and** remote session | capabilities (split view), param storage (prefs vs server endpoint) |
 | `Dialog`, `useEscape` | all dialogs/menus | — |
 | `lib/lifecycle` | badge/buttons/polling | Pausing…/Resuming… drift from the spec/status gap |
@@ -75,9 +75,9 @@ enforcement to the client.
 
 | Surface | In-cluster | Remote |
 |---|---|---|
-| Creation | tabs + params/protocol + "connect with" radio (locked if not overridable; always open in `frontend-next`, where the choice made without the `protocol` right is filed in the profile alone) + in `frontend-next` the same override sections as the settings, node placement included | tabs + port/endpoint + default + "add protocol" |
+| Creation | tabs + params/protocol + "connect with" radio (locked if not overridable; always open: the choice made without the `protocol` right is filed in the profile alone) + the same override sections as the settings, node placement included | tabs + port/endpoint + default + "add protocol" |
 | Card | switch chips (if >1 protocol served) + clickable drift badge (confirmed reload, if Running) | switch chips (if >1 endpoint); no drift badge |
-| Connection settings | one grouped side navigation: "Connection" section (protocol tabs + params, userParams allow-list, admin bypass) + the runtime sections (resources / schedule / env / metadata / placement, template ∩ policy gating via `lib/overrides`; in `frontend-next` the template's owner skips the template's list, as the webhook lets them) | via the edit dialog (same protocol tabs); no runtime section (nothing instantiated) |
+| Connection settings | one grouped side navigation: "Connection" section (protocol tabs + params, userParams allow-list, admin bypass) + the runtime sections (resources / schedule / env / metadata / placement, template ∩ policy gating via `lib/overrides`; the template's owner skips the template's list, as the webhook lets them) | via the machine's edit page (same protocol tabs); no runtime section (nothing instantiated) |
 | Session (overlay) | confirmed switch + reconnect params (prefs) | confirmed switch + reconnect params (server endpoint) |
 | Admin template | tabs + params + user-overridable checkbox | n/a (no template) |
 
@@ -85,10 +85,10 @@ Automated coverage: `lib/target.test.ts` (adapters, legacy synthesis,
 capabilities), `lib/lifecycle.test.ts` (derived states),
 `lib/overrides.test.ts` (template ∩ policy gating),
 `pages/NewWorkspacePage.payload.test.tsx` and
-`pages/WorkspaceSettingsPage.payload.test.tsx` (`frontend-next`: the
-whole bodies sent per set of rights),
+`pages/WorkspaceSettingsPage.payload.test.tsx` (the whole bodies sent
+per set of rights),
 `components/SessionCard.test.tsx` (drift badge: confirmed reload,
-capability/phase gating), `dialogs/ConnectionSettingsDialog.test.tsx`
+capability/phase gating), `pages/WorkspaceSettingsPage.test.tsx`
 (runtime sections: per-group gating, PATCH of only changed fields),
 `remote_workspace_service_test.go` (multi-protocol: round-trip,
 connect on a non-default endpoint, port/param resolution, rejection of

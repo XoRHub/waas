@@ -51,6 +51,10 @@ export function viewerFor(protocol: string): Viewer {
   return viewers.get(protocol) ?? guacamole;
 }
 
+/** What users read: the name of its own client, else the protocol's. */
+export const protocolLabel = (protocol: string) =>
+  viewerFor(protocol).nativeClient ?? protocol.toUpperCase();
+
 /** The viewer shows the protocol's own (admin-managed) config read-only. */
 export function hasNativeConfig(protocol: string): boolean {
   return viewerFor(protocol).nativeCapabilities.includes('config');

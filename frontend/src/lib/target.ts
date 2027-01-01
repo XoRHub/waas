@@ -1,4 +1,4 @@
-import type { RemoteWorkspace, Workspace } from '@/types';
+import type { RemoteWorkspace, Workspace, WorkspaceTemplate } from '@/types';
 
 /**
  * SessionTarget is THE convergence point between in-cluster and remote
@@ -34,9 +34,9 @@ export interface TargetCapabilities {
   wake: boolean;
   /** Open in the split view (in-cluster panes only today). */
   splitView: boolean;
-  /** Per-workspace connection settings dialog (profile preferences). */
+  /** Per-workspace settings page (profile preferences, overrides). */
   connectionSettings: boolean;
-  /** Endpoint/credentials edit dialog (user-owned machines). */
+  /** Endpoint/credentials edit page (user-owned machines). */
   editEndpoint: boolean;
   /** Has an operator-reported lifecycle phase. */
   hasPhase: boolean;
@@ -52,8 +52,8 @@ export interface SessionTarget {
   displayName: string;
   /** Secondary line on the card: template for in-cluster, host for remote. */
   subtitle: string;
-  /** The backing template's description — the card's "?" tooltip next
-   *  to the subtitle. Workspace kind only; remote machines have none. */
+  /** The backing template's description. Workspace kind only; remote
+   *  machines have none. */
   description?: string;
   connectUrl: string;
   protocols: TargetProtocol[];
@@ -78,8 +78,8 @@ export interface SessionTarget {
 
 export function targetFromWorkspace(
   ws: Workspace,
+  template?: WorkspaceTemplate,
   icon?: string,
-  description?: string,
 ): SessionTarget {
   const protocols: TargetProtocol[] = (ws.protocols ?? []).map((p) => ({
     name: p.name,
@@ -92,8 +92,8 @@ export function targetFromWorkspace(
     id: ws.id,
     kind: 'workspace',
     displayName: ws.displayName || ws.name,
-    subtitle: ws.templateRef,
-    description,
+    subtitle: template?.displayName || ws.templateRef,
+    description: template?.description,
     connectUrl: `/workspaces/${ws.id}/connect`,
     protocols,
     defaultProtocol: protocols.find((p) => p.default)?.name ?? ws.protocol ?? '',

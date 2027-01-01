@@ -21,6 +21,17 @@ export function hasClipboardApi(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.clipboard;
 }
 
+/** Puts a text in the system clipboard. False when the browser has no
+ * clipboard to offer (plain HTTP) or refuses. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** True when the page can READ the system clipboard (Chromium + HTTPS). */
 export function canReadSystemClipboard(): boolean {
   return hasClipboardApi() && typeof navigator.clipboard.readText === 'function';

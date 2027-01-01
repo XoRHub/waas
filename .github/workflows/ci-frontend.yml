@@ -1,15 +1,10 @@
 # Frontend gates — called by ci.yml: eslint + format check + tsc -b +
-# vitest coverage. One call per portal folder (frontend, frontend-next).
+# vitest coverage.
 
 name: ci-frontend
 
 on:
-  workflow_call:
-    inputs:
-      dir:
-        description: "Portal folder, also its Codecov flag"
-        type: string
-        required: true
+  workflow_call: {}
 
 permissions:
   contents: read
@@ -22,7 +17,7 @@ jobs:
       id-token: write # keyless Codecov upload (OIDC, no stored token)
     defaults:
       run:
-        working-directory: ${{ inputs.dir }}
+        working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59 # v5.9.0
@@ -33,7 +28,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles(format('{0}/package-lock.json', inputs.dir)) }}
+          key: npm-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: npm-${{ runner.os }}-
       - run: npm ci
       - run: npm run lint
@@ -52,7 +47,7 @@ jobs:
             --coverage.include='src/**/*.{ts,tsx}' \
             --coverage.exclude='src/**/*.test.{ts,tsx}' \
             --coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts'
-      # Per-component coverage (see codecov.yml): flag = folder name, so the
+      # Per-component coverage (see codecov.yml): flag = frontend, so the
       # PR comment and README badge break down independently from
       # operator/api-server/wwt. OIDC, not a stored token — same posture
       # as the promote job's keyless cosign.
@@ -60,6 +55,6 @@ jobs:
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
-          files: ${{ inputs.dir }}/coverage/lcov.info
-          flags: ${{ inputs.dir }}
+          files: frontend/coverage/lcov.info
+          flags: frontend
           fail_ci_if_error: false

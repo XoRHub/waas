@@ -58,6 +58,22 @@ describe('useClipboardBridge', () => {
     expect(result.current.readRemoteClipboard()).toBe('hello');
   });
 
+  it('tells a watcher of each text received, until it stops', () => {
+    const { result } = renderHook(() => useClipboardBridge());
+    const { client } = fakeClient();
+    result.current.attach(client, document.createElement('div'));
+    const seen: string[] = [];
+    const stop = result.current.watchRemoteClipboard(() =>
+      seen.push(result.current.readRemoteClipboard()),
+    );
+
+    receiveFromDesktop(client, 'one');
+    receiveFromDesktop(client, 'two');
+    stop();
+    receiveFromDesktop(client, 'three');
+    expect(seen).toEqual(['one', 'two']);
+  });
+
   it('refuses non-text clipboards with an ack and relays nothing', () => {
     const { result } = renderHook(() => useClipboardBridge());
     const { client } = fakeClient();

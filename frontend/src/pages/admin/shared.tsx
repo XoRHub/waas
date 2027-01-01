@@ -12,7 +12,7 @@ import { ownerFullLabel } from '@/lib/owner';
 import { volumeLabel } from '@/lib/quantity';
 import type { RemoteWorkspaceAdmin, Workspace } from '@/types';
 
-// The pieces the redesigned admin pages have in common.
+// The pieces the admin pages have in common.
 
 export function AdminPanel({
   title,

@@ -1,7 +1,7 @@
 // The shared instance, initialised by @/i18n at boot: importing that here
 // would load the translations into every test that imports this module.
 import i18n from 'i18next';
-import { useAuthStore, type SignedOutReason } from '@/stores/authStore';
+import { USER_HEADER, useAuthStore, type SignedOutReason } from '@/stores/authStore';
 import type { ListMeta } from '@/types';
 
 // RFC 7807 problem details, as returned by the API server.
@@ -50,7 +50,8 @@ const SESSION_ENDED_REASONS: SignedOutReason[] = ['password-changed', 'rights-ch
 
 async function request<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
   const headers = new Headers(init?.headers);
-  headers.set('Content-Type', 'application/json');
+  // A file is sent as it is, under its own type.
+  if (!(init?.body instanceof Blob)) headers.set('Content-Type', 'application/json');
 
   // The session travels in the httpOnly session cookie, which this
   // code cannot read and does not need to: `same-origin` is what attaches
@@ -58,7 +59,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<Envelope<T>
   // not this browser.
   // Which session this request is about. Captured BEFORE it leaves, so a
   // late answer can be told apart from one about the session we hold now.
-  const epoch = useAuthStore.getState().epoch;
+  const { epoch, user } = useAuthStore.getState();
+  // Absent while this tab shows no one (boot probe, sign-in, SSO landing):
+  // those ask who the session is for. A refusal is a 401, handled below.
+  if (user) headers.set(USER_HEADER, user.id);
 
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' });
 
@@ -115,9 +119,10 @@ export const api = {
       method: 'POST',
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
+  /** A Blob is the body itself (an image upload), anything else is sent as JSON. */
   put: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
+    request<T>(path, { method: 'PUT', body: body instanceof Blob ? body : JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown, signal?: AbortSignal) =>
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body), signal }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };

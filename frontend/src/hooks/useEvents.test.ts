@@ -119,6 +119,43 @@ describe('useEvents invalidation', () => {
   });
 });
 
+describe('useEvents on what a user may open', () => {
+  it.each(['templates', 'images'])('%s refreshes the report of a user', async (kind) => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: kind });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['effective-policy'] });
+    invalidate.mockRestore();
+  });
+});
+
+describe('useEvents on a workspace change', () => {
+  it('refreshes the events that explain it', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: 'workspaces' });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['workspace-events'] });
+    invalidate.mockRestore();
+  });
+
+  it('refreshes the admin fleet', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    mount();
+    await vi.advanceTimersByTimeAsync(0);
+
+    FakeEventSource.instances[0].onmessage?.({ data: 'workspaces' });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin-workspaces'] });
+    invalidate.mockRestore();
+  });
+});
+
 describe('useEvents backoff', () => {
   it('keeps growing when a connection opens then drops right away', async () => {
     mount();

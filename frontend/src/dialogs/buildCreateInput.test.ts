@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { overrideDraft } from '@/lib/overrideDraft';
 import { buildCreateInput } from './buildCreateInput';
 
-const build = (rights: string[], keepTemplateSizing = false) =>
+const build = (rights: string[], keepTemplateSizing = false, env: { name: string }[] = []) =>
   buildCreateInput({
     templateRef: 'xfce',
     displayName: '',
@@ -13,10 +14,12 @@ const build = (rights: string[], keepTemplateSizing = false) =>
     effectiveProtocol: 'vnc',
     protoParamsByProto: { vnc: { 'color-depth': '16', cursor: 'local' } },
     settingsDraft: {},
-    envRows: [],
-    schedule: { timezone: 'UTC' },
-    labels: { team: 'blue' },
-    annotations: { note: 'x' },
+    draft: overrideDraft({
+      env,
+      schedule: { timezone: 'UTC' },
+      labels: { team: 'blue' },
+      annotations: { note: 'x' },
+    }),
     cpu: 1000,
     memory: 1024 ** 3,
     keepTemplateSizing,
@@ -36,6 +39,13 @@ describe('buildCreateInput', () => {
       labels: { team: 'blue' },
       annotations: { note: 'x' },
     });
+  });
+
+  // Entered while the right was held, and lost since.
+  it('leaves out the environment without its right', () => {
+    const env = [{ name: 'A', value: '1' }];
+    expect(build([], false, env).input.overrides).toBeUndefined();
+    expect(build(['env'], false, env).input.overrides).toEqual({ env });
   });
 
   it('sends the sizing with the right, unless the template sizing is kept', () => {

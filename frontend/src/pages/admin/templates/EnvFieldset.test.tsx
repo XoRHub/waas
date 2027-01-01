@@ -123,17 +123,16 @@ describe('EnvFieldset suggestions', () => {
     expect(within(other).getByLabelText('value')).not.toHaveAttribute('placeholder');
   });
 
-  it('bare: drops the border but keeps the named group and its rows', () => {
+  it('bare: drops the hint but keeps the named group and its rows', () => {
     renderWithProviders(<EnvFieldset bare env={[{ name: 'A', value: '1' }]} onChange={() => {}} />);
     const group = screen.getByRole('group', { name: en.admin.templatesPage.env });
-    expect(group).not.toHaveClass('border');
     expect(within(group).queryByText(en.admin.templatesPage.envHint)).toBeNull();
     expect(within(group).getByLabelText('name')).toHaveValue('A');
   });
 
-  it('is bordered by default', () => {
+  it('shows its hint by default', () => {
     renderWithProviders(<EnvFieldset env={[]} onChange={() => {}} />);
-    expect(screen.getByRole('group', { name: en.admin.templatesPage.env })).toHaveClass('border');
+    expect(screen.getByRole('group', { name: en.admin.templatesPage.env })).toBeInTheDocument();
     expect(screen.getByText(en.admin.templatesPage.envHint)).toBeVisible();
   });
 });

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@/test/render';
+import { NEW_KEY_RULE } from '@/lib/keyboard';
 import { KeyRemapEditor } from './KeyRemapEditor';
 
 // The capture goes through Guacamole.Keyboard (the session's own keysym
@@ -28,9 +29,11 @@ function Harness({
   onChange: (v: Record<string, string>) => void;
 }) {
   const [value, setValue] = useState(initial);
+  const draft = useState(NEW_KEY_RULE);
   return (
     <KeyRemapEditor
       value={value}
+      draft={draft}
       onChange={(v) => {
         setValue(v);
         onChange(v);

@@ -11,23 +11,9 @@ const twoTabs: PanelTab[] = [
   { id: 'b', label: 'Beta', content: <input aria-label="beta-input" /> },
 ];
 
-const grouped: PanelTab[] = [
-  { id: 'a', label: 'Alpha', group: 'One', content: <p>alpha content</p> },
-  { id: 'b', label: 'Beta', group: 'Two', content: <input aria-label="beta-input" /> },
-  // Same group as Alpha, declared later: gathered under "One".
-  { id: 'c', label: 'Gamma', group: 'One', content: <p>gamma content</p> },
-];
-
-const nav = () => screen.getByRole('navigation', { name: 'Sections' });
-const entries = () =>
-  within(nav())
-    .getAllByRole('button')
-    .map((button) => button.textContent);
-
-// Behaviours both variants share run against each of them.
-describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => {
+describe('TabbedPanels', () => {
   it('switches panels, keeping inactive ones mounted but hidden', async () => {
-    renderWithProviders(<TabbedPanels variant={variant} tabs={twoTabs} />);
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
 
     expect(screen.getByText('alpha content')).toBeVisible();
     // Mounted-but-hidden: drafts and validation state must survive.
@@ -50,14 +36,14 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
       ...twoTabs,
       { id: 'c', label: 'Gamma', locked: true, content: <p>gamma</p> },
     ];
-    const { unmount } = renderWithProviders(<TabbedPanels variant={variant} tabs={tabs} />);
+    const { unmount } = renderWithProviders(<TabbedPanels tabs={tabs} />);
     const locked = screen.getByRole('button', { name: /Gamma/ });
     expect(locked.textContent).toContain('🔒');
     await userEvent.click(locked);
     expect(screen.getByText('gamma')).toBeVisible();
     unmount();
 
-    renderWithProviders(<TabbedPanels variant={variant} tabs={tabs} hideLocked />);
+    renderWithProviders(<TabbedPanels tabs={tabs} hideLocked />);
     expect(screen.queryByRole('button', { name: /Gamma/ })).toBeNull();
     expect(screen.queryByText('gamma')).toBeNull();
   });
@@ -68,7 +54,7 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
       const [all, setAll] = useState(true);
       return (
         <>
-          <TabbedPanels variant={variant} tabs={all ? twoTabs : [twoTabs[0]]} />
+          <TabbedPanels tabs={all ? twoTabs : [twoTabs[0]]} />
           <button type="button" onClick={() => setAll(false)}>
             shrink
           </button>
@@ -89,9 +75,7 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
 
   it('supports controlled mode', async () => {
     const onSelect = vi.fn();
-    renderWithProviders(
-      <TabbedPanels variant={variant} tabs={twoTabs} active="b" onSelect={onSelect} />,
-    );
+    renderWithProviders(<TabbedPanels tabs={twoTabs} active="b" onSelect={onSelect} />);
 
     expect(screen.getByLabelText('beta-input')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
@@ -104,7 +88,6 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
     renderWithProviders(
       <form>
         <TabbedPanels
-          variant={variant}
           tabs={[
             twoTabs[0],
             {
@@ -125,14 +108,14 @@ describe.each(['sidebar', 'inline'] as const)('TabbedPanels (%s)', (variant) => 
   });
 
   it('renders nothing without any tab', () => {
-    const { container } = renderWithProviders(<TabbedPanels variant={variant} tabs={[]} />);
+    const { container } = renderWithProviders(<TabbedPanels tabs={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
 });
 
-describe('TabbedPanels — inline row', () => {
+describe('TabbedPanels — tab row', () => {
   it('marks the active tab with aria-current', async () => {
-    renderWithProviders(<TabbedPanels variant="inline" tabs={twoTabs} />);
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
     const alpha = screen.getByRole('button', { name: 'Alpha' });
     const beta = screen.getByRole('button', { name: 'Beta' });
     expect(alpha).toHaveAttribute('aria-current', 'true');
@@ -142,7 +125,7 @@ describe('TabbedPanels — inline row', () => {
   });
 
   it('shows clickable overflow indicators when the single-line row scrolls', () => {
-    renderWithProviders(<TabbedPanels variant="inline" tabs={twoTabs} />);
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
     const row = screen.getByRole('button', { name: 'Alpha' }).parentElement as HTMLElement;
     row.scrollBy = vi.fn();
 
@@ -164,7 +147,7 @@ describe('TabbedPanels — inline row', () => {
   });
 
   it('scrolls the row horizontally (never scrollIntoView) to reveal the active tab', async () => {
-    renderWithProviders(<TabbedPanels variant="inline" tabs={twoTabs} />);
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
     const row = screen.getByRole('button', { name: 'Alpha' }).parentElement as HTMLElement;
     Object.defineProperty(row, 'scrollLeft', { value: 0, writable: true });
     row.getBoundingClientRect = () => ({ left: 0, right: 200 }) as DOMRect;
@@ -174,235 +157,31 @@ describe('TabbedPanels — inline row', () => {
     expect(row.scrollLeft).toBe(150);
   });
 
-  it('has no side navigation, section select nor breadcrumb', () => {
-    renderWithProviders(<TabbedPanels variant="inline" tabs={grouped} />);
-    expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByRole('heading')).toBeNull();
-    expect(screen.queryByText('One')).toBeNull();
-  });
-});
-
-describe('TabbedPanels — sidebar', () => {
-  it('is the default: entries gathered under their group, in first-appearance order', () => {
-    renderWithProviders(<TabbedPanels tabs={grouped} />);
-
-    expect(entries()).toEqual(['Alpha', 'Gamma', 'Beta']);
-    const headings = within(nav())
-      .getAllByText(/^(One|Two)$/)
-      .map((heading) => heading.textContent);
-    expect(headings).toEqual(['One', 'Two']);
-    // No overflow arrows: that is the inline row's business.
-    expect(screen.queryByRole('button', { name: /More tabs/ })).toBeNull();
-  });
-
-  it('starts the nav at scrollTop 0 and never scrollIntoView-es (it would scroll the dialog body)', async () => {
-    const original = Element.prototype.scrollIntoView;
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
-      renderWithProviders(<TabbedPanels tabs={grouped} />);
-      expect(nav().scrollTop).toBe(0);
-      await userEvent.click(screen.getByRole('button', { name: 'Gamma' }));
-      expect(nav().scrollTop).toBe(0);
-      expect(scrollIntoView).not.toHaveBeenCalled();
-    } finally {
-      Element.prototype.scrollIntoView = original;
-    }
-  });
-
-  describe('keeps the active entry in view by scrolling the nav alone', () => {
-    // jsdom has no layout: fake the geometry. The nav spans 100..300 with
-    // 12px of padding, so entries must sit within 112..288.
-    const stub = (el: Element, top: number, bottom: number) => {
-      el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 0 }) as DOMRect;
-    };
-    const setup = (scrollTop: number) => {
-      renderWithProviders(<TabbedPanels tabs={grouped} />);
-      const el = nav();
-      el.style.padding = '12px';
-      Object.defineProperty(el, 'scrollTop', { value: scrollTop, writable: true });
-      stub(el, 100, 300);
-      return el;
-    };
-
-    it('leaves an already visible entry alone', async () => {
-      const el = setup(50);
-      stub(screen.getByRole('button', { name: 'Beta' }), 150, 180);
-      await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
-      expect(el.scrollTop).toBe(50);
-    });
-
-    it('scrolls down just enough to clear the bottom padding', async () => {
-      const el = setup(0);
-      stub(screen.getByRole('button', { name: 'Beta' }), 280, 310);
-      await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
-      expect(el.scrollTop).toBe(22);
-    });
-
-    it('scrolls up aligned on the group heading, below the top padding', async () => {
-      const el = setup(200);
-      stub(within(el).getByText('Two'), 60, 80);
-      stub(screen.getByRole('button', { name: 'Beta' }), 90, 120);
-      await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
-      expect(el.scrollTop).toBe(148);
-    });
-
-    it('goes back to 0 for the first group', async () => {
-      const el = setup(200);
-      stub(screen.getByRole('button', { name: 'Beta' }), 150, 180);
-      await userEvent.click(screen.getByRole('button', { name: 'Beta' }));
-      stub(screen.getByRole('button', { name: 'Alpha' }), 20, 50);
-      await userEvent.click(screen.getByRole('button', { name: 'Alpha' }));
-      expect(el.scrollTop).toBe(0);
-    });
-  });
-
-  it('lists ungrouped entries under no heading', () => {
-    renderWithProviders(
-      <TabbedPanels
-        tabs={[{ id: 'x', label: 'Loose', content: <p>loose</p> }, ...grouped.slice(0, 1)]}
-      />,
-    );
-    expect(entries()).toEqual(['Loose', 'Alpha']);
-    expect(nav().querySelectorAll('p')).toHaveLength(1);
-    // The breadcrumb names the section alone.
-    expect(screen.getByRole('heading', { name: 'Loose' }).parentElement?.textContent).toBe('Loose');
-  });
-
-  it('highlights the active entry (aria-current) and names it in the breadcrumb', async () => {
-    renderWithProviders(<TabbedPanels tabs={grouped} />);
-
-    const alpha = screen.getByRole('button', { name: 'Alpha' });
-    const beta = screen.getByRole('button', { name: 'Beta' });
-    expect(alpha).toHaveAttribute('aria-current', 'true');
-    expect(alpha.className).toContain('bg-blue-50');
-    expect(beta).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('heading', { name: 'Alpha' }).parentElement?.textContent).toBe(
-      'One/Alpha',
-    );
-
-    await userEvent.click(beta);
-    expect(beta).toHaveAttribute('aria-current', 'true');
-    expect(alpha).not.toHaveAttribute('aria-current');
-    expect(alpha.className).not.toContain('bg-blue-50');
-    expect(screen.getByRole('heading', { name: 'Beta' }).parentElement?.textContent).toBe(
-      'Two/Beta',
-    );
-  });
-
-  it('greys a locked entry and explains the lock in its accessible name', async () => {
+  it('shows the count and the badge after the label, nothing for a zero count', () => {
     renderWithProviders(
       <TabbedPanels
         tabs={[
-          ...twoTabs,
-          { id: 'c', label: 'Gamma', locked: true, content: <input aria-label="gamma-input" /> },
-        ]}
-      />,
-    );
-    const locked = screen.getByRole('button', { name: /^Gamma/ });
-    expect(locked).toHaveAccessibleName('Gamma not allowed by this template or your policy');
-    expect(locked.className).toContain('text-slate-400');
-    expect(screen.getByRole('button', { name: 'Alpha' }).className).not.toContain('text-slate-400');
-
-    // Still navigable: its content is shown as the consumer passed it.
-    await userEvent.click(locked);
-    expect(screen.getByLabelText('gamma-input')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Gamma' }).parentElement?.textContent).toContain(
-      '🔒',
-    );
-  });
-
-  it('drops a group whose every entry is hidden or absent', () => {
-    const tabs: PanelTab[] = [
-      grouped[0],
-      { id: 'l', label: 'Locked', group: 'Two', locked: true, content: <p>locked</p> },
-    ];
-    const { unmount } = renderWithProviders(<TabbedPanels tabs={tabs} />);
-    expect(within(nav()).getByText('Two')).toBeInTheDocument();
-    unmount();
-
-    renderWithProviders(<TabbedPanels tabs={tabs} hideLocked />);
-    expect(entries()).toEqual(['Alpha']);
-    expect(within(nav()).queryByText('Two')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Two' })).toBeNull();
-  });
-
-  it('still shows the navigation with a single visible entry', () => {
-    renderWithProviders(<TabbedPanels tabs={grouped.slice(0, 1)} />);
-    expect(entries()).toEqual(['Alpha']);
-    expect(within(nav()).getByText('One')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Section' })).toHaveValue('a');
-    expect(screen.getByText('alpha content')).toBeVisible();
-  });
-
-  it('shows the count pill and the badge after the label, nothing for a zero count', () => {
-    renderWithProviders(
-      <TabbedPanels
-        tabs={[
-          { id: 'a', label: 'Alpha', count: 3, badge: <span>●</span>, content: <p>a</p> },
+          { id: 'a', label: 'Alpha', count: 3, badge: <span> ●</span>, content: <p>a</p> },
           { id: 'b', label: 'Beta', count: 0, content: <p>b</p> },
-          { id: 'c', label: 'Gamma', badge: <span>●</span>, content: <p>c</p> },
         ]}
       />,
     );
-    expect(entries()).toEqual(['Alpha ●3', 'Beta', 'Gamma ●']);
-    // The label leads the accessible name: /^Alpha/ style queries hold.
-    expect(screen.getByRole('button', { name: /^Alpha/ })).toBeInTheDocument();
-    expect(screen.getByText('3').className).toContain('rounded-full');
+    expect(screen.getByRole('button', { name: /^Alpha/ })).toHaveTextContent('Alpha ● 3');
+    expect(screen.getByRole('button', { name: 'Beta' })).toHaveTextContent(/^Beta$/);
   });
 
-  it('offers the same sections as a labelled <select> with one optgroup per group', async () => {
-    const onSelect = vi.fn();
+  it('marks a tab holding a change not saved yet, in words too', () => {
     renderWithProviders(
       <TabbedPanels
-        onSelect={onSelect}
         tabs={[
-          { id: 'x', label: 'Loose', content: <p>loose</p> },
-          ...grouped,
-          { id: 'l', label: 'Locked', group: 'Two', locked: true, content: <p>locked</p> },
+          { id: 'a', label: 'Alpha', changed: true, content: <p>a</p> },
+          { id: 'b', label: 'Beta', changed: false, content: <p>b</p> },
         ]}
       />,
     );
-    const select = screen.getByRole('combobox', { name: 'Section' });
-    expect(select).toHaveValue('x');
-    expect(
-      within(select)
-        .getAllByRole('group')
-        .map((group) => [
-          group.getAttribute('label'),
-          within(group)
-            .getAllByRole('option')
-            .map((option) => option.textContent),
-        ]),
-    ).toEqual([
-      ['One', ['Alpha', 'Gamma']],
-      ['Two', ['Beta', '🔒 Locked — not allowed by this template or your policy']],
-    ]);
-    // The ungrouped entry sits outside any optgroup.
-    expect(screen.getByRole('option', { name: 'Loose' }).parentElement).toBe(select);
-
-    // Selecting changes the panel, exactly like a click on the entry.
-    await userEvent.selectOptions(select, 'b');
-    expect(onSelect).toHaveBeenCalledWith('b');
-    expect(screen.getByLabelText('beta-input')).toBeVisible();
-    expect(screen.getByText('loose')).not.toBeVisible();
-    expect(screen.getByRole('button', { name: 'Beta' })).toHaveAttribute('aria-current', 'true');
-
-    // And the other way round: the select follows the navigation.
-    await userEvent.click(screen.getByRole('button', { name: 'Gamma' }));
-    expect(select).toHaveValue('c');
-  });
-
-  it('follows a controlled active id, falling back when it is not a visible entry', () => {
-    const { rerender } = renderWithProviders(<TabbedPanels tabs={grouped} active="c" />);
-    expect(screen.getByText('gamma content')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Gamma' })).toHaveAttribute('aria-current', 'true');
-
-    rerender(<TabbedPanels tabs={grouped} active="gone" />);
-    expect(screen.getByText('alpha content')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('combobox', { name: 'Section' })).toHaveValue('a');
+    const alpha = screen.getByRole('button', { name: 'Alpha changed' });
+    expect(within(alpha).getByRole('img', { name: 'changed' })).toHaveClass('bg-primary');
+    expect(within(screen.getByRole('button', { name: 'Beta' })).queryByRole('img')).toBeNull();
   });
 
   it('reports the fallback to a controlling parent whose active entry disappears, once', async () => {
@@ -415,7 +194,7 @@ describe('TabbedPanels — sidebar', () => {
       return (
         <>
           <TabbedPanels
-            tabs={all ? grouped : [grouped[0], grouped[2]]}
+            tabs={all ? twoTabs : [twoTabs[0]]}
             active={active}
             onSelect={(id) => {
               onSelect(id);
@@ -425,7 +204,6 @@ describe('TabbedPanels — sidebar', () => {
           <button type="button" onClick={() => setAll(false)}>
             shrink
           </button>
-          <output>{active}</output>
         </>
       );
     }
@@ -435,69 +213,27 @@ describe('TabbedPanels — sidebar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'shrink' }));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith('a');
-    expect(screen.getByRole('status')).toHaveTextContent('a');
-    expect(screen.getByText('alpha content')).toBeVisible();
   });
 
   it('wires each entry to its panel, the panel named after its entry', () => {
-    renderWithProviders(<TabbedPanels tabs={grouped} />);
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
     const alpha = screen.getByRole('button', { name: 'Alpha' });
     const panel = screen.getByRole('group', { name: 'Alpha' });
     expect(alpha).toHaveAttribute('aria-controls', panel.id);
     expect(panel).toContainElement(screen.getByText('alpha content'));
   });
 
-  it('drops the group from the breadcrumb when it only repeats the entry label', () => {
-    renderWithProviders(
-      <TabbedPanels tabs={[{ id: 'g', label: 'General', group: 'general', content: <p>g</p> }]} />,
-    );
-    // Still a heading in the navigation.
-    expect(within(nav()).getByText('general')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'General' }).parentElement?.textContent).toBe(
-      'General',
-    );
-  });
-
-  it('activates the entry owning an invalid control in another group', () => {
+  it('walks up from a nested TabbedPanels: both levels reveal the invalid control', () => {
     renderWithProviders(
       <form>
         <TabbedPanels
           tabs={[
-            ...grouped,
-            {
-              id: 'req',
-              label: 'Required',
-              group: 'Three',
-              content: <input aria-label="req-input" required />,
-            },
-          ]}
-        />
-      </form>,
-    );
-    fireEvent.invalid(screen.getByLabelText('req-input'));
-    expect(screen.getByLabelText('req-input')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Required' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    expect(screen.getByRole('heading', { name: 'Required' }).parentElement?.textContent).toBe(
-      'Three/Required',
-    );
-  });
-
-  it('walks up from a nested inline TabbedPanels: both levels reveal the invalid control', () => {
-    renderWithProviders(
-      <form>
-        <TabbedPanels
-          tabs={[
-            grouped[0],
+            twoTabs[0],
             {
               id: 'outer',
               label: 'Outer',
-              group: 'Two',
               content: (
                 <TabbedPanels
-                  variant="inline"
                   tabs={[
                     { id: 'inner-a', label: 'Inner A', content: <p>inner a</p> },
                     {
@@ -521,7 +257,23 @@ describe('TabbedPanels — sidebar', () => {
     expect(screen.getByText('inner a')).not.toBeVisible();
     expect(screen.getByText('alpha content')).not.toBeVisible();
     expect(screen.getByRole('button', { name: 'Outer' })).toHaveAttribute('aria-current', 'true');
-    // One navigation only: the nested level stays a plain tab row.
-    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+  });
+
+  it('reveals the panel of the first invalid field, whatever the later ones', () => {
+    renderWithProviders(
+      <form>
+        <TabbedPanels
+          tabs={['a', 'b'].map((id) => ({
+            id,
+            label: id,
+            content: <input aria-label={`${id}-input`} required />,
+          }))}
+        />
+      </form>,
+    );
+    fireEvent.invalid(screen.getByLabelText('a-input'));
+    fireEvent.invalid(screen.getByLabelText('b-input'));
+    expect(screen.getByLabelText('a-input')).toBeVisible();
+    expect(screen.getByLabelText('b-input')).not.toBeVisible();
   });
 });

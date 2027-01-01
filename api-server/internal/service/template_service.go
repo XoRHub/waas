@@ -574,7 +574,7 @@ func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplat
 			Default: p.Name == def.Name,
 			Params:  p.Params,
 			// Raw list for the editor, resolved list for the connect
-			// forms (CreateWorkspaceDialog reads the template model).
+			// forms (NewWorkspacePage reads the template model).
 			UserParams:           p.UserParams,
 			ResolvedUserParams:   params.ResolveUserParamNames(p.Name, p.UserParams),
 			CredentialsSecretRef: p.CredentialsSecretRef,

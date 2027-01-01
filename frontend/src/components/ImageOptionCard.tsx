@@ -29,17 +29,42 @@ export function AppIcon({
       }}
       alt=""
       aria-hidden
+      // A catalog can list hundreds.
+      loading="lazy"
       width={size}
       height={size}
-      className={`shrink-0 ${className}`}
+      // Its height settles as it loads: Firefox must not hold the scroll on it.
+      className={`shrink-0 [overflow-anchor:none] ${className}`}
     />
+  );
+}
+
+/** Catalog deployment-recommendation badge. */
+export function ProfileBadge({ profile }: { profile?: string }) {
+  const { t } = useTranslation();
+  // Only the two known values ever render a badge: this is
+  // synced-but-untrusted catalog data (see docs/image-catalog.md), and a
+  // row synced before a given sync pass rewrites it can still hold an
+  // arbitrary string — anything else silently shows nothing rather than a
+  // confidently wrong label.
+  if (profile !== 'hardened' && profile !== 'normal') return null;
+  return (
+    <span
+      className={`chip shrink-0 px-1.5 text-[10px] ${
+        profile === 'hardened' ? 'bg-wait-bg text-wait-fg' : 'bg-line text-ink'
+      }`}
+    >
+      {profile === 'hardened'
+        ? t('admin.templatesPage.profileHardened')
+        : t('admin.templatesPage.profileNormal')}
+    </span>
   );
 }
 
 export interface ImageOptionCardProps {
   /** Icon reference (https URL, file:<path>, or dashboard-icons
-   * slug); absent = OS fallback. */
-  icon?: string;
+   * slug); absent = OS fallback, null = no logo at all. */
+  icon?: string | null;
   os?: string;
   title: string;
   subtitle?: string;
@@ -51,6 +76,10 @@ export interface ImageOptionCardProps {
    * absent shows no pill. Purely cosmetic — see docs/image-catalog.md. */
   profile?: string;
   selected?: boolean;
+  /** For a combobox, whose input keeps the focus and points at this row by
+   * its id: whether the arrow keys are on it. Absent = reached by Tab. */
+  active?: boolean;
+  id?: string;
   onSelect?: () => void;
 }
 
@@ -70,9 +99,10 @@ export function ImageOptionCard({
   description,
   profile,
   selected,
+  active,
+  id,
   onSelect,
 }: ImageOptionCardProps) {
-  const { t } = useTranslation();
   // Truncated text stays reachable: the full lines ride in the native
   // tooltip of the whole row.
   const tooltip = [title, subtitle, description].filter(Boolean).join('\n');
@@ -80,21 +110,19 @@ export function ImageOptionCard({
     <button
       type="button"
       role="option"
+      id={id}
+      tabIndex={active === undefined ? undefined : -1}
       aria-selected={!!selected}
       onClick={onSelect}
       title={tooltip}
       className={`flex w-full items-center gap-2.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
-        selected
-          ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40'
-          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-700/50'
-      }`}
+        selected ? 'border-primary bg-soft' : 'border-transparent hover:bg-soft'
+      } ${active ? 'bg-soft outline-2 -outline-offset-2 outline-focus' : ''}`}
     >
-      <AppIcon icon={icon} os={os} size={26} />
+      {icon !== null && <AppIcon icon={icon} os={os} size={26} />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium text-slate-900 dark:text-white">
-            {title}
-          </span>
+          <span className="truncate text-sm font-medium text-ink">{title}</span>
           {/* "?" description affordance: a plain span, never a nested
               interactive element (the whole row already is a button) —
               aria-hidden so the long text stays out of the option's
@@ -105,34 +133,14 @@ export function ImageOptionCard({
             <span
               aria-hidden="true"
               title={description}
-              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600 dark:bg-slate-600 dark:text-slate-200"
+              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-line text-[10px] font-semibold text-ink"
             >
               ?
             </span>
           )}
-          {/* Only the two known values ever render a badge: this prop is
-              synced-but-untrusted catalog data (see
-              docs/image-catalog.md), and a row synced before a given
-              sync pass rewrites it can still hold an arbitrary string —
-              anything else silently shows nothing rather than a
-              confidently wrong label. */}
-          {(profile === 'hardened' || profile === 'normal') && (
-            <span
-              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                profile === 'hardened'
-                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                  : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-              }`}
-            >
-              {profile === 'hardened'
-                ? t('admin.templatesPage.profileHardened')
-                : t('admin.templatesPage.profileNormal')}
-            </span>
-          )}
+          <ProfileBadge profile={profile} />
         </span>
-        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-          {subtitle}
-        </span>
+        <span className="block truncate text-xs text-muted">{subtitle}</span>
       </span>
     </button>
   );

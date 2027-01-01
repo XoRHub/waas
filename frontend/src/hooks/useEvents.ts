@@ -8,19 +8,27 @@ import { useAuthStore } from '@/stores/authStore';
 // Partial keys match by prefix (react-query), so parameterized queries
 // like ['effective-policy', userId] are covered by their family key.
 const INVALIDATIONS: Record<string, string[][]> = {
-  workspaces: [['workspaces'], ['quota']],
+  workspaces: [
+    ['workspaces'],
+    ['admin-workspaces'],
+    ['workspace-events'],
+    ['quota'],
+    ['admin-usage'],
+  ],
   'remote-workspaces': [['remote-workspaces'], ['admin-remote-workspaces']],
-  templates: [['workspace-templates'], ['catalog']],
+  // The effective-policy report lists the templates open to a user.
+  templates: [['workspace-templates'], ['catalog'], ['effective-policy']],
   // Images and policies decide which templates a user may see (#342).
-  images: [['catalog'], ['workspace-templates'], ['admin-images'], ['quota']],
+  images: [['catalog'], ['workspace-templates'], ['admin-images'], ['quota'], ['effective-policy']],
   policies: [
     ['admin-policies'],
     ['quota'],
     ['effective-policy'],
     ['catalog'],
     ['workspace-templates'],
+    ['admin-usage'],
   ],
-  volumes: [['volumes'], ['admin-volumes'], ['quota']],
+  volumes: [['volumes'], ['admin-volumes'], ['quota'], ['admin-usage']],
 };
 
 // Reconnection backoff. EventSource's NATIVE auto-reconnect would replay
@@ -38,10 +46,10 @@ const BACKOFF_MAX_MS = 30_000;
 const BACKOFF_RESET_AFTER_MS = 10_000;
 
 /**
- * Live updates over SSE: one EventSource per app (mounted by the portal
- * and the admin console — sibling routes, never both at once). The
- * session never touches the URL: each (re)connect first POSTs
- * /auth/stream-token (authenticated by the session cookie) for a
+ * Live updates over SSE: one EventSource per app (mounted by the portal,
+ * the pages that create, edit or show events, and the admin console — sibling routes,
+ * never two at once). The session never touches the URL: each (re)connect first
+ * POSTs /auth/stream-token (authenticated by the session cookie) for a
  * short-lived waas-stream token, the only credential /events accepts in
  * the query string — and one that grants nothing else. The existing
  * polling stays untouched as the degraded mode — SSE only makes

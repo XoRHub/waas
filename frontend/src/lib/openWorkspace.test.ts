@@ -23,13 +23,6 @@ describe('openWorkspace', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('navigates without a view transition when the browser has no support', () => {
-    mediaQuery(false);
-    const navigate = vi.fn() as unknown as NavigateFunction;
-    openWorkspace('/workspaces/w1/connect', false, navigate);
-    expect(navigate).toHaveBeenCalledWith('/workspaces/w1/connect', { viewTransition: false });
-  });
-
   it('asks for a view transition when supported and motion is allowed', () => {
     mediaQuery(false);
     (document as { startViewTransition?: unknown }).startViewTransition = vi.fn();

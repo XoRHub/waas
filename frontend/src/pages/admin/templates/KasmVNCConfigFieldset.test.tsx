@@ -107,9 +107,11 @@ function Host({
 }
 
 const tab = (name: string) => userEvent.click(screen.getByRole('button', { name }));
-// Each essential is a labelled group, so its segments read in context.
+// Each essential is a labelled group, so its control reads in context.
 const row = (label: string) => screen.getByRole('group', { name: label });
-const segment = (label: string, name: string) => within(row(label)).getByRole('button', { name });
+const choice = (label: string, name: string) => within(row(label)).getByRole('option', { name });
+const choose = (label: string, name: string) =>
+  userEvent.selectOptions(within(row(label)).getByRole('combobox', { name: label }), name);
 
 describe('KasmVNCConfigFieldset — essentials', () => {
   it('reads the schema from the catalog entry of the template image', async () => {
@@ -119,7 +121,7 @@ describe('KasmVNCConfigFieldset — essentials', () => {
     ).toBeInTheDocument();
     // The image default is named on each control.
     expect(screen.getByRole('option', { name: 'Image default (1024 × 768)' })).toBeInTheDocument();
-    expect(segment(en.admin.templatesPage.kasmvncAutoResize, 'Default (true)')).toBeInTheDocument();
+    expect(choice(en.admin.templatesPage.kasmvncAutoResize, 'Default (yes)')).toBeInTheDocument();
   });
 
   it('hides an essential whose key the image lacks, and offers everything without defaults when the image is unknown', async () => {
@@ -129,7 +131,7 @@ describe('KasmVNCConfigFieldset — essentials', () => {
         'Not offered: pointer.game_mode does not exist in this image version.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /pointer\.game_mode/ })).toBeNull();
+    expect(within(row(en.admin.templatesPage.kasmvncGameMode)).queryByRole('combobox')).toBeNull();
     unmount();
 
     renderWithProviders(<Host image="docker.io/kasmweb/unknown:0.0.0" />);
@@ -137,25 +139,25 @@ describe('KasmVNCConfigFieldset — essentials', () => {
       await screen.findByText(en.admin.templatesPage.kasmvncSchemaUnknown),
     ).toBeInTheDocument();
     expect(screen.getByText(en.admin.templatesPage.kasmvncAdvancedNeedsSchema)).toBeInTheDocument();
-    expect(segment(en.admin.templatesPage.kasmvncGameMode, 'Default (—)')).toBeInTheDocument();
+    expect(choice(en.admin.templatesPage.kasmvncGameMode, 'Default (—)')).toBeInTheDocument();
     expect(screen.getAllByRole('option', { name: 'Image default' }).length).toBeGreaterThan(0);
   });
 
-  it('writes a typed bool for On/Off and removes the key on Default', async () => {
+  it('writes a typed bool for Yes/No and removes the key on Default', async () => {
     renderWithProviders(<Host />);
     await screen.findByText(/options read from the image/);
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncAutoResize, 'Off'));
+    await choose(en.admin.templatesPage.kasmvncAutoResize, 'No');
     expect(last.value).toBe('desktop:\n  allow_resize: false\n');
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncAutoResize, 'On'));
+    await choose(en.admin.templatesPage.kasmvncAutoResize, 'Yes');
     expect(last.value).toBe('desktop:\n  allow_resize: true\n');
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncAutoResize, 'Default (true)'));
+    await choose(en.admin.templatesPage.kasmvncAutoResize, 'Default (yes)');
     expect(last.value).toBe('');
   });
 
   it('writes both quality keys per preset, and both resolution keys as numbers', async () => {
     renderWithProviders(<Host />);
     await screen.findByText(/options read from the image/);
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncQuality, 'Economy'));
+    await choose(en.admin.templatesPage.kasmvncQuality, 'Economy');
     expect(last.value).toBe(
       'encoding:\n  rect_encoding_mode:\n    min_quality: 4\n    max_quality: 6\n',
     );
@@ -170,13 +172,58 @@ describe('KasmVNCConfigFieldset — essentials', () => {
       en.admin.templatesPage.kasmvncIdle30,
     );
     expect(last.value).toContain('user_session:\n  idle_timeout: 1800\n');
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncQuality, 'Image default (7 / 8)'));
+    await choose(en.admin.templatesPage.kasmvncQuality, 'Image default (7 / 8)');
     expect(last.value).not.toContain('rect_encoding_mode');
     expect(last.value).toContain('width: 1920');
   });
+
+  it.each([
+    [
+      en.admin.templatesPage.kasmvncQuality,
+      'encoding:\n  rect_encoding_mode:\n    min_quality: 5\n    max_quality: 7\n',
+      '5 / 7',
+      'Image default (7 / 8)',
+    ],
+    [
+      en.admin.templatesPage.kasmvncResolution,
+      'desktop:\n  resolution:\n    height: 900\n',
+      '— × 900',
+      'Image default (1024 × 768)',
+    ],
+    [
+      en.admin.templatesPage.kasmvncMaxFrameRate,
+      'encoding:\n  max_frame_rate: 60\n',
+      '60',
+      'Image default (60)',
+    ],
+  ])(
+    'shows stored values that are no choice of %s, and clears them',
+    async (label, initial, shown, byDefault) => {
+      renderWithProviders(<Host initial={initial} />);
+      await screen.findByText(/options read from the image/);
+      expect(within(row(label)).getByRole('combobox')).toHaveDisplayValue(shown);
+      await choose(label, byDefault);
+      expect(last.value).toBe('');
+      expect(within(row(label)).queryByRole('option', { name: shown })).toBeNull();
+    },
+  );
 });
 
 describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
+  it('does not submit the template on Enter in its search', async () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    renderWithProviders(
+      <form onSubmit={onSubmit}>
+        <Host />
+        <button type="submit">save</button>
+      </form>,
+    );
+    await screen.findByText(/options read from the image/);
+    await tab(en.admin.templatesPage.kasmvncTabAdvanced);
+    await userEvent.type(screen.getByRole('searchbox'), 'frame{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('locks the policy-managed keys and highlights modified rows', async () => {
     renderWithProviders(<Host initial={'encoding:\n  max_frame_rate: 30\n'} />);
     await screen.findByText(/options read from the image/);
@@ -184,15 +231,16 @@ describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
     const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
     const managed = rowOf('runtime_configuration.allow_client_to_override_kasm_server_settings');
     expect(within(managed).getByText(/managed by WaaS/)).toBeInTheDocument();
-    for (const button of within(managed).getAllByRole('button')) expect(button).toBeDisabled();
+    expect(within(managed).getByRole('combobox')).toBeDisabled();
     // An unmanaged bool stays editable and writes through the tree.
-    await userEvent.click(
-      within(rowOf('keyboard.ignore_numlock')).getByRole('button', { name: 'On' }),
+    await userEvent.selectOptions(
+      within(rowOf('keyboard.ignore_numlock')).getByRole('combobox'),
+      'Yes',
     );
     expect(last.value).toContain('keyboard:\n  ignore_numlock: true\n');
     expect(last.value).toContain('max_frame_rate: 30');
-    expect(rowOf('encoding.max_frame_rate')).toHaveClass('bg-blue-50');
-    expect(rowOf('desktop.allow_resize')).not.toHaveClass('bg-blue-50');
+    expect(rowOf('encoding.max_frame_rate')).toHaveClass('bg-soft');
+    expect(rowOf('desktop.allow_resize')).not.toHaveClass('bg-soft');
   });
 
   it('lets a list option be typed item by item, and keeps a null default out of the list', async () => {
@@ -289,7 +337,7 @@ describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {
     await tab(en.admin.templatesPage.kasmvncTabYaml);
     expect(screen.getByDisplayValue(/host: a/)).toBeInTheDocument();
     await tab(en.admin.templatesPage.kasmvncTabEssentials);
-    await userEvent.click(segment(en.admin.templatesPage.kasmvncIgnoreNumlock, 'On'));
+    await choose(en.admin.templatesPage.kasmvncIgnoreNumlock, 'Yes');
     expect(last.value).toContain(nested);
     expect(last.value).toContain('ignore_numlock: true');
     // Known defaults: the nested key is an orphan, never silently dropped.

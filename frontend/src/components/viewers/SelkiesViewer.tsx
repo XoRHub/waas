@@ -60,7 +60,8 @@ export const SelkiesViewer = forwardRef<ViewerHandle, ViewerProps>(function Selk
       ]}
       // The client reports nothing to its parent, so a loaded client page
       // is the connection (each of them: the client may reload itself).
-      onReady={() => {
+      onReady={() => frameRef.current?.awaitFrame()}
+      onDrawn={() => {
         onStateChange('connected');
         if (autoFocus) frameRef.current?.focusOnce();
       }}

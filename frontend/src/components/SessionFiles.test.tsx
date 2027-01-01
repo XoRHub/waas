@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
+import { useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
-import { agentFiles } from '@/lib/sessionFiles';
-import { SessionFiles } from './SessionFiles';
+import { agentFiles, FILES_AT_ROOT } from '@/lib/sessionFiles';
+import { Toast } from './Toast';
+import { SessionFiles as Files } from './SessionFiles';
+
+// The session menu holds the state; a failed transfer goes to the app's toast.
+function SessionFiles(props: Omit<ComponentProps<typeof Files>, 'state'>) {
+  return (
+    <>
+      <Files {...props} state={useState(FILES_AT_ROOT)} />
+      <Toast />
+    </>
+  );
+}
 
 // The token refresh goes through the api client; the files routes do not.
 const apiMock = createApiMock();

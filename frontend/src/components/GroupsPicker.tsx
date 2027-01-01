@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useKnownGroups } from '@/hooks/useApi';
 
@@ -40,20 +40,22 @@ export function GroupsPicker({
     onChange(addGroup(value, newGroup));
     setNewGroup('');
   };
+  // A click on a button of the picker leaves the input focused: the blur
+  // would add the draft and move the button from under the pointer.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return (
     <div>
-      <span className="text-sm text-slate-600 dark:text-slate-300">
-        {t('admin.usersPage.groups')}
-      </span>
+      <span className="text-sm text-muted">{t('admin.usersPage.groups')}</span>
       {value.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-1">
           {value.map((g) => (
             <button
               key={g}
               type="button"
+              onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
-              className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800 hover:bg-blue-200 dark:bg-blue-900/50 dark:text-blue-200"
+              className="chip bg-tint text-on-tint hover:bg-tint/80"
             >
               {g} ✕
             </button>
@@ -66,8 +68,9 @@ export function GroupsPicker({
             <button
               key={g}
               type="button"
+              onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
-              className="rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+              className="chip border border-line-strong text-muted hover:bg-soft"
             >
               + {g}
             </button>
@@ -76,10 +79,12 @@ export function GroupsPicker({
       )}
       <div className="mt-1 flex gap-2">
         <input
-          className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+          className="field-sm flex-1"
           placeholder={t('admin.usersPage.addGroupPlaceholder')}
           value={newGroup}
           onChange={(e) => setNewGroup(e.target.value)}
+          // A group typed and not added would be dropped by the save.
+          onBlur={() => newGroup.trim() && submitNew()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -87,15 +92,11 @@ export function GroupsPicker({
             }
           }}
         />
-        <button
-          type="button"
-          onClick={submitNew}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
-        >
+        <button type="button" onMouseDown={keepFocus} onClick={submitNew} className="btn-outline">
           {t('admin.usersPage.addGroup')}
         </button>
       </div>
-      {hint && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
 }

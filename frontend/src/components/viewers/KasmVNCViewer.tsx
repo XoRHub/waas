@@ -109,9 +109,11 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       // taking the desktop, which the pane hints at.
       const idle = action === 'idle_session_timeout';
       onEnd('disconnected', idle, idle ? undefined : t('connect.openedElsewhere'));
+    } else if (next === 'connected') {
+      frameRef.current?.awaitFrame();
     } else if (next) {
+      frameRef.current?.cancelFrameWait();
       onStateChange(next);
-      if (next === 'connected' && autoFocus) frameRef.current?.focusOnce();
     } else if (action === 'fullscreen' && value === 'Fullscreen clicked') {
       // Embedded KasmVNC asks its parent to perform fullscreen instead
       // of invoking requestFullscreen itself. Toggle the whole page like
@@ -145,7 +147,11 @@ export const KasmVNCViewer = forwardRef<ViewerHandle, ViewerProps>(function Kasm
       // The client's extra displays: it asks where the screens are.
       features={['window-management']}
       // The client reports its own state (connection_state): a loaded
-      // page is not yet a connection.
+      // page is not yet a connection, nor a connection a picture.
+      onDrawn={() => {
+        onStateChange('connected');
+        if (autoFocus) frameRef.current?.focusOnce();
+      }}
       onFailed={() => onEnd('failed')}
       onActivity={onActivity}
       onClientMessage={onClientMessage}

@@ -21,7 +21,13 @@ afterEach(() => {
  * what each end posts is delivered to the other as the browser would.
  */
 const mount = async (keyRemap?: Record<string, string>) => {
-  const on = { onReady: vi.fn(), onFailed: vi.fn(), onActivity: vi.fn(), onClientMessage: vi.fn() };
+  const on = {
+    onReady: vi.fn(),
+    onDrawn: vi.fn(),
+    onFailed: vi.fn(),
+    onActivity: vi.fn(),
+    onClientMessage: vi.fn(),
+  };
   const ref = createRef<DesktopFrameHandle>();
   const frame = (table = keyRemap) => (
     <DesktopFrame ref={ref} path="p/kasmvnc/s1" keyRemap={table} {...on} />
@@ -59,6 +65,13 @@ const mount = async (keyRemap?: Record<string, string>) => {
     inner.dispatchEvent(new Event('load'));
   });
 
+  /** The desktop's first frame, on the sink of a Selkies client. */
+  const showVideo = async () => {
+    const canvas = client.document.body.appendChild(client.document.createElement('canvas'));
+    canvas.id = 'videoCanvas';
+    canvas.style.display = 'none';
+    await act(async () => {});
+  };
   /** A message of the client's own protocol, posted to its parent. */
   const fromClient = (action: string, value?: unknown) => deliver({ action, value }, client);
   /** A key pressed in the desktop: whether it was kept from it. */
@@ -79,6 +92,7 @@ const mount = async (keyRemap?: Record<string, string>) => {
     ref,
     client,
     toClient,
+    showVideo,
     fromClient,
     press,
     wire,
@@ -94,6 +108,42 @@ describe('DesktopFrame and the wrapper page script, end to end', () => {
     expect(on.onFailed).not.toHaveBeenCalled();
     client.dispatchEvent(new Event('pointerdown'));
     expect(on.onActivity).toHaveBeenCalledOnce();
+  });
+
+  it("hears of the desktop's first frame, whether asked to wait for it before or after", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { on, ref, showVideo } = await mount();
+      ref.current!.awaitFrame();
+      vi.advanceTimersByTime(9_000);
+      expect(on.onDrawn).not.toHaveBeenCalled();
+      await showVideo();
+      expect(on.onDrawn).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(60_000);
+      expect(on.onDrawn).toHaveBeenCalledOnce();
+      // The client reloading itself, say: the desktop has shown already.
+      ref.current!.awaitFrame();
+      expect(on.onDrawn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not wait for a frame nobody tells (an older wwt, a background tab) for ever', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { on, ref } = await mount();
+      ref.current!.awaitFrame();
+      vi.advanceTimersByTime(10_000);
+      expect(on.onDrawn).toHaveBeenCalledOnce();
+
+      ref.current!.awaitFrame();
+      cleanup();
+      vi.advanceTimersByTime(60_000);
+      expect(on.onDrawn).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gets every message of the client's the viewers act on, and no other", async () => {
