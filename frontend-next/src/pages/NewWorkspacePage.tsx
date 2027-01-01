@@ -3,12 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { FormPage } from '@/components/FormPage';
 import { sectionedParams } from '@/components/ParamField';
-import {
-  ProtocolParamsForm,
-  ProtocolTabs,
-  UserSettingsForm,
-  delegatedSettings,
-} from '@/components/ProtocolTabs';
+import { delegatedSettings } from '@/components/ProtocolTabs';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { StepActions } from '@/components/StepActions';
 import { StepPanels } from '@/components/StepPanels';
@@ -34,13 +29,14 @@ import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
+import { ConnectionSection } from '@/sections/ConnectionSection';
 import { overrideTabs } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import { confirmPause } from '@/lib/lifecycle';
 import { overrideDraft, type OverrideDraft } from '@/lib/overrideDraft';
 import { RIGHT_GROUPS, overrideRights, sameOverride } from '@/lib/overrides';
-import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
+import { protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
@@ -240,7 +236,6 @@ export function NewWorkspacePage() {
   const tab = protoNames.includes(draft.protoTab)
     ? draft.protoTab
     : effectiveProtocol || protoNames[0] || '';
-  const tabProto = tplProtocols.find((p) => p.name === tab);
   const mayOverrideParams = canOverride('protocolParams');
   // The settings are the workspace's: its template's owner skips userParams
   // too, like an admin.
@@ -390,92 +385,36 @@ export function NewWorkspacePage() {
   // component: a component recreated each render would remount and lose
   // the editors' internal drafts on every keystroke.
   const connectionContent = (
-    <>
-      {tplProtocols.length > 1 ? (
-        <>
-          <ProtocolTabs
-            protocols={protoNames}
-            active={tab}
-            onSelect={(protoTab) => patch({ protoTab })}
-            badge={(p) => (p === effectiveProtocol ? <span className="text-[10px]">●</span> : null)}
-          />
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              type="radio"
-              name="create-chosen-protocol"
-              checked={effectiveProtocol === tab}
-              disabled={!protocolOverridable}
-              onChange={() => patch({ chosen: tab })}
-            />
-            {t('portal.useThisProtocol')}
-            {tab === defaultProtocol && (
-              <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
-            )}
-            {!protocolOverridable && (
-              <span className="text-xs text-muted" title={t('portal.protocolLockedHint')}>
-                🔒 {t('portal.protocolLocked')}
-              </span>
-            )}
-          </label>
-        </>
-      ) : tplProtocols.length === 1 ? (
-        // Single protocol: show it instead of an empty box — the
-        // connection is never a mystery.
-        <p className="text-sm text-muted">
-          {t('portal.protocol')}:{' '}
-          <span className="font-medium">{tplProtocols[0].name.toUpperCase()}</span>
-          {tplProtocols[0].port ? (
-            <span className="text-muted">
-              {' '}
-              · {t('portal.port')} {tplProtocols[0].port}
-            </span>
-          ) : null}{' '}
-          <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
-        </p>
-      ) : null}
-      {/* The SAME shared per-protocol form as connection settings
-            and the admin template editor: template-locked values as
-            placeholders, the server-resolved userParams allow-list
-            (cat: expanded; admins bypass). */}
-      {tabProto && (
-        <UserSettingsForm
-          meta={meta.data?.data}
-          protocol={tabProto.name}
-          allowList={settingsAllowList(tabProto)}
-          templateConfig={tabProto.config ?? ''}
-          values={draft.settings}
-          onChange={(name, value) => patch((d) => ({ settings: { ...d.settings, [name]: value } }))}
-        />
-      )}
-      {tabProto && (
-        <ProtocolParamsForm
-          key={tabProto.name}
-          meta={meta.data?.data}
-          protocol={tabProto.name}
-          values={draft.protoParams[tabProto.name] ?? {}}
-          onChange={(name, value) =>
-            patch((d) => ({
-              protoParams: {
-                ...d.protoParams,
-                [tabProto.name]: { ...d.protoParams[tabProto.name], [name]: value },
-              },
-            }))
-          }
-          allowList={paramsAllowList(tabProto)}
-          placeholders={tabProto.params}
-          audioPortExposed={tabProto.exposeAudioPort ?? false}
-          // kasmvnc: nothing is set at connect time, but the admin's config
-          // exists and will apply — surface it read-only (the raw
-          // template text: the workspace is not born yet, the
-          // policy-merged effective content does not exist).
-          kasmvncConfig={
-            hasNativeConfig(tabProto.name)
-              ? { content: tabProto.config ?? '', variant: 'template' }
-              : undefined
-          }
-        />
-      )}
-    </>
+    <ConnectionSection
+      protocols={tplProtocols}
+      meta={meta.data?.data}
+      tab={tab}
+      onTab={(protoTab) => patch({ protoTab })}
+      chosen={effectiveProtocol}
+      onChosen={(chosen) => patch({ chosen })}
+      defaultProtocol={defaultProtocol}
+      chooseLocked={!protocolOverridable}
+      settings={{
+        allowList: settingsAllowList,
+        templateConfig: (p) => p.config ?? '',
+        values: draft.settings,
+        onChange: (name, value) => patch((d) => ({ settings: { ...d.settings, [name]: value } })),
+      }}
+      params={{
+        values: draft.protoParams,
+        onChange: (protocol, name, value) =>
+          patch((d) => ({
+            protoParams: {
+              ...d.protoParams,
+              [protocol]: { ...d.protoParams[protocol], [name]: value },
+            },
+          })),
+        allowList: paramsAllowList,
+      }}
+      // The workspace is not born yet: the admin's own text, not the
+      // content the policy is merged into.
+      nativeConfig={(p) => ({ content: p.config ?? '', variant: 'template' })}
+    />
   );
 
   const sizeContent = (

@@ -143,6 +143,13 @@ describe('WorkspaceSettingsPage', () => {
     expect(apiMock.api.patch).not.toHaveBeenCalled();
   });
 
+  it('says the protocol of a workspace that has one, with nothing to choose', async () => {
+    signIn({ username: 'marc' });
+    await show({ ...workspace, protocols: [workspace.protocols![0]] } as Workspace);
+    expect(screen.getByText(/port 5901/)).toHaveTextContent('Protocol: VNC · port 5901 (default)');
+    expect(screen.queryByRole('radio', { name: /Connect with this protocol/ })).toBeNull();
+  });
+
   it.each([
     ['only the params the user may still override', ['color-depth'], { 'color-depth': '16' }],
     ['no param when none may be overridden', [], undefined],
