@@ -208,28 +208,6 @@ describe('DesktopPane', () => {
     expect(status.textContent).toBe('connect.disconnected');
   });
 
-  it('connects at once behind a held loader, which shows a failure at once too', async () => {
-    apiMock.api.post.mockResolvedValue({ data: connectResult });
-    const onStateChange = vi.fn();
-    const ui = (held: boolean) => (
-      <DesktopPane workspaceId="w1" onStateChange={onStateChange} loader={{ held }} />
-    );
-    const { rerender } = render(ui(true));
-    const status = screen.getByRole('status');
-    await waitFor(() => expect(guac.instances).toHaveLength(1));
-    act(() => guac.instances[0].showFrame());
-    expect(onStateChange).toHaveBeenLastCalledWith('connected');
-    expect(status.textContent).toBe('connect.connecting');
-
-    rerender(ui(false));
-    expect(status.textContent).toBe('connect.connected');
-    expect(guac.instances).toHaveLength(1);
-
-    rerender(ui(true));
-    act(() => guac.instances[0].onstatechange?.(5));
-    expect(status.textContent).toBe('connect.disconnected');
-  });
-
   it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
     const capabilities: SessionCapabilities = {
       clipboardCopy: true,

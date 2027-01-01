@@ -13,8 +13,7 @@ const release = (slid: HTMLElement) => {
  * section, then what it opens. Nothing slides to or from a page it has none
  * for. It says which way in `data-slide`, which names the
  * element too (index.css), for the length of the transition only: the router
- * tells its end whatever it was, and a refused leave never starts one. To a
- * session and back, the page only slides out, or in.
+ * tells its end whatever it was, and a refused leave never starts one.
  *
  * The router also replays a transition on the browser's Back and Forward, and
  * more widely than asked: those between two sections, or within one page (its
@@ -26,7 +25,6 @@ export function useSlide<T extends HTMLElement>(
   const element = useRef<T>(null);
   const location = useLocation();
   const running = useViewTransitionState('/*');
-  const session = useViewTransitionState('/:kind/:id/connect');
   const from = useRef<{ pathname: string; index: number }>(undefined);
   // The state of the router itself: useNavigationType is a render late here.
   const router = useContext(UNSAFE_DataRouterContext)?.router;
@@ -35,16 +33,7 @@ export function useSlide<T extends HTMLElement>(
   // is already the next one: the router changes it first.
   useLayoutEffect(() => {
     const slid = element.current;
-    if (!running || !slid) return;
-    const end = () => {
-      delete slid.dataset.slide;
-      release(slid);
-    };
-    if (session) {
-      slid.dataset.slide = window.location.pathname.endsWith('/connect') ? 'forward' : 'back';
-      return end;
-    }
-    if (!from.current) return;
+    if (!running || !slid || !from.current) return;
     const prev = trailOf(from.current.pathname);
     const next = trailOf(window.location.pathname);
     if (!prev || !next) return;
@@ -56,8 +45,11 @@ export function useSlide<T extends HTMLElement>(
         ? index < from.current.index
         : next.length < prev.length;
     slid.dataset.slide = samePage || !related ? 'none' : back ? 'back' : 'forward';
-    return end;
-  }, [running, session, trailOf, router]);
+    return () => {
+      delete slid.dataset.slide;
+      release(slid);
+    };
+  }, [running, trailOf, router]);
 
   // Between the two pictures: the next page is there, its height is held as it
   // is (index.css), so a scroll found again still fits in it.

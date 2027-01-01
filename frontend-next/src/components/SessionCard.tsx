@@ -167,7 +167,7 @@ function Protocols({
 export function TargetLogo({
   target,
   protocol,
-  size = 60,
+  size = 48,
   className,
 }: {
   target: SessionTarget;
@@ -180,7 +180,7 @@ export function TargetLogo({
   ) : (
     <Icon
       name={protocol === 'ssh' ? 'terminal' : 'screen'}
-      className={size < 48 ? 'size-6' : size < 60 ? 'size-12' : 'size-15'}
+      className={size < 48 ? 'size-6' : 'size-12'}
     />
   );
 }

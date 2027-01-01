@@ -411,7 +411,7 @@ export function SessionOverlay({
         title={`${t('overlay.title')} (Ctrl+Alt+M)`}
         aria-label={t('overlay.title')}
         aria-expanded={open}
-        className={`session-handle group absolute z-20 flex outline-none ${
+        className={`group absolute z-20 flex outline-none ${
           top
             ? 'top-0 right-1/4 h-2.5 w-32 translate-x-1/2 items-start pointer-coarse:h-7'
             : 'top-1/2 right-0 h-32 w-2.5 -translate-y-1/2 justify-end pointer-coarse:w-7'

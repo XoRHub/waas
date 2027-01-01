@@ -271,13 +271,10 @@ export const DesktopPane = forwardRef<
     };
   }, [idleAfterMs, state, markActive, endSession]);
 
-  // The session is live as soon as it can be: only its sight is held back.
-  const shown = state === 'connected' && loader?.held ? 'connecting' : state;
-
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
   const statusText =
-    shown === 'connecting'
+    state === 'connecting'
       ? t('connect.connecting')
       : state === 'disconnected'
         ? t(idle ? 'connect.idleTimeout' : 'connect.disconnected')
@@ -291,7 +288,7 @@ export const DesktopPane = forwardRef<
           which captures Tab. */}
       <SessionLoader
         {...loader}
-        phase={LOADER_PHASES[shown]}
+        phase={LOADER_PHASES[state]}
         text={statusText}
         detail={failDetail}
       />
@@ -302,12 +299,10 @@ export const DesktopPane = forwardRef<
         // tech that keys are consumed here, not by the page. No Tab stop
         // under the loader: it captures Tab already. isolate: what a viewer
         // stacks stays inside the pane, under the page's own controls.
-        // Transparent, not hidden, under the loader: a client focuses itself
-        // while connecting, and Firefox would flash parts of it over the loader.
         role="application"
         tabIndex={state === 'connected' ? 0 : -1}
         className={`dark relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-focus/60 ${
-          shown === 'connected' ? 'session-desktop' : 'opacity-0'
+          state === 'connected' ? 'session-desktop' : ''
         }`}
       >
         <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />
@@ -355,7 +350,7 @@ export const DesktopPane = forwardRef<
         </div>
       )}
       {/* Below the top edge, where the session menu may have its handle. */}
-      {shown === 'connected' && warnings.length > 0 && (
+      {state === 'connected' && warnings.length > 0 && (
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: keeps focus where it is
         <div
           onMouseDown={(e) => e.preventDefault()}

@@ -164,9 +164,9 @@ main :has(.fill-page:not([hidden] *)) {
    it opens, --frame-scale times its size, so that the desktop grows out of it
    with a plain scale. The outer rows keep it centered, whatever the text. */
 :root {
-  --frame-scale: 0.24;
+  --frame-scale: 0.25;
 }
-@media (max-width: 760px) {
+@media (max-width: 40rem) {
   :root {
     --frame-scale: 0.4;
   }
@@ -179,38 +179,11 @@ main :has(.fill-page:not([hidden] *)) {
 .session-frame {
   width: calc(var(--frame-scale) * 100%);
   justify-self: center;
-  box-shadow: 0 10px 34px rgb(9 28 18 / 0.16);
-}
-/* Around the screen, with a gap. */
-.session-ring {
-  position: absolute;
-  inset: -5px;
-  width: calc(100% + 10px);
-  height: calc(100% + 10px);
-  overflow: visible;
-}
-.session-ring rect {
-  x: 1.5px;
-  y: 1.5px;
-  width: calc(100% - 3px);
-  height: calc(100% - 3px);
-  rx: calc(var(--waas-radius-card) + 3px);
-  fill: none;
-  stroke-width: 3;
-}
-/* Once the card screen has landed. */
-.session-text {
-  animation: session-text 200ms 220ms backwards;
-}
-@keyframes session-text {
-  from {
-    opacity: 0;
-  }
 }
 .session-line {
   stroke-dasharray: 26 74;
   stroke-linecap: round;
-  animation: session-line 1.15s linear infinite;
+  animation: session-line 1.4s linear infinite;
 }
 @keyframes session-line {
   to {
@@ -218,35 +191,16 @@ main :has(.fill-page:not([hidden] *)) {
   }
 }
 .session-desktop {
-  animation: session-desktop 720ms cubic-bezier(0.62, 0, 0.12, 1);
+  animation: session-desktop 450ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 @keyframes session-desktop {
-  0%,
-  22% {
+  from {
     transform: scale(var(--frame-scale));
-    border-radius: calc(var(--waas-radius-card) / var(--frame-scale));
-  }
-  0% {
-    opacity: 0;
-  }
-  22% {
-    opacity: 1;
-  }
-}
-/* The handle of the session menu comes once the desktop has landed. */
-.session-handle {
-  animation: session-handle 720ms;
-}
-@keyframes session-handle {
-  0%,
-  99% {
-    visibility: hidden;
+    border-radius: calc(var(--waas-radius-menu) / var(--frame-scale));
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .session-line,
-  .session-text,
-  .session-handle,
   .session-desktop {
     animation: none;
   }
@@ -266,10 +220,6 @@ main :has(.fill-page:not([hidden] *)) {
   border-radius: var(--waas-radius-card);
   animation-duration: 340ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
-}
-/* Above the page that slides under it. */
-::view-transition-group(workspace-open) {
-  z-index: 1;
 }
 /* Cropped, never stretched: the two ends have very different shapes. */
 ::view-transition-old(workspace-open),
@@ -306,34 +256,14 @@ main :has(.fill-page:not([hidden] *)) {
 :root:has([data-slide='back']) {
   --slide: -1;
 }
-/* The page underneath is the new one already: a click goes to it. The color:
-   without one, Firefox flashes that of <body> over the whole movement in the
-   dark theme. */
+/* The page underneath is the new one already: a click goes to it. */
 ::view-transition {
   pointer-events: none;
-  background-color: var(--waas-canvas);
-}
-/* The header stays above the desktop that goes back into its card. */
-:root:has([data-slide]) header {
-  view-transition-name: page-header;
-}
-::view-transition-group(page-header) {
-  z-index: 1;
-}
-::view-transition-group(page-header),
-::view-transition-new(page-header) {
-  animation: none;
-}
-::view-transition-old(page-header) {
-  display: none;
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */
 :root:has([data-slide]) .toast {
   view-transition-name: toast;
-}
-::view-transition-group(toast) {
-  z-index: 2;
 }
 ::view-transition-group(toast),
 ::view-transition-new(toast) {
