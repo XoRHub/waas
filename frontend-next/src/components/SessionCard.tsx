@@ -9,7 +9,7 @@ import { Menu, MenuItem } from '@/components/Menu';
 import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/useApi';
 import { useListView } from '@/hooks/useListView';
-import { useMorph } from '@/hooks/useMorph';
+import { useMorph, useTitleMorph } from '@/hooks/useMorph';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { keep, kept } from '@/lib/kept';
@@ -185,6 +185,11 @@ export function TargetLogo({
   );
 }
 
+/** The logo of a target, by the protocol it would open with. */
+export function OpenedLogo({ target, size }: { target: SessionTarget; size?: number }) {
+  return <TargetLogo target={target} protocol={useProtocolSwitch(target).active} size={size} />;
+}
+
 /** The drawn screen of a card, on its stage: a tab with a name, and a logo. */
 export function CardScreen({
   label,
@@ -268,9 +273,12 @@ export function SessionCard({
   const reload = useReloadWorkspace();
   const protocolSwitch = useProtocolSwitch(target);
   // While a transition opens or leaves THIS target (the name must be unique
-  // per document): its drawn screen morphs into the connect screen, and back.
+  // per document): its drawn screen morphs into the connect screen, or into the
+  // icon of its settings, events or edit page, and back.
   // Never the whole card or row: its text and buttons would be stretched.
-  const morph = { viewTransitionName: useMorph(target.connectUrl, 'card') };
+  const desktop = useMorph(target.connectUrl, 'card');
+  const title = useTitleMorph(`/:kind/${target.id}/:page`);
+  const morph = { viewTransitionName: desktop ?? title };
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const shownPhase = target.capabilities.hasPhase ? phase : undefined;

@@ -450,19 +450,6 @@ describe('RemoteMachinePage', () => {
       await leftTo('/');
     });
 
-    it('opens on what the server holds, not on what was read before', async () => {
-      const edit = '/remote/r1/edit';
-      apiMock.route('/api/v1/remote-workspaces', [lab]);
-      renderPage('/remote/:id/edit', <RemoteMachinePage />, [edit, '/', edit]);
-      const host = () => screen.findByRole('textbox', { name: 'Host or IP' });
-      expect(await host()).toHaveValue('10.0.0.5');
-      await browserBack();
-      await leftTo('/');
-      apiMock.route('/api/v1/remote-workspaces', [{ ...lab, hostname: '10.0.0.9' }]);
-      await browserBack();
-      expect(await host()).toHaveValue('10.0.0.9');
-    });
-
     it('carries nothing over from one machine to another', async () => {
       const other = { ...lab, id: 'r2', name: 'nas', hostname: '10.0.0.7' };
       apiMock.route('/api/v1/remote-workspaces', [lab, other]);
@@ -474,6 +461,8 @@ describe('RemoteMachinePage', () => {
         within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
       );
       await waitFor(() => expect(nameField()).toHaveValue('nas'));
+      // Rendered locked from cache until read again; jsdom ignores `inert`.
+      await waitFor(() => expect(nameField().closest('[inert]')).toBeNull());
       expect(screen.getByRole('textbox', { name: 'Host or IP' })).toHaveValue('10.0.0.7');
       expect(screen.getByLabelText('Password')).toHaveValue('');
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -514,11 +503,23 @@ describe('RemoteMachinePage', () => {
         path === QUOTA && down ? Promise.reject(new Error('down')) : table(path),
       );
       renderPage('/remote/new', <RemoteMachinePage />, '/remote/new');
-      const retry = await screen.findByRole('button', { name: 'Retry' });
+      await screen.findByRole('button', { name: 'Retry' });
       expect(screen.queryByText(/policy/)).toBeNull();
+      // A poll that fails again leaves the focus where it is. It fails late, for
+      // the loading state to render.
+      apiMock.api.get.mockImplementation((path: string) =>
+        path === QUOTA && down
+          ? new Promise((_, reject) => setTimeout(reject, 20, new Error('down')))
+          : table(path),
+      );
+      await poll();
+      await screen.findByRole('status');
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.getByRole('button', { name: 'poll' })).toHaveFocus();
       down = false;
       await userEvent.click(retry);
       expect(await screen.findByRole('button', { name: 'Create' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     });
 
     it('says so when the machine is gone', async () => {

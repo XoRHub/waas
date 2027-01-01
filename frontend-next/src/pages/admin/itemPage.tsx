@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { FormPanel, FormStatus } from '@/components/FormPage';
+import { useLatch } from '@/hooks/useLatch';
 
 // The page of an item of an admin list, new (no name in the address) or
 // stored.
@@ -30,7 +31,8 @@ export function useItemName() {
  * The stored item a page opened on. A save sends the whole item back: not
  * one cached before the page opened. And the form keeps the one it opened
  * on, whatever the list becomes: read again, it must not write over what is
- * being typed, nor close the form.
+ * being typed, nor close the form. Until the list is read again, `opened` is the
+ * cached item and `locked` says so: to show in a FormLock, never to save.
  */
 export function useOpenedItem<T extends { name: string }>(
   list: UseQueryResult<{ data: T[] }>,
@@ -47,7 +49,30 @@ export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   const fresh = list.isSuccess && list.isFetchedAfterMount;
   const [opened, setOpened] = useState<T>();
   if (!opened && fresh && found) setOpened(found);
-  return { opened, fresh };
+  const cached = !fresh && !list.isError ? found : undefined;
+  return { opened: opened ?? cached, locked: !opened && !!cached, fresh };
+}
+
+/**
+ * useOpenedItem for a page whose save is a PUT: creating over an unread list
+ * could replace an item, so a creation (no `name`) waits for the list too.
+ * `missing`: no form to show (yet). `lock`: the props of its FormLock.
+ */
+export function useOpenedOrNew<T extends { name: string }>(
+  list: UseQueryResult<{ data: T[] }>,
+  name?: string,
+) {
+  const { opened, locked, fresh } = useOpenedItem(list, name);
+  // Latched: a later failed read must not close the form.
+  const listed = useLatch(fresh);
+  const blank = name === undefined;
+  const missing = blank ? !listed && !list.isSuccess : !opened;
+  return {
+    opened,
+    fresh,
+    missing,
+    lock: { locked: blank ? !listed && !missing : locked, blank },
+  };
 }
 
 /** The read answered that the item is not there: deleted since it was listed,

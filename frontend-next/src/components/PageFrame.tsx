@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useBranding } from '@/hooks/useApi';
 import { footerLinks, linkHref, visibleTo } from '@/lib/branding';
+import { publishHeight } from '@/lib/publishHeight';
 import { useAuthStore } from '@/stores/authStore';
 import type { Branding, BrandingLink } from '@/types';
 
@@ -68,14 +69,20 @@ function FooterLinks({ links, className }: { links: BrandingLink[]; className: s
   );
 }
 
+const footerHeight = publishHeight('--footer-height');
+
 /** The XoRHub + WaaS mark, whatever the appearance an admin sets, then
- * their links: in the middle and on the right, under the mark on a phone. */
+ * their links: in the middle and on the right, under the mark on a phone.
+ * Always at the bottom of the window, the page scrolls behind it. */
 export function Footer() {
   const { t } = useTranslation();
   const branding = useBranding();
   const signedIn = useSignedIn();
   return (
-    <footer className="grid items-center justify-items-center gap-x-6 gap-y-1 border-t border-line bg-surface px-6 py-2 text-sm text-muted sm:grid-cols-[1fr_auto_1fr] sm:justify-items-stretch">
+    <footer
+      ref={footerHeight}
+      className="page-footer sticky bottom-0 z-10 grid items-center justify-items-center gap-x-6 gap-y-1 border-t border-line bg-surface px-6 py-2 text-sm text-muted sm:grid-cols-[1fr_auto_1fr] sm:justify-items-stretch"
+    >
       <div className="flex items-center gap-2">
         <BrandLogo name="xorhub-waas" className="h-7" />
         {t('app.byXorhub')}
@@ -90,7 +97,7 @@ export function Footer() {
 }
 
 /** Every page but the sessions: the wallpaper, the page (which grows with
- * flex-1) and the footer after it, at the bottom of the screen at least. */
+ * flex-1) and the footer after it. */
 export function PageFrame() {
   return (
     <div className="app-background flex min-h-screen flex-col">

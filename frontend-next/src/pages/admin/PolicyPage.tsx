@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FormLock } from '@/components/FormPage';
 import { said } from '@/lib/yamlShape';
 import { useAdminPolicies } from '@/hooks/useApi';
 import { useSlideTo } from '@/hooks/useSlideTo';
-import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
+import { ItemStatus, itemPath, useItemName, useOpenedOrNew } from './itemPage';
 import { PolicyEditor } from './policies/PolicyEditor';
 import { cleanPolicy, type PolicyInput } from './policies/policyYaml';
 
@@ -26,35 +26,33 @@ function PolicyOf({ name }: { name?: string }) {
   const { t } = useTranslation();
   const slideTo = useSlideTo();
   const policies = useAdminPolicies();
-  const { opened, fresh } = useOpenedItem(policies, name);
-  // The save is a PUT: creating over an unread list could replace a policy.
-  // Latched: a later failed read must not close the form.
-  const [listed, setListed] = useState(false);
-  if (fresh && !listed) setListed(true);
+  const { opened, fresh, missing, lock } = useOpenedOrNew(policies, name);
   const toList = () => slideTo(LIST);
 
-  if (name === undefined ? !listed : !opened)
-    return (
-      <ItemStatus
-        back={t('admin.policies')}
-        onBack={toList}
-        name={name ?? t('governance.newPolicy')}
-        list={policies}
-        fresh={fresh}
-        notFound={t('admin.policiesPage.notFound')}
-      />
-    );
   // The list read again: someone else may have saved it since.
   const stored = policies.data?.data.find((policy) => policy.name === opened?.name);
   return (
-    <PolicyEditor
-      changedMeanwhile={
-        !!opened && !!stored && said(cleanPolicy(stored)) !== said(cleanPolicy(opened))
-      }
-      isNew={!opened}
-      initial={opened ?? EMPTY}
-      others={(policies.data?.data ?? []).filter((policy) => policy.name !== opened?.name)}
-      onClose={toList}
-    />
+    <FormLock {...lock}>
+      {missing ? (
+        <ItemStatus
+          back={t('admin.policies')}
+          onBack={toList}
+          name={name ?? t('governance.newPolicy')}
+          list={policies}
+          fresh={fresh}
+          notFound={t('admin.policiesPage.notFound')}
+        />
+      ) : (
+        <PolicyEditor
+          changedMeanwhile={
+            !!opened && !!stored && said(cleanPolicy(stored)) !== said(cleanPolicy(opened))
+          }
+          isNew={!opened}
+          initial={opened ?? EMPTY}
+          others={(policies.data?.data ?? []).filter((policy) => policy.name !== opened?.name)}
+          onClose={toList}
+        />
+      )}
+    </FormLock>
   );
 }

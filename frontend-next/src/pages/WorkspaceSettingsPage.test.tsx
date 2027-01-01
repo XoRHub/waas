@@ -940,43 +940,6 @@ describe('WorkspaceSettingsPage — as a page', () => {
     }
   });
 
-  it('opens on what the server holds, not on what was read before', async () => {
-    const old = ['/', '/workspaces/w1/settings?section=env'];
-    apiMock.route('/api/v1/workspaces', [workspace]);
-    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old[1], ...old]);
-    await screen.findByDisplayValue('http://proxy:3128');
-    await browserBack();
-    await leftTo('/');
-    apiMock.route('/api/v1/workspaces', [
-      { ...workspace, runtime: { env: [{ name: 'HTTP_PROXY', value: 'http://new' }] } },
-    ]);
-    await browserBack();
-    expect(await screen.findByDisplayValue('http://new')).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('http://proxy:3128')).toBeNull();
-  });
-
-  it('offers to retry, not an old form, when it cannot be read again', async () => {
-    const old = '/workspaces/w1/settings';
-    apiMock.route('/api/v1/workspaces', [workspace]);
-    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old, '/', old]);
-    await screen.findByRole('button', { name: 'Save' });
-    await browserBack();
-    await leftTo('/');
-    const get = apiMock.api.get.getMockImplementation()!;
-    apiMock.api.get.mockImplementation((path) =>
-      path === '/api/v1/workspaces' ? Promise.reject(new Error('down')) : get(path),
-    );
-    try {
-      await browserBack();
-      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    } finally {
-      apiMock.api.get.mockImplementation(get);
-    }
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
-  });
-
   it('carries nothing over from one workspace to another', async () => {
     const other = { ...workspace, id: 'w2', displayName: 'Other box', runtime: { env: [] } };
     apiMock.route('/api/v1/workspaces', [workspace, other]);
@@ -992,6 +955,10 @@ describe('WorkspaceSettingsPage — as a page', () => {
       within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
     );
     await screen.findByRole('heading', { level: 1, name: 'Settings of “Other box”' });
+    // Rendered locked from cache until read again; jsdom ignores `inert`.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' }).closest('[inert]')).toBeNull(),
+    );
     expect(screen.getByRole('button', { name: /^vnc/ })).toHaveTextContent('●');
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     expect(screen.queryByDisplayValue(/http:/)).toBeNull();
@@ -1012,10 +979,22 @@ describe('WorkspaceSettingsPage — as a page', () => {
       path === '/api/v1/workspaces' ? Promise.reject(new Error('down')) : get(path),
     );
     renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, at);
+    await screen.findByRole('button', { name: 'Retry' });
+    // A poll that fails again leaves the focus where it is. It fails late, for
+    // the loading state to render.
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/workspaces'
+        ? new Promise((_, reject) => setTimeout(reject, 20, new Error('down')))
+        : get(path),
+    );
+    await poll();
+    await screen.findByRole('status');
     const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByRole('button', { name: 'poll' })).toHaveFocus();
     apiMock.api.get.mockImplementation(get);
     await userEvent.click(retry);
     expect(await screen.findByText('This workspace no longer exists.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('lists what the user can change', async () => {

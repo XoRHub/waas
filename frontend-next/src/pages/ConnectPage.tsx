@@ -6,14 +6,13 @@ import {
   type ConnectionState,
   type DesktopPaneHandle,
 } from '@/components/DesktopPane';
-import { TargetLogo } from '@/components/SessionCard';
+import { OpenedLogo } from '@/components/SessionCard';
 import { SessionLoader, type SessionLoaderLook } from '@/components/SessionLoader';
 import { SessionOverlay } from '@/components/SessionOverlay';
 import { useRemoteWorkspaces, useWakeRemoteWorkspace } from '@/hooks/useApi';
 import { useLatest } from '@/hooks/useLatest';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { useMorph } from '@/hooks/useMorph';
-import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { useRevealed } from '@/hooks/useRevealed';
 import { useWorkspaceBoot } from '@/hooks/useWorkspaceBoot';
 import { targetFromRemote, type SessionTarget } from '@/lib/target';
@@ -42,9 +41,6 @@ function useBack(kind: SessionTarget['kind']) {
   return () => toPortal(kind === 'remote' ? 'remote' : undefined);
 }
 
-function OpenedLogo({ target }: { target: SessionTarget }) {
-  return <TargetLogo target={target} protocol={useProtocolSwitch(target).active} />;
-}
 const lookOf = (target: SessionTarget): SessionLoaderLook => ({
   name: target.displayName,
   logo: <OpenedLogo target={target} />,

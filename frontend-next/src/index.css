@@ -108,10 +108,31 @@ body {
   @apply focus-ring relative h-6 w-10.5 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:bg-surface before:transition-transform checked:bg-primary checked:before:translate-x-4.5 checked:before:bg-[var(--waas-switch-knob,var(--waas-surface))] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto forced-colors:before:hidden;
 }
 
-/* The buttons of a form page stay at the foot of the screen: a field reached
-   from the keyboard stops above them. */
-html:has(.form-page-footer) {
-  scroll-padding-bottom: 5rem;
+/* The footer, and the buttons of a form page above it, stay at the foot of the
+   window: what is reached from the keyboard stops above them, its focus ring
+   included. Their heights: publishHeight. */
+html {
+  scroll-padding-bottom: calc(
+    var(--footer-height, 0px) + var(--form-footer-height, 0px) + 0.5rem
+  );
+}
+
+/* A form locked for longer than a page takes to slide in dims. Not its footer
+   as a whole: the fields scrolled under it would show through. */
+.form-locked > :not(.form-page-footer),
+.form-locked > .form-page-footer > * {
+  animation: form-locked 150ms 400ms forwards;
+}
+@keyframes form-locked {
+  to {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .form-locked > :not(.form-page-footer),
+  .form-locked > .form-page-footer > * {
+    animation-duration: 0s;
+  }
 }
 
 /* What is marked .fill-page takes the height left in the page: everything
@@ -222,26 +243,36 @@ main :has(.fill-page:not([hidden] *)) {
    (SessionCard), and the small screen, or the whole page once the desktop shows
    (ConnectPage). Never to what holds text or buttons: a picture of it is
    stretched on the way. canMorph feature-detects support and
-   prefers-reduced-motion; the media query below is belt and braces. */
+   prefers-reduced-motion; the media query below is belt and braces.
+   The same goes for the drawn screen of the card and the icon next to the title
+   of a page it opens (card-title), which fade into each other on the way. */
+::view-transition-group(card-title),
 ::view-transition-group(workspace-open),
 ::view-transition-group(workspace-leave) {
   z-index: 2;
   animation-duration: 340ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
 }
-/* Both pictures fill the moving box, cropped rather than stretched. The larger
-   one, sharp at any size, is there all the way; the one of the card is only
-   seen over it while the box has about its size. */
+/* Both pictures fill the moving box, cropped rather than stretched. */
+::view-transition-old(card-title),
+::view-transition-new(card-title),
 ::view-transition-old(workspace-open),
 ::view-transition-new(workspace-open),
 ::view-transition-old(workspace-leave),
 ::view-transition-new(workspace-leave) {
-  animation: none;
   width: 100%;
   height: 100%;
   object-fit: cover;
   overflow: clip;
   border-radius: var(--waas-radius-card);
+}
+/* The larger one, sharp at any size, is there all the way; the one of the card
+   is only seen over it while the box has about its size. */
+::view-transition-old(workspace-open),
+::view-transition-new(workspace-open),
+::view-transition-old(workspace-leave),
+::view-transition-new(workspace-leave) {
+  animation: none;
 }
 ::view-transition-old(workspace-open) {
   z-index: 1;
@@ -310,6 +341,25 @@ main :has(.fill-page:not([hidden] *)) {
 :root:has([data-slide])::view-transition-old(root) {
   display: none;
 }
+/* The footer stays still above whatever moves: the page is behind it. Where the
+   next page has none, it fades once its own is gone, which would show through. */
+.page-footer {
+  view-transition-name: page-footer;
+}
+::view-transition-group(page-footer) {
+  z-index: 3;
+  animation: none;
+}
+::view-transition-new(page-footer) {
+  animation: none;
+}
+::view-transition-old(page-footer) {
+  display: none;
+}
+::view-transition-old(page-footer):only-child {
+  display: block;
+  animation: picture-out 130ms 130ms ease-in both;
+}
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */
 :root:has([data-slide]) .toast {
@@ -322,15 +372,18 @@ main :has(.fill-page:not([hidden] *)) {
 ::view-transition-old(toast) {
   display: none;
 }
-/* Where the old page was, scroll included, until the new one comes in. */
+/* Where the old page was, scroll included, until the new one comes in. An icon
+   or a screen with no other to turn into moves with its page. */
 ::view-transition-group(page-slide) {
   animation-duration: 80ms;
   animation-timing-function: step-end;
 }
-::view-transition-old(page-slide) {
+::view-transition-old(page-slide),
+::view-transition-old(card-title):only-child {
   animation: slide-out 130ms cubic-bezier(0.2, 0, 0.1, 1) both;
 }
-::view-transition-new(page-slide) {
+::view-transition-new(page-slide),
+::view-transition-new(card-title):only-child {
   animation: slide-in 260ms cubic-bezier(0.2, 0, 0.1, 1) 80ms both;
 }
 @keyframes slide-out {

@@ -90,7 +90,7 @@ export function YamlPane({
     else useToastStore.getState().show(t('toast.copyBlocked'));
   };
   return (
-    <div className="flex min-h-[calc(100dvh-22rem)] flex-col gap-2">
+    <div className="flex min-h-[calc(100dvh-22rem-var(--footer-height))] flex-col gap-2">
       <div className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-64 text-sm text-muted">{hint}</p>
         <button type="button" onClick={() => void copy()} className="btn-outline px-3 py-1.5">

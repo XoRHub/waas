@@ -16,7 +16,7 @@ export function Menu({
   return (
     <>
       {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-      <div role="presentation" className="fixed inset-0 z-10" onClick={onClose} />
+      <div role="presentation" className="fixed inset-0 z-15" onClick={onClose} />
       <div role="menu" className={`menu absolute right-0 z-20 overflow-hidden ${className}`}>
         {children}
       </div>

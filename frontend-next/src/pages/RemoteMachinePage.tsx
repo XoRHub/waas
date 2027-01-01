@@ -2,8 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
-import { FormPage, FormPageStatus } from '@/components/FormPage';
+import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
+import { OpenedLogo } from '@/components/SessionCard';
 import {
   useProtocolMeta,
   useQuota,
@@ -38,21 +39,37 @@ function RemoteMachine({ id }: { id?: string }) {
   const ready = useLatch(!id || (remotes.isSuccess && remotes.isFetchedAfterMount));
   const remote = remotes.data?.data.find((r) => r.id === id);
 
-  if (quota.isPending || !enabled || !ready || (id && !remote)) {
-    const rightsUnknown = quota.isError && !quota.data;
-    const notLoaded = !quota.isPending && enabled && !ready && remotes.isError;
-    return (
-      <FormPageStatus
-        tab="remote"
-        title={id ? t('remote.edit') : t('remote.add')}
-        pending={quota.isPending || (enabled && !ready)}
-        error={rightsUnknown ? t('app.error') : notLoaded && t('remote.loadError')}
-        notFound={enabled ? t('remote.notFound') : t('remote.notAllowed')}
-        onRetry={() => void (rightsUnknown ? quota : remotes).refetch()}
-      />
-    );
-  }
-  return <RemoteMachineForm opened={remote} />;
+  const blocked = quota.isPending || !enabled || (id && !remote);
+  // Meanwhile the cached one is shown, and the form starts over once read.
+  const locked = !blocked && !ready && !remotes.isError;
+  const waiting = blocked || (!ready && !locked);
+  const rightsUnknown = quota.isError && !quota.data;
+  const notLoaded = !quota.isPending && enabled && !ready && remotes.isError;
+  const [tries, setTries] = useState(0); // see WorkspaceSettingsOf
+
+  return (
+    <FormPage
+      key={tries}
+      locked={locked}
+      tab="remote"
+      icon={remote && <OpenedLogo target={targetFromRemote(remote)} size={28} />}
+      title={id ? t('remote.edit') : t('remote.add')}
+    >
+      {waiting ? (
+        <FormStatus
+          pending={quota.isPending || (enabled && !ready)}
+          error={rightsUnknown ? t('app.error') : notLoaded && t('remote.loadError')}
+          notFound={enabled ? t('remote.notFound') : t('remote.notAllowed')}
+          onRetry={() => {
+            setTries(tries + 1);
+            void (rightsUnknown ? quota : remotes).refetch();
+          }}
+        />
+      ) : (
+        <RemoteMachineForm key={String(locked)} opened={remote} />
+      )}
+    </FormPage>
+  );
 }
 
 // The endpoints as a save would send them.
@@ -233,20 +250,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
 
   return (
     <>
-      <FormPage
-        tab="remote"
-        title={remote ? t('remote.edit') : t('remote.add')}
-        onSubmit={onSubmit}
-        footer={
-          <DialogActions
-            error={save.error?.message}
-            onCancel={() => toPortal('remote')}
-            label={remote ? t('app.save') : t('app.create')}
-            disabled={save.isPending}
-            changed={changed}
-          />
-        }
-      >
+      <form onSubmit={onSubmit}>
         {/* An edit made during a save would be left behind with the page. */}
         <fieldset disabled={save.isPending} className="contents">
           <div className="max-w-2xl space-y-5 pb-8">
@@ -445,7 +449,16 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
             )}
           </div>
         </fieldset>
-      </FormPage>
+        <FormFooter className="-mx-4 sm:-mx-9">
+          <DialogActions
+            error={save.error?.message}
+            onCancel={() => toPortal('remote')}
+            label={remote ? t('app.save') : t('app.create')}
+            disabled={save.isPending}
+            changed={changed}
+          />
+        </FormFooter>
+      </form>
       {guard.dialog}
     </>
   );

@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
-import { FormPage, FormPageStatus } from '@/components/FormPage';
+import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { sectionedParams } from '@/components/ParamField';
 import {
@@ -54,19 +54,42 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
   // back: not one cached before the page opened.
   const ready = useLatch(!loading && workspaces.isSuccess && workspaces.isFetchedAfterMount);
   const workspace = workspaces.data?.data.find((ws) => ws.id === id);
+  const toTarget = useWorkspaceTarget();
+  const target = workspace && toTarget(workspace);
+  const failed = !ready && workspaces.isError;
+  // Meanwhile the cached one is shown, and the form starts over once read.
+  const locked = !ready && !loading && !!workspace && !failed;
+  // A new page per Retry: the title takes the focus back from the button. Not
+  // one per failure, which a background poll repeats.
+  const [tries, setTries] = useState(0);
 
-  if (!workspace || !ready)
-    return (
-      <FormPageStatus
-        tab="workspaces"
-        title={t('portal.settings.menu')}
-        pending={!ready}
-        error={!ready && workspaces.isError && t('portal.loadError')}
-        notFound={t('connect.notFound')}
-        onRetry={() => void workspaces.refetch()}
-      />
-    );
-  return <WorkspaceSettings workspace={workspace} />;
+  return (
+    <FormPage
+      key={tries}
+      locked={locked}
+      tab="workspaces"
+      icon={target && <AppIcon icon={target.icon} os={target.os} size={28} />}
+      title={
+        target
+          ? t('portal.settings.title', { name: target.displayName })
+          : t('portal.settings.menu')
+      }
+    >
+      {workspace && (ready || locked) ? (
+        <WorkspaceSettings key={String(locked)} locked={locked} workspace={workspace} />
+      ) : (
+        <FormStatus
+          pending={!ready}
+          error={failed && t('portal.loadError')}
+          notFound={t('connect.notFound')}
+          onRetry={() => {
+            setTries(tries + 1);
+            void workspaces.refetch();
+          }}
+        />
+      )}
+    </FormPage>
+  );
 }
 
 // One navigation, two kinds of sections. "Connection" tunes the guacd
@@ -77,13 +100,12 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
 // workspace itself through PATCH /workspaces/{id}/overrides — applied at the
 // next stop/start boundary or via the drift badge reload. One Save sends what
 // changed in both, the overrides first.
-function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
+function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked: boolean }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile({ inlineError: true });
   const updateOverrides = useUpdateWorkspaceOverrides();
   const meta = useProtocolMeta();
-  const target = useWorkspaceTarget()(workspace);
   const toPortal = useToPortal();
   const runtime = useRuntimeSettings(workspace);
   // In the address, for a reload; not in the history: back leaves the page.
@@ -289,32 +311,15 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
 
   return (
     <>
-      <FormPage
-        tab="workspaces"
-        icon={<AppIcon icon={target.icon} os={target.os} size={28} />}
-        title={t('portal.settings.title', { name: target.displayName })}
-        onSubmit={onSubmit}
-        // One section must not hold back the others; the server validates all.
-        noValidate
-        footer={
-          <DialogActions
-            error={
-              updateOverrides.error?.message ??
-              (profileError && updateOverrides.isSuccess
-                ? t('portal.settings.partlySaved', { error: profileError })
-                : profileError)
-            }
-            onCancel={() => toPortal('workspaces')}
-            label={t('app.save')}
-            disabled={saving}
-            changed={changed}
-          />
-        }
-      >
+      {/* One section must not hold back the others; the server validates all. */}
+      <form onSubmit={onSubmit} noValidate>
         <div className="pb-8">
           <TabbedPanels
             active={section}
-            onSelect={(next) => setParams({ section: next }, { replace: true })}
+            // A section the cached workspace lacks may be there once it is read.
+            onSelect={(next) => {
+              if (!locked) setParams({ section: next }, { replace: true });
+            }}
             tabs={[
               {
                 id: 'connection',
@@ -439,7 +444,21 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             }
           />
         </div>
-      </FormPage>
+        <FormFooter className="-mx-4 sm:-mx-9">
+          <DialogActions
+            error={
+              updateOverrides.error?.message ??
+              (profileError && updateOverrides.isSuccess
+                ? t('portal.settings.partlySaved', { error: profileError })
+                : profileError)
+            }
+            onCancel={() => toPortal('workspaces')}
+            label={t('app.save')}
+            disabled={saving}
+            changed={changed}
+          />
+        </FormFooter>
+      </form>
       {guard.dialog}
     </>
   );
