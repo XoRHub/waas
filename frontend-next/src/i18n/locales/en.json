@@ -874,7 +874,7 @@
       "protocols": "Protocols",
       "experimental": "Experimental",
       "experimentalHint": "{{protocol}} is experimental: it may change without a migration path. Avoid it for a template many people depend on.",
-      "protocolsHint": "The ways to connect to the desktop, each with its settings. Those on offer depend on the OS of the template.",
+      "protocolsHint": "The ways to connect to the desktop, each with its settings. The protocols on offer depend on the OS of the template.",
       "protocolsHelpLabel": "About protocols",
       "protocolsHelp": "Linux template: vnc, kasmvnc or selkies. Windows template: rdp (vnc is also accepted, but the portal only offers rdp). kasmvnc and selkies bypass guacd and cannot be combined with another protocol. Any other combination is refused on save. The settings come from the platform registry; allowing a whole category (cat: selector) also covers those added to it later.",
       "protocolsOsMismatch": "{{protocols}}: not supported by the portal on a {{os}} template — remove it, or switch the OS back.",

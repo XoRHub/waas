@@ -138,12 +138,20 @@ describe('ProtocolsFieldset', () => {
     expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['cat:display'] });
   });
 
-  it('ticks and disables the per-param checkboxes while the category is delegated', () => {
-    renderFieldset({ protocols: [{ ...vnc, userParams: ['cat:display'] }] });
+  it('ticks and disables the per-param checkboxes until the category is released', async () => {
+    const { onPatchActive } = renderFieldset({
+      protocols: [{ ...vnc, userParams: ['cat:display'] }],
+    });
     for (const name of ['color-depth', 'swap-red-blue']) {
       expect(editable(name)).toBeDisabled();
       expect(editable(name)).toBeChecked();
     }
+    await userEvent.click(
+      screen.getByRole('checkbox', {
+        name: `${en.admin.templatesPage.allowCategory} ${en.protocolTabs.paramCategory.display}`,
+      }),
+    );
+    expect(onPatchActive).toHaveBeenCalledWith({ userParams: [] });
   });
 
   it('delegates kasmvnc settings, with bounds and no value input', async () => {

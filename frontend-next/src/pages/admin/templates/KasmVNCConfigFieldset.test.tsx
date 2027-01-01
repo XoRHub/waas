@@ -176,6 +176,37 @@ describe('KasmVNCConfigFieldset — essentials', () => {
     expect(last.value).not.toContain('rect_encoding_mode');
     expect(last.value).toContain('width: 1920');
   });
+
+  it.each([
+    [
+      en.admin.templatesPage.kasmvncQuality,
+      'encoding:\n  rect_encoding_mode:\n    min_quality: 5\n    max_quality: 7\n',
+      '5 / 7',
+      'Image default (7 / 8)',
+    ],
+    [
+      en.admin.templatesPage.kasmvncResolution,
+      'desktop:\n  resolution:\n    height: 900\n',
+      '— × 900',
+      'Image default (1024 × 768)',
+    ],
+    [
+      en.admin.templatesPage.kasmvncMaxFrameRate,
+      'encoding:\n  max_frame_rate: 60\n',
+      '60',
+      'Image default (60)',
+    ],
+  ])(
+    'shows stored values that are no choice of %s, and clears them',
+    async (label, initial, shown, byDefault) => {
+      renderWithProviders(<Host initial={initial} />);
+      await screen.findByText(/options read from the image/);
+      expect(within(row(label)).getByRole('combobox')).toHaveDisplayValue(shown);
+      await choose(label, byDefault);
+      expect(last.value).toBe('');
+      expect(within(row(label)).queryByRole('option', { name: shown })).toBeNull();
+    },
+  );
 });
 
 describe('KasmVNCConfigFieldset — advanced, orphans, YAML', () => {

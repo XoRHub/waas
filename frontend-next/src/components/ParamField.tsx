@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Row, withStored } from '@/pages/admin/templates/fields';
 import type { ParamMeta } from '@/types';
@@ -380,6 +380,15 @@ export function ParamField({
 
   if (!stacked) {
     const name = label || meta.name;
+    // A dotted config key breaks between its words first.
+    const text =
+      label ||
+      meta.name.split(/(?<=[._])/).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ));
     const shown = { className: label ? '' : 'font-mono text-xs', title: label && meta.name };
     return (
       <Row
@@ -388,10 +397,10 @@ export function ParamField({
           <>
             {onChange ? (
               <label htmlFor={id} {...shown}>
-                {name}
+                {text}
               </label>
             ) : (
-              <span {...shown}>{name}</span>
+              <span {...shown}>{text}</span>
             )}
             {meta.live && (
               <>
@@ -454,7 +463,7 @@ export interface ParamSection {
   category: ParamMeta['category'];
   /** Always visible. */
   simple: ParamMeta[];
-  /** Behind the section's advanced disclosure. */
+  /** Behind the form's single advanced disclosure. */
   advanced: ParamMeta[];
 }
 
@@ -462,8 +471,8 @@ export interface ParamSection {
  * Groups a protocol's tunable params into thematic sections, in payload
  * order (the backend sorts by category, so the section order is the
  * registry's canonical one). Within a section, `simple` is always shown
- * and `advanced` sits behind the section's disclosure; callers only
- * render the disclosure when `advanced` is non-empty — otherwise it
+ * and `advanced` sits behind the form's single disclosure; callers only
+ * render it when some section's `advanced` is non-empty — otherwise it
  * would look inert (the old "show advanced parameters does nothing"
  * bug: templates rarely delegate advanced-tier params, so with an
  * allow-list there was nothing to reveal, and admins were wrongly kept
