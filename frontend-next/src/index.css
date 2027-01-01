@@ -396,6 +396,9 @@ main :has(.fill-page:not([hidden] *)) {
 ::view-transition-new(toast) {
   animation: none;
 }
+::view-transition-group(toast) {
+  z-index: 4;
+}
 ::view-transition-old(toast) {
   display: none;
 }
