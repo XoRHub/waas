@@ -13,6 +13,7 @@ import {
 } from '@/lib/catalogVersions';
 import { fuzzyFilter } from '@/lib/fuzzy';
 import type { DeploymentRecommendation, DiscoveredImage } from '@/types';
+import { FieldGroup } from './fields';
 
 /** Picker id of "all the catalogs". Cannot collide with a catalog name
  * (K8s names never start with an underscore). */
@@ -291,41 +292,126 @@ export function CatalogImageField({
     ).join(', ');
 
   return (
-    <div className="space-y-2">
-      <div>
-        <span className="text-sm text-muted">{t('admin.templatesPage.imageCatalog')}</span>
-        <div className="mt-1">
-          <ImagePicker
-            label={t('admin.templatesPage.imageCatalog')}
-            placeholder={allCatalogs}
-            value={selected?.name ?? ALL}
-            onChange={selectCatalog}
-            options={options}
-          />
-        </div>
-      </div>
+    <>
+      <FieldGroup label={t('admin.templatesPage.imageCatalog')}>
+        <ImagePicker
+          label={t('admin.templatesPage.imageCatalog')}
+          placeholder={allCatalogs}
+          value={selected?.name ?? ALL}
+          onChange={selectCatalog}
+          options={options}
+        />
+      </FieldGroup>
 
       {/* No backdrop here, unlike ImagePicker: a backdrop would eat
           the first click on anything else (the catalog picker sits
           right above). Combobox semantics instead: the focus stays in the
           input, the arrow keys move through the suggestions, and Tab goes
           on to the next field, not through hundreds of them. */}
-      <div
-        ref={group}
-        onBlur={(e) => {
-          // Another window taking the focus leaves it on the element here.
-          const left = document.activeElement !== e.target;
-          if (left && !pressing.current && !e.currentTarget.contains(e.relatedTarget))
-            setOpen(false);
-        }}
+      <FieldGroup
+        label={t('admin.templatesPage.image')}
+        hint={t('admin.templatesPage.imageFreeHint')}
       >
-        {/* Not a single <label>: the apply-recommendation button must
-            sit beside the field without becoming part of the input's
-            accessible name (a control nested inside a <label> gets
-            folded into the label text otherwise). aria-label on the
-            input replaces the implicit label association. */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted">{t('admin.templatesPage.image')}</span>
+        <div
+          ref={group}
+          onBlur={(e) => {
+            // Another window taking the focus leaves it on the element here.
+            const left = document.activeElement !== e.target;
+            if (left && !pressing.current && !e.currentTarget.contains(e.relatedTarget))
+              setOpen(false);
+          }}
+        >
+          <input
+            ref={input}
+            role="combobox"
+            aria-label={t('admin.templatesPage.image')}
+            aria-autocomplete="list"
+            aria-expanded={shown && results.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={shown && results[active] ? optionId(active) : undefined}
+            autoComplete="off"
+            className="field"
+            value={image}
+            onChange={(e) => {
+              setOrigin('');
+              setBrowsing(false);
+              onChange(e.target.value);
+              show();
+            }}
+            onFocus={show}
+            // Still focused after a pick, which closed the list.
+            onClick={() => !open && show()}
+            onKeyDown={onKeyDown}
+            placeholder={searched.length > 0 ? t('admin.templatesPage.imageSearch') : undefined}
+            required
+          />
+          {shown && results.length > 0 && (
+            /* In-flow like ImagePicker's listbox: dialog bodies are
+             overflow-y-auto scrollers and would clip an absolute
+             popover — expanding in place pushes the form down. */
+            <div
+              role="listbox"
+              id={listId}
+              tabIndex={-1}
+              aria-label={t('admin.templatesPage.image')}
+              // Rows out of sight are not laid out: there can be hundreds.
+              className="menu mt-1 max-h-60 overflow-y-auto *:[contain-intrinsic-size:auto_3rem] *:[content-visibility:auto]"
+              // The focus stays in the input.
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {results.map((entry, i) => (
+                <ImageOptionCard
+                  key={`${entry.catalog.name} ${entry.defaultRow.image}`}
+                  id={optionId(i)}
+                  active={i === active}
+                  icon={entry.defaultRow.icon}
+                  os={entry.defaultRow.os}
+                  title={discoveredTitle(entry.defaultRow)}
+                  subtitle={subtitle(entry)}
+                  description={entry.defaultRow.description}
+                  profile={entry.defaultRow.profile}
+                  selected={entry === current}
+                  onSelect={() => pick(entry)}
+                />
+              ))}
+            </div>
+          )}
+          {/* Always there: a status is read out when its text changes. */}
+          <p
+            role="status"
+            className={
+              shown && results.length === 0
+                ? 'menu mt-1 px-2.5 py-2.5 text-sm text-muted'
+                : 'sr-only'
+            }
+          >
+            {shown &&
+              (results.length > 0
+                ? t('admin.templatesPage.imageCatalogCount', { count: results.length })
+                : t('admin.templatesPage.imageSearchEmpty'))}
+          </p>
+          {current && current.rows.length > 1 && (
+            <select
+              aria-label={t('admin.templatesPage.imageVersion')}
+              aria-describedby={warning ? warningId : undefined}
+              className="field mt-1"
+              value={image}
+              onChange={(e) => {
+                setOrigin(current.catalog.name);
+                // No onIdentity: every version inherits the entry's identity.
+                write(
+                  current.rows.find((r) => r.image === e.target.value)!,
+                  current,
+                );
+              }}
+            >
+              {current.rows.map((r) => (
+                <option key={r.image} value={r.image}>
+                  {versionLabel(r)}
+                </option>
+              ))}
+            </select>
+          )}
           {currentRow?.recommended && onApplyRecommendation && (
             <button
               type="button"
@@ -333,114 +419,24 @@ export function CatalogImageField({
                 onApplyRecommendation(currentRow.recommended!, protocolsOf(currentRow, current!))
               }
               title={t('admin.templatesPage.applyRecommendationHint')}
-              className="btn-primary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+              className="btn-primary mt-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
               <span aria-hidden="true">✨</span>
               {t('admin.templatesPage.applyRecommendation')}
             </button>
           )}
+          {read && asked && !image && !lookUp(asked) && (
+            <p role="alert" className="mt-1 text-xs text-wait-fg">
+              {t('admin.templatesPage.imagePickMissing')}
+            </p>
+          )}
+          {warning && (
+            <p id={warningId} className="mt-1 text-xs text-wait-fg">
+              {warning}
+            </p>
+          )}
         </div>
-        <input
-          ref={input}
-          role="combobox"
-          aria-label={t('admin.templatesPage.image')}
-          aria-autocomplete="list"
-          aria-expanded={shown && results.length > 0}
-          aria-controls={listId}
-          aria-activedescendant={shown && results[active] ? optionId(active) : undefined}
-          autoComplete="off"
-          className="field mt-1"
-          value={image}
-          onChange={(e) => {
-            setOrigin('');
-            setBrowsing(false);
-            onChange(e.target.value);
-            show();
-          }}
-          onFocus={show}
-          // Still focused after a pick, which closed the list.
-          onClick={() => !open && show()}
-          onKeyDown={onKeyDown}
-          placeholder={searched.length > 0 ? t('admin.templatesPage.imageSearch') : undefined}
-          required
-        />
-        {shown && results.length > 0 && (
-          /* In-flow like ImagePicker's listbox: dialog bodies are
-             overflow-y-auto scrollers and would clip an absolute
-             popover — expanding in place pushes the form down. */
-          <div
-            role="listbox"
-            id={listId}
-            tabIndex={-1}
-            aria-label={t('admin.templatesPage.image')}
-            // Rows out of sight are not laid out: there can be hundreds.
-            className="menu mt-1 max-h-60 overflow-y-auto *:[contain-intrinsic-size:auto_3rem] *:[content-visibility:auto]"
-            // The focus stays in the input.
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            {results.map((entry, i) => (
-              <ImageOptionCard
-                key={`${entry.catalog.name} ${entry.defaultRow.image}`}
-                id={optionId(i)}
-                active={i === active}
-                icon={entry.defaultRow.icon}
-                os={entry.defaultRow.os}
-                title={discoveredTitle(entry.defaultRow)}
-                subtitle={subtitle(entry)}
-                description={entry.defaultRow.description}
-                profile={entry.defaultRow.profile}
-                selected={entry === current}
-                onSelect={() => pick(entry)}
-              />
-            ))}
-          </div>
-        )}
-        {/* Always there: a status is read out when its text changes. */}
-        <p
-          role="status"
-          className={
-            shown && results.length === 0 ? 'menu mt-1 px-2.5 py-2.5 text-sm text-muted' : 'sr-only'
-          }
-        >
-          {shown &&
-            (results.length > 0
-              ? t('admin.templatesPage.imageCatalogCount', { count: results.length })
-              : t('admin.templatesPage.imageSearchEmpty'))}
-        </p>
-        {current && current.rows.length > 1 && (
-          <select
-            aria-label={t('admin.templatesPage.imageVersion')}
-            aria-describedby={warning ? warningId : undefined}
-            className="field mt-1"
-            value={image}
-            onChange={(e) => {
-              setOrigin(current.catalog.name);
-              // No onIdentity: every version inherits the entry's identity.
-              write(
-                current.rows.find((r) => r.image === e.target.value)!,
-                current,
-              );
-            }}
-          >
-            {current.rows.map((r) => (
-              <option key={r.image} value={r.image}>
-                {versionLabel(r)}
-              </option>
-            ))}
-          </select>
-        )}
-        {read && asked && !image && !lookUp(asked) && (
-          <p role="alert" className="mt-1 text-xs text-wait-fg">
-            {t('admin.templatesPage.imagePickMissing')}
-          </p>
-        )}
-        {warning && (
-          <p id={warningId} className="mt-1 text-xs text-wait-fg">
-            {warning}
-          </p>
-        )}
-        <p className="mt-1 text-xs text-muted">{t('admin.templatesPage.imageFreeHint')}</p>
-      </div>
-    </div>
+      </FieldGroup>
+    </>
   );
 }

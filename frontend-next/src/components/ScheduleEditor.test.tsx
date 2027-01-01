@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import en from '@/i18n/locales/en.json';
 import { renderWithProviders } from '@/test/render';
 import type { WorkspaceSchedule } from '@/types';
 import { ScheduleEditor } from './ScheduleEditor';
@@ -70,6 +71,21 @@ describe('ScheduleEditor', () => {
       <ScheduleEditor value={{ uptime: ['0 8 * * 1-5 \n'] }} onChange={vi.fn()} />,
     );
     expect(screen.getByPlaceholderText('0 8 * * 1-5')).toHaveValue('0 8 * * 1-5 \n');
+  });
+
+  it('marks the field that does not read, and says why with it', () => {
+    renderWithProviders(
+      <ScheduleEditor
+        value={{ timezone: 'Mars/Base', uptime: ['0 8 * *'], downtime: ['0 20 * * *'] }}
+        onChange={vi.fn()}
+      />,
+    );
+    const zone = screen.getByDisplayValue('Mars/Base');
+    expect(zone).toBeInvalid();
+    expect(zone).toHaveAccessibleDescription(en.schedule.invalidTimezone);
+    expect(screen.getByDisplayValue('0 8 * *')).toHaveAccessibleDescription(/0 8 \* \*$/);
+    expect(screen.getByDisplayValue('0 8 * *')).toBeInvalid();
+    expect(screen.getByDisplayValue('0 20 * * *')).toBeValid();
   });
 
   it('emptying every field reports no schedule at all', async () => {

@@ -25,6 +25,7 @@ import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
+import { Field } from '@/pages/admin/templates/fields';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
 import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
@@ -515,15 +516,16 @@ export function NewWorkspacePage() {
           }}
         />
       )}
-      <label className="block max-w-md">
-        <span className="text-sm font-semibold text-ink">{t('portal.displayName')}</span>
+      <Field
+        label={t('portal.displayName')}
+        hint={<span className="text-sm">{t('portal.create.nameHint')}</span>}
+      >
         <input
-          className="field mt-1"
+          className="field max-w-sm"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
         />
-        <span className="mt-1 block text-sm text-muted">{t('portal.create.nameHint')}</span>
-      </label>
+      </Field>
       {/* Resolved server-side: what the precedence chain (template >
           global > built-in) actually yields for THIS user — never
           computed by the UI. */}

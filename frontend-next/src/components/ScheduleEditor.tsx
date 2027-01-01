@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { nextOccurrence, validateCron, validateTimezone } from '@/lib/cron';
+import { Field } from '@/pages/admin/templates/fields';
 import type { WorkspaceSchedule } from '@/types';
 
 /** One cron per line ↔ string[]; blank lines are dropped. */
@@ -27,6 +28,7 @@ function CronLinesField({
   crons,
   disabled,
   onChange,
+  invalid,
   status,
 }: {
   label: string;
@@ -34,8 +36,12 @@ function CronLinesField({
   crons: string[] | undefined;
   disabled?: boolean;
   onChange: (crons: string[]) => void;
-  status: ReactNode;
+  /** The first cron that does not read. */
+  invalid?: string;
+  /** Said under the field when all of them do. */
+  status?: string;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState(() => (crons ?? []).join('\n'));
   // Read as the draft is: a cron given untrimmed is no external change.
   const given = (crons ?? []).join('\n');
@@ -43,10 +49,19 @@ function CronLinesField({
     setDraft(given);
   }
   return (
-    <label className="block">
-      <span className="text-sm text-muted">{label}</span>
+    <Field
+      label={label}
+      hint={
+        invalid ? (
+          <span className="text-danger">{t('schedule.invalidCron', { cron: invalid })}</span>
+        ) : (
+          status
+        )
+      }
+    >
       <textarea
-        className="field-sm mt-0.5 font-mono"
+        className="field-sm font-mono"
+        aria-invalid={!!invalid || undefined}
         rows={3}
         spellCheck={false}
         disabled={disabled}
@@ -57,8 +72,7 @@ function CronLinesField({
           onChange(linesToCrons(e.target.value));
         }}
       />
-      {status}
-    </label>
+    </Field>
   );
 }
 
@@ -95,17 +109,12 @@ export function ScheduleEditor({
   const tz = schedule.timezone ?? '';
   const tzInvalid = hasCrons && !validateTimezone(tz);
 
-  const sideStatus = (crons: string[] | undefined, up: boolean) => {
-    const list = crons ?? [];
-    const bad = list.find((c) => !validateCron(c));
-    if (bad) {
-      return (
-        <p className="mt-0.5 text-xs text-danger">{t('schedule.invalidCron', { cron: bad })}</p>
-      );
-    }
-    if (list.length === 0 || tzInvalid || !tz) return null;
-    const next = nextOccurrence(list, tz);
-    if (!next) return null;
+  const sideStatus = (crons: string[] = [], up: boolean) => {
+    const invalid = crons.find((c) => !validateCron(c));
+    if (invalid) return { invalid };
+    if (crons.length === 0 || tzInvalid || !tz) return {};
+    const next = nextOccurrence(crons, tz);
+    if (!next) return {};
     const when = next.toLocaleString(undefined, {
       weekday: 'short',
       day: 'numeric',
@@ -113,45 +122,41 @@ export function ScheduleEditor({
       hour: '2-digit',
       minute: '2-digit',
     });
-    return (
-      <p className="mt-0.5 text-xs text-muted">
-        {up ? t('schedule.nextUp', { when }) : t('schedule.nextDown', { when })}
-      </p>
-    );
+    return { status: t(up ? 'schedule.nextUp' : 'schedule.nextDown', { when }) };
   };
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">{t('schedule.hint')}</p>
-      <label className="block">
-        <span className="text-sm text-muted">{t('schedule.timezone')}</span>
+      <Field
+        label={t('schedule.timezone')}
+        hint={tzInvalid && <span className="text-danger">{t('schedule.invalidTimezone')}</span>}
+      >
         <input
-          className="field-sm mt-0.5"
+          className="field-sm max-w-sm"
+          aria-invalid={tzInvalid || undefined}
           placeholder="Europe/Paris"
           value={tz}
           disabled={disabled}
           onChange={(e) => patch({ ...schedule, timezone: e.target.value })}
         />
-        {tzInvalid && <p className="mt-0.5 text-xs text-danger">{t('schedule.invalidTimezone')}</p>}
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <CronLinesField
-          label={t('schedule.uptime')}
-          placeholder={'0 8 * * 1-5'}
-          crons={schedule.uptime}
-          disabled={disabled}
-          onChange={(uptime) => patch({ ...schedule, uptime })}
-          status={sideStatus(schedule.uptime, true)}
-        />
-        <CronLinesField
-          label={t('schedule.downtime')}
-          placeholder={'0 20 * * *'}
-          crons={schedule.downtime}
-          disabled={disabled}
-          onChange={(downtime) => patch({ ...schedule, downtime })}
-          status={sideStatus(schedule.downtime, false)}
-        />
-      </div>
+      </Field>
+      <CronLinesField
+        label={t('schedule.uptime')}
+        placeholder={'0 8 * * 1-5'}
+        crons={schedule.uptime}
+        disabled={disabled}
+        onChange={(uptime) => patch({ ...schedule, uptime })}
+        {...sideStatus(schedule.uptime, true)}
+      />
+      <CronLinesField
+        label={t('schedule.downtime')}
+        placeholder={'0 20 * * *'}
+        crons={schedule.downtime}
+        disabled={disabled}
+        onChange={(downtime) => patch({ ...schedule, downtime })}
+        {...sideStatus(schedule.downtime, false)}
+      />
     </div>
   );
 }

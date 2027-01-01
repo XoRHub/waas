@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import type { TemplateInput } from '@/hooks/useApi';
 import { YamlEditor } from '@/components/YamlEditor';
+import { FieldGroup } from './fields';
 import { setHomeVolumeKey } from './homeVolume';
 import { validateClaimSpec } from './validate';
 
@@ -39,37 +40,31 @@ export function HomeVolumeFieldset({
 
   return (
     <>
-      <fieldset className="space-y-2 min-w-0">
+      <fieldset className="space-y-4 min-w-0">
         <legend className="mb-2 text-[17px] font-bold text-ink">
           {t('admin.templatesPage.homeVolume')}
         </legend>
-        <div>
-          <span className="text-xs text-muted">{t('admin.templatesPage.homeVolumeLabels')}</span>
-          <div className="mt-1">
-            <KeyValueEditor
-              value={metadata?.labels ?? {}}
-              onChange={(m) => patch('labels', m)}
-              keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
-              valuePlaceholder={t('admin.templatesPage.placementMetaValue')}
-              addLabel={t('admin.templatesPage.placementAddLabel')}
-            />
-          </div>
-        </div>
-        <div>
-          <span className="text-xs text-muted">
-            {t('admin.templatesPage.homeVolumeAnnotations')}
-          </span>
-          <div className="mt-1">
-            <KeyValueEditor
-              value={metadata?.annotations ?? {}}
-              onChange={(m) => patch('annotations', m)}
-              keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
-              valuePlaceholder={t('admin.templatesPage.placementMetaValue')}
-              addLabel={t('admin.templatesPage.placementAddAnnotation')}
-            />
-          </div>
-        </div>
-        <p className="text-xs text-muted">{t('admin.templatesPage.homeVolumeHint')}</p>
+        <FieldGroup label={t('admin.templatesPage.homeVolumeLabels')}>
+          <KeyValueEditor
+            value={metadata?.labels ?? {}}
+            onChange={(m) => patch('labels', m)}
+            keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
+            valuePlaceholder={t('admin.templatesPage.placementMetaValue')}
+            addLabel={t('admin.templatesPage.placementAddLabel')}
+          />
+        </FieldGroup>
+        <FieldGroup
+          label={t('admin.templatesPage.homeVolumeAnnotations')}
+          hint={t('admin.templatesPage.homeVolumeHint')}
+        >
+          <KeyValueEditor
+            value={metadata?.annotations ?? {}}
+            onChange={(m) => patch('annotations', m)}
+            keyPlaceholder={t('admin.templatesPage.placementMetaKey')}
+            valuePlaceholder={t('admin.templatesPage.placementMetaValue')}
+            addLabel={t('admin.templatesPage.placementAddAnnotation')}
+          />
+        </FieldGroup>
       </fieldset>
       <fieldset className="space-y-2 min-w-0">
         <legend className="mb-2 text-[17px] font-bold text-ink">
