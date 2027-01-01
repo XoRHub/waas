@@ -20,7 +20,10 @@ export function useSessionBoot() {
 
     api
       .get<User>('/api/v1/auth/me')
-      .then(({ data }) => useAuthStore.getState().setUser(data))
+      .then(({ data }) => {
+        // Same as below: the account signed in meanwhile is the current one.
+        if (!useAuthStore.getState().user) useAuthStore.getState().setUser(data);
+      })
       .catch((error: unknown) => {
         // A sign-in can complete while this is in flight (the form beats
         // a cold server): that session is the current one, and this

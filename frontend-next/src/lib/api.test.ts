@@ -185,3 +185,64 @@ describe('api error message', () => {
     await expect(api.get('/api/v1/workspaces')).rejects.toThrow('Something went wrong');
   });
 });
+
+// Tabs share the session cookie: the session can become another account's
+// while a tab still shows the first one. Every request names the account
+// its tab shows, and the server answers only for that one.
+describe('api requests name the account the tab shows', () => {
+  const other = { id: 'u2', username: 'lea', role: 'user' } as User;
+  const sent = (call: number) =>
+    new Headers((fetchMock.mock.calls[call] as [string, RequestInit])[1].headers).get(
+      'X-Waas-User',
+    );
+
+  it('sends its id once the tab shows an account, and nothing before', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{"data":{}}')));
+    await api.get('/api/v1/auth/me');
+    await api.post('/api/v1/auth/login', { username: 'marc', password: 'x' });
+    useAuthStore.getState().setUser(user);
+    await api.patch('/api/v1/me', {});
+    useAuthStore.getState().setUser(other);
+    await api.post('/api/v1/workspaces', {});
+
+    expect([sent(0), sent(1), sent(2), sent(3)]).toEqual([null, null, 'u1', 'u2']);
+  });
+
+  it('with two accounts in one browser, serves each tab its own account only', async () => {
+    // The server's side of it: one session, and what was written under it.
+    const session = other;
+    const written: string[] = [];
+    let signedOut = false;
+    fetchMock.mockImplementation((path: string, init: RequestInit = {}) => {
+      const named = new Headers(init.headers).get('X-Waas-User');
+      if (named && named !== session.id) return Promise.resolve(unauthorized());
+      if (path === '/api/v1/auth/logout') signedOut = true;
+      else if (init.method && init.method !== 'GET') written.push(path);
+      return Promise.resolve(new Response(JSON.stringify({ data: session })));
+    });
+
+    // This tab still shows the first account.
+    useAuthStore.getState().setUser(user);
+    await expect(api.patch('/api/v1/me', { preferences: {} })).rejects.toBeInstanceOf(ApiError);
+
+    // Nothing was written, and the tab only forgot what it showed: the
+    // session was not signed out.
+    expect(written).toEqual([]);
+    expect(useAuthStore.getState()).toMatchObject({ user: null, signedOutReason: 'rejected' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Nor does signing out from a tab that shows the first account.
+    useAuthStore.getState().setUser(user);
+    useAuthStore.getState().logout();
+    await Promise.resolve();
+    expect(signedOut).toBe(false);
+
+    // Asking who the session is for names no one, and what follows is
+    // that account's.
+    const { data } = await api.get<User>('/api/v1/auth/me');
+    useAuthStore.getState().setUser(data);
+    await api.patch('/api/v1/me', { preferences: {} });
+    expect(useAuthStore.getState().user).toEqual(other);
+    expect(written).toEqual(['/api/v1/me']);
+  });
+});

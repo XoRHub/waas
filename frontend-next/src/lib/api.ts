@@ -1,7 +1,7 @@
 // The shared instance, initialised by @/i18n at boot: importing that here
 // would load the translations into every test that imports this module.
 import i18n from 'i18next';
-import { useAuthStore, type SignedOutReason } from '@/stores/authStore';
+import { USER_HEADER, useAuthStore, type SignedOutReason } from '@/stores/authStore';
 import type { ListMeta } from '@/types';
 
 // RFC 7807 problem details, as returned by the API server.
@@ -59,7 +59,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<Envelope<T>
   // not this browser.
   // Which session this request is about. Captured BEFORE it leaves, so a
   // late answer can be told apart from one about the session we hold now.
-  const epoch = useAuthStore.getState().epoch;
+  const { epoch, user } = useAuthStore.getState();
+  // Absent while this tab shows no one (boot probe, sign-in, SSO landing):
+  // those ask who the session is for. A refusal is a 401, handled below.
+  if (user) headers.set(USER_HEADER, user.id);
 
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' });
 

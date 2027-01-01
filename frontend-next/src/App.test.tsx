@@ -131,6 +131,37 @@ it('looks as the product does when the appearance cannot be read', async () => {
   expect(document.querySelector('header img')).toHaveAttribute('src', '/logos/waas-light.svg');
 });
 
+// One query client for the tab: what it read for an account leaves with it.
+it('shows the next account nothing read for the previous one', async () => {
+  const go = (path: string) =>
+    act(() => {
+      window.history.pushState(null, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+  signIn({ username: 'alice' });
+  open('/');
+  expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+
+  // The account is dropped, and another signs in: its version is not read yet.
+  act(() => useAuthStore.getState().clearLocal('rejected'));
+  await screen.findByLabelText('Username');
+  const routed = apiMock.api.get.getMockImplementation()!;
+  apiMock.api.get.mockImplementation((path) =>
+    path === VERSION ? new Promise(() => {}) : routed(path),
+  );
+  act(() => signIn({ username: 'lea', id: 'u2' }));
+  go('/');
+  await screen.findByRole('button', { name: 'Volumes' });
+  expect(screen.queryByText('v0.9.0')).toBeNull();
+
+  // Another account in place of the one shown: the pages read again.
+  apiMock.api.get.mockImplementation(routed);
+  apiMock.api.get.mockClear();
+  act(() => signIn({ username: 'marc', id: 'u3' }));
+  await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith(VERSION));
+  expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+});
+
 // Last: the app's query client keeps this appearance for whatever follows.
 it('wears the appearance the admin set, and the product\u2019s own again without it', async () => {
   const logo = '/api/v1/branding/images/logo-light?v=0a1b';

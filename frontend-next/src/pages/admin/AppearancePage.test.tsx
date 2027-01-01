@@ -395,6 +395,19 @@ describe('texts and links', () => {
 });
 
 describe('images', () => {
+  it('sends no other image once one is answered 401', async () => {
+    await open();
+    await userEvent.upload(screen.getByLabelText(ap.logoDark), png('dark.png'));
+    await userEvent.upload(
+      screen.getByLabelText(ap.pickImage),
+      png('icon.ico', 10, 'image/x-icon'),
+    );
+    apiMock.api.put.mockImplementation(() => refused('signed out', 401));
+    await userEvent.click(saveButton());
+    await screen.findByText('signed out');
+    expect(sent()).toHaveLength(1);
+  });
+
   it('refuses a file too large or of another type, before any call', async () => {
     const user = userEvent.setup({ applyAccept: false });
     server = { ...acme(), wallpaper: { ...acme().wallpaper, mode: 'image' } };

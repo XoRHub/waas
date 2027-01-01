@@ -74,6 +74,13 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 				denySession(w, r, fromCookie, apierror.Unauthorized("invalid or expired token"))
 				return
 			}
+			// A request is answered only for the account the page that sent
+			// it shows. Written directly, NOT through denySession: the
+			// session is valid and its cookie stays.
+			if shown := r.Header.Get(UserHeader); shown != "" && shown != claims.Subject {
+				apierror.Write(w, apierror.Unauthorized("request sent for another account"))
+				return
+			}
 			username, err := vetBearer(r.Context(), users, claims)
 			if err != nil {
 				denySession(w, r, fromCookie, err)
@@ -83,6 +90,12 @@ func Auth(signer *auth.Signer, issuer string, users UserSource) func(http.Handle
 		})
 	}
 }
+
+// UserHeader carries the id of the account the portal shows: browser tabs
+// share one session cookie, so a page can show another account than the
+// one the cookie is for. Optional: a client that shows no account (or
+// holds its own token) leaves it out.
+const UserHeader = "X-Waas-User"
 
 // accessToken pulls the token from the header first, then the cookie, and
 // reports which one answered.

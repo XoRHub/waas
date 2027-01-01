@@ -281,6 +281,19 @@ effect at the next request, not at token expiry.
   renders a dead session until a later 401 and blames a generic expiry.
   The api layer is its only reader. Re-minting instead cannot work: a
   token issued in the same second as the bound is itself rejected.
+- **A request is answered only for the account its page shows**: the
+  session cookie is shared between the tabs of a browser, so a tab can
+  still show one account when the session has become another's. The
+  new portal (`frontend-next`) names the account it shows in the
+  `X-Waas-User` header (`middleware.UserHeader`) on every API call,
+  logout included; `Auth` answers 401 when it differs from the token's
+  subject, **without** touching the cookie: the session is valid. The
+  tab then drops its local state only. So signing out from a tab that
+  shows another account than the browser session clears that tab only:
+  the browser session stays signed in. Optional: without the header
+  (other clients, the legacy portal, a tab that shows no one yet)
+  nothing changes. Not covered, as they carry no header: the SSE stream
+  and the wwt routes, which use their own session-scoped tokens.
 - **The last active administrator cannot lose their rights through
   `PATCH /users/{id}`** (400, "promote another account first"). Enforced
   by the **write**, not by a count taken beforehand: the repository runs
