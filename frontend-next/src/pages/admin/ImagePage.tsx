@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useTemplates } from '@/hooks/useApi';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { approvingImage } from '@/lib/templates';
 import { ImageEditor } from './images/ImageEditor';
 import { toInput, type ImageInput } from './images/imageYaml';
@@ -23,7 +23,7 @@ export function ImagePage() {
 
 function ImageOf({ name }: { name?: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const images = useAdminImages();
   const templates = useTemplates();
   const { opened, fresh } = useOpenedItem(images, name);
@@ -31,7 +31,7 @@ function ImageOf({ name }: { name?: string }) {
   // Latched: a later failed read must not close the form.
   const [listed, setListed] = useState(false);
   if (fresh && !listed) setListed(true);
-  const toList = () => void navigate(LIST);
+  const toList = () => slideTo(LIST);
   const catalog = images.data?.data ?? [];
 
   if (name === undefined ? !listed : !opened)

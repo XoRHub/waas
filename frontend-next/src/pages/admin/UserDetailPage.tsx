@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { FormPanel } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { ReviewRows } from '@/components/ReviewList';
 import { RightsPanel, panelHeading } from '@/components/RightsPanel';
+import { SlideLink } from '@/components/SlideLink';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Beside } from '@/components/StepPanels';
 import { WarningList } from '@/components/WarningList';
@@ -25,6 +26,7 @@ import {
   useUser,
 } from '@/hooks/useApi';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { formatDateTime, formatWhen } from '@/lib/datetime';
 import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
@@ -68,11 +70,11 @@ export function UserDetailPage() {
 
 function UserDetail({ id }: { id: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const user = useUser(id);
   const gone = isGone(user);
   const account = user.data?.data;
-  const toList = () => void navigate(LIST);
+  const toList = () => slideTo(LIST);
 
   if (!account || gone)
     return (
@@ -195,9 +197,9 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             <>
               <section>
                 <h2 className={panelHeading}>{tp('policy')}</h2>
-                <Link to={policyPath(policy.name)} className="font-bold break-words underline">
+                <SlideLink to={policyPath(policy.name)} className="font-bold break-words underline">
                   {policy.name}
-                </Link>
+                </SlideLink>
                 <p className="break-words text-muted">
                   {t('admin.policiesPage.who', {
                     who: whoLine(t, policy),
@@ -275,9 +277,9 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             )}
             {!user.active && <span className="chip bg-soft text-muted">{tp('inactive')}</span>}
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Link to={userEditPath(user.id)} state={FROM_PAGE} className="btn-outline py-2">
+              <SlideLink to={userEditPath(user.id)} state={FROM_PAGE} className="btn-outline py-2">
                 {t('app.edit')}
-              </Link>
+              </SlideLink>
               {/* The server refuses it: nobody deletes their own account. */}
               {user.id !== me?.id && (
                 <button

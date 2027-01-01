@@ -51,7 +51,7 @@ export function FormPanel({
         <button
           type="button"
           onClick={onBack}
-          className="focus-ring flex items-center gap-1.5 rounded-control text-sm text-ink underline underline-offset-4"
+          className="focus-ring flex items-center gap-1.5 self-start rounded-control text-sm text-ink underline underline-offset-4"
         >
           <Icon name="chevron" className="size-5 rotate-90" />
           {back}

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { said } from '@/lib/yamlShape';
 import { useAdminPolicies } from '@/hooks/useApi';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
 import { PolicyEditor } from './policies/PolicyEditor';
 import { cleanPolicy, type PolicyInput } from './policies/policyYaml';
@@ -24,14 +24,14 @@ export function PolicyPage() {
 
 function PolicyOf({ name }: { name?: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const policies = useAdminPolicies();
   const { opened, fresh } = useOpenedItem(policies, name);
   // The save is a PUT: creating over an unread list could replace a policy.
   // Latched: a later failed read must not close the form.
   const [listed, setListed] = useState(false);
   if (fresh && !listed) setListed(true);
-  const toList = () => void navigate(LIST);
+  const toList = () => slideTo(LIST);
 
   if (name === undefined ? !listed : !opened)
     return (

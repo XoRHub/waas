@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { ExperimentalLegend, ProtocolBadges } from '@/components/ProtocolBadge';
+import { SlideLink } from '@/components/SlideLink';
 import { ViewSwitch } from '@/components/ViewSwitch';
 import { WarningList } from '@/components/WarningList';
 import { useAdminImages, useDeleteTemplate, useProtocolMeta, useTemplates } from '@/hooks/useApi';
+import { useListSearch } from '@/hooks/useListSearch';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { fold } from '@/lib/fuzzy';
 import { useListView } from '@/hooks/useListView';
@@ -28,7 +30,7 @@ export function TemplatesPage() {
   const meta = useProtocolMeta().data?.data;
   const list = useListView('adminTemplatesView');
   const remove = useDeleteTemplate();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useListSearch('templates');
   const [deleting, setDeleting] = useState<WorkspaceTemplate | null>(null);
   // Warnings, not failures, so not for the error toast: what the server
   // said about the last save comes with the way back from the editor, and
@@ -63,10 +65,10 @@ export function TemplatesPage() {
       title={t('admin.templates')}
       intro={t('admin.templatesPage.intro')}
       action={
-        <Link to={templatePath()} className="btn-outline py-2">
+        <SlideLink to={templatePath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('admin.templatesPage.new')}
-        </Link>
+        </SlideLink>
       }
     >
       <div className="mt-6 space-y-3">
@@ -191,14 +193,14 @@ function TemplateCard({ tpl, icon, meta, editPath, onDelete, deletePending }: It
           </span>
           <h2 className="min-w-0 flex-1 font-bold text-ink">
             {/* Stretched over the card: a click edits, but for what is raised above it. */}
-            <Link
+            <SlideLink
               to={editPath}
               aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
               title={tpl.image}
               className="focus-ring block w-full truncate rounded-control text-left after:absolute after:inset-0"
             >
               {tpl.displayName}
-            </Link>
+            </SlideLink>
           </h2>
           <span className="relative">
             <DeleteButton
@@ -294,13 +296,13 @@ function TemplateRow({ tpl, icon, meta, editPath, onDelete, deletePending }: Ite
       <td>{access}</td>
       <td>
         <div className="flex items-center justify-end gap-1">
-          <Link
+          <SlideLink
             to={editPath}
             aria-label={t('admin.templatesPage.edit', { name: tpl.displayName })}
             className="btn text-ink hover:bg-soft"
           >
             {t('app.edit')}
-          </Link>
+          </SlideLink>
           <DeleteButton
             label={t('admin.templatesPage.delete', { name: tpl.displayName })}
             disabled={deletePending}

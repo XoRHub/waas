@@ -1,6 +1,7 @@
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useTemplates, type TemplateInput } from '@/hooks/useApi';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import type { WorkspaceTemplate } from '@/types';
 import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
 import { TemplateEditor } from './templates/TemplateEditor';
@@ -33,7 +34,7 @@ export function TemplatePage() {
 
 function TemplateOf({ name }: { name?: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const templates = useTemplates();
   const { opened, fresh } = useOpenedItem(templates, name);
   const [search] = useSearchParams();
@@ -43,7 +44,7 @@ function TemplateOf({ name }: { name?: string }) {
   // What the server said of a save is shown by the list; back from there
   // must not reopen what was just saved.
   const toList = (warnings?: string[]) =>
-    navigate(LIST, warnings ? { replace: true, state: { warnings } } : undefined);
+    slideTo(LIST, warnings && { replace: true, state: { warnings } });
 
   if (name !== undefined && !opened)
     return (

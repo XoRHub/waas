@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { Right } from '@/components/RightsPanel';
+import { SlideLink } from '@/components/SlideLink';
 import { useAdminPolicies, useDeletePolicy } from '@/hooks/useApi';
 import type { PolicyModel } from '@/types';
 import { policyPath } from './PolicyPage';
@@ -42,10 +42,10 @@ export function PoliciesPage() {
       title={t('admin.policies')}
       intro={tp('intro')}
       action={
-        <Link to={policyPath()} className="btn-outline py-2">
+        <SlideLink to={policyPath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('governance.newPolicy')}
-        </Link>
+        </SlideLink>
       }
     >
       <div className="mt-6">
@@ -79,13 +79,13 @@ export function PoliciesPage() {
                     </ul>
                   </div>
                   <div className="flex items-center gap-1 md:justify-end">
-                    <Link
+                    <SlideLink
                       to={policyPath(policy.name)}
                       aria-label={tp('edit', { name: policy.name })}
                       className="btn text-ink hover:bg-soft"
                     >
                       {t('app.edit')}
-                    </Link>
+                    </SlideLink>
                     <DeleteButton
                       label={tp('delete', { name: policy.name })}
                       disabled={remove.isPending}

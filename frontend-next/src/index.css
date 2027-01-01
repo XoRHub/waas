@@ -114,6 +114,20 @@ html:has(.form-page-footer) {
   scroll-padding-bottom: 5rem;
 }
 
+/* What is marked .fill-page takes the height left in the page: everything
+   around it, up to <main>, hands its free height down. Not from a hidden tab. */
+main:has(.fill-page:not([hidden] *)),
+main :has(.fill-page:not([hidden] *)) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  /* An aside under it keeps its own height. */
+  &.grid {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+}
+
 /* Workspace and remote machine cards. The card sets --stage, its state color. */
 @utility card-grid {
   @apply grid grid-cols-[repeat(auto-fill,minmax(min(16.25rem,100%),1fr))] gap-5;
@@ -215,6 +229,71 @@ html:has(.form-page-footer) {
 ::view-transition-new(root) {
   /* Keep the page cross-fade in step with the morph. */
   animation-duration: 300ms;
+}
+
+/* A page of an area slides out, the next one in; what is around them stays
+   still. data-slide is there for the length of the transition (useSlide). */
+[data-slide='forward'],
+[data-slide='back'] {
+  view-transition-name: page-slide;
+}
+/* Firefox sizes the new snapshot while the page is still loading, then squeezes
+   the content into it: the page coming in keeps the height it first had,
+   whatever it holds since. useSlide sets that height, as its min-height. */
+[data-slide-in] {
+  contain: size;
+  overflow-y: clip;
+}
+:root:has([data-slide]) {
+  --slide: 1;
+}
+:root:has([data-slide='back']) {
+  --slide: -1;
+}
+/* The page underneath is the new one already: a click goes to it. */
+:root:has([data-slide])::view-transition {
+  pointer-events: none;
+}
+:root:has([data-slide])::view-transition-old(root) {
+  display: none;
+}
+:root:has([data-slide])::view-transition-new(root) {
+  animation: none;
+}
+/* A toast stays above the page that slides. One at a time, so one name; one
+   that left is not shown again. */
+:root:has([data-slide]) .toast {
+  view-transition-name: toast;
+}
+::view-transition-group(toast),
+::view-transition-new(toast) {
+  animation: none;
+}
+::view-transition-old(toast) {
+  display: none;
+}
+/* Where the old page was, scroll included, until the new one comes in. */
+::view-transition-group(page-slide) {
+  animation-duration: 80ms;
+  animation-timing-function: step-end;
+}
+::view-transition-old(page-slide) {
+  animation: slide-out 130ms cubic-bezier(0.2, 0, 0.1, 1) both;
+}
+::view-transition-new(page-slide) {
+  animation: slide-in 260ms cubic-bezier(0.2, 0, 0.1, 1) 80ms both;
+}
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * -14px));
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * 28px));
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

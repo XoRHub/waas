@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
@@ -8,6 +8,7 @@ import { RightsPanel } from '@/components/RightsPanel';
 import { Beside } from '@/components/StepPanels';
 import { useCreateUser, useEffectivePolicy, useUpdateUser, useUser } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { said } from '@/lib/yamlShape';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
@@ -35,14 +36,14 @@ export function UserPage() {
 
 function UserOf({ id }: { id?: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const user = useUser(id);
   const { opened, fresh } = useOpened(user, user.data?.data);
   const gone = isGone(user);
   const { state } = useLocation() as { state: typeof FROM_PAGE | null };
   const fromPage = id !== undefined && state?.fromPage === true;
   const back = fromPage ? t('admin.usersPage.account') : t('admin.users');
-  const toList = () => void navigate(fromPage ? userPath(id) : LIST);
+  const toList = () => slideTo(fromPage ? userPath(id) : LIST);
 
   if (id !== undefined && !opened)
     return (

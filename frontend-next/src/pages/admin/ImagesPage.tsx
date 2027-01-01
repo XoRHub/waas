@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ExperimentalLegend, ProtocolBadges } from '@/components/ProtocolBadge';
+import { SlideLink } from '@/components/SlideLink';
 import {
   useAdminImages,
   useDeleteImage,
@@ -9,6 +9,7 @@ import {
   useSyncImage,
   useToggleImage,
 } from '@/hooks/useApi';
+import { useListSearch } from '@/hooks/useListSearch';
 import { fold } from '@/lib/fuzzy';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import { toastSuccess } from '@/stores/toastStore';
@@ -24,7 +25,7 @@ export function ImagesPage() {
   const toggle = useToggleImage();
   const sync = useSyncImage();
   const remove = useDeleteImage();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useListSearch('images');
   const [deleting, setDeleting] = useState<CatalogImage | null>(null);
 
   const items = images.data?.data;
@@ -43,10 +44,10 @@ export function ImagesPage() {
       title={t('admin.images')}
       intro={t('admin.imagesPage.intro')}
       action={
-        <Link to={imagePath()} className="btn-outline py-2">
+        <SlideLink to={imagePath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {t('governance.newImage')}
-        </Link>
+        </SlideLink>
       }
     >
       <div className="mt-6 space-y-3">
@@ -123,13 +124,13 @@ export function ImagesPage() {
                     </td>
                     <td>
                       <div className="flex items-center justify-end gap-1">
-                        <Link
+                        <SlideLink
                           to={imagePath(img.name)}
                           aria-label={t('admin.imagesPage.edit', { name: img.displayName })}
                           className="btn text-ink hover:bg-soft"
                         >
                           {t('app.edit')}
-                        </Link>
+                        </SlideLink>
                         <DeleteButton
                           label={t('admin.imagesPage.delete', { name: img.displayName })}
                           disabled={remove.isPending}
