@@ -7,6 +7,7 @@ import { leftTo, poll, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
 import { keepsItsSteps } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
+import { ApiError } from '@/lib/api';
 import en from '@/i18n/locales/en.json';
 import { useToastStore } from '@/stores/toastStore';
 import { PolicyPage, policyPath } from './PolicyPage';
@@ -101,7 +102,8 @@ const apiMock = createApiMock({
     { name: 'kasm', displayName: 'Kasm', registry: 'r/kasm', enabled: true },
   ],
 });
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   get api() {
     return apiMock.api;
   },
@@ -229,6 +231,24 @@ describe('a stored policy', () => {
     expect(await saved()).toEqual({ ...payload, priority: 300 });
     expect(put()[0]).toBe(`${POLICIES}/rich`);
     await leftTo(LIST);
+  });
+
+  it('saves over the version it opened on only, and says the policy changed since', async () => {
+    const version = { uid: 'u1', generation: 3 };
+    apiMock.route(POLICIES, [{ ...rich, ...version }]);
+    await edit();
+    apiMock.route(POLICIES, [{ ...rich, ...version, generation: 4, priority: 1 }]);
+    await poll();
+    await screen.findByText(pp.warn.changedMeanwhile);
+    await mode('YAML');
+    expect(yamlEditor().value).not.toContain('generation');
+    typeYaml(yamlEditor().value.replace(/^priority: .*$/m, 'priority: 42'));
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'changed' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
+    expect(put()[1]).toEqual({ ...payload, priority: 42, ...version });
   });
 
   it('writes no right the policy left out', async () => {

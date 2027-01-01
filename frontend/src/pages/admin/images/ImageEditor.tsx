@@ -9,7 +9,7 @@ import { useSuggestedName } from '@/hooks/useSuggestedName';
 import { showSizing } from '@/lib/quantity';
 import { protocolLabel } from '@/lib/viewers/registry';
 import { blank, clean, said } from '@/lib/yamlShape';
-import type { CatalogImage } from '@/types';
+import type { CatalogImage, ObjectVersion } from '@/types';
 import { ItemEditorPanel, useItemEditor } from '../itemEditor';
 import { FoundImages } from './FoundImages';
 import { AccessFields, DescriptionFields, SizeFields, SourceFields } from './ImageFields';
@@ -33,6 +33,7 @@ const SIZES = ['defaults', 'min', 'max'] as const;
  */
 export function ImageEditor({
   isNew,
+  version,
   taken,
   usedBy,
   live,
@@ -41,6 +42,8 @@ export function ImageEditor({
 }: {
   isNew: boolean;
   initial: ImageInput;
+  /** The version of the stored item the form opened on. */
+  version: ObjectVersion;
   /** The names of the catalog: the save of a new image under one of them
    * would write over it. */
   taken: string[];
@@ -76,6 +79,7 @@ export function ImageEditor({
   const editor = useItemEditor({
     isNew,
     initial,
+    version,
     input,
     onRead: (next) => {
       // Written there counts as typed.

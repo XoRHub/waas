@@ -425,8 +425,21 @@ type WorkspaceProtocol struct {
 	Agent *waasv1alpha2.ProtocolAgent `json:"agent,omitempty"`
 }
 
+// ObjectVersion says which state of a CR a client read. Sent back with a
+// save, which replaces the whole spec, it has the save refused (409) once
+// the object is no longer in that state; left out, nothing is checked.
+// Generation and not resourceVersion: a status write is no change of what
+// is edited. The UID tells an object created again under the same name,
+// whose generation starts over.
+type ObjectVersion struct {
+	UID        string `json:"uid,omitempty"`
+	Generation int64  `json:"generation,omitempty"`
+}
+
 // WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.
 type WorkspaceTemplate struct {
+	ObjectVersion `tstype:",extends"`
+
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
@@ -483,6 +496,8 @@ type WorkspaceTemplate struct {
 // CatalogImage is the API projection of a WorkspaceImage CR, already
 // filtered down to what the requesting user may deploy.
 type CatalogImage struct {
+	ObjectVersion `tstype:",extends"`
+
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Description string `json:"description,omitempty"`
@@ -747,6 +762,8 @@ type QuotaStatus struct {
 // PolicyModel is the API projection of a WorkspacePolicy CR for the
 // admin console.
 type PolicyModel struct {
+	ObjectVersion `tstype:",extends"`
+
 	Name      string                `json:"name"`
 	Priority  int32                 `json:"priority"`
 	Subjects  []PolicySubject       `json:"subjects,omitempty"`

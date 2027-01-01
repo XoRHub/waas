@@ -13,6 +13,7 @@ import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useSteps, type Steps } from '@/hooks/useSteps';
 import { deepMerge, said } from '@/lib/yamlShape';
 import { toastSuccess } from '@/stores/toastStore';
+import type { ObjectVersion } from '@/types';
 
 // The editor of an item saved whole by a PUT under its name (a catalog
 // image, a policy): steps for a new one, and the same payload as YAML,
@@ -25,6 +26,7 @@ import { toastSuccess } from '@/stores/toastStore';
 export function useItemEditor<T extends { name: string }, S extends string>({
   isNew,
   initial,
+  version,
   input,
   onRead,
   clean,
@@ -44,6 +46,8 @@ export function useItemEditor<T extends { name: string }, S extends string>({
   isNew: boolean;
   /** The item the editor opened on. */
   initial: T;
+  /** Its version, as it was then. */
+  version: ObjectVersion;
   input: T;
   /** The YAML was read into this item: it is the form's now. */
   onRead: (item: T) => void;
@@ -124,7 +128,7 @@ export function useItemEditor<T extends { name: string }, S extends string>({
     }
     setTaking(undefined);
     save.mutate(
-      { name, body },
+      { name, body: { ...body, ...version } },
       {
         onSuccess: () => {
           guard.release();

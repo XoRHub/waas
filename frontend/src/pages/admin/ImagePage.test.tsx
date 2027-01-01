@@ -160,6 +160,21 @@ describe('a stored image', () => {
     expect(field(ip.description)).toHaveValue('Every Kasm desktop');
   });
 
+  it('saves over the version it opened on only, and says the image changed since', async () => {
+    const version = { uid: 'u1', generation: 3 };
+    apiMock.route(IMAGES, [{ ...rich, ...version }]);
+    await edit();
+    await mode('YAML');
+    expect(yamlEditor().value).not.toContain('generation');
+    typeYaml(yamlEditor().value.replace('Every Kasm desktop', 'Mine'));
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'changed' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
+    expect(put()[1]).toEqual({ ...sent, description: 'Mine', ...version });
+  });
+
   it('says an unknown name does not exist, with the way back to the list', async () => {
     renderPage(`${LIST}/:name`, <ImagePage />, `${LIST}/nope`);
     expect(await screen.findByText(ip.notFound)).toBeInTheDocument();

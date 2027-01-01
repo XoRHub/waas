@@ -296,6 +296,9 @@ func (s *GovernanceService) AdminListImages(ctx context.Context) ([]model.Catalo
 
 // UpsertImageInput is the admin payload for a catalog entry.
 type UpsertImageInput struct {
+	// ObjectVersion is only read by an update.
+	model.ObjectVersion
+
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
 	// Exactly one of image (exact reference) / registry (prefix
@@ -482,19 +485,23 @@ func (s *GovernanceService) writeImage(ctx context.Context, actor Actor, name st
 	needsSync := true
 	// A creation goes straight to the create below, which refuses a taken name.
 	var img *waasv1alpha2.WorkspaceImage
-	err = apierror.NotFound("catalog image not found")
 	if !createOnly {
-		img, err = s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) {
+		img, err = s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) error {
+			if err := checkVersion(img, in.ObjectVersion); err != nil {
+				return err
+			}
 			// An entry that was not eligible before (exact-image mode, or no
 			// catalog block: nothing forbids carrying one) syncs too — this is
 			// the first time it ever could, even if the catalog block itself
 			// is byte-identical.
 			needsSync = !reflect.DeepEqual(img.Spec.Catalog, spec.Catalog) || !catalogSyncEligible(img)
 			img.Spec = spec
+			return nil
 		})
 	}
 	switch {
-	case apierror.IsNotFound(err):
+	// An image the caller read and that is gone is not created again.
+	case createOnly || (apierror.IsNotFound(err) && in.ObjectVersion == model.ObjectVersion{}):
 		img = &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,
@@ -533,7 +540,7 @@ func (s *GovernanceService) writeImage(ctx context.Context, actor Actor, name st
 
 // updateImage applies mutate to the named catalog image, retrying a
 // conflict with the catalog sync worker's status writes on a fresh copy.
-func (s *GovernanceService) updateImage(ctx context.Context, name string, mutate func(*waasv1alpha2.WorkspaceImage)) (*waasv1alpha2.WorkspaceImage, error) {
+func (s *GovernanceService) updateImage(ctx context.Context, name string, mutate func(*waasv1alpha2.WorkspaceImage) error) (*waasv1alpha2.WorkspaceImage, error) {
 	return retryUpdate(ctx, s.kube, "catalog image", func() (*waasv1alpha2.WorkspaceImage, error) {
 		img := &waasv1alpha2.WorkspaceImage{}
 		if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, img); err != nil {
@@ -543,15 +550,15 @@ func (s *GovernanceService) updateImage(ctx context.Context, name string, mutate
 			return nil, fmt.Errorf("fetching workspace image %s: %w", name, err)
 		}
 		return img, nil
-	}, func(img *waasv1alpha2.WorkspaceImage) error {
-		mutate(img)
-		return nil
-	})
+	}, mutate)
 }
 
 // AdminSetImageEnabled is the one-click kill switch.
 func (s *GovernanceService) AdminSetImageEnabled(ctx context.Context, actor Actor, name string, enabled bool) (*model.CatalogImage, error) {
-	img, err := s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) { img.Spec.Enabled = enabled })
+	img, err := s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) error {
+		img.Spec.Enabled = enabled
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -661,6 +668,8 @@ func (s *GovernanceService) AdminListPolicies(ctx context.Context) ([]model.Poli
 
 // UpsertPolicyInput is the admin payload for a policy.
 type UpsertPolicyInput struct {
+	model.ObjectVersion
+
 	Priority         int32                          `json:"priority"`
 	Subjects         []model.PolicySubject          `json:"subjects"`
 	Images           []string                       `json:"images"`
@@ -778,10 +787,25 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 	}
 	spec.RemoteWorkspaces = in.RemoteWorkspaces
 
-	pol := &waasv1alpha2.WorkspacePolicy{}
-	err = s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, pol)
+	pol, err := retryUpdate(ctx, s.kube, "policy", func() (*waasv1alpha2.WorkspacePolicy, error) {
+		pol := &waasv1alpha2.WorkspacePolicy{}
+		if err := s.kube.Get(ctx, client.ObjectKey{Namespace: s.namespace, Name: name}, pol); err != nil {
+			if apierrors.IsNotFound(err) {
+				return nil, apierror.NotFound("policy not found")
+			}
+			return nil, fmt.Errorf("fetching workspace policy %s: %w", name, err)
+		}
+		return pol, nil
+	}, func(pol *waasv1alpha2.WorkspacePolicy) error {
+		if err := checkVersion(pol, in.ObjectVersion); err != nil {
+			return err
+		}
+		pol.Spec = spec
+		return nil
+	})
 	switch {
-	case apierrors.IsNotFound(err):
+	// A policy the caller read and that is gone is not created again.
+	case apierror.IsNotFound(err) && in.ObjectVersion == model.ObjectVersion{}:
 		pol = &waasv1alpha2.WorkspacePolicy{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,
@@ -791,12 +815,8 @@ func (s *GovernanceService) AdminUpsertPolicy(ctx context.Context, actor Actor, 
 		}
 		s.audit.Record(ctx, actor, "policy.created", "workspacepolicy", name, "")
 	case err != nil:
-		return nil, fmt.Errorf("fetching workspace policy %s: %w", name, err)
+		return nil, err
 	default:
-		pol.Spec = spec
-		if err := s.kube.Update(ctx, pol); err != nil {
-			return nil, fmt.Errorf("updating workspace policy %s: %w", name, err)
-		}
 		s.audit.Record(ctx, actor, "policy.updated", "workspacepolicy", name, "")
 	}
 	m := policyToModel(pol)
@@ -1016,6 +1036,7 @@ func (s *GovernanceService) AdminUsage(ctx context.Context) ([]model.UserUsage, 
 // bound.
 func (s *GovernanceService) imageToModel(ctx context.Context, img *waasv1alpha2.WorkspaceImage) (model.CatalogImage, error) {
 	m := model.CatalogImage{
+		ObjectVersion:      versionOf(img),
 		Name:               img.Name,
 		DisplayName:        img.Spec.DisplayName,
 		Description:        img.Spec.Description,
@@ -1145,9 +1166,10 @@ func unmarshalHint[T any](raw json.RawMessage) *T {
 
 func policyToModel(pol *waasv1alpha2.WorkspacePolicy) model.PolicyModel {
 	m := model.PolicyModel{
-		Name:     pol.Name,
-		Priority: pol.Spec.Priority,
-		Images:   pol.Spec.Images,
+		ObjectVersion: versionOf(pol),
+		Name:          pol.Name,
+		Priority:      pol.Spec.Priority,
+		Images:        pol.Spec.Images,
 		Limits: model.PolicyLimitsModel{
 			MaxWorkspaces:        pol.Spec.Limits.MaxWorkspaces,
 			MaxRunningWorkspaces: pol.Spec.Limits.MaxRunningWorkspaces,

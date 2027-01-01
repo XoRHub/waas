@@ -6,6 +6,7 @@ import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import { address, browserBack, leftTo, poll, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
+import { ApiError } from '@/lib/api';
 import { protocolMeta } from '@/test/protocolMeta';
 import type { TemplateInput } from '@/hooks/useApi';
 import en from '@/i18n/locales/en.json';
@@ -18,7 +19,8 @@ const apiMock = createApiMock({
   '/api/v1/meta/placeholders': [],
   '/api/v1/admin/images': [],
 });
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   get api() {
     return apiMock.api;
   },
@@ -238,6 +240,25 @@ describe('TemplatePage', () => {
     expect(saveButton()).toBeEnabled();
     await userEvent.clear(pattern);
     expect(saveButton()).toBeDisabled();
+  });
+
+  it('saves over the version it opened on only, and says the template changed since', async () => {
+    const version = { uid: 'u1', generation: 3 };
+    apiMock.route(TEMPLATES, [{ ...stored, ...version }]);
+    await edit();
+    await userEvent.type(description(), '!');
+    apiMock.route(TEMPLATES, [{ ...stored, ...version, generation: 4 }]);
+    await readAgain();
+    // Not for the admin to edit.
+    await mode('YAML');
+    expect(yamlEditor().value).not.toContain('generation');
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'changed' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
+    expect(apiMock.api.put.mock.calls[0][1]).toMatchObject(version);
+    expect(address()).toBe(`${LIST}/tpl1`);
   });
 
   it('stays on the page, the text kept, when the save fails', async () => {

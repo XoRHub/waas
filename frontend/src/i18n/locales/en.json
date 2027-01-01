@@ -1144,6 +1144,7 @@
       "mode": "Editing mode",
       "modeForm": "Form",
       "modeSteps": "Step by step",
+      "changedMeanwhile": "Not saved: this was changed or replaced since you opened it. Reload the page to start from the current version, then make your changes again.",
       "fix": "Fix the YAML first. {{issue}}",
       "unknownKey": "{{field}}: unknown key",
       "required": "{{field}}: required",
@@ -1527,7 +1528,7 @@
         "moved": "Changing who it is for or its priority may move people to another policy. These delete workspaces after a lifetime: {{names}}. Workspaces already older are deleted as soon as you save, with their home folder.",
         "nowEveryone": "It no longer names anyone: it now applies to everyone.",
         "nowWholeCatalog": "No image is ticked any more: the whole enabled catalog is now allowed.",
-        "changedMeanwhile": "This policy changed since you opened it: saving will overwrite that change."
+        "changedMeanwhile": "This policy changed since you opened it: saving will be refused. Reload the page to start from its current version."
       },
       "inWords": "In plain words",
       "inWordsNote": "It applies as a whole to someone when no policy ranked before it matches them.",

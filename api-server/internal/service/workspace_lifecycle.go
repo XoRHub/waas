@@ -77,6 +77,22 @@ func retryUpdate[T client.Object](ctx context.Context, kube client.Client, kind 
 	return obj, nil
 }
 
+// versionOf is the version a model carries of its CR.
+func versionOf(obj client.Object) model.ObjectVersion {
+	return model.ObjectVersion{UID: string(obj.GetUID()), Generation: obj.GetGeneration()}
+}
+
+// checkVersion refuses to write over obj when it is no longer the one the
+// caller read. To run in the mutate of retryUpdate: on each fetched copy,
+// whose resourceVersion then guards the write itself.
+func checkVersion(obj client.Object, read model.ObjectVersion) error {
+	now := versionOf(obj)
+	if (read.UID != "" && read.UID != now.UID) || (read.Generation != 0 && read.Generation != now.Generation) {
+		return apierror.Conflict(fmt.Sprintf("%q was changed since it was read; read it again before saving", obj.GetName()))
+	}
+	return nil
+}
+
 // setPaused sets spec.paused and stamps the time, so the schedule
 // evaluator can apply conflict rule B (a pause/resume wins until the next
 // opposite scheduled edge). Without the stamp a schedule ignores the

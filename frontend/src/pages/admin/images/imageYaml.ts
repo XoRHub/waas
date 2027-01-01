@@ -2,16 +2,16 @@ import i18n from '@/i18n';
 import { parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import { clean, isMapping, requiredIssue, shapeIssues, type Keys } from '@/lib/yamlShape';
-import type { CatalogImage } from '@/types';
+import type { CatalogImage, ObjectVersion } from '@/types';
 
 /**
  * What the form of a catalog image holds: the PUT payload, and the name the
  * address of the PUT takes. The read-only projections of the listing
- * (templates, discovered, the sync status) are not part of it.
+ * (templates, discovered, the sync status) and its version are not part of it.
  */
 export type ImageInput = Omit<
   CatalogImage,
-  'templates' | 'discovered' | 'catalog' | 'catalogSource'
+  keyof ObjectVersion | 'templates' | 'discovered' | 'catalog' | 'catalogSource'
 > & { catalog?: CatalogImage['catalogSource'] };
 
 /**
@@ -20,7 +20,17 @@ export type ImageInput = Omit<
  * the payload key `catalog`: a save keeps the source instead of wiping it.
  */
 export function toInput(image: CatalogImage): ImageInput {
-  const { templates: _t, discovered: _d, catalog: _c, catalogSource, ...input } = image;
+  const {
+    uid: _u,
+    generation: _g,
+    templates: _t,
+    discovered: _d,
+    catalog: _c,
+    catalogSource,
+    ...input
+  } = image;
+  void _u;
+  void _g;
   void _t;
   void _d;
   void _c;

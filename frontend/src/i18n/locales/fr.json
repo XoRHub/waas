@@ -1144,6 +1144,7 @@
       "mode": "Mode d’édition",
       "modeForm": "Formulaire",
       "modeSteps": "Étape par étape",
+      "changedMeanwhile": "Non enregistré : cet élément a été modifié ou remplacé depuis que vous l’avez ouvert. Rechargez la page pour repartir de la version actuelle, puis refaites vos modifications.",
       "fix": "Corrigez d’abord le YAML. {{issue}}",
       "unknownKey": "{{field}} : clé inconnue",
       "required": "{{field}} : obligatoire",
@@ -1527,7 +1528,7 @@
         "moved": "Changer les personnes concernées ou la priorité peut faire passer des personnes sous une autre politique. Celles-ci suppriment les espaces après une durée de vie : {{names}}. Les espaces déjà plus anciens sont supprimés dès l’enregistrement, avec leur dossier personnel.",
         "nowEveryone": "Elle ne désigne plus personne : elle vaut maintenant pour tout le monde.",
         "nowWholeCatalog": "Plus aucune image n’est cochée : tout le catalogue activé est maintenant autorisé.",
-        "changedMeanwhile": "Cette politique a changé depuis que vous l’avez ouverte : l’enregistrement écrasera ce changement."
+        "changedMeanwhile": "Cette politique a changé depuis que vous l’avez ouverte : l’enregistrement sera refusé. Rechargez la page pour repartir de sa version actuelle."
       },
       "inWords": "En clair",
       "inWordsNote": "Elle s’applique en entier à une personne quand aucune politique classée avant elle ne lui correspond.",

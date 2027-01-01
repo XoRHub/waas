@@ -506,9 +506,21 @@ export interface WorkspaceProtocol {
   agent?: ProtocolAgent;
 }
 /**
+ * ObjectVersion says which state of a CR a client read. Sent back with a
+ * save, which replaces the whole spec, it has the save refused (409) once
+ * the object is no longer in that state; left out, nothing is checked.
+ * Generation and not resourceVersion: a status write is no change of what
+ * is edited. The UID tells an object created again under the same name,
+ * whose generation starts over.
+ */
+export interface ObjectVersion {
+  uid?: string;
+  generation?: number /* int64 */;
+}
+/**
  * WorkspaceTemplate is the API projection of a WorkspaceTemplate CR.
  */
-export interface WorkspaceTemplate {
+export interface WorkspaceTemplate extends ObjectVersion {
   id: string;
   name: string;
   displayName: string;
@@ -591,7 +603,7 @@ export interface WorkspaceTemplate {
  * CatalogImage is the API projection of a WorkspaceImage CR, already
  * filtered down to what the requesting user may deploy.
  */
-export interface CatalogImage {
+export interface CatalogImage extends ObjectVersion {
   name: string;
   displayName: string;
   description?: string;
@@ -946,7 +958,7 @@ export interface QuotaStatus {
  * PolicyModel is the API projection of a WorkspacePolicy CR for the
  * admin console.
  */
-export interface PolicyModel {
+export interface PolicyModel extends ObjectVersion {
   name: string;
   priority: number /* int32 */;
   subjects?: PolicySubject[];

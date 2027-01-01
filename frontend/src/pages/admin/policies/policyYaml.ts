@@ -15,10 +15,10 @@ export type PolicyInput = Partial<PolicyModel> & { name: string };
 /**
  * A policy as it is sent. A key left empty is the key left out, but
  * `overrides.allowedFields`: there the empty list forbids every override,
- * and the block left out forbids none.
+ * and the block left out forbids none. Its version is no part of what is edited.
  */
 export function cleanPolicy(policy: PolicyInput): PolicyInput {
-  const sent = clean(policy);
+  const sent = clean({ ...policy, uid: undefined, generation: undefined });
   return policy.overrides
     ? { ...sent, overrides: { allowedFields: policy.overrides.allowedFields } }
     : sent;

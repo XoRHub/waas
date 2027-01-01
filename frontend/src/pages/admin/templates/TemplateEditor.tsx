@@ -42,6 +42,7 @@ import { defaultPort, protocolLabel, protocolMetaOf } from '@/lib/viewers/regist
 import { toastSuccess, useToastStore } from '@/stores/toastStore';
 import type {
   DeploymentRecommendation,
+  ObjectVersion,
   PersistentVolumeClaimSpec,
   WorkspaceTemplate,
 } from '@/types';
@@ -121,12 +122,15 @@ type Problem = 'connection' | 'workload' | 'homeVolume';
  */
 export function TemplateEditor({
   isNew,
+  version,
   overhead,
   onClose,
   ...props
 }: {
   isNew: boolean;
   initial: TemplateInput;
+  /** The version of the stored template the form opened on. */
+  version?: ObjectVersion;
   /** A catalog image a new template starts from. */
   picked?: PickedImage;
   /** What runs beside the desktop of the stored template, as the server
@@ -537,6 +541,7 @@ export function TemplateEditor({
         isNew,
         input: {
           ...full,
+          ...version,
           // A windows VM takes no waas-agent and the form shows no agent
           // block there: one left by a linux edit is not submitted hidden.
           ...(full.os === 'windows' && {
