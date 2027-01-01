@@ -26,9 +26,30 @@ describe('overrideValues', () => {
   });
 });
 
+describe('a toleration row', () => {
+  const sent = (tolerations: object[]) =>
+    overrideValues({ ...overrideDraft(), tolerations }, all).tolerations;
+
+  it('is left out without a key: Kubernetes refuses it', () => {
+    expect(sent([{ operator: 'Equal' }, { operator: 'Equal', effect: 'NoSchedule' }, {}])).toEqual(
+      [],
+    );
+  });
+
+  it('is kept with a key, or when it tolerates every taint', () => {
+    const rows = [{ key: 'gpu', operator: 'Equal' }, { operator: 'Exists' }];
+    expect(sent(rows)).toEqual(rows);
+  });
+});
+
 describe('setOverrides', () => {
   it('keeps nothing of an empty draft: no empty schedule, no empty list', () => {
     expect(setOverrides(overrideValues(overrideDraft(), all))).toEqual({});
+  });
+
+  it('keeps nothing of a schedule emptied by the user', () => {
+    const draft = { ...overrideDraft(stored), schedule: null };
+    expect(setOverrides(overrideValues(draft, all))).not.toHaveProperty('schedule');
   });
 
   it('keeps what holds something', () => {

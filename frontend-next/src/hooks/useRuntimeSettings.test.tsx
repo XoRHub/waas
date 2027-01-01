@@ -157,6 +157,28 @@ describe('useRuntimeSettings', () => {
     expect(onApply).toHaveBeenCalledWith({ env: [{ name: 'A', value: '' }] });
   });
 
+  it('sends no toleration row left without a key', async () => {
+    const onApply = renderForm(workspace(undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Node placement' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await userEvent.type(screen.getAllByPlaceholderText('taint key')[1], 'gpu');
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ operator: 'Equal', key: 'gpu' }] });
+  });
+
+  it('removes a stored toleration row Kubernetes refuses', async () => {
+    const onApply = renderForm(
+      workspace({ tolerations: [{ operator: 'Equal' }, { key: 'gpu', operator: 'Exists' }] }),
+    );
+    await screen.findByRole('button', { name: /Node placement/ });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ key: 'gpu', operator: 'Exists' }] });
+  });
+
   it('untouched form sends nothing (null payload)', async () => {
     const onApply = renderForm(
       workspace({ labels: { team: 'blue' }, schedule: { timezone: 'Europe/Paris' } }),

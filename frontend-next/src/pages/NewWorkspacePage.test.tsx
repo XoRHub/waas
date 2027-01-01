@@ -1033,6 +1033,48 @@ describe('NewWorkspacePage', () => {
     }
   });
 
+  it('leaves a schedule emptied empty, and creates with the one of the template', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['schedule', 'tolerations'],
+        schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5'] },
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+      const timezone = screen.getByDisplayValue('Europe/Paris');
+      await userEvent.clear(screen.getByDisplayValue('0 8 * * 1-5'));
+      await userEvent.clear(timezone);
+      // Not the template's again.
+      expect(timezone).toHaveValue('');
+      expect(screen.queryByDisplayValue('0 8 * * 1-5')).toBeNull();
+      expect(screen.getByText("Left empty, the template's schedule applies.")).toBeVisible();
+      // A toleration row left as added is none.
+      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+      await goTo('Check');
+      expect(screen.getByText("The template's")).toBeInTheDocument();
+      await create();
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      // Never an empty schedule: it would count as an override.
+      expect(JSON.parse(JSON.stringify(apiMock.api.post.mock.calls[0][1]))).toStrictEqual({
+        templateRef: 'xfce',
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
   it('shows the template config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.

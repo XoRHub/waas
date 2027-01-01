@@ -1650,7 +1650,8 @@
     "cardUp": "starts {{when}}",
     "cardDown": "stops {{when}}",
     "invalidCron": "Invalid cron expression: {{cron}}",
-    "invalidTimezone": "Unknown IANA timezone"
+    "invalidTimezone": "Unknown IANA timezone",
+    "templateApplies": "Left empty, the template's schedule applies."
   },
   "tabs": {
     "scrollLeft": "More tabs to the left",

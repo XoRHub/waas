@@ -1650,7 +1650,8 @@
     "cardUp": "démarrage {{when}}",
     "cardDown": "arrêt {{when}}",
     "invalidCron": "Expression cron invalide : {{cron}}",
-    "invalidTimezone": "Timezone IANA inconnue"
+    "invalidTimezone": "Timezone IANA inconnue",
+    "templateApplies": "Laissée vide, la planification du modèle s’applique."
   },
   "tabs": {
     "scrollLeft": "Plus d'onglets à gauche",

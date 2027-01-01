@@ -10,7 +10,9 @@ export interface OverrideDraft {
   tolerations: Toleration[];
   labels: Record<string, string>;
   annotations: Record<string, string>;
-  schedule: WorkspaceSchedule | undefined;
+  /** null = emptied by the user: not to be filled again with the
+   * template's, which applies all the same. */
+  schedule: WorkspaceSchedule | null | undefined;
 }
 
 /** The same, as the API takes and stores it. */
@@ -49,9 +51,9 @@ export function overrideValues(draft: OverrideDraft, can: (field: string) => boo
   if (can('env')) values.env = fromEnvRows(draft.envRows);
   if (can('nodeSelector')) values.nodeSelector = draft.nodeSelector;
   if (can('tolerations')) {
-    values.tolerations = draft.tolerations.filter((tol) =>
-      Boolean(tol.key || tol.operator || tol.value || tol.effect),
-    );
+    // A row without a key is not a toleration yet, unless it tolerates
+    // every taint: Kubernetes refuses it, and the desktop with it.
+    values.tolerations = draft.tolerations.filter((tol) => tol.key || tol.operator === 'Exists');
   }
   if (can('metadata')) {
     values.labels = draft.labels;

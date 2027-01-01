@@ -118,7 +118,12 @@ export function useRuntimeSettings(workspace: Workspace): {
   const changes = () => {
     const input: UpdateOverridesInput = changedOverrides(
       overrideValues(draft, canOverride),
-      overrideValues(overrideDraft(openedValues), () => true),
+      // The stored tolerations as they are: a row the draft leaves out,
+      // not one Kubernetes takes, is a row to remove.
+      {
+        ...overrideValues(overrideDraft(openedValues), () => true),
+        tolerations: runtime?.tolerations,
+      },
     );
     if (canOverride('resources')) {
       if (customSizing) {

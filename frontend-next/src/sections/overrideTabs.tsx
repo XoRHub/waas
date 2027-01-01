@@ -48,11 +48,16 @@ export function overrideTabs({
   const content: Partial<Record<SectionId, (editable: boolean) => ReactNode>> = {
     resources: resources ? () => resources : undefined,
     schedule: (editable) => (
-      <ScheduleEditor
-        value={draft.schedule ?? templateSchedule}
-        onChange={(schedule) => onChange({ schedule })}
-        disabled={!editable}
-      />
+      <>
+        <ScheduleEditor
+          value={draft.schedule === null ? undefined : (draft.schedule ?? templateSchedule)}
+          onChange={(schedule) => onChange({ schedule: schedule ?? null })}
+          disabled={!editable}
+        />
+        {draft.schedule === null && templateSchedule && (
+          <p className="text-xs text-muted">{t('schedule.templateApplies')}</p>
+        )}
+      </>
     ),
     env: (editable) => (
       <div className="space-y-2">
