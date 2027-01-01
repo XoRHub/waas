@@ -250,6 +250,12 @@ main :has(.fill-page:not([hidden] *)) {
 ::view-transition-new(workspace-leave) {
   animation: picture-in 120ms 220ms linear both;
 }
+/* Firefox squeezes this picture where cover would start it outside the box. */
+@supports (-moz-appearance: none) {
+  ::view-transition-old(workspace-leave) {
+    object-position: 0 0;
+  }
+}
 /* The next page is there at once, the one that is left fades out over it. Own
    keyframes: the browser's add the two pictures up, which flashes white when
    only one of them fades. */
@@ -290,9 +296,12 @@ main :has(.fill-page:not([hidden] *)) {
 :root:has([data-slide='back']) {
   --slide: -1;
 }
-/* The page underneath is the new one already: a click goes to it. */
+/* The page underneath is the new one already: a click goes to it. The color:
+   without one, Firefox flashes that of <body> over the whole movement in the
+   dark theme. */
 ::view-transition {
   pointer-events: none;
+  background-color: var(--waas-canvas);
 }
 :root:has([data-slide])::view-transition-old(root) {
   display: none;

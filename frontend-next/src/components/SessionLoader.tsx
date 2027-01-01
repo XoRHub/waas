@@ -78,7 +78,11 @@ export function SessionLoader({
   );
 
   return (
-    <div className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: the desktop behind a wait may have the keyboard already
+    <div
+      onMouseDown={busy ? (e) => e.preventDefault() : undefined}
+      className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}
+    >
       <div className="session-loader h-full overflow-y-auto bg-canvas/50 text-ink">
         {/* Still there once done: the desktop fades in over it. */}
         <div

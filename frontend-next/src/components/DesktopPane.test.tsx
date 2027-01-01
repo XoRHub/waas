@@ -208,6 +208,26 @@ describe('DesktopPane', () => {
     expect(status.textContent).toBe('connect.disconnected');
   });
 
+  it('connects behind a held loader, which leaves the keyboard to the desktop', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    const ui = (hold: boolean) => (
+      <DesktopPane workspaceId="w1" onStateChange={onStateChange} hold={hold} />
+    );
+    const { rerender } = render(ui(true));
+    const status = screen.getByRole('status');
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].showFrame());
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    expect(status.textContent).toBe('connect.connecting');
+    // Its default prevented, a press moves no focus.
+    expect(fireEvent.mouseDown(status)).toBe(false);
+
+    rerender(ui(false));
+    expect(status.textContent).toBe('connect.connected');
+    expect(guac.instances).toHaveLength(1);
+  });
+
   it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
     const capabilities: SessionCapabilities = {
       clipboardCopy: true,
