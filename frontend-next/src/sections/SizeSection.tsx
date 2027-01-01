@@ -10,6 +10,7 @@ import {
   type QuotaShare,
   type Sizes,
   type SliderBounds,
+  type templateSizeIssue,
 } from '@/lib/sizing';
 import { FieldGroup } from '@/pages/admin/templates/fields';
 import { QuotaShares } from '@/sections/QuotaGauges';
@@ -27,6 +28,7 @@ export function SizeSection({
   custom,
   onCustom,
   templateSize,
+  templateIssue,
   size,
   bounds,
   onSize,
@@ -41,6 +43,8 @@ export function SizeSection({
   custom: boolean;
   onCustom: (custom: boolean) => void;
   templateSize: { cpu?: string; memory?: string };
+  /** Why it cannot be chosen. */
+  templateIssue?: ReturnType<typeof templateSizeIssue>;
   /** The size in force: the sliders' own when custom. */
   size: Sizes;
   bounds: Record<keyof Sizes, SliderBounds>;
@@ -60,13 +64,14 @@ export function SizeSection({
     const known = limits.map((limit) => limit[kind]).filter((n) => !Number.isNaN(n));
     return known.length > 0 ? [display(Math.min(...known))] : [];
   });
-  const choice = (value: boolean, label: string, hint: string) => (
-    <label className="flex items-start gap-2 text-sm text-ink">
+  const choice = (value: boolean, label: string, hint: string, disabled = false) => (
+    <label className={`flex items-start gap-2 text-sm ${disabled ? 'text-muted' : 'text-ink'}`}>
       <input
         type="radio"
         name={name}
         className="focus-ring mt-0.5 size-4 shrink-0"
         checked={custom === value}
+        disabled={disabled}
         onChange={() => onCustom(value)}
       />
       <span>
@@ -82,7 +87,12 @@ export function SizeSection({
           <p className="text-sm text-muted">{fixed}</p>
         ) : (
           <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-            {choice(false, t('portal.size.template'), showSizing(templateSize))}
+            {choice(
+              false,
+              t('portal.size.template'),
+              templateIssue ? t(`portal.size.${templateIssue}`) : showSizing(templateSize),
+              !!templateIssue,
+            )}
             {choice(true, t('portal.size.custom'), t('portal.size.customHint'))}
           </div>
         )}
@@ -100,6 +110,11 @@ export function SizeSection({
             onChange={(value) => onSize({ [kind]: value })}
           />
         ))}
+      {caps.length > 0 && (
+        <p className="text-sm text-muted">
+          {t('portal.size.cap', { size: new Intl.ListFormat(i18n.language).format(caps) })}
+        </p>
+      )}
       <QuotaShares
         rows={KINDS.flatMap(({ kind, display }) => {
           const share = shares[kind];
@@ -111,8 +126,6 @@ export function SizeSection({
           <>
             <p>
               {t('portal.size.hint')}
-              {caps.length > 0 &&
-                ` ${t('portal.size.cap', { size: new Intl.ListFormat(i18n.language).format(caps) })}`}
               {stopped && ` ${t('portal.size.stopped')}`}
             </p>
             {/* They are in the bars and in the server's verdict, not in the sliders. */}

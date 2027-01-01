@@ -24,6 +24,7 @@ import {
   parseSizing,
   sidecarSizes,
   sizingBounds,
+  templateSizeIssue,
   templateSizing,
   withSidecars,
   workspaceSizing,
@@ -347,6 +348,7 @@ export function useRuntimeSettings(workspace: Workspace): {
       custom={customSizing}
       onCustom={setCustomSizing}
       templateSize={templateSize}
+      templateIssue={template && templateSizeIssue(image, template.limits)}
       size={
         !resEditable
           ? currentSize

@@ -368,6 +368,8 @@
       "label": "Size",
       "template": "The template's",
       "custom": "Custom",
+      "noLimit": "It does not set both a CPU and a memory limit.",
+      "belowMin": "It is below the minimum this desktop needs.",
       "customHint": "Within what your policy allows",
       "quota": "Your quota",
       "over": "Exceeds by {{value}}",
@@ -421,8 +423,10 @@
         "memory": "This workspace needs {{need}} of memory, but you can use {{max}} at most.",
         "storage": "This workspace needs {{need}} of storage, but you can use {{max}} at most.",
         "computeFull": "Pause another workspace, or choose another template.",
+        "computeFullSmaller": "Pause another workspace, choose a smaller custom size, or choose another template.",
         "storageFull": "Delete a retained volume, or choose another template.",
-        "other": "Choose another template."
+        "other": "Choose another template.",
+        "otherSmaller": "Choose a smaller custom size, or another template."
       },
       "name": "Name",
       "emptyHome": "New empty volume, {{size}}",

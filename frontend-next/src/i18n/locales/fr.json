@@ -368,6 +368,8 @@
       "label": "Taille",
       "template": "Celle du modèle",
       "custom": "Personnalisée",
+      "noLimit": "Il ne fixe pas à la fois une limite de CPU et de mémoire.",
+      "belowMin": "Elle est sous le minimum nécessaire à ce bureau.",
       "customHint": "Dans la limite de votre politique",
       "quota": "Votre quota",
       "over": "Dépasse de {{value}}",
@@ -421,8 +423,10 @@
         "memory": "Cet espace demande {{need}} de mémoire, mais vous pouvez en utiliser {{max}} au plus.",
         "storage": "Cet espace demande {{need}} de stockage, mais vous pouvez en utiliser {{max}} au plus.",
         "computeFull": "Mettez un autre espace en pause, ou choisissez un autre modèle.",
+        "computeFullSmaller": "Mettez un autre espace en pause, choisissez une taille personnalisée plus petite ou un autre modèle.",
         "storageFull": "Supprimez un volume conservé, ou choisissez un autre modèle.",
-        "other": "Choisissez un autre modèle."
+        "other": "Choisissez un autre modèle.",
+        "otherSmaller": "Choisissez une taille personnalisée plus petite, ou un autre modèle."
       },
       "name": "Nom",
       "emptyHome": "Nouveau volume vide, {{size}}",

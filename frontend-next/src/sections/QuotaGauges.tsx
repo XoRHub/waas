@@ -153,10 +153,7 @@ export function QuotaShares({ rows, hint }: { rows: QuotaShareRow[]; hint: React
   if (known.length === 0) return null;
   return (
     <FieldGroup label={t('portal.size.quota')}>
-      <div
-        aria-live="polite"
-        className="grid max-w-120 grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-6.5 gap-y-3 text-sm text-ink"
-      >
+      <div className="grid max-w-120 grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-6.5 gap-y-3 text-sm text-ink">
         {known.map((row) => (
           <ShareBar key={row.label} {...row} />
         ))}
@@ -198,7 +195,7 @@ function ShareBar({ label, limit, others, own, display }: QuotaShareRow) {
         />
         <div className="absolute inset-y-0 -ml-px w-0.5 bg-ink" style={{ left: width(limit) }} />
       </div>
-      <p className={over > 0 ? 'font-semibold text-danger' : 'text-muted'}>
+      <p aria-live="polite" className={over > 0 ? 'font-semibold text-danger' : 'text-muted'}>
         {t(`portal.size.${over > 0 ? 'over' : over === 0 ? 'none' : 'left'}`, {
           value: display(Math.abs(over)),
         })}

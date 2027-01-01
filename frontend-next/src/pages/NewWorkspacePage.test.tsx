@@ -195,6 +195,46 @@ describe('NewWorkspacePage', () => {
       },
     );
 
+    it('sends nothing for a template that fits, left untouched', async () => {
+      const form = await open(sized);
+      try {
+        expect(await form.create()).toBeUndefined();
+      } finally {
+        form.restore();
+      }
+    });
+
+    const template = () => screen.findByRole('radio', { name: /^The template's/ });
+    it.each([
+      ['it lacks a limit', { limits: { memory: '4Gi' } }, {}, /not set both/],
+      ['it is below the image minimum', sized, { min: { cpu: '3' } }, /below the minimum/],
+    ])('does not offer the template size when %s', async (_what, sizing, image, reason) => {
+      const form = await open(sizing, {}, image);
+      try {
+        await goTo('Size');
+        expect(await template()).toBeDisabled();
+        expect(await template()).toHaveAccessibleName(reason);
+        expect(screen.getByRole('radio', { name: /^Custom/ })).toBeChecked();
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('offers a template size over a maximum, and a smaller one in its place', async () => {
+      const form = await open(sized, { perWorkspace: { cpu: '1' } });
+      try {
+        await goTo('Size');
+        // The cap is said without an aggregate quota too.
+        expect(screen.queryByRole('group', { name: 'Your quota' })).toBeNull();
+        expect(screen.getByText('A workspace is entitled to 1 vCPU at most.')).toBeInTheDocument();
+        expect(await template()).toBeEnabled();
+        await userEvent.click(await template());
+        expect(screen.getByText(/Choose a smaller custom size, or another/)).toBeInTheDocument();
+      } finally {
+        form.restore();
+      }
+    });
+
     const requests = { requests: { cpu: '2', memory: '4Gi' } };
     it.each([
       [

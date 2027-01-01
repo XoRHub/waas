@@ -123,8 +123,21 @@ export const keepStored = (
     : { min: Math.min(bounds.min, value), max: Math.max(bounds.max, value), initial: value };
 };
 
-// Whether a template's limits sit within every cap unchanged. The slider
-// floors are a UI default, not a bound: only the image declares a minimum.
+// Why a template's own size cannot be chosen: a limit is missing, or one is
+// below what the image needs. Over a maximum it can: pausing makes room, and
+// the page says by how much. The slider floors are a UI default, not a bound.
+export function templateSizeIssue(
+  image?: CatalogImage,
+  limits?: Record<string, string>,
+): 'noLimit' | 'belowMin' | undefined {
+  const size = parseSizing(limits ?? {});
+  if (Number.isNaN(size.cpu + size.memory)) return 'noLimit';
+  const min = parseSizing(image?.min ?? {});
+  // An absent bound is NaN: it compares false.
+  return size.cpu < min.cpu || size.memory < min.memory ? 'belowMin' : undefined;
+}
+
+// Whether a template's limits sit within every cap unchanged.
 export function limitsFit({
   image,
   quota,
@@ -141,13 +154,9 @@ export function limitsFit({
     const value = read(limits?.[kind]);
     const maxes = [read(image?.max?.[kind]), read(quota?.perWorkspace?.[kind]), left[kind] ?? NaN];
     // An absent bound is NaN: it compares false.
-    return (
-      !Number.isNaN(value) &&
-      !(value < read(image?.min?.[kind])) &&
-      !maxes.some((max) => value > max)
-    );
+    return !maxes.some((max) => value > max);
   };
-  return fits('cpu', parseCpu) && fits('memory', parseMemory);
+  return !templateSizeIssue(image, limits) && fits('cpu', parseCpu) && fits('memory', parseMemory);
 }
 
 // The amounts over their tightest cap: what the admission would refuse. An

@@ -300,7 +300,42 @@ describe('useRuntimeSettings', () => {
     expect(screen.getByText('Nothing will remain')).toBeInTheDocument();
   });
 
+  it('shows the size and the quota, with nothing to choose, without the right', async () => {
+    apiMock.route('/api/v1/workspace-templates', [template([])]);
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { cpu: '8' },
+      used: { cpu: '5' },
+    });
+    renderForm(workspace({ resources: { cpu: '2', memory: '4Gi' } }));
+    expect(await screen.findByText('5 / 8 vCPU')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it.each([
+    ['without both limits', { cpu: '2' }, {}, /not set both/, false],
+    [
+      'below the image minimum',
+      { cpu: '2', memory: '4Gi' },
+      { min: { cpu: '3' } },
+      /below the minimum/,
+      false,
+    ],
+    ['over the image maximum', { cpu: '2', memory: '4Gi' }, { max: { cpu: '1' } }, /2 vCPU/, true],
+  ])('a template size %s', async (_what, limits, image, hint, offered) => {
+    apiMock.route('/api/v1/workspace-templates', [{ ...template(['resources']), limits }]);
+    apiMock.route('/api/v1/catalog', [{ templates: ['xfce'], ...image }]);
+    renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
+    const radio = await screen.findByRole('radio', { name: /^The template's/ });
+    await waitFor(() => expect(radio).toHaveAccessibleName(hint));
+    expect(radio.matches(':disabled')).toBe(!offered);
+  });
+
   it('counts what was saved as stored, a cleared group included', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      { ...template(['resources', 'schedule']), limits: { cpu: '2', memory: '4Gi' } },
+    ]);
     const onApply = renderForm(
       workspace({ resources: { cpu: '1', memory: '1Gi' }, schedule: { timezone: 'UTC' } }),
     );

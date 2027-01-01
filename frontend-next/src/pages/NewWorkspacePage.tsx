@@ -70,6 +70,7 @@ import {
   parseSizing,
   sidecarSizes,
   sizingBounds,
+  templateSizeIssue,
   templateSizing,
   type SliderBounds,
 } from '@/lib/sizing';
@@ -228,12 +229,14 @@ export function NewWorkspacePage() {
   // template's whole block, and one left out would run without a limit. It
   // sets requests = limits: the template's own requests, when lower, cannot
   // be kept.
+  const templateIssue = templateSizeIssue(image, template?.limits);
   const custom =
     resizable &&
-    (draft.custom ??
-      (draft.cpu !== null ||
-        draft.memory !== null ||
-        !limitsFit({ image, quota: q, limits: template?.limits, left })));
+    (!!templateIssue ||
+      (draft.custom ??
+        (draft.cpu !== null ||
+          draft.memory !== null ||
+          !limitsFit({ image, quota: q, limits: template?.limits, left }))));
 
   // The quota moves while the form is open: a move stays within today's bounds.
   const within = (v: number | null, b: SliderBounds) =>
@@ -340,7 +343,8 @@ export function NewWorkspacePage() {
           : kind === 'storage'
             ? 'storageFull'
             : 'computeFull';
-      return `${t(`portal.create.over.${kind}`, { need: show(need), max: show(max) })} ${t(`portal.create.over.${advice}`)}`;
+      const smaller = resizable && !custom && kind !== 'storage' ? 'Smaller' : '';
+      return `${t(`portal.create.over.${kind}`, { need: show(need), max: show(max) })} ${t(`portal.create.over.${advice}${smaller}`)}`;
     }),
   ];
 
@@ -508,6 +512,7 @@ export function NewWorkspacePage() {
       custom={custom}
       onCustom={(custom) => patch({ custom })}
       templateSize={templateSize}
+      templateIssue={templateIssue}
       size={size}
       bounds={{ cpu: cpuBounds, memory: memBounds }}
       onSize={patch}
@@ -724,7 +729,7 @@ export function NewWorkspacePage() {
             {
               label: t('portal.quotaStorage'),
               limit: parseMemory(storageLimit),
-              others: storageUsed - (homeVolume ? homeStorage : 0),
+              others: Math.max(storageUsed - (homeVolume ? homeStorage : 0), 0),
               own: homeStorage,
               display: displayMemory,
             },

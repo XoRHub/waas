@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogImage, QuotaStatus } from '@/types';
-import { clampRange, overCaps, sizingBounds, templateSizing } from './sizing';
+import {
+  clampRange,
+  computeQuota,
+  limitsFit,
+  overCaps,
+  sizingBounds,
+  templateSizeIssue,
+  templateSizing,
+  withSidecars,
+} from './sizing';
 
 describe('clampRange', () => {
   it('caps the max at the tightest of image/policy/remaining', () => {
@@ -55,6 +64,42 @@ describe('sizingBounds', () => {
       min: 512 * 1024 ** 2,
       max: 512 * 1024 ** 2,
       initial: 512 * 1024 ** 2,
+    });
+  });
+});
+
+describe('templateSizeIssue', () => {
+  const image = { min: { cpu: '1' }, max: { cpu: '2' } } as unknown as CatalogImage;
+  it.each([
+    ['no limits', undefined, 'noLimit', false],
+    ['one limit only', { cpu: '1' }, 'noLimit', false],
+    ['below the image minimum', { cpu: '500m', memory: '1Gi' }, 'belowMin', false],
+    ['within the bounds', { cpu: '1', memory: '1Gi' }, undefined, true],
+    ['over a maximum only', { cpu: '3', memory: '1Gi' }, undefined, false],
+  ])('%s', (_what, limits, issue, fits) => {
+    const size = limits as Record<string, string> | undefined;
+    expect(templateSizeIssue(image, size)).toBe(issue);
+    expect(limitsFit({ image, limits: size, left: {} })).toBe(fits);
+  });
+});
+
+describe('a size known in part', () => {
+  const sidecars = { cpu: 500, memory: 10 };
+  const partly = { cpu: 2000, memory: NaN };
+
+  it('takes no sidecars', () => {
+    expect(withSidecars(partly, sidecars)).toEqual(partly);
+    expect(withSidecars({ cpu: 2000, memory: 5 }, sidecars)).toEqual({ cpu: 2500, memory: 15 });
+  });
+
+  it('gives back to the quota only the amount that is known', () => {
+    const quota = {
+      limits: { cpu: '8', memory: '100' },
+      used: { cpu: '5', memory: '40' },
+    } as unknown as QuotaStatus;
+    expect(computeQuota(quota, sidecars, partly)).toEqual({
+      shares: { cpu: { limit: 8000, others: 3000 }, memory: { limit: 100, others: 40 } },
+      left: { cpu: 4500, memory: 50 },
     });
   });
 });
