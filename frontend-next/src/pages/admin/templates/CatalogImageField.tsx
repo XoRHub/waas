@@ -111,7 +111,9 @@ export function CatalogImageField({
   const optionId = (i: number) => `${listId}-${i}`;
 
   const catalogs = (images.data?.data ?? []).filter((c) => c.enabled);
-  const selected = catalogs.find((c) => c.name === catalogName);
+  // The catalog of a picked image takes over the one chosen in the menu,
+  // until something is typed.
+  const selected = catalogs.find((c) => c.name === (origin || catalogName));
   const entries = catalogEntries(catalogs);
   const searched = selected ? entries.filter((e) => e.catalog === selected) : entries;
   // A failed load counts nothing, and says nothing of a pick: it waits for data.
@@ -214,6 +216,7 @@ export function CatalogImageField({
 
   const selectCatalog = (id: string) => {
     setCatalogName(id === ALL ? '' : id);
+    setOrigin('');
     setBrowsing(true);
     const own = entries.filter((e) => e.catalog.name === id);
     // Single-image mode: there is exactly one image to offer, no
@@ -261,10 +264,7 @@ export function CatalogImageField({
   const found = read ? lookUp(picked) : undefined;
   // Adjusted while rendering: the catalog is browsed, as after a click.
   const from = found?.entry.catalog.name;
-  if (from && !image && (catalogName !== from || origin !== from)) {
-    setCatalogName(from);
-    setOrigin(from);
-  }
+  if (from && !image && origin !== from) setOrigin(from);
   useEffect(() => {
     if (!picked || !read) return;
     // Never over what was typed while the catalogs were read.

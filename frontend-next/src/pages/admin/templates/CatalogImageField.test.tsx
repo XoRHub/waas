@@ -283,6 +283,17 @@ describe('CatalogImageField', () => {
     expect(screen.queryByRole('listbox', { name: en.admin.templatesPage.image })).toBeNull();
   });
 
+  it('moves the catalog menu to the one of the picked image, until something is typed', async () => {
+    renderField();
+    const menu = () => screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog });
+    await userEvent.click(imageInput());
+    await userEvent.click((await screen.findAllByRole('option'))[0]!);
+    expect(menu()).toHaveTextContent('Browsers');
+
+    await userEvent.type(imageInput(), 'x');
+    expect(menu()).toHaveTextContent('All catalogs');
+  });
+
   it('shows a catalog chosen after a pick whole, until something is typed', async () => {
     renderField('registry.test/not-listed:1');
     await openPicker();
@@ -684,8 +695,9 @@ describe('CatalogImageField', () => {
       await userEvent.click(apply()!);
       expect(onApplyRecommendation).toHaveBeenLastCalledWith(betaRecommendation, ['kasmvnc']);
       await userEvent.click(imageInput());
+      // The menu followed the pick: its catalog alone is listed.
+      expect(screen.queryByRole('option', { name: /One/ })).toBeNull();
       expect(screen.getByRole('option', { name: /Two/ })).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByRole('option', { name: /One/ })).toHaveAttribute('aria-selected', 'false');
     });
 
     it('ranks the same name in the order of the catalogs, however long their registry', async () => {
