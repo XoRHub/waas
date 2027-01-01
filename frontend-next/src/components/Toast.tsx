@@ -9,9 +9,10 @@ export const SUCCESS_MS = 2600;
 /** A longer message carries an instruction: time to read it. */
 export const successMs = (message: string) => Math.max(SUCCESS_MS, message.length * 80);
 
-// Top right, below the page header: the bottom and the top centre of a
-// session belong to the idle warning and the connect warnings.
-const PLACE = 'fixed right-4 top-20 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md';
+// Top right, below the page header, which wraps on a phone: the bottom and the
+// top centre of a session belong to the idle warning and the connect warnings.
+const PLACE =
+  'fixed right-4 top-[max(5rem,var(--header-height,0px)+0.5rem)] z-50 max-w-[calc(100vw-2rem)] sm:max-w-md';
 // `toast`: above a page that slides (index.css).
 const BOX = 'toast rounded-control px-4 py-3 text-sm shadow-lg';
 

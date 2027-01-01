@@ -1,7 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { PortalHeader } from '@/components/PortalHeader';
-import { ScrollMemory } from '@/components/ScrollMemory';
+import { HeaderFrame } from '@/components/PageFrame';
 import { useEvents } from '@/hooks/useEvents';
 import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
 import { useSlide } from '@/hooks/useSlide';
@@ -29,14 +28,12 @@ export function AdminLayout() {
   useEvents(); // live fleet updates (SSE), polling as fallback
 
   return (
-    <div className="flex flex-1 flex-col">
-      <ScrollMemory />
-      <PortalHeader active="admin" remoteEnabled={remoteEnabled} onSelect={toPortal} />
+    <HeaderFrame active="admin" remoteEnabled={remoteEnabled} onSelect={toPortal}>
       {/* Narrow screens: the sections wrap above the page. */}
       <div className="flex flex-1 flex-col gap-4 px-3 py-6 sm:px-5 md:px-10 md:py-9 lg:flex-row lg:items-start lg:gap-6">
         <nav
           aria-label={t('admin.title')}
-          className="panel flex shrink-0 flex-wrap gap-1 p-2.5 lg:sticky lg:top-6 lg:w-52 lg:flex-col"
+          className="panel flex shrink-0 flex-wrap gap-1 p-2.5 lg:sticky lg:top-header-6 lg:w-52 lg:flex-col"
         >
           {SECTIONS.map(([to, label]) => (
             <NavLink
@@ -57,6 +54,6 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
-    </div>
+    </HeaderFrame>
   );
 }

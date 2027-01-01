@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
+import { PageBar } from '@/components/PageBar';
 import { ProductVersion } from '@/components/ProductVersion';
 import { UserMenu } from '@/components/UserMenu';
 import { useBranding } from '@/hooks/useApi';
@@ -42,7 +43,10 @@ export function PortalHeader({
   );
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:px-10 lg:justify-start">
+    <PageBar
+      bar="header"
+      className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line px-5 py-4 md:px-10 lg:justify-start"
+    >
       <div
         className={`relative flex shrink-0 flex-col ${uploadedLogo ? 'items-center' : 'items-start'}`}
       >
@@ -67,6 +71,6 @@ export function PortalHeader({
       <div className="lg:ml-auto">
         <UserMenu />
       </div>
-    </header>
+    </PageBar>
   );
 }
