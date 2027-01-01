@@ -239,7 +239,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.imageCatalog }),
     );
     await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: en.admin.templatesPage.image }), {
+    fireEvent.change(screen.getByRole('combobox', { name: en.admin.templatesPage.image }), {
       target: { value: 'ghcr.io/acme/firefox:128' },
     });
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
@@ -428,7 +428,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
     );
     await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
   };
-  const imageInput = () => screen.getByRole('textbox', { name: en.admin.templatesPage.image });
+  const imageInput = () => screen.getByRole('combobox', { name: en.admin.templatesPage.image });
   const expectKasmvncOnly = () => {
     expect(screen.getByRole('button', { name: /kasmvnc/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^vnc/ })).toBeNull();
@@ -770,7 +770,7 @@ describe('TemplateEditor — architecture nodeSelector prefill', () => {
 
     // Chromium is multi-arch: the stale constraint is removed (and the
     // now-empty workload text clears entirely).
-    await userEvent.clear(screen.getByRole('textbox', { name: en.admin.templatesPage.image }));
+    await userEvent.clear(screen.getByRole('combobox', { name: en.admin.templatesPage.image }));
     await selectImage(/Chromium/);
     expect(workloadYaml()).not.toContain('kubernetes.io/arch');
   });
@@ -790,7 +790,7 @@ describe('TemplateEditor — architecture nodeSelector prefill', () => {
     expect(workloadYaml()).toContain('zone: eu-west');
     expect(workloadYaml()).toContain('kubernetes.io/arch: amd64');
 
-    await userEvent.clear(screen.getByRole('textbox', { name: en.admin.templatesPage.image }));
+    await userEvent.clear(screen.getByRole('combobox', { name: en.admin.templatesPage.image }));
     await selectImage(/Chromium/);
     expect(workloadYaml()).toContain('zone: eu-west');
     expect(workloadYaml()).not.toContain('kubernetes.io/arch');
@@ -915,7 +915,7 @@ describe('TemplateEditor — a new template, step by step', () => {
     await next();
     at('desktop');
     expect(screen.getByLabelText(tp.displayName)).toBeInvalid();
-    fireEvent.change(screen.getByRole('textbox', { name: tp.image }), {
+    fireEvent.change(screen.getByRole('combobox', { name: tp.image }), {
       target: { value: 'img:1' },
     });
     fireEvent.change(screen.getByLabelText(tp.displayName), { target: { value: 'Fresh' } });
@@ -1158,6 +1158,33 @@ describe('TemplateEditor — the whole template as YAML', () => {
     await mode(en.admin.editor.modeForm);
     await userEvent.click(saveButton());
     expect(saved()).toEqual(changed);
+  });
+
+  it('keeps the catalog picked from while the YAML is only read; a template edited there has it chosen again', async () => {
+    const image = 'ghcr.io/acme/firefox:128';
+    const twin = { ...catalogs[0], name: 'twin', displayName: 'Twin' };
+    apiMock.route('/api/v1/admin/images', [catalogs[0], twin]);
+    open({ ...rich, image });
+    const apply = () => screen.queryByRole('button', { name: tp.applyRecommendation });
+    await screen.findByText('All catalogs (4 images)');
+    expect(apply()).toBeNull();
+    await userEvent.click(screen.getByRole('combobox', { name: tp.image }));
+    await userEvent.click(screen.getByRole('option', { name: /Firefox.*Twin/ }));
+    expect(apply()).toBeInTheDocument();
+
+    await mode('YAML');
+    await mode(en.admin.editor.modeForm);
+    expect(apply()).toBeInTheDocument();
+
+    // Mounted anew: the image is a typed one, two catalogs list it.
+    await mode('YAML');
+    type(editor().value.replace('Every field', 'Typed in YAML'));
+    await mode(en.admin.editor.modeForm);
+    expect(screen.getByRole('combobox', { name: tp.image })).toHaveValue(image);
+    expect(apply()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: tp.imageCatalog }));
+    await userEvent.click(screen.getByRole('option', { name: /^Twin/ }));
+    expect(apply()).toBeInTheDocument();
   });
 
   it('saves from the YAML itself, by the rules of the form', async () => {

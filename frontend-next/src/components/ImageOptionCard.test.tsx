@@ -118,4 +118,9 @@ describe('ImageOptionCard', () => {
     expect(screen.queryByText('Hardened')).toBeNull();
     expect(screen.queryByText('Normal')).toBeNull();
   });
+
+  it('shows no logo for icon={null}', () => {
+    render(<ImageOptionCard title="All catalogs" icon={null} />);
+    expect(document.querySelector('img')).toBeNull();
+  });
 });

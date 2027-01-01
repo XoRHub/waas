@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { DiscoveredImage } from '@/types';
+import type { CatalogImage, DiscoveredImage } from '@/types';
 
 export const discoveredTitle = (d: DiscoveredImage) => d.displayName || d.app || d.image;
 
@@ -44,4 +44,23 @@ export function groupDiscovered(rows: DiscoveredImage[]): DiscoveredGroup[] {
     if (row.image === key) group.defaultRow = row;
   }
   return groups;
+}
+
+/** An entry with the catalog that lists it. */
+export interface CatalogEntry extends DiscoveredGroup {
+  catalog: CatalogImage;
+}
+
+/**
+ * The entries of several catalogs, grouped catalog by catalog: two that
+ * list the same image keep an entry each. A single-image catalog is one
+ * entry, its own image.
+ */
+export function catalogEntries(catalogs: CatalogImage[]): CatalogEntry[] {
+  return catalogs.flatMap((catalog) => {
+    const { image, displayName, description } = catalog;
+    const own = image ? [{ image, displayName, description }] : [];
+    const rows = catalog.discovered?.length ? catalog.discovered : own;
+    return groupDiscovered(rows).map((group) => ({ ...group, catalog }));
+  });
 }

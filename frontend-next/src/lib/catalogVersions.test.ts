@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DiscoveredImage } from '@/types';
-import { groupDiscovered } from './catalogVersions';
+import type { CatalogImage, DiscoveredImage } from '@/types';
+import { catalogEntries, groupDiscovered } from './catalogVersions';
 
 const row = (image: string, defaultImage?: string): DiscoveredImage => ({ image, defaultImage });
 
@@ -31,6 +31,29 @@ describe('groupDiscovered', () => {
     const second = row('x:1', 'x:missing');
     expect(groupDiscovered([first, second])).toEqual([
       { defaultRow: first, rows: [first, second] },
+    ]);
+  });
+});
+
+describe('catalogEntries', () => {
+  const catalog = (name: string, rest: Partial<CatalogImage>): CatalogImage => ({
+    name,
+    displayName: name,
+    enabled: true,
+    ...rest,
+  });
+
+  it('groups per catalog, and makes a single-image catalog one entry', () => {
+    const versions = [row('ff:1.1', 'ff:1.1'), row('ff:1.0', 'ff:1.1')];
+    const a = catalog('a', { discovered: versions });
+    const b = catalog('b', { discovered: versions });
+    const single = catalog('single', { image: 'x:1' });
+    const unsynced = catalog('unsynced', { registry: 'ghcr.io/acme/' });
+    const entries = catalogEntries([a, b, single, unsynced]);
+    expect(entries.map((e) => [e.catalog.name, e.rows.map((r) => r.image)])).toEqual([
+      ['a', ['ff:1.1', 'ff:1.0']],
+      ['b', ['ff:1.1', 'ff:1.0']],
+      ['single', ['x:1']],
     ]);
   });
 });
