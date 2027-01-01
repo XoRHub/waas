@@ -461,6 +461,18 @@ describe('SessionOverlay reconnect params', () => {
 
     await userEvent.click(screen.getByText('Hide advanced settings'));
     expect(screen.queryByRole('textbox', { name: 'encodings' })).toBeNull();
+
+    // A hidden pending change is counted, a reset to empty included, and
+    // the reopened menu shows it.
+    await userEvent.click(screen.getByText('Show the 2 advanced settings'));
+    const field = screen.getByRole('textbox', { name: 'encodings' });
+    await userEvent.type(field, 'x');
+    await userEvent.clear(field);
+    await userEvent.click(screen.getByText('Hide advanced settings'));
+    expect(screen.getByText('Show the 2 advanced settings (1 changed)')).toBeInTheDocument();
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    await userEvent.click(screen.getByTitle(/session menu/i));
+    expect(await screen.findByRole('textbox', { name: 'encodings' })).toBeInTheDocument();
   });
 });
 

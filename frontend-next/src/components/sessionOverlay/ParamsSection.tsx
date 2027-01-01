@@ -29,6 +29,8 @@ export function ParamsSection({
   // Shown too when one of them holds the change that is not applied yet.
   const [open, setOpen] = useState(() => advanced.some((p) => p.name in draft));
   if (params.length === 0) return null;
+  // Applied with the rest, so said when hidden. A reset is "" in the draft.
+  const hiddenCount = open ? 0 : advanced.filter((p) => p.name in draft || saved[p.name]).length;
   const changed = Object.keys(draft).length > 0;
   return (
     <Section
@@ -39,7 +41,7 @@ export function ParamsSection({
       wide
     >
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(11rem,100%),1fr))] items-end gap-x-4 gap-y-3.5">
-        {(open ? params : params.filter((p) => !advanced.includes(p))).map((pm) => (
+        {(open ? params : params.filter((p) => p.tier !== 'advanced')).map((pm) => (
           <ParamField
             key={pm.name}
             stacked
@@ -61,6 +63,7 @@ export function ParamsSection({
             {open
               ? t('protocolTabs.hideAdvanced')
               : t('overlay.showAdvanced', { count: advanced.length })}
+            {hiddenCount > 0 && ` (${t('protocolTabs.changed', { count: hiddenCount })})`}
           </button>
         )}
         <button
