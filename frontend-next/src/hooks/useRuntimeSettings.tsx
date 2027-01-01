@@ -186,7 +186,7 @@ export function useRuntimeSettings(workspace: Workspace): {
       fixed={
         resEditable
           ? undefined
-          : t('portal.fixedSizing', {
+          : t(hadResources ? 'portal.fixedSizingSaved' : 'portal.fixedSizing', {
               cpu: displayCpu(cpuBounds.initial),
               memory: displayMemory(memBounds.initial),
             })

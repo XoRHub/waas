@@ -152,6 +152,7 @@
     "namespacePreview": "Workloads namespace:",
     "quotaStorage": "Storage",
     "fixedSizing": "Sizing set by the template: {{cpu}} vCPU, {{memory}} (your policy does not allow custom sizing)",
+    "fixedSizingSaved": "Size saved for this workspace, not the template's: {{cpu}} vCPU, {{memory}} (your policy does not allow custom sizing)",
     "events": {
       "menu": "Events",
       "title": "Events “{{name}}”",
