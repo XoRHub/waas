@@ -46,7 +46,7 @@ export function CardPreview({
         </div>
         {/* With the badge, narrower sides: it holds on the line of the size. */}
         <div
-          className={`card-body space-y-1.5 rounded-b-card pt-4 pb-4.5 ${ready ? 'px-3' : 'px-4.5'}`}
+          className={`card-body space-y-1.5 rounded-b-card pt-4 pb-4.5 ${ready ? 'px-2.5' : 'px-4.5'}`}
         >
           <p className="text-[17px] font-bold break-words text-ink">{name}</p>
           {description && (
