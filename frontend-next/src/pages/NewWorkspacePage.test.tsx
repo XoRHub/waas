@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { address, browserBack, portalTab, renderPage } from '@/test/page';
+import { address, browserBack, browserForward, portalTab, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { keepsItsSteps, noStepButton, stepButton, stepStates } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
@@ -1128,7 +1128,10 @@ describe('steps and address', () => {
     expect(portalTab()).toBe('volumes');
   });
 
-  it('keeps its steps accepted on the way back, each holding what it needs', async () => {
+  // One delegated `depth` setting, capped at 32: a field of Options to spoil.
+  const depth = () => screen.getByRole('spinbutton');
+  const typeDepth = (value: string) => fireEvent.change(depth(), { target: { value } });
+  const withDepth = async (run: () => Promise<void>) => {
     apiMock.route('/api/v1/workspace-templates', [
       template('xfce', 'XFCE Desktop', {
         allowedOverrides: ['protocolParams'],
@@ -1142,24 +1145,40 @@ describe('steps and address', () => {
         params: [{ name: 'depth', kind: 'int', max: 32, tier: 'ui', category: 'display' }],
       },
     ]);
-    const depth = () => screen.getByRole('spinbutton');
-    const type = (value: string) => fireEvent.change(depth(), { target: { value } });
     try {
       openPage();
       await pick(/XFCE Desktop/);
       await goTo('Options');
-      type('16');
+      typeDepth('16');
       await goTo('Check');
-      await keepsItsSteps({
-        names: ['Desktop', 'Options', 'Check'],
-        spoil: () => type('99'),
-        mend: () => type('24'),
-        kept: () => expect(depth()).toHaveValue(16),
-      });
+      await run();
     } finally {
       apiMock.route('/api/v1/meta/protocols', meta.data);
     }
-  });
+  };
+
+  it('keeps its steps accepted on the way back, each holding what it needs', () =>
+    withDepth(() =>
+      keepsItsSteps({
+        names: ['Desktop', 'Options', 'Check'],
+        spoil: () => typeDepth('99'),
+        mend: () => typeDepth('24'),
+        kept: () => expect(depth()).toHaveValue(16),
+      }),
+    ));
+
+  it('does not create over a field spoiled before a browser Forward to Check', () =>
+    withDepth(async () => {
+      await browserBack();
+      await waitFor(() => expect(step()).toBe('Options'));
+      typeDepth('99');
+      await browserForward();
+      await waitFor(() => expect(step()).toBe('Check'));
+      await userEvent.click(action());
+      await waitFor(() => expect(step()).toBe('Options'));
+      expect(depth()).toBeVisible();
+      expect(apiMock.api.post).not.toHaveBeenCalled();
+    }));
 
   it('accepts the steps anew once the template changes, one that appears not reached', async () => {
     apiMock.route('/api/v1/workspace-templates', [
