@@ -118,24 +118,24 @@ function highlight(line: string): ReactNode {
     const rest = code.slice(indent.length + key.length + colon.length);
     nodes.push(
       indent,
-      <span key="k" className="text-sky-700 dark:text-sky-300">
+      <span key="k" className="text-primary-ink">
         {key}
       </span>,
       colon,
-      <span key="v" className="text-amber-700 dark:text-amber-200">
+      <span key="v" className="text-wait-fg">
         {rest}
       </span>,
     );
   } else {
     nodes.push(
-      <span key="v" className="text-amber-700 dark:text-amber-200">
+      <span key="v" className="text-wait-fg">
         {code}
       </span>,
     );
   }
   if (trailer) {
     nodes.push(
-      <span key="c" className="text-slate-400 dark:text-slate-500">
+      <span key="c" className="text-muted">
         {trailer}
       </span>,
     );
@@ -157,6 +157,8 @@ export function YamlEditor({
   validate,
   readOnly = false,
   placeholder,
+  label,
+  quiet = false,
 }: {
   value: string;
   onChange: (text: string) => void;
@@ -168,6 +170,10 @@ export function YamlEditor({
   /** Keeps native selection/scroll/copy; only blocks typing. */
   readOnly?: boolean;
   placeholder?: string;
+  /** Names the editor where no visible label does. */
+  label?: string;
+  /** Holds the issue list back: nothing typed yet. */
+  quiet?: boolean;
 }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -221,7 +227,7 @@ export function YamlEditor({
   return (
     <div className={fill ? 'flex flex-1 flex-col' : undefined}>
       <div
-        className={`relative overflow-hidden rounded-md border border-slate-300 bg-white font-mono text-xs leading-5 dark:border-slate-600 dark:bg-slate-900 ${fill ? 'flex-1' : ''}`}
+        className={`relative overflow-hidden rounded-control border border-line-strong bg-surface font-mono text-xs leading-5 ${fill ? 'flex-1' : ''}`}
         style={{ [fill ? 'minHeight' : 'height']: `${rows * 1.25 + 1.5}rem` }}
       >
         {/* Highlighted mirror (behind the transparent textarea). */}
@@ -231,11 +237,9 @@ export function YamlEditor({
           className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre py-2"
         >
           {lines.map((line, i) => (
-            <div key={i} className={`flex ${badLines.has(i + 1) ? 'bg-red-500/10' : ''}`}>
-              <span className="w-10 shrink-0 select-none pr-2 text-right text-slate-300 dark:text-slate-600">
-                {i + 1}
-              </span>
-              <span className="pr-3 text-slate-800 dark:text-slate-100">
+            <div key={i} className={`flex ${badLines.has(i + 1) ? 'bg-error/10' : ''}`}>
+              <span className="w-10 shrink-0 select-none pr-2 text-right text-muted">{i + 1}</span>
+              <span className="pr-3 text-ink">
                 {highlight(line)}
                 {'\n'}
               </span>
@@ -255,6 +259,7 @@ export function YamlEditor({
             setFocused(false);
             setReleased(false);
           }}
+          aria-label={label}
           aria-describedby={readOnly ? undefined : hintId}
           onScroll={syncScroll}
           rows={rows}
@@ -266,18 +271,18 @@ export function YamlEditor({
           // Transparent text over the mirror: the caret stays native.
           // The placeholder needs its own color — it would inherit the
           // transparent text color in Firefox otherwise.
-          className="absolute inset-0 resize-none overflow-auto whitespace-pre bg-transparent py-2 pl-10 pr-3 text-transparent caret-slate-800 outline-none placeholder:text-slate-400 dark:caret-slate-100 dark:placeholder:text-slate-500"
+          className="absolute inset-0 resize-none overflow-auto whitespace-pre bg-transparent py-2 pl-10 pr-3 text-transparent caret-ink outline-none placeholder:text-muted"
           style={{ lineHeight: '1.25rem' }}
         />
       </div>
       {/* Under the editor, never over its text. */}
       {!readOnly && (
-        <p id={hintId} className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+        <p id={hintId} className="mt-1 text-[11px] text-muted">
           {t(released ? 'app.yamlTabReleasedHint' : 'app.yamlTabHint')}
         </p>
       )}
-      {!readOnly && issues.length > 0 && (
-        <ul className="mt-2 space-y-0.5 text-xs text-red-600 dark:text-red-400">
+      {!readOnly && !quiet && issues.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs text-danger">
           {issues.slice(0, 5).map((issue, i) => (
             <li key={i}>
               {issue.line > 0 ? `L${issue.line}: ` : ''}

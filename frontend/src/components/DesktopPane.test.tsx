@@ -36,6 +36,22 @@ const guac = vi.hoisted(() => {
     width = 0;
     height = 0;
     scale = vi.fn();
+    /** The size guacd sent: applied, like the rest, when its frame is drawn. */
+    sent = [0, 0];
+    /** Images still being decoded hold the frames back, until draw(). */
+    decoding = false;
+    private frames: (() => void)[] = [];
+    flush(drawn: () => void) {
+      const size = this.sent;
+      this.frames.push(() => {
+        [this.width, this.height] = size;
+        drawn();
+      });
+      if (!this.decoding) this.draw();
+    }
+    draw() {
+      for (const frame of this.frames.splice(0)) frame();
+    }
     onresize: ((width: number, height: number) => void) | null = null;
     getWidth() {
       return this.width;
@@ -54,6 +70,7 @@ const guac = vi.hoisted(() => {
   class FakeClient {
     display = new FakeDisplay();
     onstatechange: ((state: number) => void) | null = null;
+    onsync: (() => void) | null = null;
     onerror: ((status: { code: number }) => void) | null = null;
     onclipboard: unknown = null;
     constructor(public tunnel: FakeTunnel) {
@@ -64,6 +81,11 @@ const guac = vi.hoisted(() => {
     }
     connect() {}
     disconnect() {}
+    /** The desktop's size, then the end of its first frame. */
+    showFrame() {
+      this.display.sent = [800, 600];
+      this.onsync?.();
+    }
     sendMouseState() {}
     sendKeyEvent() {}
     createClipboardStream() {
@@ -174,16 +196,39 @@ describe('DesktopPane', () => {
     render(<DesktopPane workspaceId="w1" />);
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('connect.connecting');
-    expect(status.className).toContain('inset-0');
+    expect(status.className).not.toContain('sr-only');
 
     await waitFor(() => expect(guac.instances).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(screen.getByRole('status')).toBe(status);
     expect(status.textContent).toBe('connect.connected');
     expect(status.className).toBe('sr-only');
 
     act(() => guac.instances[0].onstatechange?.(5));
     expect(status.textContent).toBe('connect.disconnected');
+  });
+
+  it('connects behind a held loader, which leaves the keyboard to the desktop', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    const ui = (hold: boolean) => (
+      <DesktopPane workspaceId="w1" onStateChange={onStateChange} hold={hold} />
+    );
+    const { rerender } = render(ui(true));
+    const status = screen.getByRole('status');
+    // Still connecting: a press may take the keyboard from another pane.
+    expect(fireEvent.mouseDown(status)).toBe(true);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    act(() => guac.instances[0].showFrame());
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    expect(status.textContent).toBe('connect.connecting');
+    // Its default prevented, a press moves no focus.
+    expect(fireEvent.mouseDown(status)).toBe(false);
+
+    rerender(ui(false));
+    expect(status.textContent).toBe('connect.connected');
+    expect(fireEvent.mouseDown(status)).toBe(false);
+    expect(guac.instances).toHaveLength(1);
   });
 
   it('hands the session menu the protocol /connect answered, with the capabilities', async () => {
@@ -232,10 +277,16 @@ describe('DesktopPane', () => {
 
     render(<DesktopPane workspaceId="w1" />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
 
     // Two status regions: the pane's own state (visually hidden once connected) first.
-    expect(screen.getAllByRole('status')[1].textContent).toContain('not applied: enable-audio');
+    const notice = screen.getAllByRole('status')[1];
+    expect(notice.textContent).toContain('not applied: enable-audio');
+    // Not the desktop's, and a press on it leaves the keyboard there.
+    expect(screen.getByRole('application').contains(notice)).toBe(false);
+    expect(fireEvent.mouseDown(notice)).toBe(false);
+    // Clear of the session menu's handle, on the top edge.
+    expect(notice.parentElement!.className).toContain('top-8');
     fireEvent.click(screen.getByRole('button', { name: 'app.close' }));
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(document.activeElement).toBe(screen.getByRole('application'));
@@ -259,7 +310,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     const onStateChange = vi.fn();
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
     return onStateChange;
   };
@@ -284,7 +335,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('connect.idleWarning');
-    // Outside the pane's stacking context, above the pull-down tab (z-20).
+    // Outside the pane's stacking context, above the connect warnings (z-20).
     expect(screen.getByRole('application').contains(alert)).toBe(false);
     expect(alert.className).toContain('z-30');
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
@@ -332,7 +383,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     const ref = createRef<DesktopPaneHandle>();
     render(<DesktopPane ref={ref} workspaceId="w1" onStateChange={onStateChange} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
 
     await act(() => vi.advanceTimersByTimeAsync(250_000));
     expect(screen.getByRole('alert')).toBeTruthy();
@@ -344,7 +395,7 @@ describe('DesktopPane idle disconnect (policy lifecycle.idleDisconnectAfter)', (
     // The session drops under the warning, then comes back: no stale warning.
     expect(screen.getByRole('alert')).toBeTruthy();
     act(() => guac.instances[0].onstatechange?.(5));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -405,6 +456,17 @@ describe('DesktopPane key remap', () => {
       [0, 0xffe9],
     ]);
   });
+
+  it('releases held keys when the keyboard goes elsewhere', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    render(<DesktopPane workspaceId="w1" />);
+    await waitFor(() => expect(guac.keyboards).toHaveLength(1));
+    const reset = vi.spyOn(guac.keyboards[0], 'reset');
+
+    fireEvent.blur(screen.getByRole('application'));
+
+    expect(reset).toHaveBeenCalledOnce();
+  });
 });
 
 describe('DesktopPane guacamole viewer lifecycle', () => {
@@ -432,7 +494,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     render(<DesktopPane ref={pane} workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     const first = guac.instances[0];
-    act(() => first.onstatechange?.(3));
+    act(() => first.showFrame());
     onStateChange.mockClear();
 
     act(() => pane.current!.reconnect());
@@ -464,7 +526,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(onStateChange).not.toHaveBeenCalledWith('disconnected');
     expect(onStateChange).toHaveBeenLastCalledWith('connecting');
     expect(screen.queryByText('connect.disconnected')).toBeNull();
-    act(() => guac.instances.at(-1)!.onstatechange?.(3));
+    act(() => guac.instances.at(-1)!.showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
   });
 
@@ -487,7 +549,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     const onStateChange = vi.fn();
     render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
     await waitFor(() => expect(guac.keyboards).toHaveLength(1));
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     act(() => {
@@ -625,7 +687,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
       await waitFor(() => expect(guac.keyboards).toHaveLength(1));
       expect(sendText).not.toHaveBeenCalled();
 
-      await act(async () => guac.instances[0].onstatechange?.(3));
+      await act(async () => guac.instances[0].showFrame());
 
       expect(sendText).toHaveBeenCalledWith('local');
     } finally {
@@ -731,6 +793,56 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     expect(guac.instances).toHaveLength(0);
   });
 
+  it('stays connecting until the first frame is drawn', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+
+    // The library's CONNECTED, then a keep-alive of a desktop without a size.
+    act(() => client.onstatechange?.(3));
+    act(() => client.onsync?.());
+    client.display.decoding = true;
+    act(() => client.showFrame());
+    act(() => client.showFrame());
+    expect(onStateChange).toHaveBeenLastCalledWith('connecting');
+
+    onStateChange.mockClear();
+    act(() => client.display.draw());
+    expect(onStateChange.mock.calls).toEqual([['connected']]);
+  });
+
+  // A static desktop sends one frame, then nothing: its size is still 0 when
+  // that frame's sync arrives, as long as an image is being decoded.
+  it('connects on a single frame whose image is still being decoded', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+    client.display.decoding = true;
+
+    act(() => client.showFrame());
+    expect(client.display.getWidth()).toBe(0);
+    act(() => client.display.draw());
+
+    expect(onStateChange).toHaveBeenLastCalledWith('connected');
+  });
+
+  it('does not come back to life on a frame drawn after the session ended', async () => {
+    apiMock.api.post.mockResolvedValue({ data: connectResult });
+    const onStateChange = vi.fn();
+    render(<DesktopPane workspaceId="w1" onStateChange={onStateChange} />);
+    await waitFor(() => expect(guac.instances).toHaveLength(1));
+    const client = guac.instances[0];
+    client.display.decoding = true;
+    act(() => client.showFrame());
+    act(() => client.onerror?.({ code: 0x0203 }));
+    act(() => client.display.draw());
+    expect(onStateChange).toHaveBeenLastCalledWith('failed');
+  });
+
   it('shows the display host only once connected, and focuses the pane on autoFocus', async () => {
     apiMock.api.post.mockResolvedValue({ data: connectResult });
     // eslint-disable-next-line jsx-a11y/no-autofocus -- the prop under test
@@ -739,9 +851,14 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     const pane = screen.getByRole('application');
     const host = pane.firstElementChild!;
 
-    expect(document.activeElement).toBe(pane);
+    // Until then the pane is no Tab stop: it would keep the loader's Back
+    // out of reach.
+    expect(pane.tabIndex).toBe(-1);
+    expect(document.activeElement).not.toBe(pane);
     expect(host.className).toBe('hidden');
-    act(() => guac.instances[0].onstatechange?.(3));
+    act(() => guac.instances[0].showFrame());
+    expect(pane.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(pane);
     expect(host.className).toBe('h-full w-full');
   });
 
@@ -831,7 +948,22 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     ) => fromFrame({ waas: 'client', ...data }, opts);
     // The served vnc.html, as the wrapper page reports it.
     const loadClient = () => fromFrame({ waas: 'ready' });
-    return { pane, onStateChange, container, frame, fromFrame, fromClient, loadClient, rerender };
+    // The client connected, then the desktop's first frame.
+    const connect = () => {
+      fromClient({ action: 'connection_state', value: 'connected' });
+      fromFrame({ waas: 'frame' });
+    };
+    return {
+      pane,
+      onStateChange,
+      container,
+      frame,
+      fromFrame,
+      fromClient,
+      loadClient,
+      connect,
+      rerender,
+    };
   };
 
   it("sets the session cookie, then loads the wrapper page of the session's kasmvnc route with the client's settings and no token", async () => {
@@ -974,13 +1106,17 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(container.querySelector('iframe')).toBeNull();
   });
 
-  it('drives the pane state from the client connection_state, not from onLoad', async () => {
-    const { onStateChange, container, fromClient, loadClient } = await renderKasm();
+  it("drives the pane state from the client connection_state and the desktop's first frame, not from onLoad", async () => {
+    const { onStateChange, container, fromFrame, fromClient, loadClient } = await renderKasm();
 
     loadClient();
     expect(onStateChange).not.toHaveBeenCalledWith('connected');
 
+    // Connected, but nothing to show yet: the loader stays.
     fromClient({ action: 'connection_state', value: 'connected' });
+    expect(onStateChange).not.toHaveBeenCalledWith('connected');
+    expect(screen.getByText('connect.connecting')).toBeTruthy();
+    fromFrame({ waas: 'frame' });
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
 
     // The client's own auto-reconnect is transient: back to connecting.
@@ -991,6 +1127,24 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     fromClient({ action: 'connection_state', value: 'disconnected' });
     expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
     expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('shows the desktop 10 s after the connection when no first frame is told', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { onStateChange, fromClient } = await renderKasm();
+      fromClient({ action: 'connection_state', value: 'connected' });
+      // A connection lost in the meantime takes its wait with it.
+      fromClient({ action: 'connection_state', value: 'reconnecting' });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(onStateChange).not.toHaveBeenCalledWith('connected');
+
+      fromClient({ action: 'connection_state', value: 'connected' });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(onStateChange).toHaveBeenLastCalledWith('connected');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Files and sound ride the agent route's own cookie: left to expire,
@@ -1070,16 +1224,16 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
     expect(screen.getByText('connect.connecting')).toBeTruthy();
   });
 
-  it('focuses the iframe on the first connect when autoFocus is set', async () => {
-    const { frame, fromClient } = await renderKasm(undefined, true);
+  it('focuses the iframe on the first frame when autoFocus is set', async () => {
+    const { frame, connect } = await renderKasm(undefined, true);
 
-    fromClient({ action: 'connection_state', value: 'connected' });
+    connect();
     expect(document.activeElement).toBe(frame);
 
     // A desktop repeating the message does not take the keyboard back.
     const elsewhere = document.body.appendChild(document.createElement('button'));
     elsewhere.focus();
-    fromClient({ action: 'connection_state', value: 'connected' });
+    connect();
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
   });
@@ -1096,7 +1250,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   it('counts the input the wrapper page reports as activity', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
-      const { onStateChange, frame, fromFrame, fromClient, loadClient } = await renderKasm({
+      const { onStateChange, frame, fromFrame, connect, loadClient } = await renderKasm({
         clipboardCopy: true,
         clipboardPaste: true,
         fileUpload: false,
@@ -1106,7 +1260,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
         idleDisconnectSeconds: 300,
       });
       loadClient();
-      fromClient({ action: 'connection_state', value: 'connected' });
+      connect();
 
       await act(() => vi.advanceTimersByTimeAsync(250_000));
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -1119,8 +1273,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       // passes it on to the client.
       const stay = screen.getByRole('button', { name: 'connect.idleStay' });
       stay.focus();
+      const blur = vi.spyOn(stay, 'blur');
       fireEvent.click(stay);
       expect(document.activeElement).toBe(frame);
+      // Without it Firefox sends the keys nowhere.
+      expect(blur).toHaveBeenCalledOnce();
 
       await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
@@ -1153,13 +1310,10 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   });
 
   it('ignores messages from another window or another origin', async () => {
-    const { onStateChange, fromClient } = await renderKasm();
+    const { onStateChange, fromFrame } = await renderKasm();
 
-    fromClient({ action: 'connection_state', value: 'connected' }, { source: window });
-    fromClient(
-      { action: 'connection_state', value: 'connected' },
-      { origin: 'https://evil.example' },
-    );
+    fromFrame({ waas: 'frame' }, { source: window });
+    fromFrame({ waas: 'frame' }, { origin: 'https://evil.example' });
 
     expect(onStateChange).not.toHaveBeenCalledWith('connected');
   });
@@ -1360,8 +1514,8 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
   });
 
   it('tears the iframe session down before the reconnect opens a new one', async () => {
-    const { pane, onStateChange, container, frame, fromClient } = await renderKasm();
-    fromClient({ action: 'connection_state', value: 'connected' });
+    const { pane, onStateChange, container, frame, connect } = await renderKasm();
+    connect();
     onStateChange.mockClear();
     const events: string[] = [];
     const remove = window.removeEventListener.bind(window);
@@ -1467,7 +1621,7 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       act(() => {
         window.dispatchEvent(
           new MessageEvent('message', {
-            data: { waas: 'client', action: 'connection_state', value: 'connected' },
+            data: { waas: 'frame' },
             source: frame.contentWindow,
             origin: window.location.origin,
           }),

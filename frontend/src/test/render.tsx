@@ -1,8 +1,8 @@
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, use, useState, type ReactElement, type ReactNode } from 'react';
 import { afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider, useRouteError } from 'react-router';
 import '@testing-library/jest-dom/vitest';
 import i18n from '@/i18n';
 import { useAuthStore } from '@/stores/authStore';
@@ -14,8 +14,29 @@ void i18n.changeLanguage('en');
 
 afterEach(() => {
   cleanup();
-  useAuthStore.setState({ user: null, ready: false });
+  useAuthStore.setState({ user: null, saves: [], ready: false });
 });
+
+// A data router, like the app's: the cards read the view transition state,
+// which only exists there. It renders one page whatever the path.
+const Page = createContext<ReactNode>(null);
+const CurrentPage = () => use(Page);
+// The router's default error page would hide a render crash from the test.
+const Rethrow = () => {
+  throw useRouteError();
+};
+function TestRouter({ path, children }: { path: string | string[]; children: ReactNode }) {
+  const [router] = useState(() =>
+    createMemoryRouter([{ path: '*', element: <CurrentPage />, errorElement: <Rethrow /> }], {
+      initialEntries: [path].flat(),
+    }),
+  );
+  return (
+    <Page value={children}>
+      <RouterProvider router={router} />
+    </Page>
+  );
+}
 
 /**
  * renderWithProviders wraps a component in the app's real providers
@@ -23,9 +44,9 @@ afterEach(() => {
  * immediately). The API layer is NOT provided here: tests mock
  * `@/lib/api` per file — the point where every request funnels through.
  * The providers are a wrapper, so `rerender` keeps them (and the state
- * below them).
+ * below them). Several paths are a history, opened on the last one.
  */
-export function renderWithProviders(ui: ReactElement) {
+export function renderWithProviders(ui: ReactElement, path: string | string[] = '/') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -34,9 +55,9 @@ export function renderWithProviders(ui: ReactElement) {
   });
   return render(ui, {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <MemoryRouter>
+      <TestRouter path={path}>
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-      </MemoryRouter>
+      </TestRouter>
     ),
   });
 }

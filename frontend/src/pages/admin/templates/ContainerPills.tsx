@@ -14,11 +14,11 @@ import {
 // the colour; the title and the sr-only text carry kind, image, limits.
 
 const MAX_PILLS = 3;
-const PILL = 'whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-xs';
+const PILL = 'chip whitespace-nowrap font-mono font-normal';
 const KIND_STYLE: Record<ContainerKind, string> = {
-  sidecar: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
-  init: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
-  initRestartable: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
+  sidecar: 'bg-tint text-on-tint',
+  init: 'bg-soft text-muted',
+  initRestartable: 'bg-pause-bg text-pause-fg',
 };
 const KIND_SUFFIX: Record<ContainerKind, string> = {
   sidecar: '',
@@ -75,7 +75,7 @@ export function ContainerPills({ workload }: { workload?: WorkspaceWorkload }) {
         </li>
       ))}
       {rest.length > 0 && (
-        <li className={`${PILL} bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-slate-200`}>
+        <li className={`${PILL} bg-line text-ink`}>
           <span title={[header, ...restLines].join('\n\n')}>{`+${rest.length}`}</span>
           <span className="sr-only">{`, ${header}: ${restLines.map((l) => l.replaceAll('\n', ', ')).join('; ')}`}</span>
         </li>

@@ -9,7 +9,7 @@ import { SelkiesSettingsFieldset } from './SelkiesSettingsFieldset';
 
 /**
  * The Protocols tab: the protocol list, then the active entry's extras.
- * The selection and the list stay in TemplateDialog.
+ * The selection and the list stay in TemplateEditor.
  */
 export function ProtocolsTab({
   image,

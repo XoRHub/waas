@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
 import { ParamField, sectionedParams } from '@/components/ParamField';
 import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
-import { hasNativeConfig } from '@/lib/viewers/registry';
+import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { leaves, scalarText, type Tree } from '@/lib/kasmvnc';
 import { parseDocument } from 'yaml';
 import type { ParamMeta, ProtocolMeta } from '@/types';
@@ -58,7 +59,8 @@ export function ProtocolTabs({
   protocols: string[];
   active: string;
   onSelect: (protocol: string) => void;
-  /** Optional marker rendered inside a tab (e.g. ● on the chosen one). */
+  /** Optional marker rendered inside a tab (e.g. ● on the chosen one),
+   * and next to a protocol of the "+" menu. */
   badge?: (protocol: string) => ReactNode;
   /** Optional element after the tabs. */
   trailing?: ReactNode;
@@ -109,9 +111,7 @@ export function ProtocolTabs({
           }
         }}
         className={`-mr-1 rounded px-1 text-xs ${
-          block
-            ? 'cursor-not-allowed opacity-30'
-            : 'text-slate-400 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/40'
+          block ? 'cursor-not-allowed opacity-30' : 'text-muted hover:bg-error-bg hover:text-danger'
         }`}
       >
         ✕
@@ -120,7 +120,7 @@ export function ProtocolTabs({
   };
 
   return (
-    <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-700">
+    <div className="flex items-center gap-1 border-b border-line">
       {protocols.map((p) => {
         const remove = p === active && removeButton(p);
         return (
@@ -130,8 +130,8 @@ export function ProtocolTabs({
               remove ? 'pr-3' : ''
             } ${
               p === active
-                ? 'border-slate-200 bg-white text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                ? 'border-line bg-surface text-primary-ink'
+                : 'border-transparent text-muted hover:text-ink'
             }`}
           >
             <button
@@ -152,12 +152,12 @@ export function ProtocolTabs({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+            className="text-sm text-primary-ink hover:underline"
           >
             + {t('protocolTabs.add')}
           </button>
           {menuOpen && (
-            <span className="absolute left-0 top-full z-10 mt-1 flex min-w-28 flex-col rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600 dark:bg-slate-800">
+            <span className="menu absolute left-0 top-full z-20 mt-1 flex min-w-28 flex-col overflow-hidden">
               {addable!.map((p) => (
                 <button
                   key={p}
@@ -166,9 +166,10 @@ export function ProtocolTabs({
                     setMenuOpen(false);
                     onAdd(p);
                   }}
-                  className="px-3 py-1.5 text-left text-sm uppercase text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-left text-sm uppercase text-ink hover:bg-soft"
                 >
                   {p}
+                  {badge?.(p)}
                 </button>
               ))}
             </span>
@@ -211,16 +212,21 @@ export function audioEnabled(
 export function KasmVNCConfigView({
   config,
   variant,
+  heading = true,
 }: {
   config: string;
   variant: 'template' | 'effective';
+  /** Off where the caller already titles it. */
+  heading?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1">
-      <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
-        {t('portal.kasmvncManagedConfig')}
-      </h4>
+      {heading && (
+        <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
+          {t('portal.kasmvncManagedConfig')}
+        </h4>
+      )}
       <p className="text-xs opacity-60">
         {variant === 'effective'
           ? t('portal.kasmvncManagedConfigHintEffective')
@@ -288,30 +294,25 @@ export function UserSettingsForm({
     ),
   );
   return (
-    <div className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
-        {t('portal.userSettings')}
-      </h4>
-      <p className="text-xs text-slate-500 dark:text-slate-400">{t('portal.userSettingsHint')}</p>
-      <ProtocolParamsForm
-        meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
-        protocol={protocol}
-        values={values}
-        onChange={onChange}
-        placeholders={inForce}
-        unset={templateConfig === undefined ? undefined : t('paramField.imageDefault')}
-        columns={1}
-      />
-    </div>
+    <ProtocolParamsForm
+      title={t('portal.userSettings')}
+      hint={t('portal.userSettingsHint')}
+      meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
+      protocol={protocol}
+      values={values}
+      onChange={onChange}
+      placeholders={inForce}
+      unset={templateConfig === undefined ? undefined : t('paramField.imageDefault')}
+    />
   );
 }
 
 /**
  * The registry-driven parameter form of ONE protocol, grouped into the
- * registry's thematic sections (display, audio, …): within a section the
- * simple params are always visible and the advanced ones sit behind a
- * per-section disclosure. Values are re-validated server-side. Shared
- * between the connection-settings dialog (instance context: the
+ * registry's thematic sections (display, audio, …): the simple params are
+ * always visible, the advanced ones of every section sit behind a single
+ * disclosure. Values are re-validated server-side. Shared
+ * between the workspace settings page (instance context: the
  * template's resolved allow-list applies, admins bypass) and the
  * template editor (admin context: no allow-list, plus per-param and
  * per-section extra slots for the delegation controls).
@@ -319,13 +320,15 @@ export function UserSettingsForm({
 export function ProtocolParamsForm({
   meta,
   protocol,
+  title,
+  hint,
   values,
   onChange,
   allowList,
   placeholders,
   unset,
-  columns = 2,
   renderParamExtra,
+  delegated,
   renderSectionExtra,
   audioPortExposed,
   onAudioPortChange,
@@ -333,6 +336,10 @@ export function ProtocolParamsForm({
 }: {
   meta: ProtocolMeta[] | undefined;
   protocol: string;
+  /** "<protocol> settings" when omitted. */
+  title?: string;
+  /** Said once, under the title. */
+  hint?: string;
   values: Record<string, string>;
   /** Absent: the params are listed without value inputs. */
   onChange?: (name: string, value: string) => void;
@@ -344,8 +351,9 @@ export function ProtocolParamsForm({
   placeholders?: Record<string, string>;
   /** See ParamField. */
   unset?: string;
-  columns?: 1 | 2;
   renderParamExtra?: (param: ParamMeta) => ReactNode;
+  /** Template editor only: the param is open to the users. */
+  delegated?: (param: ParamMeta) => boolean;
   /** Template editor only: extra control in a section's heading row
    * (the "allow the whole category" toggle). */
   renderSectionExtra?: (category: ParamMeta['category']) => ReactNode;
@@ -367,8 +375,11 @@ export function ProtocolParamsForm({
   kasmvncConfig?: { content: string; variant: 'template' | 'effective' };
 }) {
   const { t } = useTranslation();
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-  const sections = sectionedParams(meta, protocol, allowList);
+  const [open, setOpen] = useState(false);
+  const all = sectionedParams(meta, protocol, allowList);
+  const sections = open ? all : all.filter((s) => s.simple.length > 0);
+  const advanced = all.flatMap((s) => s.advanced);
+  const hiddenCount = open ? 0 : advanced.filter((p) => values[p.name] || delegated?.(p)).length;
   // First cross-field conditional rendering in the param forms: the
   // audio-port section only exists while enable-audio resolves to true.
   // Deliberately a hardcoded `enable-audio && <section>` — one registry
@@ -380,7 +391,7 @@ export function ProtocolParamsForm({
   // absent while showAudioPort is true (allow-list without audio params
   // but template-locked enable-audio) — bottom-of-form fallback then.
   const audioPortControl = !showAudioPort ? null : onAudioPortChange ? (
-    <label className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
+    <label className="flex items-start gap-2 text-sm text-muted">
       <input
         type="checkbox"
         className="mt-0.5"
@@ -389,35 +400,29 @@ export function ProtocolParamsForm({
       />
       <span>
         {t('protocolTabs.exposeAudioPort')}
-        <span className="block text-xs text-slate-400 dark:text-slate-500">
-          {t('protocolTabs.exposeAudioPortHint')}
-        </span>
+        <span className="block text-xs text-muted">{t('protocolTabs.exposeAudioPortHint')}</span>
       </span>
     </label>
   ) : audioPortExposed ? (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
-      {t('protocolTabs.audioPortExposed')}
-    </p>
+    <p className="text-xs text-muted">{t('protocolTabs.audioPortExposed')}</p>
   ) : (
-    <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+    <p className="rounded-control bg-wait-bg px-2 py-1.5 text-xs text-wait-fg">
       {t('protocolTabs.audioPortMissing')}
     </p>
   );
   const hasAudioSection = sections.some((s) => s.category === 'audio');
 
   const renderField = (pm: ParamMeta) => (
-    <div key={pm.name} className="space-y-1">
-      <ParamField
-        meta={pm}
-        inherited={placeholders?.[pm.name]}
-        unset={unset}
-        value={values[pm.name] ?? ''}
-        onChange={onChange && ((value) => onChange(pm.name, value))}
-      />
-      {renderParamExtra?.(pm)}
-    </div>
+    <ParamField
+      key={pm.name}
+      meta={pm}
+      inherited={placeholders?.[pm.name]}
+      unset={unset}
+      value={values[pm.name] ?? ''}
+      onChange={onChange && ((value) => onChange(pm.name, value))}
+      extra={renderParamExtra?.(pm)}
+    />
   );
-  const gridClass = columns === 2 ? 'grid grid-cols-2 gap-3' : 'space-y-3';
 
   return (
     <div className="space-y-4">
@@ -425,41 +430,49 @@ export function ProtocolParamsForm({
         // Not "no parameters": the kasmvnc config exists and applies, it
         // just does not travel through userParams/guacd — show it.
         <KasmVNCConfigView config={kasmvncConfig.content} variant={kasmvncConfig.variant} />
-      ) : sections.length > 0 ? (
-        sections.map((section) => {
-          const open = openSections[section.category] ?? false;
-          return (
-            <section key={section.category} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
-                </h4>
-                {renderSectionExtra?.(section.category)}
-              </div>
-              {section.simple.length > 0 && (
-                <div className={gridClass}>{section.simple.map(renderField)}</div>
+      ) : all.length > 0 ? (
+        <>
+          <div>
+            <h3 className="text-sm font-bold text-ink">
+              {title ?? t('protocolTabs.settingsTitle', { protocol: protocolLabel(protocol) })}
+            </h3>
+            {hint && <p className="text-xs text-muted">{hint}</p>}
+          </div>
+          {sections.map((section) => (
+            <section key={section.category} className="space-y-3">
+              {(sections.length > 1 || renderSectionExtra) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <h4 className="text-xs font-semibold text-muted">
+                    {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
+                  </h4>
+                  {renderSectionExtra?.(section.category)}
+                </div>
               )}
+              {section.simple.map(renderField)}
               {section.category === 'audio' && audioPortControl}
-              {open && section.advanced.length > 0 && (
-                <div className={gridClass}>{section.advanced.map(renderField)}</div>
-              )}
-              {section.advanced.length > 0 && (
-                <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <input
-                    type="checkbox"
-                    checked={open}
-                    onChange={(e) =>
-                      setOpenSections((s) => ({ ...s, [section.category]: e.target.checked }))
-                    }
-                  />
-                  {t('portal.showAdvancedParams')}
-                </label>
-              )}
+              {open && section.advanced.map(renderField)}
             </section>
-          );
-        })
+          ))}
+          {advanced.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="focus-ring flex items-center gap-2 rounded-control text-left text-sm font-semibold text-muted hover:text-ink"
+            >
+              <Icon name="chevron" className={`size-4 shrink-0 ${open ? '' : '-rotate-90'}`} />
+              <span>
+                {t(open ? 'protocolTabs.hideAdvanced' : 'protocolTabs.showAdvanced')}
+                {hiddenCount > 0 &&
+                  ` (${t(delegated ? 'protocolTabs.changedOrEditable' : 'protocolTabs.changed', {
+                    count: hiddenCount,
+                  })})`}
+              </span>
+            </button>
+          )}
+        </>
       ) : (
-        <p className="text-xs text-slate-400 dark:text-slate-500">{t('portal.noTunableParams')}</p>
+        <p className="text-xs text-muted">{t('portal.noTunableParams')}</p>
       )}
       {!hasAudioSection && audioPortControl}
     </div>

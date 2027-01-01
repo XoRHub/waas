@@ -47,8 +47,8 @@ envtest and the smoke suite) is described in
 by release-please for versioning: `<type>(<scope>): <description>`, or
 `<type>: <description>` when no scope fits. Types in use: `feat`, `fix`,
 `docs`, `refactor`, `chore`, `ci`, `style`, `test`. Scopes in use:
-`operator`, `api-server`, `wwt`, `frontend`, `frontend-next`, `helm`,
-`shared`, `deps`. Breaking changes take a `!`.
+`operator`, `api-server`, `wwt`, `frontend`, `helm`, `shared`, `deps`.
+Breaking changes take a `!`.
 
 Real examples from the history:
 

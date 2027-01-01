@@ -125,6 +125,9 @@ export const KEYSYM_PRESETS: { keysym: string; name: string; hint?: string }[] =
   ...Array.from({ length: 12 }, (_, i) => ({ keysym: keysymHex(0xffbe + i), name: `F${i + 1}` })),
 ];
 
+/** A remap rule before the user picks its source key. */
+export const NEW_KEY_RULE = { source: '', target: KEYSYM_PRESETS[0].keysym };
+
 /** Display name of a stored keysym: preset name, the character it types, else the hex. */
 export function keysymName(hex: string): string {
   const preset = KEYSYM_PRESETS.find((p) => p.keysym === hex);

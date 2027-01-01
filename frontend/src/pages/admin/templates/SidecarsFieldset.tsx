@@ -1,9 +1,10 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
+import { DeleteButton } from '../shared';
 import { EnvFieldset } from './EnvFieldset';
 import { ResourcesFieldset } from './ResourcesFieldset';
-import { fieldSm } from './fields';
 import {
   HOME_VOLUME,
   KIND_LABEL,
@@ -24,18 +25,22 @@ import {
 } from './sidecars';
 import { setIn } from './tree';
 
-const box = 'min-w-0 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700';
-const legend =
-  'flex items-center gap-2 px-1 text-sm font-medium text-slate-700 dark:text-slate-200';
-const label = 'text-xs font-medium text-slate-600 dark:text-slate-300';
-const caption = 'text-xs text-slate-500 dark:text-slate-400';
-const hint = 'text-xs text-slate-400 dark:text-slate-500';
-const link = 'text-sm text-blue-600 hover:underline dark:text-blue-400';
+const box = 'min-w-0 rounded-control border border-line';
+const head = 'flex items-center gap-3 px-3 py-2.5';
+const mark =
+  'flex size-7 shrink-0 items-center justify-center rounded-control bg-soft text-sm text-ink';
+const label = 'text-xs font-medium text-muted';
+const caption = 'text-xs text-muted';
+const link = 'text-sm text-primary-ink hover:underline';
+const addButton = 'btn-outline px-3.5 py-2 text-sm';
 
 type Row = ContainerRow & { open: boolean };
 
 /**
- * Form view over the workload's sidecars and initContainers. Stateless
+ * Form view over the workload's sidecars and initContainers, in the two
+ * moments of the pod: what runs before the desktop (the init containers,
+ * in their order), and what runs beside it (the sidecars and the
+ * restartable init containers). Stateless
  * but for which containers are unfolded: the rows are read from
  * `workload` on every render and each edit hands back the whole workload
  * with those two lists rewritten (see ./sidecars). `workload` is null
@@ -45,22 +50,36 @@ type Row = ContainerRow & { open: boolean };
 export function SidecarsFieldset({
   workload,
   windows = false,
+  agent,
+  footprint,
   onChange,
 }: {
   workload: Workload | null;
   windows?: boolean;
+  /** A protocol asks for the waas-agent: its row, which is not edited
+   * here, with its limits when they are known. */
+  agent?: { limits?: string };
+  /** What runs beside the desktop, as the server counted it. */
+  footprint?: string;
   onChange: (workload: Workload) => void;
 }) {
   const { t } = useTranslation();
   // Unfolded flags, by row index. A YAML edit that reorders the lists
   // only misplaces a flag.
   const [open, setOpen] = useState<boolean[]>([]);
+  // A change of kind may remount the container in the other group: its
+  // select takes the focus back.
+  const root = useRef<HTMLDivElement>(null);
+  const refocus = useRef<number>(undefined);
+  useEffect(() => {
+    if (refocus.current === undefined) return;
+    root.current?.querySelector<HTMLElement>(`[data-kind="${refocus.current}"]`)?.focus();
+    refocus.current = undefined;
+  });
 
   if (!workload) {
     return (
-      <p className="text-sm text-amber-700 dark:text-amber-300">
-        {t('admin.templatesPage.sidecarsWorkloadInvalid')}
-      </p>
+      <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWorkloadInvalid')}</p>
     );
   }
 
@@ -78,39 +97,88 @@ export function SidecarsFieldset({
   const add = (kind: ContainerKind) =>
     commit([...rows, { kind, container: { name: '', image: '' }, open: true }]);
 
+  // An edit addresses a row by its position among them all.
+  const fields = (beside: boolean) =>
+    rows
+      .map((row, i) => ({ row, i }))
+      .filter(({ row }) => (row.kind !== 'init') === beside)
+      .map(({ row, i }, order) => (
+        <ContainerFields
+          key={i}
+          row={row}
+          index={i}
+          order={beside ? undefined : order + 1}
+          duplicate={duplicates.has(row.container.name ?? '')}
+          volumes={volumes}
+          onRow={(next) => commit(rows.map((r, j) => (j === i ? next : r)))}
+          onKind={(kind) => {
+            const next = sidecarsFirst(withKind(rows, i, kind));
+            refocus.current = next.findIndex((r) => !rows.includes(r));
+            commit(next);
+          }}
+          onOpen={(value) => setOpenAt(i, value)}
+          onRemove={() => commit(rows.filter((_, j) => j !== i))}
+        />
+      ));
+  const group = (title: string, hint: string, children: ReactNode) => (
+    <section className="space-y-2.5">
+      <h2 className="text-[17px] font-bold text-ink">{title}</h2>
+      <p className="text-sm text-muted">{hint}</p>
+      {children}
+    </section>
+  );
+
   return (
-    <div className="space-y-3">
-      <p className={hint}>{t('admin.templatesPage.sidecarsHint')}</p>
+    <div ref={root} className="space-y-6">
+      <p className="text-sm text-muted">{t('admin.templatesPage.sidecarsHint')}</p>
       {windows && (
-        <p className="text-sm text-amber-700 dark:text-amber-300">
-          {t('admin.templatesPage.sidecarsWindows')}
-        </p>
+        <p className="text-sm text-wait-fg">{t('admin.templatesPage.sidecarsWindows')}</p>
       )}
       {/* A disabled fieldset disables every control below and keeps
           them out of the form's validation. */}
-      <fieldset disabled={windows} className="min-w-0 space-y-3 disabled:opacity-60">
-        {rows.map((row, i) => (
-          <ContainerFields
-            key={i}
-            row={row}
-            index={i}
-            duplicate={duplicates.has(row.container.name ?? '')}
-            volumes={volumes}
-            onRow={(next) => commit(rows.map((r, j) => (j === i ? next : r)))}
-            onKind={(kind) => commit(withKind(rows, i, kind))}
-            onOpen={(value) => setOpenAt(i, value)}
-            onRemove={() => commit(rows.filter((_, j) => j !== i))}
-          />
-        ))}
-        <div className="flex gap-4">
-          <button type="button" onClick={() => add('sidecar')} className={link}>
-            + {t('admin.templatesPage.sidecarAdd')}
-          </button>
-          <button type="button" onClick={() => add('init')} className={link}>
-            + {t('admin.templatesPage.sidecarAddInit')}
-          </button>
-        </div>
+      <fieldset disabled={windows} className="min-w-0 space-y-6 disabled:opacity-60">
+        {group(
+          t('admin.templatesPage.containersBefore'),
+          t('admin.templatesPage.containersBeforeHint'),
+          <>
+            {fields(false)}
+            <button type="button" onClick={() => add('init')} className={addButton}>
+              + {t('admin.templatesPage.sidecarAddInit')}
+            </button>
+          </>,
+        )}
+        {group(
+          t('admin.templatesPage.containersBeside'),
+          t('admin.templatesPage.containersBesideHint'),
+          <>
+            {agent && (
+              <div className={`${box} ${head}`}>
+                <span className={mark}>
+                  <Icon name="lock" className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono font-bold text-ink">waas-agent</span>
+                  <span className="block text-xs text-muted">
+                    {t('admin.templatesPage.containersAgent')}
+                  </span>
+                </span>
+                {agent.limits && (
+                  <span className="text-sm whitespace-nowrap text-muted">{agent.limits}</span>
+                )}
+              </div>
+            )}
+            {fields(true)}
+            <button type="button" onClick={() => add('sidecar')} className={addButton}>
+              + {t('admin.templatesPage.sidecarAdd')}
+            </button>
+          </>,
+        )}
       </fieldset>
+      {footprint && (
+        <p className="border-t border-line pt-4 text-sm text-ink">
+          {t('admin.templatesPage.containersFootprint', { value: footprint })}
+        </p>
+      )}
     </div>
   );
 }
@@ -118,6 +186,7 @@ export function SidecarsFieldset({
 function ContainerFields({
   row,
   index,
+  order,
   duplicate,
   volumes,
   onRow,
@@ -127,6 +196,8 @@ function ContainerFields({
 }: {
   row: Row;
   index: number;
+  /** Its turn before the desktop; absent beside it. */
+  order?: number;
   duplicate: boolean;
   volumes: string[];
   onRow: (row: Row) => void;
@@ -137,7 +208,6 @@ function ContainerFields({
   const { t } = useTranslation();
   const id = useId();
   const c = row.container;
-  const summary = `${c.image ?? ''} · ${limitsText(c, t)}`;
   const name = c.name || t('admin.templatesPage.sidecarUnnamed');
   // Two unnamed containers must not share a remove label.
   const removeName = c.name || t('admin.templatesPage.sidecarUnnamedN', { index: index + 1 });
@@ -145,7 +215,7 @@ function ContainerFields({
   // key is carried as received.
   const set = (path: string[], value: unknown) =>
     onRow({ ...row, container: setIn(c, path, value) ?? {} });
-  const mounts = c.volumeMounts ?? [];
+  const mounts = Array.isArray(c.volumeMounts) ? c.volumeMounts : [];
   const setMounts = (next: VolumeMount[]) =>
     set(['volumeMounts'], next.length > 0 ? next : undefined);
 
@@ -162,49 +232,54 @@ function ContainerFields({
         onOpen(true);
       }}
     >
-      <legend className={legend}>
-        <span id={`${id}-name`} title={name} className="min-w-0 truncate font-mono">
-          {name}
-        </span>{' '}
-        <span
-          id={`${id}-kind`}
-          className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600 dark:bg-slate-700 dark:text-slate-300"
-        >
-          {t(KIND_LABEL[row.kind])}
-        </span>{' '}
+      <div className={head}>
+        <span className={mark}>{order ?? <Icon name="box" className="size-4" />}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span id={`${id}-name`} title={name} className="truncate font-mono font-bold text-ink">
+              {name}
+            </span>{' '}
+            <span id={`${id}-kind`} className="chip shrink-0 whitespace-nowrap bg-soft text-muted">
+              {t(KIND_LABEL[row.kind])}
+            </span>
+          </span>
+          <span title={c.image} className="block truncate font-mono text-xs text-muted">
+            {c.image}
+          </span>
+        </span>
+        <span className="text-sm whitespace-nowrap text-muted max-sm:hidden">
+          {limitsText(c, t)}
+        </span>
         <button
           type="button"
           aria-expanded={row.open}
           onClick={() => onOpen(!row.open)}
-          className="shrink-0 whitespace-nowrap text-xs font-normal text-blue-600 hover:underline dark:text-blue-400"
+          className="btn px-2 text-ink hover:bg-soft"
         >
-          {row.open ? t('admin.templatesPage.sidecarCollapse') : t('app.edit')}{' '}
-          <span className="sr-only">{name}</span>
-        </button>{' '}
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={t('admin.templatesPage.sidecarRemove', { name: removeName })}
-          className="shrink-0 whitespace-nowrap text-xs font-normal text-red-600 hover:underline"
-        >
-          {t('admin.templatesPage.sidecarRemoveShort')}
+          <Icon name="chevron" className={`size-5 ${row.open ? 'rotate-180' : ''}`} />
+          <span className="sr-only">
+            {row.open ? t('admin.templatesPage.sidecarCollapse') : t('app.edit')} {name}
+          </span>
         </button>
-      </legend>
-      {!row.open && (
-        <p className={`min-w-0 truncate ${caption}`} title={summary}>
-          {summary}
+        <DeleteButton
+          label={t('admin.templatesPage.sidecarRemove', { name: removeName })}
+          disabled={false}
+          onClick={onRemove}
+        />
+      </div>
+      {duplicate && (
+        <p className="px-3 pb-2 text-xs text-danger">
+          {t('admin.templatesPage.sidecarDuplicateName')}
         </p>
       )}
-      {duplicate && (
-        <p className="text-xs text-red-600">{t('admin.templatesPage.sidecarDuplicateName')}</p>
-      )}
 
-      <div data-body hidden={!row.open} className="space-y-3">
+      <div data-body hidden={!row.open} className="space-y-3 border-t border-line p-3">
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.sidecarKind')}</span>
             <select
-              className={fieldSm}
+              className="field-sm mt-0.5"
+              data-kind={index}
               value={row.kind}
               onChange={(e) => onKind(e.target.value as ContainerKind)}
             >
@@ -218,7 +293,7 @@ function ContainerFields({
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.name')}</span>
             <input
-              className={`${fieldSm} font-mono`}
+              className="field-sm mt-0.5 font-mono"
               value={c.name ?? ''}
               onChange={(e) => set(['name'], e.target.value)}
               pattern={K8S_NAME_PATTERN}
@@ -238,7 +313,7 @@ function ContainerFields({
         <label className="block">
           <span className={caption}>{t('admin.templatesPage.image')}</span>
           <input
-            className={`${fieldSm} font-mono`}
+            className="field-sm mt-0.5 font-mono"
             value={c.image ?? ''}
             onChange={(e) => set(['image'], e.target.value)}
             required
@@ -258,7 +333,7 @@ function ContainerFields({
                     )}
                   </span>
                   <textarea
-                    className={`${fieldSm} font-mono`}
+                    className="field-sm mt-0.5 font-mono"
                     rows={2}
                     readOnly={!editable}
                     aria-describedby={editable ? undefined : `${id}-${key}`}
@@ -267,7 +342,7 @@ function ContainerFields({
                   />
                 </label>
                 {!editable && (
-                  <p id={`${id}-${key}`} className="text-xs text-amber-700 dark:text-amber-300">
+                  <p id={`${id}-${key}`} className="text-xs text-wait-fg">
                     {t('admin.templatesPage.sidecarTokensYamlOnly')}
                   </p>
                 )}
@@ -275,7 +350,7 @@ function ContainerFields({
             );
           })}
         </div>
-        <p className={hint}>{t('admin.templatesPage.sidecarTokensHint')}</p>
+        <p className={caption}>{t('admin.templatesPage.sidecarTokensHint')}</p>
 
         <div className="space-y-1">
           <span className={label}>{t('admin.templatesPage.resources')}</span>
@@ -290,7 +365,7 @@ function ContainerFields({
               }
             }}
           />
-          <p className={hint}>{t('admin.templatesPage.sidecarResourcesHint')}</p>
+          <p className={caption}>{t('admin.templatesPage.sidecarResourcesHint')}</p>
         </div>
 
         <EnvFieldset
@@ -298,16 +373,16 @@ function ContainerFields({
           env={c.env}
           onChange={(env) => set(['env'], env.length > 0 ? env : undefined)}
         />
-        <p className={hint}>{t('admin.templatesPage.sidecarEnvHint')}</p>
+        <p className={caption}>{t('admin.templatesPage.sidecarEnvHint')}</p>
 
         <fieldset className="min-w-0 space-y-2">
           <legend className={label}>{t('admin.templatesPage.sidecarMounts')}</legend>
           {mounts.map((mount, j) => (
             <div key={j} className="flex items-end gap-2">
-              <label className="block flex-1">
+              <label className="block min-w-0 flex-1">
                 <span className={caption}>{t('admin.templatesPage.sidecarMountVolume')}</span>
                 <select
-                  className={fieldSm}
+                  className="field-sm mt-0.5"
                   value={mount.name ?? ''}
                   onChange={(e) =>
                     setMounts(mounts.map((m, k) => (k === j ? { ...m, name: e.target.value } : m)))
@@ -327,10 +402,10 @@ function ContainerFields({
                   )}
                 </select>
               </label>
-              <label className="block flex-1">
+              <label className="block min-w-0 flex-1">
                 <span className={caption}>{t('admin.templatesPage.sidecarMountPath')}</span>
                 <input
-                  className={`${fieldSm} font-mono`}
+                  className="field-sm mt-0.5 font-mono"
                   value={mount.mountPath ?? ''}
                   onChange={(e) =>
                     setMounts(
@@ -346,7 +421,7 @@ function ContainerFields({
                 aria-label={t('admin.templatesPage.sidecarRemoveMount', {
                   name: mount.mountPath || mount.name,
                 })}
-                className="pb-2 text-sm text-red-600 hover:underline"
+                className="pb-2 text-sm text-danger hover:underline"
               >
                 ✕
               </button>

@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import Guacamole from 'guacamole-common-js';
 import { useLatest } from '@/hooks/useLatest';
 import { addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
-import { charKeysym, KEYSYM_PRESETS, keysymHex, keysymName } from '@/lib/keyboard';
+import {
+  charKeysym,
+  KEYSYM_PRESETS,
+  keysymHex,
+  keysymName,
+  type NEW_KEY_RULE,
+} from '@/lib/keyboard';
 
 const CAPTURE = '__capture__';
 const KEYBOARD = '⌨';
@@ -178,19 +184,22 @@ function KeyPicker({
 export function KeyRemapEditor({
   value,
   onChange,
+  draft: [{ source, target }, setDraft],
 }: {
   value: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
+  /** The rule being built: the caller's, as the session menu unmounts this. */
+  draft: [typeof NEW_KEY_RULE, Dispatch<SetStateAction<typeof NEW_KEY_RULE>>];
 }) {
   const { t } = useTranslation();
-  const [source, setSource] = useState('');
-  const [target, setTarget] = useState(KEYSYM_PRESETS[0].keysym);
+  const setSource = (source: string) => setDraft((d) => ({ ...d, source }));
+  const setTarget = (target: string) => setDraft((d) => ({ ...d, target }));
 
   const rules = Object.entries(value);
 
   return (
     <div className="space-y-2">
-      {rules.length === 0 && <p className="text-xs text-slate-400">{t('keyRemap.empty')}</p>}
+      {rules.length === 0 && <p className="text-xs text-muted">{t('keyRemap.empty')}</p>}
       {rules.map(([from, to]) => (
         // Wraps in the session menu: a key's name stays readable next to the three controls.
         <div key={from} className="flex flex-wrap items-center gap-2">
@@ -215,7 +224,7 @@ export function KeyRemapEditor({
       <div
         role="group"
         aria-label={t('keyRemap.newRule')}
-        className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-slate-300 p-2 dark:border-slate-600"
+        className="flex flex-wrap items-center gap-2 rounded-control border border-dashed border-line-strong p-2"
       >
         {/* Keys the browser never receives (Super…) cannot be pressed: they are in the list. */}
         <KeyPicker
@@ -233,13 +242,13 @@ export function KeyRemapEditor({
             onChange({ ...value, [source]: target });
             setSource('');
           }}
-          className="w-full rounded-md bg-blue-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="btn-primary w-full px-2 text-xs"
           title={source ? undefined : t('keyRemap.addFirst')}
         >
           <span aria-hidden>+</span> {t('keyRemap.add')}
         </button>
       </div>
-      <p className="text-[11px] text-slate-500">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>
+      <p className="text-[11px] text-muted">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>
     </div>
   );
 }

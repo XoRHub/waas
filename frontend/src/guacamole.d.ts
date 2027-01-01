@@ -25,6 +25,9 @@ declare module 'guacamole-common-js' {
       getWidth(): number;
       getHeight(): number;
       onresize: ((width: number, height: number) => void) | null;
+      /** Draws what is pending, then calls back: later, when an image is
+       * still being decoded. */
+      flush(callback: () => void): void;
     }
 
     class InputStream {
@@ -88,6 +91,8 @@ declare module 'guacamole-common-js' {
       sendKeyEvent(pressed: number, keysym: number): void;
       createClipboardStream(mimetype: string): OutputStream;
       onstatechange: ((state: number) => void) | null;
+      /** The end of each frame guacd sends. */
+      onsync: ((timestamp: number, frames: number) => void) | null;
       onerror: ((status: Status) => void) | null;
       onclipboard: ((stream: InputStream, mimetype: string) => void) | null;
       onfilesystem: ((object: Object, name: string) => void) | null;

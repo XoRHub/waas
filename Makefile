@@ -25,13 +25,7 @@ IMAGE_TAG        := dev
 # Over HTTPS, open that name once to accept its self-signed certificate:
 # a browser shows no warning to click through inside an iframe.
 DEV_DESKTOPS_HOST ?=
-# The chart's frontend.image in the dev env: empty (default) runs the portal;
-# the redesign is tried with
-#   make dev-reload DEV_FRONTEND_IMAGE=ghcr.io/xorhub/waas/frontend-next:dev
-DEV_FRONTEND_IMAGE ?=
-# The portal, and the image its redesign is built in (same targets for both).
-FRONTENDS        := frontend frontend-next
-DEV_IMAGES       := operator api-server wwt waas-agent $(FRONTENDS)
+DEV_IMAGES       := operator api-server wwt waas-agent frontend
 
 # Workspace desktop images. hack/dev/images-dev.yaml + templates-dev.yaml
 # point at the published registry (ghcr.io/xorhub/waas-workspace-images/*,
@@ -51,7 +45,7 @@ WAAS_WORKSPACE_IMAGES_DIR ?= ../waas-workspace-images
 LOCAL_IMAGES    ?=
 CORE_REF        ?=
 
-.PHONY: all build check test test-go test-go-pg test-envtest test-frontend test-frontend-next test-scripts lint lint-go lint-frontend lint-frontend-next format vulncheck-go \
+.PHONY: all build check test test-go test-go-pg test-envtest test-frontend test-scripts lint lint-go lint-frontend format vulncheck-go \
 	helm-check coverage coverage-go coverage-frontend crd-schemas \
 	generate-check generate manifests docs-params generate-types frontend-build docker-build \
 	crds-apply dev-up dev-down dev-reset dev-bootstrap dev-build dev-load dev-deploy \
@@ -85,7 +79,7 @@ help: ## List the main targets
 check: lint test test-envtest generate-check ## Local CI gates, run before pushing
 	@echo "==> all local gates green"
 
-test: test-go $(FRONTENDS:%=test-%) test-scripts ## Go, frontend and hack/ script tests
+test: test-go test-frontend test-scripts ## Go, frontend and hack/ script tests
 
 test-go:
 	@for m in $(GO_LINT_MODULES); do \
@@ -118,13 +112,12 @@ test-go-pg: ## api-server tests on postgres (docker)
 # install left behind: npm writes node_modules/.package-lock.json on
 # every install, so this re-runs `npm ci` only when the lockfile moved.
 FRONTEND_DEPS := frontend/node_modules/.package-lock.json
-ALL_FRONTEND_DEPS := $(FRONTENDS:%=%/node_modules/.package-lock.json)
-$(ALL_FRONTEND_DEPS): %/node_modules/.package-lock.json: %/package-lock.json
-	cd $* && npm ci
+$(FRONTEND_DEPS): frontend/package-lock.json
+	cd frontend && npm ci
 	@touch $@
 
-$(FRONTENDS:%=test-%): test-%: %/node_modules/.package-lock.json
-	cd $* && npm test
+test-frontend: $(FRONTEND_DEPS)
+	cd frontend && npm test
 
 # Self-tests of the hack/ scripts and of the dev targets' cluster
 # pinning: stub kubectl and `make -n` only, no cluster is ever reached.
@@ -133,7 +126,7 @@ test-scripts:
 	sh hack/ci/worktree-tree-test.sh
 	sh hack/dev/context-test.sh
 
-lint: lint-go $(FRONTENDS:%=lint-%) ## Lint Go and frontend
+lint: lint-go lint-frontend ## Lint Go and frontend
 
 # golangci-lint includes the gofmt formatter check (same config as CI).
 lint-go:
@@ -145,16 +138,13 @@ lint-go:
 # Mirrors ci-frontend.yml: eslint + prettier check + tsc. The prettier
 # gate is the one a pure-editor workflow misses — run `make format`
 # to fix instead of reading the CI failure.
-$(FRONTENDS:%=lint-%): lint-%: %/node_modules/.package-lock.json
-	cd $* && npm run lint && npm run format:check && npm run typecheck
+lint-frontend: $(FRONTEND_DEPS)
+	cd frontend && npm run lint && npm run format:check && npm run typecheck
 
 # Rewrites instead of checking: prettier on the frontend, the
 # golangci-lint formatters (gofmt) on the Go modules.
-format: $(ALL_FRONTEND_DEPS) ## Rewrite files with prettier and gofmt
-	@for f in $(FRONTENDS); do \
-		echo "==> fmt $$f"; \
-		(cd $$f && npm run format) || exit 1; \
-	done
+format: $(FRONTEND_DEPS) ## Rewrite files with prettier and gofmt
+	cd frontend && npm run format
 	@for m in $(GO_LINT_MODULES); do \
 		echo "==> fmt $$m"; \
 		(cd $$m && golangci-lint fmt) || exit 1; \
@@ -176,7 +166,7 @@ crd-schemas: manifests
 # in progress under these paths passes as long as its generated files are
 # up to date, and a generated file git does not track yet still counts.
 # On a clean checkout (CI) "before" is the commit itself.
-GENERATED_PATHS := operator shared helm/waas/crds frontend/src/types.gen.ts frontend-next/src/types.gen.ts crd-schemas
+GENERATED_PATHS := operator shared helm/waas/crds frontend/src/types.gen.ts crd-schemas
 generate-check: $(FRONTEND_DEPS) ## Fail if generated files are stale
 	@before=$$(sh hack/ci/worktree-tree.sh $(GENERATED_PATHS)) || exit 1; \
 	$(MAKE) generate manifests docs-params generate-types crd-schemas || exit 1; \
@@ -229,15 +219,12 @@ coverage-go:
 			&& go tool cover -func=coverage.out | tail -n 1) || exit 1; \
 	done
 
-coverage-frontend: $(ALL_FRONTEND_DEPS)
-	@for f in $(FRONTENDS); do \
-		echo "==> coverage $$f"; \
-		(cd $$f && npx vitest run --coverage.enabled --coverage.provider=v8 \
-			--coverage.reporter=text-summary \
-			--coverage.include='src/**/*.{ts,tsx}' \
-			--coverage.exclude='src/**/*.test.{ts,tsx}' \
-			--coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts') || exit 1; \
-	done
+coverage-frontend: $(FRONTEND_DEPS)
+	cd frontend && npx vitest run --coverage.enabled --coverage.provider=v8 \
+		--coverage.reporter=text-summary \
+		--coverage.include='src/**/*.{ts,tsx}' \
+		--coverage.exclude='src/**/*.test.{ts,tsx}' \
+		--coverage.exclude='src/types*.ts' --coverage.exclude='**/*.d.ts'
 
 tidy:
 	@for m in $(GO_LINT_MODULES); do \
@@ -271,7 +258,6 @@ docs-params:
 generate-types: $(FRONTEND_DEPS)
 	cd api-server && go run github.com/gzuidhof/tygo@v0.2.21 generate
 	cd frontend && npx prettier --write src/types.gen.ts
-	cp frontend/src/types.gen.ts frontend-next/src/types.gen.ts
 
 # helm/waas/README.md is generated from Chart.yaml + values.yaml
 # (README.md.gotmpl is the template). Drift-checked in CI like the CRDs.
@@ -286,9 +272,7 @@ helm-unittest:
 	helm unittest helm/waas
 
 frontend-build:
-	@for f in $(FRONTENDS); do \
-		(cd $$f && npm ci && npm run build) || exit 1; \
-	done
+	cd frontend && npm ci && npm run build
 
 # The Go images build from the repo root (their modules replace ../shared).
 docker-build:
@@ -296,9 +280,7 @@ docker-build:
 	docker build -t ghcr.io/xorhub/waas/api-server:$(IMAGE_TAG) -f api-server/Dockerfile .
 	docker build -t ghcr.io/xorhub/waas/wwt:$(IMAGE_TAG) -f wwt/Dockerfile .
 	docker build -t ghcr.io/xorhub/waas/waas-agent:$(IMAGE_TAG) -f waas-agent/Dockerfile .
-	@for f in $(FRONTENDS); do \
-		docker build -t ghcr.io/xorhub/waas/$$f:$(IMAGE_TAG) $$f || exit 1; \
-	done
+	docker build -t ghcr.io/xorhub/waas/frontend:$(IMAGE_TAG) frontend
 
 # --- local k3d dev environment --------------------------------------------
 # Typical flow:
@@ -361,8 +343,7 @@ dev-deploy:
 		--namespace $(DEV_NAMESPACE) --create-namespace \
 		-f hack/dev/values-dev.yaml \
 		--set-string image.tag=$(IMAGE_TAG) \
-		--set-string desktops.host=$(DEV_DESKTOPS_HOST) \
-		--set-string frontend.image=$(DEV_FRONTEND_IMAGE)
+		--set-string desktops.host=$(DEV_DESKTOPS_HOST)
 	# Governance seeds live here, not in dev-load-images: the chart's
 	# bootstrap default policy is disabled in dev (values-dev.yaml) so
 	# kubectl stays the SINGLE field manager of the policies — helm and

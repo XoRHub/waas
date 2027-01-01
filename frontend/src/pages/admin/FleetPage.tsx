@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FilterButtons } from '@/components/FilterButtons';
+import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
+import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import {
   useAdminDeleteVolume,
   useAdminDeleteWorkspace,
@@ -7,331 +10,308 @@ import {
   useAdminVolumes,
   useAdminWorkspaces,
 } from '@/hooks/useApi';
-import { StatusBadge } from '@/components/StatusBadge';
-import { formatDateTime } from '@/lib/datetime';
-import type { Workspace } from '@/types';
+import { fold } from '@/lib/fuzzy';
+import { AMBER_PILL_CLASS } from '@/lib/badges';
+import { effectivePhase } from '@/lib/lifecycle';
+import { ownerFullLabel, ownerLabel } from '@/lib/owner';
+import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
+import type { RetainedVolume, Workspace } from '@/types';
+import {
+  AdminDeleteWorkspaceDialog,
+  AdminPanel,
+  DateCell,
+  DeleteButton,
+  DenseTable,
+  RemoteActivityCells,
+  SearchField,
+  workspaceName,
+} from './shared';
+
+type Tab = 'workspaces' | 'remote' | 'volumes';
+
+// Filters are the portal's state colors; waiting phases only show under "All".
+const FILTERS: Record<string, Tone[] | undefined> = {
+  filterAll: undefined,
+  filterReady: ['ok'],
+  filterDown: ['pause', 'stop'],
+  filterFailed: ['error'],
+};
 
 export function FleetPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<'workspaces' | 'remote' | 'volumes'>('workspaces');
+  const [tab, setTab] = useState<Tab>('workspaces');
+  const workspaces = useAdminWorkspaces();
+  const remotes = useAdminRemoteWorkspaces();
+  const volumes = useAdminVolumes();
 
-  const tabClass = (active: boolean) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium ${
-      active
-        ? 'bg-blue-600 text-white'
-        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
-    }`;
+  const tabButton = (id: Tab, label: string, count?: number) => (
+    <button
+      type="button"
+      aria-current={tab === id ? 'true' : undefined}
+      onClick={() => setTab(id)}
+      className={`focus-ring -mb-px border-b-3 px-3 py-2 text-sm font-bold ${
+        tab === id ? 'border-primary text-ink' : 'border-transparent text-muted hover:text-ink'
+      }`}
+    >
+      {label} {count !== undefined && <span className="ml-1 font-normal">{count}</span>}
+    </button>
+  );
 
   return (
-    <div className="space-y-4">
-      <nav className="flex gap-1">
-        <button className={tabClass(tab === 'workspaces')} onClick={() => setTab('workspaces')}>
-          {t('admin.fleetPage.tabWorkspaces')}
-        </button>
-        <button className={tabClass(tab === 'remote')} onClick={() => setTab('remote')}>
-          {t('admin.fleetPage.tabRemote')}
-        </button>
-        <button className={tabClass(tab === 'volumes')} onClick={() => setTab('volumes')}>
-          {t('volumes.tab')}
-        </button>
-      </nav>
-      {tab === 'workspaces' && <WorkspacesFleet />}
-      {tab === 'remote' && <RemoteFleet />}
-      {tab === 'volumes' && <VolumesFleet />}
-    </div>
+    <AdminPanel title={t('admin.fleet')} intro={t('admin.fleetPage.intro')}>
+      <div className="mt-6 mb-3 flex flex-wrap gap-x-1 border-b border-line">
+        {tabButton('workspaces', t('admin.fleetPage.tabWorkspaces'), workspaces.data?.data.length)}
+        {tabButton('remote', t('remote.tab'), remotes.data?.data.length)}
+        {tabButton('volumes', t('volumes.title'), volumes.data?.data.length)}
+      </div>
+      {tab === 'workspaces' && <WorkspacesFleet query={workspaces} />}
+      {tab === 'remote' && <RemoteFleet query={remotes} />}
+      {tab === 'volumes' && <VolumesFleet query={volumes} />}
+    </AdminPanel>
   );
 }
 
-// Every fleet tab shows the same thing: rows owned by users. Group them
-// per owner, labelled by username (id fallback), sorted alphabetically on
-// that label. The admin's own rows form an ordinary group like any other.
-function groupByOwner<T extends { ownerId: string; ownerUsername?: string }>(
-  items: T[],
-): [string, { label: string; items: T[] }][] {
-  const byOwner = new Map<string, { label: string; items: T[] }>();
-  for (const item of items) {
-    const group = byOwner.get(item.ownerId) ?? {
-      label: item.ownerUsername || item.ownerId,
-      items: [],
-    };
-    group.items.push(item);
-    byOwner.set(item.ownerId, group);
-  }
-  return [...byOwner.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label));
+/** The username on hover: two people can share a display name. */
+function OwnerCell({ item }: { item: Parameters<typeof ownerLabel>[0] }) {
+  return (
+    <td title={item.ownerDisplayName ? item.ownerUsername : undefined}>
+      <span className="block max-w-48 truncate">{ownerLabel(item)}</span>
+    </td>
+  );
 }
 
-// OwnerGroup is one collapsible per-owner section: username header with a
-// row count, table inside. The tables carry no owner column — the header
-// already names the owner.
-function OwnerGroup({
-  label,
-  count,
-  countKey,
-  children,
+// FleetList is the one dense list of every tab: search by name or person,
+// one line per object, sorted by owner then name.
+function FleetList<T extends Parameters<typeof ownerLabel>[0]>({
+  query,
+  empty,
+  nameOf,
+  keep,
+  filters,
+  columns,
+  row,
 }: {
-  label: string;
-  count: number;
-  countKey: string;
-  children: ReactNode;
+  query: { data?: { data: T[] }; isPending: boolean; isError: boolean };
+  empty: string;
+  nameOf: (item: T) => string;
+  /** The status filter, and its buttons. */
+  keep?: (item: T) => boolean;
+  filters?: ReactNode;
+  columns: string[];
+  row: (item: T) => ReactNode;
 }) {
   const { t } = useTranslation();
+  const [search, setSearch] = useState('');
+
+  if (query.isPending) return <p className="text-muted">{t('app.loading')}</p>;
+  // A failed refresh keeps the rows already there.
+  if (!query.data) return <p className="text-danger">{t('app.error')}</p>;
+  const items = query.data.data;
+  if (items.length === 0) return <p className="text-muted">{empty}</p>;
+
+  const q = fold(search.trim());
+  const shown = items
+    .filter(
+      (item) =>
+        (keep?.(item) ?? true) &&
+        [nameOf(item), ownerLabel(item), item.ownerUsername ?? ''].some((text) =>
+          fold(text).includes(q),
+        ),
+    )
+    // The id keeps each of two namesakes' rows together.
+    .sort(
+      (a, b) =>
+        ownerLabel(a).localeCompare(ownerLabel(b)) ||
+        a.ownerId.localeCompare(b.ownerId) ||
+        nameOf(a).localeCompare(nameOf(b)),
+    );
+
   return (
-    <details open className="rounded-xl bg-white shadow-sm dark:bg-slate-800">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700 dark:text-slate-200">
-        {label}
-        <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
-          {t(countKey, { count })}
-        </span>
-      </summary>
-      {children}
-    </details>
+    <>
+      {query.isError && (
+        <p role="alert" className="mb-3 text-danger">
+          {t('app.error')}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField label={t('admin.fleetPage.search')} value={search} onChange={setSearch} />
+        {filters}
+      </div>
+      {shown.length === 0 ? (
+        <p role="status" className="mt-4 text-muted">
+          {t('admin.fleetPage.noMatch')}
+        </p>
+      ) : (
+        <DenseTable columns={columns}>{shown.map((item) => row(item))}</DenseTable>
+      )}
+    </>
   );
 }
 
 // WorkspacesFleet reads the ADMIN route: /api/v1/workspaces is now
 // strictly the caller's own rows, whatever the role — only
 // /api/v1/admin/workspaces carries the whole fleet (with ownerUsername).
-function WorkspacesFleet() {
+function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspaces> }) {
   const { t } = useTranslation();
-  const workspaces = useAdminWorkspaces();
   const remove = useAdminDeleteWorkspace();
-
-  if (workspaces.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
-  }
-  if (workspaces.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
-  }
-  if (workspaces.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('admin.fleetPage.empty')}</p>;
-  }
+  const [filter, setFilter] = useState('filterAll');
+  const [deleting, setDeleting] = useState<Workspace | null>(null);
+  const nameOf = workspaceName;
 
   return (
-    <div className="space-y-3">
-      {groupByOwner(workspaces.data.data).map(([ownerId, group]) => (
-        <OwnerGroup
-          key={ownerId}
-          label={group.label}
-          count={group.items.length}
-          countKey="admin.fleetPage.workspaceCount"
-        >
-          <WorkspaceTable items={group.items} remove={remove} />
-        </OwnerGroup>
-      ))}
-    </div>
-  );
-}
-
-function WorkspaceTable({
-  items,
-  remove,
-}: {
-  items: Workspace[];
-  remove: ReturnType<typeof useAdminDeleteWorkspace>;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          <tr>
-            <th className="px-4 py-3">{t('admin.fleetPage.workspace')}</th>
-            <th className="px-4 py-3">{t('admin.fleetPage.template')}</th>
-            <th className="px-4 py-3">{t('admin.fleetPage.namespace')}</th>
-            <th className="px-4 py-3">{t('admin.fleetPage.phase')}</th>
-            <th className="px-4 py-3">{t('admin.fleetPage.created')}</th>
-            <th className="px-4 py-3">{t('app.actions')}</th>
+    <>
+      <FleetList
+        query={query}
+        empty={t('admin.fleetPage.empty')}
+        nameOf={nameOf}
+        keep={(ws) => {
+          const tones = FILTERS[filter];
+          if (!tones) return true;
+          const phase = effectivePhase(ws);
+          // Toned as stopped, but on its way out: only under "All".
+          return phase !== 'Terminating' && tones.includes(phaseTone(phase));
+        }}
+        filters={
+          <FilterButtons
+            label={t('admin.fleetPage.phase')}
+            options={Object.keys(FILTERS).map((id) => ({
+              value: id,
+              label: t(`admin.fleetPage.${id}`),
+            }))}
+            value={filter}
+            onChange={setFilter}
+          />
+        }
+        columns={[
+          t('admin.fleetPage.workspace'),
+          t('admin.fleetPage.owner'),
+          t('admin.fleetPage.namespace'),
+          t('admin.fleetPage.phase'),
+          t('admin.fleetPage.created'),
+        ]}
+        row={(ws) => (
+          <tr key={ws.id} className="border-t border-line">
+            <td>
+              <span className="block font-bold">{nameOf(ws)}</span>
+              <span className="text-muted">{ws.templateRef}</span>
+              {ws.homeVolume?.templateSize && (
+                <span className={`ml-2 ${AMBER_PILL_CLASS}`}>
+                  {t('admin.fleetPage.oversizedVolume', {
+                    size: ws.homeVolume.size,
+                    templateSize: ws.homeVolume.templateSize,
+                  })}
+                </span>
+              )}
+            </td>
+            <OwnerCell item={ws} />
+            {/* Resolved (frozen) workload namespace; empty = platform ns (legacy). */}
+            <td className="font-mono text-xs">{ws.namespace || '—'}</td>
+            <td>
+              <StatusBadge phase={effectivePhase(ws)} />
+            </td>
+            <DateCell iso={ws.createdAt} />
+            <td>
+              <DeleteButton
+                label={t('admin.fleetPage.deleteName', {
+                  name: nameOf(ws),
+                  owner: ownerFullLabel(ws),
+                })}
+                disabled={remove.isPending || effectivePhase(ws) === 'Terminating'}
+                onClick={() => setDeleting(ws)}
+              />
+            </td>
           </tr>
-        </thead>
-        <tbody className="text-slate-800 dark:text-slate-100">
-          {items.map((ws) => (
-            <tr
-              key={ws.id}
-              className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-            >
-              <td className="px-4 py-3 font-medium">{ws.displayName || ws.name}</td>
-              <td className="px-4 py-3">
-                {ws.templateRef}
-                {ws.homeVolume?.templateSize && (
-                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                    {t('admin.fleetPage.oversizedVolume', {
-                      size: ws.homeVolume.size,
-                      templateSize: ws.homeVolume.templateSize,
-                    })}
-                  </span>
-                )}
-              </td>
-              {/* Resolved (frozen) workload namespace; empty = platform ns (legacy). */}
-              <td className="px-4 py-3 font-mono text-xs">{ws.namespace || '—'}</td>
-              <td className="px-4 py-3">
-                <StatusBadge phase={ws.phase} />
-              </td>
-              <td className="px-4 py-3">{formatDateTime(ws.createdAt)}</td>
-              <td className="px-4 py-3">
-                {/* Admin fleet delete always RETAINS the user's volume:
-                    destroying user data needs the volumes tab (audited). */}
-                <button
-                  onClick={() => remove.mutate({ id: ws.id, keepVolume: true })}
-                  disabled={remove.isPending}
-                  className="text-sm text-red-600 hover:underline disabled:opacity-40"
-                >
-                  {t('app.delete')}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        )}
+      />
+      {deleting && (
+        <AdminDeleteWorkspaceDialog
+          workspace={deleting}
+          remove={remove}
+          setDeleting={setDeleting}
+        />
+      )}
+    </>
   );
 }
 
-function RemoteFleet() {
+// Read-only: there is no admin route to delete a registered machine.
+function RemoteFleet({ query }: { query: ReturnType<typeof useAdminRemoteWorkspaces> }) {
   const { t } = useTranslation();
-  const remotes = useAdminRemoteWorkspaces();
-
-  if (remotes.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
-  }
-  if (remotes.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
-  }
-  if (remotes.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('admin.fleetPage.remoteEmpty')}</p>;
-  }
-
   return (
-    <div className="space-y-3">
-      {groupByOwner(remotes.data.data).map(([ownerId, group]) => (
-        <OwnerGroup
-          key={ownerId}
-          label={group.label}
-          count={group.items.length}
-          countKey="admin.fleetPage.workspaceCount"
-        >
-          <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">{t('admin.fleetPage.remoteName')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.target')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.remoteProtocol')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.wol')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.state')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.lastConnection')}</th>
-                </tr>
-              </thead>
-              <tbody className="text-slate-800 dark:text-slate-100">
-                {group.items.map((rw) => (
-                  <tr
-                    key={rw.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                  >
-                    <td className="px-4 py-3 font-medium">{rw.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      {rw.hostname}:{rw.port}
-                    </td>
-                    <td className="px-4 py-3 uppercase">{rw.protocol}</td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      {rw.macAddress || <span className="text-slate-400">—</span>}
-                    </td>
-                    <td className="px-4 py-3">
-                      {rw.activeNow ? (
-                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/40 dark:text-green-300">
-                          {t('admin.fleetPage.connected')}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                          {t('admin.fleetPage.idle')}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {rw.lastConnectedAt ? (
-                        formatDateTime(rw.lastConnectedAt)
-                      ) : (
-                        <span className="text-slate-400">{t('admin.fleetPage.never')}</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </OwnerGroup>
-      ))}
-    </div>
+    <FleetList
+      query={query}
+      empty={t('admin.fleetPage.remoteEmpty')}
+      nameOf={(rw) => rw.name}
+      columns={[
+        t('admin.fleetPage.remoteName'),
+        t('admin.fleetPage.owner'),
+        t('admin.fleetPage.target'),
+        t('admin.fleetPage.remoteProtocol'),
+        t('admin.fleetPage.wol'),
+        t('admin.fleetPage.state'),
+        t('admin.fleetPage.lastConnection'),
+      ]}
+      row={(rw) => (
+        <tr key={rw.id} className="border-t border-line">
+          <td className="font-bold">{rw.name}</td>
+          <OwnerCell item={rw} />
+          <td className="font-mono text-xs">
+            {rw.hostname}:{rw.port}
+          </td>
+          <td className="uppercase">{rw.protocol}</td>
+          <td className="font-mono text-xs">
+            {rw.macAddress || <span className="text-muted">—</span>}
+          </td>
+          <RemoteActivityCells remote={rw} />
+          <td />
+        </tr>
+      )}
+    />
   );
 }
 
 // VolumesFleet: every user's retained volumes; deletion from here is a
 // destructive admin action and lands in the audit trail (via=admin).
-function VolumesFleet() {
+function VolumesFleet({ query }: { query: ReturnType<typeof useAdminVolumes> }) {
   const { t } = useTranslation();
-  const volumes = useAdminVolumes();
   const remove = useAdminDeleteVolume();
+  const [deleting, setDeleting] = useState<RetainedVolume | null>(null);
 
-  if (volumes.isPending) {
-    return <p className="text-slate-500">{t('app.loading')}</p>;
-  }
-  if (volumes.isError) {
-    return <p className="text-red-600">{t('app.error')}</p>;
-  }
-  if (volumes.data.data.length === 0) {
-    return <p className="text-slate-500 dark:text-slate-400">{t('volumes.empty')}</p>;
-  }
   return (
-    <div className="space-y-3">
-      {groupByOwner(volumes.data.data).map(([ownerId, group]) => (
-        <OwnerGroup
-          key={ownerId}
-          label={group.label}
-          count={group.items.length}
-          countKey="admin.fleetPage.volumeCount"
-        >
-          <div className="overflow-x-auto rounded-xl bg-white shadow-sm dark:bg-slate-800">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">{t('volumes.name')}</th>
-                  <th className="px-4 py-3">{t('admin.fleetPage.namespace')}</th>
-                  <th className="px-4 py-3">{t('volumes.size')}</th>
-                  <th className="px-4 py-3">{t('volumes.origin')}</th>
-                  <th className="px-4 py-3">{t('volumes.retainedAt')}</th>
-                  <th className="px-4 py-3">{t('app.actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="text-slate-800 dark:text-slate-100">
-                {group.items.map((v) => (
-                  <tr
-                    key={`${v.namespace}/${v.name}`}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-700"
-                  >
-                    <td className="px-4 py-3 font-medium">{v.name}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{v.namespace}</td>
-                    <td className="px-4 py-3">{v.size}</td>
-                    <td className="px-4 py-3">{v.originWorkspace || '—'}</td>
-                    <td className="px-4 py-3">{formatDateTime(v.retainedAt)}</td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => {
-                          if (window.confirm(t('volumes.deleteVolumeConfirm', { name: v.name }))) {
-                            remove.mutate({ namespace: v.namespace, name: v.name });
-                          }
-                        }}
-                        disabled={remove.isPending}
-                        className="text-sm text-red-600 hover:underline disabled:opacity-40"
-                      >
-                        {t('app.delete')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </OwnerGroup>
-      ))}
-    </div>
+    <>
+      <FleetList
+        query={query}
+        empty={t('volumes.empty')}
+        nameOf={(v) => v.name}
+        columns={[
+          t('volumes.name'),
+          t('admin.fleetPage.owner'),
+          t('admin.fleetPage.namespace'),
+          t('volumes.size'),
+          t('volumes.origin'),
+          t('volumes.retainedAt'),
+        ]}
+        row={(v) => (
+          <tr key={`${v.namespace}/${v.name}`} className="border-t border-line">
+            <td className="font-bold">{v.name}</td>
+            <OwnerCell item={v} />
+            <td className="font-mono text-xs">{v.namespace}</td>
+            <td>{showQuantity(v.size, parseMemory, displayMemory)}</td>
+            <td>{v.originWorkspace || '—'}</td>
+            {v.retainedAt ? <DateCell iso={v.retainedAt} /> : <td>—</td>}
+            <td>
+              <DeleteButton
+                label={t('volumes.deleteName', { name: v.name, namespace: v.namespace })}
+                disabled={remove.isPending}
+                onClick={() => setDeleting(v)}
+              />
+            </td>
+          </tr>
+        )}
+      />
+      {deleting && (
+        <DeleteVolumeDialog volume={deleting} remove={remove} setDeleting={setDeleting} />
+      )}
+    </>
   );
 }

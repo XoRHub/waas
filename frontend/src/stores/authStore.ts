@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { applyChange, same } from '@/lib/preferences';
 import type { User, UserPreferences } from '@/types';
 
 /**
@@ -47,8 +48,29 @@ try {
 export type SignedOutReason =
   'no-session' | 'unavailable' | 'rejected' | 'password-changed' | 'rights-changed';
 
+/** A profile save under way (useUpdateProfile). */
+export interface ProfileSave {
+  /** The session it belongs to: its answer means nothing to another one. */
+  epoch: number;
+  /** The preferences its caller saw, and what the caller made of them. */
+  before: UserPreferences;
+  after: UserPreferences;
+}
+
+/**
+ * Names the account this tab shows on every API request. The session
+ * cookie is shared between tabs, so the session may be another account's
+ * by now: the server answers a request only for the account it names.
+ */
+export const USER_HEADER = 'X-Waas-User';
+
 interface AuthState {
+  /** Its preferences include the choices still being saved. */
   user: User | null;
+  /** The saves without an answer yet, oldest first. */
+  saves: ProfileSave[];
+  /** While `saves` is not empty: the preferences last known from the server. */
+  savedPreferences: UserPreferences;
   /** True until the boot /auth/me probe has settled, either way. */
   ready: boolean;
   /**
@@ -64,9 +86,17 @@ interface AuthState {
   /**
    * Replaces only the preferences (a refresh from another tab/device).
    * Not an identity change, so the epoch stays; a no-op without a user
-   * or when the content is unchanged (same state, no re-render).
+   * or when the content is unchanged (same state, no re-render). The
+   * choices still being saved stay on top.
    */
   setPreferences: (preferences: UserPreferences) => void;
+  /** Shows the choices of a save at once. */
+  startSave: (save: ProfileSave) => void;
+  /**
+   * Takes the server's answer or, without one, the choices of a failed
+   * save back. Those of the other saves stay.
+   */
+  endSave: (save: ProfileSave, answer?: User) => void;
   /** User-initiated sign out: revokes EVERY session of the account. */
   logout: () => void;
   /**
@@ -78,34 +108,87 @@ interface AuthState {
   clearLocal: (reason: SignedOutReason) => void;
 }
 
-export const useAuthStore = create<AuthState>()((set) => ({
+/**
+ * The user with the preferences `saved` and the pending choices on top.
+ * Connection settings wait for the answer: an open session reconnects when
+ * they change, so a failed save would cost it two reconnects.
+ */
+function withPreferences(user: User, saved: UserPreferences, saves: ProfileSave[]): User {
+  const shown = saves.reduce((p, { before, after }) => applyChange(p, before, after), saved);
+  const preferences = saves.length
+    ? { ...shown, workspaceSettings: saved.workspaceSettings }
+    : shown;
+  return same(user.preferences ?? {}, preferences) ? user : { ...user, preferences };
+}
+
+export const useAuthStore = create<AuthState>()((set, get) => ({
   user: null,
+  saves: [],
+  savedPreferences: {},
   ready: false,
   epoch: 0,
   signedOutReason: null,
-  setUser: (user) => set((s) => ({ user, ready: true, epoch: s.epoch + 1, signedOutReason: null })),
+  setUser: (user) =>
+    set((s) => ({ user, saves: [], ready: true, epoch: s.epoch + 1, signedOutReason: null })),
   setPreferences: (preferences) =>
-    set((s) =>
-      !s.user || JSON.stringify(s.user.preferences ?? {}) === JSON.stringify(preferences)
-        ? s
-        : { user: { ...s.user, preferences } },
-    ),
+    set((s) => {
+      if (!s.user) return s;
+      const user = withPreferences(s.user, preferences, s.saves);
+      return user === s.user && s.saves.length === 0 ? s : { user, savedPreferences: preferences };
+    }),
+  startSave: (save) =>
+    set((s) => {
+      const savedPreferences = s.saves.length ? s.savedPreferences : (s.user?.preferences ?? {});
+      const saves = [...s.saves, save];
+      return {
+        saves,
+        savedPreferences,
+        user: s.user && withPreferences(s.user, savedPreferences, saves),
+      };
+    }),
+  endSave: (save, answer) =>
+    set((s) => {
+      if (save.epoch !== s.epoch) return s;
+      const savedPreferences = answer ? (answer.preferences ?? {}) : s.savedPreferences;
+      const saves = s.saves.filter((other) => other !== save);
+      const user = answer ?? s.user;
+      return {
+        saves,
+        savedPreferences,
+        user: user && withPreferences(user, savedPreferences, saves),
+      };
+    }),
   logout: () => {
     // Best-effort server-side revocation (global: every session of the
     // account) — it is also what expires the cookie. Raw fetch on
     // purpose: importing @/lib/api here would be circular (api.ts imports
     // this store), and its 401 handler calls clearLocal(). Fire and
     // forget: signing out locally must work with the API down.
+    const shown = get().user;
     void fetch('/api/v1/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
+      // Signs out the account this tab shows, and no other.
+      headers: shown ? { [USER_HEADER]: shown.id } : undefined,
     }).catch(() => {
       // Unreachable server or already-dead session: nothing to do.
     });
     // No reason: the user asked for this, so the login page has nothing
     // to explain to them.
-    set((s) => ({ user: null, ready: true, epoch: s.epoch + 1, signedOutReason: null }));
+    set((s) => ({
+      user: null,
+      saves: [],
+      ready: true,
+      epoch: s.epoch + 1,
+      signedOutReason: null,
+    }));
   },
   clearLocal: (reason) =>
-    set((s) => ({ user: null, ready: true, epoch: s.epoch + 1, signedOutReason: reason })),
+    set((s) => ({
+      user: null,
+      saves: [],
+      ready: true,
+      epoch: s.epoch + 1,
+      signedOutReason: reason,
+    })),
 }));

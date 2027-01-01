@@ -33,6 +33,17 @@ export interface FilesTransport {
   upload: (files: File[], dir: string) => Promise<{ stored: number; dir: string }>;
 }
 
+/** Where the user is in the files, and their last transfer. */
+export interface FilesState {
+  dir: string;
+  busy: 'upload' | 'download' | null;
+  /** How many files the last upload stored. */
+  uploaded: number | null;
+  /** Bumped after an upload so the listing shows the new files. */
+  generation: number;
+}
+export const FILES_AT_ROOT: FilesState = { dir: '', busy: null, uploaded: null, generation: 0 };
+
 /**
  * The routes wwt serves under the session's agent path (lib/agentPath)
  * and relays to the waas-agent

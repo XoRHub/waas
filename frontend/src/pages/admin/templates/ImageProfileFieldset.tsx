@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TemplateInput } from '@/hooks/useApi';
 import type { ProtocolMeta } from '@/types';
-import { fieldSm } from './fields';
 
 type ImageProfile = NonNullable<TemplateInput['imageProfile']>;
 
@@ -50,10 +49,10 @@ export function ImageProfileFieldset({
   };
   const idInput = (key: 'uid' | 'gid', label: string) => (
     <label className="block">
-      <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <input
         type="number"
-        className={`${fieldSm} font-mono`}
+        className="field-sm mt-0.5 font-mono"
         aria-describedby={idHintId}
         min={1}
         max={MAX_ID}
@@ -68,17 +67,15 @@ export function ImageProfileFieldset({
   );
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-      <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <fieldset className="space-y-2 min-w-0">
+      <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.imageProfile')}
       </legend>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {t('admin.templatesPage.imageProfileUser')}
-          </span>
+          <span className="text-xs text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
           <input
-            className={`${fieldSm} font-mono`}
+            className="field-sm mt-0.5 font-mono"
             pattern="[^\s:]{1,64}"
             maxLength={64}
             aria-describedby={withDefaultUser.length > 1 ? `${hintId} ${defaultsId}` : hintId}
@@ -90,11 +87,11 @@ export function ImageProfileFieldset({
         {showIds && idInput('uid', t('admin.templatesPage.imageProfileUid'))}
         {showIds && idInput('gid', t('admin.templatesPage.imageProfileGid'))}
       </div>
-      <p id={hintId} className="text-xs text-slate-400 dark:text-slate-500">
+      <p id={hintId} className="text-xs text-muted">
         {t('admin.templatesPage.imageProfileHint')}
       </p>
       {withDefaultUser.length > 1 && (
-        <p id={defaultsId} className="text-xs text-slate-400 dark:text-slate-500">
+        <p id={defaultsId} className="text-xs text-muted">
           {t('admin.templatesPage.imageProfileDefaultUsers', {
             list: withDefaultUser
               .map((p) =>
@@ -108,7 +105,7 @@ export function ImageProfileFieldset({
         </p>
       )}
       {showIds && (
-        <p id={idHintId} className="text-xs text-slate-400 dark:text-slate-500">
+        <p id={idHintId} className="text-xs text-muted">
           {t('admin.templatesPage.imageProfileIdHint')}
         </p>
       )}

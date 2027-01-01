@@ -53,6 +53,17 @@ export type MenuSection =
   | { id: 'config' }
   | { id: 'params' };
 
+/** The protocol's own client, when it draws a menu of its own over the
+ * desktop: from the left edge, which the session menu then leaves free. */
+export function nativeMenu(
+  protocol: string,
+  capabilities: SessionCapabilities | null,
+): string | undefined {
+  const { kind, nativeClient } = viewerFor(protocol);
+  const shown = kind === 'selkies' || capabilities?.extras?.showSidebar === 'true';
+  return shown ? nativeClient : undefined;
+}
+
 /**
  * The session menu of a protocol, in display order: the generic sections,
  * the viewer's own (registry) and one per centralizable capability, whose
@@ -111,9 +122,10 @@ export function menu(
 
   const sections: (MenuSection | undefined | false)[] = [
     { id: 'view' },
-    // The guacd client remaps keys itself: shown before the matrix says so.
-    section('keyRemap', (c) => (!!c || guacd) && { id: 'keyRemap' as const }),
-    { id: 'protocolSwitch' },
+    transfer('files', 'fileTransfer', {
+      upload: !!capabilities?.fileUpload,
+      download: !!capabilities?.fileDownload,
+    }),
     section('clipboard', (c) => ({
       id: 'clipboard' as const,
       // wwt filters a gateway-enforced clipboard live; a config-enforced
@@ -125,16 +137,15 @@ export function menu(
       copy: direction(capabilities?.clipboardCopy, capabilities?.clipboardCopyLock),
       paste: direction(capabilities?.clipboardPaste, capabilities?.clipboardPasteLock),
     })),
-    transfer('files', 'fileTransfer', {
-      upload: !!capabilities?.fileUpload,
-      download: !!capabilities?.fileDownload,
-    }),
     transfer('audio', 'audio', {
       playback: !!capabilities?.audioPlayback,
       microphone: !!capabilities?.microphone,
     }),
-    !remote && viewer.nativeCapabilities.includes('config') && { id: 'config' },
+    { id: 'protocolSwitch' },
+    // The guacd client remaps keys itself: shown before the matrix says so.
+    section('keyRemap', (c) => (!!c || guacd) && { id: 'keyRemap' as const }),
     { id: 'params' },
+    !remote && viewer.nativeCapabilities.includes('config') && { id: 'config' },
   ];
   return sections.filter((s): s is MenuSection => !!s);
 }

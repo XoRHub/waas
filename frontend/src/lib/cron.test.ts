@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextOccurrence, validateCron, validateTimezone } from './cron';
+import { nextOccurrence, parseCron, validateCron, validateTimezone } from './cron';
 
 describe('validateCron', () => {
   it('accepts standard 5-field expressions', () => {
@@ -25,6 +25,13 @@ describe('validateCron', () => {
     ]) {
       expect(validateCron(bad), bad).toBe(false);
     }
+  });
+});
+
+describe('parseCron', () => {
+  it('reads "N/step" as "N-max/step", like the operator', () => {
+    expect([...parseCron('0 8/4 * * *')!.hour]).toEqual([8, 12, 16, 20]);
+    expect([...parseCron('0 8 * * 1/2')!.dow]).toEqual([1, 3, 5]);
   });
 });
 

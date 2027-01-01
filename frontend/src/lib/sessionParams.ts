@@ -30,6 +30,24 @@ export function remoteParamsInput(
 }
 
 /**
+ * A workspace's profile entry as a form files it: undefined when it says
+ * nothing, the default protocol being no choice.
+ */
+export function profileEntry(
+  chosen: string,
+  defaultProtocol: string,
+  paramsByProtocol: Record<string, Record<string, string>>,
+): WorkspaceConnectionPrefs | undefined {
+  const tuned = Object.keys(paramsByProtocol).length > 0;
+  if (chosen === defaultProtocol && !tuned) return undefined;
+  return {
+    protocol: chosen !== defaultProtocol ? chosen : undefined,
+    params: paramsByProtocol[chosen],
+    paramsByProtocol: tuned ? paramsByProtocol : undefined,
+  };
+}
+
+/**
  * A workspace's profile entry once `params` are saved for `protocol`, the
  * one the session runs; `preferred` is the one the preference resolves to.
  */

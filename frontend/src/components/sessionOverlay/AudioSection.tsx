@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { OverlayToggle } from '@/components/sessionOverlay/OverlayToggle';
+import { Section } from '@/components/sessionOverlay/Section';
 import { UnenforcedWarning } from '@/components/sessionOverlay/UnenforcedWarning';
 import type { useAudioLink } from '@/hooks/useAudioLink';
 import type { MenuSection } from '@/lib/viewers/menu';
@@ -22,8 +23,7 @@ export function AudioSection({
   const controls = section.controls && connected;
   if (!controls && !section.unenforced) return null;
   return (
-    <section className="space-y-2">
-      <h4 className="text-xs uppercase tracking-wide text-slate-400">{t('overlay.audio')}</h4>
+    <Section icon="sound" title={t('overlay.audio')}>
       {controls && (
         <>
           {section.playback && (
@@ -35,7 +35,7 @@ export function AudioSection({
               onChange={audio.toggle}
             />
           )}
-          {audio.error && <p className="text-[11px] text-amber-300/90">{t(audio.error)}</p>}
+          {audio.error && <p className="text-wait-fg">{t(audio.error)}</p>}
           {section.microphone && (
             <OverlayToggle
               label={t('overlay.microphone')}
@@ -45,11 +45,11 @@ export function AudioSection({
               onChange={mic.toggle}
             />
           )}
-          {mic.error && <p className="text-[11px] text-amber-300/90">{t(mic.error)}</p>}
-          <p className="text-[11px] text-slate-500">{t('overlay.audioHint')}</p>
+          {mic.error && <p className="text-wait-fg">{t(mic.error)}</p>}
+          <p className="text-muted">{t('overlay.audioHint')}</p>
         </>
       )}
       {section.unenforced && <UnenforcedWarning protocol={protocol} />}
-    </section>
+    </Section>
   );
 }

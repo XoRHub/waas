@@ -66,8 +66,8 @@ func TestDefaultUsers(t *testing.T) {
 	}
 }
 
-// Today's default ports, which the portal hard-coded before lot 4
-// (TemplateDialog DEFAULT_PORTS, RemoteWorkspaceDialog REMOTE_DEFAULT_PORTS):
+// Default ports, which the portal reads through defaultPort()
+// (frontend/src/lib/viewers/registry.ts):
 // vnc differs, the waas images serve display :1 (5901) while a remote
 // machine's VNC server listens on the standard 5900. A port is set
 // exactly where the protocol can be declared.

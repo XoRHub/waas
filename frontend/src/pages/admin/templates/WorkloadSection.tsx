@@ -3,10 +3,9 @@ import { YamlEditor } from '@/components/YamlEditor';
 import { validateWorkload } from './validate';
 
 /**
- * Advanced workload editor. Edited as YAML text; TemplateDialog owns
+ * Advanced workload editor. Edited as YAML text; TemplateEditor owns
  * the text state and converts it back to the structured value at
- * submit time. Lives in its own Workspace › Workload tab — the tab IS
- * the disclosure, so the editor renders directly.
+ * submit time. A section of the Advanced tab.
  */
 export function WorkloadSection({
   text,
@@ -21,11 +20,14 @@ export function WorkloadSection({
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t('admin.templatesPage.workloadHint')}
-      </p>
+      <h2 className="text-[17px] font-bold text-ink">{t('admin.templatesPage.workload')}</h2>
+      <p className="text-xs text-muted">{t('admin.templatesPage.workloadHint')}</p>
       <YamlEditor value={text} onChange={onChange} rows={14} fill validate={validateWorkload} />
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

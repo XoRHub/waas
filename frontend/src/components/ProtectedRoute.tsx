@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { PageShell } from '@/components/PageFrame';
 import { useAuthStore } from '@/stores/authStore';
 
 // The boot probe could not reach a verdict, so we do not know whether the
@@ -10,18 +11,20 @@ import { useAuthStore } from '@/stores/authStore';
 function SessionUnavailable() {
   const { t } = useTranslation();
   return (
-    <div className="flex min-h-screen items-center justify-center app-background">
-      <div className="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 text-center shadow dark:bg-slate-800">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t('app.unreachable')}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="w-full rounded-md border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
-        >
-          {t('app.retry')}
-        </button>
+    <PageShell>
+      <div className="flex flex-1 items-center justify-center">
+        <div className="panel w-full max-w-sm space-y-4 p-8 text-center">
+          <p className="text-sm text-muted">{t('app.unreachable')}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="btn-outline w-full px-4 py-2 text-base"
+          >
+            {t('app.retry')}
+          </button>
+        </div>
       </div>
-    </div>
+    </PageShell>
   );
 }
 

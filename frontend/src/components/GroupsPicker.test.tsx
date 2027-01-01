@@ -60,5 +60,29 @@ describe('GroupsPicker', () => {
     await userEvent.click(screen.getByRole('button', { name: en.admin.usersPage.addGroup }));
     expect(onChange).toHaveBeenCalledWith(['sre']);
     expect(screen.getByText('who sees this')).toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds a group typed and left without being added', async () => {
+    const onChange = vi.fn();
+    renderWithProviders(<GroupsPicker value={[]} onChange={onChange} />);
+
+    await userEvent.type(
+      screen.getByPlaceholderText(en.admin.usersPage.addGroupPlaceholder),
+      'sre',
+    );
+    await userEvent.tab();
+    expect(onChange.mock.calls).toEqual([[['sre']]]);
+  });
+
+  it('a click on a suggestion adds it alone, the draft kept', async () => {
+    const onChange = vi.fn();
+    renderWithProviders(<GroupsPicker value={[]} onChange={onChange} />);
+
+    const input = screen.getByPlaceholderText(en.admin.usersPage.addGroupPlaceholder);
+    await userEvent.type(input, 'sre');
+    await userEvent.click(await screen.findByRole('button', { name: '+ ops' }));
+    expect(onChange.mock.calls).toEqual([[['ops']]]);
+    expect(input).toHaveValue('sre');
   });
 });
