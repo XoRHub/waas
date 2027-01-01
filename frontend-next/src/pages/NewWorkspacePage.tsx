@@ -1,16 +1,7 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { FormPage } from '@/components/FormPage';
-import { MetadataEditor } from '@/components/MetadataEditor';
 import { sectionedParams } from '@/components/ParamField';
 import {
   ProtocolParamsForm,
@@ -19,7 +10,6 @@ import {
   delegatedSettings,
 } from '@/components/ProtocolTabs';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
-import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { StepActions } from '@/components/StepActions';
 import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
@@ -41,14 +31,14 @@ import { useSteps } from '@/hooks/useSteps';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
-import { runtimeSections } from '@/dialogs/runtimeSections';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
+import { overrideTabs } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
-import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
+import { overrideDraft, type OverrideDraft } from '@/lib/overrideDraft';
 import { RIGHT_GROUPS, overrideRights, sameOverride } from '@/lib/overrides';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
@@ -74,13 +64,12 @@ import {
   templateSizing,
   type SliderBounds,
 } from '@/lib/sizing';
-import type { WorkspaceSchedule } from '@/types';
 
 const STEPS = ['desktop', 'files', 'size', 'options', 'check'] as const;
 type Step = (typeof STEPS)[number];
 
 /** What the user entered for one template: another template starts afresh. */
-interface Draft {
+interface Draft extends OverrideDraft {
   template: string;
   /** Its own size or the template's; null = not chosen. */
   custom: boolean | null;
@@ -93,12 +82,9 @@ interface Draft {
   /** Per protocol: switching tabs never loses edits. */
   protoParams: Record<string, Record<string, string>>;
   settings: Record<string, string>;
-  envRows: EnvRow[];
-  schedule: WorkspaceSchedule | undefined;
-  labels: Record<string, string>;
-  annotations: Record<string, string>;
 }
 const emptyDraft = (template: string): Draft => ({
+  ...overrideDraft(),
   template,
   custom: null,
   cpu: null,
@@ -107,10 +93,6 @@ const emptyDraft = (template: string): Draft => ({
   protoTab: '',
   protoParams: {},
   settings: {},
-  envRows: [],
-  schedule: undefined,
-  labels: {},
-  annotations: {},
 });
 
 // What the server gives a template that declares no size.
@@ -351,10 +333,7 @@ export function NewWorkspacePage() {
     effectiveProtocol,
     protoParamsByProto: draft.protoParams,
     settingsDraft: draft.settings,
-    envRows: draft.envRows,
-    schedule: draft.schedule,
-    labels: draft.labels,
-    annotations: draft.annotations,
+    draft,
     cpu: cpuValue,
     memory: memValue,
     keepTemplateSizing: !custom,
@@ -515,56 +494,16 @@ export function NewWorkspacePage() {
     />
   );
 
-  const optionTabs: PanelTab[] = [
-    ...(canOverride('schedule')
-      ? [
-          {
-            id: 'schedule',
-            label: t('portal.runtime.schedule'),
-            content: (
-              <ScheduleEditor
-                value={draft.schedule ?? template?.schedule}
-                onChange={(schedule) => patch({ schedule })}
-              />
-            ),
-          },
-        ]
-      : []),
-    ...(canOverride('env')
-      ? [
-          {
-            id: 'env',
-            label: t('portal.runtime.environment'),
-            content: (
-              <div className="space-y-2">
-                <EnvRowsEditor
-                  rows={draft.envRows}
-                  onChange={(next: SetStateAction<EnvRow[]>) =>
-                    patch((d) => ({ envRows: typeof next === 'function' ? next(d.envRows) : next }))
-                  }
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(canOverride('metadata')
-      ? [
-          {
-            id: 'metadata',
-            label: t('portal.runtime.metadata'),
-            content: (
-              <MetadataEditor
-                labels={draft.labels}
-                onLabelsChange={(labels) => patch({ labels })}
-                annotations={draft.annotations}
-                onAnnotationsChange={(annotations) => patch({ annotations })}
-              />
-            ),
-          },
-        ]
-      : []),
-  ];
+  // Nothing is stored yet: a section is there by its right alone, never
+  // read-only.
+  const optionTabs = overrideTabs({
+    t,
+    draft,
+    onChange: patch,
+    can: canOverride,
+    hint: t('portal.advancedModeHint'),
+    templateSchedule: template?.schedule,
+  }).filter((tab) => tab.id !== 'placement');
 
   const sections: PanelTab[] = [
     ...(tplProtocols.length > 0
@@ -576,7 +515,7 @@ export function NewWorkspacePage() {
           },
         ]
       : []),
-    ...runtimeSections(optionTabs, t('portal.advancedModeHint')),
+    ...optionTabs,
   ];
 
   // Something to choose about the connection, not only to read.
