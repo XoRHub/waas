@@ -93,6 +93,12 @@ async function start() {
   await userEvent.click(await screen.findByRole('button', { name: /^w1/ }));
 }
 
+// Until its bar says so: the page polls the focus.
+async function typeIn(ws: string) {
+  act(() => screen.getByTestId(ws).focus());
+  await waitFor(() => expect(within(toolbarOf(ws)).getByText(ws)).toHaveClass('font-bold'));
+}
+
 async function close(ws: string) {
   await userEvent.click(within(toolbarOf(ws)).getByTitle('Close pane'));
 }
@@ -493,6 +499,61 @@ describe('SplitViewPage panes', () => {
     await split(null, 'Split right', 'w2');
     act(() => screen.getByTestId('w1').focus());
     report('w2', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  // w1 on the left, w2 over w3 on the right.
+  it.each([
+    ['w1', 'w2'],
+    ['w2', 'w3'],
+    ['w3', 'w2'],
+  ])('gives the keyboard to the neighbour of %s once closed', async (closed, next) => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await split('w2', 'Split down', 'w3');
+    for (const ws of ['w1', 'w2', 'w3']) report(ws, 'connected');
+    await typeIn(closed);
+    await close(closed);
+    expect(screen.getByTestId(next)).toHaveFocus();
+  });
+
+  it('keeps the keyboard where it was when another pane closes', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await split('w2', 'Split down', 'w3');
+    for (const ws of ['w1', 'w2', 'w3']) report(ws, 'connected');
+    await typeIn('w1');
+    await close('w2');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('skips an empty neighbour for a connected pane', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await userEvent.click(within(toolbarOf('w2')).getByTitle('Split down'));
+    report('w1', 'connected');
+    await close('w2');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('keeps a pending connect when the neighbour cannot connect', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await userEvent.click(within(toolbarOf('w2')).getByTitle('Split down'));
+    report('w1', 'disconnected');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    report('w1', 'connecting');
+    await close('w2');
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('gives the keyboard to a neighbour still connecting once it connects', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await close('w2');
+    expect(document.body).toHaveFocus();
+    report('w1', 'connected');
     expect(screen.getByTestId('w1')).toHaveFocus();
   });
 

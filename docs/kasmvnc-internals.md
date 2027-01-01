@@ -452,7 +452,13 @@ served from another origin than the portal's (§ Two hostnames).
   frame) and after one of its own banners. The page passes the focus it receives
   on to the client, down to the element that last held the keyboard
   there, in a task of its own: Chrome drops a `focus()` made while the
-  window's `focus` event is still being dispatched.
+  window's `focus` event is still being dispatched. The client focuses
+  itself on connect (1.5.1, `connectFinished`), which would take the
+  keyboard from another pane of the split view: the page wraps `focus()`
+  in the client's window (`guardFocus`) and refuses it unless the page
+  already has the focus or the user is pressing in the client. The element
+  refused is the one that gets the keyboard when the portal hands it over.
+  The client's second-display windows are not wrapped.
 - **Service workers.** wwt refuses every request that carries
   `Service-Worker: script` on an annex route (403): no service worker is
   installed under a session's path. Neither client registers one
