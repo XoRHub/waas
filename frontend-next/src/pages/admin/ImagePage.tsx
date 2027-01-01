@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { FormLock } from '@/components/FormPage';
 import { useAdminImages, useTemplates } from '@/hooks/useApi';
-import { useLatch } from '@/hooks/useLatch';
 import { useSlideTo } from '@/hooks/useSlideTo';
 import { approvingImage } from '@/lib/templates';
 import { ImageEditor } from './images/ImageEditor';
 import { toInput, type ImageInput } from './images/imageYaml';
-import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
+import { ItemStatus, itemPath, useItemName, useOpenedOrNew } from './itemPage';
 
 const LIST = '/admin/images';
 
@@ -27,16 +26,12 @@ function ImageOf({ name }: { name?: string }) {
   const slideTo = useSlideTo();
   const images = useAdminImages();
   const templates = useTemplates();
-  const { opened, locked, fresh } = useOpenedItem(images, name);
-  // The save is a PUT: creating over an unread list could replace an image.
-  // Latched: a later failed read must not close the form.
-  const listed = useLatch(fresh);
-  const missing = name === undefined ? !listed && !images.isSuccess : !opened;
+  const { opened, fresh, missing, lock } = useOpenedOrNew(images, name);
   const toList = () => slideTo(LIST);
   const catalog = images.data?.data ?? [];
 
   return (
-    <FormLock locked={name === undefined ? !listed && !missing : locked} blank={name === undefined}>
+    <FormLock {...lock}>
       {missing ? (
         <ItemStatus
           back={t('admin.images')}

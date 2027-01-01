@@ -76,7 +76,7 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
       }
     >
       {workspace && (ready || locked) ? (
-        <WorkspaceSettings key={String(locked)} workspace={workspace} />
+        <WorkspaceSettings key={String(locked)} locked={locked} workspace={workspace} />
       ) : (
         <FormStatus
           pending={!ready}
@@ -100,7 +100,7 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
 // workspace itself through PATCH /workspaces/{id}/overrides — applied at the
 // next stop/start boundary or via the drift badge reload. One Save sends what
 // changed in both, the overrides first.
-function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
+function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked: boolean }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const updateProfile = useUpdateProfile({ inlineError: true });
@@ -316,7 +316,10 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
         <div className="pb-8">
           <TabbedPanels
             active={section}
-            onSelect={(next) => setParams({ section: next }, { replace: true })}
+            // A section the cached workspace lacks may be there once it is read.
+            onSelect={(next) => {
+              if (!locked) setParams({ section: next }, { replace: true });
+            }}
             tabs={[
               {
                 id: 'connection',

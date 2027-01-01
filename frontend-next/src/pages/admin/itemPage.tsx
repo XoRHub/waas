@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { FormPanel, FormStatus } from '@/components/FormPage';
+import { useLatch } from '@/hooks/useLatch';
 
 // The page of an item of an admin list, new (no name in the address) or
 // stored.
@@ -50,6 +51,28 @@ export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   if (!opened && fresh && found) setOpened(found);
   const cached = !fresh && !list.isError ? found : undefined;
   return { opened: opened ?? cached, locked: !opened && !!cached, fresh };
+}
+
+/**
+ * useOpenedItem for a page whose save is a PUT: creating over an unread list
+ * could replace an item, so a creation (no `name`) waits for the list too.
+ * `missing`: no form to show (yet). `lock`: the props of its FormLock.
+ */
+export function useOpenedOrNew<T extends { name: string }>(
+  list: UseQueryResult<{ data: T[] }>,
+  name?: string,
+) {
+  const { opened, locked, fresh } = useOpenedItem(list, name);
+  // Latched: a later failed read must not close the form.
+  const listed = useLatch(fresh);
+  const blank = name === undefined;
+  const missing = blank ? !listed && !list.isSuccess : !opened;
+  return {
+    opened,
+    fresh,
+    missing,
+    lock: { locked: blank ? !listed && !missing : locked, blank },
+  };
 }
 
 /** The read answered that the item is not there: deleted since it was listed,

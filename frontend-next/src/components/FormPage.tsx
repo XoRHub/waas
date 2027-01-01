@@ -113,6 +113,8 @@ export function FormPanel({
     };
   }, [held]);
 
+  const region = { inert, className: inert ? 'form-locked contents' : 'contents' };
+
   // Typed as a form: without onSubmit, the other props of one are absent too.
   const Panel = (form.onSubmit ? 'form' : 'div') as 'form';
 
@@ -150,22 +152,16 @@ export function FormPanel({
               {subtitle && <p className="text-sm break-all text-muted">{subtitle}</p>}
             </div>
           </div>
-          <div inert={inert} className="contents">
-            {beside}
-          </div>
+          <div {...region}>{beside}</div>
         </div>
         {inert && (
           <p role="status" className="sr-only">
             {t('app.loading')}
           </p>
         )}
-        <div inert={inert} className="contents">
-          {children}
-        </div>
+        <div {...region}>{children}</div>
       </div>
-      <div inert={inert} className="contents">
-        {footer && <FormFooter>{footer}</FormFooter>}
-      </div>
+      <div {...region}>{footer && <FormFooter>{footer}</FormFooter>}</div>
     </Panel>
   );
 }
@@ -222,6 +218,13 @@ export function FormPage({
   );
 }
 
+/** Removed while it holds the focus, as by a poll, Retry leaves it to the title
+ * of its panel. The cleanup of a ref comes before the element is removed. */
+const focusTitleAfter = (button: HTMLButtonElement | null) => () => {
+  if (button && button === document.activeElement)
+    button.closest('.panel')?.querySelector('h1')?.focus({ preventScroll: true });
+};
+
 /** What stands in for the fields of an item that is not there. */
 export function FormStatus({
   pending,
@@ -242,7 +245,12 @@ export function FormStatus({
           <p role="alert" className="text-danger">
             {error}
           </p>
-          <button type="button" onClick={onRetry} className="btn-outline px-4 py-2">
+          <button
+            ref={focusTitleAfter}
+            type="button"
+            onClick={onRetry}
+            className="btn-outline px-4 py-2"
+          >
             {t('app.retry')}
           </button>
         </>

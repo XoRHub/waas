@@ -149,10 +149,10 @@ const comeBack = async (
   await browserBack();
   await leftTo('/');
   let answer = () => {};
-  let fail = () => {};
+  let fail: (error?: Error) => void = () => {};
   const held = new Promise<void>((resolve, reject) => {
     answer = resolve;
-    fail = () => reject(new Error('down'));
+    fail = (error = new Error('down')) => reject(error);
   });
   apiMock.route(read, item(2));
   api.get.mockImplementation((path) =>
@@ -160,7 +160,7 @@ const comeBack = async (
   );
   await browserBack();
   await leftTo(at);
-  return { answer: () => act(answer), fail: () => act(fail) };
+  return { answer: () => act(answer), fail: (error?: Error) => act(() => fail(error)) };
 };
 
 it.each(pages)('$at is shown at once, and used once read again', async (opened) => {
@@ -202,6 +202,61 @@ it.each(pages)('$at offers to retry, not the old form, when it cannot be read', 
   await userEvent.click(retry);
   expect(await screen.findByDisplayValue(opened.shown(2))).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+});
+
+it.each(pages)('$at gives the focus of Retry to the title when a poll reads it', async (opened) => {
+  const { fail } = await comeBack(opened);
+  await fail();
+  (await screen.findByRole('button', { name: 'Retry' })).focus();
+  api.get.mockImplementation(serve);
+  fireEvent.click(screen.getByRole('button', { name: 'poll' })); // leaves the focus
+  expect(await screen.findByDisplayValue(opened.shown(2))).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+});
+
+it.each(pages)('$at says so when its item was deleted since', async (opened) => {
+  const { answer, fail } = await comeBack(opened);
+  if (Array.isArray(opened.item(2))) {
+    apiMock.route(opened.read, []);
+    await answer();
+  } else await fail(Object.assign(new Error('gone'), { problem: { status: 404 } }));
+  expect(await screen.findByText(/(no longer exists|does not exist)/)).toBeInTheDocument();
+  for (const name of ['Save', 'Retry']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+});
+
+it.each(pages.filter(({ read }) => [TEMPLATES, IMAGES, POLICIES].includes(read)))(
+  '$at keeps its YAML out of reach until read again',
+  async (opened) => {
+    const { answer } = await comeBack(opened);
+    const yaml = () => screen.getByRole('button', { name: 'YAML' });
+    expect(yaml().closest('[inert]')).not.toBeNull();
+    await answer();
+    await screen.findByDisplayValue(opened.shown(2));
+    expect(yaml().closest('[inert]')).toBeNull();
+  },
+);
+
+it('keeps the section of the address while the cached workspace lacks it', async () => {
+  signIn({ username: 'marc' }); // an admin has every section
+  apiMock.route(TEMPLATES, [{ name: 'xfce', displayName: 'XFCE' }]);
+  const { route, page, read, item } = pages[0];
+  const at = '/workspaces/w1/settings?section=env';
+  const { answer } = await comeBack({
+    page,
+    route,
+    at,
+    read,
+    item: (n) => (n === 1 ? [{ ...(item(1) as object[])[0], runtime: {} }] : item(n)),
+  } as (typeof pages)[number]);
+  expect(screen.queryByRole('button', { name: /^Environment/ })).toBeNull();
+  expect(address()).toBe(at);
+  await answer();
+  expect(await screen.findByRole('button', { name: /^Environment/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(address()).toBe(at);
 });
 
 it('leaves the focus where it was put outside the page', async () => {

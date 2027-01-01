@@ -114,6 +114,24 @@ html:has(.form-page-footer) {
   scroll-padding-bottom: 5rem;
 }
 
+/* A form locked for longer than a page takes to slide in dims. Not its footer
+   as a whole: the fields scrolled under it would show through. */
+.form-locked > :not(.form-page-footer),
+.form-locked > .form-page-footer > * {
+  animation: form-locked 150ms 400ms forwards;
+}
+@keyframes form-locked {
+  to {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .form-locked > :not(.form-page-footer),
+  .form-locked > .form-page-footer > * {
+    animation-duration: 0s;
+  }
+}
+
 /* What is marked .fill-page takes the height left in the page: everything
    around it, up to <main>, hands its free height down. Not from a hidden tab. */
 main:has(.fill-page:not([hidden] *)),
