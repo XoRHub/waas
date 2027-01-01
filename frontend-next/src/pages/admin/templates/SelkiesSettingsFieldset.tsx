@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { BoolField } from '@/components/ParamField';
+import { YesNoField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { formatSetting, parseSetting, type SettingKind, type SettingValue } from '@/lib/selkiesEnv';
 import type { TemplateEnvVar } from '@/types';
@@ -163,7 +163,8 @@ export function SelkiesSettingsFieldset({
       );
     } else if (s.kind === 'bool') {
       input = (
-        <BoolField
+        <YesNoField
+          aria-label={label}
           defaultValue={s.default}
           value={parsed.value}
           onChange={(value) => edit({ value })}
@@ -211,29 +212,37 @@ export function SelkiesSettingsFieldset({
       );
     }
     return (
-      <Row key={s.name} label={label} hint={s.name}>
+      <Row
+        key={s.name}
+        name={label}
+        help={s.name}
+        extra={
+          parsed &&
+          lockable &&
+          parsed.value !== '' && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={parsed.locked}
+                // Lock writes `v-v`, unlock of `v-v` writes `v`; the env holds no
+                // history, so limits replaced by a lock are not restored. Other
+                // limits (`60,8-120`) survive an unlock.
+                onChange={(e) =>
+                  edit({
+                    locked: e.target.checked,
+                    ...(parsed.min === parsed.max && { min: undefined, max: undefined }),
+                  })
+                }
+              />
+              {tr('lock')}
+            </label>
+          )
+        }
+      >
         {input}
         {secret && <span className="mt-0.5 block text-xs text-wait-fg">{tr('secretBacked')}</span>}
         {!secret && !parsed && (
           <span className="mt-0.5 block text-xs text-wait-fg">{tr('rawKept')}</span>
-        )}
-        {parsed && lockable && parsed.value !== '' && (
-          <label className="mt-1 flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={parsed.locked}
-              // Lock writes `v-v`, unlock of `v-v` writes `v`; the env holds no
-              // history, so limits replaced by a lock are not restored. Other
-              // limits (`60,8-120`) survive an unlock.
-              onChange={(e) =>
-                edit({
-                  locked: e.target.checked,
-                  ...(parsed.min === parsed.max && { min: undefined, max: undefined }),
-                })
-              }
-            />
-            {tr('lock')}
-          </label>
         )}
       </Row>
     );
@@ -267,7 +276,7 @@ export function SelkiesSettingsFieldset({
           ),
         }))}
       />
-      <Row label={tr('managed')}>
+      <Row name={tr('managed')}>
         <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           <span aria-hidden="true">🔒</span> {tr('managedHint')}
         </span>

@@ -85,7 +85,7 @@ const section = (name: string) => userEvent.click(screen.getByRole('button', { n
 const type = (field: HTMLElement, text: string) => userEvent.type(field, text);
 
 const connection = async () => {
-  await type(await screen.findByLabelText(/Max frames per second/), '30');
+  await type(await screen.findByRole('spinbutton', { name: 'Max frames per second' }), '30');
   await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
   await type(await screen.findByRole('spinbutton', { name: /color-depth/i }), '16');
 };
@@ -275,7 +275,7 @@ describe('what a creation sends', () => {
       { allowedOverrides: ['protocolParams'] },
     );
     await goTo('Options');
-    await type(await screen.findByLabelText(/Raw keyboard/), '1');
+    await type(await screen.findByRole('spinbutton', { name: 'Raw keyboard' }), '1');
     await connection();
     expect(screen.queryByRole('spinbutton', { name: /cursor/i })).toBeNull();
     expect(await sent()).toStrictEqual({

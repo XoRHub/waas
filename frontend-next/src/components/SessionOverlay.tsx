@@ -210,7 +210,7 @@ export function SessionOverlay({
     protocol === protoSwitch.preferred ? saved?.params : saved?.paramsByProtocol?.[protocol];
   const savedParams = (isRemote ? entry?.params : profileParams) ?? {};
   // Template-locked values are the session's inherited defaults: surfaced
-  // on the "Default" segment exactly like the workspace settings page
+  // on the "Default" choice exactly like the workspace settings page
   // does (ProtocolParamsForm placeholders) — otherwise the two menus show
   // contradictory defaults for the same param. Remote machines have no
   // template layer: entry.params ARE the saved values there.

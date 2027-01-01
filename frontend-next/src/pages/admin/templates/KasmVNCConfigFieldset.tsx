@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useProtocolMeta } from '@/hooks/useApi';
-import { BoolField, ParamField, Segmented } from '@/components/ParamField';
+import { ParamField, YesNoField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml, YamlEditor } from '@/components/YamlEditor';
 import {
@@ -38,7 +38,6 @@ const ESSENTIALS: {
   /** Omitted = tri-state bool on the single key. A choice is labelled
    * verbatim (`label`) or by an i18n suffix (`labelKey`). */
   choices?: { label?: string; labelKey?: string; values: unknown[] }[];
-  segmented?: boolean;
   /** Between the keys' defaults in the "Image default (…)" label; ' / '
    * when omitted. */
   separator?: string;
@@ -66,7 +65,6 @@ const ESSENTIALS: {
       { labelKey: 'QualityEconomy', values: [4, 6] },
       { labelKey: 'QualityHigh', values: [8, 9] },
     ],
-    segmented: true,
   },
   {
     id: 'IdleTimeout',
@@ -165,12 +163,12 @@ export function KasmVNCConfigFieldset({
 
   const essentials = (
     <div className="space-y-3">
-      {ESSENTIALS.map(({ id, keys, choices, segmented, separator }) => {
+      {ESSENTIALS.map(({ id, keys, choices, separator }) => {
         const label = t(`admin.templatesPage.kasmvnc${id}`);
         const hint = keys.join(', ');
         if (known && !keys.every((k) => byKey.has(k))) {
           return (
-            <Row key={id} label={label}>
+            <Row key={id} name={label}>
               <span className="mt-0.5 block text-xs text-muted">
                 {t('admin.templatesPage.kasmvncUnavailable', {
                   key: keys.find((k) => !byKey.has(k)),
@@ -182,8 +180,9 @@ export function KasmVNCConfigFieldset({
         if (!choices) {
           const key = keys[0];
           return (
-            <Row key={id} label={label} hint={hint}>
-              <BoolField
+            <Row key={id} name={label} help={hint}>
+              <YesNoField
+                aria-label={label}
                 defaultValue={scalarText(byKey.get(key)?.default)}
                 value={key in current ? scalarText(current[key]) : ''}
                 onChange={(text) => update((next) => setKey(next, key, text))}
@@ -191,18 +190,26 @@ export function KasmVNCConfigFieldset({
             </Row>
           );
         }
-        // The selected choice is the one whose values ALL keys carry;
-        // a partial or foreign value reads as "image default" (the
-        // Advanced/YAML tabs show the detail).
-        const selected = String(
-          choices.findIndex((c) => c.values.every((v, i) => current[keys[i]] === v)),
-        );
-        const segments = [
+        // The selected choice is the one whose values ALL keys carry.
+        const index = choices.findIndex((c) => c.values.every((v, i) => current[keys[i]] === v));
+        // Partial or foreign values are a choice of their own, so that
+        // picking the default is a change, which clears them.
+        const foreign = index === -1 && keys.some((k) => (current[k] ?? null) !== null);
+        const selected = foreign ? 'stored' : String(index);
+        const options = [
           { value: '-1', label: defaultLabel(keys, separator) },
           ...choices.map((c, i) => ({
             value: String(i),
             label: c.labelKey ? t(`admin.templatesPage.kasmvnc${c.labelKey}`) : (c.label ?? ''),
           })),
+          ...(foreign
+            ? [
+                {
+                  value: 'stored',
+                  label: keys.map((k) => scalarText(current[k]) || '—').join(separator ?? ' / '),
+                },
+              ]
+            : []),
         ];
         const pick = (index: string) =>
           update((next) =>
@@ -211,27 +218,23 @@ export function KasmVNCConfigFieldset({
             ),
           );
         return (
-          <Row key={id} label={label} hint={hint}>
-            {segmented ? (
-              <Segmented segments={segments} value={selected} onChange={pick} />
-            ) : (
-              <select
-                className="field-sm mt-0.5"
-                value={selected}
-                onChange={(e) => pick(e.target.value)}
-                aria-label={label}
-              >
-                {segments.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            )}
+          <Row key={id} name={label} help={hint}>
+            <select
+              className="field-sm mt-0.5"
+              value={selected}
+              onChange={(e) => pick(e.target.value)}
+              aria-label={label}
+            >
+              {options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </Row>
         );
       })}
-      <Row label={t('admin.templatesPage.kasmvncPolicyManaged')} hint={managedKeys.join(', ')}>
+      <Row name={t('admin.templatesPage.kasmvncPolicyManaged')} help={managedKeys.join(', ')}>
         <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
           🔒 {t('admin.templatesPage.kasmvncPolicyManagedHint')}
         </span>
@@ -303,11 +306,6 @@ export function KasmVNCConfigFieldset({
                     : undefined
                 }
               >
-                {managed && (
-                  <span className="float-right text-[11px] text-wait-fg">
-                    🔒 {t('admin.templatesPage.kasmvncManaged')}
-                  </span>
-                )}
                 <ParamField
                   meta={meta}
                   value={drafts[o.key] ?? (modified ? scalarText(current[o.key]) : '')}
@@ -316,6 +314,13 @@ export function KasmVNCConfigFieldset({
                     update((next) => setKey(next, o.key, text));
                   }}
                   disabled={managed}
+                  extra={
+                    managed && (
+                      <span className="text-xs text-wait-fg">
+                        🔒 {t('admin.templatesPage.kasmvncManaged')}
+                      </span>
+                    )
+                  }
                 />
               </div>
             );

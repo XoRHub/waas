@@ -39,8 +39,7 @@ const param = (
   description: `${name} hint`,
 });
 
-// Two sections; only "display" carries an advanced param, so only it may
-// render a disclosure.
+// Two sections; only "display" carries an advanced param.
 const sectionedMeta: ProtocolMeta[] = [
   {
     ...servedProtocol('vnc'),
@@ -79,21 +78,7 @@ describe('ProtocolParamsForm — sectioned rendering (Feature 7)', () => {
     expect(headings.map((h) => h.textContent)).toEqual(['Display', 'Audio']);
   });
 
-  it('shows simple params immediately and advanced ones only behind their section disclosure', async () => {
-    renderWithProviders(
-      <ProtocolParamsForm meta={sectionedMeta} protocol="vnc" values={{}} onChange={() => {}} />,
-    );
-    expect(screen.getByText('color-depth')).toBeInTheDocument();
-    expect(screen.getByText('audio-servername')).toBeInTheDocument();
-    expect(screen.queryByText('encodings')).not.toBeInTheDocument();
-    // Only the display section carries advanced params → single disclosure.
-    const disclosures = screen.getAllByRole('checkbox', { name: 'Show advanced parameters' });
-    expect(disclosures).toHaveLength(1);
-    await userEvent.click(disclosures[0]);
-    expect(screen.getByText('encodings')).toBeInTheDocument();
-  });
-
-  it('keeps other sections closed when one disclosure opens', async () => {
+  it('shows the advanced params of every section behind one link', async () => {
     const twoAdvanced: ProtocolMeta[] = [
       {
         ...servedProtocol('vnc'),
@@ -107,11 +92,38 @@ describe('ProtocolParamsForm — sectioned rendering (Feature 7)', () => {
     renderWithProviders(
       <ProtocolParamsForm meta={twoAdvanced} protocol="vnc" values={{}} onChange={() => {}} />,
     );
-    const disclosures = screen.getAllByRole('checkbox', { name: 'Show advanced parameters' });
-    expect(disclosures).toHaveLength(2);
-    await userEvent.click(disclosures[0]); // display's disclosure
+    expect(screen.getByRole('heading', { level: 3, name: 'VNC settings' })).toBeInTheDocument();
+    expect(screen.getByText('color-depth')).toBeInTheDocument();
+    expect(screen.queryByText('encodings')).toBeNull();
+    // One section on screen: its name says nothing more.
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show advanced settings' }));
     expect(screen.getByText('encodings')).toBeInTheDocument();
-    expect(screen.queryByText('audio-servername')).not.toBeInTheDocument();
+    expect(screen.getByText('audio-servername')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide advanced settings' }));
+    expect(screen.queryByText('encodings')).toBeNull();
+  });
+
+  it('counts the changed and the delegated params the link hides', () => {
+    const form = (values: Record<string, string>, delegated?: () => boolean) => (
+      <ProtocolParamsForm
+        meta={sectionedMeta}
+        protocol="vnc"
+        values={values}
+        onChange={() => {}}
+        delegated={delegated}
+      />
+    );
+    const { unmount } = renderWithProviders(form({ encodings: 'zrle', 'color-depth': '8' }));
+    expect(
+      screen.getByRole('button', { name: 'Show advanced settings (1 changed)' }),
+    ).toBeInTheDocument();
+    unmount();
+    renderWithProviders(form({}, () => true));
+    expect(
+      screen.getByRole('button', { name: 'Show advanced settings (1 changed or editable)' }),
+    ).toBeInTheDocument();
   });
 
   // Placement is purely tier-driven: the resolved allow-list only
@@ -130,9 +142,7 @@ describe('ProtocolParamsForm — sectioned rendering (Feature 7)', () => {
     expect(screen.getByText('audio-servername')).toBeInTheDocument();
     // encodings (advanced tier) is outside the allow-list: no section
     // has advanced content left, so no disclosure renders at all.
-    expect(
-      screen.queryByRole('checkbox', { name: 'Show advanced parameters' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /advanced settings/ })).toBeNull();
   });
 
   it('renders the per-section extra control in template-editor mode', () => {

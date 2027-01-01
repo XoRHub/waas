@@ -352,7 +352,6 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                               [protocol]: { ...prev[protocol], [name]: value },
                             })),
                           allowList: paramsAllowList,
-                          columns: 1,
                         }}
                         nativeConfig={() => ({
                           content: kasmCfg.data?.data.config ?? '',

@@ -624,14 +624,16 @@ describe('NewWorkspacePage', () => {
         return;
       }
       await goTo('Options');
-      const fps = await screen.findByLabelText(/Max frames per second/);
+      const fps = await screen.findByRole('spinbutton', { name: 'Max frames per second' });
       // Unset in the template: said so. Set: shown as the value in force.
       expect(fps).toHaveAttribute('placeholder', 'Image default');
-      expect(screen.queryByRole('option', { name: '(default: 30)' }) !== null).toBe(
+      expect(screen.queryByRole('option', { name: 'Default (30)' }) !== null).toBe(
         extra !== undefined,
       );
       await userEvent.type(fps, '30');
-      expect(screen.queryByLabelText(/Raw keyboard/) !== null).toBe(extra !== undefined);
+      expect(screen.queryByRole('group', { name: 'Raw keyboard' }) !== null).toBe(
+        extra !== undefined,
+      );
       await create();
 
       await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());

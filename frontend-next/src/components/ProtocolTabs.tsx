@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
 import { ParamField, sectionedParams } from '@/components/ParamField';
 import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
-import { hasNativeConfig } from '@/lib/viewers/registry';
+import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { leaves, scalarText, type Tree } from '@/lib/kasmvnc';
 import { parseDocument } from 'yaml';
 import type { ParamMeta, ProtocolMeta } from '@/types';
@@ -293,29 +294,24 @@ export function UserSettingsForm({
     ),
   );
   return (
-    <div className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
-        {t('portal.userSettings')}
-      </h4>
-      <p className="text-xs text-muted">{t('portal.userSettingsHint')}</p>
-      <ProtocolParamsForm
-        meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
-        protocol={protocol}
-        values={values}
-        onChange={onChange}
-        placeholders={inForce}
-        unset={templateConfig === undefined ? undefined : t('paramField.imageDefault')}
-        columns={1}
-      />
-    </div>
+    <ProtocolParamsForm
+      title={t('portal.userSettings')}
+      hint={t('portal.userSettingsHint')}
+      meta={meta?.map((m) => (m.name === protocol ? { ...m, params } : m))}
+      protocol={protocol}
+      values={values}
+      onChange={onChange}
+      placeholders={inForce}
+      unset={templateConfig === undefined ? undefined : t('paramField.imageDefault')}
+    />
   );
 }
 
 /**
  * The registry-driven parameter form of ONE protocol, grouped into the
- * registry's thematic sections (display, audio, …): within a section the
- * simple params are always visible and the advanced ones sit behind a
- * per-section disclosure. Values are re-validated server-side. Shared
+ * registry's thematic sections (display, audio, …): the simple params are
+ * always visible, the advanced ones of every section sit behind a single
+ * disclosure. Values are re-validated server-side. Shared
  * between the workspace settings page (instance context: the
  * template's resolved allow-list applies, admins bypass) and the
  * template editor (admin context: no allow-list, plus per-param and
@@ -324,13 +320,15 @@ export function UserSettingsForm({
 export function ProtocolParamsForm({
   meta,
   protocol,
+  title,
+  hint,
   values,
   onChange,
   allowList,
   placeholders,
   unset,
-  columns = 2,
   renderParamExtra,
+  delegated,
   renderSectionExtra,
   audioPortExposed,
   onAudioPortChange,
@@ -338,6 +336,10 @@ export function ProtocolParamsForm({
 }: {
   meta: ProtocolMeta[] | undefined;
   protocol: string;
+  /** "<protocol> settings" when omitted. */
+  title?: string;
+  /** Said once, under the title. */
+  hint?: string;
   values: Record<string, string>;
   /** Absent: the params are listed without value inputs. */
   onChange?: (name: string, value: string) => void;
@@ -349,8 +351,9 @@ export function ProtocolParamsForm({
   placeholders?: Record<string, string>;
   /** See ParamField. */
   unset?: string;
-  columns?: 1 | 2;
   renderParamExtra?: (param: ParamMeta) => ReactNode;
+  /** Template editor only: the param is open to the users. */
+  delegated?: (param: ParamMeta) => boolean;
   /** Template editor only: extra control in a section's heading row
    * (the "allow the whole category" toggle). */
   renderSectionExtra?: (category: ParamMeta['category']) => ReactNode;
@@ -372,8 +375,11 @@ export function ProtocolParamsForm({
   kasmvncConfig?: { content: string; variant: 'template' | 'effective' };
 }) {
   const { t } = useTranslation();
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-  const sections = sectionedParams(meta, protocol, allowList);
+  const [open, setOpen] = useState(false);
+  const all = sectionedParams(meta, protocol, allowList);
+  const sections = open ? all : all.filter((s) => s.simple.length > 0);
+  const advanced = all.flatMap((s) => s.advanced);
+  const hiddenCount = open ? 0 : advanced.filter((p) => values[p.name] || delegated?.(p)).length;
   // First cross-field conditional rendering in the param forms: the
   // audio-port section only exists while enable-audio resolves to true.
   // Deliberately a hardcoded `enable-audio && <section>` — one registry
@@ -407,18 +413,16 @@ export function ProtocolParamsForm({
   const hasAudioSection = sections.some((s) => s.category === 'audio');
 
   const renderField = (pm: ParamMeta) => (
-    <div key={pm.name} className="space-y-1">
-      <ParamField
-        meta={pm}
-        inherited={placeholders?.[pm.name]}
-        unset={unset}
-        value={values[pm.name] ?? ''}
-        onChange={onChange && ((value) => onChange(pm.name, value))}
-      />
-      {renderParamExtra?.(pm)}
-    </div>
+    <ParamField
+      key={pm.name}
+      meta={pm}
+      inherited={placeholders?.[pm.name]}
+      unset={unset}
+      value={values[pm.name] ?? ''}
+      onChange={onChange && ((value) => onChange(pm.name, value))}
+      extra={renderParamExtra?.(pm)}
+    />
   );
-  const gridClass = columns === 2 ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3';
 
   return (
     <div className="space-y-4">
@@ -426,39 +430,47 @@ export function ProtocolParamsForm({
         // Not "no parameters": the kasmvnc config exists and applies, it
         // just does not travel through userParams/guacd — show it.
         <KasmVNCConfigView config={kasmvncConfig.content} variant={kasmvncConfig.variant} />
-      ) : sections.length > 0 ? (
-        sections.map((section) => {
-          const open = openSections[section.category] ?? false;
-          return (
-            <section key={section.category} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                  {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
-                </h4>
-                {renderSectionExtra?.(section.category)}
-              </div>
-              {section.simple.length > 0 && (
-                <div className={gridClass}>{section.simple.map(renderField)}</div>
+      ) : all.length > 0 ? (
+        <>
+          <div>
+            <h3 className="text-sm font-bold text-ink">
+              {title ?? t('protocolTabs.settingsTitle', { protocol: protocolLabel(protocol) })}
+            </h3>
+            {hint && <p className="text-xs text-muted">{hint}</p>}
+          </div>
+          {sections.map((section) => (
+            <section key={section.category} className="space-y-3">
+              {(sections.length > 1 || renderSectionExtra) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <h4 className="text-xs font-semibold text-muted">
+                    {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
+                  </h4>
+                  {renderSectionExtra?.(section.category)}
+                </div>
               )}
+              {section.simple.map(renderField)}
               {section.category === 'audio' && audioPortControl}
-              {open && section.advanced.length > 0 && (
-                <div className={gridClass}>{section.advanced.map(renderField)}</div>
-              )}
-              {section.advanced.length > 0 && (
-                <label className="flex items-center gap-2 text-xs text-muted">
-                  <input
-                    type="checkbox"
-                    checked={open}
-                    onChange={(e) =>
-                      setOpenSections((s) => ({ ...s, [section.category]: e.target.checked }))
-                    }
-                  />
-                  {t('portal.showAdvancedParams')}
-                </label>
-              )}
+              {open && section.advanced.map(renderField)}
             </section>
-          );
-        })
+          ))}
+          {advanced.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="focus-ring flex items-center gap-2 rounded-control text-left text-sm font-semibold text-muted hover:text-ink"
+            >
+              <Icon name="chevron" className={`size-4 shrink-0 ${open ? '' : '-rotate-90'}`} />
+              <span>
+                {t(open ? 'protocolTabs.hideAdvanced' : 'protocolTabs.showAdvanced')}
+                {hiddenCount > 0 &&
+                  ` (${t(delegated ? 'protocolTabs.changedOrEditable' : 'protocolTabs.changed', {
+                    count: hiddenCount,
+                  })})`}
+              </span>
+            </button>
+          )}
+        </>
       ) : (
         <p className="text-xs text-muted">{t('portal.noTunableParams')}</p>
       )}
