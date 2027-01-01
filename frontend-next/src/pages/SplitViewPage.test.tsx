@@ -255,8 +255,10 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
 });
 
 describe('SplitViewPage moves its panes', () => {
-  // jsdom has no view transition: this one lasts until `end`.
+  // jsdom has no view transition: this one lasts until `end` or a skip.
   const transitions: { end: () => void; skip: ReturnType<typeof vi.fn> }[] = [];
+  // Holds the updates back, as a browser does until it has its pictures.
+  let held: (() => void)[] | undefined;
   const allowMotion = (allowed: boolean) =>
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('reduced-motion') && !allowed,
@@ -272,18 +274,21 @@ describe('SplitViewPage moves its panes', () => {
 
   beforeEach(() => {
     transitions.length = 0;
+    held = undefined;
     allowMotion(true);
     document.startViewTransition = ((update: () => void) => {
       let finish = () => {};
       const finished = new Promise<void>((resolve) => (finish = resolve));
-      const skip = vi.fn();
+      const skip = vi.fn(finish);
       transitions.push({ end: finish, skip });
-      act(update);
+      if (held) held.push(update);
+      else act(update);
       return { finished, ready: Promise.reject(new Error('skipped')), skipTransition: skip };
     }) as unknown as typeof document.startViewTransition;
   });
   afterEach(() => {
     delete (document as { startViewTransition?: unknown }).startViewTransition;
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
     vi.unstubAllGlobals();
   });
 
@@ -308,11 +313,59 @@ describe('SplitViewPage moves its panes', () => {
   it('keeps the movement of the action that cut in', async () => {
     await start();
     await split(null, 'Split right', 'w2');
+    held = [];
     await close('w2');
     await end(0);
     expect(moving()).toBe(true);
+    act(held[0]!);
+    expect(screen.queryByTestId('w2')).toBeNull();
+    expect(moving()).toBe(true);
     await end(1);
     expect(moving()).toBe(false);
+  });
+
+  // A pane that moves gets no pointer: the press lands on the container.
+  const press = async (under: () => Element) => {
+    const container = document.querySelector('[data-moving]')!;
+    document.elementFromPoint = vi.fn(under);
+    await act(async () => {
+      fireEvent(
+        container,
+        new MouseEvent('pointerdown', { bubbles: true, clientX: 30, clientY: 40 }),
+      );
+    });
+    expect(document.elementFromPoint).toHaveBeenCalledExactlyOnceWith(30, 40);
+    // Not prevented, the press would put the focus on body.
+    expect(fireEvent.mouseDown(container)).toBe(false);
+  };
+
+  it.each([
+    ['desktop', () => screen.getByTestId('w1')],
+    ['bar', () => within(toolbarOf('w1')).getByText('w1')],
+  ])('gives the keyboard to the pane whose %s is pressed during a movement', async (_, under) => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await press(under);
+    expect(transitions[0]!.skip).toHaveBeenCalledOnce();
+    expect(moving()).toBe(false);
+    expect(screen.getByTestId('w1')).toHaveFocus();
+
+    // The last one asked for connects: the keyboard stays.
+    act(() => reports.get('w2')!('connected'));
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
+  it('leaves a press outside of a movement, or on a divider, alone', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    document.elementFromPoint = vi.fn(() => screen.getByTestId('w1'));
+    const divider = screen.getByRole('separator');
+    HTMLElement.prototype.setPointerCapture = () => {};
+    fireEvent.pointerDown(divider);
+    await end(0);
+    fireEvent.pointerDown(divider.parentElement!);
+    expect(document.elementFromPoint).not.toHaveBeenCalled();
+    expect(transitions[0]!.skip).not.toHaveBeenCalled();
   });
 
   it('ends the movement when a divider is used, which never starts one', async () => {

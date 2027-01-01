@@ -323,6 +323,17 @@ export function SplitViewPage() {
     setRoot((r) => setLeafWorkspace(r, leafId, workspaceId));
     ask(leafId);
   };
+  // A pane that moves gets no pointer: the press lands on the container. It ends
+  // the movement and puts the keyboard in the pane that is there, or the next
+  // desktop that connects would take it. The click itself is not replayed.
+  const onPressMoving = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.currentTarget.dataset.moving === undefined) return;
+    transition.current?.skipTransition();
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const { pane, toolbar } =
+      under?.closest<HTMLElement>('[data-pane], [data-toolbar]')?.dataset ?? {};
+    handles.current.get(Number(pane ?? toolbar))?.focusDesktop();
+  };
   const onRatio = (splitId: number, ratio: number) => {
     transition.current?.skipTransition();
     setRoot((r) => setSplitRatio(r, splitId, ratio));
@@ -343,7 +354,14 @@ export function SplitViewPage() {
   };
 
   return (
-    <div ref={containerRef} className="relative h-dvh overflow-hidden bg-black">
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not a control: a press meant for a pane
+    <div
+      ref={containerRef}
+      onPointerDown={onPressMoving}
+      // Or the press would take the focus back. No test of data-moving: it may be gone by now.
+      onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+      className="relative h-dvh overflow-hidden bg-black"
+    >
       {/* The desktops capture Tab: every control comes before every pane
           in the DOM, and is stacked over them by z-index. */}
       {leaves.map(({ leaf, rect }, i) => {
