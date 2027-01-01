@@ -102,7 +102,7 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 				slog.Info("ended session (no heartbeat within the reconnect grace)",
 					"session", sess.ID, "workspace", sess.WorkspaceName, "lastSeenAt", sess.LastSeenAt)
 				s.audit.Record(ctx, Actor{Username: "session-sweeper"}, "session.stream_ended", "session",
-					sess.ID, fmt.Sprintf("workspace=%s protocol=%s", sess.WorkspaceName, sess.Protocol))
+					sess.ID, fmt.Sprintf("workspace=%q protocol=%s", sess.WorkspaceName, sess.Protocol))
 				continue
 			}
 		}
@@ -149,7 +149,7 @@ func (s *SessionSweeper) sweep(ctx context.Context) error {
 		slog.Info("ended orphaned session (target deleted)",
 			"session", sess.ID, "workspace", sess.WorkspaceName, "kind", sess.Kind, "startedAt", sess.StartedAt)
 		s.audit.Record(ctx, Actor{Username: "session-sweeper"}, "session.orphan_ended", "session",
-			sess.ID, fmt.Sprintf("workspace=%s kind=%s", sess.WorkspaceName, sess.Kind))
+			sess.ID, fmt.Sprintf("workspace=%q kind=%s", sess.WorkspaceName, sess.Kind))
 	}
 	return nil
 }

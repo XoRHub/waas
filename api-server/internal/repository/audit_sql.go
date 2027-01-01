@@ -50,6 +50,10 @@ func (r *SQLAuditRepository) List(ctx context.Context, filter AuditFilter, page,
 	return entries, total, err
 }
 
+// likeLiteral makes a filter value match as typed: the wildcards of LIKE are
+// text to the person filtering.
+var likeLiteral = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 // auditWhere renders the filter as a WHERE clause; the count and page
 // queries share it so total always matches the filtered rows.
 func auditWhere(filter AuditFilter) (string, []any) {
@@ -59,8 +63,8 @@ func auditWhere(filter AuditFilter) (string, []any) {
 		// Entries stored without a name are matched through their account.
 		// Those of a since-deleted account have nothing left to match on:
 		// only the actor ID filter reaches them.
-		clauses = append(clauses, "(actor_username LIKE ? OR (actor_username IS NULL AND actor_id IN (SELECT id FROM users WHERE username LIKE ?)))")
-		pattern := "%" + filter.Actor + "%"
+		clauses = append(clauses, "(actor_username LIKE ? ESCAPE '\\' OR (actor_username IS NULL AND actor_id IN (SELECT id FROM users WHERE username LIKE ? ESCAPE '\\')))")
+		pattern := "%" + likeLiteral.Replace(filter.Actor) + "%"
 		args = append(args, pattern, pattern)
 	}
 	if filter.ActorID != "" {
@@ -68,8 +72,8 @@ func auditWhere(filter AuditFilter) (string, []any) {
 		args = append(args, filter.ActorID)
 	}
 	if filter.Action != "" {
-		clauses = append(clauses, "action LIKE ?")
-		args = append(args, filter.Action+"%")
+		clauses = append(clauses, "action LIKE ? ESCAPE '\\'")
+		args = append(args, likeLiteral.Replace(filter.Action)+"%")
 	}
 	if !filter.From.IsZero() {
 		clauses = append(clauses, "occurred_at >= ?")

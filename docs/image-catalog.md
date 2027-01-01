@@ -72,7 +72,8 @@ independently (one registry outage never blocks the rest):
   referenced ConfigMap/Secret** (no `watch` verb on them), so the static
   branch accepts the same propagation delay as the live one;
 - also syncs **on creation and on source change** on both write paths:
-  the admin `PUT /api/v1/admin/images/{name}` (synchronous,
+  the admin `PUT /api/v1/admin/images/{name}` (or its `POST`, the same
+  payload answered 201, or 409 when the name is taken; synchronous,
   best-effort: a fetch failure never fails the PUT, it is audited and
   surfaced through `lastSyncError`) and manifest/GitOps applies, through
   the process's one shared `WorkspaceImage` watch (the SSE hub's), a

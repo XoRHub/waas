@@ -810,6 +810,32 @@ func TestAuditRepositorySuite(t *testing.T) {
 		if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != "unnamed" {
 			t.Fatalf("unnamed entry by account name: total=%d rows=%+v err=%v", total, rows, err)
 		}
+
+		// A filter matches as typed: the LIKE wildcards and the escape
+		// character are plain text, in a stored name and an account's alike.
+		if err := NewSQLUserRepository(db).Create(ctx, &model.User{
+			ID: "u3", Username: `x_y%z\w`, Role: auth.RoleUser, Active: true,
+			CreatedAt: base, UpdatedAt: base,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range []model.AuditLog{
+			{ID: "literal", ActorUsername: `a_b%c\d`, Action: "user_x.%done"},
+			{ID: "literal-unnamed", ActorID: "u3", Action: "user.logged_out"},
+		} {
+			e.OccurredAt, e.ResourceType = base, "user"
+			if err := repo.Insert(ctx, &e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for filter, want := range map[AuditFilter]int{
+			{Actor: "_"}: 2, {Actor: "%"}: 2, {Actor: `\`}: 2, {Actor: "a_b%c"}: 1, {Actor: "a.b"}: 0,
+			{Action: "user_"}: 1, {Action: "user_x.%"}: 1, {Action: "%"}: 0, {Action: "user."}: 4,
+		} {
+			if _, total, err := repo.List(ctx, filter, 1, 10); err != nil || total != want {
+				t.Fatalf("literal filter %+v: total=%d want=%d err=%v", filter, total, want, err)
+			}
+		}
 	})
 }
 

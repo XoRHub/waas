@@ -742,3 +742,41 @@ func TestRemoteSFTPHostKeyIsAKnownHostsLine(t *testing.T) {
 		}
 	}
 }
+
+// A machine name follows the rules of a display name; one stored before
+// them is judged only when it changes.
+func TestRemoteWorkspaceNameRules(t *testing.T) {
+	ctx := context.Background()
+	f := newRemoteFixture(t, []model.User{{ID: "u1", Username: "u1"}},
+		[]waasv1alpha2.WorkspacePolicy{remotePolicy(true)})
+	actor := Actor{ID: "u1", Username: "u1", Role: "user"}
+	in := func(name string) RemoteWorkspaceInput {
+		return RemoteWorkspaceInput{Name: name, Hostname: "192.168.1.50", Port: 22, Protocol: "ssh"}
+	}
+
+	for _, name := range []string{"", " \u200b ", "lab\nserver", "lab\x00", "lab\u202e", strings.Repeat("é", 101)} {
+		if _, err := f.remote.Create(ctx, actor, in(name)); !apierror.IsBadRequest(err) {
+			t.Fatalf("name %q: want 400, got %v", name, err)
+		}
+	}
+	rw, err := f.remote.Create(ctx, actor, in("  Lab server  "))
+	if err != nil || rw.Name != "Lab server" {
+		t.Fatalf("creating: %v %+v", err, rw)
+	}
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "remote_workspace.created"}, 1, 10)
+	if err != nil || len(logs) != 1 || logs[0].Detail != `name="Lab server" target=192.168.1.50:22 protocol=ssh` {
+		t.Fatalf("audit of the creation: %+v (%v)", logs, err)
+	}
+
+	old := "old\nname"
+	rw.Name = old
+	if err := f.remotes.Update(ctx, rw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.remote.Update(ctx, actor, rw.ID, in(old)); err != nil {
+		t.Fatalf("unchanged name: %v", err)
+	}
+	if _, err := f.remote.Update(ctx, actor, rw.ID, in("new\nname")); !apierror.IsBadRequest(err) {
+		t.Fatalf("a changed invalid name must be rejected, got %v", err)
+	}
+}

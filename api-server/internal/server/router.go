@@ -197,6 +197,7 @@ func New(cfg *config.Config, signer *auth.Signer, users middleware.UserSource, h
 				r.Route("/admin", func(r chi.Router) {
 					r.Get("/users/{id}/effective-policy", h.Governance.AdminEffectivePolicy)
 					r.Get("/images", h.Governance.AdminListImages)
+					r.Post("/images/{name}", h.Governance.AdminCreateImage)
 					r.Put("/images/{name}", h.Governance.AdminUpsertImage)
 					r.Post("/images/{name}/enable", h.Governance.AdminToggleImage(true))
 					r.Post("/images/{name}/disable", h.Governance.AdminToggleImage(false))

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
@@ -49,7 +51,12 @@ var dummyHash = func() string {
 
 // Login verifies credentials and issues an access token.
 func (s *AuthService) Login(ctx context.Context, username, password, clientIP string) (*LoginResult, error) {
-	user, err := s.users.FindByUsername(ctx, username)
+	// A name no database column can hold names no account.
+	var user *model.User
+	err := error(repository.ErrUserNotFound)
+	if utf8.ValidString(username) && !strings.ContainsRune(username, 0) {
+		user, err = s.users.FindByUsername(ctx, username)
+	}
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			// Burn the same argon2id cost as an existing account and

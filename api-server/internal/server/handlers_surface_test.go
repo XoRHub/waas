@@ -314,13 +314,19 @@ func TestGovernanceAdminSurface(t *testing.T) {
 		t.Fatalf("non-admin on /admin/images: want 403, got %d", rec.Code)
 	}
 
-	// Image catalog entry: upsert, kill switch both ways, delete.
-	rec = doJSON(t, h, http.MethodPut, "/api/v1/admin/images/chrome", admin, map[string]any{
+	// Image catalog entry: create (once per name), update, kill switch
+	// both ways, delete.
+	chrome := map[string]any{
 		"displayName": "Chrome", "image": "docker.io/kasmweb/chrome:1.16.0",
 		"protocols": []string{"kasmvnc"}, "architectures": []string{"amd64"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("upsert image: %d %s", rec.Code, rec.Body)
+	}
+	for _, step := range []struct {
+		method string
+		want   int
+	}{{http.MethodPost, http.StatusCreated}, {http.MethodPost, http.StatusConflict}, {http.MethodPut, http.StatusOK}} {
+		if rec = doJSON(t, h, step.method, "/api/v1/admin/images/chrome", admin, chrome); rec.Code != step.want {
+			t.Fatalf("%s image: want %d, got %d %s", step.method, step.want, rec.Code, rec.Body)
+		}
 	}
 	rec = doJSON(t, h, http.MethodGet, "/api/v1/admin/images", admin, nil)
 	if rec.Code != http.StatusOK {

@@ -117,6 +117,10 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 	if in.MaxWorkspaces <= 0 {
 		in.MaxWorkspaces = defaultMaxWorkspaces
 	}
+	groups, err := normalizeGroups(in.Groups)
+	if err != nil {
+		return nil, err
+	}
 
 	// Before argon2id, so a rejected creation costs nothing.
 	conflict, err := placementUsernameConflict(ctx, s.users, in.Username)
@@ -142,7 +146,7 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 		Role:          in.Role,
 		Active:        true,
 		MaxWorkspaces: in.MaxWorkspaces,
-		Groups:        normalizeGroups(in.Groups),
+		Groups:        groups,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
@@ -167,8 +171,10 @@ func errLastAdmin() error {
 		"the platform must keep at least one active administrator — promote another account first")
 }
 
-// normalizeGroups trims, de-dups and drops blanks from a group list.
-func normalizeGroups(in []string) []string {
+// normalizeGroups trims, de-dups and drops blanks from a group list. The
+// list is stored, and handed to the operator, joined by commas: a name
+// holding one is not supported.
+func normalizeGroups(in []string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	for _, g := range in {
@@ -176,10 +182,13 @@ func normalizeGroups(in []string) []string {
 		if g == "" || seen[g] {
 			continue
 		}
+		if strings.Contains(g, ",") {
+			return nil, apierror.BadRequest(fmt.Sprintf("groups: %q: group names containing a comma are not supported", g))
+		}
 		seen[g] = true
 		out = append(out, g)
 	}
-	return out
+	return out, nil
 }
 
 func (s *UserService) Get(ctx context.Context, id string) (*model.User, error) {
@@ -213,10 +222,15 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 	// Captured before the fields are applied: the last-admin guard below
 	// compares this account's state before and after the edit.
 	wasActiveAdmin := user.Role == auth.RoleAdmin && user.Active
-	if in.Email != nil {
+	// What the audit entry says changed. Never the value of an email or a
+	// password.
+	var changes []string
+	if in.Email != nil && *in.Email != user.Email {
 		user.Email = *in.Email
+		changes = append(changes, "email=changed")
 	}
 	if in.Password != nil {
+		changes = append(changes, "password=reset")
 		hash, err := HashPassword(*in.Password)
 		if err != nil {
 			return nil, false, fmt.Errorf("hashing password: %w", err)
@@ -228,10 +242,16 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 		if *in.Role != auth.RoleAdmin && *in.Role != auth.RoleUser {
 			return nil, false, apierror.BadRequest("role must be admin or user")
 		}
-		revoke = revoke || *in.Role != user.Role
+		if *in.Role != user.Role {
+			changes = append(changes, fmt.Sprintf("role=%s->%s", user.Role, *in.Role))
+			revoke = true
+		}
 		user.Role = *in.Role
 	}
 	if in.Active != nil {
+		if *in.Active != user.Active {
+			changes = append(changes, fmt.Sprintf("active=%t->%t", user.Active, *in.Active))
+		}
 		revoke = revoke || (user.Active && !*in.Active)
 		user.Active = *in.Active
 	}
@@ -262,10 +282,20 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 		}
 	}
 	if in.MaxWorkspaces != nil {
+		if *in.MaxWorkspaces != user.MaxWorkspaces {
+			changes = append(changes, fmt.Sprintf("maxWorkspaces=%d->%d", user.MaxWorkspaces, *in.MaxWorkspaces))
+		}
 		user.MaxWorkspaces = *in.MaxWorkspaces
 	}
 	if in.Groups != nil {
-		user.Groups = normalizeGroups(*in.Groups)
+		groups, err := normalizeGroups(*in.Groups)
+		if err != nil {
+			return nil, false, err
+		}
+		if !slices.Equal(groups, user.Groups) {
+			changes = append(changes, fmt.Sprintf("groups=%q->%q", strings.Join(user.Groups, ","), strings.Join(groups, ",")))
+		}
+		user.Groups = groups
 	}
 	user.UpdatedAt = time.Now().UTC()
 	if err := s.users.Update(ctx, user); err != nil {
@@ -307,7 +337,7 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 		}
 		user.TokensValidAfter = &now
 	}
-	s.audit.Record(ctx, actor, "user.updated", "user", user.ID, "")
+	s.audit.Record(ctx, actor, "user.updated", "user", user.ID, strings.Join(changes, " "))
 	return user, revoke, nil
 }
 
@@ -342,7 +372,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, actor Actor, in UpdateP
 	// The portal resends the name on every identity save: an unchanged one
 	// is not judged, so an old stored value blocks nothing.
 	if in.DisplayName != nil && *in.DisplayName != user.DisplayName {
-		if user.DisplayName, err = validateDisplayName(*in.DisplayName); err != nil {
+		if user.DisplayName, err = validateDisplayName("displayName", *in.DisplayName); err != nil {
 			return nil, err
 		}
 	}

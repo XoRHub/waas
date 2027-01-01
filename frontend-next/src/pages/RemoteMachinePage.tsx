@@ -254,6 +254,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
               <span className="text-sm text-muted">{t('remote.name')}</span>
               <input
                 required
+                maxLength={100}
                 className="field mt-1"
                 value={name}
                 onChange={(e) => setName(e.target.value)}

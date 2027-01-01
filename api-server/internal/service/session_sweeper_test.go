@@ -6,6 +6,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,11 @@ func TestSessionSweeperEndsOrphanedSessions(t *testing.T) {
 	assertEnded(t, f, "s-orphan", true)
 	assertEnded(t, f, "s-remote-live", false)
 	assertEnded(t, f, "s-remote-orphan", true)
+	// The name is written quoted: a machine's may hold anything.
+	logs, _, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: "session.orphan_ended"}, 1, 10)
+	if err != nil || len(logs) != 2 || !strings.HasPrefix(logs[0].Detail, `workspace="ws-s-`) {
+		t.Fatalf("audit of the orphans: %+v (%v)", logs, err)
+	}
 
 	// Idempotence: a second pass must not fail nor re-touch anything.
 	if err := sweeper.sweep(ctx); err != nil {
@@ -183,8 +189,12 @@ func TestSessionSweeperStaleOrphanAuditedOnce(t *testing.T) {
 	}
 	assertEnded(t, f, "s-both", true)
 	for action, want := range map[string]int{"session.stream_ended": 1, "session.orphan_ended": 0} {
-		if _, n, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: action}, 1, 10); err != nil || n != want {
+		logs, n, err := f.auditSvc.List(ctx, repository.AuditFilter{Action: action}, 1, 10)
+		if err != nil || n != want {
 			t.Fatalf("%s audit entries: want %d, got %d (err=%v)", action, want, n, err)
+		}
+		if n == 1 && logs[0].Detail != `workspace="ws-s-both" protocol=vnc` {
+			t.Fatalf("%s detail: %q", action, logs[0].Detail)
 		}
 	}
 }
