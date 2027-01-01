@@ -76,7 +76,6 @@ export function ConnectionSection<P extends ConnectionProtocol>({
     values: Record<string, Record<string, string>>;
     onChange: (protocol: string, name: string, value: string) => void;
     allowList: (protocol: P) => string[] | undefined;
-    columns?: 1 | 2;
   };
   /** The configuration shown read-only for a protocol that has one of its
    * own, in place of connection parameters. */
@@ -141,7 +140,6 @@ export function ConnectionSection<P extends ConnectionProtocol>({
           onChange={(name, value) => params.onChange(shown.name, name, value)}
           allowList={params.allowList(shown)}
           placeholders={shown.params}
-          columns={params.columns}
           audioPortExposed={shown.exposeAudioPort ?? false}
           kasmvncConfig={hasNativeConfig(shown.name) ? nativeConfig(shown) : undefined}
         />

@@ -48,7 +48,7 @@ describe('SelkiesSettingsFieldset', () => {
     renderWithProviders(<Host />);
     await tab(s.groups.display);
     const resize = row(s.settings.SELKIES_ENABLE_RESIZE);
-    await userEvent.click(within(resize).getByRole('button', { name: 'Off' }));
+    await userEvent.selectOptions(within(resize).getByRole('combobox'), 'No');
     await userEvent.click(within(resize).getByRole('checkbox'));
     expect(last.env).toEqual([{ name: 'SELKIES_ENABLE_RESIZE', value: 'false|locked' }]);
 
@@ -166,7 +166,6 @@ describe('SelkiesSettingsFieldset', () => {
   it('hides the lock emoji from assistive tech and renders no empty hint', () => {
     renderWithProviders(<Host />);
     expect(screen.getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
-    // label + hint box only: no empty hint span.
-    expect(row(s.managed).querySelectorAll(':scope > span')).toHaveLength(2);
+    expect(within(row(s.managed)).queryByRole('button')).toBeNull();
   });
 });

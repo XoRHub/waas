@@ -697,7 +697,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
 
   it('announces a stored value that is no longer settable and drops it on save', async () => {
     await open([FPS, WIDTH], { [RESIZE]: 'false' });
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await userEvent.type(
+      await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
+      '30',
+    );
     expect(screen.queryByText('Resize to the browser window')).toBeNull();
     expect(screen.getByText(/desktop\.allow_resize = false/)).toBeInTheDocument();
     await save();
@@ -709,7 +712,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
 
   it('sends back what an admin set for an owner who is no longer one, unless told to remove it', async () => {
     await open([FPS], { [RESIZE]: 'false' }, [RESIZE]);
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await userEvent.type(
+      await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
+      '30',
+    );
     expect(
       screen.getByText(/Set by an administrator.*desktop\.allow_resize = false/),
     ).toBeInTheDocument();
@@ -730,7 +736,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
   it('keeps the values of a workspace an admin created, whoever edits it', async () => {
     // The signed-in user is no admin: the server's list decides.
     await open([FPS, WIDTH, RESIZE], { [RESIZE]: 'false' });
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await userEvent.type(
+      await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
+      '30',
+    );
     expect(screen.queryByText(/No longer open to you/)).toBeNull();
     await save();
 
@@ -748,7 +757,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
     cleanup();
     const both = kasm([FPS], { [RESIZE]: 'false' });
     await show({ ...both, protocols: [...both.protocols!, { name: 'ssh', port: 22 }] });
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await userEvent.type(
+      await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
+      '30',
+    );
     await chooseProtocol(/^ssh/);
     apiMock.api.patch.mockResolvedValueOnce({ data: {} });
     apiMock.api.patch.mockRejectedValueOnce(new Error('down'));
@@ -761,7 +773,7 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
 
   it('clearing the last value sends an empty map', async () => {
     await open([FPS], { [FPS]: '30' });
-    await userEvent.clear(await screen.findByLabelText(/Max frames per second/));
+    await userEvent.clear(await screen.findByRole('spinbutton', { name: 'Max frames per second' }));
     await save();
 
     await leftTo('/');
@@ -772,7 +784,10 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
   it('a refused PATCH keeps the profile unsaved', async () => {
     await open([FPS], {});
     apiMock.api.patch.mockRejectedValueOnce(new Error('denied by policy'));
-    await userEvent.type(await screen.findByLabelText(/Max frames per second/), '30');
+    await userEvent.type(
+      await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
+      '30',
+    );
     await save();
 
     expect(await screen.findByText('denied by policy')).toBeInTheDocument();
@@ -781,10 +796,12 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
 
   it('a value polled while open is not overwritten by the draft', async () => {
     await open([FPS, WIDTH], { [FPS]: '30' });
-    await userEvent.type(await screen.findByLabelText(/Desktop width/), '1280');
+    await userEvent.type(await screen.findByRole('spinbutton', { name: 'Desktop width' }), '1280');
     apiMock.route('/api/v1/workspaces', [kasm([FPS, WIDTH], { [FPS]: '60' })]);
     await poll();
-    await waitFor(() => expect(screen.getByLabelText(/Max frames per second/)).toHaveValue(60));
+    await waitFor(() =>
+      expect(screen.getByRole('spinbutton', { name: 'Max frames per second' })).toHaveValue(60),
+    );
     await save();
 
     await leftTo('/');

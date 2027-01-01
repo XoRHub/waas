@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { servedProtocol } from '@/test/protocolMeta';
 import { renderWithProviders } from '@/test/render';
@@ -37,6 +37,12 @@ const meta: ProtocolMeta[] = [
     ],
   },
 ];
+
+/** The "Editable" checkbox of a setting. */
+const editable = (setting: string) =>
+  within(screen.getByRole('group', { name: setting })).getByRole('checkbox', {
+    name: en.admin.templatesPage.editable,
+  });
 
 const vnc: TemplateProtocolInput = { name: 'vnc', port: 5901, default: true };
 
@@ -113,13 +119,9 @@ describe('ProtocolsFieldset', () => {
     expect(onMakeDefault).toHaveBeenCalled();
   });
 
-  it('delegates one param by name via the locked/user toggle', async () => {
+  it('delegates one param by name via its checkbox', async () => {
     const { onPatchActive } = renderFieldset();
-    // One user button per rendered param, in registry order.
-    const userButtons = screen.getAllByRole('button', {
-      name: en.admin.templatesPage.overrideUser,
-    });
-    await userEvent.click(userButtons[0]);
+    await userEvent.click(editable('color-depth'));
     expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['color-depth'] });
   });
 
@@ -136,13 +138,11 @@ describe('ProtocolsFieldset', () => {
     expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['cat:display'] });
   });
 
-  it('inerts the per-param toggles while the category is delegated', () => {
+  it('ticks and disables the per-param checkboxes while the category is delegated', () => {
     renderFieldset({ protocols: [{ ...vnc, userParams: ['cat:display'] }] });
-    for (const b of screen.getAllByRole('button', {
-      name: en.admin.templatesPage.overrideUser,
-    })) {
-      expect(b).toBeDisabled();
-      expect(b).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['color-depth', 'swap-red-blue']) {
+      expect(editable(name)).toBeDisabled();
+      expect(editable(name)).toBeChecked();
     }
   });
 
@@ -156,9 +156,7 @@ describe('ProtocolsFieldset', () => {
     expect(screen.getByText('1–120')).toBeInTheDocument();
     // The port is the only number input.
     expect(screen.getAllByRole('spinbutton')).toHaveLength(1);
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.overrideUser }),
-    );
+    await userEvent.click(editable('Max frames per second'));
     expect(onPatchActive).toHaveBeenCalledWith({
       userParams: ['cat:input', 'encoding.max_frame_rate'],
     });
@@ -198,9 +196,7 @@ describe('ProtocolsFieldset', () => {
       active: 'kasmvnc',
     });
     expect(screen.getByText(en.admin.templatesPage.settingsNeedOverride)).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole('button', { name: en.admin.templatesPage.overrideLocked }),
-    );
+    await userEvent.click(editable('Max frames per second'));
     expect(onPatchActive).toHaveBeenCalledWith({ userParams: ['hidden.entry'] });
   });
 });

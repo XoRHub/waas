@@ -1,28 +1,42 @@
 import { cloneElement, useId, type ReactElement, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toggleGroup } from '@/components/GroupsPicker';
+import { InfoTip } from '@/components/InfoTip';
 
-/** Label + control + hint, laid out like ParamField (which can't host
- * a friendly label: its label IS the parameter name). A labelled group,
- * so the segmented buttons inside read with their row's name. */
+/** One setting per line: its name, its control, then what goes with the
+ * control; one above the other on narrow screens. A labelled group, so that
+ * all of it reads with the name of its row. */
 export function Row({
-  label,
-  hint,
+  name,
+  label = name,
+  help,
+  extra,
   children,
 }: {
-  label: string;
-  hint?: string;
-  children: ReactNode;
+  name: string;
+  /** The name as shown, when it is more than its text. */
+  label?: ReactNode;
+  /** What the setting is, in a bubble next to its name. */
+  help?: string;
+  extra?: ReactNode;
+  children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
-    <div className="block" role="group" aria-labelledby={id}>
-      <span id={id} className="text-xs text-muted">
-        {label}
-      </span>
-      {children}
-      {hint && (
-        <span className="mt-0.5 block font-mono text-[11px] leading-tight text-muted">{hint}</span>
-      )}
+    // relative: the InfoTip bubble spans its nearest positioned ancestor.
+    // The controls start where those of FIELD_ROW do (11.75 + 0.75 = 11 + 1.5rem).
+    <div
+      role="group"
+      aria-labelledby={id}
+      className="relative grid grid-cols-1 items-baseline gap-x-3 gap-y-1 sm:grid-cols-[11.75rem_14rem_minmax(0,1fr)]"
+    >
+      <div className="text-sm wrap-anywhere text-ink">
+        <span id={id}>{label}</span>{' '}
+        {help && <InfoTip label={t('paramField.about', { name })}>{help}</InfoTip>}
+      </div>
+      <div className="min-w-0 space-y-1">{children}</div>
+      {extra && <div className="text-sm text-muted">{extra}</div>}
     </div>
   );
 }

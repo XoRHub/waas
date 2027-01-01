@@ -400,6 +400,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
                     </div>
                   )}
                   <ProtocolParamsForm
+                    key={current.name}
                     meta={metaData}
                     protocol={current.name}
                     values={current.params ?? {}}

@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import type { TemplateProtocolInput } from '@/hooks/useApi';
 import { Icon } from '@/components/Icon';
+import { InfoTip } from '@/components/InfoTip';
 import { delegatedSettings, ProtocolParamsForm, ProtocolTabs } from '@/components/ProtocolTabs';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
-import type { ProtocolMeta } from '@/types';
+import type { ParamMeta, ProtocolMeta } from '@/types';
 import { Field } from './fields';
 
 /** What choosing an experimental protocol means. A notice, never a gate:
@@ -71,13 +72,21 @@ export function ProtocolsFieldset({
   const formMeta = settings.length
     ? meta?.map((m) => (m.name === currentProto?.name ? { ...m, params: settings } : m))
     : meta;
+  const delegated = (pm: ParamMeta) =>
+    paramDelegated(currentProto?.userParams, pm.name, pm.category);
 
   return (
     <fieldset className="space-y-3 min-w-0">
       <legend className="mb-2 text-[17px] font-bold text-ink">
         {t('admin.templatesPage.protocols')}
       </legend>
-      <p className="text-xs text-muted">{t('admin.templatesPage.protocolsHint')}</p>
+      {/* relative: the InfoTip bubble spans its nearest positioned ancestor. */}
+      <p className="relative text-xs text-muted">
+        {t('admin.templatesPage.protocolsHint')}{' '}
+        <InfoTip label={t('admin.templatesPage.protocolsHelpLabel')}>
+          {t('admin.templatesPage.protocolsHelp')}
+        </InfoTip>
+      </p>
       <ProtocolTabs
         protocols={protocols.map((p) => p.name)}
         active={active}
@@ -158,15 +167,15 @@ export function ProtocolsFieldset({
             <p className="text-xs text-muted">{t('admin.templatesPage.settingsHint')}</p>
           )}
           {settings.length > 0 &&
-            settings.some((s) => paramDelegated(currentProto.userParams, s.name, s.category)) &&
+            settings.some(delegated) &&
             !allowedFields?.includes('protocolParams') && (
               <p className="text-xs text-wait-fg">
                 {t('admin.templatesPage.settingsNeedOverride')}
               </p>
             )}
           {/* Same registry-driven form as the user connection settings,
-                with the admin extras: a per-param delegation toggle
-                (locked / user) plus a per-section "allow the whole
+                with the admin extras: a per-param delegation checkbox
+                plus a per-section "allow the whole
                 category" toggle that writes a cat:X selector into
                 userParams (individual names of the category are then
                 absorbed). Editor placement stays tier-driven; the raw
@@ -176,6 +185,7 @@ export function ProtocolsFieldset({
             key={currentProto.name}
             meta={formMeta}
             protocol={currentProto.name}
+            hint={t('admin.templatesPage.editableHint')}
             values={currentProto.params ?? {}}
             onChange={
               settings.length
@@ -189,92 +199,56 @@ export function ProtocolsFieldset({
             }
             audioPortExposed={currentProto.exposeAudioPort ?? false}
             onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
-            renderSectionExtra={(category) => {
-              const full = categoryDelegated(currentProto.userParams, category);
-              return (
-                <label
-                  className={`flex items-center gap-1 text-[11px] ${
-                    full ? 'font-medium text-primary-ink' : 'text-muted'
-                  }`}
-                  title={t('admin.templatesPage.allowCategoryHint')}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`${t(
-                      full
-                        ? 'admin.templatesPage.categoryAllowed'
-                        : 'admin.templatesPage.allowCategory',
-                    )} ${t(`protocolTabs.paramCategory.${category}`, category)}`}
-                    checked={full}
-                    onChange={(e) => {
-                      const categoryNames = (formMeta ?? [])
-                        .find((m) => m.name === currentProto.name)
-                        ?.params?.filter((p) => p.category === category)
-                        .map((p) => p.name);
-                      onPatchActive({
-                        userParams: toggleCategory(
-                          currentProto.userParams,
-                          category,
-                          categoryNames ?? [],
-                          e.target.checked,
-                        ),
-                      });
-                    }}
-                  />
-                  {full
-                    ? t('admin.templatesPage.categoryAllowed')
-                    : t('admin.templatesPage.allowCategory')}
-                </label>
-              );
-            }}
+            renderSectionExtra={(category) => (
+              <label
+                className="flex items-center gap-2 text-xs text-muted"
+                title={t('admin.templatesPage.allowCategoryHint')}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`${t('admin.templatesPage.allowCategory')} ${t(
+                    `protocolTabs.paramCategory.${category}`,
+                    category,
+                  )}`}
+                  checked={categoryDelegated(currentProto.userParams, category)}
+                  onChange={(e) => {
+                    const categoryNames = (formMeta ?? [])
+                      .find((m) => m.name === currentProto.name)
+                      ?.params?.filter((p) => p.category === category)
+                      .map((p) => p.name);
+                    onPatchActive({
+                      userParams: toggleCategory(
+                        currentProto.userParams,
+                        category,
+                        categoryNames ?? [],
+                        e.target.checked,
+                      ),
+                    });
+                  }}
+                />
+                {t('admin.templatesPage.allowCategory')}
+              </label>
+            )}
+            delegated={delegated}
             renderParamExtra={(pm) => {
               // A cat:X selector delegates the whole section: the
-              // per-param toggle goes inert (visibly delegated, not
-              // hidden) until the category toggle is released.
+              // per-param checkbox goes inert (visibly delegated, not
+              // hidden) until the category one is released.
               const viaCategory = categoryDelegated(currentProto.userParams, pm.category);
-              const level: 'locked' | 'user' =
-                viaCategory || currentProto.userParams?.includes(pm.name) ? 'user' : 'locked';
               return (
-                <div className="flex items-center gap-1.5 text-[11px] text-muted">
-                  <span
-                    role="group"
-                    aria-label={pm.name}
-                    className={`inline-flex divide-x divide-line-strong overflow-hidden rounded border border-line-strong ${
-                      viaCategory ? 'opacity-50' : ''
-                    }`}
-                    title={viaCategory ? t('admin.templatesPage.categoryAllowed') : undefined}
-                  >
-                    {(['locked', 'user'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        aria-pressed={level === lvl}
-                        disabled={viaCategory}
-                        onClick={() =>
-                          onPatchActive({
-                            userParams: toggleName(
-                              currentProto.userParams,
-                              pm.name,
-                              lvl === 'user',
-                            ),
-                          })
-                        }
-                        className={`px-1.5 py-0.5 text-[10px] ${
-                          level === lvl
-                            ? 'bg-primary font-medium text-on-primary'
-                            : 'bg-surface text-muted hover:bg-soft'
-                        } ${viaCategory ? 'cursor-not-allowed' : ''}`}
-                      >
-                        {t(`admin.templatesPage.override${lvl[0].toUpperCase()}${lvl.slice(1)}`)}
-                      </button>
-                    ))}
-                  </span>
-                  {pm.tier === 'advanced' && (
-                    <span className="chip bg-wait-bg px-1 py-0 text-[10px] uppercase text-wait-fg">
-                      {t('admin.templatesPage.advanced')}
-                    </span>
-                  )}
-                </div>
+                <label className={`flex items-center gap-2 ${viaCategory ? 'opacity-50' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={delegated(pm)}
+                    disabled={viaCategory}
+                    onChange={(e) =>
+                      onPatchActive({
+                        userParams: toggleName(currentProto.userParams, pm.name, e.target.checked),
+                      })
+                    }
+                  />
+                  {t('admin.templatesPage.editable')}
+                </label>
               );
             }}
           />

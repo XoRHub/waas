@@ -38,6 +38,7 @@ export function ParamsSection({
         {params.map((pm) => (
           <ParamField
             key={pm.name}
+            stacked
             meta={pm}
             inherited={inherited?.[pm.name]}
             value={draft[pm.name] ?? saved[pm.name] ?? ''}
