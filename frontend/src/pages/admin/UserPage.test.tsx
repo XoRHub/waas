@@ -18,7 +18,6 @@ const alice = {
   username: 'alice',
   role: 'user',
   active: true,
-  maxWorkspaces: 3,
   groups: ['devs', 'ops'],
 } as User;
 const boss = { ...alice, id: 'admin1', username: 'boss', role: 'admin', groups: [] } as User;

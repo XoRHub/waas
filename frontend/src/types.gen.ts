@@ -94,7 +94,6 @@ export interface User {
   email?: string;
   role: Role;
   active: boolean;
-  maxWorkspaces: number /* int */;
   createdAt: string /* RFC3339 */;
   updatedAt: string /* RFC3339 */;
   lastLoginAt?: string /* RFC3339 */;

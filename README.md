@@ -36,7 +36,7 @@ like anything else in the cluster.
 ## Architecture
 
 ```
-Browser ── HTTPS/WSS ──> API Server (chi) ──> PostgreSQL (users, quotas, sessions, audit)
+Browser ── HTTPS/WSS ──> API Server (chi) ──> PostgreSQL (users, sessions, audit)
                               │
                               ├──> Kubernetes API ──> Operator ──> Pod (Linux, VNC) / VM via KubeVirt (Windows, RDP)
                               │

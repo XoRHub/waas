@@ -271,7 +271,7 @@ func TestUsersPatchIsAdminOnlyAndReplacesGroupsWholesale(t *testing.T) {
 	// Admin PATCH sends the COMPLETE groups list: the result is exactly
 	// that list — nothing merged, nothing silently kept.
 	rec = doJSON(t, h, http.MethodPatch, "/api/v1/users/"+created.Data.ID, admin, map[string]any{
-		"role": "user", "maxWorkspaces": 3, "groups": []string{"sec"},
+		"role": "user", "groups": []string{"sec"},
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin PATCH: %d %s", rec.Code, rec.Body.String())

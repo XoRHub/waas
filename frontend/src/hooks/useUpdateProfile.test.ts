@@ -21,7 +21,6 @@ const user: User = {
   username: 'alice',
   role: 'user',
   active: true,
-  maxWorkspaces: 3,
 } as User;
 
 const queryClient = new QueryClient();

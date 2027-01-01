@@ -23,13 +23,13 @@ func NewSQLUserRepository(db *database.DB) *SQLUserRepository {
 	return &SQLUserRepository{db: db}
 }
 
-const userColumns = "id, username, email, password_hash, role, active, max_workspaces, created_at, updated_at, last_login_at, user_groups, display_name, preferences, oidc_subject, tokens_valid_after"
+const userColumns = "id, username, email, password_hash, role, active, created_at, updated_at, last_login_at, user_groups, display_name, preferences, oidc_subject, tokens_valid_after"
 
 func (r *SQLUserRepository) Create(ctx context.Context, user *model.User) error {
-	query := r.db.Rebind(`INSERT INTO users (` + userColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	query := r.db.Rebind(`INSERT INTO users (` + userColumns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	_, err := r.db.ExecContext(ctx, query,
 		user.ID, user.Username, nullable(user.Email), user.PasswordHash, string(user.Role),
-		user.Active, user.MaxWorkspaces, timeArg(user.CreatedAt), timeArg(user.UpdatedAt), timePtrArg(user.LastLoginAt),
+		user.Active, timeArg(user.CreatedAt), timeArg(user.UpdatedAt), timePtrArg(user.LastLoginAt),
 		strings.Join(user.Groups, ","), user.DisplayName, marshalPreferences(user.Preferences), user.OIDCSubject,
 		timePtrArg(user.TokensValidAfter))
 	if err != nil {
@@ -133,10 +133,10 @@ func (r *SQLUserRepository) List(ctx context.Context, page, pageSize int) ([]mod
 // and LinkOIDCSubject are its only writers.
 func (r *SQLUserRepository) Update(ctx context.Context, user *model.User) error {
 	query := r.db.Rebind(`UPDATE users SET email = ?, password_hash = ?,
-		max_workspaces = ?, updated_at = ?, last_login_at = ?, user_groups = ?, display_name = ?, preferences = ? WHERE id = ?`)
+		updated_at = ?, last_login_at = ?, user_groups = ?, display_name = ?, preferences = ? WHERE id = ?`)
 	res, err := r.db.ExecContext(ctx, query,
 		nullable(user.Email), user.PasswordHash,
-		user.MaxWorkspaces, timeArg(user.UpdatedAt), timePtrArg(user.LastLoginAt),
+		timeArg(user.UpdatedAt), timePtrArg(user.LastLoginAt),
 		strings.Join(user.Groups, ","), user.DisplayName, marshalPreferences(user.Preferences),
 		user.ID)
 	if err != nil {
@@ -353,7 +353,7 @@ func scanUser(row rowScanner) (*model.User, error) {
 		prefs  string
 	)
 	if err := row.Scan(&user.ID, &user.Username, &email, &user.PasswordHash, &role,
-		&user.Active, &user.MaxWorkspaces, scanTime{&user.CreatedAt}, scanTime{&user.UpdatedAt},
+		&user.Active, scanTime{&user.CreatedAt}, scanTime{&user.UpdatedAt},
 		scanNullTime{&user.LastLoginAt}, &groups, &user.DisplayName, &prefs, &user.OIDCSubject,
 		scanNullTime{&user.TokensValidAfter}); err != nil {
 		return nil, err
