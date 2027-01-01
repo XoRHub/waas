@@ -2,9 +2,9 @@
 // What a save of the settings sends, whole: the body of PATCH
 // /workspaces/{id}/overrides and the one of PATCH /me, per set of rights.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { leftTo, renderPage } from '@/test/page';
+import { leftTo, poll, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { Workspace } from '@/types';
@@ -192,6 +192,98 @@ describe('what a save of the settings sends', () => {
     expect((await section('placement')).getByDisplayValue('gpu')).toBeDisabled();
     await editEnv();
     expect(await saved()).toStrictEqual([[OVERRIDES, { env: EVERYTHING.env }]]);
+  });
+
+  const remove = async (id: string) =>
+    click((await section(id)).getByRole('checkbox', { name: 'Remove them when I save' }));
+  const CLEARED = {
+    resources: { resources: {} },
+    schedule: { schedule: {} },
+    env: { env: [] },
+    metadata: { labels: {}, annotations: {} },
+    placement: { nodeSelector: {}, tolerations: [] },
+  };
+
+  it.each(Object.entries(CLEARED))(
+    'the withdrawn %s emptied, alone, once asked to remove it',
+    async (id, body) => {
+      const fields = { metadata: ['metadata'], placement: ['nodeSelector', 'tolerations'] };
+      const lost = fields[id as keyof typeof fields] ?? [id];
+      await open(workspace(stored), ALL, {
+        allowedOverrides: ALL.filter((field) => !lost.includes(field)),
+      });
+      expect((await section(id)).getByText(/you can remove them, not change them/)).toBeVisible();
+      expect(screen.queryByText(/Other sections hold locked values/)).toBeNull();
+      await remove(id);
+      expect(await saved()).toStrictEqual([[OVERRIDES, body]]);
+    },
+  );
+
+  it('every withdrawn group emptied in one save, whichever list withdrew it', async () => {
+    await open(workspace(stored), ['env', 'schedule'], { allowedOverrides: ['resources'] });
+    expect(
+      (await section('env')).getByText(
+        /too: Resources, Schedule, Metadata, and Node placement\. Remove them all/,
+      ),
+    ).toBeVisible();
+    for (const id of Object.keys(CLEARED)) await remove(id);
+    expect(await saved()).toStrictEqual([
+      [OVERRIDES, Object.assign({}, ...Object.values(CLEARED))],
+    ]);
+  });
+
+  it('a removal beside an edit, in one save', async () => {
+    await open(workspace(stored), ['env', 'nodeSelector', 'metadata', 'schedule', 'resources']);
+    // Half of the section is still open: only the other half goes.
+    await type((await section('placement')).getByDisplayValue('a'), 'b');
+    await remove('placement');
+    await editEnv();
+    expect(await saved()).toStrictEqual([
+      [OVERRIDES, { env: EVERYTHING.env, nodeSelector: { zone: 'ab' }, tolerations: [] }],
+    ]);
+  });
+
+  it('withdrawn protocol settings and a withdrawn group, in one save', async () => {
+    await open(workspace({ ...stored, protocolSettings: { fps: '30' } }), [
+      ...ALL.filter((field) => field !== 'env'),
+    ]);
+    await remove('connection');
+    await remove('env');
+    expect(await saved()).toStrictEqual([[OVERRIDES, { env: [], protocolSettings: {} }]]);
+  });
+
+  it('removed values not sent back by a retry, the right restored meanwhile', async () => {
+    await open(workspace(stored), ['nodeSelector', 'env']);
+    apiMock.api.patch.mockImplementation((path: string) =>
+      path === ME ? Promise.reject(new Error('no')) : Promise.resolve({ data: {} }),
+    );
+    await editConnection();
+    await remove('placement');
+    await remove('resources');
+    await click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect((await section('placement')).queryByDisplayValue('gpu')).toBeNull();
+    apiMock.route('/api/v1/workspace-templates', [{ name: 'xfce', allowedOverrides: ALL }]);
+    await poll();
+    apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
+    expect(await saved()).toStrictEqual([[ME, PROFILE]]);
+  });
+
+  it('nothing for a removal unticked', async () => {
+    await open(workspace(stored), []);
+    await remove('env');
+    await remove('env');
+    expect(await saved()).toStrictEqual([]);
+  });
+
+  it('no removal offered to who keeps the right, nor while the rights are unknown', async () => {
+    await open(workspace(stored), [], { allowedOverrides: [] }, { role: 'admin' });
+    expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
+    cleanup();
+    await open({ ...workspace(stored), templateRef: 'gone' }, ALL);
+    expect(tabs()).toContain('Environment 🔒');
+    expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
   });
 
   it('no section, and nothing to send, without a right nor a stored value', async () => {

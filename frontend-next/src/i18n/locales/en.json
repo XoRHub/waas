@@ -152,6 +152,7 @@
     "namespacePreview": "Workloads namespace:",
     "quotaStorage": "Storage",
     "fixedSizing": "Sizing set by the template: {{cpu}} vCPU, {{memory}} (your policy does not allow custom sizing)",
+    "fixedSizingSaved": "Size saved for this workspace, not the template's: {{cpu}} vCPU, {{memory}} (your policy does not allow custom sizing)",
     "events": {
       "menu": "Events",
       "title": "Events “{{name}}”",
@@ -336,6 +337,8 @@
     "runtime": {
       "hint": "Changes to this workspace apply at its next stop/start; until then the card shows an \"update pending\" badge you can click to restart immediately.",
       "locked": "not allowed by this template or your policy",
+      "withdrawn": "The locked values here were saved when you were allowed to set them. The template or your policy no longer allows it: you can remove them, not change them. As long as they are stored, resuming this workspace or saving another change to it may be refused. Once they are removed, the template's own values apply.",
+      "withdrawnOthers": "Other sections hold locked values too: {{list}}. Remove them all in the same save, or it may be refused.",
       "placement": "Node placement",
       "nodeSelector": "Node selector",
       "selectorKey": "label",

@@ -152,6 +152,7 @@
     "namespacePreview": "Namespace des workloads :",
     "quotaStorage": "Stockage",
     "fixedSizing": "Dimensionnement imposé par le template : {{cpu}} vCPU, {{memory}} (votre politique n'autorise pas le dimensionnement personnalisé)",
+    "fixedSizingSaved": "Taille enregistrée pour ce workspace, et non celle du template : {{cpu}} vCPU, {{memory}} (votre politique n'autorise pas le dimensionnement personnalisé)",
     "events": {
       "menu": "Événements",
       "title": "Événements « {{name}} »",
@@ -336,6 +337,8 @@
     "runtime": {
       "hint": "Les modifications de ce workspace s'appliquent à son prochain arrêt/redémarrage ; d'ici là, la card affiche un badge « mise à jour en attente » sur lequel cliquer pour redémarrer immédiatement.",
       "locked": "non autorisé par ce modèle ou votre politique",
+      "withdrawn": "Les valeurs verrouillées ici ont été enregistrées quand vous aviez le droit de les définir. Le modèle ou votre politique ne le permet plus : vous pouvez les supprimer, pas les modifier. Tant qu'elles sont enregistrées, la reprise de ce workspace ou l'enregistrement d'une autre modification peut être refusé. Une fois qu'elles sont supprimées, les valeurs du modèle s'appliquent.",
+      "withdrawnOthers": "D'autres sections contiennent aussi des valeurs verrouillées : {{list}}. Supprimez-les toutes dans le même enregistrement, sinon il peut être refusé.",
       "placement": "Placement sur les nœuds",
       "nodeSelector": "Sélecteur de nœud",
       "selectorKey": "label",

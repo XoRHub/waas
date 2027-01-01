@@ -382,6 +382,10 @@ describe('useRuntimeSettings', () => {
     });
     renderForm(workspace({ resources: { cpu: '2', memory: '4Gi' } }));
     expect(await screen.findByText('5 / 8 vCPU')).toBeInTheDocument();
+    // The stored size is the workspace's own, not the template's.
+    expect(
+      screen.getByText(/^Size saved for this workspace, not the template's: 2 vCPU/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();
   });

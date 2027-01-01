@@ -9,7 +9,7 @@ import { RIGHT_GROUPS } from '@/lib/overrides';
 import { PlacementSection } from '@/sections/PlacementSection';
 import type { WorkspaceSchedule } from '@/types';
 
-type SectionId = (typeof RIGHT_GROUPS)[number]['id'];
+export type SectionId = (typeof RIGHT_GROUPS)[number]['id'];
 
 /**
  * The override sections of a workspace as tabs, the same at creation and in
@@ -26,6 +26,7 @@ export function overrideTabs({
   can,
   stored = {},
   changed = {},
+  notices = {},
   hint,
   resources,
   templateSchedule,
@@ -38,6 +39,8 @@ export function overrideTabs({
   stored?: Partial<Record<SectionId, boolean>>;
   /** The sections that hold a change not saved yet. */
   changed?: Partial<Record<SectionId, boolean>>;
+  /** Said above what a section holds. */
+  notices?: Partial<Record<SectionId, ReactNode>>;
   /** The reminder each section opens on. */
   hint: string;
   /** The size, where it is a section and not a step of its own. */
@@ -101,6 +104,7 @@ export function overrideTabs({
         content: (
           <>
             <p className="text-xs text-muted">{hint}</p>
+            {notices[id]}
             {render(editable)}
           </>
         ),

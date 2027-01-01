@@ -5,6 +5,7 @@ import { DialogActions } from '@/components/DialogActions';
 import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { delegatedSettings } from '@/components/ProtocolTabs';
+import { RemoveStored } from '@/components/RemoveStored';
 import { RightsPanel } from '@/components/RightsPanel';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import {
@@ -329,7 +330,7 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                         }}
                         notice={
                           staleNames.length > 0 && (
-                            <div className="space-y-1 text-xs text-wait-fg">
+                            <RemoveStored checked={dropStale} onChange={setDropStale}>
                               <p>
                                 {t(
                                   kept.length > 0 ? 'portal.keptSettings' : 'portal.staleSettings',
@@ -340,15 +341,7 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                                   },
                                 )}
                               </p>
-                              <label className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={dropStale}
-                                  onChange={(e) => setDropStale(e.target.checked)}
-                                />
-                                {t('portal.staleSettingsRemove')}
-                              </label>
-                            </div>
+                            </RemoveStored>
                           )
                         }
                         params={{

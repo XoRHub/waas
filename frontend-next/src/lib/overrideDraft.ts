@@ -23,6 +23,8 @@ export interface OverrideValues {
   labels?: Record<string, string>;
   annotations?: Record<string, string>;
   schedule?: WorkspaceSchedule;
+  /** Not in the draft: the size has a state of its own. */
+  resources?: Record<string, string>;
 }
 
 /** A change to a draft, or what makes it from the draft of the moment. */
@@ -90,4 +92,15 @@ export const changedOverrides = (values: OverrideValues, stored: OverrideValues)
     fields(values).filter(
       ([field, value]) => !sameOverride(comparable(field, value), comparable(field, stored[field])),
     ),
+  );
+
+/** What removes the stored values of the fields `removed` names: each one
+ * empty, and only those that hold something. */
+export const clearedOverrides = (
+  stored: OverrideValues,
+  removed: (field: string) => boolean,
+): OverrideValues =>
+  changedOverrides(
+    { ...overrideValues(overrideDraft(), removed), ...(removed('resources') && { resources: {} }) },
+    stored,
   );
