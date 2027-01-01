@@ -16,7 +16,7 @@ import {
 } from '@/lib/branding';
 import { applyChange } from '@/lib/preferences';
 import { useAuthStore, type ProfileSave } from '@/stores/authStore';
-import { toastError, toastSuccess } from '@/stores/toastStore';
+import { isUnauthorized, toastError, toastSuccess } from '@/stores/toastStore';
 import { broadcastPreferences } from '@/hooks/usePreferencesSync';
 import type {
   WorkspaceEventsPayload,
@@ -227,6 +227,8 @@ export function useSaveBranding() {
           void _removed;
           branding = { ...branding, images };
         } catch (error) {
+          // This tab shows no one from here on: what is left is not sent.
+          if (isUnauthorized(error)) throw error;
           // 413 without the API's own problem document: a proxy in front of
           // it turned the upload down, with a page of its own.
           const problem = (error as { problem?: { status?: number; detail?: string } } | null)

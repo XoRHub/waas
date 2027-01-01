@@ -57,6 +57,13 @@ export interface ProfileSave {
   after: UserPreferences;
 }
 
+/**
+ * Names the account this tab shows on every API request. The session
+ * cookie is shared between tabs, so the session may be another account's
+ * by now: the server answers a request only for the account it names.
+ */
+export const USER_HEADER = 'X-Waas-User';
+
 interface AuthState {
   /** Its preferences include the choices still being saved. */
   user: User | null;
@@ -114,7 +121,7 @@ function withPreferences(user: User, saved: UserPreferences, saves: ProfileSave[
   return same(user.preferences ?? {}, preferences) ? user : { ...user, preferences };
 }
 
-export const useAuthStore = create<AuthState>()((set) => ({
+export const useAuthStore = create<AuthState>()((set, get) => ({
   user: null,
   saves: [],
   savedPreferences: {},
@@ -157,9 +164,12 @@ export const useAuthStore = create<AuthState>()((set) => ({
     // purpose: importing @/lib/api here would be circular (api.ts imports
     // this store), and its 401 handler calls clearLocal(). Fire and
     // forget: signing out locally must work with the API down.
+    const shown = get().user;
     void fetch('/api/v1/auth/logout', {
       method: 'POST',
       credentials: 'same-origin',
+      // Signs out the account this tab shows, and no other.
+      headers: shown ? { [USER_HEADER]: shown.id } : undefined,
     }).catch(() => {
       // Unreachable server or already-dead session: nothing to do.
     });

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -63,6 +63,22 @@ function useTheme() {
     applyTheme(theme);
     return watchSystemTheme(() => theme);
   }, [theme]);
+}
+
+// What was read for one account is not shown to the next one in this tab.
+// In an effect: by then the pages of the account that left are unmounted,
+// their queries inactive; the appearance, still in use, stays.
+function useAccountCache() {
+  const id = useAuthStore((s) => s.user?.id);
+  const shown = useRef(id);
+  useEffect(() => {
+    const previous = shown.current;
+    shown.current = id;
+    if (!previous || previous === id) return;
+    queryClient.removeQueries({ type: 'inactive' });
+    // Another account without leaving the pages: they read again.
+    if (id) void queryClient.resetQueries({ type: 'active' });
+  }, [id]);
 }
 
 // Keeps the document in the appearance the admin set: again on each read
@@ -135,6 +151,7 @@ export function App() {
   useTheme();
   useSessionBoot();
   usePreferencesSync();
+  useAccountCache();
   return (
     <QueryClientProvider client={queryClient}>
       <BrandingStyle />

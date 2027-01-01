@@ -90,6 +90,24 @@ it('does not sign out a session that arrived while it was in flight', async () =
   expect(useAuthStore.getState().signedOutReason).toBeNull();
 });
 
+it('does not replace an account signed in while it was in flight', async () => {
+  let resolve: (v: { data: unknown }) => void = () => {};
+  apiMock.api.get.mockReturnValue(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
+  boot();
+
+  const other = { ...user, id: 'u-2', username: 'lea' };
+  useAuthStore.getState().setUser(other);
+  resolve({ data: user });
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(useAuthStore.getState().user).toEqual(other);
+});
+
 // The SSO landing issues this exact request itself and owns what happens
 // next. Probing here too would double the lookup and let whichever
 // settles last decide the sign-in state.

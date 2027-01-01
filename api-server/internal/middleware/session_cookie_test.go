@@ -283,3 +283,59 @@ func TestSessionCookieNameFollowsTheScheme(t *testing.T) {
 		})
 	}
 }
+
+// A request that names an account (UserHeader) is answered only for that
+// one. The refusal says nothing about the session: its cookie is neither
+// expired nor replaced.
+func TestAuthAnswersOnlyForTheNamedAccount(t *testing.T) {
+	signer, err := auth.GenerateSigner()
+	if err != nil {
+		t.Fatalf("GenerateSigner: %v", err)
+	}
+	const issuer = "waas-test"
+	token, err := signer.Sign(auth.NewAccessClaims(issuer, "user-1", auth.RoleUser, time.Minute))
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	for name, tc := range map[string]struct {
+		named  string // UserHeader, if any
+		bearer bool   // the token in Authorization instead of the cookie
+		want   int
+	}{
+		"no account named":              {"", false, http.StatusOK},
+		"the session's account":         {"user-1", false, http.StatusOK},
+		"another account":               {"user-2", false, http.StatusUnauthorized},
+		"another account, header token": {"user-2", true, http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			served := false
+			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				served = true
+				w.WriteHeader(http.StatusOK)
+			})
+			r := httptest.NewRequest(http.MethodPatch, "/api/v1/me", nil)
+			if tc.bearer {
+				r.Header.Set("Authorization", "Bearer "+token)
+			} else {
+				r.AddCookie(&http.Cookie{Name: "waas_session", Value: token})
+				r.Header.Set("Sec-Fetch-Site", "same-origin")
+			}
+			if tc.named != "" {
+				r.Header.Set(UserHeader, tc.named)
+			}
+			w := httptest.NewRecorder()
+			Auth(signer, issuer, activeUser(auth.RoleUser))(next).ServeHTTP(w, r)
+
+			if w.Code != tc.want {
+				t.Fatalf("want %d, got %d: %s", tc.want, w.Code, w.Body.String())
+			}
+			if served != (tc.want == http.StatusOK) {
+				t.Fatalf("handler reached=%v on a %d", served, w.Code)
+			}
+			if cookies := w.Result().Cookies(); len(cookies) != 0 {
+				t.Fatalf("the session cookie must stay as it is, got %+v", cookies)
+			}
+		})
+	}
+}
