@@ -66,11 +66,110 @@ it('says that the desktop runs, and tells the events in plain words', async () =
     }),
   ]);
   expect(screen.getByRole('heading', { level: 1, name: 'Events “My box”' })).toHaveFocus();
+  // Ready at the instant of the alert: nothing proves that it is settled.
   expect(verdict()).toHaveTextContent(/^The desktop is running$/);
   const [ready, unhealthy] = screen.getAllByRole('listitem');
   expect(ready).toHaveTextContent('Success:The desktop is readyWorkspace5 min. ago');
   expect(unhealthy).toHaveTextContent('Alert:A health check failed× 33 timesDesktop5 min. ago');
   expect(screen.queryByText('Unhealthy')).toBeNull();
+});
+
+const startup = [
+  event({ lastSeen: ago(2) }),
+  event({ type: 'Warning', reason: 'Unhealthy', objectKind: 'Pod', count: 3 }),
+  event({ reason: 'Started', objectKind: 'VirtualMachine' }),
+  event({ reason: 'Pulled', objectKind: 'Pod' }),
+  event({ reason: 'ScalingReplicaSet', objectKind: 'Deployment' }),
+];
+const filters = () =>
+  within(screen.getByRole('group', { name: 'Type of event' })).getAllByRole('button');
+const filter = (name: RegExp) => screen.getByRole('button', { name });
+const objects = () => screen.getByRole('combobox', { name: 'Object concerned' });
+
+it('says that the alerts of the start are settled', async () => {
+  await open({}, startup);
+  expect(verdict()).toHaveTextContent(
+    /^The desktop is runningThe startup alerts are settled, there is nothing to do\.$/,
+  );
+  const settled = screen.getAllByText('Settled');
+  expect(settled).toHaveLength(1);
+  expect(settled[0].closest('li')).toHaveTextContent('A health check failed');
+});
+
+it('says that there is nothing to do without any alert', async () => {
+  await open({}, [event({})]);
+  expect(verdict()).toHaveTextContent(/^The desktop is runningThere is nothing to do\.$/);
+});
+
+it('filters by type and by object, the counts following the object', async () => {
+  await open({}, startup);
+  const counts = () => filters().map((button) => button.textContent);
+  expect(counts()).toEqual(['All 5', 'Alerts 1', 'Successes 2', 'Information 2']);
+  expect(filter(/^All/)).toHaveAttribute('aria-pressed', 'true');
+  expect(within(objects()).getAllByRole('option')).toHaveLength(4);
+
+  await userEvent.click(filter(/^Successes/));
+  expect(filter(/^Successes/)).toHaveAttribute('aria-pressed', 'true');
+  expect(filter(/^All/)).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.getByText('2 events shown')).toBeInTheDocument();
+
+  // The pod and the virtual machine are both the desktop.
+  await userEvent.selectOptions(objects(), 'Desktop');
+  expect(counts()).toEqual(['All 3', 'Alerts 1', 'Successes 1', 'Information 1']);
+  expect(screen.getByRole('listitem')).toHaveTextContent('Desktop');
+
+  await userEvent.selectOptions(objects(), 'Deployment');
+  expect(screen.queryByRole('listitem')).toBeNull();
+  expect(screen.getByText('No event matches these filters.')).toBeInTheDocument();
+  // The verdict is about every event.
+  expect(verdict()).toHaveTextContent('The startup alerts are settled');
+  expect(address()).toBe('/workspaces/w1/events');
+});
+
+it('shows every object again once the chosen one has no more events', async () => {
+  await open({}, startup);
+  await userEvent.selectOptions(objects(), 'Deployment');
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  apiMock.route(EVENTS, { events: startup.slice(0, 2), pollIntervalSeconds: 10 });
+  await poll();
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2));
+  expect(objects()).toHaveDisplayValue('All objects');
+});
+
+it('reads out the count after a choice of the user, not after a refresh', async () => {
+  await open({}, startup);
+  expect(screen.queryByText(/events? shown/)).toBeNull();
+  await userEvent.click(filter(/^Information/));
+  const region = screen.getByText('2 events shown');
+  expect(region).toHaveAttribute('aria-live', 'polite');
+  apiMock.route(EVENTS, { events: startup.slice(0, 3), pollIntervalSeconds: 10 });
+  await poll();
+  await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+  expect(region).toHaveTextContent('2 events shown');
+  await userEvent.selectOptions(objects(), 'Desktop');
+  expect(region).toHaveTextContent('1 event shown');
+});
+
+it('copies every event, filtered or not', async () => {
+  const user = userEvent.setup();
+  await open({}, startup);
+  await user.click(filter(/^Alerts/));
+  await user.click(screen.getByRole('button', { name: 'Copy' }));
+  const text = await navigator.clipboard.readText();
+  for (const { reason } of startup) expect(text).toContain(reason);
+});
+
+it('says nothing of what is left to do when the events cannot be read', async () => {
+  await open({}, [event({})]);
+  const answer = apiMock.api.get.getMockImplementation()!;
+  apiMock.api.get.mockImplementation((path) =>
+    path === EVENTS ? Promise.reject(new Error('down')) : answer(path),
+  );
+  await poll();
+  await screen.findByRole('alert');
+  expect(verdict()).toHaveTextContent(/^The desktop is running$/);
+  apiMock.api.get.mockImplementation(answer);
 });
 
 it('keeps the detailed view in the address, and back leaves the page', async () => {

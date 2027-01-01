@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FilterButtons } from '@/components/FilterButtons';
 import { StatusBadge, phaseTone, type Tone } from '@/components/StatusBadge';
 import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import {
@@ -29,12 +30,12 @@ import {
 type Tab = 'workspaces' | 'remote' | 'volumes';
 
 // Filters are the portal's state colors; waiting phases only show under "All".
-const FILTERS: { id: string; tones?: Tone[] }[] = [
-  { id: 'filterAll' },
-  { id: 'filterReady', tones: ['ok'] },
-  { id: 'filterDown', tones: ['pause', 'stop'] },
-  { id: 'filterFailed', tones: ['error'] },
-];
+const FILTERS: Record<string, Tone[] | undefined> = {
+  filterAll: undefined,
+  filterReady: ['ok'],
+  filterDown: ['pause', 'stop'],
+  filterFailed: ['error'],
+};
 
 export function FleetPage() {
   const { t } = useTranslation();
@@ -153,7 +154,7 @@ function FleetList<T extends Parameters<typeof ownerLabel>[0]>({
 function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspaces> }) {
   const { t } = useTranslation();
   const remove = useAdminDeleteWorkspace();
-  const [filter, setFilter] = useState(FILTERS[0]);
+  const [filter, setFilter] = useState('filterAll');
   const [deleting, setDeleting] = useState<Workspace | null>(null);
   const nameOf = workspaceName;
 
@@ -164,25 +165,22 @@ function WorkspacesFleet({ query }: { query: ReturnType<typeof useAdminWorkspace
         empty={t('admin.fleetPage.empty')}
         nameOf={nameOf}
         keep={(ws) => {
-          if (!filter.tones) return true;
+          const tones = FILTERS[filter];
+          if (!tones) return true;
           const phase = effectivePhase(ws);
           // Toned as stopped, but on its way out: only under "All".
-          return phase !== 'Terminating' && filter.tones.includes(phaseTone(phase));
+          return phase !== 'Terminating' && tones.includes(phaseTone(phase));
         }}
         filters={
-          <div role="group" aria-label={t('admin.fleetPage.phase')} className="flex flex-wrap">
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={f === filter}
-                onClick={() => setFilter(f)}
-                className={`btn text-ink hover:bg-soft ${f === filter ? 'bg-soft font-bold' : ''}`}
-              >
-                {t(`admin.fleetPage.${f.id}`)}
-              </button>
-            ))}
-          </div>
+          <FilterButtons
+            label={t('admin.fleetPage.phase')}
+            options={Object.keys(FILTERS).map((id) => ({
+              value: id,
+              label: t(`admin.fleetPage.${id}`),
+            }))}
+            value={filter}
+            onChange={setFilter}
+          />
         }
         columns={[
           t('admin.fleetPage.workspace'),

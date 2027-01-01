@@ -185,6 +185,22 @@
         "other": "This portal does not know the state of the workspace"
       },
       "unknownCause": "{{product}} has no simple explanation for this error. The details can help support.",
+      "nothingToDo": {
+        "settled": "The startup alerts are settled, there is nothing to do.",
+        "noAlert": "There is nothing to do."
+      },
+      "filter": {
+        "label": "Type of event",
+        "all": "All",
+        "warning": "Alerts",
+        "success": "Successes",
+        "info": "Information",
+        "object": "Object concerned",
+        "allObjects": "All objects",
+        "shown_one": "{{count}} event shown",
+        "shown_other": "{{count}} events shown",
+        "noMatch": "No event matches these filters."
+      },
       "severity": {
         "warning": "Alert:",
         "success": "Success:",
@@ -194,6 +210,7 @@
         "warning": "Another alert",
         "info": "Another event"
       },
+      "settled": "Settled",
       "times_one": "{{count}} time",
       "times_other": "{{count}} times",
       "between_one": "{{count}} time, from {{first}} to {{last}}",

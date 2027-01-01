@@ -38,6 +38,63 @@ export function messageReason(message: string | undefined, events: WorkspaceEven
   );
 }
 
+export type Severity = 'warning' | 'success' | 'info';
+
+// Kubernetes only tells alerts from the rest; these say that a step succeeded.
+const SUCCESSES = new Set(['Ready', 'Pulled', 'SuccessfulAttachVolume']);
+
+export function eventSeverity(event: WorkspaceEvent): Severity {
+  if (event.type === 'Warning') return 'warning';
+  return SUCCESSES.has(event.reason) ? 'success' : 'info';
+}
+
+// Warnings of the operator on the workspace that a start does not resolve.
+const OUTLAST_A_START = new Set([
+  'HomeVolumeDeleted',
+  'HomeVolumeExpansionRefused',
+  'NamespaceMetaRejected',
+  'NamespacePodSecurityMismatch',
+  'NamespaceQuotaBelowUsage',
+]);
+
+/**
+ * Whether the desktop runs and became ready after an alert. Last occurrences
+ * on both sides: an alert that came back since is not settled, and a desktop
+ * that is ready again settles what came before. The same instant proves
+ * nothing. Nor does a start settle a deletion of the home that still waits, a
+ * refused change the workspace still reports, or the warnings above.
+ */
+export function isSettled(alert: WorkspaceEvent, workspace: Workspace, events: WorkspaceEvent[]) {
+  if (effectivePhase(workspace) !== 'Running') return false;
+  if (alert.reason === 'HomeVolumeDeletionPending' && workspace.homeDeletionPending) return false;
+  if (alert.reason === 'WorkloadUpdateRejected' && currentMessage(workspace)) return false;
+  if (alert.objectKind === 'Workspace' && OUTLAST_A_START.has(alert.reason)) return false;
+  return events.some(
+    (ev) =>
+      ev.objectKind === 'Workspace' &&
+      ev.reason === 'Ready' &&
+      Date.parse(ev.lastSeen) > Date.parse(alert.lastSeen),
+  );
+}
+
+/** Why a desktop that runs needs nothing from its user, undefined when that
+ * cannot be said. */
+export function nothingToDo(workspace: Workspace, events: WorkspaceEvent[]) {
+  const message = currentMessage(workspace);
+  if (
+    effectivePhase(workspace) !== 'Running' ||
+    (message && !isRoutine(message)) ||
+    // Its event may be gone: Kubernetes forgets them.
+    workspace.homeDeletionPending ||
+    // The card shows it.
+    workspace.protocolSettingsIgnored
+  )
+    return undefined;
+  const alerts = events.filter((ev) => eventSeverity(ev) === 'warning');
+  if (alerts.length === 0) return 'noAlert';
+  return alerts.every((alert) => isSettled(alert, workspace, events)) ? 'settled' : undefined;
+}
+
 /** The raw events as plain text, for a support request. */
 export function eventsAsText(workspace: Workspace, events: WorkspaceEvent[]): string {
   return [
