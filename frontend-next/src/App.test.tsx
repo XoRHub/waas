@@ -27,12 +27,14 @@ vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} }));
 vi.mock('@/pages/ConnectPage', () => ({ ConnectPage: () => 'session' }));
 vi.mock('@/pages/SplitViewPage', () => ({ SplitViewPage: () => 'session' }));
 
-function open(path: string) {
-  render(<App />);
+const go = (path: string) =>
   act(() => {
     window.history.pushState(null, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
+function open(path: string) {
+  render(<App />);
+  go(path);
 }
 
 it('shows the footer but never asks for the version on the login page', async () => {
@@ -136,11 +138,6 @@ it('looks as the product does when the appearance cannot be read', async () => {
 
 // One query client for the tab: what it read for an account leaves with it.
 it('shows the next account nothing read for the previous one', async () => {
-  const go = (path: string) =>
-    act(() => {
-      window.history.pushState(null, '', path);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
   apiMock.route('/api/v1/users?page_size=200', []);
   signIn({ username: 'alice', role: 'admin' });
   open('/');
@@ -187,8 +184,6 @@ describe('moving around the administration', () => {
   // data-slide on <main> as the browser takes each picture: of the page left,
   // then of the next one.
   let slides: unknown[][] = [];
-  // data-slide-in, likewise.
-  let held: unknown[][] = [];
   let end = Promise.resolve();
   const main = () => screen.getByRole('main');
   const settled = () => waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
@@ -202,11 +197,6 @@ describe('moving around the administration', () => {
     vi.stubGlobal('scrollY', y);
     window.dispatchEvent(new Event('scroll'));
   };
-  const go = (path: string) =>
-    act(() => {
-      window.history.pushState(null, '', path);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
   const toPortal = async () => {
     // One per width of the header.
     await userEvent.click(screen.getAllByRole('button', { name: 'My workspaces' })[0]);
@@ -226,14 +216,15 @@ describe('moving around the administration', () => {
       // None on the way in from the login page.
       const element = screen.queryByRole('main');
       const before = element?.dataset.slide;
-      const heldBefore = element?.dataset.slideIn;
+      // Its height is held from the next page on, never on the one being left.
+      expect(element?.dataset.slideIn).toBeUndefined();
       const done = Promise.resolve()
         .then(update)
         .then(() => {
           // Unmounted in between, the browser would cut the movement.
           if (before) expect(main()).toBe(element);
+          expect(element?.dataset.slideIn).toBe(before && before !== 'none' ? '' : undefined);
           slides.push([before, element?.dataset.slide]);
-          held.push([heldBefore, element?.dataset.slideIn]);
         });
       return { ready: done, finished: done.then(() => end), skipTransition() {} };
     }) as never;
@@ -283,29 +274,6 @@ describe('moving around the administration', () => {
     expect(await search()).toHaveValue('ali');
     await settled();
     expect(slides).toEqual([back, forward]);
-  });
-
-  it('holds the height of the page coming in only when pushed forward', async () => {
-    held = [];
-    await click('link', 'Open the page of alice');
-    await alicePage();
-    await settled();
-    await click('button', 'Users');
-    await search();
-    await settled();
-    act(() => window.history.back());
-    await alicePage();
-    await settled();
-    act(() => window.history.forward());
-    await search();
-    await settled();
-    expect(held).toEqual([
-      [undefined, ''],
-      [undefined, undefined],
-      [undefined, undefined],
-      [undefined, undefined],
-    ]);
-    expect(main()).not.toHaveAttribute('data-slide-in');
   });
 
   it('slides the way the browser moves among pages opened before this layout', async () => {
@@ -437,14 +405,17 @@ describe('moving around the administration', () => {
     expect(slides).toEqual([['back', 'back']]);
   });
 
-  it('keeps the name until the transition ends, and no longer', async () => {
+  it('keeps the name and the height until the transition ends, and no longer', async () => {
     let finish = () => {};
     end = new Promise((resolve) => (finish = resolve));
     await click('link', 'Open the page of alice');
     await alicePage();
     expect(main()).toHaveAttribute('data-slide', 'forward');
+    expect(main().style.minHeight).not.toBe('');
     finish();
     await settled();
+    expect(main()).not.toHaveAttribute('data-slide-in');
+    expect(main().style.minHeight).toBe('');
   });
 
   it('opens at once where the browser has no transition', async () => {

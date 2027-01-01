@@ -238,13 +238,10 @@ main :has(.fill-page:not([hidden] *)) {
   view-transition-name: page-slide;
 }
 /* Firefox sizes the new snapshot while the page is still loading, then squeezes
-   the content into it: hold the height of a page pushed forward (useSlide). The
-   margin takes it back out of the layout, or the footer leaves the screen.
-   shortcut: on a back/POP, a page not loaded yet can still be squeezed in
-   Firefox, upgrade when it sizes the snapshot live. */
+   the content into it: the page coming in keeps the height it first had,
+   whatever it holds since. useSlide sets that height, as its min-height. */
 [data-slide-in] {
-  height: 100dvh;
-  margin-bottom: -100dvh;
+  contain: size;
   overflow-y: clip;
 }
 :root:has([data-slide]) {

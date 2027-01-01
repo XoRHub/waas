@@ -43,18 +43,18 @@ export function useSlide<T extends HTMLElement>(area: string) {
     return () => {
       delete slid.dataset.slide;
       delete slid.dataset.slideIn;
+      slid.style.minHeight = '';
     };
   }, [running, area, router]);
 
-  // Between the two pictures: on a page pushed forward only, its height is held
-  // (index.css). The browser's Back and Forward restore a scroll: not clipped.
+  // Between the two pictures: the next page is there, its height is held as it
+  // is (index.css), so a scroll found again still fits in it.
   useLayoutEffect(() => {
     const slid = element.current;
-    slid?.toggleAttribute(
-      'data-slide-in',
-      slid.dataset.slide === 'forward' && router?.state.historyAction !== 'POP',
-    );
-  }, [location, router]);
+    if (!slid?.dataset.slide || slid.dataset.slide === 'none') return;
+    slid.style.minHeight = `${slid.getBoundingClientRect().height}px`;
+    slid.dataset.slideIn = '';
+  }, [location]);
 
   useEffect(() => {
     from.current = { pathname: location.pathname, index: window.history.state?.idx ?? 0 };
