@@ -173,6 +173,12 @@ describe('a stored image', () => {
     await userEvent.click(saveButton());
     expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
     expect(put()[1]).toEqual({ ...sent, description: 'Mine', ...version });
+
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'gone' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.deletedMeanwhile)).toBeInTheDocument();
   });
 
   it('says an unknown name does not exist, with the way back to the list', async () => {

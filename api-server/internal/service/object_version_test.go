@@ -6,26 +6,12 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/model"
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 )
-
-// racingUpdate lets someone else write between the fetch of a save and its
-// Update, once: the fake cluster then refuses the stale resourceVersion.
-type racingUpdate struct {
-	client.Client
-	race func()
-}
-
-func (c *racingUpdate) Update(ctx context.Context, obj client.Object, opts ...client.UpdateOption) error {
-	if race := c.race; race != nil {
-		c.race = nil
-		race()
-	}
-	return c.Client.Update(ctx, obj, opts...)
-}
 
 // TestSavesRefuseAStaleVersion: the three admin saves replace the whole
 // spec, so one that says the version it was read at must not write over a
@@ -35,7 +21,18 @@ func TestSavesRefuseAStaleVersion(t *testing.T) {
 	admin := Actor{ID: "admin", Username: "admin", Role: "admin"}
 	gov := newGovernanceFixture(t, nil, nil)
 	cluster := gov.kube
-	kube := &racingUpdate{Client: cluster}
+	// What someone else does between the fetch of a save and its Update, once:
+	// the fake cluster then refuses the stale resourceVersion.
+	var race func()
+	kube := interceptor.NewClient(cluster.(client.WithWatch), interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if now := race; now != nil {
+				race = nil
+				now()
+			}
+			return c.Update(ctx, obj, opts...)
+		},
+	})
 	gov.kube = kube
 	templates := NewTemplateService(kube, testNS, gov.audit, gov)
 	// The fake cluster bumps no generation: the test does.
@@ -117,11 +114,11 @@ func TestSavesRefuseAStaleVersion(t *testing.T) {
 			}
 
 			// A write that leaves the spec alone (a catalog sync) is retried.
-			kube.race = someoneWrites(0)
+			race = someoneWrites(0)
 			_, err = tc.save(read)
 			must(err)
 			// A change of it in that same window is not written over.
-			kube.race = someoneWrites(1)
+			race = someoneWrites(1)
 			refused(read)
 			refused(read)
 			_, err = tc.save(model.ObjectVersion{UID: "first", Generation: 2})
@@ -136,10 +133,13 @@ func TestSavesRefuseAStaleVersion(t *testing.T) {
 			must(cluster.Create(ctx, again))
 			refused(read)
 
-			// Gone: not created again by the save of who had read it.
-			must(cluster.Delete(ctx, again))
-			if _, err = tc.save(read); !apierror.IsNotFound(err) {
-				t.Fatalf("a save of a deleted object must be a 404, got %v", err)
+			// Gone, in that window then before the save: not created again by
+			// the save of who had read it.
+			race = func() { must(cluster.Delete(ctx, again)) }
+			for range 2 {
+				if _, err = tc.save(model.ObjectVersion{UID: "second", Generation: 1}); !apierror.IsNotFound(err) {
+					t.Fatalf("a save of a deleted object must be a 404, got %v", err)
+				}
 			}
 			if tc.upserts {
 				_, err = tc.save(model.ObjectVersion{})

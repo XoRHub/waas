@@ -482,7 +482,7 @@ func (s *GovernanceService) writeImage(ctx context.Context, actor Actor, name st
 	// Creation always syncs; an update only when spec.catalog itself
 	// moved — display-field edits must not refetch (same rule as the
 	// watch path's source discriminant).
-	needsSync := true
+	var needsSync bool
 	// A creation goes straight to the create below, which refuses a taken name.
 	var img *waasv1alpha2.WorkspaceImage
 	if !createOnly {
@@ -502,6 +502,7 @@ func (s *GovernanceService) writeImage(ctx context.Context, actor Actor, name st
 	switch {
 	// An image the caller read and that is gone is not created again.
 	case createOnly || (apierror.IsNotFound(err) && in.ObjectVersion == model.ObjectVersion{}):
+		needsSync = true
 		img = &waasv1alpha2.WorkspaceImage{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: s.namespace},
 			Spec:       spec,

@@ -650,11 +650,14 @@ export interface TemplateInput {
   imageProfile?: WorkspaceTemplate['imageProfile'];
 }
 
-/** A stored item changed since its form was opened: the server refused to write
- * over that change. */
+/** A stored item changed, or was deleted, since its form was opened: the server
+ * refused to write over that. */
 const sayChanged = (error: unknown): never => {
   if (error instanceof ApiError && error.problem.status === 409) {
     throw new Error(i18n.t('admin.editor.changedMeanwhile'));
+  }
+  if (error instanceof ApiError && error.problem.status === 404) {
+    throw new Error(i18n.t('admin.editor.deletedMeanwhile'));
   }
   throw error;
 };

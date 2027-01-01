@@ -5,7 +5,7 @@ import { useAdminPolicies } from '@/hooks/useApi';
 import { useSlideTo } from '@/hooks/useSlideTo';
 import { ItemStatus, itemPath, useItemName, useOpenedOrNew, versionOf } from './itemPage';
 import { PolicyEditor } from './policies/PolicyEditor';
-import { cleanPolicy, type PolicyInput } from './policies/policyYaml';
+import type { PolicyInput } from './policies/policyYaml';
 
 const LIST = '/admin/policies';
 
@@ -45,7 +45,7 @@ function PolicyOf({ name }: { name?: string }) {
       ) : (
         <PolicyEditor
           changedMeanwhile={
-            !!opened && !!stored && said(cleanPolicy(stored)) !== said(cleanPolicy(opened))
+            !!opened && !!stored && said(versionOf(stored)) !== said(versionOf(opened))
           }
           isNew={!opened}
           initial={opened ?? EMPTY}

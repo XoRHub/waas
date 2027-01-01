@@ -259,6 +259,12 @@ describe('TemplatePage', () => {
     expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
     expect(apiMock.api.put.mock.calls[0][1]).toMatchObject(version);
     expect(address()).toBe(`${LIST}/tpl1`);
+
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'gone' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.deletedMeanwhile)).toBeInTheDocument();
   });
 
   it('stays on the page, the text kept, when the save fails', async () => {

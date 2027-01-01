@@ -71,6 +71,10 @@ func retryUpdate[T client.Object](ctx context.Context, kube client.Client, kind 
 	if apierrors.IsConflict(err) {
 		return zero, apierror.Conflict(kind + " was modified concurrently; retry the request")
 	}
+	// Deleted between the fetch and the Update.
+	if apierrors.IsNotFound(err) {
+		return zero, apierror.NotFound(kind + " not found")
+	}
 	if err != nil {
 		return zero, err
 	}

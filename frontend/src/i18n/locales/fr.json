@@ -1145,6 +1145,7 @@
       "modeForm": "Formulaire",
       "modeSteps": "Étape par étape",
       "changedMeanwhile": "Non enregistré : cet élément a été modifié ou remplacé depuis que vous l’avez ouvert. Rechargez la page pour repartir de la version actuelle, puis refaites vos modifications.",
+      "deletedMeanwhile": "Non enregistré : cet élément a été supprimé depuis que vous l’avez ouvert.",
       "fix": "Corrigez d’abord le YAML. {{issue}}",
       "unknownKey": "{{field}} : clé inconnue",
       "required": "{{field}} : obligatoire",

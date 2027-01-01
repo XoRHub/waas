@@ -1145,6 +1145,7 @@
       "modeForm": "Form",
       "modeSteps": "Step by step",
       "changedMeanwhile": "Not saved: this was changed or replaced since you opened it. Reload the page to start from the current version, then make your changes again.",
+      "deletedMeanwhile": "Not saved: this was deleted since you opened it.",
       "fix": "Fix the YAML first. {{issue}}",
       "unknownKey": "{{field}}: unknown key",
       "required": "{{field}}: required",

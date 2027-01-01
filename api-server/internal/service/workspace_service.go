@@ -540,7 +540,7 @@ func (s *WorkspaceService) dropDeleteHome(ctx context.Context, id string) {
 		setDeleteHome(ws, false)
 		return nil
 	})
-	if err != nil && !apierror.IsNotFound(err) && !apierrors.IsNotFound(err) {
+	if err != nil && !apierror.IsNotFound(err) {
 		slog.Error("removing the delete-home stamp of a failed delete failed", "workspace", id, "error", err)
 	}
 }

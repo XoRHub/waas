@@ -249,6 +249,12 @@ describe('a stored policy', () => {
     await userEvent.click(saveButton());
     expect(await screen.findByText(en.admin.editor.changedMeanwhile)).toBeInTheDocument();
     expect(put()[1]).toEqual({ ...payload, priority: 42, ...version });
+
+    apiMock.api.put.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'gone' }),
+    );
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(en.admin.editor.deletedMeanwhile)).toBeInTheDocument();
   });
 
   it('writes no right the policy left out', async () => {
@@ -691,10 +697,13 @@ describe('the warnings of an edit', () => {
   });
 
   it('say that the policy was saved by someone else meanwhile', async () => {
+    const version = { uid: 'u1', generation: 1 };
+    apiMock.route(POLICIES, [{ ...sparse, ...version }]);
     renderPage(`${LIST}/:name`, <PolicyPage />, `${LIST}/sparse`);
     await screen.findByRole('button', { name: en.app.save });
     expect(screen.queryByText(pp.warn.changedMeanwhile)).toBeNull();
-    apiMock.route(POLICIES, [{ ...sparse, priority: 11 }]);
+    // Created again the same: refused by the server all the same.
+    apiMock.route(POLICIES, [{ ...sparse, ...version, uid: 'u2' }]);
     await poll();
     expect(await screen.findByText(pp.warn.changedMeanwhile)).toBeInTheDocument();
   });
