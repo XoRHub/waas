@@ -18,9 +18,11 @@ import {
   type TemplateInput,
   type TemplateProtocolInput,
 } from '@/hooks/useApi';
+import { CardPreview } from '@/components/CardPreview';
 import { DialogActions } from '@/components/DialogActions';
 import { FormPanel } from '@/components/FormPage';
 import { GroupsPicker } from '@/components/GroupsPicker';
+import { AppIcon } from '@/components/ImageOptionCard';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { RightsPanel } from '@/components/RightsPanel';
 import { StepActions } from '@/components/StepActions';
@@ -37,7 +39,6 @@ import { showSizing } from '@/lib/quantity';
 import { overheadSizing, templateSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
 import { defaultPort, protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
-import { CardPreview } from '@/pages/newWorkspace/SidePanel';
 import { toastSuccess, useToastStore } from '@/stores/toastStore';
 import type {
   DeploymentRecommendation,
@@ -586,7 +587,7 @@ export function TemplateEditor({
   const rows = parsedWorkload ? readRows(parsedWorkload) : [];
   // What the preview shows: the YAML being typed, as far as it reads.
   const shown = yaml.typed ?? input;
-  const shownProtocols = shown.protocols ?? [];
+  const shownProtocol = (shown.protocols?.find((p) => p.default) ?? shown.protocols?.[0])?.name;
 
   const rightsShown = rightLabels(t, input.overrides?.allowedFields ?? []);
 
@@ -847,12 +848,11 @@ export function TemplateEditor({
       <CardPreview
         title={t('admin.templatesPage.preview')}
         label={shown.displayName || t('admin.templatesPage.previewLabel')}
-        icon={templateIcon(shown, images.data?.data)}
-        os={shown.os}
+        logo={<AppIcon icon={templateIcon(shown, images.data?.data)} os={shown.os} size={36} />}
         name={t('admin.templatesPage.previewName')}
         description={shown.description}
-        size={showSizing(templateSizing(shown))}
-        protocol={(shownProtocols.find((p) => p.default) ?? shownProtocols[0])?.name ?? ''}
+        specs={showSizing(templateSizing(shown))}
+        protocols={shownProtocol ? [shownProtocol] : []}
         ready
         meta={metaData}
       />

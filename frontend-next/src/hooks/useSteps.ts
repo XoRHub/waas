@@ -127,12 +127,15 @@ export function useSteps<S extends string>({
 
 export type Steps<S extends string> = ReturnType<typeof useSteps<S>>;
 
-/** Each step starts at its title, at the top of the page. Not when the focus
- * was sent to a field of the step (an invalid one). */
+/** Each step starts at its title, at the top of the page. Not the one a page
+ * opens on, which starts at its own title, nor when the focus was sent to a
+ * field of the step (an invalid one). */
 export function useStepTitle(step: string, waiting: boolean) {
   const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(waiting ? undefined : step);
   useEffect(() => {
-    if (waiting) return;
+    if (waiting || shown.current === step) return;
+    shown.current = step;
     const at = document.activeElement?.closest<HTMLElement>('[data-step]')?.dataset.step;
     if (at === step) return;
     document.documentElement.scrollTop = 0;
