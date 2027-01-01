@@ -28,7 +28,6 @@ export function ConnectionSection<P extends ConnectionProtocol>({
   chosen,
   onChosen,
   defaultProtocol,
-  chooseLocked,
   settings,
   notice,
   params,
@@ -42,8 +41,6 @@ export function ConnectionSection<P extends ConnectionProtocol>({
   chosen: string;
   onChosen: (protocol: string) => void;
   defaultProtocol: string;
-  /** The template imposes its protocol. */
-  chooseLocked?: boolean;
   settings: {
     /** The names open to the user; undefined = all of them. */
     allowList: (protocol: P) => string[] | undefined;
@@ -84,16 +81,10 @@ export function ConnectionSection<P extends ConnectionProtocol>({
               type="radio"
               name={radio}
               checked={chosen === tab}
-              disabled={chooseLocked}
               onChange={() => onChosen(tab)}
             />
             {t('portal.useThisProtocol')}
             {tab === defaultProtocol && isDefault}
-            {chooseLocked && (
-              <span className="text-xs text-muted" title={t('portal.protocolLockedHint')}>
-                🔒 {t('portal.protocolLocked')}
-              </span>
-            )}
           </label>
         </>
       ) : protocols.length === 1 ? (

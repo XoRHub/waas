@@ -231,8 +231,7 @@ export function NewWorkspacePage() {
   const tplProtocols = template?.protocols ?? [];
   const protoNames = tplProtocols.map((p) => p.name);
   const defaultProtocol = tplProtocols.find((p) => p.default)?.name ?? tplProtocols[0]?.name ?? '';
-  const protocolOverridable = canOverride('protocol');
-  const effectiveProtocol = (protocolOverridable && draft.chosen) || defaultProtocol;
+  const effectiveProtocol = draft.chosen || defaultProtocol;
   const tab = protoNames.includes(draft.protoTab)
     ? draft.protoTab
     : effectiveProtocol || protoNames[0] || '';
@@ -393,7 +392,6 @@ export function NewWorkspacePage() {
       chosen={effectiveProtocol}
       onChosen={(chosen) => patch({ chosen })}
       defaultProtocol={defaultProtocol}
-      chooseLocked={!protocolOverridable}
       settings={{
         allowList: settingsAllowList,
         templateConfig: (p) => p.config ?? '',
@@ -442,7 +440,7 @@ export function NewWorkspacePage() {
     can: canOverride,
     hint: t('portal.advancedModeHint'),
     templateSchedule: template?.schedule,
-  }).filter((tab) => tab.id !== 'placement');
+  });
 
   const sections: PanelTab[] = [
     ...(tplProtocols.length > 0
@@ -460,7 +458,7 @@ export function NewWorkspacePage() {
   // Something to choose about the connection, not only to read.
   const connectionChoice = tplProtocols.some(
     (p) =>
-      (protocolOverridable && tplProtocols.length > 1) ||
+      tplProtocols.length > 1 ||
       delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)).length > 0 ||
       sectionedParams(meta.data?.data, p.name, paramsAllowList(p)).length > 0,
   );
@@ -675,6 +673,11 @@ export function NewWorkspacePage() {
               [t('portal.runtime.environment'), input.overrides?.env?.map((e) => e.name)],
               [t('portal.runtime.labels'), Object.keys(input.overrides?.labels ?? {})],
               [t('portal.runtime.annotations'), Object.keys(input.overrides?.annotations ?? {})],
+              [t('portal.runtime.nodeSelector'), Object.keys(input.overrides?.nodeSelector ?? {})],
+              [
+                t('portal.runtime.tolerations'),
+                input.overrides?.tolerations?.map((tol) => tol.key ?? tol.operator ?? ''),
+              ],
             ] as [string, string[] | undefined][]
           ).flatMap(([label, names]): [string, ReactNode][] =>
             names?.length ? [[label, names.join(', ')]] : [],

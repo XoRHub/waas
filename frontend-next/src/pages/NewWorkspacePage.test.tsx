@@ -857,7 +857,13 @@ describe('NewWorkspacePage', () => {
       await pick(/XFCE Desktop/);
       // No retained volume: nothing to choose about files.
       await waitFor(() => expect(steps()).toEqual(['Desktop', 'Size', 'Options', 'Check']));
-      expect(options()).toEqual(['Connection', 'Schedule', 'Environment', 'Metadata']);
+      expect(options()).toEqual([
+        'Connection',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]);
       expect(rights()).toEqual([
         'Resources',
         'Schedule',
@@ -913,7 +919,13 @@ describe('NewWorkspacePage', () => {
       await pick(/XFCE Desktop/);
       await goTo('Size');
       await goTo('Options');
-      expect(options()).toEqual(['Connection', 'Schedule', 'Environment', 'Metadata']);
+      expect(options()).toEqual([
+        'Connection',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]);
 
       cleanup();
       apiMock.route('/api/v1/me/quota', { ...(quota.data as object), allowedOverrides: ['env'] });
@@ -937,6 +949,90 @@ describe('NewWorkspacePage', () => {
     }
   });
 
+  it('places the workspace on nodes from its creation, with the rights to', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['nodeSelector', 'tolerations'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add selector' }));
+      await userEvent.type(screen.getByPlaceholderText('label'), 'zone');
+      await userEvent.type(screen.getAllByPlaceholderText('value')[0], 'a');
+      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+      await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
+      await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
+      await goTo('Check');
+      const check = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
+      expect(check.getByText('Node selector').nextElementSibling).toHaveTextContent('zone');
+      expect(check.getByText('Tolerations').nextElementSibling).toHaveTextContent('gpu');
+      await create();
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+        templateRef: 'xfce',
+        overrides: {
+          nodeSelector: { zone: 'a' },
+          tolerations: [{ key: 'gpu', operator: 'Exists' }],
+        },
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
+  // A connect may pick any protocol of the template: without the right to
+  // change the workspace's own, the choice is the user's preference alone.
+  it.each([
+    ['in the profile alone without the protocol right', [], undefined],
+    ['on the workspace too with the right', ['protocol'], { protocol: 'vnc' }],
+  ])('files the protocol chosen %s', async (_where, allowedOverrides, overrides) => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides,
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'vnc', port: 5901 },
+        ],
+      },
+    ]);
+    apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
+    apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+      await create();
+
+      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({ templateRef: 'xfce', overrides });
+      expect(apiMock.api.patch.mock.calls[0].slice(0, 2)).toEqual([
+        '/api/v1/me',
+        { preferences: { workspaceSettings: { w9: { protocol: 'vnc' } } } },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
   it('shows the template config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.
@@ -954,7 +1050,8 @@ describe('NewWorkspacePage', () => {
     signIn({ username: 'marc' });
     openPage();
     await pick(/XFCE Desktop/);
-    await goTo('Check');
+    // Two protocols: one to choose, whatever the rights.
+    await goTo('Options');
 
     expect(screen.getByText(/x: 1/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));

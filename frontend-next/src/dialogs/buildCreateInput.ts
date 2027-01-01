@@ -48,7 +48,8 @@ export function buildCreateInput({
   paramsAllowList: (protocol: Protocol | undefined) => string[] | undefined;
   settingsAllowList: (protocol: Protocol) => string[] | undefined;
 }) {
-  // effectiveProtocol only differs from the default with the protocol right.
+  // Filed in the profile whatever the rights: a connect may pick any
+  // protocol of the template. The workspace's own default takes the right.
   const chosenProtocol = effectiveProtocol !== defaultProtocol ? effectiveProtocol : undefined;
   const cleanedByProto: Record<string, Record<string, string>> = {};
   for (const [proto, draft] of Object.entries(protoParamsByProto)) {
@@ -61,7 +62,7 @@ export function buildCreateInput({
     .flatMap((s) => (settingsDraft[s.name] ? [[s.name, settingsDraft[s.name]]] : []));
   const protocolSettings = settings.length > 0 ? Object.fromEntries(settings) : undefined;
   const overrides = {
-    protocol: chosenProtocol,
+    protocol: canOverride('protocol') ? chosenProtocol : undefined,
     ...setOverrides(overrideValues(draft, canOverride)),
     protocolSettings,
   };

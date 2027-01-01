@@ -134,8 +134,6 @@
     "kasmvncManagedConfigHintEffective": "La configuration réellement appliquée à ce workspace (template, vos réglages et votre policy). Informative — non modifiable ici.",
     "kasmvncManagedConfigEmpty": "Aucune configuration personnalisée — les valeurs par défaut de l'image s'appliquent.",
     "connection": "Connexion",
-    "protocolLocked": "verrouillé par le template",
-    "protocolLockedHint": "Ce template n'autorise pas le changement de protocole.",
     "tabWorkspaces": "Mes espaces",
     "loadError": "Impossible de charger vos workspaces. Vérifiez votre connexion puis réessayez.",
     "noTemplates": "Aucun template disponible — contactez votre administrateur.",
