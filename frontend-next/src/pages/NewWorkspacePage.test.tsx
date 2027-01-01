@@ -4,7 +4,18 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { address, browserBack, browserForward, portalTab, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
-import { keepsItsSteps, noStepButton, stepButton, stepStates } from '@/test/steps';
+import {
+  action,
+  create,
+  goTo,
+  keepsItsSteps,
+  noStepButton,
+  pick,
+  step,
+  stepButton,
+  stepStates,
+  submit,
+} from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
@@ -51,27 +62,6 @@ vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no E
 
 const openPage = (search = '') =>
   renderPage('/workspaces/new', <NewWorkspacePage />, `/workspaces/new${search}`);
-const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('radio', { name }));
-const step = () => document.querySelector('[aria-current="step"]')?.textContent?.slice(1);
-const action = () => screen.getByRole('button', { name: /^(Continue|Create)$/ });
-// jsdom does not snap a range value to its step like browsers do, and would
-// block a click on the button.
-const submit = async () => {
-  await waitFor(() => expect(action()).toBeEnabled());
-  fireEvent.submit(action().closest('form')!);
-};
-const goTo = async (name: string) => {
-  while (step() !== name) {
-    const from = step();
-    await submit();
-    await waitFor(() => expect(step()).not.toBe(from));
-  }
-};
-const create = async () => {
-  await goTo('Check');
-  await submit();
-};
-
 describe('NewWorkspacePage', () => {
   beforeEach(() => {
     apiMock.api.post.mockClear();
