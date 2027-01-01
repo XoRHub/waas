@@ -496,6 +496,29 @@ describe('SplitViewPage panes', () => {
     expect(screen.getByTestId('w1')).toHaveFocus();
   });
 
+  // w1 on the left, w2 over w3 on the right.
+  it.each([
+    ['w1', 'w2'],
+    ['w2', 'w3'],
+    ['w3', 'w2'],
+  ])('gives the keyboard to the neighbour of %s once closed', async (closed, next) => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await split('w2', 'Split down', 'w3');
+    for (const ws of ['w1', 'w2', 'w3']) report(ws, 'connected');
+    await close(closed);
+    expect(screen.getByTestId(next)).toHaveFocus();
+  });
+
+  it('gives the keyboard to a neighbour still connecting once it connects', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await close('w2');
+    expect(document.body).toHaveFocus();
+    report('w1', 'connected');
+    expect(screen.getByTestId('w1')).toHaveFocus();
+  });
+
   it('does not reconnect by itself to a workspace resumed elsewhere', async () => {
     await start();
     report('w1', 'connected');

@@ -51,6 +51,8 @@ function splitLeaf(node: PaneNode, leafId: number, dir: 'row' | 'col'): PaneNode
   return { ...node, a: splitLeaf(node.a, leafId, dir), b: splitLeaf(node.b, leafId, dir) };
 }
 
+const firstLeaf = (node: PaneNode): LeafNode => (node.type === 'leaf' ? node : firstLeaf(node.a));
+
 // closeLeaf removes the leaf and promotes its sibling.
 function closeLeaf(node: PaneNode, leafId: number): PaneNode | null {
   if (node.type === 'leaf') {
@@ -317,6 +319,12 @@ export function SplitViewPage() {
     const close = () => setRoot((r) => closeLeaf(r, leafId) ?? newLeaf());
     const parent = dividers.find(({ split: { a, b } }) => a.id === leafId || b.id === leafId);
     if (!parent) return close();
+    // The button goes with its pane: the neighbour gets the keyboard, now or once it connects.
+    const { a, b } = parent.split;
+    const next = firstLeaf(a.id === leafId ? b : a).id;
+    lastAsked.current = next;
+    // Not before: a focused pane would keep a pending connect from taking it.
+    if (states[next] === 'connected') handles.current.get(next)?.focusDesktop();
     move(leafId, parent.split.dir, parent.split.a.id === leafId ? -1 : 1, close);
   };
   const onPick = (leafId: number, workspaceId: string) => {
