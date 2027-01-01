@@ -4,8 +4,9 @@ import { AppIcon, ImageOptionCard } from '@/components/ImageOptionCard';
 
 export interface ImagePickerOption {
   id: string;
-  /** dashboard-icons slug from the catalog entry; absent = OS fallback. */
-  icon?: string;
+  /** dashboard-icons slug from the catalog entry; absent = OS fallback,
+   * null = no logo at all. */
+  icon?: string | null;
   os?: string;
   title: string;
   subtitle?: string;
@@ -54,8 +55,8 @@ export function ImagePicker({
       >
         {selected ? (
           <>
-            <AppIcon icon={selected.icon} os={selected.os} size={26} />
-            <span className="min-w-0 flex-1">
+            {selected.icon !== null && <AppIcon icon={selected.icon} os={selected.os} size={26} />}
+            <span className={`min-w-0 flex-1 ${selected.icon === null ? 'py-1' : ''}`}>
               <span className="block truncate text-sm font-medium text-ink">{selected.title}</span>
               <span className="block truncate text-xs text-muted">{selected.subtitle}</span>
             </span>

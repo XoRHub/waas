@@ -45,4 +45,10 @@ describe('fuzzyFilter', () => {
       'freebox-unix',
     ]);
   });
+
+  it('ranks the query in one piece first, even after a stray first letter', () => {
+    expect(
+      fuzzyFilter(['docker.io/x/bookworm-desktop', 'docker.io/x/vs-code'], 'code', (s) => s),
+    ).toEqual(['docker.io/x/vs-code', 'docker.io/x/bookworm-desktop']);
+  });
 });

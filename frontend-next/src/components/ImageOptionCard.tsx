@@ -62,8 +62,8 @@ export function ProfileBadge({ profile }: { profile?: string }) {
 
 export interface ImageOptionCardProps {
   /** Icon reference (https URL, file:<path>, or dashboard-icons
-   * slug); absent = OS fallback. */
-  icon?: string;
+   * slug); absent = OS fallback, null = no logo at all. */
+  icon?: string | null;
   os?: string;
   title: string;
   subtitle?: string;
@@ -75,6 +75,10 @@ export interface ImageOptionCardProps {
    * absent shows no pill. Purely cosmetic — see docs/image-catalog.md. */
   profile?: string;
   selected?: boolean;
+  /** For a combobox, whose input keeps the focus and points at this row by
+   * its id: whether the arrow keys are on it. Absent = reached by Tab. */
+  active?: boolean;
+  id?: string;
   onSelect?: () => void;
 }
 
@@ -94,6 +98,8 @@ export function ImageOptionCard({
   description,
   profile,
   selected,
+  active,
+  id,
   onSelect,
 }: ImageOptionCardProps) {
   // Truncated text stays reachable: the full lines ride in the native
@@ -103,14 +109,16 @@ export function ImageOptionCard({
     <button
       type="button"
       role="option"
+      id={id}
+      tabIndex={active === undefined ? undefined : -1}
       aria-selected={!!selected}
       onClick={onSelect}
       title={tooltip}
       className={`flex w-full items-center gap-2.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
         selected ? 'border-primary bg-soft' : 'border-transparent hover:bg-soft'
-      }`}
+      } ${active ? 'bg-soft outline-2 -outline-offset-2 outline-focus' : ''}`}
     >
-      <AppIcon icon={icon} os={os} size={26} />
+      {icon !== null && <AppIcon icon={icon} os={os} size={26} />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium text-ink">{title}</span>
