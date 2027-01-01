@@ -99,6 +99,8 @@ export function CatalogImageField({
   // reference with other protocols. '' = typed.
   const [origin, setOrigin] = useState('');
   const [open, setOpen] = useState(false);
+  // A catalog just chosen is shown whole, until something is typed.
+  const [browsing, setBrowsing] = useState(false);
   // The suggestion the arrow keys are on; -1 = none, Enter closes the list.
   const [active, setActive] = useState(-1);
   const group = useRef<HTMLDivElement>(null);
@@ -160,15 +162,6 @@ export function CatalogImageField({
     })),
   ];
 
-  // The field value is the query: an empty field lists everything
-  // (fuzzyFilter passes it through untouched). Matching runs over every
-  // version, so a non-default version still surfaces its entry's card;
-  // the Set keeps the best-ranked hit per entry.
-  const rows = searched.flatMap((entry) => entry.rows.map((row) => ({ row, entry })));
-  const results = [
-    ...new Set(fuzzyFilter(rows, image, ({ row }) => searchText(row)).map(({ entry }) => entry)),
-  ];
-
   // The entry backing the CURRENT image value, if any — the
   // apply-recommendation action reads from it, not from the last click,
   // so it stays correct if the admin types over the field afterward.
@@ -179,6 +172,16 @@ export function CatalogImageField({
     listing.find((e) => e.catalog === selected) ??
     (listing.every((e) => e.catalog === listing[0].catalog) ? listing[0] : undefined);
   const currentRow = current?.rows.find((r) => r.image === image);
+  // Else the field value is the query, unless it is a reference the catalogs
+  // list: a choice made, not a search. An empty query lists everything
+  // (fuzzyFilter passes it through untouched). Matching runs over every
+  // version, so a non-default version still surfaces its entry's card; the
+  // Set keeps the best-ranked hit per entry.
+  const query = browsing || listing.length > 0 ? '' : image;
+  const rows = searched.flatMap((entry) => entry.rows.map((row) => ({ row, entry })));
+  const results = [
+    ...new Set(fuzzyFilter(rows, query, ({ row }) => searchText(row)).map(({ entry }) => entry)),
+  ];
   // Shown even for a single-version entry (no select): only versioned rows carry these fields.
   const warning = [
     currentRow?.deprecated && t('admin.templatesPage.versionDeprecatedWarning'),
@@ -211,6 +214,7 @@ export function CatalogImageField({
 
   const selectCatalog = (id: string) => {
     setCatalogName(id === ALL ? '' : id);
+    setBrowsing(true);
     const own = entries.filter((e) => e.catalog.name === id);
     // Single-image mode: there is exactly one image to offer, no
     // suggestions to browse — fill the field right away.
@@ -349,6 +353,7 @@ export function CatalogImageField({
           value={image}
           onChange={(e) => {
             setOrigin('');
+            setBrowsing(false);
             onChange(e.target.value);
             show();
           }}

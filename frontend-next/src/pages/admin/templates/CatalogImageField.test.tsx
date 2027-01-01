@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState, type FormEvent } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -281,6 +281,19 @@ describe('CatalogImageField', () => {
     await userEvent.click(await screen.findByRole('option', { name: /Ubuntu Desktop/ }));
     expect(onChange).toHaveBeenCalledWith('docker.io/acme/ubuntu:24.04');
     expect(screen.queryByRole('listbox', { name: en.admin.templatesPage.image })).toBeNull();
+  });
+
+  it('shows a catalog chosen after a pick whole, until something is typed', async () => {
+    renderField('registry.test/not-listed:1');
+    await openPicker();
+    await userEvent.click(await screen.findByRole('option', { name: /Browsers/ }));
+
+    // The reference in the field is no search: the catalog is all there.
+    const all = within(screen.getByRole('listbox')).getAllByRole('option').length;
+    expect(all).toBe(3);
+
+    await userEvent.type(imageInput(), 'x');
+    expect(screen.queryByRole('listbox')?.children.length ?? 0).not.toBe(all);
   });
 
   it('a value matching no catalog entry is kept as-is, with the empty note shown', async () => {
