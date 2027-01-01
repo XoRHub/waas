@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollRestoration, useLocation, type Location } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { keep, kept } from '@/lib/kept';
+import { useAuthStore } from '@/stores/authStore';
 
 // By address, not by history entry: whatever leads back to a list finds it
 // where it was. The tabs of the portal share one. A form still opens at its
-// title (FormPanel).
+// title (FormPanel). By account too: the router keeps its positions across them.
 const keyOf = ({ pathname, state }: Pick<Location, 'pathname' | 'state'>) =>
-  `${pathname} ${state?.tab ?? 'workspaces'}`;
+  `${useAuthStore.getState().user?.id} ${pathname} ${state?.tab ?? 'workspaces'}`;
 
 /** Finds the pages of a layout scrolled as they were left, on the way in from
  * outside too: ScrollRestoration only knows of the moves made while it is

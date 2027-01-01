@@ -290,17 +290,19 @@ describe('moving around', () => {
   });
 
   it.each([
-    ['/admin/users', '/api/v1/users?page_size=200', 'bob'],
-    ['/admin/images', '/api/v1/admin/images', 'Kasm catalog'],
-    ['/admin/policies', '/api/v1/admin/policies', 'devs'],
-  ])('finds %s as it was left from outside, long after', async (path, read, text) => {
+    ['/', '/api/v1/workspaces', 'box', () => go('/view')],
+    ['/admin/users', '/api/v1/users?page_size=200', 'bob', toPortal],
+    ['/admin/images', '/api/v1/admin/images', 'Kasm catalog', toPortal],
+    ['/admin/policies', '/api/v1/admin/policies', 'devs', toPortal],
+  ])('finds %s as it was left from outside, long after', async (path, read, text, leave) => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     apiMock.route('/api/v1/admin/images', [kasm]);
     apiMock.route('/api/v1/admin/policies', [{ name: 'devs', priority: 100 }]);
+    apiMock.route('/api/v1/workspaces', [{ id: 'w1', name: 'box', protocols: [] }]);
     go(path);
     await screen.findAllByText(text);
     scroll(420);
-    await toPortal();
+    await leave();
     scroll(0);
     // Past the time an unused read is kept by default. The next one never answers.
     act(() => void vi.advanceTimersByTime(6 * 60_000));
@@ -411,6 +413,11 @@ describe('moving around', () => {
       await at('Settings');
       await settled();
       expect(slides).toEqual([forward, back, back]);
+      // A tab from a page of the portal is a move, which Back undoes.
+      await click('button', 'Volumes');
+      await at('Retained volumes');
+      act(() => window.history.back());
+      await at('Settings');
     });
 
     it('leaves the way to a session and to the profile as it is', async () => {
