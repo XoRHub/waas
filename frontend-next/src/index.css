@@ -266,6 +266,10 @@ main :has(.fill-page:not([hidden] *)) {
   z-index: 1;
   animation: picture-out 130ms ease-in both;
 }
+/* No card to land on: the picture of the desktop fades where it is. */
+::view-transition-old(workspace-leave):only-child {
+  animation: picture-out 130ms ease-in both;
+}
 @keyframes picture-out {
   to {
     opacity: 0;

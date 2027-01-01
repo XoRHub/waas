@@ -216,6 +216,8 @@ describe('DesktopPane', () => {
     );
     const { rerender } = render(ui(true));
     const status = screen.getByRole('status');
+    // Still connecting: a press may take the keyboard from another pane.
+    expect(fireEvent.mouseDown(status)).toBe(true);
     await waitFor(() => expect(guac.instances).toHaveLength(1));
     act(() => guac.instances[0].showFrame());
     expect(onStateChange).toHaveBeenLastCalledWith('connected');
@@ -225,6 +227,7 @@ describe('DesktopPane', () => {
 
     rerender(ui(false));
     expect(status.textContent).toBe('connect.connected');
+    expect(fireEvent.mouseDown(status)).toBe(false);
     expect(guac.instances).toHaveLength(1);
   });
 

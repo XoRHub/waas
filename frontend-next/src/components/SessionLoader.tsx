@@ -36,11 +36,14 @@ export function SessionLoader({
   since,
   onBack,
   action,
+  keepFocus,
 }: SessionLoaderLook & {
   phase: 'busy' | 'off' | 'error' | 'done';
   /** The step, or the cause. */
   text: string;
   detail?: string | null;
+  /** The desktop behind is connected: a press must not take the keyboard from it. */
+  keepFocus?: boolean;
 }) {
   const { t } = useTranslation();
   const busy = phase === 'busy';
@@ -78,9 +81,9 @@ export function SessionLoader({
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: the desktop behind a wait may have the keyboard already
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: a connected desktop behind has the keyboard already
     <div
-      onMouseDown={busy ? (e) => e.preventDefault() : undefined}
+      onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
       className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}
     >
       <div className="session-loader h-full overflow-y-auto bg-canvas/50 text-ink">

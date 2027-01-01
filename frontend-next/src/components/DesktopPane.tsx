@@ -295,6 +295,7 @@ export const DesktopPane = forwardRef<
         phase={LOADER_PHASES[shown]}
         text={statusText}
         detail={failDetail}
+        keepFocus={state === 'connected'}
       />
       <div
         ref={containerRef}
