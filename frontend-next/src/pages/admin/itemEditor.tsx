@@ -10,7 +10,7 @@ import { parseYaml, type YamlIssue } from '@/components/YamlEditor';
 import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useScaffold } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
-import { reportInvalid, useStepParam } from '@/hooks/useSteps';
+import { useSteps, type Steps } from '@/hooks/useSteps';
 import { deepMerge, said } from '@/lib/yamlShape';
 import { toastSuccess } from '@/stores/toastStore';
 
@@ -32,7 +32,8 @@ export function useItemEditor<T extends { name: string }, S extends string>({
   scaffold: kind,
   keysOf,
   steps,
-  holds,
+  blocks,
+  onBlocked,
   save,
   taken,
   nameTaken,
@@ -55,9 +56,11 @@ export function useItemEditor<T extends { name: string }, S extends string>({
   keysOf: (scaffold: unknown) => unknown;
   /** Of a creation: the last one is the check. */
   steps: readonly S[];
-  /** Whether the step (the whole form without one) cannot be sent, beyond
-   * what the browser checks: it shows why. */
-  holds?: (step?: S) => boolean;
+  /** Whether what a step holds cannot be sent, beyond what the browser
+   * checks. */
+  blocks?: (step: S) => boolean;
+  /** `blocks` holds the save back: to show why. */
+  onBlocked?: () => void;
   save: {
     mutate: (
       item: { name: string; body: Omit<T, 'name'> },
@@ -77,13 +80,9 @@ export function useItemEditor<T extends { name: string }, S extends string>({
   onClose: () => void;
 }) {
   const scaffold = useScaffold(kind).data?.data.scaffold;
-  const [step, goTo] = useStepParam(steps);
-  const position = steps.indexOf(step);
-  const last = position === steps.length - 1;
+  const nav = useSteps({ steps, blocks, onBlocked });
   // The name refused, and what was typed then: editing either drops it.
   const [taking, setTaking] = useState<{ name: string; typed: string }>();
-  // A state, not a ref: it is handed to the panel with the rest.
-  const [formRoot, setFormRoot] = useState<HTMLDivElement | null>(null);
 
   const yaml = useYamlMode(read);
   const toYaml = () => {
@@ -144,31 +143,21 @@ export function useItemEditor<T extends { name: string }, S extends string>({
       return;
     }
     if (isNew) {
-      // The first step that cannot be left is shown, with what holds it.
-      for (const id of last ? steps : [step]) {
-        if (reportInvalid(formRoot, id, () => goTo(id))) return;
-        if (holds?.(id)) {
-          goTo(id);
-          return;
-        }
-      }
-      if (!last) {
-        goTo(steps[position + 1]);
+      if (!nav.last) {
+        nav.open(steps[nav.position + 1]);
         return;
       }
-    } else if (holds?.()) return;
+      if (nav.held()) return;
+    } else if (blocks && steps.some(blocks)) {
+      onBlocked?.();
+      return;
+    }
     send(clean(input));
   };
 
   return {
     isNew,
-    step,
-    goTo,
-    position,
-    total: steps.length,
-    last,
-    /** Absent on the first step. */
-    onBack: position > 0 ? () => goTo(steps[position - 1]) : undefined,
+    nav,
     yaml,
     toYaml,
     toForm,
@@ -184,19 +173,15 @@ export function useItemEditor<T extends { name: string }, S extends string>({
     pending: save.isPending,
     error: refused || save.error?.message,
     guard,
-    setFormRoot,
     onSubmit,
     onClose,
   };
 }
 
 /** What the panel shows of the editor, whatever its item. */
-interface PanelEditor {
+interface PanelEditor<S extends string> {
   isNew: boolean;
-  position: number;
-  total: number;
-  last: boolean;
-  onBack?: () => void;
+  nav: Steps<S>;
   yaml: { on: boolean } & Parameters<typeof YamlPane>[0]['mode'];
   toYaml: () => void;
   toForm: () => void;
@@ -204,14 +189,13 @@ interface PanelEditor {
   pending: boolean;
   error?: string;
   guard: { dialog: ReactNode };
-  setFormRoot: (root: HTMLDivElement | null) => void;
   onSubmit: (event: FormEvent) => void;
   onClose: () => void;
 }
 
 /** The panel of such an editor: the title, the switch to YAML, the form or
  * its YAML, and the buttons. `children` is the form, steps or tabs. */
-export function ItemEditorPanel({
+export function ItemEditorPanel<S extends string>({
   editor,
   back,
   title,
@@ -221,7 +205,7 @@ export function ItemEditorPanel({
   aside,
   children,
 }: {
-  editor: PanelEditor;
+  editor: PanelEditor<S>;
   /** The name of the list. */
   back: string;
   title: string;
@@ -233,7 +217,7 @@ export function ItemEditorPanel({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { isNew, yaml, last, setFormRoot, guard } = editor;
+  const { isNew, yaml, guard } = editor;
   return (
     <>
       <FormPanel
@@ -254,12 +238,9 @@ export function ItemEditorPanel({
         footer={
           isNew && !yaml.on ? (
             <StepActions
-              position={editor.position}
-              total={editor.total}
-              error={last ? editor.error : undefined}
+              nav={editor.nav}
+              error={editor.error}
               onCancel={editor.onClose}
-              onBack={editor.onBack}
-              label={last ? t('app.create') : t('portal.create.continue')}
               disabled={editor.pending}
             />
           ) : (
@@ -274,7 +255,7 @@ export function ItemEditorPanel({
           )
         }
       >
-        <div ref={setFormRoot} className="pb-8">
+        <div className="pb-8">
           {yaml.on && (
             <Beside aside={aside}>
               <YamlPane

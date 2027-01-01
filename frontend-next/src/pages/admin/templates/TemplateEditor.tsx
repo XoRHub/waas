@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -30,7 +29,7 @@ import { TabbedPanels } from '@/components/TabbedPanels';
 import { parseYaml } from '@/components/YamlEditor';
 import { ModeSwitch, YamlPane, useYamlMode } from '@/components/YamlMode';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
-import { reportInvalid, useStepParam } from '@/hooks/useSteps';
+import { useSteps } from '@/hooks/useSteps';
 import { useSuggestedName } from '@/hooks/useSuggestedName';
 import { rightLabels } from '@/lib/overrides';
 import { addProtocolEntry, makeDefaultProtocol, removeProtocolEntry } from '@/lib/protocolList';
@@ -167,25 +166,14 @@ export function TemplateEditor({
   // otherwise block the save invisibly.
   const [section, setSection] = useState('general');
   const stepped = isNew;
-  const [step, goTo] = useStepParam(STEPS);
-  // Where the admin stands, and where the sections of the Advanced tab do.
-  const place = stepped ? step : section;
-  const advancedAt = stepped ? 'options' : 'advanced';
   // ● where a catalog prefill landed content out of sight (workload
   // YAML, env rows/suggestions): on the Advanced tab until it is opened,
   // then on its sections until it is left. The clearing lives in the
   // navigation handler (not an effect): every path to a tab or a step
-  // goes through open, but the browser's own back.
+  // goes through leaveFor, but the browser's own back.
   const [touched, setTouched] = useState({ workload: false, environment: false });
   const markTouched = (key: keyof typeof touched) =>
     setTouched((prev) => ({ ...prev, [key]: true }));
-  const open = (id: string) => {
-    if (place === advancedAt && id !== place) {
-      setTouched({ workload: false, environment: false });
-    }
-    if (stepped) goTo(id as Step);
-    else setSection(id);
-  };
   // The Advanced tab is long: a failing section of it is brought in sight.
   const [jump, setJump] = useState<{ sub: string }>();
   useEffect(() => {
@@ -193,12 +181,6 @@ export function TemplateEditor({
       document.querySelector(`[data-sub="${jump.sub}"]`)?.scrollIntoView?.({ block: 'center' });
     }
   }, [jump]);
-  /** Shows what holds the save back, where it can be fixed. */
-  const hold = (problem: Problem) => {
-    setFailed(problem);
-    open(problem === 'connection' ? problem : advancedAt);
-    if (problem !== 'connection') setJump({ sub: problem });
-  };
   const badge = (
     <>
       {/* A real space: the accessible name reads "Advanced ●". */}{' '}
@@ -438,6 +420,50 @@ export function TemplateEditor({
     return { ...input, workload };
   };
 
+  /** What a step owns beyond its fields. */
+  const stepProblem = (id: Step): Problem | undefined => {
+    if (id === 'connection' && protocols.length === 0) return 'connection';
+    const full = id === 'options' ? formTemplate() : undefined;
+    return typeof full === 'string' ? full : undefined;
+  };
+  /** Says what holds the save back, and brings it in sight. */
+  const fail = (problem: Problem) => {
+    setFailed(problem);
+    if (problem !== 'connection') setJump({ sub: problem });
+  };
+  const steps = useSteps({
+    steps: STEPS,
+    blocks: (id) => stepProblem(id) !== undefined,
+    onBlocked: (id) => fail(stepProblem(id)!),
+  });
+  // Where the admin stands, and where the sections of the Advanced tab do.
+  const place = stepped ? steps.step : section;
+  const advancedAt = stepped ? 'options' : 'advanced';
+  const leaveFor = (id: string) => {
+    if (place === advancedAt && id !== place) {
+      setTouched({ workload: false, environment: false });
+    }
+  };
+  const openTab = (id: string) => {
+    leaveFor(id);
+    setSection(id);
+  };
+  const nav = {
+    ...steps,
+    open: (id: Step) => {
+      setFailed(undefined);
+      const left = steps.open(id);
+      if (left) leaveFor(id);
+      return left;
+    },
+  };
+  /** Shows what holds the save back, where it can be fixed. */
+  const hold = (problem: Problem) => {
+    if (stepped) nav.show(problem === 'connection' ? problem : 'options');
+    else openTab(problem === 'connection' ? problem : 'advanced');
+    fail(problem);
+  };
+
   const toYaml = () => {
     // A text that does not read has no YAML to become: it would be lost.
     const full = formTemplate();
@@ -528,29 +554,6 @@ export function TemplateEditor({
     return true;
   };
 
-  const position = STEPS.indexOf(step);
-  const formRoot = useRef<HTMLDivElement>(null);
-  /** What a step owns beyond its fields. */
-  const stepProblem = (id: Step): Problem | undefined => {
-    if (id === 'connection' && protocols.length === 0) return 'connection';
-    const full = id === 'options' ? formTemplate() : undefined;
-    return typeof full === 'string' ? full : undefined;
-  };
-  /** Whether one of these steps cannot be left: the first is shown, with
-   * what holds it. */
-  const heldAt = (ids: readonly Step[]) => {
-    for (const id of ids) {
-      if (reportInvalid(formRoot.current, id, () => open(id))) return true;
-      const problem = stepProblem(id);
-      if (problem) {
-        hold(problem);
-        return true;
-      }
-    }
-    setFailed(undefined);
-    return false;
-  };
-
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (yaml.on) {
@@ -558,13 +561,11 @@ export function TemplateEditor({
       if (full && !send(full)) yaml.fail(t('admin.templatesPage.protocolRequired'));
       return;
     }
-    if (stepped) {
-      if (heldAt(step === 'check' ? STEPS : [step])) return;
-      if (step !== 'check') {
-        open(STEPS[position + 1]);
-        return;
-      }
+    if (stepped && !nav.last) {
+      nav.open(STEPS[nav.position + 1]);
+      return;
     }
+    if (stepped && nav.held()) return;
     // The server refuses a template without a protocol: hold the save
     // and show the Connection tab, whose empty-state hint says so.
     if (protocols.length === 0) {
@@ -742,7 +743,7 @@ export function TemplateEditor({
   const crons = [...(input.schedule?.uptime ?? []), ...(input.schedule?.downtime ?? [])];
   const group = (id: Step, rows: ReviewGroup['rows']): ReviewGroup => ({
     title: t(`admin.templatesPage.steps.${id}`),
-    onEdit: () => open(id),
+    onEdit: () => nav.open(id),
     rows,
   });
   const review = [
@@ -886,12 +887,9 @@ export function TemplateEditor({
         footer={
           stepped && !yaml.on ? (
             <StepActions
-              position={position}
-              total={STEPS.length}
-              error={step === 'check' ? save.error?.message : undefined}
+              nav={nav}
+              error={save.error?.message}
               onCancel={() => onClose()}
-              onBack={position > 0 ? () => open(STEPS[position - 1]) : undefined}
-              label={step === 'check' ? t('app.create') : t('portal.create.continue')}
               disabled={save.isPending}
             />
           ) : (
@@ -906,7 +904,7 @@ export function TemplateEditor({
           )
         }
       >
-        <div ref={formRoot} className="pb-8">
+        <div className="pb-8">
           {yaml.on && (
             <Beside aside={aside}>
               <YamlPane
@@ -936,15 +934,14 @@ export function TemplateEditor({
                     intro: t(`admin.templatesPage.stepIntro.${id}`),
                     content: stepContent[id],
                   }))}
-                  current={step}
-                  onSelect={open}
+                  nav={nav}
                   aside={aside}
                 />
               ) : (
                 <TabbedPanels
                   asideFrom="xl"
                   active={section}
-                  onSelect={open}
+                  onSelect={openTab}
                   aside={aside}
                   tabs={[
                     {

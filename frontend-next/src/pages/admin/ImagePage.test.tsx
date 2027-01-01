@@ -3,8 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
-import { address, browserBack, leftTo, poll, renderPage, tabName } from '@/test/page';
+import {
+  address,
+  browserBack,
+  browserForward,
+  leftTo,
+  poll,
+  renderPage,
+  tabName,
+} from '@/test/page';
 import { signIn } from '@/test/render';
+import { keepsItsSteps, stepButton, stepStates } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
@@ -773,6 +782,68 @@ describe('a new image', () => {
         max: { cpu: '4' },
       },
     ]);
+  });
+
+  const fillSource = () => userEvent.type(field(ip.reference), 'registry.example/app:1');
+  const fillDescription = async () => {
+    await userEvent.type(field(ip.displayName), 'App');
+    await userEvent.click(screen.getByLabelText('VNC'));
+  };
+
+  it('keeps its steps accepted on the way back, each holding what it needs', async () => {
+    await create();
+    await fillSource();
+    await userEvent.click(continueButton());
+    await fillDescription();
+    await userEvent.click(continueButton());
+    await userEvent.click(continueButton());
+    const vnc = () => fireEvent.click(screen.getByLabelText('VNC'));
+    await keepsItsSteps({
+      names: [ip.steps.source, ip.steps.description, ip.steps.access, ip.steps.check],
+      // No protocol: what the browser does not check.
+      spoil: vnc,
+      mend: () => {
+        expect(screen.getByRole('alert')).toHaveTextContent(ip.protocolRequired);
+        vnc();
+      },
+      kept: () => expect(field(ip.displayName)).toHaveValue('App'),
+    });
+  });
+
+  it('follows the browser back and forward, the tick of a step left invalid lost', async () => {
+    await create();
+    await fillSource();
+    await userEvent.click(continueButton());
+    await fillDescription();
+    await userEvent.click(continueButton());
+    await browserBack();
+    await waitFor(() => expect(stepStates()).toEqual(['done', 'current', 'reached', 'never']));
+    await userEvent.clear(field(ip.displayName));
+    // Nothing holds the browser: the creation will.
+    await browserForward();
+    await waitFor(() => expect(stepStates()).toEqual(['done', 'reached', 'current', 'never']));
+  });
+
+  it('reaches the steps before the one it opens on, none accepted', async () => {
+    await create('?step=access');
+    expect(stepStates()).toEqual(['reached', 'reached', 'current', 'never']);
+    await userEvent.click(stepButton(ip.steps.source));
+    await leftTo(`${LIST}/new?step=source`);
+  });
+
+  it('keeps its steps accepted through the YAML, but one it made invalid', async () => {
+    await create();
+    await fillSource();
+    await userEvent.click(continueButton());
+    await fillDescription();
+    await userEvent.click(continueButton());
+    await mode('YAML');
+    await mode(en.admin.editor.modeSteps);
+    expect(stepStates()).toEqual(['done', 'done', 'current', 'never']);
+    await mode('YAML');
+    typeYaml(yamlText({ name: 'app', displayName: 'App', image: 'a:1', enabled: true }));
+    await mode(en.admin.editor.modeSteps);
+    expect(stepStates()).toEqual(['done', 'reached', 'current', 'never']);
   });
 
   it('checks every step again before it creates', async () => {
