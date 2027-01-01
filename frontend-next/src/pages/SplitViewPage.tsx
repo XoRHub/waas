@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
@@ -11,6 +12,7 @@ import { useWorkspaces } from '@/hooks/useApi';
 import { useWorkspaceBoot } from '@/hooks/useWorkspaceBoot';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
 import { effectivePhase } from '@/lib/lifecycle';
+import { canMorph } from '@/lib/openWorkspace';
 import type { SessionTarget } from '@/lib/target';
 
 // ---- Layout model: a binary split tree with at most MAX_PANES leaves ----
@@ -104,6 +106,7 @@ const ZERO: Len = { f: 0, px: 0 };
 const FULL: Len = { f: 1, px: 0 };
 const add = (a: Len, b: Len, px = 0): Len => ({ f: a.f + b.f, px: a.px + b.px + px });
 const scale = (a: Len, k: number): Len => ({ f: a.f * k, px: a.px * k });
+const inPx = (l: Len, total: number) => l.f * total + l.px;
 const css = (l: Len) => `calc(${+(l.f * 100).toFixed(4)}% + ${+l.px.toFixed(4)}px)`;
 const rectStyle = (r: Rect) => ({
   left: css(r.x),
@@ -162,7 +165,7 @@ function layout(
   }
   const dir = stacked ? 'col' : node.dir;
   const [pos, size] = axis(dir);
-  const length = rect[size].f * view[size] + rect[size].px;
+  const length = inPx(rect[size], view[size]);
   const bounds = ratioBounds({ ...node, dir }, length, stacked);
   const ratio = clampRatio(node.ratio, bounds);
   dividers.push({ split: { ...node, dir, ratio }, rect, bounds });
@@ -284,15 +287,57 @@ export function SplitViewPage() {
     }
   }
 
+  // The panes move to their new places, where the browser can (index.css). One
+  // comes in or leaves from `by` times the length of the pane `leafId` away.
+  const transition = useRef<ViewTransition>(null);
+  const move = (leafId: number, dir: 'row' | 'col', by: number, update: () => void) => {
+    const container = containerRef.current;
+    const rect = leaves.find(({ leaf }) => leaf.id === leafId)?.rect;
+    if (!container || !rect || !canMorph()) return update();
+    const [pos, size] = axis(dir);
+    const { style } = document.documentElement;
+    style.setProperty('--pane-x', '0px');
+    style.setProperty('--pane-y', '0px');
+    style.setProperty(`--pane-${pos}`, `${by * inPx(rect[size], view[size])}px`);
+    container.dataset.moving = '';
+    const current = document.startViewTransition(() => flushSync(update));
+    transition.current = current;
+    // Rejected when it is cut short: nothing to report.
+    current.ready.catch(() => undefined);
+    void current.finished.finally(() => {
+      // The next one may have cut in: the names are its own by now.
+      if (transition.current === current) delete container.dataset.moving;
+    });
+  };
   const onSplit = (leafId: number, dir: 'row' | 'col') =>
-    setRoot((r) => (countLeaves(r) < MAX_PANES ? splitLeaf(r, leafId, dir) : r));
-  const onClose = (leafId: number) => setRoot((r) => closeLeaf(r, leafId) ?? newLeaf());
+    move(leafId, dir, 0.5, () =>
+      setRoot((r) => (countLeaves(r) < MAX_PANES ? splitLeaf(r, leafId, dir) : r)),
+    );
+  const onClose = (leafId: number) => {
+    const close = () => setRoot((r) => closeLeaf(r, leafId) ?? newLeaf());
+    const parent = dividers.find(({ split: { a, b } }) => a.id === leafId || b.id === leafId);
+    if (!parent) return close();
+    move(leafId, parent.split.dir, parent.split.a.id === leafId ? -1 : 1, close);
+  };
   const onPick = (leafId: number, workspaceId: string) => {
     setRoot((r) => setLeafWorkspace(r, leafId, workspaceId));
     ask(leafId);
   };
-  const onRatio = (splitId: number, ratio: number) =>
+  // A pane that moves gets no pointer: the press lands on the container. It ends
+  // the movement and puts the keyboard in the pane that is there, or the next
+  // desktop that connects would take it. The click itself is not replayed.
+  const onPressMoving = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.currentTarget.dataset.moving === undefined) return;
+    transition.current?.skipTransition();
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const { pane, toolbar } =
+      under?.closest<HTMLElement>('[data-pane], [data-toolbar]')?.dataset ?? {};
+    handles.current.get(Number(pane ?? toolbar))?.focusDesktop();
+  };
+  const onRatio = (splitId: number, ratio: number) => {
+    transition.current?.skipTransition();
     setRoot((r) => setSplitRatio(r, splitId, ratio));
+  };
 
   const splitButton = (leafId: number, dir: 'row' | 'col') => {
     const label = t(dir === 'row' ? 'splitView.splitRight' : 'splitView.splitDown');
@@ -309,7 +354,14 @@ export function SplitViewPage() {
   };
 
   return (
-    <div ref={containerRef} className="relative h-dvh overflow-hidden bg-black">
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not a control: a press meant for a pane
+    <div
+      ref={containerRef}
+      onPointerDown={onPressMoving}
+      // Or the press would take the focus back. No test of data-moving: it may be gone by now.
+      onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+      className="relative h-dvh overflow-hidden bg-black"
+    >
       {/* The desktops capture Tab: every control comes before every pane
           in the DOM, and is stacked over them by z-index. */}
       {leaves.map(({ leaf, rect }, i) => {
@@ -494,8 +546,8 @@ function Divider({
     if (!box) return;
     const [origin, total] = horizontal ? [box.left, box.width] : [box.top, box.height];
     dragRef.current = {
-      start: origin + rect[pos].f * total + rect[pos].px,
-      length: rect[size].f * total + rect[size].px,
+      start: origin + inPx(rect[pos], total),
+      length: inPx(rect[size], total),
     };
     down.currentTarget.setPointerCapture(down.pointerId);
   };

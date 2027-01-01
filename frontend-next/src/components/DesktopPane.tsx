@@ -173,7 +173,12 @@ export const DesktopPane = forwardRef<
   // client, else the pane guacd reads).
   const focusDesktop = () => {
     const container = containerRef.current;
-    (container?.querySelector('iframe') ?? container)?.focus();
+    const desktop = container?.querySelector('iframe') ?? container;
+    const from = document.activeElement;
+    // Firefox drops the keys when the focus goes straight from an element of
+    // this page to an iframe.
+    if (from !== desktop && from instanceof HTMLElement) from.blur();
+    desktop?.focus();
   };
 
   useImperativeHandle(ref, () => ({

@@ -1273,8 +1273,11 @@ describe('DesktopPane kasmvnc (KasmVNC client in an iframe)', () => {
       // passes it on to the client.
       const stay = screen.getByRole('button', { name: 'connect.idleStay' });
       stay.focus();
+      const blur = vi.spyOn(stay, 'blur');
       fireEvent.click(stay);
       expect(document.activeElement).toBe(frame);
+      // Without it Firefox sends the keys nowhere.
+      expect(blur).toHaveBeenCalledOnce();
 
       await act(() => vi.advanceTimersByTimeAsync(301_000));
       expect(onStateChange).toHaveBeenLastCalledWith('disconnected');
