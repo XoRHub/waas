@@ -39,13 +39,15 @@ type reconcileOutcome struct {
 }
 
 // reportDown reports a workspace scaled to 0: Paused by its user (or held
-// paused by a refused scheduled start), Stopped by its schedule. The
-// status names no endpoint.
+// paused by a refused scheduled start), Stopped by its schedule (or held
+// stopped by a refused start). The status names no endpoint.
 func (r *WorkspaceReconciler) reportDown(ctx context.Context, ws *waasv1alpha2.Workspace, o reconcileOutcome) (ctrl.Result, error) {
 	power := o.power
 	phase := waasv1alpha2.PhaseStopped
 	condReason, condMsg := "ScheduledDowntime", "workspace is in a scheduled downtime window (scaled to 0); resumes at the next uptime edge"
-	if power.manual || power.held != nil {
+	// A resume of a stopped workspace is manual too: only a pause reads
+	// Paused.
+	if ws.Spec.Paused && (power.manual || power.held != nil) {
 		phase = waasv1alpha2.PhasePaused
 		condReason, condMsg = "Paused", "workspace is paused (scaled to 0); workload object and home volume retained"
 		if !o.tpl.Spec.HomeEnabled() {
@@ -54,6 +56,9 @@ func (r *WorkspaceReconciler) reportDown(ctx context.Context, ws *waasv1alpha2.W
 	}
 	if power.held != nil {
 		condReason, condMsg = string(power.held.Reason), "scheduled start refused, the workspace stays paused: "+power.held.Message
+		if !ws.Spec.Paused {
+			condMsg = "start refused, the workspace stays stopped: " + power.held.Message
+		}
 		power.requeue = earliestRequeue(power.requeue, requeueMissing)
 		// Once per refusal, not per retry.
 		if ready := meta.FindStatusCondition(ws.Status.Conditions, waasv1alpha2.ConditionReady); ready == nil || ready.Reason != condReason {

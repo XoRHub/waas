@@ -8,17 +8,20 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
+	"github.com/xorhub/waas/operator/internal/kubevirt"
 )
 
 // scheduledTemplate is up 08:00→22:00 every day, Paris time.
@@ -301,14 +304,15 @@ func TestScheduledStartOfPausedWorkspaceIsAdmitted(t *testing.T) {
 	}
 }
 
-// Once started, a paused workspace is never stopped by policy, whatever
-// its phase says: crash-looping (Failed) it still holds its desktop.
-func TestStartedPausedWorkspaceIsNeverStoppedByPolicy(t *testing.T) {
-	for _, mode := range []string{"quota", "image"} {
+// Once started, a workspace is never stopped by policy, paused or not,
+// whatever its phase says: crash-looping (Failed) it still holds its
+// desktop.
+func TestStartedWorkspaceIsNeverStoppedByPolicy(t *testing.T) {
+	for _, mode := range []string{"quota", "image", "quota/unpaused", "image/unpaused"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			ws := workspace()
-			ws.Spec.Paused = true
+			ws.Spec.Paused = !strings.HasSuffix(mode, "/unpaused")
 			pol := openPolicy(nil)
 			one := int32(1)
 			pol.Spec.Limits.MaxRunningWorkspaces = &one
@@ -321,7 +325,7 @@ func TestStartedPausedWorkspaceIsNeverStoppedByPolicy(t *testing.T) {
 				t.Fatalf("expected Failed, got %s", got)
 			}
 
-			if mode == "quota" {
+			if strings.HasPrefix(mode, "quota") {
 				other := workspace()
 				other.Name = "other"
 				if err := c.Create(ctx, other); err != nil {
@@ -338,6 +342,295 @@ func TestStartedPausedWorkspaceIsNeverStoppedByPolicy(t *testing.T) {
 				t.Fatalf("a started workload was scaled to %d by governance", got)
 			}
 		})
+	}
+}
+
+// A workspace its schedule stopped starts again, at the next uptime edge or
+// by a manual resume, under the rules of the moment, as a paused one does.
+// Refused, it stays Stopped with the reason, announced once, and starts
+// once the rule allows it again.
+func TestStartOfStoppedWorkspaceIsAdmitted(t *testing.T) {
+	ctx := context.Background()
+	for _, rule := range []string{"image disabled", "catalog entry removed", "template groups changed", "quota lowered"} {
+		for _, manual := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/manual=%v", rule, manual), func(t *testing.T) {
+				ws, other := workspace(), workspace()
+				other.Name = "other"
+				tpl, img, pol := scheduledTemplate(), catalogEntry(true), openPolicy(nil)
+				r, c := newFixture(t, tpl, ws, other, img, pol)
+				rec := record.NewFakeRecorder(16)
+				r.Recorder = rec
+				must := func(err error) {
+					t.Helper()
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				// The rule changes while the workspace is stopped; the
+				// returned function sets it back.
+				change := map[string]func() func(){
+					"image disabled": func() func() {
+						img.Spec.Enabled = false
+						must(c.Update(ctx, img))
+						return func() { img.Spec.Enabled = true; must(c.Update(ctx, img)) }
+					},
+					"catalog entry removed": func() func() {
+						must(c.Delete(ctx, img))
+						return func() { must(c.Create(ctx, catalogEntry(true))) }
+					},
+					"template groups changed": func() func() {
+						tpl.Spec.AllowedGroups = []string{"ops"}
+						must(c.Update(ctx, tpl))
+						return func() { tpl.Spec.AllowedGroups = nil; must(c.Update(ctx, tpl)) }
+					},
+					"quota lowered": func() func() {
+						one := int32(1)
+						pol.Spec.Limits.MaxRunningWorkspaces = &one
+						must(c.Update(ctx, pol))
+						return func() { pol.Spec.Limits.MaxRunningWorkspaces = nil; must(c.Update(ctx, pol)) }
+					},
+				}[rule]
+
+				reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+				reconcileAt(t, r, ws, paris(t, "2026-07-06 23:00"))
+				if got := phaseOf(t, c); got != waasv1alpha2.PhaseStopped {
+					t.Fatalf("expected Stopped in the downtime window, got %s", got)
+				}
+				restore := change()
+
+				// The next uptime edge, or a resume during the downtime.
+				at := paris(t, "2026-07-07 08:30")
+				if manual {
+					at = paris(t, "2026-07-06 23:30")
+					ws = setManualState(t, c, false, paris(t, "2026-07-06 23:10"))
+				}
+				drainEvents(rec)
+				res := reconcileAt(t, r, ws, at)
+				if got := replicasOf(t, c); got != 0 {
+					t.Fatalf("refused start: expected 0 replicas, got %d", got)
+				}
+				if res.RequeueAfter != requeueMissing {
+					t.Fatalf("a refused start is retried on the slow loop, got %+v", res)
+				}
+				got := &waasv1alpha2.Workspace{}
+				must(c.Get(ctx, client.ObjectKeyFromObject(ws), got))
+				cond := findCondition(got, waasv1alpha2.ConditionReady)
+				if got.Status.Phase != waasv1alpha2.PhaseStopped || cond == nil || cond.Reason == "ScheduledDowntime" ||
+					!strings.Contains(cond.Message, "stays stopped") {
+					t.Fatalf("expected Stopped with the denial, got %s %+v", got.Status.Phase, cond)
+				}
+				// The retries do not repeat the event.
+				reconcileAt(t, r, ws, at)
+				if n := strings.Count(drainEvents(rec), cond.Reason); n != 1 {
+					t.Fatalf("expected one %s event per refusal, got %d", cond.Reason, n)
+				}
+
+				restore()
+				reconcileAt(t, r, ws, at.Add(time.Minute))
+				if got := replicasOf(t, c); got != 1 {
+					t.Fatalf("rule allows it again: expected 1 replica, got %d", got)
+				}
+			})
+		}
+	}
+}
+
+// startedOf reports whether the compute the template asks for is started:
+// the VM runs, the Deployment or StatefulSet is not scaled to 0.
+func startedOf(t *testing.T, c client.Client, tpl *waasv1alpha2.WorkspaceTemplate) bool {
+	t.Helper()
+	key := types.NamespacedName{Namespace: "default", Name: "ws-marc"}
+	if tpl.Spec.OS == waasv1alpha2.OSWindows {
+		vm := &unstructured.Unstructured{}
+		vm.SetGroupVersionKind(kubevirt.VirtualMachineGVK)
+		if err := c.Get(context.Background(), key, vm); err != nil {
+			t.Fatalf("fetching virtualmachine: %v", err)
+		}
+		running, _, _ := unstructured.NestedBool(vm.Object, "spec", "running")
+		return running
+	}
+	obj := workloadKinds[tpl.Spec.WorkloadKindOrDefault()]()
+	if err := c.Get(context.Background(), key, obj); err != nil {
+		t.Fatalf("fetching workload: %v", err)
+	}
+	replicas, _ := workloadParts(obj)
+	return *replicas > 0
+}
+
+// The check at the start of a stopped workspace holds whatever carries
+// the desktop.
+func TestRefusedStartOfStoppedWorkspaceByKind(t *testing.T) {
+	ctx := context.Background()
+	for name, shape := range map[string]func(*waasv1alpha2.WorkspaceTemplate){
+		"StatefulSet": func(tpl *waasv1alpha2.WorkspaceTemplate) {
+			tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: waasv1alpha2.WorkloadStatefulSet}
+		},
+		"VirtualMachine": func(tpl *waasv1alpha2.WorkspaceTemplate) { tpl.Spec.OS = waasv1alpha2.OSWindows },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ws, tpl, img := workspace(), scheduledTemplate(), catalogEntry(true)
+			shape(tpl)
+			r, c := newFixture(t, tpl, ws, img, openPolicy(nil))
+			r.KubeVirtAvailable = true
+			enable := func(enabled bool) {
+				t.Helper()
+				img.Spec.Enabled = enabled
+				if err := c.Update(ctx, img); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+			if !startedOf(t, c, tpl) {
+				t.Fatal("expected a started desktop in the uptime window")
+			}
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 23:00"))
+			enable(false)
+
+			res := reconcileAt(t, r, ws, paris(t, "2026-07-07 08:30"))
+			if startedOf(t, c, tpl) {
+				t.Fatal("refused start: the desktop must stay down")
+			}
+			if got := phaseOf(t, c); got != waasv1alpha2.PhaseStopped || res.RequeueAfter != requeueMissing {
+				t.Fatalf("expected Stopped and a retry on the slow loop, got %s %+v", got, res)
+			}
+
+			enable(true)
+			reconcileAt(t, r, ws, paris(t, "2026-07-07 08:31"))
+			if !startedOf(t, c, tpl) {
+				t.Fatal("rule allows it again: the desktop must start")
+			}
+		})
+	}
+}
+
+// A template that changed its workload kind keeps the object of the
+// previous kind: whether the workspace is started is read on the current
+// one, whatever state the previous one was left in.
+func TestStartedIsReadOnTheCurrentWorkloadKind(t *testing.T) {
+	ctx := context.Background()
+	for _, previousUp := range []bool{false, true} {
+		t.Run(fmt.Sprintf("previous kind up=%v", previousUp), func(t *testing.T) {
+			ws, tpl, img := workspace(), scheduledTemplate(), catalogEntry(true)
+			r, c := newFixture(t, tpl, ws, img, openPolicy(nil))
+			toStatefulSet := func() {
+				t.Helper()
+				tpl.Spec.Workload = &waasv1alpha2.WorkspaceWorkload{Kind: waasv1alpha2.WorkloadStatefulSet}
+				if err := c.Update(ctx, tpl); err != nil {
+					t.Fatal(err)
+				}
+			}
+			disableImage := func() {
+				t.Helper()
+				img.Spec.Enabled = false
+				if err := c.Update(ctx, img); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+			if previousUp {
+				// The Deployment stays up, the StatefulSet stops at night.
+				toStatefulSet()
+				reconcileAt(t, r, ws, paris(t, "2026-07-06 10:01"))
+				reconcileAt(t, r, ws, paris(t, "2026-07-06 23:00"))
+				disableImage()
+				reconcileAt(t, r, ws, paris(t, "2026-07-07 08:30"))
+				if startedOf(t, c, tpl) {
+					t.Fatal("the start of a stopped workload must be checked")
+				}
+				return
+			}
+			// The Deployment stays at 0, the StatefulSet runs.
+			reconcileAt(t, r, ws, paris(t, "2026-07-06 23:00"))
+			toStatefulSet()
+			reconcileAt(t, r, ws, paris(t, "2026-07-07 08:30"))
+			if !startedOf(t, c, tpl) {
+				t.Fatal("expected the StatefulSet started at the uptime edge")
+			}
+			disableImage()
+			reconcileAt(t, r, ws, paris(t, "2026-07-07 08:31"))
+			if !startedOf(t, c, tpl) {
+				t.Fatal("a started workload was stopped by governance")
+			}
+		})
+	}
+}
+
+// The placement of a stopped workspace was judged at its admission and
+// cannot change: a namespace pattern changed since does not hold its
+// start back. New compute is still judged in full.
+func TestStartOfStoppedWorkspaceDoesNotJudgePlacementAgain(t *testing.T) {
+	ctx := context.Background()
+	ws := placedWorkspace()
+	r, c := newFixture(t, scheduledTemplate(), ws, catalogEntry(true), openPolicy(nil))
+	reconcileAt(t, r, ws, paris(t, "2026-07-06 10:00"))
+	reconcileAt(t, r, ws, paris(t, "2026-07-06 23:00"))
+	if got := phaseOf(t, c); got != waasv1alpha2.PhaseStopped {
+		t.Fatalf("expected Stopped in the downtime window, got %s", got)
+	}
+
+	r.DefaultNamespacePattern = "waas-{os}-pool"
+	reconcileAt(t, r, ws, paris(t, "2026-07-07 08:30"))
+	dep := &appsv1.Deployment{}
+	if err := c.Get(ctx, computeKey(ws), dep); err != nil {
+		t.Fatal(err)
+	}
+	if dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 {
+		t.Fatal("a changed namespace pattern held back the start of a stopped workspace")
+	}
+
+	created := placedWorkspace()
+	created.Name, created.Spec.WorkloadName = "created", "created"
+	if err := c.Create(ctx, created); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(t, r, created)
+	if phase, cond := readyCondition(t, c, created); phase != waasv1alpha2.PhaseFailed || cond.Reason != "OverrideNotAllowed" {
+		t.Fatalf("a first compute is judged on its placement, got %s %+v", phase, cond)
+	}
+}
+
+// Two stopped workspaces over a running quota lowered since: neither
+// starts, each holds its slot, until one is paused.
+func TestStoppedWorkspacesOverALoweredQuotaStartOnceOneIsPaused(t *testing.T) {
+	ctx := context.Background()
+	ws, other := workspace(), workspace()
+	other.Name = "other"
+	pol := openPolicy(nil)
+	r, c := newFixture(t, scheduledTemplate(), ws, other, catalogEntry(true), pol)
+	both := func(at time.Time) {
+		t.Helper()
+		reconcileAt(t, r, ws, at)
+		reconcileAt(t, r, other, at)
+	}
+	both(paris(t, "2026-07-06 10:00"))
+	both(paris(t, "2026-07-06 23:00"))
+	one := int32(1)
+	pol.Spec.Limits.MaxRunningWorkspaces = &one
+	if err := c.Update(ctx, pol); err != nil {
+		t.Fatal(err)
+	}
+
+	at := paris(t, "2026-07-07 08:30")
+	both(at)
+	if err := c.Get(ctx, client.ObjectKeyFromObject(other), other); err != nil {
+		t.Fatal(err)
+	}
+	if got := replicasOf(t, c); got != 0 || other.Status.Phase != waasv1alpha2.PhaseStopped {
+		t.Fatalf("over the quota: expected both stopped, got %d replicas and %s", got, other.Status.Phase)
+	}
+
+	other.Spec.Paused = true
+	other.Annotations = map[string]string{waasv1alpha2.AnnotationManualStateAt: at.UTC().Format(time.RFC3339)}
+	if err := c.Update(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	both(at.Add(time.Minute))
+	// The pause is reported by the first pass, the slot is free at the next.
+	reconcileAt(t, r, ws, at.Add(time.Minute))
+	if got := replicasOf(t, c); got != 1 {
+		t.Fatalf("one paused: expected the other started, got %d replicas", got)
 	}
 }
 
