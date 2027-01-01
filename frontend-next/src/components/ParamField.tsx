@@ -17,78 +17,6 @@ const SUGGESTED_VALUES: Record<string, string[]> = {
   'terminal-type': ['linux', 'xterm', 'xterm-256color', 'vt100', 'screen'],
 };
 
-/** Segmented control: one button per choice, exactly one pressed. */
-function Segmented({
-  segments,
-  value,
-  onChange,
-  disabled,
-}: {
-  segments: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <span className="mt-0.5 flex w-full divide-x divide-line-strong overflow-hidden rounded-control border border-line-strong">
-      {segments.map((s) => (
-        <button
-          key={s.value}
-          type="button"
-          aria-pressed={value === s.value}
-          disabled={disabled}
-          onClick={() => onChange(s.value)}
-          className={`flex-1 px-2 py-1.5 text-xs ${
-            value === s.value
-              ? 'bg-primary font-medium text-on-primary'
-              : 'bg-surface text-muted hover:bg-soft'
-          } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-        >
-          {s.label}
-        </button>
-      ))}
-    </span>
-  );
-}
-
-/**
- * Tri-state segmented control for KindBool. A binary toggle cannot say
- * "no preference, let guacd decide" — and that third state matters: an
- * admin forcing `false` on a param whose guacd default is `true`
- * (ignore-cert) is NOT the same as leaving it unset. The wire contract:
- * "" (inherit) / "true" / "false". The session menu only: the forms show
- * the same three states as a list (YesNoField).
- */
-function BoolField({
-  defaultValue,
-  unset,
-  value,
-  onChange,
-  disabled,
-}: {
-  /** Shown in the Default segment; empty renders as "—". */
-  defaultValue?: string;
-  /** Replaces the whole Default label when there is no default value. */
-  unset?: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-}) {
-  const { t } = useTranslation();
-  const segments = [
-    {
-      value: '',
-      label:
-        !defaultValue && unset
-          ? unset
-          : t('paramField.boolDefault', { value: defaultValue || '—' }),
-    },
-    { value: 'true', label: t('paramField.boolOn') },
-    { value: 'false', label: t('paramField.boolOff') },
-  ];
-  return <Segmented segments={segments} value={value} onChange={onChange} disabled={disabled} />;
-}
-
 type SelectProps = Omit<ComponentProps<'select'>, 'value' | 'onChange'> & {
   value: string;
   onChange: (value: string) => void;
@@ -120,7 +48,12 @@ function ChoiceField({
   );
 }
 
-/** A yes / no as a list: same three states and contract as BoolField. */
+/**
+ * A yes / no as a list of three choices. Two cannot say "no preference, let
+ * guacd decide", and that third state matters: an admin forcing `false` on a
+ * param whose guacd default is `true` (ignore-cert) is NOT the same as
+ * leaving it unset. The wire contract: "" (inherit) / "true" / "false".
+ */
 export function YesNoField({
   defaultValue,
   unset,
@@ -238,10 +171,9 @@ export function LiveChip() {
  * Every form that touches guacd params goes through this component, so a
  * new registry entry needs zero form code — and a widget change here
  * lands on every screen (connection settings, create dialogs, template
- * editor) at once, deliberately. Only the session menu, which is narrow,
- * stacks the name, the input and the description (`stacked`). The value
- * contract is untouched everywhere: "" means "inherit the default",
- * anything else is sent verbatim.
+ * editor, session menu) at once, deliberately. The value contract is the
+ * same everywhere: "" means "inherit the default", anything else is sent
+ * verbatim.
  *
  * Fields render independently of each other: any cross-field conditional
  * lives one level up, in ProtocolParamsForm (today only the audio-port
@@ -270,6 +202,7 @@ export function ParamField({
    * delegates, whose value does not live in its params). */
   onChange?: (value: string) => void;
   disabled?: boolean;
+  /** See Row. */
   stacked?: boolean;
   /** What goes with the setting, at the end of its line. */
   extra?: ReactNode;
@@ -279,15 +212,8 @@ export function ParamField({
   // Settings are named after config keys: show words, keep the key on hover.
   const { t } = useTranslation();
   const label = t(`settingLabels.${meta.name}`, { defaultValue: '' });
-  const defaultLabel = !stacked
-    ? !meta.default && unset
-      ? unset
-      : t('paramField.boolDefault', { value: meta.default || '—' })
-    : meta.kind !== 'enum'
-      ? t('paramField.defaultOption', { value: meta.default })
-      : meta.default
-        ? `(${meta.default})`
-        : '—';
+  const defaultLabel =
+    !meta.default && unset ? unset : t('paramField.boolDefault', { value: meta.default || '—' });
   const input = (onChange: (value: string) => void) => {
     switch (meta.kind) {
       case 'enum':
@@ -302,15 +228,7 @@ export function ParamField({
           />
         );
       case 'bool':
-        return stacked ? (
-          <BoolField
-            defaultValue={meta.default}
-            unset={unset}
-            value={value}
-            onChange={onChange}
-            disabled={disabled}
-          />
-        ) : (
+        return (
           <YesNoField
             id={id}
             defaultValue={meta.default}
@@ -378,65 +296,43 @@ export function ParamField({
     </span>
   );
 
-  if (!stacked) {
-    const name = label || meta.name;
-    // A dotted config key breaks between its words first.
-    const text =
-      label ||
-      meta.name.split(/(?<=[._])/).map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && <wbr />}
-          {part}
-        </Fragment>
-      ));
-    const shown = { className: label ? '' : 'font-mono text-xs', title: label && meta.name };
-    return (
-      <Row
-        name={name}
-        label={
-          <>
-            {onChange ? (
-              <label htmlFor={id} {...shown}>
-                {text}
-              </label>
-            ) : (
-              <span {...shown}>{text}</span>
-            )}
-            {meta.live && (
-              <>
-                {' '}
-                <LiveChip />
-              </>
-            )}
-          </>
-        }
-        help={meta.description}
-        extra={extra}
-      >
-        {onChange ? input(onChange) : range}
-      </Row>
-    );
-  }
-
-  // A <label> around the bool segments would forward every click on the
-  // name/description to the first button (labels activate their first
-  // labelable descendant), silently resetting the value to "Default".
-  const Wrapper = meta.kind === 'bool' || !onChange ? 'div' : 'label';
+  const name = label || meta.name;
+  // A dotted config key breaks between its words first.
+  const text =
+    label ||
+    meta.name.split(/(?<=[._])/).map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 && <wbr />}
+        {part}
+      </Fragment>
+    ));
+  const shown = { className: label ? '' : 'font-mono text-xs', title: label && meta.name };
   return (
-    <Wrapper className="block">
-      <span className="flex items-baseline justify-between">
-        {label ? (
-          <span className="text-xs text-muted" title={meta.name}>
-            {label}
-          </span>
-        ) : (
-          <span className="font-mono text-xs text-muted">{meta.name}</span>
-        )}
-        {meta.live && <LiveChip />}
-      </span>
+    <Row
+      name={name}
+      label={
+        <>
+          {onChange ? (
+            <label htmlFor={id} {...shown}>
+              {text}
+            </label>
+          ) : (
+            <span {...shown}>{text}</span>
+          )}
+          {meta.live && (
+            <>
+              {' '}
+              <LiveChip />
+            </>
+          )}
+        </>
+      }
+      help={meta.description}
+      extra={extra}
+      stacked={stacked}
+    >
       {onChange ? input(onChange) : range}
-      <span className="mt-0.5 block text-[11px] leading-tight text-muted">{meta.description}</span>
-    </Wrapper>
+    </Row>
   );
 }
 

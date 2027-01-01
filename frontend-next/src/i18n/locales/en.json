@@ -48,12 +48,9 @@
   "paramField": {
     "imageDefault": "Image default",
     "boolDefault": "Default ({{value}})",
-    "boolOn": "On",
-    "boolOff": "Off",
     "yes": "Yes",
     "no": "No",
     "about": "About {{name}}",
-    "defaultOption": "(default: {{value}})",
     "custom": "Custom…",
     "customValue": "Custom value for {{name}}"
   },
@@ -1589,6 +1586,8 @@
     "clipboardAllowed": "Allowed",
     "unenforcedDenial": "Your policy denies this, but {{protocol}} does not enforce this denial: it may still work in this session.",
     "protocolParams": "{{protocol}} parameters",
+    "showAdvanced_one": "Show the advanced setting",
+    "showAdvanced_other": "Show the {{count}} advanced settings",
     "applyReconnect": "Apply & reconnect",
     "reconnectHint": "These parameters are fixed at connect time by guacd: applying reconnects the session.",
     "protocol": "Protocol",

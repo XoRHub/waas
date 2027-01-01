@@ -11,6 +11,7 @@ export function Row({
   label = name,
   help,
   extra,
+  stacked,
   children,
 }: {
   name: string;
@@ -19,6 +20,9 @@ export function Row({
   /** What the setting is, in a bubble next to its name. */
   help?: string;
   extra?: ReactNode;
+  /** A cell of a grid: always one above the other, and the bubble spans the
+   * positioned box around the grid. */
+  stacked?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -29,7 +33,9 @@ export function Row({
     <div
       role="group"
       aria-labelledby={id}
-      className="relative grid grid-cols-1 items-baseline gap-x-3 gap-y-1 sm:grid-cols-[11.75rem_14rem_minmax(0,1fr)]"
+      className={`grid grid-cols-1 items-baseline gap-x-3 gap-y-1 ${
+        stacked ? '' : 'relative sm:grid-cols-[11.75rem_14rem_minmax(0,1fr)]'
+      }`}
     >
       <div className="text-sm wrap-anywhere text-ink">
         <span id={id}>{label}</span>{' '}

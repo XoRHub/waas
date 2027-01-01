@@ -48,12 +48,9 @@
   "paramField": {
     "imageDefault": "Défaut de l'image",
     "boolDefault": "Défaut ({{value}})",
-    "boolOn": "Activé",
-    "boolOff": "Désactivé",
     "yes": "Oui",
     "no": "Non",
     "about": "À propos de {{name}}",
-    "defaultOption": "(défaut : {{value}})",
     "custom": "Personnalisé…",
     "customValue": "Valeur personnalisée pour {{name}}"
   },
@@ -1589,6 +1586,8 @@
     "clipboardAllowed": "Autorisé",
     "unenforcedDenial": "Votre policy le refuse, mais {{protocol}} n'applique pas ce refus : cela peut quand même fonctionner dans cette session.",
     "protocolParams": "Paramètres {{protocol}}",
+    "showAdvanced_one": "Afficher le réglage avancé",
+    "showAdvanced_other": "Afficher les {{count}} réglages avancés",
     "applyReconnect": "Appliquer et reconnecter",
     "reconnectHint": "Ces paramètres sont figés à la connexion par guacd : appliquer reconnecte la session.",
     "protocol": "Protocole",

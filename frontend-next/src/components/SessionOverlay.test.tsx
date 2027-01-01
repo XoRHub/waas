@@ -8,6 +8,7 @@ import { createApiMock } from '@/test/apiMock';
 import { DesktopPane, type DesktopPaneHandle } from '@/components/DesktopPane';
 import { targetFromRemote, targetFromWorkspace } from '@/lib/target';
 import type {
+  ParamMeta,
   RemoteWorkspace,
   SessionCapabilities,
   Workspace,
@@ -114,6 +115,9 @@ const renderOverlay = async (
   );
   await userEvent.click(screen.getByTitle(/session menu/i));
 };
+
+const audioList = () => screen.findByRole('combobox', { name: 'enable-audio' });
+const chooseAudio = async (choice: string) => userEvent.selectOptions(await audioList(), choice);
 
 describe('SessionOverlay clipboard section by protocol', () => {
   it.each(['vnc', 'rdp', 'ssh'])('renders the clipboard controls on %s', async (protocol) => {
@@ -360,10 +364,10 @@ describe('SessionOverlay reconnect params', () => {
 
   // The overlay and the workspace settings page read the same profile
   // values, but the dialog also surfaces the template-locked value as the
-  // "Default (X)" segment (ProtocolParamsForm placeholders). The overlay
+  // "Default (X)" choice (ProtocolParamsForm placeholders). The overlay
   // used to render the raw registry default instead, so a template with
-  // enable-audio=true read "Default (true)" in the dialog and
-  // "Default (false)" in the session menu — the same param, two stories.
+  // enable-audio=true read "Default (yes)" in the dialog and
+  // "Default (no)" in the session menu — the same param, two stories.
   it('shows a template-locked value as the inherited default, like the dialog', async () => {
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -407,11 +411,56 @@ describe('SessionOverlay reconnect params', () => {
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
 
-    // No profile override ("" = inherit): the selected segment must carry
+    // No profile override ("" = inherit): the selected choice must carry
     // the template's value, not the registry's.
-    const inherit = await screen.findByRole('button', { name: 'Default (true)' });
-    expect(inherit).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'Default (false)' })).toBeNull();
+    expect(await audioList()).toHaveDisplayValue('Default (yes)');
+  });
+
+  it('keeps the advanced params behind one link, and the menu open when Escape closes a bubble', async () => {
+    const param = (name: string, tier: ParamMeta['tier']): ParamMeta => ({
+      name,
+      protocols: ['vnc'],
+      kind: 'string',
+      tier,
+      category: 'display',
+      live: false,
+      description: `${name} hint`,
+    });
+    apiMock.route('/api/v1/meta/protocols', [
+      {
+        ...servedProtocol('vnc'),
+        params: [param('cursor', 'ui'), param('encodings', 'advanced'), param('dest', 'advanced')],
+      },
+    ]);
+    signIn({ username: 'marc' });
+    const resolvedUserParams = ['cursor', 'encodings', 'dest'];
+    renderWithProviders(
+      <Overlay
+        workspace={{
+          ...workspace('vnc'),
+          protocols: [{ name: 'vnc', default: true, resolvedUserParams }],
+        }}
+        capabilities={{ clipboardCopy: true, clipboardPaste: true, ...noGrants }}
+        pane={createRef<DesktopPaneHandle>()}
+      />,
+    );
+    await userEvent.click(screen.getByTitle(/session menu/i));
+
+    expect(await screen.findByRole('textbox', { name: 'cursor' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'encodings' })).toBeNull();
+    await userEvent.click(screen.getByText('Show the 2 advanced settings'));
+    expect(screen.getByRole('textbox', { name: 'encodings' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'dest' })).toBeInTheDocument();
+
+    const tip = screen.getByText('cursor hint');
+    await userEvent.hover(screen.getByLabelText('About cursor'));
+    expect(tip).toHaveClass('block');
+    await userEvent.keyboard('{Escape}');
+    expect(tip).toHaveClass('hidden');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('Hide advanced settings'));
+    expect(screen.queryByRole('textbox', { name: 'encodings' })).toBeNull();
   });
 });
 
@@ -522,7 +571,7 @@ describe('SessionOverlay apply & reconnect', () => {
       />,
     );
     await userEvent.click(screen.getByTitle(/session menu/i));
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
     await userEvent.click(screen.getByRole('button', { name: 'Apply & reconnect' }));
 
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalledOnce());
@@ -543,7 +592,7 @@ describe('SessionOverlay apply & reconnect', () => {
 
   it('reconnects exactly once when the saved params change', async () => {
     await openWithAudioParam();
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -555,8 +604,8 @@ describe('SessionOverlay apply & reconnect', () => {
     const params = { 'enable-audio': 'true' };
     await openWithAudioParam({ params, paramsByProtocol: { vnc: params } });
     // Away and back: a draft that equals what is saved.
-    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
-    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+    await chooseAudio('No');
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -567,8 +616,8 @@ describe('SessionOverlay apply & reconnect', () => {
     // Same params, but the entry gains paramsByProtocol: the pane keys on
     // the whole entry, so this change is its reconnect.
     await openWithAudioParam({ params: { 'enable-audio': 'true' } });
-    await userEvent.click(await screen.findByRole('button', { name: 'Off' }));
-    await userEvent.click(screen.getByRole('button', { name: 'On' }));
+    await chooseAudio('No');
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -579,7 +628,7 @@ describe('SessionOverlay apply & reconnect', () => {
     // The preference names a protocol the server no longer offers: it
     // answered vnc, and rdp's params must not follow.
     await openWithAudioParam({ protocol: 'rdp', params: { 'color-depth': '8' } });
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -591,7 +640,7 @@ describe('SessionOverlay apply & reconnect', () => {
     // session runs rdp. Params tuned for rdp saved without a protocol
     // would read as vnc's — and travel with vnc on the next switch.
     await openWithAudioParam(undefined, 'rdp');
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
 
     await apply();
 
@@ -1116,13 +1165,13 @@ describe('SessionOverlay state across closing the menu', () => {
     ]);
     await open('vnc');
     await userEvent.click(screen.getByRole('checkbox', { name: /Copy from workspace/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'On' }));
+    await chooseAudio('Yes');
     await userEvent.type(screen.getByPlaceholderText(/Text to send/), 'draft');
 
     await closeAndReopen();
 
     expect(screen.getByRole('checkbox', { name: /Copy from workspace/ })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await audioList()).toHaveDisplayValue('Yes');
     expect(screen.getByPlaceholderText(/Text to send/)).toHaveValue('draft');
   });
 
