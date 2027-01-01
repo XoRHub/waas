@@ -285,7 +285,7 @@ describe('moving around the administration', () => {
     expect(slides).toEqual([back, forward]);
   });
 
-  it('holds the height of the page coming in only, clipped only when pushed forward', async () => {
+  it('holds the height of the page coming in only when pushed forward', async () => {
     held = [];
     await click('link', 'Open the page of alice');
     await alicePage();
@@ -300,10 +300,10 @@ describe('moving around the administration', () => {
     await search();
     await settled();
     expect(held).toEqual([
-      [undefined, 'clip'],
-      [undefined, 'hold'],
-      [undefined, 'hold'],
-      [undefined, 'hold'],
+      [undefined, ''],
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
     ]);
     expect(main()).not.toHaveAttribute('data-slide-in');
   });

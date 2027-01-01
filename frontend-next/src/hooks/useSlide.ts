@@ -46,14 +46,14 @@ export function useSlide<T extends HTMLElement>(area: string) {
     };
   }, [running, area, router]);
 
-  // Between the two pictures: on the page coming in only, its height is held
+  // Between the two pictures: on a page pushed forward only, its height is held
   // (index.css). The browser's Back and Forward restore a scroll: not clipped.
   useLayoutEffect(() => {
     const slid = element.current;
-    const way = slid?.dataset.slide;
-    if (!slid || !way || way === 'none') return;
-    const pushed = way === 'forward' && router?.state.historyAction !== 'POP';
-    slid.dataset.slideIn = pushed ? 'clip' : 'hold';
+    slid?.toggleAttribute(
+      'data-slide-in',
+      slid.dataset.slide === 'forward' && router?.state.historyAction !== 'POP',
+    );
   }, [location, router]);
 
   useEffect(() => {
