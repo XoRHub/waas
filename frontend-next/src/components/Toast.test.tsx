@@ -60,7 +60,9 @@ it('sits top right, below the header', () => {
   renderWithProviders(<Toast />);
   act(() => useToastStore.getState().show('volume is in use'));
   const classes = screen.getByRole('alert').className.split(' ');
-  expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-20']));
+  expect(classes).toEqual(
+    expect.arrayContaining(['fixed', 'right-4', 'top-[max(5rem,var(--header-height,0px)+0.5rem)]']),
+  );
   expect(classes.filter((c) => /^(bottom-|left-|-translate-x)/.test(c))).toEqual([]);
 });
 
@@ -141,7 +143,7 @@ it('says a success politely, takes no click nor focus, and leaves on its own', (
     expect(screen.queryByRole('alert')).toBeNull();
     // Over a running desktop: nothing to click or to focus, and clicks go through.
     expect(within(region).queryByRole('button')).toBeNull();
-    expect(region).toHaveClass('pointer-events-none', 'top-20', 'right-4');
+    expect(region).toHaveClass('pointer-events-none', 'right-4');
 
     act(() => void vi.advanceTimersByTime(SUCCESS_MS - 1));
     expect(region).toHaveTextContent('Template deleted');

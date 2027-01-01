@@ -844,7 +844,7 @@ export function TemplateEditor({
 
   const aside = (
     // Its column width also under the form, and in view beside it.
-    <div className="max-w-[236px] space-y-7 xl:sticky xl:top-5 xl:self-start">
+    <div className="max-w-[236px] space-y-7 xl:sticky xl:top-header-5 xl:self-start">
       <CardPreview
         title={t('admin.templatesPage.preview')}
         label={shown.displayName || t('admin.templatesPage.previewLabel')}

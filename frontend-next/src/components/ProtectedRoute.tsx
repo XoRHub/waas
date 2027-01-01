@@ -1,6 +1,6 @@
 import { Navigate, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Footer } from '@/components/PageFrame';
+import { PageShell } from '@/components/PageFrame';
 import { useAuthStore } from '@/stores/authStore';
 
 // The boot probe could not reach a verdict, so we do not know whether the
@@ -11,7 +11,7 @@ import { useAuthStore } from '@/stores/authStore';
 function SessionUnavailable() {
   const { t } = useTranslation();
   return (
-    <div className="app-background flex min-h-screen flex-col">
+    <PageShell>
       <div className="flex flex-1 items-center justify-center">
         <div className="panel w-full max-w-sm space-y-4 p-8 text-center">
           <p className="text-sm text-muted">{t('app.unreachable')}</p>
@@ -24,8 +24,7 @@ function SessionUnavailable() {
           </button>
         </div>
       </div>
-      <Footer />
-    </div>
+    </PageShell>
   );
 }
 

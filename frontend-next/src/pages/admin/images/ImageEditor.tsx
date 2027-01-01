@@ -168,7 +168,7 @@ export function ImageEditor({
 
   // Of the stored image: nothing uses one that does not exist yet.
   const aside = usedBy && (
-    <div className="max-w-[236px] xl:sticky xl:top-5 xl:self-start">
+    <div className="max-w-[236px] xl:sticky xl:top-header-5 xl:self-start">
       <RightsPanel
         title={tp('usedBy')}
         rights={usedBy}

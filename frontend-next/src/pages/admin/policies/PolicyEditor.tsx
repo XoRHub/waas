@@ -198,7 +198,7 @@ export function PolicyEditor({
 
   // In words, as the list will show it: of the YAML too, as far as it reads.
   const aside = (
-    <div className="max-w-[236px] space-y-4 xl:sticky xl:top-5 xl:self-start">
+    <div className="max-w-[236px] space-y-4 xl:sticky xl:top-header-5 xl:self-start">
       {/* A creation has its check step, but not as YAML. */}
       {(!isNew || editor.yaml.on) && warningList}
       <RightsPanel

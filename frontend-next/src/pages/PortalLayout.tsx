@@ -1,6 +1,5 @@
 import { Outlet, useLocation, useNavigate } from 'react-router';
-import { PortalHeader } from '@/components/PortalHeader';
-import { ScrollMemory } from '@/components/ScrollMemory';
+import { HeaderFrame } from '@/components/PageFrame';
 import { usePortalTab } from '@/hooks/usePortalTabs';
 import { useSlide } from '@/hooks/useSlide';
 
@@ -17,16 +16,14 @@ export function PortalLayout() {
   const main = useSlide<HTMLElement>(trailOf);
 
   return (
-    <div className="flex flex-1 flex-col">
-      <ScrollMemory />
-      <PortalHeader
-        active={tab}
-        remoteEnabled={remoteEnabled}
-        onSelect={(tab) => void navigate('/', { replace: pathname === '/', state: { tab } })}
-      />
+    <HeaderFrame
+      active={tab}
+      remoteEnabled={remoteEnabled}
+      onSelect={(tab) => void navigate('/', { replace: pathname === '/', state: { tab } })}
+    >
       <main ref={main} className="flex-1">
         <Outlet />
       </main>
-    </div>
+    </HeaderFrame>
   );
 }

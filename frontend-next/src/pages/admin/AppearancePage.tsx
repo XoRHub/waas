@@ -636,7 +636,7 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
             }}
             asideWide
             aside={
-              <div className="space-y-2.5 xl:sticky xl:top-6 xl:self-start">
+              <div className="space-y-2.5 xl:sticky xl:top-header-6 xl:self-start">
                 <div className="flex flex-wrap gap-2">
                   <ButtonSwitch
                     label={tp('preview')}
